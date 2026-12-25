@@ -1,0 +1,393 @@
+//! Things that are built, such as bunkers: what they are, loaded from
+//! `data/structures.json`, where one fits, and which part of it is where.
+//!
+//! A finished structure is part of the ground. Its cells are as high as its
+//! roof, so it blocks the way and the view, and gives cover to those outside,
+//! like any wall does.
+
+use crate::TICK_RATE;
+use crate::command::{PlayerId, UnitId};
+use crate::fx::{Fx, Turn, Vec2};
+use crate::terrain::{Surface, Terrain, cell_centre_cm};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+/// Index into the structure table. Kinds are numbered in name order.
+pub type StructureKindId = u8;
+
+/// Structures keep this far from the edge of the map.
+const EDGE_CM: i32 = 600;
+/// The most that the ground may go up and down below one.
+const LEVEL_CM: i32 = 120;
+/// How far in front of the wall someone at a port counts as being. No cell of
+/// the structure reaches this far out.
+const PORT_CM: i32 = 75;
+/// Outside, and this close to the wall: close enough to fight those inside
+/// through the ports and the door.
+const TOUCHING_CM: i32 = 250;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+pub struct StructureId(pub u16);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StructureDef {
+    width_cm: i32,
+    /// From the front to the back, where the door is.
+    depth_cm: i32,
+    height_cm: i32,
+    health: i32,
+    /// See `Weapon::effect_on`.
+    armour: i32,
+    /// How long one builder needs for it.
+    build_s: i32,
+    /// How much of the fire that goes at a port is kept off whoever is behind.
+    protection_percent: i32,
+    port_height_cm: i32,
+    port_arc_deg: i32,
+    /// One for everyone who fits inside. The first are taken first.
+    ports: Vec<PortDef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PortDef {
+    side: Side,
+    /// From the middle of that side, to the right for someone looking out.
+    #[serde(default)]
+    offset_cm: i32,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Side {
+    Front,
+    Right,
+    Back,
+    Left,
+}
+
+#[derive(Clone, Hash, Debug)]
+pub struct StructureKind {
+    pub name: String,
+    /// Half of its width and half of its depth.
+    pub half: Vec2,
+    pub height_cm: i32,
+    pub health: Fx,
+    pub armour: i32,
+    /// Health that one builder adds in a tick.
+    pub built_per_tick: Fx,
+    pub protection: i32,
+    pub port_height_cm: i32,
+    /// What someone at a port can see and hit, and the cosine of half of it.
+    pub arc_deg: i32,
+    arc: Fx,
+    /// Where each is and the way it faces. Seen from above with the front at
+    /// the top, x goes to the right and z to the front.
+    ports: Vec<(Vec2, Vec2)>,
+}
+
+impl StructureKind {
+    pub fn new(name: String, def: StructureDef) -> Result<StructureKind, String> {
+        let sound = (100..=2_000).contains(&def.width_cm)
+            && (100..=2_000).contains(&def.depth_cm)
+            && (120..=600).contains(&def.height_cm)
+            && (1..=20_000).contains(&def.health)
+            && (0..=1_000).contains(&def.armour)
+            && (1..=3_600).contains(&def.build_s)
+            && (0..=100).contains(&def.protection_percent)
+            && (0..=def.height_cm).contains(&def.port_height_cm)
+            // Half of it is worked out with `Turn`, which ends at 45 degrees.
+            && (1..=90).contains(&def.port_arc_deg)
+            && def.ports.len() <= 32;
+        if !sound {
+            return Err(format!("structure data: {name}: out of range"));
+        }
+        let half = Vec2::from_cm([def.width_cm / 2, def.depth_cm / 2]);
+        let one = Fx::from_int(1);
+        let ports = def.ports.iter().map(|port| {
+            let way = match port.side {
+                Side::Front => Vec2::new(Fx::ZERO, one),
+                Side::Right => Vec2::new(one, Fx::ZERO),
+                Side::Back => Vec2::new(Fx::ZERO, -one),
+                Side::Left => Vec2::new(-one, Fx::ZERO),
+            };
+            let out = match port.side {
+                Side::Front | Side::Back => half.z,
+                Side::Left | Side::Right => half.x,
+            };
+            // The front is up here, so clockwise is the other way round than
+            // on the map.
+            let right = Vec2::new(way.z, -way.x);
+            let at = way * (out + Fx::from_cm(PORT_CM)) + right * Fx::from_cm(port.offset_cm);
+            (at, way)
+        });
+        let health = Fx::from_int(def.health);
+        Ok(StructureKind {
+            name,
+            half,
+            height_cm: def.height_cm,
+            health,
+            armour: def.armour,
+            built_per_tick: health / Fx::from_int(def.build_s * TICK_RATE),
+            protection: def.protection_percent,
+            port_height_cm: def.port_height_cm,
+            arc_deg: def.port_arc_deg,
+            arc: Turn::from_degrees(def.port_arc_deg, 2).cos(),
+            ports: ports.collect(),
+        })
+    }
+
+    /// Where each port is and the way it faces, to the right and to the front.
+    pub fn ports(&self) -> &[(Vec2, Vec2)] {
+        &self.ports
+    }
+
+    /// How many people fit inside.
+    pub fn room(&self) -> usize {
+        self.ports.len()
+    }
+
+    /// How much of its health is left, in whole percent.
+    pub fn percent(&self, health: Fx) -> i32 {
+        (i64::from(health.raw()) * 100 / i64::from(self.health.raw())) as i32
+    }
+
+    /// Whether something in this direction can be seen from a port.
+    pub fn in_arc(&self, port_faces: Vec2, way: Vec2) -> bool {
+        port_faces.dot(way.with_length(Fx::from_int(1))) >= self.arc
+    }
+}
+
+/// Where something stands and which way it faces.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Site {
+    pub at: Vec2,
+    /// With length 1.
+    pub facing: Vec2,
+}
+
+impl Site {
+    pub fn new(at: Vec2, towards: Vec2) -> Site {
+        let one = Fx::from_int(1);
+        let facing = match (towards - at).with_length(one) {
+            Vec2::ZERO => Vec2::new(Fx::ZERO, -one),
+            facing => facing,
+        };
+        Site { at, facing }
+    }
+
+    fn to_map(self, inside: Vec2) -> Vec2 {
+        self.at + self.turn(inside)
+    }
+
+    fn turn(self, way: Vec2) -> Vec2 {
+        self.facing.right() * way.x + self.facing * way.z
+    }
+
+    fn inside_of(self, p: Vec2) -> Vec2 {
+        let from = p - self.at;
+        Vec2::new(from.dot(self.facing.right()), from.dot(self.facing))
+    }
+
+    /// How far a point is from the walls. Zero inside.
+    pub fn distance(self, kind: &StructureKind, p: Vec2) -> Fx {
+        let p = self.inside_of(p);
+        let beyond = |v: Fx, half: Fx| (v.max(-v) - half).max(Fx::ZERO);
+        Vec2::new(beyond(p.x, kind.half.x), beyond(p.z, kind.half.z)).length()
+    }
+
+    /// Whether someone is close enough to fight hand to hand with those inside.
+    pub fn touches(self, kind: &StructureKind, p: Vec2) -> bool {
+        self.distance(kind, p) <= Fx::from_cm(TOUCHING_CM)
+    }
+
+    /// The point nearest to another one that is this far outside the walls.
+    pub fn edge(self, kind: &StructureKind, p: Vec2, out: Fx) -> Vec2 {
+        let p = self.inside_of(p);
+        let most = Vec2::new(kind.half.x + out, kind.half.z + out);
+        let mut near = Vec2::new(p.x.clamp(-most.x, most.x), p.z.clamp(-most.z, most.z));
+        let gap = Vec2::new(most.x - p.x.max(-p.x), most.z - p.z.max(-p.z));
+        if gap.x > Fx::ZERO && gap.z > Fx::ZERO {
+            // Inside that line. Go out by the shortest way.
+            if gap.x < gap.z {
+                near.x = if p.x < Fx::ZERO { -most.x } else { most.x };
+            } else {
+                near.z = if p.z < Fx::ZERO { -most.z } else { most.z };
+            }
+        }
+        self.to_map(near)
+    }
+
+    /// Places for people around the walls, this far outside and apart.
+    pub fn around(self, kind: &StructureKind, out: Fx, gap: Fx) -> Vec<Vec2> {
+        let most = Vec2::new(kind.half.x + out, kind.half.z + out);
+        let two = Fx::from_int(2);
+        let mut places = Vec::new();
+        let sides = [(most.x, most.z, false), (most.z, most.x, true)];
+        for (length, away, turned) in sides {
+            let count = ((length * two / gap).raw() >> 16).max(1);
+            for i in 0..count {
+                let along = length * Fx::from_int(2 * i + 1 - count) / Fx::from_int(count);
+                for away in [away, -away] {
+                    places.push(self.to_map(if turned {
+                        Vec2::new(away, along)
+                    } else {
+                        Vec2::new(along, away)
+                    }));
+                }
+            }
+        }
+        places
+    }
+
+    /// Just outside the door, which is at the back.
+    pub fn door(self, kind: &StructureKind) -> Vec2 {
+        self.to_map(Vec2::new(Fx::ZERO, -kind.half.z - Fx::from_int(1)))
+    }
+
+    /// Where someone at a port is, and which way they look.
+    pub fn port(self, kind: &StructureKind, port: usize) -> (Vec2, Vec2) {
+        let (at, way) = kind.ports[port];
+        (self.to_map(at), self.turn(way))
+    }
+
+    /// The cells it stands on.
+    pub fn cells(self, kind: &StructureKind, terrain: &Terrain) -> Vec<(usize, usize)> {
+        let reach = kind.half.length().to_cm();
+        let all = terrain.cells_around(&[self.at.to_cm()], reach);
+        all.filter(|&(x, z)| self.distance(kind, Vec2::from_cm(cell_centre_cm(x, z))) == Fx::ZERO)
+            .collect()
+    }
+
+    /// The height its floor would have, or nothing if the ground is no good.
+    pub fn floor_cm(self, kind: &StructureKind, terrain: &Terrain) -> Option<i32> {
+        let edge = Fx::from_cm(EDGE_CM);
+        let last = Fx::from_int(terrain.size() as i32) - edge;
+        let inside = |v: Fx| v >= edge && v <= last;
+        if !inside(self.at.x) || !inside(self.at.z) {
+            return None;
+        }
+        let cells = self.cells(kind, terrain);
+        let earth = |&(x, z): &(usize, usize)| {
+            use Surface::{Grass, Scorched, Soil, Spoil};
+            matches!(terrain.surface(x, z), Soil | Grass | Spoil | Scorched)
+        };
+        let heights = cells.iter().map(|&(x, z)| terrain.height_cm(x, z));
+        let (low, high) = (heights.clone().min()?, heights.clone().max()?);
+        let sum: i32 = heights.sum();
+        (cells.iter().all(earth) && high - low <= LEVEL_CM).then(|| sum / cells.len() as i32)
+    }
+}
+
+/// One that was ordered, whether it is finished or not.
+#[derive(Clone, Hash, Debug)]
+pub struct Structure {
+    pub id: StructureId,
+    pub kind: StructureKindId,
+    /// Who had it built. Anybody can use it once it is finished.
+    pub owner: PlayerId,
+    pub site: Site,
+    /// Height of its floor.
+    pub floor_cm: i32,
+    pub health: Fx,
+    pub finished: bool,
+    /// Who is inside, or going in or out.
+    pub garrison: Option<UnitId>,
+    /// Nobody can use the door before this tick.
+    pub door_from: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::GameData;
+    use crate::testing::DATA;
+
+    fn hut() -> StructureKind {
+        // 6 m wide and 4 m deep.
+        let data = GameData::from_json(DATA).unwrap();
+        data.structure(data.find_structure("hut").unwrap()).clone()
+    }
+
+    fn site(at: [i32; 2], towards: [i32; 2]) -> Site {
+        Site::new(Vec2::from_cm(at), Vec2::from_cm(towards))
+    }
+
+    fn near(a: Vec2, cm: [i32; 2]) -> bool {
+        (a - Vec2::from_cm(cm)).length() < Fx::from_cm(3)
+    }
+
+    #[test]
+    fn its_door_is_behind_it_and_its_ports_look_out() {
+        let kind = hut();
+        let north = site([5_000, 5_000], [5_000, 0]);
+        assert!(near(north.door(&kind), [5_000, 5_300]));
+        let (at, way) = north.port(&kind, 0);
+        assert!(near(at, [5_000, 4_725]) && way.z < Fx::ZERO, "{at:?}");
+        let east = site([5_000, 5_000], [9_000, 5_000]);
+        assert!(near(east.door(&kind), [4_700, 5_000]));
+        // The second is 1 m to the right of the first, which is south there.
+        let (at, way) = east.port(&kind, 1);
+        assert!(near(at, [5_275, 5_100]) && way.x > Fx::ZERO, "{at:?}");
+        // The last one is on the left, which is north there.
+        let (at, way) = east.port(&kind, kind.room() - 1);
+        assert!(near(at, [5_000, 4_625]) && way.z < Fx::ZERO, "{at:?}");
+    }
+
+    #[test]
+    fn the_nearest_point_outside_is_found_from_anywhere() {
+        let kind = hut();
+        let north = site([5_000, 5_000], [5_000, 0]);
+        let edge = |x, z| north.edge(&kind, Vec2::from_cm([x, z]), Fx::from_int(1));
+        assert!(near(edge(5_050, 1_000), [5_050, 4_700]));
+        assert!(near(edge(9_000, 5_020), [5_400, 5_020]));
+        assert!(near(edge(5_290, 5_010), [5_400, 5_010]), "from inside");
+        assert!(near(edge(5_000, 5_190), [5_000, 5_300]), "from inside");
+        assert_eq!(
+            north.distance(&kind, Vec2::from_cm([5_100, 5_100])),
+            Fx::ZERO
+        );
+        let away = north.distance(&kind, Vec2::from_cm([5_600, 5_600]));
+        assert!((away.to_cm() - 500).abs() < 3);
+    }
+
+    #[test]
+    fn ports_and_places_around_it_are_never_on_its_own_cells() {
+        let kind = hut();
+        let terrain = Terrain::flat(96);
+        for angle in 0..40 {
+            let towards = [5_000 + 100 * (angle - 20), 5_000 - 37 * angle];
+            let site = site([5_013, 5_071], towards);
+            let cells = site.cells(&kind, &terrain);
+            assert!((18..=30).contains(&cells.len()), "{} cells", cells.len());
+            let ports = (0..kind.room()).map(|p| site.port(&kind, p).0);
+            let around = site.around(&kind, Fx::from_cm(PORT_CM), Fx::from_int(1));
+            assert!(around.len() > 15);
+            for p in ports.chain(around).chain([site.door(&kind)]) {
+                let cell = p.to_cm().map(|cm| cm as usize / 100);
+                assert!(!cells.contains(&(cell[0], cell[1])), "{p:?} at {angle}");
+                assert!(site.touches(&kind, p));
+            }
+        }
+    }
+
+    #[test]
+    fn it_needs_level_earth_away_from_the_edge() {
+        let kind = hut();
+        let mut terrain = Terrain::flat(96);
+        let ok = |t: &Terrain, x, z| site([x, z], [x, 0]).floor_cm(&kind, t).is_some();
+        assert!(ok(&terrain, 5_000, 5_000));
+        assert!(!ok(&terrain, 300, 5_000));
+        terrain.shape(50, 50, 80, Surface::Soil);
+        assert!(ok(&terrain, 5_000, 5_000));
+        terrain.shape(50, 50, 150, Surface::Soil);
+        assert!(!ok(&terrain, 5_000, 5_000));
+        terrain.dig_trench(&[[7_000, 6_000], [8_000, 6_000]]);
+        assert!(!ok(&terrain, 7_500, 6_000));
+        terrain.build_wall(30, 30, 200);
+        assert!(!ok(&terrain, 3_000, 3_000));
+    }
+}

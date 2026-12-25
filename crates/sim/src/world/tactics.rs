@@ -22,6 +22,8 @@ const COVER_TICKS: u32 = 40;
 const UNDER_FIRE_TICKS: u32 = 60;
 /// How long a squad that stopped to fight waits after the last enemy.
 const QUIET_TICKS: u16 = 40;
+/// The same for those who charge.
+const RESTLESS_TICKS: u16 = 6;
 const MOST_THREATS: usize = 4;
 const FORGET_TICKS: u32 = 400;
 /// Where danger is expected when none is known: this far ahead.
@@ -173,8 +175,17 @@ impl World {
                 continue;
             }
             self.stop_or_go_on(i);
+            if self.garrisoned(i).is_some() {
+                continue;
+            }
             let unit = &self.units[i];
             let staying = unit.orders.is_empty() || unit.halted;
+            if self.data.unit(unit.kind).charge > Fx::ZERO {
+                if staying {
+                    self.charge(i);
+                }
+                continue;
+            }
             if staying && self.tick >= unit.cover_from {
                 let under_fire = unit.fired_on > 0 && unit.fired_on + UNDER_FIRE_TICKS > self.tick;
                 if (under_fire || unit.arrived)
@@ -216,7 +227,9 @@ impl World {
             self.units[i].orders.front(),
             Some(Order::Attack { .. } | Order::Move { attack: true, .. })
         );
-        if !fights {
+        // Whoever storms a structure does not stop short of it to shoot.
+        let storming = wanted.is_some_and(|t| self.storms(i, t));
+        if !fights || storming {
             self.units[i].halted = false;
             return;
         }
@@ -228,6 +241,8 @@ impl World {
                 None => true,
             })
         });
+        let charges = self.data.unit(self.units[i].kind).charge > Fx::ZERO;
+        let patience = if charges { RESTLESS_TICKS } else { QUIET_TICKS };
         let unit = &mut self.units[i];
         unit.quiet = if engaged {
             0
@@ -237,7 +252,7 @@ impl World {
         if engaged && !unit.halted {
             unit.halted = true;
             self.halt(i);
-        } else if unit.halted && unit.quiet > QUIET_TICKS {
+        } else if unit.halted && unit.quiet > patience {
             unit.halted = false;
             self.begin_orders(&[i]);
         } else if !unit.halted && unit.quiet.is_multiple_of(QUIET_TICKS) {

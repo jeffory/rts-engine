@@ -7,10 +7,12 @@ import {
   type BattleEvent,
   decodeSnapshot,
   healthIn,
-  isDigging,
+  isInside,
+  isWorking,
   suppressionIn,
   weaponIn,
 } from "./snapshot.ts";
+import { decodeSite, decodeStructures } from "./structures.ts";
 import { decodeLinesOfFire, decodeWorth } from "./tactics.ts";
 import { decodeTrenches } from "./trenches.ts";
 
@@ -58,13 +60,52 @@ describe("SimModule", () => {
     expect((await loaded()).info()).toEqual({
       map_size_m: 128,
       unit_kinds: [
-        { name: "sappers", radius_cm: 35, digs: true, uses_cover: true, members: 3 },
-        { name: "squad", radius_cm: 35, digs: false, uses_cover: true, members: 3 },
-        { name: "truck", radius_cm: 150, digs: false, uses_cover: false, members: 1 },
+        {
+          name: "sappers",
+          radius_cm: 35,
+          digs: true,
+          can_build: true,
+          can_garrison: false,
+          uses_cover: true,
+          members: 3,
+        },
+        {
+          name: "squad",
+          radius_cm: 35,
+          digs: false,
+          can_build: false,
+          can_garrison: true,
+          uses_cover: true,
+          members: 3,
+        },
+        {
+          name: "truck",
+          radius_cm: 150,
+          digs: false,
+          can_build: false,
+          can_garrison: false,
+          uses_cover: false,
+          members: 1,
+        },
       ],
       weapons: [
-        { name: "mortar", range_cm: 9000, blast_cm: 400 },
-        { name: "rifle", range_cm: 5000, blast_cm: 0 },
+        { name: "mortar", range_cm: 9000, blast_cm: 400, melee: false },
+        { name: "rifle", range_cm: 5000, blast_cm: 0, melee: false },
+      ],
+      structures: [
+        {
+          name: "hut",
+          width_cm: 400,
+          depth_cm: 400,
+          height_cm: 210,
+          port_height_cm: 120,
+          port_arc_deg: 90,
+          ports: [
+            [0, 275, 0, 1],
+            [-275, 50, -1, 0],
+            [275, 0, 1, 0],
+          ],
+        },
       ],
       sandbox: true,
     });
@@ -141,7 +182,7 @@ describe("SimModule", () => {
     sim.step(150);
     const snapshot = decodeSnapshot(sim.snapshot());
     expect(snapshot.trenchChanges).toBeGreaterThan(before);
-    expect(Array.from(snapshot.packed).some(isDigging)).toBe(true);
+    expect(Array.from(snapshot.packed).some(isWorking)).toBe(true);
     expect(snapshot.ownerOf(0)).toBe(0);
     const [plan] = decodeTrenches(sim.query("trenches"));
     expect(plan).toMatchObject({ id: 0, owner: 0 });
@@ -198,6 +239,45 @@ describe("SimModule", () => {
     expect(ask(0, [0])).toMatchObject([{ value: -1 }]);
     expect(ask(0, [1])).toEqual([]);
     expect(decodeWorth(sim.query("claims"))).toHaveLength(4);
+  });
+
+  test("a structure shows where it stands, how far it has come and who is inside", async () => {
+    const sim = await SimModule.create(wasm);
+    const units = [
+      { player: 0, kind: "sappers", at_cm: [5000, 5500] },
+      { player: 0, kind: "squad", at_cm: [6000, 5500] },
+    ];
+    const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, units };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const site = { kind: "hut", at_cm: [5000, 4500], towards_cm: [9000, 4500] } as const;
+    const preview = (at_cm: [number, number]) =>
+      decodeSite(sim.query({ site_preview: { ...site, at_cm, towards_cm: [9000, 4500] } }));
+    expect(preview([5000, 4500])).toEqual({ fits: true, floor: 0 });
+    expect(preview([100, 4500]).fits).toBe(false);
+
+    const before = decodeSnapshot(sim.snapshot()).structureChanges;
+    sim.command(0, {
+      build: { units: [0], ...site, at_cm: [5000, 4500], towards_cm: [9000, 4500] },
+    });
+    sim.step(100);
+    const working = decodeSnapshot(sim.snapshot());
+    expect(working.structureChanges).toBeGreaterThan(before);
+    expect(isWorking(working.packed[0] ?? 0)).toBe(true);
+    const [plan] = decodeStructures(sim.query("structures"));
+    expect(plan).toMatchObject({ id: 0, owner: 0, kind: 0, x: 50, z: 45, floor: 0 });
+    expect(plan).toMatchObject({ finished: false, garrison: undefined, inside: 0 });
+    expect(plan?.heading).toBeCloseTo(Math.PI / 2);
+    expect(plan?.health).toBeGreaterThan(5);
+    expect(plan?.health).toBeLessThan(60);
+
+    sim.step(400);
+    sim.command(0, { enter: { units: [1], structure: 0 } });
+    sim.step(200);
+    expect(decodeStructures(sim.query("structures"))).toMatchObject([
+      { finished: true, health: 100, garrison: 1, inside: 3 },
+    ]);
+    const { packed, unitIds } = decodeSnapshot(sim.snapshot());
+    expect(Array.from(packed, isInside)).toEqual(Array.from(unitIds, (unit) => unit === 1));
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

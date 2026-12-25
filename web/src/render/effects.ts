@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, kindIn } from "../sim/snapshot.ts";
+import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { Particles } from "./particles.ts";
 import { Tracers } from "./tracers.ts";
@@ -18,6 +19,7 @@ const DUST = colour(0xa58c68);
 const DIRT = colour(0x5c4630);
 const SMOKE = colour(0x4d463d);
 const SOOT = colour(0x1d1a17);
+const BLOOD = colour(0x3a0d08);
 
 /** Events that happen in the same tick are spread over its length. */
 const TICK_SECONDS = 0.05;
@@ -75,6 +77,8 @@ export class Effects {
   readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
+  readonly #slitAt: (x: number, z: number) => number | undefined;
+  #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
   readonly #tracks = new Map<number, { x: number; z: number; gone: number; seen: number }>();
@@ -85,7 +89,9 @@ export class Effects {
     sun: THREE.Vector3,
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
+    slitAt: (x: number, z: number) => number | undefined,
   ) {
+    this.#slitAt = slitAt;
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
@@ -105,10 +111,12 @@ export class Effects {
       const weapon = this.#weapons()[event.weapon];
       const look = GUNS[weapon?.name ?? ""] ?? RIFLE;
       const delay = Math.random() * TICK_SECONDS;
-      if (event.type === "shot") this.#shot(event, look, delay);
+      if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
+      else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
       else if (event.type === "blast")
         this.#blast(event.x, event.z, (weapon?.blast_cm ?? 300) / 100);
+      else if (event.type === "collapse") this.#fall(event.x, event.z);
       else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
@@ -116,10 +124,11 @@ export class Effects {
     }
   }
 
-  advance(frame: Frame, seconds: number, lens: THREE.Camera): void {
+  advance(frame: Frame, damaged: readonly Structure[], seconds: number, lens: THREE.Camera): void {
     this.#particles.advance(seconds, lens);
     this.#tracers.advance(seconds);
     this.#smokeWrecks(seconds);
+    this.#smokeStructures(damaged, seconds);
     if (seconds > 0) this.#raiseDust(frame, seconds);
   }
 
@@ -131,14 +140,16 @@ export class Effects {
     const { x, z, toX, toZ, hit } = event;
     const from = this.#muzzle(x, z, toX, toZ, muzzle);
     const ground = this.#ground.heightAt(toX, toZ);
-    const to: Point = [toX, hit ? Math.max(ground + 1, this.#lip(toX, toZ, x, z)) : ground, toZ];
+    const slit = this.#slitAt(toX, toZ);
+    const body = slit ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
+    const to: Point = [toX, hit || slit !== undefined ? body : ground, toZ];
     this.#tracers.add(from, to, tracer.speed, tracer.width, tracer.colour, delay);
     this.#flash(from, flash, delay);
     if (flash > 2) this.#puffs(from, 5, 1.2, DUST, 1.6, delay);
     if (hit || splash === 0) return;
     const later = delay + Math.hypot(toX - x, toZ - z) / tracer.speed;
     this.#particles.add({
-      at: [toX, ground + 0.1, toZ],
+      at: [toX, slit === undefined ? ground + 0.1 : slit + around(0.5), toZ],
       speed: [around(0.5), 2.2 * splash + Math.random(), around(0.5)],
       seconds: 0.55 + 0.5 * Math.random(),
       colour: DUST,
@@ -148,6 +159,64 @@ export class Effects {
       drag: 3,
       delay: later,
     });
+  }
+
+  /** Claws at work: what they tear up, right in front of whoever strikes. */
+  #slash({ x, z, toX, toZ, hit }: BattleEvent & { type: "shot" }, delay: number): void {
+    const y = this.#ground.heightAt(toX, toZ) + 0.9;
+    const [dx, dz] = [toX - x, toZ - z];
+    for (let i = 0; i < (hit ? 5 : 2); i++) {
+      this.#particles.add({
+        at: [toX + around(0.25), y + around(0.35), toZ + around(0.25)],
+        speed: [dx * 0.8 + around(1.4), 1 + 1.6 * Math.random(), dz * 0.8 + around(1.4)],
+        seconds: 0.35 + 0.3 * Math.random(),
+        colour: hit ? BLOOD : DUST,
+        opacity: hit ? 0.85 : 0.4,
+        size: 0.16 + 0.14 * Math.random(),
+        grows: hit ? 0.3 : 1,
+        gravity: hit ? 7 : 0,
+        delay,
+      });
+    }
+  }
+
+  /** A structure comes down: a burst of dirt, then dust that hangs about. */
+  #fall(x: number, z: number): void {
+    this.#blast(x, z, 3.2);
+    for (let i = 0; i < 26; i++) {
+      const [angle, out] = [Math.random() * 2 * Math.PI, 1 + 3.5 * Math.random()];
+      const [atX, atZ] = [x + Math.cos(angle) * out, z + Math.sin(angle) * out];
+      this.#particles.add({
+        at: [atX, this.#ground.heightAt(atX, atZ) + 0.6, atZ],
+        speed: [Math.cos(angle) * 2.6, 0.5 + 1.8 * Math.random(), Math.sin(angle) * 2.6],
+        seconds: 4 + 4 * Math.random(),
+        colour: i % 4 === 0 ? SMOKE : DUST,
+        opacity: 0.55,
+        size: 2,
+        grows: 2.2,
+        gravity: -0.05,
+        drag: 1.6,
+      });
+    }
+  }
+
+  /** The worse the damage, the thicker the smoke. */
+  #smokeStructures(damaged: readonly Structure[], seconds: number): void {
+    this.#nextWisp -= seconds;
+    if (this.#nextWisp > 0 || damaged.length === 0) return;
+    this.#nextWisp = 0.2;
+    for (const { x, z, health, floor } of damaged) {
+      this.#particles.add({
+        at: [x + around(2), floor + 2.6, z + around(1.4)],
+        speed: [0.9 + around(0.3), 1.6 + Math.random(), 0.5 + around(0.3)],
+        seconds: 2.6 + 1.6 * Math.random(),
+        colour: SOOT,
+        opacity: 0.6 - 0.007 * health,
+        size: 0.8,
+        grows: 1.1,
+        drag: 0.3,
+      });
+    }
   }
 
   #launch(event: BattleEvent & { type: "launch" }, look: GunLook, delay: number): void {
@@ -328,7 +397,9 @@ export class Effects {
   #muzzle(x: number, z: number, toX: number, toZ: number, height: number): Point {
     const [dx, dz] = [toX - x, toZ - z];
     const length = Math.hypot(dx, dz) || 1;
-    const y = Math.max(this.#ground.heightAt(x, z) + height, this.#lip(x, z, toX, toZ));
+    const standing = () =>
+      Math.max(this.#ground.heightAt(x, z) + height, this.#lip(x, z, toX, toZ));
+    const y = this.#slitAt(x, z) ?? standing();
     return [x + (dx / length) * 0.7, y, z + (dz / length) * 0.7];
   }
 

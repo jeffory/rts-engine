@@ -20,16 +20,26 @@ export interface CommandTarget {
   move(units: number[], at: { x: number; z: number }, queue: boolean, attack: boolean): void;
   attack(units: number[], target: number, queue: boolean): void;
   stop(units: number[]): void;
+  /**
+   * Sends units to a structure, to do whatever makes sense there. Returns
+   * false if there is none at that point on the page.
+   */
+  visit(units: number[], x: number, y: number, queue: boolean): boolean;
+  /** How far away the structure at a point on the page is, or infinity. */
+  wallAt(x: number, y: number): number;
+  /** Our own unit inside the structure at a point on the page. */
+  garrisonAt(x: number, y: number): number | undefined;
   /** Brings the selected units into view. */
   centre(units: number[]): void;
   /** A click that selects nothing because a tool has claimed the left button. */
   claimed(): boolean;
   planTrench(): void;
+  planStructure(): void;
   /** Goes ahead with what the current tool shows. */
   confirm(queue: boolean): void;
   /** Puts the current tool away. Returns false if there is none. */
   cancel(): boolean;
-  /** Drops the trench plan at a point on the page. */
+  /** Drops the trench or structure planned at a point on the page. */
   abandon(x: number, y: number): void;
 }
 
@@ -133,9 +143,14 @@ export class CommandInput {
     else this.#selection.replace(units);
   }
 
+  #bodyAt(bodies: readonly Body[], { clientX, clientY }: PointerEvent): Body | undefined {
+    return bodyAt(bodies, clientX, clientY, this.#target.wallAt(clientX, clientY));
+  }
+
   #click(event: PointerEvent): void {
     const own = this.#own();
-    const body = bodyAt(own, event.clientX, event.clientY);
+    const garrison = this.#target.garrisonAt(event.clientX, event.clientY);
+    const body = this.#bodyAt(own, event) ?? own.find(({ unit }) => unit === garrison);
     const again =
       body?.unit === this.#lastClick.unit && event.timeStamp - this.#lastClick.at < DOUBLE_MS;
     this.#lastClick = { unit: body?.unit ?? -1, at: event.timeStamp };
@@ -161,11 +176,12 @@ export class CommandInput {
     if (this.#selection.size === 0) return;
     const { units } = this.#selection;
     const enemies = this.#target.bodies().filter((body) => body.owner !== this.#player);
-    const enemy = bodyAt(enemies, event.clientX, event.clientY);
+    const enemy = this.#bodyAt(enemies, event);
     if (enemy) {
       this.#target.attack(units, enemy.unit, event.shiftKey);
       return;
     }
+    if (this.#target.visit(units, event.clientX, event.clientY, event.shiftKey)) return;
     const at = this.#target.groundAt(event.clientX, event.clientY);
     if (at) this.#target.move(units, at, event.shiftKey, attack);
   }
@@ -187,6 +203,9 @@ export class CommandInput {
     } else if (event.code === "KeyD") {
       this.aim(false);
       this.#target.planTrench();
+    } else if (event.code === "KeyB") {
+      this.aim(false);
+      this.#target.planStructure();
     } else if (event.code === "Enter") {
       this.#target.confirm(event.shiftKey);
     } else if (event.code === "Delete" || event.code === "Backspace") {

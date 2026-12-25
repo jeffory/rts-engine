@@ -15,13 +15,14 @@ export class TerrainView {
   /** Outlines each chunk, brightest just after it was rebuilt. */
   readonly rebuilt = new THREE.Group();
 
+  readonly soil = soilMaterial(detailTexture());
+  readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+
   readonly #chunkRoot = new THREE.Group();
   readonly #worker = new Worker(new URL("../terrain/mesh.worker.ts", import.meta.url), {
     type: "module",
   });
   readonly #chunks: { group: THREE.Group; outline: THREE.LineSegments; age: number }[] = [];
-  readonly #soil = soilMaterial(detailTexture());
-  readonly #wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   readonly #straw = new THREE.MeshStandardMaterial({ color: 0x93845a, roughness: 1 });
   readonly #stone = new THREE.MeshStandardMaterial({
     color: 0x7a7264,
@@ -77,7 +78,7 @@ export class TerrainView {
     const specks = new THREE.Group();
     const grass = instances(this.#tuft, this.#straw, none);
     grass.receiveShadow = true;
-    specks.add(shadowed(new THREE.Mesh(wood, this.#wood)), grass);
+    specks.add(shadowed(new THREE.Mesh(wood, this.wood)), grass);
     specks.add(shadowed(instances(this.#pebble, this.#stone, none)));
     for (const speck of specks.children) speck.frustumCulled = false;
     return specks;
@@ -124,7 +125,7 @@ export class TerrainView {
     ground.setAttribute("cover", new THREE.BufferAttribute(cover, 4, true));
     ground.setIndex(new THREE.BufferAttribute(index, 1));
     ground.computeBoundingSphere();
-    chunk.group.add(shadowed(new THREE.Mesh(ground, this.#soil)));
+    chunk.group.add(shadowed(new THREE.Mesh(ground, this.soil)));
 
     if (mesh.timber.index.length > 0) {
       const timber = new THREE.BufferGeometry();
@@ -132,7 +133,7 @@ export class TerrainView {
       timber.setAttribute("normal", new THREE.BufferAttribute(mesh.timber.normal, 3));
       timber.setAttribute("color", new THREE.BufferAttribute(mesh.timber.colour, 4, true));
       timber.setIndex(new THREE.BufferAttribute(mesh.timber.index, 1));
-      chunk.group.add(shadowed(new THREE.Mesh(timber, this.#wood)));
+      chunk.group.add(shadowed(new THREE.Mesh(timber, this.wood)));
     }
 
     const grass = instances(this.#tuft, this.#straw, mesh.grass);

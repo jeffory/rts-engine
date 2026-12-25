@@ -1,6 +1,8 @@
 //! Commands: the only way anything outside the simulation can change it.
 
+use crate::structure::StructureId;
 use crate::trench::TrenchId;
+use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +62,35 @@ pub enum Action {
     /// Drops the plan of an unfinished trench. What is dug stays.
     AbandonTrench {
         trench: TrenchId,
+    },
+    /// Puts up a structure that faces a point. Units that cannot build ignore
+    /// this.
+    Build {
+        units: Vec<UnitId>,
+        kind: String,
+        at_cm: [i32; 2],
+        towards_cm: [i32; 2],
+        #[serde(default)]
+        queue: bool,
+    },
+    /// Goes to work on a structure that is unfinished or damaged.
+    ResumeBuilding {
+        units: Vec<UnitId>,
+        structure: StructureId,
+        #[serde(default)]
+        queue: bool,
+    },
+    /// Gives an unfinished structure up.
+    AbandonStructure {
+        structure: StructureId,
+    },
+    /// Goes into a finished structure. Only one unit fits, so the nearest of
+    /// these does it. It comes out again when it is told to go somewhere.
+    Enter {
+        units: Vec<UnitId>,
+        structure: StructureId,
+        #[serde(default)]
+        queue: bool,
     },
     /// Blows a crater anywhere. Only obeyed in scenarios marked `sandbox`.
     Explode {

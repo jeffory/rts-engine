@@ -1,12 +1,16 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod building;
+mod charge;
 mod combat;
 mod digging;
+mod garrison;
 mod movement;
 mod orders;
 mod tactics;
 
 pub use combat::{Event, PINNED, SUPPRESSED};
+pub use garrison::Berth;
 
 use crate::command::{Action, PlayerId, UnitId};
 use crate::cover::CoverMap;
@@ -15,6 +19,7 @@ use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
 use crate::nav::NavGrid;
 use crate::rng::Rng;
+use crate::structure::{Site, Structure, StructureId};
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
 use crate::trench::{TrenchId, TrenchPlan};
 use crate::weapon::WeaponId;
@@ -69,6 +74,10 @@ pub struct Entity {
     /// when it is not set up.
     set_up: u16,
     aim: Vec2,
+    /// Its place inside a structure.
+    pub berth: Option<Berth>,
+    /// It is putting up or mending a structure.
+    building: bool,
 }
 
 /// One of the two places on a section of trench.
@@ -99,8 +108,9 @@ impl Entity {
         self.goal.or(self.spot)
     }
 
-    pub fn is_digging(&self) -> bool {
-        self.task.is_some() && self.goal.is_none()
+    /// Digging or building, so its hands are not free.
+    pub fn is_working(&self) -> bool {
+        self.building || self.task.is_some() && self.goal.is_none()
     }
 }
 
@@ -119,6 +129,12 @@ pub enum Order {
     },
     Dig {
         trench: TrenchId,
+    },
+    Build {
+        structure: StructureId,
+    },
+    Enter {
+        structure: StructureId,
     },
 }
 
@@ -174,6 +190,9 @@ pub struct World {
     trenches: Vec<TrenchPlan>,
     next_trench: u16,
     trench_changes: u32,
+    structures: Vec<Structure>,
+    next_structure: u16,
+    structure_changes: u32,
     shells: Vec<Shell>,
     /// What happened in the last tick.
     events: Vec<Event>,
@@ -199,6 +218,9 @@ impl World {
             trenches: Vec::new(),
             next_trench: 0,
             trench_changes: 0,
+            structures: Vec::new(),
+            next_structure: 0,
+            structure_changes: 0,
             shells: Vec::new(),
             events: Vec::new(),
         }
@@ -214,6 +236,11 @@ impl World {
 
     pub fn terrain(&self) -> &Terrain {
         &self.terrain
+    }
+
+    /// Height of the ground under a point.
+    pub fn ground_cm(&self, at: Vec2) -> i32 {
+        self.cover.ground_cm(&self.terrain, self.clamp_to_map(at))
     }
 
     /// Lets players use the commands that exist for testing.
@@ -287,6 +314,8 @@ impl World {
                 burst: 0,
                 set_up: 0,
                 aim: Vec2::ZERO,
+                berth: None,
+                building: false,
             });
         }
         self.units.push(Unit {
@@ -377,6 +406,61 @@ impl World {
                 true
             }
             Action::AbandonTrench { trench } => self.abandon_trench(player, *trench),
+            Action::Build {
+                units,
+                kind,
+                at_cm,
+                towards_cm,
+                queue,
+            } => {
+                let units = self.builders(player, units);
+                let site = Site::new(Vec2::from_cm(*at_cm), Vec2::from_cm(*towards_cm));
+                let Some(kind) = self.data.find_structure(kind).filter(|_| !units.is_empty())
+                else {
+                    return false;
+                };
+                let Some(structure) = self.plan_structure(player, kind, site) else {
+                    return false;
+                };
+                self.give(&units, *queue, |_| Order::Build { structure });
+                true
+            }
+            Action::ResumeBuilding {
+                units,
+                structure,
+                queue,
+            } => {
+                let units = self.builders(player, units);
+                let structure = *structure;
+                if units.is_empty() || !self.needs_work(structure) {
+                    return false;
+                }
+                self.give(&units, *queue, |_| Order::Build { structure });
+                true
+            }
+            Action::AbandonStructure { structure } => self.abandon_structure(player, *structure),
+            Action::Enter {
+                units,
+                structure,
+                queue,
+            } => {
+                let mut units = self.obeying(player, units);
+                units.retain(|&i| self.can_enter(i, *structure));
+                let Some(door) = self
+                    .structure(*structure)
+                    .map(|s| s.site.door(self.data.structure(s.kind)))
+                else {
+                    return false;
+                };
+                let nearest = units
+                    .into_iter()
+                    .min_by_key(|&i| ((self.position(i, *queue) - door).length(), i));
+                let Some(unit) = nearest else { return false };
+                self.give(&[unit], *queue, |_| Order::Enter {
+                    structure: *structure,
+                });
+                true
+            }
             Action::Explode {
                 at_cm,
                 radius_cm,
@@ -414,6 +498,12 @@ impl World {
         units
     }
 
+    fn builders(&self, player: PlayerId, ids: &[UnitId]) -> Vec<usize> {
+        let mut units = self.obeying(player, ids);
+        units.retain(|&i| self.data.unit(self.units[i].kind).can_build);
+        units
+    }
+
     pub fn step(&mut self) {
         self.events.clear();
         for grid in &mut self.grids {
@@ -423,8 +513,10 @@ impl World {
         let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
         self.check_routes(&finished);
         self.think();
+        self.use_doors();
         self.move_everyone();
         self.dig_everyone();
+        self.build_everyone();
         self.fight();
         self.finish_orders();
         self.tick += 1;

@@ -11,7 +11,7 @@ import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
-import { healthIn, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
+import { healthIn, isInside, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
 
 export function createDebugApi(sim: SimClient, view: View, player: Player) {
   /** Resolves once the newest snapshot and terrain are on screen. */
@@ -31,7 +31,7 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
         seed === undefined ? undefined : BigInt(seed),
       );
       view.setMap(info.map_size_m);
-      player.selection.reset();
+      player.reset();
     },
     pause: () => sim.setPace({ paused: true }),
     resume: (speed = 1) => sim.setPace({ paused: false, speed }),
@@ -59,6 +59,10 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
     selected: () => player.selection.units,
     /** Our unfinished trenches, as the page knows them. */
     trenches: () => player.trenches.plans,
+    /** Everything built or planned, as the page knows it. */
+    structures: () => player.structures.all,
+    /** What the build tool shows, if it is in use. */
+    site: () => player.structures.tool.ghost,
     /** Whether the trench tool is in use. */
     planning: () => player.trenches.tool.active,
     /** Order markers on screen at this moment. */
@@ -87,6 +91,7 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
         health: healthIn(now?.state[i] ?? 0),
         suppression: suppressionIn(now?.state[i] ?? 0),
         pinned: isPinned(now?.packed[i] ?? 0),
+        inside: isInside(now?.packed[i] ?? 0),
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
       }));
       return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };

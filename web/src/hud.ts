@@ -2,7 +2,7 @@
 
 import type { Selection } from "./input/selection.ts";
 import type { UnitKind } from "./sim/module.ts";
-import { healthIn, isPinned, isSuppressed, type Snapshot } from "./sim/snapshot.ts";
+import { healthIn, isInside, isPinned, isSuppressed, type Snapshot } from "./sim/snapshot.ts";
 
 interface Group {
   units: Set<number>;
@@ -10,11 +10,13 @@ interface Group {
   health: number;
   suppressed: Set<number>;
   pinned: Set<number>;
+  inside: Set<number>;
 }
 
 export interface HudActions {
   attack(): void;
   planTrench(): void;
+  planStructure(): void;
 }
 
 export class Hud {
@@ -22,6 +24,7 @@ export class Hud {
   readonly #list = document.createElement("ul");
   readonly #selection: Selection;
   readonly #dig = button("Dig a trench", "D");
+  readonly #build = button("Build a bunker", "B");
   readonly #attack = button("Attack-move", "A");
   #shown = "";
 
@@ -31,13 +34,16 @@ export class Hud {
     this.#panel.hidden = true;
     this.#attack.addEventListener("click", actions.attack);
     this.#dig.addEventListener("click", actions.planTrench);
-    this.#panel.append(this.#list, this.#attack, this.#dig);
+    this.#build.addEventListener("click", actions.planStructure);
+    this.#panel.append(this.#list, this.#attack, this.#dig, this.#build);
     document.body.append(this.#panel);
   }
 
-  /** Whether the attack button looks pressed. */
-  set aiming(on: boolean) {
-    this.#attack.setAttribute("aria-pressed", String(on));
+  /** The button of the tool in use looks pressed. */
+  set using(tool: "attack" | "trench" | "structure" | undefined) {
+    this.#attack.setAttribute("aria-pressed", String(tool === "attack"));
+    this.#dig.setAttribute("aria-pressed", String(tool === "trench"));
+    this.#build.setAttribute("aria-pressed", String(tool === "structure"));
   }
 
   update(snapshot: Snapshot | undefined, kinds: readonly UnitKind[]): void {
@@ -51,23 +57,26 @@ export class Hud {
         health: 0,
         suppressed: new Set(),
         pinned: new Set(),
+        inside: new Set(),
       };
       groups.set(kind, group);
       group.units.add(unit);
       group.health += healthIn(snapshot?.state[i] ?? 0);
       const packed = snapshot?.packed[i] ?? 0;
+      if (isInside(packed)) group.inside.add(unit);
       if (isPinned(packed)) group.pinned.add(unit);
       else if (isSuppressed(packed)) group.suppressed.add(unit);
     }
     const rows = [...groups]
       .sort(([a], [b]) => a - b)
-      .map(([kind, { units, health, suppressed, pinned }]) => {
+      .map(([kind, { units, health, suppressed, pinned, inside }]) => {
         const full = units.size * (kinds[kind]?.members ?? 1);
         return {
           count: units.size,
           name: label(kinds[kind]?.name ?? "?", units.size),
           strength: Math.max(1, Math.round(health / full)),
           state: trouble(units.size, suppressed.size, pinned.size),
+          place: inside.size > 0 ? `${some(units.size, inside.size)}in a bunker` : "",
           pinned: pinned.size > 0,
         };
       });
@@ -76,9 +85,12 @@ export class Hud {
     if (key === this.#shown) return;
     this.#shown = key;
     this.#panel.hidden = rows.length === 0;
-    this.#dig.hidden = ![...groups.keys()].some((kind) => kinds[kind]?.digs);
+    const any = (able: (kind: UnitKind) => boolean) =>
+      [...groups.keys()].some((kind) => kinds[kind] && able(kinds[kind]));
+    this.#dig.hidden = !any(({ digs }) => digs);
+    this.#build.hidden = !any(({ can_build }) => can_build);
     this.#list.replaceChildren(
-      ...rows.map(({ count, name, strength, state, pinned }) => {
+      ...rows.map(({ count, name, strength, state, place, pinned }) => {
         const item = document.createElement("li");
         const title = document.createElement("span");
         const number = document.createElement("b");
@@ -90,7 +102,9 @@ export class Hud {
         const note = document.createElement("em");
         note.textContent = state;
         note.classList.toggle("pinned", pinned);
-        item.append(title, bar, note);
+        const where = document.createElement("small");
+        where.textContent = place;
+        item.append(title, bar, where, note);
         return item;
       }),
     );
@@ -106,9 +120,13 @@ function button(text: string, key: string): HTMLButtonElement {
 
 /** Says what is wrong with squads, or nothing. */
 function trouble(all: number, suppressed: number, pinned: number): string {
-  const some = (count: number) => (count === all ? "" : `${count} `);
-  if (pinned > 0) return `${some(pinned)}pinned down`;
-  return suppressed > 0 ? `${some(suppressed)}under heavy fire` : "";
+  if (pinned > 0) return `${some(all, pinned)}pinned down`;
+  return suppressed > 0 ? `${some(all, suppressed)}under heavy fire` : "";
+}
+
+/** The number, unless it is all of them. */
+function some(all: number, count: number): string {
+  return count === all ? "" : `${count} `;
 }
 
 /** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */

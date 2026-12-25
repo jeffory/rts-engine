@@ -2,9 +2,11 @@
 
 use crate::command::{PlayerId, UnitId};
 use crate::fx::Vec2;
+use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out};
 use crate::world::{Entity, World};
+use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
 
@@ -17,6 +19,15 @@ pub enum Query {
     Trenches,
     /// What a trench along this line would be, as if it were one of them.
     TrenchPreview { line_cm: Vec<[i32; 2]> },
+    /// Everything that has been built or planned. See `write_structure`.
+    Structures,
+    /// Whether a structure can be put here: 1 or 0, then the height of its
+    /// floor in centimetres.
+    SitePreview {
+        kind: String,
+        at_cm: [i32; 2],
+        towards_cm: [i32; 2],
+    },
     /// Where units of a player would take up position if they were sent
     /// somewhere: x and z in centimetres and the protection there in percent,
     /// or -1 for those who do not use cover.
@@ -61,6 +72,23 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             let sections = lay_out(world.terrain(), line_cm);
             write_trench(world.terrain(), [-1, -1], &sections, out);
         }
+        Query::Structures => {
+            for structure in world.structures() {
+                write_structure(world, structure, out);
+            }
+        }
+        Query::SitePreview {
+            kind,
+            at_cm,
+            towards_cm,
+        } => {
+            let at = Vec2::from_cm(*at_cm);
+            let site = Site::new(at, Vec2::from_cm(*towards_cm));
+            let kind = world.data().find_structure(kind);
+            let floor = kind.and_then(|kind| world.floor_for(kind, site));
+            let ground = world.ground_cm(at);
+            out.extend([i32::from(floor.is_some()), floor.unwrap_or(ground)]);
+        }
         Query::Places {
             player,
             units,
@@ -94,6 +122,30 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             }
         }
     }
+}
+
+/// Its id, owner and kind, x and z in centimetres, the way it faces as
+/// x | z << 16 where 1 is 16384, the height of its floor in centimetres, its
+/// health in percent, 1 if it is finished, the unit inside or -1, and how many
+/// of that are inside.
+fn write_structure(world: &World, structure: &Structure, out: &mut Vec<i32>) {
+    let kind = world.data().structure(structure.kind);
+    let Site { at, facing } = structure.site;
+    let inside = |e: &&Entity| e.berth.is_some_and(|b| b.structure == structure.id);
+    out.extend([
+        i32::from(structure.id.0),
+        i32::from(structure.owner.0),
+        i32::from(structure.kind),
+    ]);
+    out.extend(at.to_cm());
+    out.extend([
+        ((facing.x.raw() / 4) & 0xffff) | ((facing.z.raw() / 4) << 16),
+        structure.floor_cm,
+        kind.percent(structure.health),
+        i32::from(structure.finished),
+        structure.garrison.map_or(-1, |unit| i32::from(unit.0)),
+        world.entities().iter().filter(inside).count() as i32,
+    ]);
 }
 
 /// Per unit: its id, the number of points on its route, the number of places

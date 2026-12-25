@@ -1,7 +1,7 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 4;
-export const HEADER_WORDS = 5;
+export const SNAPSHOT_VERSION = 5;
+export const HEADER_WORDS = 6;
 export const COLUMNS = 7;
 export const EVENT_WORDS = 8;
 
@@ -10,10 +10,13 @@ const METRES = 1 / 65536;
 /** What one entry of the `packed` column holds. */
 export const kindIn = (packed: number): number => packed & 0xffff;
 export const ownerIn = (packed: number): number => (packed >>> 16) & 0xff;
-export const isDigging = (packed: number): boolean => (packed & (1 << 24)) !== 0;
+/** Digging or building. */
+export const isWorking = (packed: number): boolean => (packed & (1 << 24)) !== 0;
 /** Under so much fire that it moves and shoots worse. */
 export const isSuppressed = (packed: number): boolean => (packed & (2 << 24)) !== 0;
 export const isPinned = (packed: number): boolean => (packed & (4 << 24)) !== 0;
+/** In a structure, at one of its ports. */
+export const isInside = (packed: number): boolean => (packed & (16 << 24)) !== 0;
 
 /** What one entry of the `state` column holds. Both are in percent. */
 export const healthIn = (state: number): number => state & 0xff;
@@ -40,6 +43,8 @@ export type BattleEvent = Happening &
     | { type: "launch"; toX: number; toZ: number; seconds: number }
     | { type: "blast" }
     | { type: "death"; kind: number; owner: number; heading: number }
+    /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
+    | { type: "collapse"; kind: number; heading: number }
   );
 
 export interface Snapshot {
@@ -48,6 +53,8 @@ export interface Snapshot {
   readonly count: number;
   /** Differs from the last one whenever a trench plan changed in any way. */
   readonly trenchChanges: number;
+  /** The same for structures, planned or built. */
+  readonly structureChanges: number;
   /** Ascending. */
   readonly ids: Int32Array;
   readonly unitIds: Int32Array;
@@ -66,7 +73,8 @@ export interface Snapshot {
 
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const header = new Int32Array(buffer, 0, HEADER_WORDS);
-  const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0] = header;
+  const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0, structureChanges = 0] =
+    header;
   if (version !== SNAPSHOT_VERSION) {
     throw new Error(`snapshot version ${version}, expected ${SNAPSHOT_VERSION}: rebuild the WASM`);
   }
@@ -84,6 +92,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     tick,
     count,
     trenchChanges,
+    structureChanges,
     ids,
     unitIds,
     packed,
@@ -110,6 +119,8 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
       return { ...common, type: "launch", toX, toZ, seconds: number / 20 };
     case 3:
       return { ...common, type: "blast" };
+    case 5:
+      return { ...common, type: "collapse", kind: number, heading: Math.atan2(toX, -toZ) };
     case 4: {
       const heading = Math.atan2(toX, -toZ);
       return { ...common, type: "death", kind: kindIn(number), owner: ownerIn(number), heading };

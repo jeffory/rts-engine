@@ -73,5 +73,16 @@
       "shell_cm_s": 3500,
       "scatter_cm": 450
     }
+  },
+  "blades": {
+    "range_cm": 170,
+    "near_percent": 75,
+    "far_percent": 75,
+    "reload_ms": 800,
+    "damage": 38,
+    "penetration": 24,
+    "suppression": 25,
+    "moving_percent": 100,
+    "melee": true
   }
 }

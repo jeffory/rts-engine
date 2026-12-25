@@ -232,7 +232,7 @@ pub extern "C" fn info() {
             .data()
             .units()
             .iter()
-            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members }))
+            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members, "can_build": u.can_build, "can_garrison": u.can_garrison }))
             .collect();
         let weapons: Vec<_> = session
             .world()
@@ -244,11 +244,36 @@ pub extern "C" fn info() {
                     "name": w.name,
                     "range_cm": w.range.to_cm(),
                     "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
+                    "melee": w.melee,
+                })
+            })
+            .collect();
+        let structures: Vec<_> = session
+            .world()
+            .data()
+            .structures()
+            .iter()
+            .map(|s| {
+                let [half_width, half_depth] = s.half.to_cm();
+                serde_json::json!({
+                    "name": s.name,
+                    "width_cm": half_width * 2,
+                    "depth_cm": half_depth * 2,
+                    "height_cm": s.height_cm,
+                    "port_height_cm": s.port_height_cm,
+                    "port_arc_deg": s.arc_deg,
+                    // To the right and to the front of its middle, then the
+                    // way it faces, which is also to the right and the front.
+                    "ports": s.ports().iter().map(|(at, way)| {
+                        let ([x, z], [right, front]) = (at.to_cm(), way.to_cm());
+                        [x, z, right / 100, front / 100]
+                    }).collect::<Vec<_>>(),
                 })
             })
             .collect();
         h.text = serde_json::json!({
             "weapons": weapons,
+            "structures": structures,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
             "sandbox": session.scenario().sandbox,

@@ -1,0 +1,98 @@
+{
+  "name": "bunker-holds",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [
+    80,
+    100
+  ],
+  "ticks": 5000,
+  "map": {
+    "size_m": 256
+  },
+  "structures": [
+    {
+      "player": 0,
+      "kind": "bunker",
+      "at_cm": [
+        12800,
+        12800
+      ],
+      "towards_cm": [
+        12800,
+        0
+      ]
+    }
+  ],
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        12800,
+        13600
+      ]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [
+        12000,
+        4500
+      ]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [
+        13600,
+        4500
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 0,
+      "player": 0,
+      "action": {
+        "enter": {
+          "units": [
+            0
+          ],
+          "structure": 0
+        }
+      }
+    },
+    {
+      "tick": 20,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [
+            1,
+            2
+          ],
+          "to_cm": [
+            12800,
+            12800
+          ],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    },
+    {
+      "garrisoned": {
+        "units": [
+          0
+        ]
+      }
+    }
+  ]
+}

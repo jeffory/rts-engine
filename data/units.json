@@ -15,7 +15,8 @@
         "rifle",
         8
       ]
-    ]
+    ],
+    "can_garrison": true
   },
   "machine_gun_squad": {
     "members": 4,
@@ -37,7 +38,8 @@
         "rifle",
         3
       ]
-    ]
+    ],
+    "can_garrison": true
   },
   "engineer_squad": {
     "members": 4,
@@ -56,7 +58,9 @@
         "rifle",
         4
       ]
-    ]
+    ],
+    "can_garrison": true,
+    "can_build": true
   },
   "mortar_squad": {
     "members": 3,
@@ -115,6 +119,25 @@
       [
         "tank_gun",
         1
+      ]
+    ]
+  },
+  "carver_pack": {
+    "members": 12,
+    "movement": "scuttle",
+    "speed_cm_s": 780,
+    "accel_cm_s2": 3000,
+    "turn_deg_s": 720,
+    "radius_cm": 45,
+    "spacing_cm": 170,
+    "health": 55,
+    "armour": 0,
+    "eyes_cm": 110,
+    "charges_cm": 2600,
+    "weapons": [
+      [
+        "blades",
+        12
       ]
     ]
   }

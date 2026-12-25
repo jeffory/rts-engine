@@ -11,7 +11,7 @@ export interface MeshBatch {
   chunks: ChunkMesh[];
 }
 
-const field = new TerrainField();
+const field = new TerrainField({ structures: false });
 let waiting: ArrayBuffer[] = [];
 
 self.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {

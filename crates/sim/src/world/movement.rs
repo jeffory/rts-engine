@@ -105,6 +105,9 @@ impl World {
                     hurry_limit,
                 };
                 let e = &mut next[index];
+                if e.berth.is_some() {
+                    continue;
+                }
                 if e.climbing > 0 {
                     e.climbing -= 1;
                     e.velocity = Vec2::ZERO;
@@ -166,7 +169,9 @@ impl World {
             // Start with someone else each tick, so that everyone gets a turn.
             let i = (i + self.tick as usize) % count;
             let e = &self.entities[i];
-            let Some(goal) = e.goal else { continue };
+            let Some(goal) = e.goal.filter(|_| e.berth.is_none()) else {
+                continue;
+            };
             let unit = &self.units[usize::from(e.unit.0)];
             let grid = self.grid(unit.kind);
             let cell = grid.cell_at(e.pos);
@@ -207,7 +212,7 @@ impl World {
     }
 
     /// Whether someone can simply walk to a point.
-    fn sees(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
+    pub(super) fn sees(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
         (to - from).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear(grid, from, to)
     }
 
@@ -228,6 +233,9 @@ impl World {
     fn crowd(&self) -> Crowd {
         let mut crowd = Crowd::new(self.terrain.size() as i32);
         for (tag, e) in self.entities.iter().enumerate() {
+            if e.berth.is_some() {
+                continue;
+            }
             crowd.add(Circle {
                 tag,
                 pos: e.pos,
@@ -402,6 +410,9 @@ impl World {
         let mut pushes = alloc::vec![Vec2::ZERO; self.entities.len()];
         for (i, push) in pushes.iter_mut().enumerate() {
             let me = &self.entities[i];
+            if me.berth.is_some() {
+                continue;
+            }
             let radius = self.radius_of(i);
             for other in crowd.near(me.pos, radius - slack) {
                 if other.tag == i {
@@ -466,7 +477,9 @@ impl World {
     fn settle_or_retry(&mut self) {
         let mut stuck = Vec::new();
         for e in &mut self.entities {
-            let Some(goal) = e.goal else { continue };
+            let Some(goal) = e.goal.filter(|_| e.berth.is_none()) else {
+                continue;
+            };
             let enough = match e.stalled {
                 0..2 => continue,
                 2..5 => Fx::from_int(3),

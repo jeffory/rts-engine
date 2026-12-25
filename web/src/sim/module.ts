@@ -8,6 +8,21 @@ export type Action =
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
   | { abandon_trench: { trench: number } }
+  /** Units that cannot build ignore these two. */
+  | {
+      build: {
+        units: number[];
+        kind: string;
+        at_cm: [number, number];
+        towards_cm: [number, number];
+        queue?: boolean;
+      };
+    }
+  /** Goes on with an unfinished structure, or mends a damaged one. */
+  | { resume_building: { units: number[]; structure: number; queue?: boolean } }
+  | { abandon_structure: { structure: number } }
+  /** Only the first unit that fits goes in. */
+  | { enter: { units: number[]; structure: number; queue?: boolean } }
   /** Obeyed only in scenarios marked `sandbox`. */
   | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } };
 
@@ -19,6 +34,10 @@ export type Query =
   | "trenches"
   /** What a trench along this line would be, for `decodeTrenches`. */
   | { trench_preview: { line_cm: [number, number][] } }
+  /** Everything built or planned, for `decodeStructures`. */
+  | "structures"
+  /** Whether a structure can be put here, for `decodeSite`. */
+  | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
   /** Where units would take up position at a point, for `decodeWorth`. */
   | { places: { player: number; units: number[]; to_cm: [number, number] } }
   /** What the ground is worth as cover to a unit, for `decodeWorth`. */
@@ -34,6 +53,10 @@ export interface UnitKind {
   radius_cm: number;
   /** Whether it can dig trenches. */
   digs: boolean;
+  /** Whether it can put up structures. */
+  can_build: boolean;
+  /** Whether it can go inside them. */
+  can_garrison: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;
   /** How many there are at full strength. */
@@ -45,6 +68,25 @@ export interface WeaponKind {
   range_cm: number;
   /** Radius of its explosion, or 0. */
   blast_cm: number;
+  /** Only reaches those who are right next to it. */
+  melee: boolean;
+}
+
+export interface StructureKind {
+  name: string;
+  width_cm: number;
+  /** From the front to the back, where the door is. */
+  depth_cm: number;
+  height_cm: number;
+  /** Above its floor. */
+  port_height_cm: number;
+  /** How far round someone at a port can see and hit. */
+  port_arc_deg: number;
+  /**
+   * One for everyone who fits inside: where that person is, in centimetres to
+   * the right and to the front of its middle, and which way they face.
+   */
+  ports: [right: number, front: number, facesRight: number, facesFront: number][];
 }
 
 export interface BattleInfo {
@@ -55,6 +97,8 @@ export interface BattleInfo {
   unit_kinds: UnitKind[];
   /** Indexed by the weapon number in a snapshot. */
   weapons: WeaponKind[];
+  /** Indexed by the kind number in a `Structure`. */
+  structures: StructureKind[];
 }
 
 export interface Report {

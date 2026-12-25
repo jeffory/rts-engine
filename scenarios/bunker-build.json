@@ -1,0 +1,128 @@
+{
+  "name": "bunker-build",
+  "seed": 1,
+  "seeds": 8,
+  "ticks": 2400,
+  "map": {
+    "size_m": 256
+  },
+  "truce": true,
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        12800,
+        15000
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [
+        13600,
+        15600
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        12000,
+        15600
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [
+            0
+          ],
+          "kind": "bunker",
+          "at_cm": [
+            12800,
+            12800
+          ],
+          "towards_cm": [
+            12800,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "tick": 1100,
+      "player": 0,
+      "action": {
+        "enter": {
+          "units": [
+            1
+          ],
+          "structure": 0
+        }
+      }
+    },
+    {
+      "tick": 1500,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            1
+          ],
+          "to_cm": [
+            12800,
+            9000
+          ]
+        }
+      }
+    },
+    {
+      "tick": 1800,
+      "player": 0,
+      "action": {
+        "enter": {
+          "units": [
+            2
+          ],
+          "structure": 0
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "standing": {
+        "at_cm": [
+          12800,
+          12800
+        ],
+        "standing": true
+      }
+    },
+    {
+      "garrisoned": {
+        "units": [
+          2
+        ]
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          1
+        ],
+        "at_cm": [
+          12800,
+          9000
+        ],
+        "radius_cm": 800
+      }
+    },
+    "all_idle"
+  ]
+}

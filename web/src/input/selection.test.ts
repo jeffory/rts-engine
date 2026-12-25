@@ -54,6 +54,7 @@ describe("picking", () => {
     x,
     y,
     radius,
+    distance: 30,
     kind: 0,
     owner: 0,
   });
@@ -69,6 +70,12 @@ describe("picking", () => {
     const bodies = [body(1, 100, 100, 50), body(2, 140, 100)];
     expect(bodyAt(bodies, 139, 101)?.unit).toBe(2);
     expect(bodyAt(bodies, 80, 100)?.unit).toBe(1);
+  });
+
+  test("whoever is behind a wall is not under the mouse", () => {
+    const bodies = [{ ...body(1, 100, 100), distance: 40 }];
+    expect(bodyAt(bodies, 100, 100, 45)?.unit).toBe(1);
+    expect(bodyAt(bodies, 100, 100, 35)).toBeUndefined();
   });
 
   test("a box takes a whole squad if it touches one member, dragged either way", () => {

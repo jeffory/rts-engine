@@ -6,9 +6,10 @@ import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import {
   type BattleEvent,
-  isDigging,
+  isInside,
   isPinned,
   isSuppressed,
+  isWorking,
   kindIn,
   ownerIn,
   weaponIn,
@@ -17,11 +18,12 @@ import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 
 const MAX_PER_MODEL = 1024;
-const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
+export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 
 interface Look {
   /** File name in `src/models`. */
   model: string;
+  body: "soldier" | "vehicle" | "beast";
   /** Half the distance between the points it rests on. 0 stays upright. */
   footing: number;
   /** Team paint covers upper surfaces above this height, in metres... */
@@ -33,7 +35,7 @@ interface Look {
 }
 
 const soldier = (model: string, brightness: number): Look => {
-  return { model, footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
+  return { model, body: "soldier", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
 };
 const RIFLEMAN = soldier("rifleman", 1.6);
 /** Those who carry one of these look the part, whatever squad they are in. */
@@ -47,8 +49,18 @@ const LOOKS: Record<string, Look> = {
   rifle_squad: RIFLEMAN,
   machine_gun_squad: RIFLEMAN,
   mortar_squad: RIFLEMAN,
+  carver_pack: {
+    model: "creature",
+    body: "beast",
+    footing: 0.5,
+    // Nobody paints these.
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 1.5,
+  },
   light_vehicle: {
     model: "light_vehicle",
+    body: "vehicle",
     footing: 1.4,
     paintFrom: 1.2,
     paintWidth: 0.42,
@@ -56,13 +68,21 @@ const LOOKS: Record<string, Look> = {
   },
   heavy_vehicle: {
     model: "heavy_vehicle",
+    body: "vehicle",
     footing: 2,
     paintFrom: 1.4,
     paintWidth: 0.55,
     brightness: 1.6,
   },
 };
-const UNKNOWN: Look = { model: "", footing: 0, paintFrom: 1, paintWidth: 1, brightness: 1 };
+const UNKNOWN: Look = {
+  model: "",
+  body: "soldier",
+  footing: 0,
+  paintFrom: 1,
+  paintWidth: 1,
+  brightness: 1,
+};
 
 const FILES = import.meta.glob<string>("../models/*.glb", {
   query: "?url",
@@ -87,6 +107,15 @@ const DUG_IN_M = 0.6;
 /** Those who lie down follow the slope, measured this far out. */
 const LYING_FOOTING = 0.8;
 
+/** Metres that a pair of steps takes, and how high and how far it rocks. */
+const GAITS = {
+  soldier: { stride: 1.5, rise: 0.05, pitch: 0, roll: 0.035 },
+  beast: { stride: 2.6, rise: 0.3, pitch: 0.2, roll: 0.05 },
+} as const;
+/** Slower than this, in metres per second, nobody seems to take steps. */
+const STEPPING_SPEED = 0.6;
+const LUNGE_SECONDS = 0.32;
+
 const FALLING_SECONDS = 0.45;
 const LYING_SECONDS = 26;
 const SINKING_SECONDS = 4;
@@ -100,6 +129,11 @@ interface Walker {
   z: number;
   /** From 0, upright, to 1, down. */
   low: number;
+  /** Metres gone, and how much that shows, from 0 to 1. */
+  gone: number;
+  stepping: number;
+  /** Seconds left of a blow it is striking. */
+  lunge: number;
   seen: number;
 }
 
@@ -149,10 +183,17 @@ export class UnitView {
     );
   }
 
-  /** Those who died fall down where they stood. */
-  show(events: readonly BattleEvent[]): void {
+  /**
+   * Those who died fall down where they stood, unless `atPort` says that this
+   * was inside a structure.
+   */
+  show(events: readonly BattleEvent[], atPort: (x: number, z: number) => boolean): void {
     for (const event of events) {
-      if (event.type !== "death") continue;
+      if (event.type === "shot" && this.#weapons()[event.weapon]?.melee) {
+        const walker = this.#walkers.get(event.entity);
+        if (walker) walker.lunge = LUNGE_SECONDS;
+      }
+      if (event.type !== "death" || atPort(event.x, event.z)) continue;
       const { x, z, heading, owner, entity } = event;
       const side = entity % 3;
       this.#fallen.push({
@@ -189,19 +230,22 @@ export class UnitView {
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
+      if (isInside(packed)) continue;
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const heading = frame.heading[i] ?? 0;
       const look = this.#lookOf(kindIn(packed), weaponIn(frame.state[i] ?? 0));
       const height = ground.heightAt(x, z);
       const walker = this.#ease(frame.ids[i] ?? 0, x, height, z, seconds);
-      const down = look.footing > 0 ? 0 : isPinned(packed) ? 1 : isSuppressed(packed) ? 0.45 : 0;
+      const down =
+        look.body !== "soldier" ? 0 : isPinned(packed) ? 1 : isSuppressed(packed) ? 0.45 : 0;
       const step = STANCE_RATE * seconds;
       walker.low += Math.max(-step, Math.min(step, down - walker.low));
       if (!this.#inView(x, walker.y, z)) continue;
       const dugIn = ground.dugAt(x, z) > DUG_IN_M;
       const footing = walker.low > 0 && !dugIn ? LYING_FOOTING : look.footing;
       place(this.#matrix, ground, footing, heading, x, walker.y - height, z);
-      if (isDigging(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
+      if (look.body !== "vehicle") stride(this.#matrix, walker, GAITS[look.body]);
+      if (isWorking(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
       if (walker.low > 0) crouch(this.#matrix, walker.low, dugIn);
       this.#draw(look, this.#colours[owner % this.#colours.length]);
     }
@@ -231,7 +275,7 @@ export class UnitView {
     for (const body of this.#fallen) {
       body.age += seconds;
       const { look, x, z, heading, age } = body;
-      const vehicle = look.footing > 0;
+      const vehicle = look.body === "vehicle";
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       // In a trench there is no room to stretch out. They slump down instead.
@@ -240,8 +284,13 @@ export class UnitView {
       place(this.#matrix, ground, footing, heading, x, -sunk * (vehicle ? 2.6 : 0.6), z);
       if (!vehicle) {
         const fall = Math.min(1, age / FALLING_SECONDS) ** 2;
-        const [tilt, rise] = dugIn ? [0.62 * body.tilt, -0.5] : [body.tilt, 0.2];
-        bend.makeRotationX(tilt * fall).setPosition(0, rise * fall, 0);
+        if (look.body === "beast") {
+          // Over on its side, legs in the air.
+          bend.makeRotationZ(1.35 * body.tilt * fall).setPosition(0, 0.62 * fall, 0);
+        } else {
+          const [tilt, rise] = dugIn ? [0.62 * body.tilt, -0.5] : [body.tilt, 0.2];
+          bend.makeRotationX(tilt * fall).setPosition(0, rise * fall, 0);
+        }
         turn.makeRotationY(body.roll * fall);
         this.#matrix.multiply(turn).multiply(bend);
       }
@@ -255,12 +304,17 @@ export class UnitView {
   #ease(id: number, x: number, ground: number, z: number, seconds: number): Walker {
     let walker = this.#walkers.get(id);
     if (!walker) {
-      walker = { x, y: ground, z, low: 0, seen: 0 };
+      // Started at different points of a step, so that they do not march in time.
+      walker = { x, y: ground, z, low: 0, gone: id * 0.77, stepping: 0, lunge: 0, seen: 0 };
       this.#walkers.set(id, walker);
     }
     const moved = Math.hypot(x - walker.x, z - walker.z);
     const most = moved * 1.2 + CLIMB_RATE * seconds;
     walker.y += Math.max(-most, Math.min(most, ground - walker.y));
+    walker.gone += moved;
+    const steps = seconds > 0 && moved / seconds > STEPPING_SPEED ? 1 : 0;
+    walker.stepping += (steps - walker.stepping) * Math.min(1, seconds * 8);
+    walker.lunge = Math.max(0, walker.lunge - seconds);
     [walker.x, walker.z, walker.seen] = [x, z, this.#frame];
     return walker;
   }
@@ -303,6 +357,24 @@ function place(
   side.crossVectors(up, back).normalize();
   back.crossVectors(side, up);
   out.makeBasis(side, up, back).setPosition(x, y + above, z);
+}
+
+/** Rocks someone on their way, and throws them forward when they strike. */
+function stride(
+  matrix: THREE.Matrix4,
+  { gone, stepping, lunge }: Walker,
+  gait: { stride: number; rise: number; pitch: number; roll: number },
+): void {
+  if (stepping < 0.02 && lunge === 0) return;
+  const phase = (gone / gait.stride) * 2 * Math.PI;
+  const strike = Math.sin((lunge / LUNGE_SECONDS) * Math.PI);
+  const [rise, pitch] = [
+    stepping * gait.rise * Math.abs(Math.sin(phase)) + 0.35 * strike,
+    stepping * gait.pitch * Math.cos(phase * 2) + 0.4 * strike,
+  ];
+  bend.makeRotationX(pitch).setPosition(0, rise, -0.7 * strike);
+  turn.makeRotationZ(stepping * gait.roll * Math.sin(phase));
+  matrix.multiply(bend).multiply(turn);
 }
 
 /** Bends a digger forward and back. The models have no joints to move. */

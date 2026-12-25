@@ -4,6 +4,7 @@ use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
 use crate::map::MapDef;
+use crate::structure::Site;
 use crate::world::{Entity, World};
 use alloc::format;
 use alloc::string::String;
@@ -33,6 +34,9 @@ pub struct Scenario {
     pub truce: bool,
     /// Unit ids follow this order, starting at 0.
     pub units: Vec<UnitPlacement>,
+    /// Finished ones that stand there from the start.
+    #[serde(default)]
+    pub structures: Vec<StructurePlacement>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]
@@ -53,6 +57,15 @@ pub struct UnitPlacement {
     pub player: PlayerId,
     pub kind: String,
     pub at_cm: [i32; 2],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StructurePlacement {
+    pub player: PlayerId,
+    pub kind: String,
+    pub at_cm: [i32; 2],
+    pub towards_cm: [i32; 2],
 }
 
 /// Something that must hold when the run ends.
@@ -85,6 +98,10 @@ pub enum Assertion {
         at_cm: [i32; 2],
         radius_cm: i32,
     },
+    /// Everyone left of these units is inside a structure.
+    Garrisoned { units: Vec<UnitId> },
+    /// Whether there is a finished structure at a point.
+    Standing { at_cm: [i32; 2], standing: bool },
     /// Each of these units is pinned down, or dead.
     Stopped { units: Vec<UnitId> },
     /// What the ground keeps off the members of a unit when someone standing at
@@ -108,6 +125,18 @@ impl Scenario {
         }
         if self.truce {
             world.declare_truce();
+        }
+        for structure in &self.structures {
+            let name = &structure.kind;
+            let kind = data
+                .find_structure(name)
+                .ok_or_else(|| format!("scenario: no structure called {name}"))?;
+            let [at, towards] = [structure.at_cm, structure.towards_cm].map(Vec2::from_cm);
+            world
+                .place_structure(structure.player, kind, Site::new(at, towards))
+                .ok_or_else(|| {
+                    format!("scenario: no room for a {name} at {:?}", structure.at_cm)
+                })?;
         }
         for unit in &self.units {
             let kind = data
@@ -153,6 +182,18 @@ impl Assertion {
                 let (centre, radius) = (Vec2::from_cm(*at_cm), Fx::from_cm(*radius_cm));
                 let mut mine = world.entities().iter().filter(|e| units.contains(&e.unit));
                 mine.all(|e| (e.pos - centre).length() > radius)
+            }
+            Assertion::Garrisoned { units } => units.iter().all(|id| {
+                let mut members = world.entities().iter().filter(|e| e.unit == *id).peekable();
+                members.peek().is_some() && members.all(|e| e.berth.is_some())
+            }),
+            Assertion::Standing { at_cm, standing } => {
+                let at = Vec2::from_cm(*at_cm);
+                let here = world.structures().iter().any(|s| {
+                    let kind = world.data().structure(s.kind);
+                    s.finished && s.site.distance(kind, at) == Fx::ZERO
+                });
+                here == *standing
             }
             Assertion::Stopped { units } => units.iter().all(|id| {
                 let unit = world.units().get(usize::from(id.0));

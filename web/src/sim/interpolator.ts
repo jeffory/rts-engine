@@ -1,4 +1,4 @@
-import type { BattleEvent, Snapshot } from "./snapshot.ts";
+import { type BattleEvent, isInside, type Snapshot } from "./snapshot.ts";
 
 export const TICKS_PER_SECOND = 20;
 
@@ -101,9 +101,11 @@ export class Interpolator {
     const span = next.tick - previous.tick;
     const later = this.#coming.findIndex((event) => event.tick > next.tick);
     const due = this.#coming.splice(0, later < 0 ? this.#coming.length : later);
-    // After a jump only the last moments are shown, and who died on the way.
+    // After a jump only the last moments are shown, and what is still there to
+    // see: the dead and the ruins.
     const recent = next.tick - MAX_LAG_TICKS * Math.max(1, this.speed);
-    this.#due.push(...due.filter(({ tick, type }) => tick > recent || type === "death"));
+    const stays = (type: BattleEvent["type"]) => type === "death" || type === "collapse";
+    this.#due.push(...due.filter(({ tick, type }) => tick > recent || stays(type)));
     this.#blend(previous, next, span === 0 ? 1 : (this.#clock - previous.tick) / span);
     const elapsed = (this.#clock - this.#shown) / TICKS_PER_SECOND;
     this.#shown = this.#clock;
@@ -124,7 +126,11 @@ export class Interpolator {
       const id = next.ids[i] ?? 0;
       while (p < previous.count && (previous.ids[p] ?? 0) < id) p++;
       const [x, z] = [next.xOf(i), next.zOf(i)];
-      const known = p < previous.count && previous.ids[p] === id;
+      // Doors are not wide enough to be seen in: nobody slides through a wall.
+      const known =
+        p < previous.count &&
+        previous.ids[p] === id &&
+        isInside(previous.packed[p] ?? 0) === isInside(next.packed[i] ?? 0);
       const [fromX, fromZ] = known ? [previous.xOf(p), previous.zOf(p)] : [x, z];
       frame.x[i] = fromX + (x - fromX) * amount;
       frame.z[i] = fromZ + (z - fromZ) * amount;

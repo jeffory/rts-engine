@@ -8,6 +8,8 @@ export interface Body {
   x: number;
   y: number;
   radius: number;
+  /** From the camera, in metres. */
+  distance: number;
 }
 
 export interface Box {
@@ -29,11 +31,20 @@ export function boxBetween(a: { x: number; y: number }, b: { x: number; y: numbe
   };
 }
 
-/** The body under a point, or the nearest one that is close enough. */
-export function bodyAt(bodies: readonly Body[], x: number, y: number): Body | undefined {
+/**
+ * The body under a point, or the nearest one that is close enough. Those
+ * further away than `wall` are hidden behind it.
+ */
+export function bodyAt(
+  bodies: readonly Body[],
+  x: number,
+  y: number,
+  wall = Number.POSITIVE_INFINITY,
+): Body | undefined {
   let best: Body | undefined;
   let bestShare = 1;
   for (const body of bodies) {
+    if (body.distance > wall) continue;
     // Measured in body sizes, so a tank does not hide the soldier beside it.
     const share = Math.hypot(body.x - x, body.y - y) / Math.max(EASY_PX, body.radius);
     if (share < bestShare) [best, bestShare] = [body, share];

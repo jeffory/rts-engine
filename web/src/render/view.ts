@@ -13,6 +13,7 @@ import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
 import { OverlayView } from "./overlay-view.ts";
+import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
@@ -26,6 +27,7 @@ export class View {
   readonly units: UnitView;
   readonly commands: CommandView;
   readonly trenches: TrenchMarks;
+  readonly structures: StructureView;
   readonly effects: Effects;
   readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
@@ -49,14 +51,20 @@ export class View {
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
     this.units = new UnitView(kinds, weapons);
-    this.effects = new Effects(this.ground, SUN_DIRECTION, kinds, weapons);
+    this.effects = new Effects(this.ground, SUN_DIRECTION, kinds, weapons, (x, z) =>
+      this.structures.slitAt(x, z),
+    );
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds);
     this.trenches = new TrenchMarks(this.ground);
+    const structures = () => info()?.structures ?? [];
+    const { wood, soil } = this.terrain;
+    this.structures = new StructureView(this.ground, structures, wood, soil);
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,
       this.units.object,
+      this.structures.object,
       this.trenches.object,
       this.overlays.object,
       this.commands.object,
@@ -81,6 +89,7 @@ export class View {
   setMap(size: number): void {
     this.rig.setMap(size);
     this.units.clear();
+    this.structures.clear();
     this.effects.clear();
   }
 
@@ -98,6 +107,11 @@ export class View {
     this.#ray.setFromCamera(new THREE.Vector2(x, y), this.#lens);
     const { origin, direction } = this.#ray.ray;
     return pickGround(this.ground, origin.toArray(), direction.toArray());
+  }
+
+  /** From the camera to a point on the ground. */
+  distanceTo(x: number, z: number): number {
+    return this.#lens.position.distanceTo(new THREE.Vector3(x, this.ground.heightAt(x, z), z));
   }
 
   /** Where a point on the ground is on the page, if it is in front of us. */
@@ -128,6 +142,7 @@ export class View {
         owner: ownerIn(frame.packed[i] ?? 0),
         x: left + ((point.x + 1) / 2) * width,
         y: top + ((1 - point.y) / 2) * height,
+        distance,
         radius: (((kinds[kind]?.radius_cm ?? 40) / 100) * 1.3 * perMetre) / distance,
       });
     }
@@ -149,10 +164,11 @@ export class View {
     this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
     this.terrain.advance(seconds);
     this.#aim();
-    this.units.show(events);
+    this.structures.collapse(events);
+    this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
     this.units.update(frame, elapsed, this.ground, this.#lens);
     // New smoke starts now, however long the last frame took.
-    this.effects.advance(frame, elapsed, this.#lens);
+    this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
     this.commands.update(frame, selection, seconds);
     this.#renderer.render(this.#scene, this.#lens);

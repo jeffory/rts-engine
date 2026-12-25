@@ -4,6 +4,7 @@ use crate::TICK_RATE;
 use crate::fx::{Fx, Turn};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
+use crate::structure::{StructureDef, StructureKind, StructureKindId};
 use crate::weapon::{Weapon, WeaponDef, WeaponId};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -20,6 +21,8 @@ struct Files {
     movement: BTreeMap<String, ClassDef>,
     #[serde(default)]
     weapons: BTreeMap<String, WeaponDef>,
+    #[serde(default)]
+    structures: BTreeMap<String, StructureDef>,
     #[serde(default)]
     maps: BTreeMap<String, MapDef>,
 }
@@ -48,6 +51,16 @@ struct UnitDef {
     /// without this cannot dig.
     #[serde(default)]
     digs_cm_s: i32,
+    /// Can put up structures and mend them.
+    #[serde(default)]
+    can_build: bool,
+    /// Can go into structures.
+    #[serde(default)]
+    can_garrison: bool,
+    /// Goes after enemies this close by itself, until its weapon reaches them.
+    /// Units without this stay where they are and shoot.
+    #[serde(default)]
+    charges_cm: i32,
     /// Of one member.
     #[serde(default = "a_hundred")]
     health: i32,
@@ -93,6 +106,10 @@ pub struct UnitKind {
     pub spacing: Fx,
     /// In metres. Zero if it cannot dig.
     pub digs_per_tick: Fx,
+    pub can_build: bool,
+    pub can_garrison: bool,
+    /// Zero if it does not charge.
+    pub charge: Fx,
     pub health: i32,
     pub armour: i32,
     pub eyes_cm: i32,
@@ -107,6 +124,7 @@ pub struct GameData {
     units: Vec<UnitKind>,
     classes: Vec<MoveClass>,
     weapons: Vec<Weapon>,
+    structures: Vec<StructureKind>,
     maps: BTreeMap<String, MapDef>,
 }
 
@@ -135,6 +153,13 @@ impl GameData {
         if weapons.len() > usize::from(WeaponId::MAX) {
             return Err(String::from("weapon data: too many weapons"));
         }
+        let structures = files.structures.into_iter();
+        let structures: Vec<StructureKind> = structures
+            .map(|(name, def)| StructureKind::new(name, def))
+            .collect::<Result<_, _>>()?;
+        if structures.len() > usize::from(StructureKindId::MAX) {
+            return Err(String::from("structure data: too many structures"));
+        }
         let mut units = Vec::new();
         for (name, def) in files.units {
             // Half a cell per tick, so that nothing jumps over a wall.
@@ -149,8 +174,10 @@ impl GameData {
                 def.health,
                 def.eyes_cm,
             ];
-            if !(0..=400).contains(&def.digs_cm_s) {
-                return Err(format!("unit data: {name}: digs_cm_s must be 0 to 400"));
+            if !(0..=400).contains(&def.digs_cm_s) || !(0..=4_000).contains(&def.charges_cm) {
+                return Err(format!(
+                    "unit data: {name}: digs_cm_s must be 0 to 400, and charges_cm 0 to 4000"
+                ));
             }
             if positive.iter().any(|&v| v <= 0) || def.speed_cm_s > fastest * 6 / 5 {
                 return Err(format!(
@@ -184,6 +211,9 @@ impl GameData {
                 radius: Fx::from_cm(def.radius_cm),
                 spacing: Fx::from_cm(def.spacing_cm),
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
+                can_build: def.can_build,
+                can_garrison: def.can_garrison,
+                charge: Fx::from_cm(def.charges_cm),
                 health: def.health,
                 armour: def.armour,
                 eyes_cm: def.eyes_cm,
@@ -197,6 +227,7 @@ impl GameData {
             units,
             classes,
             weapons,
+            structures,
             maps: files.maps,
         })
     }
@@ -226,6 +257,21 @@ impl GameData {
 
     pub fn weapon(&self, id: WeaponId) -> &Weapon {
         &self.weapons[usize::from(id)]
+    }
+
+    pub fn find_structure(&self, name: &str) -> Option<StructureKindId> {
+        self.structures
+            .iter()
+            .position(|s| s.name == name)
+            .map(|i| i as StructureKindId)
+    }
+
+    pub fn structure(&self, id: StructureKindId) -> &StructureKind {
+        &self.structures[usize::from(id)]
+    }
+
+    pub fn structures(&self) -> &[StructureKind] {
+        &self.structures
     }
 
     pub fn units(&self) -> &[UnitKind] {

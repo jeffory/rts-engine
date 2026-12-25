@@ -1,0 +1,137 @@
+/**
+ * Choosing where a structure goes: press where it should stand, drag towards
+ * what it should face, and let go. The simulation says whether it fits.
+ */
+
+export interface SitePlan {
+  x: number;
+  z: number;
+  /** A point in front of it. */
+  towards: [x: number, z: number];
+}
+
+export interface SiteAnswer {
+  fits: boolean;
+  /** Height of the floor in metres. */
+  floor: number;
+}
+
+export interface BuildTarget {
+  groundAt(x: number, y: number): { x: number; z: number } | undefined;
+  /** The way the camera looks, in radians clockwise from north. */
+  ahead(): number;
+  preview(site: SitePlan): Promise<SiteAnswer>;
+  build(site: SitePlan, queue: boolean): void;
+}
+
+/** Closer to the middle than this, the mouse says nothing about a direction. */
+const TURNS_M = 1.5;
+
+export class BuildTool {
+  readonly #target: BuildTarget;
+  readonly #view: HTMLElement;
+  #active = false;
+  #pressed = false;
+  #site: SitePlan | undefined;
+  #answer: SiteAnswer = { fits: false, floor: 0 };
+  /** Whether the answer is about this site or an earlier one. */
+  #answered = false;
+  #asking = false;
+  #stale = false;
+
+  constructor(view: HTMLElement, target: BuildTarget) {
+    this.#target = target;
+    this.#view = view;
+    // While in use, the tool has both buttons to itself.
+    const press = (event: PointerEvent) => {
+      if (!this.#active || (event.button !== 0 && event.button !== 2)) return;
+      event.stopImmediatePropagation();
+      if (event.button === 2) return this.stop();
+      this.#hover(event);
+      if (!this.#site) return;
+      view.setPointerCapture(event.pointerId);
+      this.#pressed = true;
+    };
+    view.addEventListener("pointerdown", press, { capture: true });
+    view.addEventListener("pointermove", (event) => {
+      if (!this.#active) return;
+      if (this.#pressed) this.#face(event);
+      else this.#hover(event);
+    });
+    view.addEventListener("pointerup", (event) => {
+      if (event.button === 0 && this.#pressed) void this.#finish(event.shiftKey);
+    });
+    view.addEventListener("pointercancel", () => {
+      this.#pressed = false;
+    });
+    view.addEventListener("pointerleave", () => {
+      if (!this.#pressed) this.#site = undefined;
+    });
+  }
+
+  get active(): boolean {
+    return this.#active;
+  }
+
+  /** What to show, once the simulation has been asked about it. */
+  get ghost(): (SitePlan & SiteAnswer & { heading: number }) | undefined {
+    if (!this.#site || !this.#answered) return undefined;
+    const { x, z, towards } = this.#site;
+    const heading = Math.atan2(towards[0] - x, z - towards[1]);
+    return { ...this.#site, ...this.#answer, heading };
+  }
+
+  start(): void {
+    this.#active = true;
+    this.#view.classList.add("planning");
+  }
+
+  stop(): void {
+    this.#active = this.#pressed = this.#answered = false;
+    this.#site = undefined;
+    this.#view.classList.remove("planning");
+  }
+
+  #hover(event: PointerEvent): void {
+    const at = this.#target.groundAt(event.clientX, event.clientY);
+    if (!at) return;
+    const ahead = this.#target.ahead();
+    const towards: [number, number] = [at.x + 9 * Math.sin(ahead), at.z - 9 * Math.cos(ahead)];
+    this.#site = { ...at, towards };
+    void this.#look();
+  }
+
+  #face(event: PointerEvent): void {
+    const at = this.#target.groundAt(event.clientX, event.clientY);
+    if (!at || !this.#site) return;
+    const { x, z } = this.#site;
+    if (Math.hypot(at.x - x, at.z - z) < TURNS_M) return;
+    this.#site = { x, z, towards: [at.x, at.z] };
+    void this.#look();
+  }
+
+  /** Asks about the newest site. Those in between are skipped. */
+  async #look(): Promise<void> {
+    this.#stale = true;
+    if (this.#asking) return;
+    this.#asking = true;
+    while (this.#stale && this.#site) {
+      this.#stale = false;
+      this.#answer = await this.#target.preview(this.#site);
+      this.#answered = this.#active;
+    }
+    this.#asking = false;
+  }
+
+  /** Builds there, unless it does not fit. Then the tool stays in use. */
+  async #finish(queue: boolean): Promise<void> {
+    this.#pressed = false;
+    const site = this.#site;
+    if (!site) return;
+    const { fits } = await this.#target.preview(site);
+    if (!fits || !this.#active) return;
+    this.#target.build(site, queue);
+    // With Shift held, the next one can be placed right away.
+    if (!queue) this.stop();
+  }
+}

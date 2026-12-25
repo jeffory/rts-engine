@@ -223,6 +223,11 @@ impl NavGrid {
         if self.join(a.0, a.1).is_none() || self.join(b.0, b.1).is_none() {
             return Step::Blocked;
         }
+        let built =
+            |c: (i32, i32)| terrain.surface(c.0 as usize, c.1 as usize) == Surface::Structure;
+        if built(a) || built(b) {
+            return Step::Blocked;
+        }
         let height = |c: (i32, i32)| terrain.height_cm(c.0 as usize, c.1 as usize);
         let loose = |c: (i32, i32)| {
             matches!(
@@ -250,6 +255,9 @@ impl NavGrid {
 
     /// Cost of a cell, or 0 if this class does not fit there.
     fn judge_cell(&self, terrain: &Terrain, x: i32, z: i32) -> u8 {
+        if terrain.surface(x as usize, z as usize) == Surface::Structure {
+            return 0;
+        }
         let k = self.def.clearance_m;
         if k > 0 {
             for nz in z - k..=z + k {

@@ -178,6 +178,56 @@ Known limits:
 - A squad fires at what its members see for themselves. There is no fog of war, so the player sees every enemy.
 - Soldiers do not throw grenades. Two rifle squads cannot clear a trench from the front.
 
+## Milestone 6: bunkers and swarm
+
+**A finished structure is part of the ground.** Its cells become as high as its roof, with a surface of their own. Routes, lines of sight and cover for those outside then work without a line of new code, because all of them already read the ground. The alternative, solid objects next to the heightfield, would have needed its own rule in each of those systems.
+
+**A structure is data (`data/structures.json`).** Size, health, armour, building time and the ports are numbers there. No code mentions a bunker. The page builds the model from the same numbers, so the slits are where the simulation has its ports.
+
+**Someone inside stands at a port, just outside the wall.** Shots start there and are aimed there. That is what lets the normal rules for sight and hits apply to a garrison. The person takes up no room and is not drawn.
+
+**What protects a garrison:**
+
+| Attacker | Effect on those inside |
+| --- | --- |
+| In front of a port, within its 90 degrees | 90% of hits are kept off |
+| Anywhere else | Cannot hit them |
+| Within 2.5 m of the walls | Full effect. This is the close assault |
+| Has a weapon that breaks the armour | Shoots at the wall instead, until the structure falls |
+
+When it falls, everyone inside is hurt or killed, and rubble is left that gives a little cover. Those inside hit attackers at the wall with less than half their normal aim.
+
+**Attacking a garrison means what the weapons allow.** A tank stops at a distance and breaks the walls. A rifle squad has nothing that does, so the same order makes it run right up to them.
+
+**Whoever is inside uses it.** A structure has no lasting owner once it is finished, and a flag shows who holds it. One unit fits inside. The door is at the back, and one person at a time goes through it. An order to move, dig or build brings the squad out again. Orders to attack or stop do not.
+
+**The swarm is two new properties that any unit can have.** `charges_cm` makes its members run at enemies within that distance. `melee` on a weapon means it hits only what is within reach. Cover does not help against it, because cover counts for nothing within three metres. That it ignores cover itself is only `uses_cover` being absent.
+
+**A test guards the gate for this milestone.** `crates/sim-cli/tests/content.rs` reads every name in `data/` and fails if one appears in the code of the simulation. The swarm therefore cannot get code of its own without somebody noticing.
+
+**Members of a pack who see no enemy follow those who do.** Men in a trench cannot be seen from further back. Half of a pack used to stand still there while the other half was shot.
+
+**The bunker is placed with one drag.** Press where it goes, drag towards the enemy, let go. The simulation is asked whether it fits, as for trenches. There is no confirming click, because the outline and the arcs of fire are already on screen before the button is pressed.
+
+**A right-click on a bunker does what makes sense.** The nearest squad that fits goes in, engineers finish or mend it, and an enemy garrison is attacked. A structure also hides whoever is behind it from clicks.
+
+**The gates for this milestone, each over 40 seeds:**
+
+| Scenario | What has to happen | Wanted | Measured |
+| --- | --- | --- | --- |
+| `bunker-build` | Engineers build it, one squad goes in and out, another goes in | always | 100% |
+| `bunker-holds` | A garrison beats twice as many riflemen from the front | at least 80% | 100% |
+| `bunker-stormed` | One rifle squad clears it from behind and leaves it standing | at least 80% | 100% |
+| `bunker-broken` | A tank brings it down | at least 80% | 100% |
+| `swarm-trench` | Two packs overrun a squad in a trench | at least 80% | 100% |
+| `swarm-bunker` | Three packs clear a bunker | at least 80% | 100% |
+
+Known limits:
+
+- Nobody attacks an empty bunker, so one that is left behind can only be used, not removed.
+- Mortars do nothing to a bunker or to those inside.
+- Building takes time but no material, because there is no economy yet. A player can have 12 structures.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

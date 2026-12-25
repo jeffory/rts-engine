@@ -47,6 +47,10 @@ pub struct WeaponDef {
     blast: Option<BlastDef>,
     #[serde(default)]
     lob: Option<LobDef>,
+    /// Claws and the like. The range counts from the edge of the target's
+    /// body, and only what can be walked up to can be reached.
+    #[serde(default)]
+    melee: bool,
 }
 
 /// For shells that go off where they land.
@@ -102,6 +106,7 @@ pub struct Weapon {
     pub arc: Fx,
     pub blast: Option<Blast>,
     pub lob: Option<Lob>,
+    pub melee: bool,
 }
 
 #[derive(Clone, Copy, Hash, Debug)]
@@ -143,6 +148,7 @@ impl Weapon {
                     && (0..=1_500).contains(&b.crater_radius_cm)
                     && (0..=250).contains(&b.crater_depth_cm)
             })
+            && !(def.melee && (def.blast.is_some() || def.lob.is_some()))
             && def.lob.as_ref().is_none_or(|l| {
                 (100..=20_000).contains(&l.shell_cm_s) && (0..=2_000).contains(&l.scatter_cm)
             });
@@ -152,6 +158,7 @@ impl Weapon {
         let ticks = |ms: i32| (ms * TICK_RATE / 1_000) as u16;
         Ok(Weapon {
             name,
+            melee: def.melee,
             range: Fx::from_cm(def.range_cm),
             min_range: Fx::from_cm(def.min_range_cm),
             near_percent: def.near_percent,

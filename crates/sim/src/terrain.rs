@@ -32,6 +32,15 @@ pub enum Surface {
     /// A standing wall. The ground is `original_cm` below it.
     Masonry = 5,
     Scorched = 6,
+    /// Under a structure. Only taking that down changes it.
+    Structure = 7,
+}
+
+impl Surface {
+    /// Stands by itself, so it does not slump like earth.
+    fn is_built(self) -> bool {
+        matches!(self, Surface::Masonry | Surface::Structure)
+    }
 }
 
 /// Cells are addressed as `(x, z)`, each below `size()`.
@@ -90,6 +99,16 @@ impl Terrain {
         self.set(x, z, self.original_cm(x, z) + height_cm, Surface::Masonry);
     }
 
+    /// Puts a structure on a cell.
+    pub fn build_on(&mut self, x: usize, z: usize, height_cm: i32) {
+        self.set(x, z, height_cm, Surface::Structure);
+    }
+
+    /// Leaves a cell of a structure as broken ground.
+    pub fn ruin(&mut self, x: usize, z: usize, height_cm: i32) {
+        self.set(x, z, height_cm, Surface::Scorched);
+    }
+
     /// The only place a cell changes, so no change can miss its chunk.
     fn set(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
         let i = z * self.size + x;
@@ -103,8 +122,12 @@ impl Terrain {
     }
 
     /// `set` for loose earth, which has depth and spoil limits. Ground that is
-    /// already higher, such as a wall, may stay but not grow.
+    /// already higher, such as a wall, may stay but not grow. Below a structure
+    /// there is none to move.
     pub(crate) fn move_earth(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
+        if self.surface(x, z) == Surface::Structure {
+            return;
+        }
         let original = self.original_cm(x, z);
         let top = self.height_cm(x, z).max(original + MAX_SPOIL_CM);
         self.set(x, z, height_cm.clamp(original - MAX_DEPTH_CM, top), surface);
@@ -182,8 +205,8 @@ impl Terrain {
         for (x, z) in area.clone() {
             for (nx, nz) in [(x + 1, z), (x, z + 1)] {
                 if !area.contains(nx, nz)
-                    || self.surface(x, z) == Surface::Masonry
-                    || self.surface(nx, nz) == Surface::Masonry
+                    || self.surface(x, z).is_built()
+                    || self.surface(nx, nz).is_built()
                 {
                     continue;
                 }

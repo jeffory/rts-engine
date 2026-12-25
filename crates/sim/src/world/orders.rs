@@ -172,10 +172,24 @@ impl World {
             let grid = &self.grids[usize::from(class)];
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
+                // Those inside fight from there.
+                Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
                 Order::Attack { target } => match self.place_of(target) {
-                    Some(at) => (at, Vec2::ZERO),
+                    Some(at) => (self.way_in(target, start).unwrap_or(at), Vec2::ZERO),
                     None => continue,
                 },
+                Order::Build { structure } | Order::Enter { structure } => {
+                    let Some(s) = self.structure(structure) else {
+                        continue;
+                    };
+                    let kind = self.data.structure(s.kind);
+                    let at = if matches!(order, Order::Build { .. }) {
+                        s.site.edge(kind, start, Fx::from_int(1))
+                    } else {
+                        s.site.door(kind)
+                    };
+                    (at, Vec2::ZERO)
+                }
                 Order::Dig { trench } => {
                     let region = grid.region_near(start);
                     let reachable = |at| Some(grid.region(grid.cell_at(at))) == region;
@@ -191,8 +205,21 @@ impl World {
             };
             let end = grid.centre(route.1);
             self.units[i].post = middle + offset;
+            let stormed = match order {
+                Order::Attack { target } if self.storms(i, target) => self.shelter(target),
+                _ => None,
+            };
             if let Order::Dig { trench } = order {
                 self.share_out_digging(i, trench, to);
+            } else if let Order::Enter { .. } = order {
+                for m in 0..self.units[i].members.len() {
+                    let e = self.index_of(self.units[i].members[m]);
+                    self.entities[e].head_for(Some(middle));
+                }
+            } else if let Order::Build { structure } = order {
+                self.surround(i, structure);
+            } else if let Some(structure) = stormed {
+                self.surround(i, structure);
             } else {
                 let around = (middle + offset, heading(start, middle), end);
                 let count = self.units[i].members.len();
@@ -214,7 +241,7 @@ impl World {
         let mut claims = Crowd::new(self.terrain.size() as i32);
         for (tag, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
-            if !leaving[unit] {
+            if !leaving[unit] && e.berth.is_none() {
                 claims.add(Circle {
                     tag,
                     pos: e.place().unwrap_or(e.pos),
@@ -346,6 +373,10 @@ impl World {
             let done = match unit.orders.front() {
                 None => false,
                 Some(&Order::Attack { target }) => self.place_of(target).is_none(),
+                Some(&Order::Build { structure }) => !self.needs_work(structure),
+                Some(&Order::Enter { structure }) => {
+                    !self.can_enter(i, structure) || self.is_all_inside(i, structure)
+                }
                 Some(_) => !unit.halted && unit.members.iter().all(there),
             };
             if done {
@@ -367,7 +398,12 @@ impl World {
     pub(super) fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
         let unit = &self.units[unit];
         let last = unit.orders.back().filter(|_| after_orders);
+        let door = || {
+            let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
+            Some(s.site.door(kind))
+        };
         last.and_then(|order| self.target(order))
+            .or_else(door)
             .or_else(|| self.place_of(unit.id))
             .unwrap_or(unit.post)
     }
@@ -384,6 +420,10 @@ impl World {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.place_of(*target),
             Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
+            Order::Build { structure } | Order::Enter { structure } => {
+                let s = self.structure(*structure)?;
+                Some(s.site.door(self.data.structure(s.kind)))
+            }
         }
     }
 

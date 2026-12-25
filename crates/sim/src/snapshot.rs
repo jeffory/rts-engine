@@ -6,14 +6,15 @@ use crate::world::{Event, SUPPRESSED, World};
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 4;
-/// Version, tick, entity count, `World::trench_changes`, event count.
-pub const HEADER_WORDS: usize = 5;
+pub const SNAPSHOT_VERSION: i32 = 5;
+/// Version, tick, entity count, `World::trench_changes`, event count,
+/// `World::structure_changes`.
+pub const HEADER_WORDS: usize = 6;
 /// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state.
 /// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
-/// where 1 is 16384. The flags are 1 for someone who is digging, 2 for being
-/// under heavy fire, 4 for being pinned down and 8 for having a target. State
-/// is health in percent, rounded up | suppression in percent << 8 | weapon
+/// where 1 is 16384. The flags are 1 for someone who is digging or building, 2
+/// for being under heavy fire, 4 for being pinned down, 8 for having a target
+/// and 16 for being inside a structure. State is health in percent, rounded up | suppression in percent << 8 | weapon
 /// << 16, where 255 is none.
 pub const COLUMNS: usize = 7;
 /// The events come after the columns: type | weapon << 8 | hit << 16, tick,
@@ -22,7 +23,9 @@ pub const COLUMNS: usize = 7;
 ///
 /// Types: 1 a shot. 2 a launch, where the number is the ticks until it lands.
 /// 3 a blast, which begins and ends in the same place. 4 a death, where the end
-/// is the way the entity faced and the number is kind | owner << 16.
+/// is the way the entity faced and the number is kind | owner << 16. 5 the
+/// collapse of a structure, where the end is the way it faced and the number is
+/// its kind.
 pub const EVENT_WORDS: usize = 8;
 
 /// `web/src/terrain/field.ts` checks this one.
@@ -42,6 +45,7 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
         entities.len() as i32,
         world.trench_changes() as i32,
         events.len() as i32,
+        world.structure_changes() as i32,
     ]);
     out.extend(entities.iter().map(|e| e.id.0 as i32));
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
@@ -49,10 +53,11 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
     out.extend(entities.iter().map(|e| i32::from(e.unit.0)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
-        let flags = i32::from(e.is_digging())
+        let flags = i32::from(e.is_working())
             | i32::from(unit.suppression >= SUPPRESSED) << 1
             | i32::from(unit.pinned) << 2
-            | i32::from(e.target.is_some()) << 3;
+            | i32::from(e.target.is_some()) << 3
+            | i32::from(e.berth.is_some()) << 4;
         i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
     out.extend(
@@ -102,6 +107,9 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             ticks,
         } => words(2, weapon, by.0 as i32, from, to, ticks as i32),
         Event::Blast { weapon, at } => words(3, weapon, -1, at, at, 0),
+        Event::Collapse { kind, at, facing } => {
+            words(5, NO_WEAPON, -1, at, facing, i32::from(kind))
+        }
         Event::Death {
             entity,
             at,

@@ -5,22 +5,29 @@ pub const DATA: &str = r#"{
         "squad": {
             "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-            "suppressible": true, "weapons": [["rifle", 4]]
+            "suppressible": true, "weapons": [["rifle", 4]], "can_garrison": true
         },
         "sappers": {
             "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-            "suppressible": true, "weapons": [["rifle", 4]], "digs_cm_s": 40
+            "suppressible": true, "weapons": [["rifle", 4]], "digs_cm_s": 40,
+            "can_build": true, "can_garrison": true
         },
         "gunners": {
             "members": 3, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-            "suppressible": true, "weapons": [["heavy_gun", 1], ["rifle", 2]]
+            "suppressible": true, "weapons": [["heavy_gun", 1], ["rifle", 2]],
+            "can_garrison": true
         },
         "mortars": {
             "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["mortar", 1]]
+        },
+        "beasts": {
+            "members": 6, "movement": "foot", "speed_cm_s": 800, "accel_cm_s2": 3000,
+            "turn_deg_s": 720, "radius_cm": 40, "spacing_cm": 150, "health": 60,
+            "charges_cm": 2200, "weapons": [["claws", 6]]
         },
         "tank": {
             "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
@@ -36,6 +43,10 @@ pub const DATA: &str = r#"{
         "rifle": {
             "range_cm": 5000, "near_percent": 60, "far_percent": 20, "reload_ms": 1500,
             "damage": 30, "penetration": 8, "suppression": 20, "moving_percent": 40
+        },
+        "claws": {
+            "range_cm": 170, "near_percent": 80, "far_percent": 80, "reload_ms": 800,
+            "damage": 40, "penetration": 25, "moving_percent": 100, "melee": true
         },
         "heavy_gun": {
             "range_cm": 6000, "near_percent": 35, "far_percent": 10, "burst": 12,
@@ -61,6 +72,16 @@ pub const DATA: &str = r#"{
             "lob": { "shell_cm_s": 3500, "scatter_cm": 400 }
         }
     },
+    "structures": {
+        "hut": {
+            "width_cm": 600, "depth_cm": 400, "height_cm": 210, "health": 400, "armour": 50,
+            "build_s": 40, "protection_percent": 90, "port_height_cm": 120, "port_arc_deg": 90,
+            "ports": [
+                { "side": "front" }, { "side": "front", "offset_cm": 100 },
+                { "side": "front", "offset_cm": -100 }, { "side": "right" }, { "side": "left" }
+            ]
+        }
+    },
     "movement": {
         "foot": {
             "max_step_cm": 110, "climb_step_cm": 260, "climb_cost_cm": 220,
@@ -76,3 +97,71 @@ pub const DATA: &str = r#"{
         }
     }
 }"#;
+
+/// Helpers for tests that need a whole world.
+pub mod battle {
+    use super::DATA;
+    use crate::command::{Action, PlayerId, UnitId};
+    use crate::data::GameData;
+    use crate::fx::Vec2;
+    use crate::structure::{Site, StructureId};
+    use crate::terrain::Terrain;
+    use crate::world::World;
+    use alloc::vec;
+
+    pub fn field() -> World {
+        World::new(GameData::from_json(DATA).unwrap(), Terrain::flat(128), 1)
+    }
+
+    pub fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
+        let kind = w.data().find_unit(kind).unwrap();
+        w.spawn_unit(PlayerId(player), kind, Vec2::from_cm(at))
+    }
+
+    /// A finished hut that faces north.
+    pub fn hut(w: &mut World, at: [i32; 2]) -> StructureId {
+        let kind = w.data().find_structure("hut").unwrap();
+        let site = Site::new(Vec2::from_cm(at), Vec2::from_cm([at[0], 0]));
+        w.place_structure(PlayerId(0), kind, site).unwrap()
+    }
+
+    pub fn go(w: &mut World, player: u8, unit: UnitId, to_cm: [i32; 2], attack: bool) {
+        let action = Action::Move {
+            units: vec![unit],
+            to_cm,
+            queue: false,
+            attack,
+        };
+        assert!(w.apply(PlayerId(player), &action));
+    }
+
+    pub fn enter(w: &mut World, player: u8, unit: UnitId, structure: StructureId) -> bool {
+        let action = Action::Enter {
+            units: vec![unit],
+            structure,
+            queue: false,
+        };
+        w.apply(PlayerId(player), &action)
+    }
+
+    pub fn run(w: &mut World, ticks: u32) {
+        for _ in 0..ticks {
+            w.step();
+        }
+    }
+
+    pub fn alive(w: &World, unit: UnitId) -> usize {
+        w.units()[usize::from(unit.0)].members.len()
+    }
+
+    /// Runs until something is so. Fails if it takes longer than that.
+    pub fn until(w: &mut World, ticks: u32, so: impl Fn(&World) -> bool) -> u32 {
+        for tick in 0..ticks {
+            if so(w) {
+                return tick;
+            }
+            w.step();
+        }
+        panic!("it did not happen within {ticks} ticks");
+    }
+}

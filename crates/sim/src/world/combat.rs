@@ -7,6 +7,7 @@ use super::{Entity, EntityId, World};
 use crate::command::UnitId;
 use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
+use crate::structure::{StructureId, StructureKindId};
 use crate::trench::TrenchPlan;
 use crate::weapon::{Blast, Weapon, WeaponId};
 use alloc::vec::Vec;
@@ -37,6 +38,10 @@ const PINNED_TARGET: i32 = 60;
 const COVER_CALMS: i32 = 60;
 /// What is left of a blast at its edge, in percent.
 const EDGE_OF_BLAST: i32 = 25;
+/// Those inside a structure see little of who is right outside the wall.
+const BLIND_AIM: i32 = 40;
+/// Shells for a wall go off this far in front of it. See `PORT_CM`.
+const WALL_CM: i32 = 75;
 /// Where a direct shell lands if it misses.
 const MISS_CM: i32 = 250;
 
@@ -74,6 +79,12 @@ pub enum Event {
         weapon: WeaponId,
         at: Vec2,
     },
+    /// A structure fell down.
+    Collapse {
+        kind: StructureKindId,
+        at: Vec2,
+        facing: Vec2,
+    },
     Death {
         entity: EntityId,
         at: Vec2,
@@ -93,6 +104,8 @@ struct Harm {
     frights: Vec<(usize, i32)>,
     /// Unit shot at, and the unit that did it with where it was.
     alarms: Vec<(usize, usize, Vec2)>,
+    /// Structure, and health it loses.
+    blows: Vec<(StructureId, i32)>,
 }
 
 impl World {
@@ -121,6 +134,7 @@ impl World {
         for (entity, damage) in harm.wounds {
             self.entities[entity].health -= damage;
         }
+        self.strike_structures(&harm.blows);
         self.calm_down();
         self.bury_the_dead();
     }
@@ -135,6 +149,9 @@ impl World {
 
     /// Where someone looks and shoots from: the point and its height.
     pub(super) fn eyes(&self, e: &Entity) -> (Vec2, i32) {
+        if let Some((s, kind)) = self.host_of(e) {
+            return (e.pos, s.floor_cm + kind.port_height_cm);
+        }
         let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
         let up = if kind.uses_cover {
             self.cover.lookout_cm(e.pos, kind.eyes_cm)
@@ -146,6 +163,13 @@ impl World {
 
     /// How much of the fire from a point is kept off someone, in percent.
     pub(super) fn protection_of(&self, e: &Entity, from: (Vec2, i32)) -> i32 {
+        if let Some((s, kind)) = self.host_of(e) {
+            return match () {
+                () if s.site.touches(kind, from.0) => 0,
+                () if self.faces(e, from.0 - e.pos) => kind.protection,
+                () => 100,
+            };
+        }
         let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
         if !kind.uses_cover {
             return 0;
@@ -183,13 +207,20 @@ impl World {
 
     fn look_for_target(&mut self, i: usize) {
         let me = &self.entities[i];
-        let Some(weapon) = self.weapon_of(me).filter(|_| !me.is_digging()) else {
+        let Some(weapon) = self.weapon_of(me).filter(|_| !me.is_working()) else {
             self.entities[i].target = None;
             return;
         };
+        let charge = self
+            .data
+            .unit(self.units[usize::from(me.unit.0)].kind)
+            .charge;
         let still_there = me.target.is_some_and(|t| {
             let target = self.entities.binary_search_by_key(&t, |e| e.id);
-            target.is_ok_and(|t| self.in_range(weapon, me, &self.entities[t]))
+            target.is_ok_and(|t| {
+                let them = &self.entities[t];
+                (them.pos - me.pos).length() <= charge || self.in_range(weapon, me, them)
+            })
         });
         if !still_there {
             self.entities[i].target = None;
@@ -197,7 +228,12 @@ impl World {
         if !(self.tick + self.entities[i].id.0).is_multiple_of(LOOK_TICKS) {
             return;
         }
-        let target = self.choose_target(i);
+        let target = if charge > Fx::ZERO {
+            self.choose_prey(&self.entities[i])
+        } else {
+            self.choose_target(&self.entities[i])
+        };
+        let target = target.or_else(|| self.try_other_ports(i));
         self.entities[i].target = target.map(|t| self.entities[t].id);
         if let Some(t) = target {
             let them = &self.entities[t];
@@ -206,14 +242,28 @@ impl World {
         }
     }
 
+    /// Someone inside a structure with nobody to shoot at goes to a free port
+    /// where there is.
+    fn try_other_ports(&mut self, i: usize) -> Option<usize> {
+        let me = &self.entities[i];
+        me.berth?;
+        let moved = self.free_ports(me).map(|port| self.moved_to_port(me, port));
+        let better = moved.into_iter().find_map(|moved| {
+            let target = self.choose_target(&moved)?;
+            Some((moved, target))
+        });
+        let (moved, target) = better?;
+        self.entities[i] = moved;
+        Some(target)
+    }
+
     fn in_range(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> bool {
         let distance = (them.pos - me.pos).length();
         distance <= weapon.range && distance >= weapon.min_range
     }
 
     /// The enemy it can do the most to.
-    fn choose_target(&self, i: usize) -> Option<usize> {
-        let me = &self.entities[i];
+    fn choose_target(&self, me: &Entity) -> Option<usize> {
         let weapon = self.weapon_of(me)?;
         let (owner, eyes) = (self.owner(me), self.eyes(me));
         let wanted = self.attack_target(usize::from(me.unit.0));
@@ -229,8 +279,17 @@ impl World {
                 continue;
             }
             let way = them.pos - me.pos;
-            let cover = self.protection_of(them, eyes) * weapon.cover_percent() / 100;
+            let (cover, effect) = match self.breaks_in(weapon, me, them) {
+                Some(effect) => (0, effect),
+                None => (
+                    self.protection_of(them, eyes) * weapon.cover_percent() / 100,
+                    effect,
+                ),
+            };
             let mut score = weapon.chance_at(way.length()) * (100 - cover) * effect / 100;
+            if score == 0 {
+                continue;
+            }
             if weapon.suppression * i32::from(weapon.burst) > 100 {
                 // Keep everyone's head down, not just one squad's.
                 score = score * (1_500 - unit.suppression) / 1_000;
@@ -250,18 +309,46 @@ impl World {
                 best.insert(at, (score, t));
             }
         }
-        let can = |&(_, t): &(i32, usize)| self.can_fire_at(i, t);
+        let can = |&(_, t): &(i32, usize)| self.can_fire_at(me, &self.entities[t]);
         best.iter().find(|b| can(b)).map(|&(_, t)| t)
+    }
+
+    /// How much of the damage goes through the walls that someone is behind, in
+    /// percent, if this weapon is used on those and not on the people.
+    fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
+        let (s, kind) = self.host_of(them)?;
+        let effect = weapon.effect_on(kind.armour);
+        (effect > 0 && !s.site.touches(kind, me.pos)).then_some(effect)
     }
 
     /// Whether nothing is in the way. A weapon that fires over obstacles needs
     /// somebody to see the target, and none of its own side near it.
-    fn can_fire_at(&self, i: usize, target: usize) -> bool {
-        let (me, them) = (&self.entities[i], &self.entities[target]);
+    fn can_fire_at(&self, me: &Entity, them: &Entity) -> bool {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
-        let (owner, seen) = (self.owner(me), self.eyes(them));
+        if weapon.melee {
+            return self.reaches(me, them);
+        }
+        let at_the_wall = |inside: &Entity, outside: &Entity| {
+            let host = self.host_of(inside);
+            host.is_some_and(|(s, kind)| s.site.touches(kind, outside.pos))
+        };
+        if at_the_wall(them, me) || at_the_wall(me, them) {
+            return weapon.lob.is_none() && weapon.blast.is_none();
+        }
+        if me.berth.is_some() && (weapon.lob.is_some() || !self.faces(me, them.pos - me.pos)) {
+            return false;
+        }
+        let mut seen = self.eyes(them);
+        if self.breaks_in(weapon, me, them).is_some() {
+            // Any part of the wall will do.
+            let (s, kind) = self.host_of(them).expect("it is inside");
+            seen.0 = s.site.edge(kind, me.pos, Fx::from_cm(WALL_CM));
+        } else if !self.faces(them, me.pos - them.pos) {
+            return false;
+        }
+        let owner = self.owner(me);
         if let Some(blast) = weapon.blast {
             let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
             let danger = blast.radius + margin;
@@ -298,7 +385,8 @@ impl World {
         let target = me.target.map(|t| self.index_of(t));
         let one = Fx::from_int(1);
         let way = target.map(|t| (self.entities[t].pos - pos).with_length(one));
-        let moving = me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2);
+        let moving = me.berth.is_none()
+            && (me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2));
 
         let me = &mut self.entities[i];
         me.reload = me.reload.saturating_sub(1);
@@ -331,6 +419,15 @@ impl World {
             me.burst = 0;
             return;
         };
+        if weapon.melee {
+            // It may be ready long before it gets there.
+            let (me, them) = (&self.entities[i], &self.entities[target]);
+            if me.reload > 0 || !self.reaches(me, them) {
+                return;
+            }
+            self.entities[i].facing = way;
+        }
+        let me = &self.entities[i];
         // Vehicles have a turret. Everyone else has to face the target.
         let on_target = steers || moving || me.facing.dot(way) > Fx::from_cm(90);
         if me.reload > 0 || !on_target {
@@ -338,7 +435,7 @@ impl World {
         }
         if me.burst == 0 {
             // It may have got behind something since it was chosen.
-            if !self.can_fire_at(i, target) {
+            if !self.can_fire_at(&self.entities[i], &self.entities[target]) {
                 self.entities[i].target = None;
                 return;
             }
@@ -360,7 +457,16 @@ impl World {
 
     fn fire(&mut self, i: usize, t: usize, weapon: &Weapon, moving: bool, harm: &mut Harm) {
         let (me, them) = (&self.entities[i], &self.entities[t]);
-        let (by, from, target) = (me.id, me.pos, them.pos);
+        let breaks_in = self.breaks_in(weapon, me, them).is_some();
+        let shelter = self.host_of(them).map(|(s, _)| s.id);
+        let wall = self
+            .host_of(them)
+            .filter(|_| breaks_in)
+            .map(|(s, kind)| s.site.edge(kind, me.pos, Fx::from_cm(WALL_CM)));
+        let blind = self
+            .host_of(me)
+            .is_some_and(|(s, kind)| s.site.touches(kind, them.pos));
+        let (by, from, target) = (me.id, me.pos, wall.unwrap_or(them.pos));
         let (unit, their_unit) = (usize::from(me.unit.0), usize::from(them.unit.0));
         let weapon_id = me.weapon.expect("it is firing one");
         let distance = (target - from).length();
@@ -369,6 +475,9 @@ impl World {
             weapon.chance_at(distance) * (100 - protection * weapon.cover_percent() / 100);
         if moving {
             chance = chance * weapon.moving_percent / 100;
+        }
+        if blind {
+            chance = chance * BLIND_AIM / 100;
         }
         chance = match self.units[unit].suppression {
             _ if self.units[unit].pinned => chance * PINNED_AIM / 100,
@@ -418,6 +527,13 @@ impl World {
         if let Some(blast) = weapon.blast {
             self.go_off(weapon_id, blast, unit, from, to, harm);
             return;
+        }
+        if let Some(shelter) = shelter.filter(|_| breaks_in) {
+            // Nobody misses a wall.
+            let armour = self.structure(shelter).map(|s| s.kind);
+            let armour = armour.map_or(0, |kind| self.data.structure(kind).armour);
+            let damage = weapon.damage * weapon.effect_on(armour) / 100;
+            harm.blows.push((shelter, damage));
         }
         if hit {
             let armour = self.data.unit(self.units[their_unit].kind).armour;
@@ -498,7 +614,9 @@ impl World {
             }
             let unit = usize::from(e.unit.0);
             let kind = self.data.unit(self.units[unit].kind);
-            let shelter = if kind.uses_cover {
+            let shelter = if let Some((_, host)) = self.host_of(e) {
+                host.protection
+            } else if kind.uses_cover {
                 self.cover.shelter(&self.terrain, e.pos, at) * blast.cover_percent / 100
             } else {
                 0
@@ -507,7 +625,7 @@ impl World {
                 let out = (distance * Fx::from_int(100) / radius.max(Fx::from_cm(1))).raw() >> 16;
                 (100 - out * (100 - EDGE_OF_BLAST) / 100) * (100 - shelter) / 100
             };
-            if distance <= blast.radius {
+            if distance <= blast.radius && e.berth.is_none() {
                 let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
                 harm.wounds.push((i, damage * left(blast.radius) / 100));
             }
@@ -515,6 +633,16 @@ impl World {
             match rattled.last_mut().filter(|(last, _)| *last == unit) {
                 Some((_, worst)) => *worst = (*worst).max(fright),
                 None => rattled.push((unit, fright)),
+            }
+        }
+        for s in &self.structures {
+            let kind = self.data.structure(s.kind);
+            let distance = s.site.distance(kind, at);
+            if distance <= blast.radius {
+                let out = (distance * Fx::from_int(100) / blast.radius).raw() >> 16;
+                let left = 100 - out * (100 - EDGE_OF_BLAST) / 100;
+                let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
+                harm.blows.push((s.id, damage * left / 100));
             }
         }
         let owner = self.units[by].owner;
@@ -546,7 +674,7 @@ impl World {
     }
 
     /// Takes the dead off the map and hands their weapons on.
-    fn bury_the_dead(&mut self) {
+    pub(super) fn bury_the_dead(&mut self) {
         let mut thinned: Vec<usize> = Vec::new();
         for e in self.entities.iter().filter(|e| e.health <= 0) {
             let unit = usize::from(e.unit.0);
@@ -564,6 +692,12 @@ impl World {
             return;
         }
         self.entities.retain(|e| e.health > 0);
+        for i in 0..self.entities.len() {
+            let gone = |t: &EntityId| self.entities.binary_search_by_key(t, |e| e.id).is_err();
+            if self.entities[i].target.as_ref().is_some_and(gone) {
+                self.entities[i].target = None;
+            }
+        }
         thinned.sort_unstable();
         thinned.dedup();
         for i in thinned {
@@ -655,6 +789,25 @@ mod tests {
             }));
         }
         shots
+    }
+
+    #[test]
+    fn nobody_aims_at_the_dead() {
+        let mut w = world(Terrain::flat(128));
+        let squad = spawn(&mut w, 0, "squad", [6_000, 3_000]);
+        let enemy = spawn(&mut w, 1, "squad", [6_000, 6_000]);
+        let attack = Action::Attack {
+            units: vec![squad],
+            target: enemy,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &attack));
+        for _ in 0..600 {
+            w.step();
+            for target in w.entities().iter().filter_map(|e| e.target) {
+                assert!(w.entities().iter().any(|e| e.id == target));
+            }
+        }
     }
 
     #[test]

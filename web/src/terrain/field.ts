@@ -16,6 +16,8 @@ export const Surface = {
   Trench: 4,
   Masonry: 5,
   Scorched: 6,
+  /** Below something that was built. Its height is that of the roof. */
+  Structure: 7,
 } as const;
 
 /** A rectangle of cells. The end is not included. */
@@ -38,6 +40,15 @@ export class TerrainField {
   height = new Int16Array(0);
   original = new Int16Array(0);
   surface = new Uint8Array(0);
+  readonly #structures: boolean;
+
+  /**
+   * Without `structures` the ground below them stays as it was. That is what
+   * is drawn, since they have models of their own.
+   */
+  constructor({ structures = true } = {}) {
+    this.#structures = structures;
+  }
 
   index(x: number, z: number): number {
     return z * this.size + x;
@@ -67,9 +78,10 @@ export class TerrainField {
         const [x, z] = [left + (i % CHUNK), top + Math.floor(i / CHUNK)];
         const cell = z * size + x;
         const heights = words[start + 1 + i] ?? 0;
-        const height = (heights << 16) >> 16;
         const original = heights >> 16;
         const surface = bytes[(start + 1 + CELLS) * 4 + i] ?? 0;
+        const hidden = surface === Surface.Structure && !this.#structures;
+        const height = hidden ? original : (heights << 16) >> 16;
         if (
           !fresh &&
           this.height[cell] === height &&
@@ -97,6 +109,7 @@ export class TerrainField {
     if (step < BUILT_STEP_CM) return false;
     const [sa, sb] = [this.surface[a], this.surface[b]];
     if (sa === Surface.Masonry || sb === Surface.Masonry) return true;
+    if (sa === Surface.Structure || sb === Surface.Structure) return true;
     if (sa === Surface.Trench || sb === Surface.Trench) return true;
     // A cliff is a steep slope. As steps it would look like a staircase.
     if (sa === Surface.Rock || sb === Surface.Rock) return false;

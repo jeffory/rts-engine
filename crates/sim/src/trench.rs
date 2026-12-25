@@ -88,7 +88,10 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
             && inside(section.at.z)
             && section.floor.iter().all(|&(x, z)| {
                 let surface = terrain.surface(usize::from(x), usize::from(z));
-                !matches!(surface, Surface::Rock | Surface::Masonry)
+                !matches!(
+                    surface,
+                    Surface::Rock | Surface::Masonry | Surface::Structure
+                )
             });
     }
     sections
@@ -156,7 +159,12 @@ impl Section {
 
     /// Whether there is anything for a digger to do.
     pub fn is_open(&self, terrain: &Terrain) -> bool {
-        self.valid && !self.is_done(terrain)
+        self.valid && !self.is_done(terrain) && !self.is_built_over(terrain)
+    }
+
+    fn is_built_over(&self, terrain: &Terrain) -> bool {
+        let built = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into());
+        self.floor.iter().any(|c| built(c) == Surface::Structure)
     }
 
     /// Does `amount` metres of digging. Returns whether the ground changed.

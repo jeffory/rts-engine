@@ -37,6 +37,10 @@ target/release/sim-cli replay saved.replay.json
 | Enter | Dig the planned trench. With Shift, after the orders already given |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
+| B, then press, drag and let go | Build a bunker, with engineers selected. Drag towards what it should face. The dashed line shows where those inside can shoot |
+| Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
+| Click on a bunker | Select your squad inside. Any order to move brings it out |
+| Delete, over an unfinished bunker | Give it up |
 | Escape | Put the current tool away, or clear the selection |
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.

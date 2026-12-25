@@ -5,7 +5,7 @@ import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
 import type { Route } from "../sim/routes.ts";
-import { isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
+import { isInside, isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
 import type { Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
@@ -107,6 +107,8 @@ export class CommandView {
       const kind = kinds[kindIn(frame.packed[i] ?? 0)];
       const radius = (kind?.radius_cm ?? 40) / 100 + 0.25;
       const packed = frame.packed[i] ?? 0;
+      // The structure they are in is outlined instead.
+      if (isInside(packed)) continue;
       const hex = isPinned(packed) ? PINNED : isSuppressed(packed) ? SUPPRESSED : SELECTED;
       this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, hex);
     }

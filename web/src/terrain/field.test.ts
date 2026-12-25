@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { chunksNear, Surface } from "./field.ts";
+import { chunksNear, Surface, TerrainField } from "./field.ts";
 import { explode, simulate } from "./testing.ts";
 
 const TRENCH = {
@@ -13,6 +13,20 @@ const TRENCH = {
 };
 
 describe("TerrainField", () => {
+  test("a structure is solid ground, except for the copy that is drawn", async () => {
+    const at_cm = [4800, 4800];
+    const structures = [{ player: 0, kind: "hut", at_cm, towards_cm: [4800, 0] }];
+    const { patch, field } = await simulate({ size_m: 96 }, { structures });
+    expect(field.surface[field.index(48, 48)]).toBe(Surface.Structure);
+    expect(field.heightAt(48, 48)).toBeCloseTo(2.1);
+    expect(field.heightAt(48, 49.9)).toBeCloseTo(2.1);
+    expect(field.heightAt(48, 50.1)).toBeCloseTo(0);
+    const drawn = new TerrainField({ structures: false });
+    drawn.apply(patch);
+    expect(drawn.heightAt(48, 48)).toBe(0);
+    expect(drawn.size).toBe(96);
+  });
+
   test("reads the terrain the simulation sends", async () => {
     const { field } = await simulate(TRENCH);
     expect(field.size).toBe(96);

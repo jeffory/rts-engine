@@ -17,6 +17,8 @@ export class Trenches {
   /** `trenchChanges` of the snapshot the plans were last asked for. */
   #known = -1;
   #asking = false;
+  /** Goes up with every new battle, so that late answers are not taken for it. */
+  #battle = 0;
 
   constructor(
     view: View,
@@ -52,6 +54,14 @@ export class Trenches {
     return this.#plans.find(near)?.id;
   }
 
+  /** For a new battle. */
+  reset(): void {
+    this.#battle++;
+    this.#known = -1;
+    this.#plans = [];
+    this.tool.stop();
+  }
+
   get plans(): readonly Trench[] {
     return this.#plans;
   }
@@ -67,8 +77,10 @@ export class Trenches {
 
   async #refresh(): Promise<void> {
     this.#asking = true;
+    const battle = this.#battle;
     try {
       const all = decodeTrenches(await this.#sim.call("query", "trenches"));
+      if (battle !== this.#battle) return;
       this.#plans = all.filter(({ owner }) => owner === this.#player);
       this.#draw();
     } finally {

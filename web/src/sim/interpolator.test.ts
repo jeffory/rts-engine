@@ -95,12 +95,38 @@ describe("Interpolator", () => {
     expect(view.frame.x[2]).toBe(90);
   });
 
+  test("whoever goes through a door is on one side or the other", () => {
+    const at = (tick: number, x: number, flags: number) => {
+      const words = new Int32Array(HEADER_WORDS + COLUMNS);
+      words.set([SNAPSHOT_VERSION, tick, 1]);
+      words[HEADER_WORDS + 1] = x * 65536;
+      words[HEADER_WORDS + 4] = flags << 24;
+      return decodeSnapshot(words.buffer);
+    };
+    const view = new Interpolator();
+    view.push(at(0, 10, 16));
+    view.push(at(1, 16, 0));
+    view.push(at(2, 17, 0));
+    view.advance(TICK / 2);
+    expect(view.frame.x[0]).toBe(16);
+    view.advance(TICK);
+    expect(view.frame.x[0]).toBeCloseTo(16.5);
+  });
+
   test("jumps when the simulation was fast-forwarded", () => {
     const view = new Interpolator();
     view.push(snapshot(0, [[1, 0]]));
     view.push(snapshot(500, [[1, 100]]));
     view.advance(TICK);
     expect(view.frame.x[0]).toBe(100);
+  });
+
+  test("reads what fell down and which way it faced", () => {
+    const words = new Int32Array(HEADER_WORDS + EVENT_WORDS);
+    words.set([SNAPSHOT_VERSION, 1, 0, 0, 1]);
+    words.set([5, 1, -1, 3 * 65536, 4 * 65536, 65536, 0, 2], HEADER_WORDS);
+    const [event] = decodeSnapshot(words.buffer).events;
+    expect(event).toMatchObject({ type: "collapse", x: 3, z: 4, kind: 2, heading: Math.PI / 2 });
   });
 
   test("shows events once, together with the snapshot they belong to", () => {
@@ -117,18 +143,19 @@ describe("Interpolator", () => {
     expect(ticks()).toEqual([2]);
   });
 
-  test("after a jump only the last events and the dead are shown", () => {
+  test("after a jump only the last events are shown, and what leaves something behind", () => {
     const view = new Interpolator();
     view.push(happenings(0, []));
     view.push(
       happenings(500, [
         { tick: 100, type: 3 },
         { tick: 100, type: 4 },
+        { tick: 101, type: 5 },
         { tick: 499, type: 3 },
       ]),
     );
     view.advance(TICK);
-    expect(view.takeEvents().map(({ type }) => type)).toEqual(["death", "blast"]);
+    expect(view.takeEvents().map(({ type }) => type)).toEqual(["death", "collapse", "blast"]);
   });
 
   test("tells how much of the battle went by, jumps included", () => {

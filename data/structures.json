@@ -1,0 +1,23 @@
+{
+  "bunker": {
+    "width_cm": 700,
+    "depth_cm": 500,
+    "height_cm": 210,
+    "health": 1500,
+    "armour": 50,
+    "build_s": 100,
+    "protection_percent": 90,
+    "port_height_cm": 120,
+    "port_arc_deg": 90,
+    "ports": [
+      { "side": "front", "offset_cm": -60 },
+      { "side": "front", "offset_cm": 60 },
+      { "side": "front", "offset_cm": -180 },
+      { "side": "front", "offset_cm": 180 },
+      { "side": "left", "offset_cm": 60 },
+      { "side": "right", "offset_cm": -60 },
+      { "side": "left", "offset_cm": -60 },
+      { "side": "right", "offset_cm": 60 }
+    ]
+  }
+}

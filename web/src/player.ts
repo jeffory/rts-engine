@@ -5,11 +5,13 @@ import { Hud } from "./hud.ts";
 import { CommandInput } from "./input/command-input.ts";
 import { Selection } from "./input/selection.ts";
 import { Overlays } from "./overlays.ts";
+import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import type { Snapshot } from "./sim/snapshot.ts";
+import { type Caller, Structures, type Visit, visit } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
 
 export const PLAYER = 0;
@@ -24,6 +26,7 @@ export class Player {
   /** Set by a tool of the developer panel that wants the left button. */
   claimed: () => boolean = () => false;
   readonly trenches: Trenches;
+  readonly structures: Structures;
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
 
@@ -32,12 +35,16 @@ export class Player {
   readonly #input: CommandInput;
   readonly #hud = new Hud(this.selection, {
     attack: () => {
-      this.trenches.tool.stop();
+      this.#putAway();
       this.#input.aim(!this.#input.aiming);
     },
     planTrench: () => {
       this.#input.aim(false);
       this.#planTrench();
+    },
+    planStructure: () => {
+      this.#input.aim(false);
+      this.#planStructure();
     },
   });
   #nextRoutes = 0;
@@ -51,6 +58,9 @@ export class Player {
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
       this.#order(action(this.selection.units));
+    });
+    this.structures = new Structures(view, sim, surface, (action) => {
+      this.#order(action([...this.#selected(({ can_build }) => can_build)]));
     });
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
@@ -79,24 +89,48 @@ export class Player {
           if (at) view.commands.ping(at.x, at.z, true);
           this.#order({ attack: { units, target, queue } });
         },
+        visit: (units, x, y, queue) => {
+          const structure = this.#structureAt({ x, y });
+          if (structure) this.#visit(structure, units, queue);
+          return structure !== undefined;
+        },
+        wallAt: (x, y) => {
+          const at = this.#structureAt({ x, y }) && view.groundAt(x, y);
+          return at ? view.distanceTo(at.x, at.z) : Number.POSITIVE_INFINITY;
+        },
+        garrisonAt: (x, y) => {
+          const structure = this.#structureAt({ x, y });
+          return structure?.holder === PLAYER ? structure.garrison : undefined;
+        },
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
         planTrench: () => this.#planTrench(),
+        planStructure: () => this.#planStructure(),
         confirm: (queue) => tool.confirm(queue),
         cancel: () => {
-          const { active } = tool;
-          if (active) tool.stop();
-          return active;
+          return this.#putAway();
         },
         abandon: (x, y) => {
           const at = view.groundAt(x, y);
+          const structure = at && this.structures.at(at.x, at.z);
+          if (structure && !structure.finished) {
+            this.#order({ abandon_structure: { structure: structure.id } });
+            return;
+          }
           const trench = at && this.trenches.planAt(at.x, at.z);
           if (trench !== undefined) this.#order({ abandon_trench: { trench } });
         },
       },
       PLAYER,
     );
+  }
+
+  /** For a new battle. */
+  reset(): void {
+    this.selection.reset();
+    this.trenches.reset();
+    this.structures.reset();
   }
 
   /** Call once per drawn frame. */
@@ -111,10 +145,20 @@ export class Player {
       this.#listed = this.selection.version;
       this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
       if (this.#diggers().size === 0) this.trenches.tool.stop();
+      if (!this.#canBuild()) this.structures.tool.stop();
       if (this.selection.size === 0) this.#input.aim(false);
     }
-    this.#hud.aiming = this.#input.aiming;
+    const [trench, structure] = [this.trenches.tool.active, this.structures.tool.active];
+    this.#hud.using = this.#input.aiming
+      ? "attack"
+      : trench
+        ? "trench"
+        : structure
+          ? "structure"
+          : undefined;
     this.trenches.frame();
+    this.structures.frame();
+    this.#markStructures();
     this.overlays.frame(now);
     this.#previewCover(now);
     if (now >= this.#nextRoutes && !this.#asking) {
@@ -124,7 +168,79 @@ export class Player {
   }
 
   #planTrench(): void {
+    this.#putAway();
     if (this.#diggers().size > 0) this.trenches.tool.start();
+  }
+
+  #planStructure(): void {
+    this.#putAway();
+    if (this.#canBuild()) this.structures.tool.start();
+  }
+
+  /** Puts the tool in use away. Returns false if there is none. */
+  #putAway(): boolean {
+    const [trench, structure] = [this.trenches.tool, this.structures.tool];
+    const active = trench.active || structure.active;
+    if (trench.active) trench.stop();
+    if (structure.active) structure.stop();
+    return active;
+  }
+
+  #canBuild(): boolean {
+    return this.#selected(({ can_build }) => can_build).size > 0;
+  }
+
+  /** The structure under a point on the page. */
+  #structureAt({ x, y }: { x: number; y: number }): Held | undefined {
+    const at = this.#view.groundAt(x, y);
+    return at && this.structures.at(at.x, at.z);
+  }
+
+  #visitors(structure: Held, units: readonly number[]): Visit {
+    const builders = this.#selected(({ can_build }) => can_build);
+    const guests = this.#selected(({ can_garrison }) => can_garrison);
+    const callers = units.map((unit): Caller => {
+      const at = this.#place([unit]) ?? structure;
+      const distance = Math.hypot(at.x - structure.x, at.z - structure.z);
+      return { unit, distance, builds: builders.has(unit), enters: guests.has(unit) };
+    });
+    return visit(structure, callers, PLAYER);
+  }
+
+  #visit(structure: Held, units: readonly number[], queue: boolean): void {
+    const { attack, build, enter, move } = this.#visitors(structure, units);
+    const { id, garrison, x, z } = structure;
+    this.#view.commands.ping(x, z, attack.length > 0);
+    if (attack.length > 0 && garrison !== undefined) {
+      this.#order({ attack: { units: attack, target: garrison, queue } });
+    }
+    if (build.length > 0) this.#order({ resume_building: { units: build, structure: id, queue } });
+    if (enter.length > 0) this.#order({ enter: { units: enter, structure: id, queue } });
+    if (move.length > 0) {
+      this.#order({
+        move: { units: move, to_cm: [Math.round(x * 100), Math.round(z * 100)], queue },
+      });
+    }
+  }
+
+  /** Outlines what a click would send the selected units to, or select. */
+  #markStructures(): void {
+    const { pointer } = this.#input;
+    const { tool } = this.structures;
+    const idle = pointer && !this.#busy();
+    const under = idle ? this.#structureAt(pointer) : undefined;
+    let useful = under?.holder === PLAYER;
+    if (under && !useful && this.selection.size > 0) {
+      const { attack, build, enter } = this.#visitors(under, this.selection.units);
+      useful = attack.length + build.length + enter.length > 0;
+    }
+    const ghost = tool.ghost && { kind: 0, ...tool.ghost };
+    this.#view.structures.mark(this.selection, useful ? under?.id : undefined, ghost);
+  }
+
+  /** Whether the mouse is in use for something other than orders. */
+  #busy(): boolean {
+    return this.trenches.tool.active || this.structures.tool.active || this.claimed();
   }
 
   /** Selected units that can dig. */
@@ -147,8 +263,9 @@ export class Player {
   /** Soldiers show what they would find where the mouse is. */
   #previewCover(now: number): void {
     const { pointer } = this.#input;
-    const busy = this.trenches.tool.active || this.claimed() || this.selection.size === 0;
-    const at = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
+    const busy = this.#busy() || this.selection.size === 0;
+    const under = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
+    const at = under && !this.structures.at(under.x, under.z) ? under : undefined;
     const units = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
     this.cover.frame(now, units, at);
   }
