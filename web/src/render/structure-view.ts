@@ -314,7 +314,10 @@ export class StructureView {
 }
 
 /** A pole on the roof with a pennant that says who is inside. */
-function flag([x, y, z]: readonly [number, number, number], hex: number): THREE.BufferGeometry {
+export function flag(
+  [x, y, z]: readonly [number, number, number],
+  hex: number,
+): THREE.BufferGeometry {
   const parts = new Builder();
   parts.log([x, y - 0.4, z], [x, y + 2.1, z], 0.035, new THREE.Color(0.12, 0.1, 0.08));
   const cloth = new THREE.BoxGeometry(1.15, 0.62, 0.03, 6, 1, 1);

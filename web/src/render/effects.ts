@@ -62,6 +62,12 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 300, width: 0.14, colour: colour(0xffc890, 4) },
     splash: 0,
   },
+  launcher: {
+    muzzle: 1.6,
+    flash: 1.8,
+    tracer: { speed: 95, width: 0.13, colour: colour(0xffb060, 5) },
+    splash: 0,
+  },
   mortar: {
     muzzle: 1.3,
     flash: 1.4,
@@ -335,7 +341,7 @@ export class Effects {
       wreck.next -= seconds;
       if (wreck.next > 0) continue;
       wreck.next = 0.16;
-      const y = this.#ground.heightAt(wreck.x, wreck.z) + 1.4;
+      const y = this.#ground.belowWreck(wreck.x, wreck.z) + 1.4;
       const at: Point = [wreck.x + around(0.8), y, wreck.z + around(0.8)];
       this.#particles.add({
         at,

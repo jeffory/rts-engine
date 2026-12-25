@@ -44,6 +44,10 @@ const BLIND_AIM: i32 = 40;
 const WALL_CM: i32 = 75;
 /// Where a direct shell lands if it misses.
 const MISS_CM: i32 = 250;
+/// With at least this much protection, in percent, it hits the cover instead,
+/// which is this far in front of the target.
+const COVERED: i32 = 30;
+const BANK_CM: i32 = 200;
 
 /// A shell in the air.
 #[derive(Clone, Hash, Debug)]
@@ -513,6 +517,9 @@ impl World {
         }
         let to = if hit || weapon.blast.is_none() {
             target
+        } else if protection >= COVERED && shelter.is_none() {
+            let short = (target - from).with_length(Fx::from_cm(BANK_CM));
+            target - short + self.scatter(Fx::from_cm(BANK_CM / 4))
         } else {
             let off = self.scatter(Fx::from_cm(MISS_CM));
             self.clamp_to_map(target + off)
@@ -676,9 +683,14 @@ impl World {
     /// Takes the dead off the map and hands their weapons on.
     pub(super) fn bury_the_dead(&mut self) {
         let mut thinned: Vec<usize> = Vec::new();
+        let mut wrecks: Vec<(Vec2, Fx)> = Vec::new();
         for e in self.entities.iter().filter(|e| e.health <= 0) {
             let unit = usize::from(e.unit.0);
             thinned.push(unit);
+            let kind = self.data.unit(self.units[unit].kind);
+            if kind.leaves_wreck {
+                wrecks.push((e.pos, kind.radius));
+            }
             self.events.push(Event::Death {
                 entity: e.id,
                 at: e.pos,
@@ -692,6 +704,9 @@ impl World {
             return;
         }
         self.entities.retain(|e| e.health > 0);
+        for (at, radius) in wrecks {
+            self.leave_wreck(at, radius);
+        }
         for i in 0..self.entities.len() {
             let gone = |t: &EntityId| self.entities.binary_search_by_key(t, |e| e.id).is_err();
             if self.entities[i].target.as_ref().is_some_and(gone) {
@@ -1046,6 +1061,32 @@ mod tests {
         assert_ne!(before, w.terrain.versions());
         assert!(alive(&w, squad) < 4);
         assert_eq!(alive(&w, mortars), 2);
+    }
+
+    #[test]
+    fn a_shell_that_misses_a_trench_hits_the_bank_in_front_of_it() {
+        let mut terrain = Terrain::flat(128);
+        terrain.dig_trench(&[[4_000, 6_050], [8_000, 6_050]]);
+        let mut w = world(terrain);
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_050]);
+        spawn(&mut w, 1, "tank", [6_000, 2_000]);
+        let mut missed = 0;
+        for _ in 0..1_200 {
+            w.step();
+            for event in w.events() {
+                if let Event::Shot { to, hit: false, .. } = event
+                    && to.z > Fx::from_int(50)
+                {
+                    missed += 1;
+                    let z = to.z.to_cm();
+                    assert!((5_600..6_000).contains(&z), "{z}");
+                }
+            }
+            if alive(&w, squad) == 0 {
+                break;
+            }
+        }
+        assert!(missed > 0);
     }
 
     #[test]

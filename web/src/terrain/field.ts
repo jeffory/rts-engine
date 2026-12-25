@@ -18,7 +18,12 @@ export const Surface = {
   Scorched: 6,
   /** Below something that was built. Its height is that of the roof. */
   Structure: 7,
+  /** Below a wreck, which counts as `WRECK_M` high. */
+  Wreck: 8,
 } as const;
+
+/** The same as `WRECK_CM` in `crates/sim/src/terrain.rs`. */
+const WRECK_CM = 130;
 
 /** A rectangle of cells. The end is not included. */
 export interface Area {
@@ -40,14 +45,14 @@ export class TerrainField {
   height = new Int16Array(0);
   original = new Int16Array(0);
   surface = new Uint8Array(0);
-  readonly #structures: boolean;
+  readonly #bare: boolean;
 
   /**
-   * Without `structures` the ground below them stays as it was. That is what
-   * is drawn, since they have models of their own.
+   * `bare` leaves out structures and wrecks. That is what is drawn, since they
+   * have models of their own.
    */
-  constructor({ structures = true } = {}) {
-    this.#structures = structures;
+  constructor({ bare = false } = {}) {
+    this.#bare = bare;
   }
 
   index(x: number, z: number): number {
@@ -80,8 +85,9 @@ export class TerrainField {
         const heights = words[start + 1 + i] ?? 0;
         const original = heights >> 16;
         const surface = bytes[(start + 1 + CELLS) * 4 + i] ?? 0;
-        const hidden = surface === Surface.Structure && !this.#structures;
-        const height = hidden ? original : (heights << 16) >> 16;
+        let height = (heights << 16) >> 16;
+        if (this.#bare && surface === Surface.Structure) height = original;
+        if (this.#bare && surface === Surface.Wreck) height -= WRECK_CM;
         if (
           !fresh &&
           this.height[cell] === height &&
@@ -110,6 +116,7 @@ export class TerrainField {
     const [sa, sb] = [this.surface[a], this.surface[b]];
     if (sa === Surface.Masonry || sb === Surface.Masonry) return true;
     if (sa === Surface.Structure || sb === Surface.Structure) return true;
+    if (sa === Surface.Wreck || sb === Surface.Wreck) return true;
     if (sa === Surface.Trench || sb === Surface.Trench) return true;
     // A cliff is a steep slope. As steps it would look like a staircase.
     if (sa === Surface.Rock || sb === Surface.Rock) return false;
@@ -178,6 +185,16 @@ export class TerrainField {
     if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) return 0;
     const cell = this.index(cx, cz);
     return ((this.original[cell] ?? 0) - (this.height[cell] ?? 0)) / 100;
+  }
+
+  /** Whether there is a wreck at a point. */
+  isWreck(x: number, z: number): boolean {
+    return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Wreck;
+  }
+
+  /** The height that a wreck itself lies at. */
+  belowWreck(x: number, z: number): number {
+    return this.heightAt(x, z) - (this.isWreck(x, z) ? WRECK_CM / 100 : 0);
   }
 
   /** Height of the ground in metres. Points off the map use the nearest edge. */

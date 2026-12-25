@@ -5,7 +5,7 @@ use crate::fx::Vec2;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out};
-use crate::world::{Entity, World};
+use crate::world::{Entity, Outcome, World};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -21,6 +21,8 @@ pub enum Query {
     TrenchPreview { line_cm: Vec<[i32; 2]> },
     /// Everything that has been built or planned. See `write_structure`.
     Structures,
+    /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
+    Battle,
     /// Whether a structure can be put here: 1 or 0, then the height of its
     /// floor in centimetres.
     SitePreview {
@@ -77,6 +79,7 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
                 write_structure(world, structure, out);
             }
         }
+        Query::Battle => write_battle(world, out),
         Query::SitePreview {
             kind,
             at_cm,
@@ -121,6 +124,29 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
                 out.extend([i32::from(owner), protection]);
             }
         }
+    }
+}
+
+/// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
+/// the enemy needs at the post it has had, in percent, how many waves there are
+/// in all and how many are still to come, and the ticks until the next one.
+/// Then the kind and the number of each sort of unit in that.
+fn write_battle(world: &World, out: &mut Vec<i32>) {
+    let Some(battle) = world.battle() else { return };
+    out.push(match battle.outcome {
+        None => 0,
+        Some(Outcome::Won) => 1,
+        Some(Outcome::Lost) => 2,
+    });
+    out.push((battle.overrun * 100 / battle.limit.max(1)) as i32);
+    out.push(battle.waves as i32);
+    let Some(coming) = world.coming() else {
+        out.extend([0, 0]);
+        return;
+    };
+    out.extend([coming.waves as i32, coming.ticks as i32]);
+    for (kind, count) in coming.units {
+        out.extend([i32::from(kind), count as i32]);
     }
 }
 
@@ -198,6 +224,47 @@ mod tests {
     use crate::data::GameData;
     use crate::fx::Fx;
     use crate::terrain::TRENCH_DEPTH_CM;
+    use crate::testing::battle::*;
+    use crate::world::{Arrival, HoldDef};
+
+    #[test]
+    fn the_battle_is_reported_with_its_next_wave() {
+        let ask = |w: &World| {
+            let mut out = Vec::new();
+            answer(w, &Query::Battle, &mut out);
+            out
+        };
+        let mut w = field();
+        assert!(ask(&w).is_empty());
+        spawn(&mut w, 0, "squad", [6_000, 9_000]);
+        let [squad, tank] = ["squad", "tank"].map(|k| w.data().find_unit(k).unwrap());
+        let arrival = |tick, wave, kind| Arrival {
+            tick,
+            wave,
+            owner: PlayerId(1),
+            kind,
+            at: Vec2::from_cm([6_000, 2_000]),
+        };
+        let waves = [(50, 0, squad), (90, 1, tank), (90, 1, tank)];
+        w.expect(
+            waves
+                .map(|(tick, wave, kind)| arrival(tick, wave, kind))
+                .into(),
+        );
+        w.begin_battle(&HoldDef {
+            player: PlayerId(0),
+            at_cm: [6_000, 9_000],
+            radius_cm: 1_000,
+            seconds: 10,
+        });
+        run(&mut w, 30);
+        assert_eq!(ask(&w), [0, 0, 2, 2, 20, i32::from(squad), 1]);
+        run(&mut w, 30);
+        assert_eq!(ask(&w), [0, 0, 2, 1, 30, i32::from(tank), 2]);
+        w.kill(UnitId(0));
+        run(&mut w, 1);
+        assert_eq!(ask(&w)[0], 2);
+    }
 
     #[test]
     fn routes_lead_round_obstacles_and_on_to_queued_orders() {

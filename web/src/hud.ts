@@ -130,7 +130,7 @@ function some(all: number, count: number): string {
 }
 
 /** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */
-function label(name: string, count: number): string {
+export function label(name: string, count: number): string {
   const words = name.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1) + (count === 1 ? "" : "s");
 }

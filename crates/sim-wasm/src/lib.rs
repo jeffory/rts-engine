@@ -277,6 +277,8 @@ pub extern "C" fn info() {
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
             "sandbox": session.scenario().sandbox,
+            "hold": session.scenario().hold,
+            "briefing": session.scenario().briefing,
         })
         .to_string();
     });

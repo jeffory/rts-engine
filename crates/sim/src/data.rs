@@ -57,6 +57,9 @@ struct UnitDef {
     /// Can go into structures.
     #[serde(default)]
     can_garrison: bool,
+    /// Leaves something behind that gives cover.
+    #[serde(default)]
+    leaves_wreck: bool,
     /// Goes after enemies this close by itself, until its weapon reaches them.
     /// Units without this stay where they are and shoot.
     #[serde(default)]
@@ -108,6 +111,7 @@ pub struct UnitKind {
     pub digs_per_tick: Fx,
     pub can_build: bool,
     pub can_garrison: bool,
+    pub leaves_wreck: bool,
     /// Zero if it does not charge.
     pub charge: Fx,
     pub health: i32,
@@ -213,6 +217,7 @@ impl GameData {
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
                 can_build: def.can_build,
                 can_garrison: def.can_garrison,
+                leaves_wreck: def.leaves_wreck,
                 charge: Fx::from_cm(def.charges_cm),
                 health: def.health,
                 armour: def.armour,

@@ -21,10 +21,27 @@ describe("TerrainField", () => {
     expect(field.heightAt(48, 48)).toBeCloseTo(2.1);
     expect(field.heightAt(48, 49.9)).toBeCloseTo(2.1);
     expect(field.heightAt(48, 50.1)).toBeCloseTo(0);
-    const drawn = new TerrainField({ structures: false });
+    const drawn = new TerrainField({ bare: true });
     drawn.apply(patch);
     expect(drawn.heightAt(48, 48)).toBe(0);
     expect(drawn.size).toBe(96);
+  });
+
+  test("a wreck stands on ground that is drawn without it", async () => {
+    const { patch } = await simulate({ size_m: 64 });
+    const words = new Int32Array(patch.slice(0));
+    // The first cell of the first chunk, 1.3 m up.
+    const [heights, surfaces] = [5, 5 + 32 * 32];
+    words[heights] = ((words[heights] ?? 0) & ~0xffff) | 130;
+    words[surfaces] = ((words[surfaces] ?? 0) & ~0xff) | Surface.Wreck;
+    const [field, drawn] = [new TerrainField(), new TerrainField({ bare: true })];
+    field.apply(words.slice().buffer);
+    drawn.apply(words.slice().buffer);
+    expect(field.isWreck(0.5, 0.5)).toBe(true);
+    expect(field.heightAt(0.5, 0.5)).toBeCloseTo(1.3);
+    expect(field.belowWreck(0.5, 0.5)).toBeCloseTo(0);
+    expect(drawn.heightAt(0.5, 0.5)).toBeCloseTo(0);
+    expect(field.isWreck(1.5, 0.5)).toBe(false);
   });
 
   test("reads the terrain the simulation sends", async () => {

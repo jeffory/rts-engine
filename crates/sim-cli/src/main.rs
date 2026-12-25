@@ -5,6 +5,7 @@ use serde_json::json;
 use sim::scenario::Scenario;
 use sim::session::Session;
 use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -57,7 +58,28 @@ fn game_data() -> Result<String, String> {
     Ok(format!("{{{}}}", files.join(",")))
 }
 
-fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
+/// Reads a scenario. One that says it is `like` another takes everything from
+/// that which it does not say itself.
+fn scenario(path: &str) -> Result<String, String> {
+    let text = read(path)?;
+    let parse = |text: &str| {
+        serde_json::from_str::<serde_json::Map<_, _>>(text).map_err(|e| format!("{path}: {e}"))
+    };
+    let mut own = parse(&text)?;
+    let Some(like) = own.remove("like") else {
+        return Ok(text);
+    };
+    let like = like.as_str().ok_or("scenario: like needs a name")?;
+    let mut all = parse(&read(
+        &Path::new(path)
+            .with_file_name(format!("{like}.json"))
+            .to_string_lossy(),
+    )?)?;
+    all.extend(own);
+    Ok(serde_json::Value::Object(all).to_string())
+}
+
+fn run(path: &str, options: &[&str]) -> Result<bool, String> {
     let (mut seed, mut save_replay) = (None, None);
     for option in options.chunks(2) {
         match option {
@@ -68,7 +90,7 @@ fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
             _ => return Err(USAGE.to_owned()),
         }
     }
-    let mut session = Session::from_json(&game_data()?, &read(scenario)?, seed)?;
+    let mut session = Session::from_json(&game_data()?, &scenario(path)?, seed)?;
     let mut micros = Vec::new();
     for _ in 0..session.scenario().ticks {
         let start = Instant::now();
@@ -87,7 +109,7 @@ fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
 
 /// Runs all seeds side by side and prints which of them failed.
 fn check(path: &str) -> Result<bool, String> {
-    let (data, text) = (game_data()?, read(path)?);
+    let (data, text) = (game_data()?, scenario(path)?);
     let scenario = Scenario::from_json(&text)?;
     let seeds: Vec<u64> = (0..u64::from(scenario.seeds))
         .map(|i| scenario.seed.wrapping_add(i))

@@ -88,10 +88,7 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
             && inside(section.at.z)
             && section.floor.iter().all(|&(x, z)| {
                 let surface = terrain.surface(usize::from(x), usize::from(z));
-                !matches!(
-                    surface,
-                    Surface::Rock | Surface::Masonry | Surface::Structure
-                )
+                !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
             });
     }
     sections
@@ -163,8 +160,8 @@ impl Section {
     }
 
     fn is_built_over(&self, terrain: &Terrain) -> bool {
-        let built = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into());
-        self.floor.iter().any(|c| built(c) == Surface::Structure)
+        let solid = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into()).is_solid();
+        self.floor.iter().any(solid)
     }
 
     /// Does `amount` metres of digging. Returns whether the ground changed.

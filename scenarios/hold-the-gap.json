@@ -1,0 +1,575 @@
+{
+  "name": "hold-the-gap",
+  "briefing": "Hold the post. The enemy comes from the north, through the gap.",
+  "seed": 1,
+  "seeds": 20,
+  "pass_percent": [
+    70,
+    100
+  ],
+  "ticks": 16000,
+  "map": {
+    "base": "broken_ridge"
+  },
+  "hold": {
+    "player": 0,
+    "at_cm": [
+      12800,
+      13400
+    ],
+    "radius_cm": 1400,
+    "seconds": 20
+  },
+  "attacker": {
+    "player": 1,
+    "goal_cm": [
+      12800,
+      13400
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        11600,
+        12800
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        12400,
+        12600
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        13200,
+        12600
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        14000,
+        12800
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [
+        12400,
+        13400
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        13400,
+        13400
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        14000,
+        13600
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "mortar_squad",
+      "at_cm": [
+        12800,
+        14800
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [
+        11400,
+        14000
+      ]
+    }
+  ],
+  "waves": [
+    {
+      "tick": 2000,
+      "units": [
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            9500,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            16100,
+            1600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 3200,
+      "units": [
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            9500,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            16100,
+            1600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 4500,
+      "units": [
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            6100,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            9500,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "light_vehicle",
+          "at_cm": [
+            12800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "machine_gun_squad",
+          "at_cm": [
+            16100,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            19500,
+            800
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "rifle_squad",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 5900,
+      "units": [
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            6100,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            9500,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            12800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            16100,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            19500,
+            800
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 7400,
+      "units": [
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            5700,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            8500,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            11400,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "machine_gun_squad",
+          "at_cm": [
+            14200,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            17100,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            19900,
+            1600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "rifle_squad",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "machine_gun_squad",
+          "at_cm": [
+            12800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "engineer_squad",
+          "at_cm": [
+            13800,
+            23600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 9000,
+      "units": [
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            5300,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            7800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "light_vehicle",
+          "at_cm": [
+            10300,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            12800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "light_vehicle",
+          "at_cm": [
+            15300,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            17800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            20300,
+            800
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "rifle_squad",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "engineer_squad",
+          "at_cm": [
+            12800,
+            23600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 10600,
+      "units": [
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            5700,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            8500,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            11400,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "mortar_squad",
+          "at_cm": [
+            14200,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            17100,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            19900,
+            1600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "machine_gun_squad",
+          "at_cm": [
+            12800,
+            23600
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 12400,
+      "units": [
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            4800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            6800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            8800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            10800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [
+            12800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "light_vehicle",
+          "at_cm": [
+            14800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            16800,
+            800
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            18800,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [
+            20800,
+            800
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "rifle_squad",
+          "at_cm": [
+            11800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "engineer_squad",
+          "at_cm": [
+            12800,
+            23600
+          ]
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "outcome": "lost"
+    }
+  ]
+}

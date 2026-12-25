@@ -1,19 +1,22 @@
 /** Runs a scenario through the WASM build in Node and prints its report. */
 
 import { readdir, readFile } from "node:fs/promises";
-import { joinData, SimModule } from "../src/sim/module.ts";
+import { completeScenario, joinData, SimModule } from "../src/sim/module.ts";
 
 const [path] = process.argv.slice(2);
 if (!path) throw new Error("usage: wasm-run <scenario.json>");
 
 const root = new URL("../../", import.meta.url);
 const dataFiles = (await readdir(new URL("data/", root))).filter((f) => f.endsWith(".json"));
-const [wasm, scenario, ...texts] = await Promise.all([
+const [wasm, text, ...texts] = await Promise.all([
   readFile(new URL("web/generated/sim.wasm", root)),
   readFile(path, "utf8"),
   ...dataFiles.map((name) => readFile(new URL(`data/${name}`, root), "utf8")),
 ]);
 const data = joinData(Object.fromEntries(dataFiles.map((name, i) => [name, texts[i] ?? ""])));
+const scenario = await completeScenario(text, (name) =>
+  readFile(new URL(`scenarios/${name}.json`, root), "utf8"),
+);
 const { ticks } = JSON.parse(scenario) as { ticks: number };
 
 const sim = await SimModule.create(new Uint8Array(wasm));

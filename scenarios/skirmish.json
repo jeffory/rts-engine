@@ -1,0 +1,85 @@
+{
+  "name": "skirmish",
+  "briefing": "Hold the post.",
+  "seed": 1,
+  "seeds": 16,
+  "ticks": 1600,
+  "map": {
+    "size_m": 128
+  },
+  "hold": {
+    "player": 0,
+    "at_cm": [
+      6400,
+      9000
+    ],
+    "radius_cm": 1000,
+    "seconds": 5
+  },
+  "attacker": {
+    "player": 1,
+    "goal_cm": [
+      6400,
+      9000
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        6000,
+        8800
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [
+        6800,
+        9000
+      ]
+    }
+  ],
+  "waves": [
+    {
+      "tick": 100,
+      "units": [
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            6400,
+            2000
+          ]
+        }
+      ]
+    },
+    {
+      "tick": 300,
+      "units": [
+        {
+          "player": 1,
+          "kind": "light_vehicle",
+          "at_cm": [
+            6400,
+            2000
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "engineer_squad",
+          "at_cm": [
+            12000,
+            12000
+          ]
+        }
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "outcome": "won"
+    }
+  ]
+}

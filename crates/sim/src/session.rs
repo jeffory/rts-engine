@@ -1,11 +1,12 @@
 //! A running battle: the world, its command queue, its log and its hashes.
 //! Native tools and the browser both drive the simulation through this.
 
+use crate::attacker::THINK_TICKS;
 use crate::command::{Command, PlayerId};
 use crate::data::GameData;
 use crate::hash::state_hash;
 use crate::scenario::{Assertion, Scenario};
-use crate::world::{Event, World};
+use crate::world::{Event, Outcome, World};
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
@@ -25,7 +26,6 @@ pub struct Session {
     submitted: u32,
     log: Vec<Command>,
     hashes: Vec<(u32, u64)>,
-    started: BTreeMap<PlayerId, u32>,
     /// What happened since `take_events`. Not part of the state.
     events: Vec<(u32, Event)>,
 }
@@ -50,6 +50,8 @@ pub struct Report {
     pub seed: u64,
     pub tick: u32,
     pub passed: bool,
+    /// Nothing if it goes on, or cannot be won.
+    pub outcome: Option<Outcome>,
     pub players: Vec<PlayerReport>,
     pub assertions: Vec<AssertionReport>,
     pub hashes: Vec<(u32, String)>,
@@ -58,6 +60,7 @@ pub struct Report {
 #[derive(Serialize)]
 pub struct PlayerReport {
     pub player: PlayerId,
+    /// Everyone who has been on the map, late arrivals included.
     pub started: u32,
     pub lost: u32,
 }
@@ -79,7 +82,6 @@ impl Session {
         let seed = seed.unwrap_or(scenario.seed);
         let world = scenario.build(data, seed)?;
         let mut session = Session {
-            started: count_by_player(&world),
             hashes: alloc::vec![(0, state_hash(&world))],
             scenario,
             seed,
@@ -131,6 +133,7 @@ impl Session {
     }
 
     pub fn step(&mut self) {
+        self.command_attacker();
         while let Some(entry) = self.pending.first_entry() {
             if entry.key().0 > self.world.tick() {
                 break;
@@ -151,10 +154,32 @@ impl Session {
         }
     }
 
+    /// Lets the computer opponent give its orders, like any other player.
+    fn command_attacker(&mut self) {
+        let tick = self.world.tick();
+        let Some(attacker) = &self.scenario.attacker else {
+            return;
+        };
+        if !tick.is_multiple_of(THINK_TICKS) {
+            return;
+        }
+        let player = attacker.player;
+        for action in attacker.orders(&self.world) {
+            let command = Command {
+                tick,
+                player,
+                action,
+            };
+            self.submit(command).expect("this tick has not run yet");
+        }
+    }
+
     pub fn replay_json(&self) -> String {
         let replay = Replay {
             scenario: Scenario {
                 commands: Vec::new(),
+                // Its orders are in the log.
+                attacker: None,
                 ..self.scenario.clone()
             },
             seed: self.seed,
@@ -188,6 +213,11 @@ impl Session {
 
     pub fn report(&self) -> Report {
         let alive = count_by_player(&self.world);
+        let mut started: BTreeMap<PlayerId, u32> = BTreeMap::new();
+        for unit in self.world.units() {
+            let members = self.world.data().unit(unit.kind).members;
+            *started.entry(unit.owner).or_insert(0) += u32::from(members);
+        }
         let assertions: Vec<_> = self
             .scenario
             .assertions
@@ -202,8 +232,8 @@ impl Session {
             seed: self.seed,
             tick: self.world.tick(),
             passed: assertions.iter().all(|a| a.passed),
-            players: self
-                .started
+            outcome: self.world.battle().and_then(|b| b.outcome),
+            players: started
                 .iter()
                 .map(|(&player, &started)| PlayerReport {
                     player,
@@ -333,6 +363,24 @@ mod tests {
         s.run(250);
         let saved = s.replay_json();
         assert_eq!(Session::verify_replay(DATA, &saved), Ok(300));
+    }
+
+    #[test]
+    fn a_battle_with_waves_and_an_attacker_replays_from_its_log() {
+        let scenario = r#"{"name":"t","seed":5,"ticks":900,"map":{"size_m":128},
+            "units":[{"player":0,"kind":"squad","at_cm":[6000,9000]}],
+            "waves":[{"tick":50,"units":[{"player":1,"kind":"beasts","at_cm":[6000,2000]}]},
+                     {"tick":90,"units":[{"player":1,"kind":"beasts","at_cm":[6000,2000]}]}],
+            "hold":{"player":0,"at_cm":[6000,9000],"radius_cm":1000,"seconds":10},
+            "attacker":{"player":1,"goal_cm":[6000,9000]}}"#;
+        let mut s = Session::from_json(DATA, scenario, None).unwrap();
+        s.run(900);
+        assert!(s.log.iter().any(|c| c.player == PlayerId(1)));
+        let report = s.report();
+        assert!(report.outcome.is_some());
+        let started: Vec<u32> = report.players.iter().map(|p| p.started).collect();
+        assert_eq!(started, [4, 12]);
+        assert_eq!(Session::verify_replay(DATA, &s.replay_json()), Ok(900));
     }
 
     #[test]

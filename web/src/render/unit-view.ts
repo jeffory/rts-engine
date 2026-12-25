@@ -96,6 +96,8 @@ const FILES = import.meta.glob<string>("../models/*.glb", {
  * climbing out of a trench would otherwise be a jump.
  */
 const CLIMB_RATE = 4;
+/** Vehicles are heavy. Without this they seem to hover, as the sun is low. */
+const SETTLED_M = 0.09;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
@@ -206,7 +208,11 @@ export class UnitView {
         roll: side === 2 ? 0.7 : -0.4,
         age: 0,
       });
-      if (this.#fallen.length > MOST_FALLEN) this.#fallen.shift();
+      if (this.#fallen.length > MOST_FALLEN) {
+        // Wrecks stay for as long as the simulation has them.
+        const oldest = this.#fallen.findIndex(({ look }) => look.body !== "vehicle");
+        this.#fallen.splice(Math.max(0, oldest), 1);
+      }
     }
   }
 
@@ -243,7 +249,8 @@ export class UnitView {
       if (!this.#inView(x, walker.y, z)) continue;
       const dugIn = ground.dugAt(x, z) > DUG_IN_M;
       const footing = walker.low > 0 && !dugIn ? LYING_FOOTING : look.footing;
-      place(this.#matrix, ground, footing, heading, x, walker.y - height, z);
+      const above = walker.y - height - (look.body === "vehicle" ? SETTLED_M : 0);
+      place(this.#matrix, ground, footing, heading, x, above, z);
       if (look.body !== "vehicle") stride(this.#matrix, walker, GAITS[look.body]);
       if (isWorking(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
       if (walker.low > 0) crouch(this.#matrix, walker.low, dugIn);
@@ -276,12 +283,14 @@ export class UnitView {
       body.age += seconds;
       const { look, x, z, heading, age } = body;
       const vehicle = look.body === "vehicle";
+      if (vehicle && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       // In a trench there is no room to stretch out. They slump down instead.
       const dugIn = ground.dugAt(x, z) > DUG_IN_M;
       const footing = vehicle ? look.footing : dugIn ? 0 : LYING_FOOTING;
-      place(this.#matrix, ground, footing, heading, x, -sunk * (vehicle ? 2.6 : 0.6), z);
+      const above = vehicle ? -SETTLED_M - 2.6 * sunk : -0.6 * sunk;
+      place(this.#matrix, ground, footing, heading, x, above, z);
       if (!vehicle) {
         const fall = Math.min(1, age / FALLING_SECONDS) ** 2;
         if (look.body === "beast") {
@@ -344,9 +353,9 @@ function place(
   // Facing is -back, and north is -z.
   back.set(-sin, 0, cos);
   side.set(cos, 0, sin);
-  let y = ground.heightAt(x, z);
+  let y = ground.belowWreck(x, z);
   if (footing > 0) {
-    const at = (dx: number, dz: number) => ground.heightAt(x + dx * footing, z + dz * footing);
+    const at = (dx: number, dz: number) => ground.belowWreck(x + dx * footing, z + dz * footing);
     const [front, rear] = [at(sin, -cos), at(-sin, cos)];
     const [left, right] = [at(-cos, -sin), at(cos, sin)];
     back.y = (rear - front) / (2 * footing);

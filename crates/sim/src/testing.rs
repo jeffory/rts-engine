@@ -32,7 +32,8 @@ pub const DATA: &str = r#"{
         "tank": {
             "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
             "accel_cm_s2": 300, "turn_deg_s": 70, "radius_cm": 200, "spacing_cm": 600,
-            "health": 900, "armour": 45, "eyes_cm": 220, "weapons": [["cannon", 1]]
+            "health": 900, "armour": 45, "eyes_cm": 220, "leaves_wreck": true,
+            "weapons": [["cannon", 1]]
         },
         "truck": {
             "members": 1, "movement": "wheels", "steers": true, "speed_cm_s": 1000,

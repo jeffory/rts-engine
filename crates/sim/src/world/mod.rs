@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod battle;
 mod building;
 mod charge;
 mod combat;
@@ -8,7 +9,9 @@ mod garrison;
 mod movement;
 mod orders;
 mod tactics;
+mod wrecks;
 
+pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use garrison::Berth;
 
@@ -27,6 +30,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use combat::Shell;
 use tactics::Threat;
+use wrecks::Wreck;
 
 const MAX_CRATER_RADIUS_CM: i32 = 1_500;
 
@@ -193,6 +197,11 @@ pub struct World {
     structures: Vec<Structure>,
     next_structure: u16,
     structure_changes: u32,
+    /// Oldest first.
+    wrecks: VecDeque<Wreck>,
+    /// Those who come later, soonest first.
+    arrivals: VecDeque<Arrival>,
+    battle: Option<Battle>,
     shells: Vec<Shell>,
     /// What happened in the last tick.
     events: Vec<Event>,
@@ -221,6 +230,9 @@ impl World {
             structures: Vec::new(),
             next_structure: 0,
             structure_changes: 0,
+            wrecks: VecDeque::new(),
+            arrivals: VecDeque::new(),
+            battle: None,
             shells: Vec::new(),
             events: Vec::new(),
         }
@@ -506,6 +518,7 @@ impl World {
 
     pub fn step(&mut self) {
         self.events.clear();
+        self.reinforce();
         for grid in &mut self.grids {
             grid.update(&self.terrain);
         }
@@ -519,6 +532,7 @@ impl World {
         self.build_everyone();
         self.fight();
         self.finish_orders();
+        self.judge();
         self.tick += 1;
     }
 

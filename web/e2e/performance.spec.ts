@@ -214,3 +214,37 @@ test("shelling again and again does not pile up geometry", async ({ page }) => {
   console.log("geometries after each round", JSON.stringify(counts));
   expect(counts[3]).toBeLessThanOrEqual(counts[1] ?? 0);
 });
+
+test("the last wave of the playable battle drops no frames", async ({ page }) => {
+  await expectQuietMachine(page);
+  await openAt(page, "gap-held", 12_600);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 118, distance: 90 }));
+  await page.waitForTimeout(1000);
+  const before = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+  await page.evaluate(() => window.rts?.resume());
+  const fighting = await frameGaps(page, 10_000);
+  const after = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+  console.log("last wave", JSON.stringify({ fighting, before, after }));
+  expect(before).toBeGreaterThan(80);
+  expect(after).toBeLessThan(before);
+  expect(fighting.late).toBe(0);
+  expect(fighting.frames).toBeGreaterThan(580);
+});
+
+test("the simulation keeps to its budget with 400 in battle", async ({ page }) => {
+  await openAt(page, "big-battle", 0);
+  const ticks = await page.evaluate(async () => {
+    const times: number[] = [];
+    for (let i = 0; i < 1200; i++) {
+      await window.rts?.step();
+      times.push(window.rts?.state().tickMs ?? Number.NaN);
+    }
+    return times.sort((a, b) => a - b);
+  });
+  const mean = ticks.reduce((sum, ms) => sum + ms, 0) / ticks.length;
+  const [p99 = Number.NaN, longest] = [ticks[Math.ceil(ticks.length * 0.99) - 1], ticks.at(-1)];
+  console.log("ticks", JSON.stringify({ mean, p99, longest }));
+  // The budget in the brief.
+  expect(mean).toBeLessThan(10);
+  expect(p99).toBeLessThan(25);
+});

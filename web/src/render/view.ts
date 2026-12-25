@@ -55,7 +55,7 @@ export class View {
       this.structures.slitAt(x, z),
     );
     this.overlays = new OverlayView(this.ground);
-    this.commands = new CommandView(this.ground, kinds);
+    this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.trenches = new TrenchMarks(this.ground);
     const structures = () => info()?.structures ?? [];
     const { wood, soil } = this.terrain;

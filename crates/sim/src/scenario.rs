@@ -1,11 +1,12 @@
 //! Scripted test battles.
 
+use crate::attacker::AttackerDef;
 use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
 use crate::map::MapDef;
 use crate::structure::Site;
-use crate::world::{Entity, World};
+use crate::world::{Arrival, Entity, HoldDef, Outcome, World};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -15,6 +16,9 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub name: String,
+    /// What the player is told at the start.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub briefing: String,
     pub seed: u64,
     /// How many seeds `sim-cli check` tries, counting up from `seed`.
     #[serde(default = "one")]
@@ -37,6 +41,15 @@ pub struct Scenario {
     /// Finished ones that stand there from the start.
     #[serde(default)]
     pub structures: Vec<StructurePlacement>,
+    /// Units that arrive during the battle.
+    #[serde(default)]
+    pub waves: Vec<WaveDef>,
+    /// Makes it a battle that can be won and lost.
+    #[serde(default)]
+    pub hold: Option<HoldDef>,
+    /// The computer gives the orders for this player.
+    #[serde(default)]
+    pub attacker: Option<AttackerDef>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]
@@ -57,6 +70,13 @@ pub struct UnitPlacement {
     pub player: PlayerId,
     pub kind: String,
     pub at_cm: [i32; 2],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaveDef {
+    pub tick: u32,
+    pub units: Vec<UnitPlacement>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -88,6 +108,8 @@ pub enum Assertion {
     },
     /// This player has someone left and nobody else does.
     Wins { player: PlayerId },
+    /// How the battle ended.
+    Outcome(Outcome),
     /// Every member of these units is dead.
     Destroyed { units: Vec<UnitId> },
     /// At least this many members of these units are alive, taken together.
@@ -138,11 +160,28 @@ impl Scenario {
                     format!("scenario: no room for a {name} at {:?}", structure.at_cm)
                 })?;
         }
+        let find = |name: &str| {
+            data.find_unit(name)
+                .ok_or_else(|| format!("scenario: no unit kind called {name}"))
+        };
         for unit in &self.units {
-            let kind = data
-                .find_unit(&unit.kind)
-                .ok_or_else(|| format!("scenario: no unit kind called {}", unit.kind))?;
-            world.spawn_unit(unit.player, kind, Vec2::from_cm(unit.at_cm));
+            world.spawn_unit(unit.player, find(&unit.kind)?, Vec2::from_cm(unit.at_cm));
+        }
+        let mut arrivals = Vec::new();
+        for (wave, def) in self.waves.iter().enumerate() {
+            for unit in &def.units {
+                arrivals.push(Arrival {
+                    tick: def.tick,
+                    wave: wave as u16,
+                    owner: unit.player,
+                    kind: find(&unit.kind)?,
+                    at: Vec2::from_cm(unit.at_cm),
+                });
+            }
+        }
+        world.expect(arrivals);
+        if let Some(hold) = &self.hold {
+            world.begin_battle(hold);
         }
         Ok(world)
     }
@@ -167,6 +206,7 @@ impl Assertion {
                 let mut all = world.entities().iter().peekable();
                 all.peek().is_some() && all.all(|e| owner(e) == *player)
             }
+            Assertion::Outcome(outcome) => world.battle().and_then(|b| b.outcome) == Some(*outcome),
             Assertion::Destroyed { units } => {
                 !world.entities().iter().any(|e| units.contains(&e.unit))
             }

@@ -15,6 +15,8 @@ pub const TRENCH_DEPTH_CM: i32 = 160;
 pub const PARAPET_CM: i32 = 70;
 /// No cell goes further below its original height than this.
 pub const MAX_DEPTH_CM: i32 = 250;
+/// How high every wreck stands above the ground it is on.
+pub const WRECK_CM: i32 = 130;
 /// Loose earth never piles higher above the original height than this.
 pub const MAX_SPOIL_CM: i32 = 150;
 
@@ -34,12 +36,19 @@ pub enum Surface {
     Scorched = 6,
     /// Under a structure. Only taking that down changes it.
     Structure = 7,
+    /// Under what is left of a vehicle. The ground is `WRECK_CM` below it.
+    Wreck = 8,
 }
 
 impl Surface {
     /// Stands by itself, so it does not slump like earth.
     fn is_built(self) -> bool {
-        matches!(self, Surface::Masonry | Surface::Structure)
+        self == Surface::Masonry || self.is_solid()
+    }
+
+    /// Nobody can get onto it, dig it up or blow it away.
+    pub fn is_solid(self) -> bool {
+        matches!(self, Surface::Structure | Surface::Wreck)
     }
 }
 
@@ -109,6 +118,21 @@ impl Terrain {
         self.set(x, z, height_cm, Surface::Scorched);
     }
 
+    /// Puts part of a wreck on a cell, unless something else stands there.
+    pub fn leave_wreck(&mut self, x: usize, z: usize) -> bool {
+        let free = !self.surface(x, z).is_built();
+        if free {
+            self.set(x, z, self.height_cm(x, z) + WRECK_CM, Surface::Wreck);
+        }
+        free
+    }
+
+    pub fn clear_wreck(&mut self, x: usize, z: usize) {
+        if self.surface(x, z) == Surface::Wreck {
+            self.set(x, z, self.height_cm(x, z) - WRECK_CM, Surface::Scorched);
+        }
+    }
+
     /// The only place a cell changes, so no change can miss its chunk.
     fn set(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
         let i = z * self.size + x;
@@ -123,9 +147,9 @@ impl Terrain {
 
     /// `set` for loose earth, which has depth and spoil limits. Ground that is
     /// already higher, such as a wall, may stay but not grow. Below a structure
-    /// there is none to move.
+    /// or a wreck there is none to move.
     pub(crate) fn move_earth(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
-        if self.surface(x, z) == Surface::Structure {
+        if self.surface(x, z).is_solid() {
             return;
         }
         let original = self.original_cm(x, z);

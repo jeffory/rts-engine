@@ -3,7 +3,8 @@
  * console use it. It goes through the same commands as normal play.
  */
 
-import { GAME_DATA, scenarioNames, scenarioText } from "./content.ts";
+import type { Battle } from "./battle.ts";
+import { scenarioNames } from "./content.ts";
 import type { Overlay } from "./overlays.ts";
 import type { Player } from "./player.ts";
 import type { CameraPose } from "./render/camera.ts";
@@ -13,7 +14,7 @@ import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { healthIn, isInside, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
 
-export function createDebugApi(sim: SimClient, view: View, player: Player) {
+export function createDebugApi(sim: SimClient, view: View, player: Player, battle: Battle) {
   /** Resolves once the newest snapshot and terrain are on screen. */
   async function rendered(): Promise<void> {
     await view.units.ready;
@@ -24,15 +25,8 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
 
   return {
     scenarios: scenarioNames,
-    async load(name: string, seed?: number | bigint): Promise<void> {
-      const info = await sim.load(
-        GAME_DATA,
-        await scenarioText(name),
-        seed === undefined ? undefined : BigInt(seed),
-      );
-      view.setMap(info.map_size_m);
-      player.reset();
-    },
+    load: (name: string, seed?: number | bigint) =>
+      battle.start(name, seed === undefined ? undefined : BigInt(seed)),
     pause: () => sim.setPace({ paused: true }),
     resume: (speed = 1) => sim.setPace({ paused: false, speed }),
     async step(ticks = 1): Promise<number> {

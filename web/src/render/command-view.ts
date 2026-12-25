@@ -9,6 +9,8 @@ import { isInside, isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
 import type { Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
+import { flag } from "./structure-view.ts";
+import { TEAM_COLOURS } from "./unit-view.ts";
 
 const SELECTED = 0xf2ead2;
 /** Rings of squads under heavy fire, and of those that are pinned down. */
@@ -20,6 +22,9 @@ const PLACE = 0xf2ead2;
 /** Colours of the debug overlay, by player. */
 const TEAMS = [0x7cc4dd, 0xe88a70] as const;
 
+/** Length of the dashes round the post, with the gaps between them. */
+const POST_DASH_M = 2.6;
+const FLAG_SCALE = 2.6;
 const PING_SECONDS = 0.55;
 const DASH_GAP_M = 1.7;
 
@@ -44,18 +49,32 @@ export class CommandView {
   readonly #pings: GroundMarks;
   readonly #cover: GroundMarks;
   readonly #coverRims: GroundMarks;
+  readonly #post: GroundMarks;
+  readonly #flag: THREE.Mesh;
+  readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
+  /** The place to hold, and whether the enemy is taking it. */
+  post: { x: number; z: number; radius: number } | undefined;
+  alarm = false;
   #live: Ping[] = [];
 
-  constructor(ground: TerrainField, kinds: () => readonly UnitKind[]) {
+  /** `solid` is the material of things with coloured corners. */
+  constructor(ground: TerrainField, kinds: () => readonly UnitKind[], solid: THREE.Material) {
     this.#kinds = kinds;
+    this.#ground = ground;
+    this.#flag = new THREE.Mesh(flag([0, 0, 0], TEAM_COLOURS[0]), solid);
+    this.#flag.scale.setScalar(FLAG_SCALE);
+    this.#flag.castShadow = true;
+    this.object.add(this.#flag);
     this.#rings = new GroundMarks(ringShape(0.84, 1), ground, 1024, 0.9);
     this.#dashes = new GroundMarks(dashShape(), ground, 8192, 0.6);
     this.#places = new GroundMarks(ringShape(0.45, 1), ground, 1024, 0.7);
     this.#pings = new GroundMarks(ringShape(0.78, 1), ground, 32, 0.95);
     this.#cover = new GroundMarks(ringShape(0, 1), ground, 1024, 0.85);
     this.#coverRims = new GroundMarks(ringShape(0.8, 1), ground, 1024, 0.85);
+    this.#post = new GroundMarks(dashShape(), ground, 256, 0.75);
     for (const marks of [
+      this.#post,
       this.#dashes,
       this.#places,
       this.#cover,
@@ -113,6 +132,21 @@ export class CommandView {
       this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, hex);
     }
     this.#rings.finish();
+
+    this.#post.start();
+    this.#flag.visible = this.post !== undefined;
+    if (this.post) {
+      const { x, z, radius } = this.post;
+      this.#flag.position.set(x, this.#ground.heightAt(x, z), z);
+      const count = Math.round((2 * Math.PI * radius) / POST_DASH_M);
+      for (let i = 0; i < count; i++) {
+        const turn = (i / count) * 2 * Math.PI;
+        const [dx, dz] = [Math.sin(turn) * radius, -Math.cos(turn) * radius];
+        const hex = this.alarm ? PINNED : ROUTE;
+        this.#post.add(x + dx, z + dz, turn + Math.PI / 2, 0.22, POST_DASH_M * 0.6, hex);
+      }
+    }
+    this.#post.finish();
 
     this.#pings.start();
     this.#live = this.#live.filter((ping) => ping.age < PING_SECONDS);

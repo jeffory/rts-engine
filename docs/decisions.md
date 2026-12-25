@@ -174,7 +174,7 @@ Known limits:
 Known limits:
 
 - Vehicles give no cover to infantry, because cover comes from the ground.
-- Wrecks are only a picture. Nobody has to walk round them.
+- Wrecks were only a picture until milestone 7.
 - A squad fires at what its members see for themselves. There is no fog of war, so the player sees every enemy.
 - Soldiers do not throw grenades. Two rifle squads cannot clear a trench from the front.
 
@@ -228,6 +228,67 @@ Known limits:
 - Mortars do nothing to a bunker or to those inside.
 - Building takes time but no material, because there is no economy yet. A player can have 12 structures.
 
+## Milestone 7: playable battle
+
+**A wreck is part of the ground, like a structure.** The brief wants wrecks to give cover through the same system as trenches, so the cells under a dead vehicle rise by 1.3 m and get a surface of their own. Cover, sight and routes needed no other change. Nothing can dig a wreck up or blow it away. After 16 wrecks the oldest is cleared, so that a long battle cannot close the gap. The model is drawn at the height of the ground below, and the drawn terrain leaves the raised cells out.
+
+**Waves, the post and the end of a battle are part of the simulation.** They have to be in the state hash and in replays. A scenario lists its waves with a tick and the units they bring, for either side. `hold` names the post and how long the enemy may have it. Alternatives were a script on the page, which could not be replayed, or in the runner, which would have to exist twice.
+
+**The computer opponent sits outside the state and gives normal commands.** Once a second it sends whoever has nothing to do at the post, and from there at enemies within 40 m. Its orders go into the command log like a player's, and a replay plays them from there. This is where a better opponent would go later. It has no plan, no reserves and no retreat, as the brief asks.
+
+**A battle is lost by losing the post, not only by losing everybody.** Otherwise a player could win by hiding. The time the enemy has had the post counts down again when nobody hostile is there.
+
+**Help walks to the post by itself.** It used to stand at the edge of the map until somebody noticed. The waves are stronger to make up for it.
+
+**Nobody arrives while the map holds 400.** The wave comes when there is room, because the budget only covers that many.
+
+**Changes to weapons, found by counting what killed the defenders:**
+
+| Change | Why |
+| --- | --- |
+| A tank shell that misses someone in cover hits the bank in front | It used to land anywhere within 2.5 m, often inside the trench. Tanks killed people in trenches about as fast as those in the open |
+| Cover counts for 85% against tank shells, not 60% | The same. They come in flat, unlike mortar shells |
+| One engineer in each squad has a launcher that reaches 62 m | Only tanks could stop a tank, and one that stood 54 m away could shoot a whole trench empty. A launcher has to reach further than the tank stops |
+
+All scenarios of milestones 5 and 6 were measured again and still hold.
+
+**How hard it is.** Three scripted players who never react to anything:
+
+| Player | Wins |
+| --- | --- |
+| Gives no orders | 6 of 40 |
+| Stands in the gap without digging | 8 of 40 |
+| Digs one trench and builds one bunker | 56 of 80 |
+
+`hold-the-gap` and `gap-held` check the first and the last with 20 seeds each, which is also the gate that the battle can be both won and lost. A person who moves tanks to where they are needed should do better than the third.
+
+**A scenario can be `like` another.** It then takes everything from that which it does not say itself. `gap-held` is the battle plus the orders of a player, and cannot drift away from it.
+
+**The performance budget, measured on a Ryzen AI 9 HX 370 with its built-in Radeon 890M.** That is an integrated GPU, but one of the fastest. Slower ones have not been tried.
+
+| What | Budget | Measured |
+| --- | --- | --- |
+| Tick in WASM, in the browser, `big-battle` | 10 ms on average | 1.8 to 2.2 ms |
+| The same, 99th percentile | 25 ms | 5.8 ms |
+| Frames at 1080p, `big-battle` | 60 a second | 60, none late in 12 seconds. 143 a second without the limit |
+| Frames at 1080p, last wave of `gap-held` | 60 a second | 60, see below. 154 a second without the limit |
+| Memory over 20 minutes of battles of 400 | no steady growth | 217 MB after 1 minute, 217 MB after 20, never above 223 in between |
+
+- `big-battle` starts with 400 and has 239 left after its 1200 ticks, so the average covers fewer than 400. The first 400 ticks, with 380 or more, are the march and the first shots.
+- The slowest tick, 20 to 30 ms, is the one in which 68 units get their first order at once. It runs in the worker and holds up no frame.
+- Two of 26 runs of the last wave had a late frame: one came just over 25 ms after the one before, and one after 206 ms in which no script was running. Another program was using a quarter of the GPU at the time, and an empty page had a gap of 179 ms in the same conditions. The page's own work took at most 5.3 ms in a frame.
+
+**The memory test plays one battle of 400 after the other.** A single battle cannot keep 400 people fighting for 20 minutes, because they die, and with a steady stream of replacements one side soon fills the map. The simulation alone was also run for 20 minutes without a break. It needed 11.4 MB from minute 8 to the end.
+
+**The memory test fixes the size of the engine's reserve for new objects.** The first run failed its limit of 5% growth. The engine enlarges that reserve in steps of many megabytes, and one step came late. What the page itself held did not change. The limit stayed as it was, and the test now also watches what the page holds.
+
+Known limits:
+
+- Enemies who stop far away have to be hunted down after the last wave. A mortar squad is usually the last.
+- Tanks have no weapon against creatures right next to them. They need infantry around them.
+- When an attack-move stops for an enemy, those in the back who are out of range wait there. They do not look for a place to shoot from.
+- The attacker goes straight for the post. It does not try to get round a strong position.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -238,4 +299,5 @@ Known limits:
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice in one project. Stop `npm run dev` before running `qa.sh`.
 - The original generated models are not in the repository, only the prepared ones.
-- `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone.
+- `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
+- After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.

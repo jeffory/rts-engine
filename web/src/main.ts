@@ -1,4 +1,4 @@
-import { GAME_DATA, scenarioText } from "./content.ts";
+import { Battle } from "./battle.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
@@ -21,6 +21,7 @@ const sim = new SimClient();
 const view = new View(surface, () => sim.info);
 const cameraInput = new CameraInput(surface, view.rig);
 const player = new Player(view, sim, surface);
+const battle = new Battle(view, sim, player);
 sim.onTerrain = (patch) => view.updateTerrain(patch);
 sim.onCrash = (message) => {
   status.textContent = message;
@@ -28,13 +29,12 @@ sim.onCrash = (message) => {
   console.error(message);
 };
 
-const name = new URLSearchParams(location.search).get("scenario") ?? "sandbox";
-const info = await sim.load(GAME_DATA, await scenarioText(name));
-view.setMap(info.map_size_m);
+const name = new URLSearchParams(location.search).get("scenario") || "hold-the-gap";
+await battle.start(name);
 status.hidden = true;
 
 const panel = import.meta.env.DEV ? new DevPanel(view, sim, surface, player) : undefined;
-if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player);
+if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle);
 
 let last = performance.now();
 function draw(now: number): void {
@@ -43,6 +43,7 @@ function draw(now: number): void {
   const elapsed = sim.playback.advance(seconds);
   const events = sim.playback.takeEvents();
   player.frame(now);
+  battle.frame(now);
   const { frame } = sim.playback;
   view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());
   panel?.frame(now);

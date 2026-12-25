@@ -1,6 +1,6 @@
 /** Game data and scenarios, bundled as text. Only the simulation parses them. */
 
-import { joinData } from "./sim/module.ts";
+import { completeScenario, joinData } from "./sim/module.ts";
 
 export const GAME_DATA = joinData(
   import.meta.glob<string>("../../data/*.json", { query: "?raw", import: "default", eager: true }),
@@ -19,5 +19,5 @@ export async function scenarioText(name: string): Promise<string> {
   const file = files[`../../scenarios/${name}.json`];
   if (!file)
     throw new Error(`no scenario called ${name}. There are: ${scenarioNames().join(", ")}`);
-  return file();
+  return completeScenario(await file(), scenarioText);
 }

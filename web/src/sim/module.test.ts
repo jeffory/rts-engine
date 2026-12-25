@@ -108,6 +108,8 @@ describe("SimModule", () => {
         },
       ],
       sandbox: true,
+      hold: null,
+      briefing: "",
     });
   });
 

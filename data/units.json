@@ -55,8 +55,12 @@
     "digs_cm_s": 30,
     "weapons": [
       [
+        "launcher",
+        1
+      ],
+      [
         "rifle",
-        4
+        3
       ]
     ],
     "can_garrison": true,
@@ -85,6 +89,7 @@
     ]
   },
   "light_vehicle": {
+    "leaves_wreck": true,
     "members": 1,
     "movement": "wheels",
     "steers": true,
@@ -104,6 +109,7 @@
     ]
   },
   "heavy_vehicle": {
+    "leaves_wreck": true,
     "members": 1,
     "movement": "tracks",
     "steers": true,

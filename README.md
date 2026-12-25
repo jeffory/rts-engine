@@ -8,6 +8,7 @@ Needs Rust (through `rustup`, which reads `rust-toolchain.toml`) and Node 22.12 
 scripts/build.sh            build the headless runner and the WASM module
 npm --prefix web run dev    play in the browser (add ?scenario=NAME to pick one)
 scripts/check.sh            everything that must pass before a commit
+scripts/soak.sh             battles of 400 for 20 minutes, watching memory
 scripts/qa.sh               browser and frame-rate tests, with screenshots in
                             web/test-results (stop the dev server first)
 scripts/prepare-model.sh    turn a generated GLB into a game model
@@ -16,6 +17,20 @@ target/release/sim-cli run scenarios/crossing.json
 target/release/sim-cli check scenarios/crossing.json     (with several seeds)
 target/release/sim-cli replay saved.replay.json
 ```
+
+## The battle
+
+The page opens on `hold-the-gap`: eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The line at the top says what the next wave brings. Help arrives from the south with most waves and walks to the post by itself.
+
+The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
+
+Some things that help:
+
+- Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
+- A trench keeps off most of the fire from the front. It does not stop the creatures, which jump in, so shoot them before they get there.
+- Wrecks give cover and block the way like walls do.
+
+`?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.
 
 ## Controls
 
@@ -45,6 +60,6 @@ target/release/sim-cli replay saved.replay.json
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.
 
-Development builds have a panel at the bottom left with overlays and, in the default `sandbox` scenario, a choice of shells to drop with a click.
+Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells to drop with a click.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera and reads state.

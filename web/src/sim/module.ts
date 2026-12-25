@@ -36,6 +36,8 @@ export type Query =
   | { trench_preview: { line_cm: [number, number][] } }
   /** Everything built or planned, for `decodeStructures`. */
   | "structures"
+  /** How the battle stands, for `decodeBattle`. */
+  | "battle"
   /** Whether a structure can be put here, for `decodeSite`. */
   | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
   /** Where units would take up position at a point, for `decodeWorth`. */
@@ -89,8 +91,21 @@ export interface StructureKind {
   ports: [right: number, front: number, facesRight: number, facesFront: number][];
 }
 
+/** The place that a player has to hold until all waves are beaten. */
+export interface Hold {
+  player: number;
+  at_cm: [number, number];
+  radius_cm: number;
+  /** How long the enemy has to have it to themselves. */
+  seconds: number;
+}
+
 export interface BattleInfo {
   map_size_m: number;
+  /** Null if the battle cannot be won or lost. */
+  hold: Hold | null;
+  /** What the player is told at the start. May be empty. */
+  briefing: string;
   /** Whether test commands such as `explode` are obeyed. */
   sandbox: boolean;
   /** Indexed by the kind number in a snapshot. */
@@ -106,6 +121,9 @@ export interface Report {
   seed: number;
   tick: number;
   passed: boolean;
+  /** Null while it goes on, or if it cannot be won. */
+  outcome: "won" | "lost" | null;
+  /** `started` counts everyone who has been on the map. */
   players: { player: number; started: number; lost: number }[];
   assertions: { assertion: unknown; passed: boolean }[];
   /** [tick, hash as hex] */
@@ -135,6 +153,19 @@ interface Exports {
   replay(): void;
   hash(): void;
   info(): void;
+}
+
+/**
+ * A scenario that says it is `like` another takes everything from that which it
+ * does not say itself. `read` gets the text of another one by its name.
+ */
+export async function completeScenario(
+  text: string,
+  read: (name: string) => Promise<string>,
+): Promise<string> {
+  const { like, ...own } = JSON.parse(text) as { like?: string };
+  if (like === undefined) return text;
+  return JSON.stringify({ ...JSON.parse(await read(like)), ...own });
 }
 
 /** Joins the files in `data/` the way the simulation expects, keyed by file name. */
