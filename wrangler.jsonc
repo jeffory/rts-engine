@@ -1,0 +1,6 @@
+// Where the game is hosted: static files on Cloudflare Workers, no server code.
+{
+  "name": "rts-engine",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "web/dist" }
+}
