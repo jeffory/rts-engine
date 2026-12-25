@@ -10,13 +10,21 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 **All unit models are made again, and the present ones are placeholders.** The style is grounded sci-fi, set around the year 2150, like Starship Troopers and The Expanse. That got lost in the prompts for the first concept pictures, so the present models look like the Second World War. New concept art therefore comes first, and the direction belongs in every prompt. The low sun, the dust and the timber-lined trenches stay as chosen.
 
+**The looks of the armies and the creature.** The project owner chose them from concept pictures, compared in the browser at full size and at the size they have in the game.
+
+- **The present army is line infantry:** olive hard-shell armour over fatigues, sealed helmets with a narrow visor, and vehicles that are low, faceted wedges with small unmanned turrets. Every unit of it gets this look, the vehicles included.
+- **The second human power is a frontier army:** miners and builders in work frames, welded plate in faded yellow, and converted digging machines. It is not being built yet.
+- **The creature is pale:** a cracked bone hood with nothing to see inside, a thin grey body, four thin pointed legs and two long bone blades. It still scuttles. A dark one that is half spider and half mantis got lost against the ground at playing size, and one with a stone shell looked like a crab.
+
+A third army, crews from ships in armoured pressure suits, was not chosen.
+
 **Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. Only the tank and the light vehicle have been replaced by ones from Tripo since, and those are placeholders too.
 
 What the present models taught us to ask of the new ones:
 
 - **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. Now they are one piece, so nobody can reload or throw, and an engineer aims with the shovel.
 - **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun. The gun of the light vehicle had to be taken off the roof, and its wheels are one with the body.
-- **Creature:** a jaw that opens, and hind legs well apart from the body, where the skin now stretches.
+- **Creature:** all four legs and both blades clear of the body and of each other. In the present model the skin stretches where the hind legs meet the body.
 - **All:** few triangles from the start. The present soldiers and the creature have 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
 - **All:** keep the original files. Those of the first set are not in the repository.
 

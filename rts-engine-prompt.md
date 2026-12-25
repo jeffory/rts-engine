@@ -6,7 +6,7 @@ A real-time strategy game that runs in the browser. It has the pace and readabil
 
 The finished game will have three asymmetric factions:
 
-- **Two human powers** that fight with squads, cover, suppression, trenches and bunkers, but in different styles.
+- **Two human powers** that fight with squads, cover, suppression, trenches and bunkers, but in different styles. One is an army of line infantry in olive hard-shell armour. The other is a frontier army of miners and builders in work frames, with converted digging machines.
 - **One alien swarm** that ignores cover, wins by mass and speed, and tunnels.
 
 The economy will be territory control: capture points generate income, with light base building.
