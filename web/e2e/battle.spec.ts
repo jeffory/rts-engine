@@ -44,7 +44,17 @@ test("a post left to the enemy is lost, and the battle can be fought again", asy
   await page.evaluate(() => window.rts?.step(300));
   const outcome = page.getByRole("dialog", { name: "You lost the post" });
   await expect(outcome).toContainText("The enemy took it.");
+  // On a slow computer the old battle is still there for a while, and lost.
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, options) {
+      const late = message.type === "load" ? 600 : 0;
+      setTimeout(() => post.call(this, message, options as StructuredSerializeOptions), late);
+    };
+  });
   await outcome.getByRole("button", { name: "Fight again" }).click();
+  await expect(outcome).toBeHidden();
+  await page.waitForTimeout(1200);
   await expect(outcome).toBeHidden();
   await expect(page.locator("#battle")).toContainText("First wave in 0:0");
   expect(await page.evaluate(() => window.rts?.state().entities.length)).toBe(9);

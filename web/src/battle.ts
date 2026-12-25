@@ -64,6 +64,8 @@ export class Battle {
   #name = "";
   /** Counts battles, so that late answers about the last one are ignored. */
   #run = 0;
+  /** The battle that the simulation has. Until it has loaded, that is still the last one. */
+  #loaded = 0;
   #next = 0;
   #over = false;
   #ours: Set<number> | undefined;
@@ -86,10 +88,11 @@ export class Battle {
 
   /** Without a seed it is the scenario's own. */
   async start(name: string, seed?: bigint): Promise<void> {
-    this.#run++;
+    const run = ++this.#run;
     this.#name = name;
     this.#clear();
     const { hold, map_size_m } = await this.#sim.load(GAME_DATA, await scenarioText(name), seed);
+    this.#loaded = run;
     this.#view.setMap(map_size_m);
     this.#player.reset();
     const post = hold && {
@@ -103,7 +106,8 @@ export class Battle {
 
   /** Call once per drawn frame. */
   frame(now: number): void {
-    if (now < this.#next || !this.#sim.info?.hold || this.#over) return;
+    if (this.#loaded !== this.#run || this.#over) return;
+    if (now < this.#next || !this.#sim.info?.hold) return;
     this.#next = now + REFRESH_MS;
     this.#greet(now);
     void this.#refresh(this.#run);
