@@ -67,6 +67,43 @@ describe("TerrainField", () => {
     expect(field.height[field.index(40, 45)]).toBeLessThan(-80);
   });
 
+  test("vehicles stand on the banks of a trench and not on its floor", async () => {
+    const { field } = await simulate({
+      size_m: 96,
+      trenches: [
+        [
+          [1000, 4850],
+          [8600, 4850],
+        ],
+      ],
+    });
+    for (const z of [47.05, 47.5, 48.5, 49.9, 49.98]) {
+      expect(field.bridged(50.3, z), `${z}`).toBeCloseTo(0.7, 2);
+    }
+    expect(field.bridged(50.3, 60)).toBeCloseTo(0);
+    // One that is half dug is no different.
+    for (let cell = 0; cell < field.surface.length; cell++) {
+      if (field.surface[cell] !== Surface.Trench) continue;
+      [field.surface[cell], field.height[cell]] = [Surface.Spoil, -90];
+    }
+    expect(field.bridged(50.3, 48.5)).toBeCloseTo(0.7, 2);
+  });
+
+  test("vehicles do not stand on roofs, walls and wrecks", async () => {
+    const structures = [{ player: 0, kind: "hut", at_cm: [4800, 4800], towards_cm: [4800, 0] }];
+    const { field } = await simulate({ size_m: 96 }, { structures });
+    expect(field.bridged(48, 48)).toBeCloseTo(0);
+    const wreck = field.index(20, 20);
+    [field.surface[wreck], field.height[wreck]] = [Surface.Wreck, 130];
+    expect(field.bridged(20.5, 20.5)).toBeCloseTo(0);
+    const wall = field.index(30, 30);
+    [field.surface[wall], field.height[wall]] = [Surface.Masonry, 250];
+    expect(field.bridged(30.5, 30.5)).toBeCloseTo(0);
+    // They do drive over what is low enough.
+    field.height[wall] = 80;
+    expect(field.bridged(30.5, 30.5)).toBeCloseTo(0.8);
+  });
+
   test("ground height is level across a trench floor right up to its wall", async () => {
     const { field } = await simulate(TRENCH);
     for (const z of [47.02, 47.5, 48, 48.5, 48.98]) {

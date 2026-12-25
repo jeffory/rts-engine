@@ -453,6 +453,42 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **It costs the page 0.3 ms more per frame,** 4.3 instead of 4.0 ms with 400 units, because soldiers have 16 bones instead of 10. Some runs of the frame-rate tests had late frames, more of them with the new army, and this was measured to find out why. In 18 runs by turns, old and new, no frame was late in either. The late ones came from other programs that were busy at the time.
 
+## Tanks over trenches
+
+**A tank lies on the highest points below its tracks.** It used to be drawn at the average height of five points, and over a trench some of those were on the floor. Now the ground is looked at along both tracks, and the hull lies where it tips neither way, as a stiff body would (`web/src/render/tracks.ts`). It climbs the bank, crosses level at the height of the banks, and comes down on the other side. The tracks curve up at their ends, so it gets onto things gradually.
+
+**For a vehicle, a trench is as high as its banks.** This is the same for a trench that is only half dug. Without it, the front of the tank fell into a trench three cells wide for a moment before it reached the far side, and a tank driving along the edge would have rolled in. The simulation lets it drive there, so it has to look possible. Craters are followed down to the bottom. Walls and buildings next to it do not count.
+
+**How it lies is mixed with how it would lie a little further ahead and back.** A stiff body tips over an edge in no time at all, which looks like a fault. A short delay of 0.05 seconds takes out what is left of the rattle, and when the ground below it is blown away, it drops at a limited speed. The alternative was the delay alone, but one long enough to hide the tipping also lets the tracks sink into the bank.
+
+**How long the tracks are and how far apart is written with the look of the unit** (`tracks` in `web/src/render/unit-view.ts`). A new model of a tank may need other numbers. Whatever has none, such as the light vehicle, is placed as before.
+
+**A tank no longer stops at a trench, and drives over it at half speed.** It used to stand still for 0.55 seconds at each wall, as infantry do when they climb, and went at a quarter of its speed in between. The standing still was what looked stuck. `climb_cost_cm` is now 0 for tracks, and `trench_speed_percent` is 50 where it was 25. At 60 or 70 the trench costs hardly more than its banks do.
+
+| Tank on level ground | Before | Now |
+| --- | --- | --- |
+| Time lost to a trench, straight across | 3.5 to 3.9 s | 1.1 s |
+| The same, at an angle | 3.5 to 4.5 s | 1.1 to 1.6 s |
+| Of that, standing still | 1.1 to 1.2 s | none |
+| Largest change of height within a frame, straight across | 2.1 m | 2 cm |
+
+**Who wins does not change by more than chance explains.**
+
+| Scenario | Seeds | Passed before | Passes now |
+| --- | --- | --- | --- |
+| `crossing` | 40 | 40 | 40 |
+| `passing` | 40 | 40 | 40 |
+| `digging` | 40 | 40 | 40 |
+| `hold-the-gap` | 120 | 97 | 98 |
+| `gap-held` | 120 | 76 | 77 |
+
+**A wreck keeps lying the way the tank lay.** Its cells hide the trench below it, so it cannot be worked out again.
+
+Known limits:
+
+- A tank that drives lengthwise over a trench floats on it as if on planks. It is about as wide as the trench, so that shows mostly from low down.
+- A tank that comes at a trench at a flat angle turns to cross it more directly, and slows down for that turn while it is on top of it.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

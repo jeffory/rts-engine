@@ -94,6 +94,8 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
         /** What it is seen doing. */
         doing: view.units.doing(now?.ids[i] ?? -1),
+        /** How it lies as it is drawn, if it is on tracks and in the picture. */
+        rest: { ...view.units.rest(now?.ids[i] ?? -1) },
       }));
       return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };
     },

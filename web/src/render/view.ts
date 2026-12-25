@@ -166,7 +166,9 @@ export class View {
     for (let i = 0; i < frame.count; i++) {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
       const kind = kindIn(frame.packed[i] ?? 0);
-      point.set(x, this.ground.heightAt(x, z) + 1, z);
+      const wide = (kinds[kind]?.radius_cm ?? 0) > 100;
+      const y = wide ? this.ground.bridged(x, z) : this.ground.heightAt(x, z);
+      point.set(x, y + 1, z);
       const distance = point.distanceTo(this.#lens.position);
       point.project(this.#lens);
       if (point.z > 1) continue;

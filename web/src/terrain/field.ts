@@ -38,6 +38,9 @@ const EARTH_STEP_CM = 120;
 /** Trenches and buildings keep crisp edges at much lower steps. */
 const BUILT_STEP_CM = 60;
 
+/** What is left of a wall is in the way if it is higher than this. */
+const RUBBLE_CM = 105;
+
 export class TerrainField {
   /** Cells along a side, which is also metres. */
   size = 0;
@@ -197,6 +200,41 @@ export class TerrainField {
   /** Whether there is a wreck at a point. */
   isWreck(x: number, z: number): boolean {
     return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Wreck;
+  }
+
+  /** Whether a cell is dug out, all the way or in part. A crater is not. */
+  #inTrench(cell: number): boolean {
+    if (this.surface[cell] === Surface.Trench) return true;
+    const below = (this.height[cell] ?? 0) < (this.original[cell] ?? 0);
+    return below && this.surface[cell] === Surface.Spoil;
+  }
+
+  /**
+   * The height that a vehicle stands at. It lies across the banks of a finished
+   * trench and does not get down to the floor. Nor does it get onto walls.
+   */
+  bridged(x: number, z: number): number {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)];
+    const cell = this.index(cx, cz);
+    const [surface, original] = [this.surface[cell], this.original[cell] ?? 0];
+    const ruin = surface === Surface.Masonry && (this.height[cell] ?? 0) - original > RUBBLE_CM;
+    if (ruin || surface === Surface.Structure) return original / 100;
+    if (!this.#inTrench(cell)) return this.belowWreck(x, z);
+    // In the middle of a wide trench the banks are two cells away.
+    for (const reach of [1, 2]) {
+      let [sum, count] = [0, 0];
+      for (let bz = cz - reach; bz <= cz + reach; bz++) {
+        for (let bx = cx - reach; bx <= cx + reach; bx++) {
+          const bank = this.index(bx, bz);
+          const on = this.surface[bank];
+          if (this.#inTrench(bank) || on === Surface.Structure || on === Surface.Wreck) continue;
+          sum += this.height[bank] ?? 0;
+          count++;
+        }
+      }
+      if (count > 0) return sum / count / 100;
+    }
+    return original / 100;
   }
 
   /** The height that a wreck itself lies at. */

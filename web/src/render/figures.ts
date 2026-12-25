@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
+import type { Rest } from "./tracks.ts";
 import { type Paint, Skeletons, shadowMaterial, unitMaterial } from "./unit-material.ts";
 
 /** What goes on around somebody. */
@@ -41,6 +42,8 @@ export interface Standing {
   /** Over the ground. */
   above: number;
   heading: number;
+  /** How it lies, for those on tracks. Then `above` is over that. */
+  rest?: Rest | undefined;
 }
 
 type Under = (right: number, ahead: number) => number;

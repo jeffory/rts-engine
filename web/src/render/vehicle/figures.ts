@@ -3,7 +3,7 @@
 import type * as THREE from "three";
 import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
-import { place } from "../place.ts";
+import { place, tilt } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { bonesIn, GUN, giveParts, type Rig } from "./rig.ts";
 import { bend, type Pose, Vehicle } from "./vehicle.ts";
@@ -36,9 +36,10 @@ export class VehicleFigures extends Figures<Pose> {
   protected settle(
     out: THREE.Matrix4,
     ground: TerrainField,
-    { x, z, above, heading }: Standing,
+    { x, z, above, heading, rest }: Standing,
   ): () => number {
-    place(out, ground, { footing: this.#footing }, heading, x, above - SETTLED_M, z);
+    if (rest) tilt(out, rest, heading, x, rest.y + above - SETTLED_M, z);
+    else place(out, ground, { footing: this.#footing }, heading, x, above - SETTLED_M, z);
     return () => 0;
   }
 

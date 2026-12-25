@@ -70,7 +70,7 @@ export function tilt(
 }
 
 /** Steeper than this and nobody could hold on. */
-const STEEPEST = 1;
+export const STEEPEST = 1;
 
 type Around = (right: number, ahead: number) => number;
 

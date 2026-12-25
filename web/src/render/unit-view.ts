@@ -20,6 +20,7 @@ import type { Actor, Figures, Situation } from "./figures.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { around, place } from "./place.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
+import { lie, type Rest, settle, type Tracks } from "./tracks.ts";
 import type { Paint } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 
@@ -33,6 +34,8 @@ interface Look extends Paint {
   body: "soldier" | "creature" | "vehicle";
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
+  /** What it lies on instead, if it has any. */
+  tracks?: Tracks;
 }
 
 const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: VehicleFigures };
@@ -78,6 +81,7 @@ const LOOKS: Record<string, Look> = {
     model: "heavy_vehicle",
     body: "vehicle",
     footing: 2,
+    tracks: { length: 5.2, apart: 2.1 },
     paintFrom: 2.3,
     paintWidth: 0.9,
     brightness: 1.1,
@@ -126,6 +130,8 @@ interface Walker {
   /** Who it looks like, and which copy of that is in the picture. */
   figures: Figures<unknown> | undefined;
   copy: number | undefined;
+  /** How it lies on its tracks. Forgotten while it is out of sight. */
+  rest: Rest | undefined;
   seen: number;
 }
 
@@ -142,8 +148,10 @@ interface Fallen {
   actor: Actor<unknown> | undefined;
   /** How it falls. Decided when it is first in the picture. */
   death: ((age: number) => unknown) | undefined;
-  /** How it lies once it no longer moves. */
-  rest: { pose: unknown; bones: Float32Array } | undefined;
+  /** How it holds itself once it no longer moves. */
+  still: { pose: unknown; bones: Float32Array } | undefined;
+  /** How it lies on its tracks, which nothing changes any more. */
+  rest: Rest | undefined;
 }
 
 export class UnitView {
@@ -207,7 +215,8 @@ export class UnitView {
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
         death: undefined,
-        rest: undefined,
+        still: undefined,
+        rest: walker?.rest,
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
@@ -251,11 +260,20 @@ export class UnitView {
         const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
-      if (!this.#inView(x, walker.y, z)) continue;
+      if (!this.#inView(x, walker.y, z)) {
+        walker.rest = undefined;
+        continue;
+      }
       const colour = this.#colours[owner % this.#colours.length] ?? BURNT;
-      const above = walker.y - height;
+      if (look.tracks) {
+        const rest = lie(ground, look.tracks, heading, x, z);
+        if (walker.rest) settle(walker.rest, rest, Math.hypot(dx, dz), seconds);
+        else walker.rest = rest;
+      }
+      const { rest } = walker;
+      const above = rest ? 0 : walker.y - height;
       if (actor && figures) {
-        walker.copy = figures.show({ x, z, above, heading }, actor.pose(), ground, colour);
+        walker.copy = figures.show({ x, z, above, heading, rest }, actor.pose(), ground, colour);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
@@ -272,6 +290,11 @@ export class UnitView {
   /** What someone is seen doing, for tests. */
   doing(entity: number): string | undefined {
     return this.#walkers.get(entity)?.actor?.doing;
+  }
+
+  /** How something lies on its tracks, for tests. */
+  rest(entity: number): Readonly<Rest> | undefined {
+    return this.#walkers.get(entity)?.rest;
   }
 
   /** Where the muzzle of someone's gun is, if it is in the picture. */
@@ -325,16 +348,18 @@ export class UnitView {
 
   /** Someone with joints, who falls and then lies there. */
   #drawBody(ground: TerrainField, body: Fallen, above: number): void {
-    const { figures, actor, x, z, age, turn, rest } = body;
+    const { figures, actor, x, z, age, turn, still, look } = body;
     if (!figures || !actor) return;
+    if (look.tracks) body.rest ??= lie(ground, look.tracks, body.heading, x, z);
     body.death ??= actor.die(situation(ground, x, z, body.heading + turn, body.heading + turn));
-    const pose = rest?.pose ?? body.death(age);
+    const pose = still?.pose ?? body.death(age);
     const heading = body.heading + turn * Math.min(1, age / FALLING_SECONDS) ** 2;
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
-    const colour = body.look.body === "vehicle" ? BURNT : own;
-    const copy = figures.show({ x, z, above, heading }, pose, ground, colour, rest?.bones);
-    if (!rest && age > figures.stillAfter && copy !== undefined) {
-      body.rest = { pose, bones: figures.bonesOf(copy) };
+    const colour = look.body === "vehicle" ? BURNT : own;
+    const { rest } = body;
+    const copy = figures.show({ x, z, above, heading, rest }, pose, ground, colour, still?.bones);
+    if (!still && age > figures.stillAfter && copy !== undefined) {
+      body.still = { pose, bones: figures.bonesOf(copy) };
     }
   }
 
@@ -349,6 +374,7 @@ export class UnitView {
         actor: undefined,
         figures: undefined,
         copy: undefined,
+        rest: undefined,
         seen: 0,
       };
       this.#walkers.set(id, walker);

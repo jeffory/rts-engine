@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { CameraPose } from "../src/render/camera.ts";
 import { openAt } from "./battle.ts";
 
 const pose = (page: Page) => page.evaluate(() => window.rts?.camera({}) ?? null);
@@ -138,6 +139,44 @@ test("keys and wheel move the camera", async ({ page }) => {
   expect((await pose(page))?.heading).toBeGreaterThan(15);
 });
 
+test("a tank drives over a trench as it is drawn, without falling in", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await look(page, { x: 112, z: 163, distance: 22, heading: 60, pitch: 14 });
+  const frames = await page.evaluate(async () => {
+    const rts = window.rts;
+    const tank = () => rts?.state().entities.find((e) => e.kind === "heavy_vehicle");
+    const units = [tank()?.unit ?? -1];
+    await rts?.command(0, { move: { units, to_cm: [11200, 14800] } });
+    const frames: { x: number; z: number; y: number; climb: number }[] = [];
+    // One tick after the other, so that a slow computer sees the same.
+    for (let i = 0; i < 260 && (tank()?.z ?? 0) > 154; i++) {
+      await rts?.step(1);
+      await rts?.rendered();
+      const { x = 0, z = 0, rest } = tank() ?? {};
+      if (z < 172)
+        frames.push({ x, z, y: rest?.y ?? Number.NaN, climb: rest?.climb ?? Number.NaN });
+    }
+    return frames;
+  });
+  await page.screenshot({ path: info.outputPath("across.png") });
+  const heightAt = (x: number, z: number) =>
+    page.evaluate(([x, z]) => window.rts?.heightAt(x, z) ?? 0, [x, z] as const);
+  let over = 0;
+  for (const [i, { x, z, y, climb }] of frames.entries()) {
+    const before = frames[i - 1];
+    if (!before) continue;
+    const moved = Math.hypot(x - before.x, z - before.z);
+    // It does not stop on the way.
+    expect(moved, `${z}`).toBeGreaterThan(0.08);
+    expect(Math.abs(y - before.y), `${z}`).toBeLessThan(0.15);
+    expect(Math.abs(climb - before.climb), `${z}`).toBeLessThan(0.08);
+    if (y - (await heightAt(x, z)) > 1.8) over++;
+  }
+  // It was seen far above the floor of the trench for a while.
+  expect(over).toBeGreaterThan(8);
+  expect(problems).toEqual([]);
+});
+
 test("screenshots", async ({ page }, info) => {
   const problems = await openAt(page, "shelling", 0);
   const shot = async (name: string, view: Parameters<typeof look>[1]) => {
@@ -154,7 +193,7 @@ test("screenshots", async ({ page }, info) => {
   expect(problems).toEqual([]);
 });
 
-async function look(page: Page, view: { x: number; z: number; distance: number }): Promise<void> {
+async function look(page: Page, view: Partial<CameraPose>): Promise<void> {
   await page.evaluate(async (view) => {
     window.rts?.camera(view);
     await window.rts?.rendered();

@@ -164,7 +164,9 @@ export class HealthBars {
         units.set(unit, bar);
       }
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
-      bar.sum.add(point.set(x, this.#ground.belowWreck(x, z), z));
+      // Only vehicles are this wide, and they drive over trenches.
+      const y = bar.radius > 1 ? this.#ground.bridged(x, z) : this.#ground.belowWreck(x, z);
+      bar.sum.add(point.set(x, y, z));
       bar.health.push(healthIn(frame.state[i] ?? 0));
     }
     const bars: Bar[] = [];

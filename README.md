@@ -35,6 +35,7 @@ Some things that help:
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
 - A trench keeps off most of the fire from the front. It does not stop the creatures, which jump in, so shoot them before they get there.
 - Wrecks give cover and block the way like walls do.
+- A trench stops light vehicles. Tanks drive over it, and only lose about a second.
 
 `?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.
 

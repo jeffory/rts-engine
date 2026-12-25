@@ -389,7 +389,7 @@ export class Effects {
       const [backX, backZ] = [-Math.sin(heading), Math.cos(heading)];
       const [atX, atZ] = [x + backX * 1.8 + around(0.8), z + backZ * 1.8 + around(0.8)];
       this.#particles.add({
-        at: [atX, this.#ground.heightAt(atX, atZ) + 0.3, atZ],
+        at: [atX, this.#ground.bridged(atX, atZ) + 0.3, atZ],
         speed: [backX + around(0.6), 0.6 + 0.4 * Math.random(), backZ + around(0.6)],
         seconds: 1.4 + 1.2 * Math.random(),
         colour: DUST,
