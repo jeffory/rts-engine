@@ -53,8 +53,47 @@ describe("the parts of the tank", () => {
   });
 });
 
+const car = await parts("light_vehicle");
+
+describe("the gun of the light vehicle", () => {
+  const { rig, points, faces, of } = car;
+  if (!rig) throw new Error("it has no gun");
+  const barrel = of(GUN).filter((p) => p.z < -0.6);
+
+  test("comes off the roof with its mount, and nothing else does", () => {
+    expect(of(TURRET)).toEqual([]);
+    const triangles = faces.filter((i) => points[i]?.bone === GUN).length / 3;
+    expect(triangles).toBe(601);
+    for (const { x, y, z } of of(GUN)) {
+      expect(y).toBeGreaterThan(2.4);
+      expect(Math.abs(x - rig.ring[0])).toBeLessThan(0.6);
+      expect(z).toBeLessThan(0.95);
+    }
+  });
+
+  test("shares no point with the hull, so nothing is torn when it turns", () => {
+    for (let t = 0; t < faces.length; t += 3) {
+      const joined = new Set(faces.slice(t, t + 3).map((i) => points[i]?.bone));
+      expect(joined.size, `triangle ${t / 3}`).toBe(1);
+    }
+  });
+
+  test("passes over everything on the roof", () => {
+    const roof = Math.max(...of(HULL).map((p) => p.y));
+    expect(Math.min(...barrel.map((p) => p.y))).toBeGreaterThan(roof);
+  });
+
+  test("has the muzzle at its front end", () => {
+    const end = barrel.filter((p) => p.z < rig.muzzle[2] + 0.05);
+    expect(end.length).toBeGreaterThan(3);
+    for (const { x, y } of end) {
+      expect(Math.hypot(x - rig.muzzle[0], y - rig.muzzle[1])).toBeLessThan(0.15);
+    }
+  });
+});
+
 test("a model that nobody measured is all hull", async () => {
-  const car = await parts("light_vehicle");
-  expect(car.rig).toBeUndefined();
-  expect(car.of(HULL).length).toBe(car.points.length);
+  const other = await parts("creature");
+  expect(other.rig).toBeUndefined();
+  expect(other.of(HULL).length).toBe(other.points.length);
 });

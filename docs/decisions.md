@@ -10,14 +10,14 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 **All unit models are made again, and the present ones are placeholders.** The style is grounded sci-fi, set around the year 2150, like Starship Troopers and The Expanse. That got lost in the prompts for the first concept pictures, so the present models look like the Second World War. New concept art therefore comes first, and the direction belongs in every prompt. The low sun, the dust and the timber-lined trenches stay as chosen.
 
-**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. Only the tank has been replaced by one from Tripo since, and that is a placeholder too.
+**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. Only the tank and the light vehicle have been replaced by ones from Tripo since, and those are placeholders too.
 
 What the present models taught us to ask of the new ones:
 
 - **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. Now they are one piece, so nobody can reload or throw, and an engineer aims with the shovel.
-- **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun, the light vehicle not at all.
+- **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun. The gun of the light vehicle had to be taken off the roof, and its wheels are one with the body.
 - **Creature:** a jaw that opens, and hind legs well apart from the body, where the skin now stretches.
-- **All:** few triangles from the start. The present soldiers and the creature have 1,200 to 1,400, and the vehicles 3,000 to 3,400. The frame rate holds with those. Measure again if new ones have more.
+- **All:** few triangles from the start. The present soldiers and the creature have 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
 - **All:** keep the original files. Those of the first set are not in the repository.
 
 New models also need their joints measured, see "Things to remember".
@@ -341,9 +341,9 @@ Known limits:
 
 **The snapshot has a column for the turret.** Its direction is part of the simulation, so the page cannot work it out as it does the poses of soldiers. For everyone without a turret it repeats the way they face.
 
-**Vehicles have three bones: hull, turret and gun.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was. A model that is one closed surface moves as one, which is still so for the light vehicle.
+**Vehicles have three bones: hull, turret and gun.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was. The light vehicle is one closed surface, but its gun stands on a post 20 cm thick. Every triangle above a cut through that post turns, which needed no new model.
 
-**The tank was made with Tripo and is a stand-in.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end. That comes after the engine.
+**The tank and the light vehicle were made with Tripo and are stand-ins.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end.
 
 ## Things to remember
 
@@ -357,7 +357,7 @@ Known limits:
 - The original generated models are not in the repository, only the prepared ones.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
-- A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them.
+- A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them. If the gun is not a loose piece, look for a thin place to cut through and set `fused`.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
 
