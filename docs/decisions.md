@@ -18,13 +18,13 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 A third army, crews from ships in armoured pressure suits, was not chosen.
 
-**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. The tank and the light vehicle from Tripo are placeholders too. The rifleman is the first one in the new style.
+**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. The tank and the light vehicle from Tripo are placeholders too. The rifleman and the creature are the first in the new style.
 
 What the present models taught us to ask of the new ones:
 
 - **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. The rifleman has that now. In the other three they are still one piece, so those cannot reload or throw, and the engineer aims with the shovel.
 - **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun. The gun of the light vehicle had to be taken off the roof, and its wheels are one with the body.
-- **Creature:** all four legs and both blades clear of the body and of each other. In the present model the skin stretches where the hind legs meet the body.
+- **Creature:** all four legs and both blades clear of the body and of each other. The new one has that. On the first one the skin stretched where the hind legs met the body.
 - **All:** few triangles from the start. The rifleman has 3,000 with his weapon, the older soldiers and the creature 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
 - **All:** keep the original files. Those of the first set are not in the repository.
 
@@ -333,13 +333,15 @@ Known limits:
 
 **The creatures scuttle.** They run low and level on six points, three at a time, with the blades stabbing the ground as a third pair of legs. The project owner saw this and a bounding run like that of a big cat next to each other in the browser, and found the scuttle far creepier.
 
-**Creatures have 25 bones, soldiers 10.** Both use the same code for drawing, for choosing a pose and for falling (`web/src/render/figures.ts`). Their joints, poses and movements are their own, because a leg with three parts and a body that bends in the middle have little in common with a soldier. The number of bones is given to the shaders as a value, so that the shadows of all models still share one program.
+**Creatures have 20 bones, the rifleman 16 and the older soldiers 10.** All use the same code for drawing, for choosing a pose and for falling (`web/src/render/figures.ts`). Their joints, poses and movements are their own, because six limbs of three parts each, and a hood that tilts on the body, have little in common with a soldier. The number of bones is given to the shaders as a value, so that the shadows of all models still share one program.
 
 **A blow is added to whatever the creature does.** It strikes while running, as the simulation lets it, and the legs go on. Afterwards the blades stay up for a while if it stands.
 
 **Creatures tilt over edges, and soldiers do not.** They go into a trench head first and come out of it nose up, at up to 45 degrees. Their tilt follows the ground a little late, because the ground at the edge of a trench changes within one step. What a wall beside them does is left out, or they would lean against the air.
 
-**Dead creatures slump onto one flank, or lie on their backs.** Lying flat on their bellies, which was the first try, they looked as if they were still crouching to attack. In a trench they fold up, so that no leg sticks into a wall.
+**The hood of the creature is dark at the front.** From the side, and from as high as the game is played, it looks much the same at both ends. The project owner wanted the front rim darker for that. The shader does it (`snout` in `web/src/render/unit-view.ts`), and the model stays as it was made.
+
+**Dead creatures slump onto one flank, or lie on their backs.** Lying flat on their bellies, which was the first try, they looked as if they were still crouching to attack. In a trench they fold up, so that no leg sticks into a wall. With the body that low the knees would go into the ground, so they swing outwards instead.
 
 **Turrets turn apart from the hull, and it matters in a fight.** A vehicle with `turret_deg_s` in `data/units.json` aims with its turret and fires once that points at the target, to within 8 degrees. The hull goes where it is driving, and a parked tank no longer swings round as a whole. Coming at a tank from behind now buys time: its turret needs 3.6 seconds for half a turn. Vehicles without the setting turn all of themselves, as before.
 
@@ -378,7 +380,7 @@ Known limits:
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as `--item`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
-- The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
+- The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them. If the gun is not a loose piece, look for a thin place to cut through and set `fused`.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.

@@ -64,7 +64,9 @@ const LOOKS: Record<string, Look> = {
     // Nobody paints these.
     paintFrom: 9,
     paintWidth: 0,
-    brightness: 1.5,
+    brightness: 1,
+    // From above, the hood looks much the same at both ends.
+    snout: { above: 1.28, from: 0.25, to: 0.68 },
   },
   light_vehicle: {
     model: "light_vehicle",
