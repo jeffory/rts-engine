@@ -48,6 +48,42 @@ export class Carriers {
   }
 }
 
+/**
+ * For every point, a number that all points of the same piece share. Points in
+ * the same place are one, as the model repeats them along edges and seams. What
+ * is not `among` them does not join pieces.
+ */
+export function piecesOf(
+  at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  faces: readonly number[],
+  among: (point: number) => boolean = () => true,
+): number[] {
+  const first = new Map<string, number>();
+  const next = Array.from({ length: at.count }, (_, i) => {
+    const place = [at.getX(i), at.getY(i), at.getZ(i)].map((v) => v.toFixed(4)).join();
+    const known = first.get(place) ?? i;
+    first.set(place, known);
+    return known;
+  });
+  const end = (from: number): number => {
+    let i = from;
+    while (next[i] !== i) {
+      next[i] = next[next[i] ?? i] ?? i;
+      i = next[i] ?? i;
+    }
+    return i;
+  };
+  const join = (a = 0, b = 0) => {
+    if (among(a) && among(b)) next[end(a)] = end(b);
+  };
+  for (let t = 0; t < faces.length; t += 3) {
+    join(faces[t], faces[t + 1]);
+    join(faces[t + 1], faces[t + 2]);
+    join(faces[t + 2], faces[t]);
+  }
+  return next.map((_, i) => end(i));
+}
+
 const [ahead, sideways, square] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
 /** Puts a bone that lies along the x axis between two joints. */

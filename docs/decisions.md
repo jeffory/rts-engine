@@ -8,7 +8,7 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 **We go on with this code and make the full game from it.** The brief says what is not built yet. The order of those parts is still open.
 
-**All unit models are made again, and the present ones are placeholders.** The style is grounded sci-fi, set around the year 2150, like Starship Troopers and The Expanse. That got lost in the prompts for the first concept pictures, so the present models look like the Second World War. New concept art therefore comes first, and the direction belongs in every prompt. The low sun, the dust and the timber-lined trenches stay as chosen.
+**All unit models of the slice are made again.** The style is grounded sci-fi, set around the year 2150, like Starship Troopers and The Expanse. That got lost in the prompts for the first concept pictures, so the first models looked like the Second World War. New concept art therefore comes first, and the direction belongs in every prompt. The low sun, the dust and the timber-lined trenches stay as chosen.
 
 **The looks of the armies and the creature.** The project owner chose them from concept pictures, compared in the browser at full size and at the size they have in the game.
 
@@ -18,14 +18,14 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 A third army, crews from ships in armoured pressure suits, was not chosen.
 
-**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. The tank and the light vehicle from Tripo are placeholders too. The rifleman and the creature are the first in the new style.
+**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. The whole present army and the creature now come from it, in the new style.
 
-What the present models taught us to ask of the new ones:
+What the models taught us to ask of new ones:
 
-- **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. The rifleman has that now. In the other three they are still one piece, so those cannot reload or throw, and the engineer aims with the shovel.
-- **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun. The gun of the light vehicle had to be taken off the roof, and its wheels are one with the body.
+- **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. In the first set they were one piece, so nobody could let go of anything, and the engineer aimed with the shovel.
+- **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. Both vehicles have that. The tracks of the tank stay still, and are mostly hidden behind its skirts.
 - **Creature:** all four legs and both blades clear of the body and of each other. The new one has that. On the first one the skin stretched where the hind legs met the body.
-- **All:** few triangles from the start. The rifleman has 3,000 with his weapon, the older soldiers and the creature 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
+- **All:** few triangles from the start. Soldiers have 3,000 to 3,300 with what they carry, the creature 1,400, and the vehicles 3,800 to 4,200. The frame rate holds with those. Measure again if new ones have more.
 - **All:** keep the original files. Those of the first set are not in the repository.
 
 New models also need their joints measured, see "Things to remember".
@@ -86,7 +86,7 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Arrow keys and screen edges move the camera, Q and E turn it.** WASD would take letters that orders need. The project owner asked for WASD after playing, see "After the slice".
 
-**Generated models go through `scripts/prepare-model.sh`.** It cuts the triangles (soldier 5,000 to 1,200, heavy vehicle 12,000 to 3,900), adds normals, shrinks the texture and sets real size and facing. The usual command-line tool stopped at 6,400 triangles for the tank, because generated models are cut into many texture islands. Team colour is painted on upper surfaces in the shader, so one model serves every player. There is no separate distant version: the frame rate holds without one.
+**Generated models go through `scripts/prepare-model.sh`.** It cuts the triangles, leaves out specks smaller than 3.5 cm, adds normals, shrinks the texture and sets real size and facing. The usual command-line tool stopped at 6,400 triangles for the first tank, because generated models are cut into many texture islands. Team colour is painted on upper surfaces in the shader, so one model serves every player. There is no separate distant version: the frame rate holds without one.
 
 **Frame timing is read from the clock, not from the animation callback.** The time Chrome passes to the callback is when the frame was due. A 30 ms stall on every crater did not show in it at all. One test checks that the timing notices a stall.
 
@@ -321,7 +321,7 @@ Known limits:
 
 **Health is one bar for each unit and not for each soldier.** Squads are what the player commands, and eight bars in a trench would hide it. It is drawn in whole pixels by one draw call.
 
-**Soldiers got joints without new models.** The page works out ten bones when it loads a model: hips, back, head, arms with the weapon, and three for each leg. Only the places of the joints are measured by hand (`web/src/render/soldier/rig.ts`). The arms and the weapon move as one piece, because in the generated models they are one. Reloading and throwing would need new models. The alternative was a rigging service or Blender for each model, which would have to be done again whenever one is replaced.
+**Soldiers get their joints when the page loads.** It works out which bone carries which point: hips, back, head, three for each leg and each arm, and one for each thing they carry. Only the places of the joints are measured by hand (`web/src/render/soldier/rig.ts`). The alternative was a rigging service or Blender for each model, which would have to be done again whenever one is replaced.
 
 **Movements are calculated, not recorded.** A pose is a few dozen numbers, such as how low the hips are and where each foot stands. The knees follow from that. Feet therefore stay where they were put at any speed and on any slope, any two poses can be mixed, and a soldier falls from what it was just doing. Recorded clips would slide at every speed but one. The project owner chose the movements from a preview in the browser.
 
@@ -329,11 +329,11 @@ Known limits:
 
 **Bones reach the graphics card as a texture, with only the rows in use sent.** All copies of a model are still one draw call, and one more for the shadows. Three.js can bend a model by bones, but only one copy for each draw call.
 
-**In a trench nobody lies down.** They stand to fire over the edge, get on one knee when pinned, and slump down when they die. The preview had them kneel to fire, but the bank is higher than that. The carrier of a mortar never lies down either, because the tube is as tall as its carrier.
+**In a trench nobody lies down.** They stand to fire over the edge, get on one knee when pinned, and slump down when they die. The preview had them kneel to fire, but the bank is higher than that. The carrier of a mortar never lies down either, and kneels beside the tube instead.
 
 **The creatures scuttle.** They run low and level on six points, three at a time, with the blades stabbing the ground as a third pair of legs. The project owner saw this and a bounding run like that of a big cat next to each other in the browser, and found the scuttle far creepier.
 
-**Creatures have 20 bones, the rifleman 16 and the older soldiers 10.** All use the same code for drawing, for choosing a pose and for falling (`web/src/render/figures.ts`). Their joints, poses and movements are their own, because six limbs of three parts each, and a hood that tilts on the body, have little in common with a soldier. The number of bones is given to the shaders as a value, so that the shadows of all models still share one program.
+**Creatures have 20 bones, and soldiers 16, or 17 with a tool.** All use the same code for drawing, for choosing a pose and for falling (`web/src/render/figures.ts`). Their joints, poses and movements are their own, because six limbs of three parts each, and a hood that tilts on the body, have little in common with a soldier. The number of bones is given to the shaders as a value, so that the shadows of all models still share one program.
 
 **A blow is added to whatever the creature does.** It strikes while running, as the simulation lets it, and the legs go on. Afterwards the blades stay up for a while if it stands.
 
@@ -351,9 +351,9 @@ Known limits:
 
 **The snapshot has a column for the turret.** Its direction is part of the simulation, so the page cannot work it out as it does the poses of soldiers. For everyone without a turret it repeats the way they face.
 
-**Vehicles have three bones: hull, turret and gun.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was. The light vehicle is one closed surface, but its gun stands on a post 20 cm thick. Every triangle above a cut through that post turns, which needed no new model.
+**Vehicles have a bone for the hull, the turret, the gun and each wheel.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was.
 
-**The tank and the light vehicle were made with Tripo and are stand-ins.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end.
+**Wheels roll by the distance driven, and the front ones steer by how sharply it turns.** The page works out both from where the vehicle is, as it does for the feet of soldiers. The simulation has no wheels.
 
 ## Digging on from a trench
 
@@ -387,17 +387,29 @@ Known limits:
 
 ## The rifleman of 2150
 
-**The body and the rifle are two models from Tripo, joined in one file.** The body was made from a front and a back view with its arms spread, and the rifle from a picture of its own. `scripts/prepare-model.sh --item` hangs the rifle in the air in front of the body and puts both textures in one picture, so a soldier is still one draw call.
+**The body and the rifle are two models from Tripo, joined in one file.** The body was made from a front and a back view with its arms spread, and the rifle from a picture of its own. `scripts/prepare-model.sh` with `--item` hangs the rifle in the air in front of the body and puts both textures in one picture, so a soldier is still one draw call.
 
-**The hands hold the weapon, and the elbows follow.** A pose still only says where the weapon points. Each hand has its place on the weapon, and the arm is worked out from there in the way that the knee follows from the foot. So the poses that the older soldiers use fit this one as well. An arm that is too short brings its shoulder along by up to 12 cm. The fingers of the model are open, and are bent around a handle when it is loaded.
+**The hands hold the weapon, and the elbows follow.** A pose still only says where the weapon points. Each hand has its place on the weapon, and the arm is worked out from there in the way that the knee follows from the foot. An arm that is too short brings its shoulder along by up to 12 cm. The fingers of the model are open, and are bent around a handle when it is loaded.
 
 **The weapon is held so that aiming is exact.** Where it lies at rest follows from what aiming does to the back and the arms (`aiming` in `rig.ts`), which has to match `aim` in `MANNERS`. A test compares the two.
 
-**He is 12% broader than Tripo made him.** With real proportions he looked thin from the height of the game camera, next to the older soldiers with their large packs. `--broad` does this while the model is prepared.
+**He is 12% broader than Tripo made him.** With real proportions he looked thin from the height of the game camera. `--broad` does this while the model is prepared, and the others have it as well.
 
 **He costs about 8% more per frame than the one before.** That is for a battle of 400, drawn as fast as the computer can: 140 frames per second instead of 152. Cutting him from 3,000 to 2,000 triangles gained 2%, so he keeps them.
 
 **Not yet:** the hands never let go, so nobody reloads or throws, and the dead keep hold of the rifle. The magazine is a loose piece of the model, so it can get a bone of its own.
+
+## The rest of the present army
+
+**All soldiers share one set of joints.** Tripo gave the gunner, the engineer and the carrier of the mortar the build of the rifleman, so hips, knees and shoulders are where his are. What is on their backs moves the middle of the model, and that is measured for each.
+
+**Engineers carry two things, and swap them.** The shovel is on the back while they fight and in their hands while they dig, and the weapon is then on the back. It changes over at once, in the middle of getting into the pose, which nobody notices at playing size. The one with the launcher is a model of its own, with the same body.
+
+**The mortar stands on the ground.** It is carried while its squad walks, and is set down beside the front knee of its carrier as soon as they stop. The tube turns towards the target on its plate. After a shot the carrier covers both ears. When the carrier dies it stays standing.
+
+**Planks and shells are not painted in the team colour.** They are as high as the helmet, so they would get it (`paintBack` in `web/src/render/unit-view.ts`). The drum of the gunner keeps it, because it tells from above whose gun that is.
+
+**Everything on the back goes with the chest.** The planks and shells are as high as the head, so going by height alone they would bend as it turns. Loose pieces behind the body are told apart by that, and the drum of the gunner, which is one with the body, by how far back it is.
 
 ## Things to remember
 
@@ -409,9 +421,9 @@ Known limits:
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
-- A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as `--item`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
+- A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
-- A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them. If the gun is not a loose piece, look for a thin place to cut through and set `fused`.
+- A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
 

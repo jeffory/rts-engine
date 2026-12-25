@@ -37,26 +37,23 @@ interface Look extends Paint {
 
 const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: VehicleFigures };
 
-const soldier = (model: string, brightness: number): Look => {
-  return { model, body: "soldier", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
-};
-const RIFLEMAN: Look = {
-  ...soldier("rifleman", 1.6),
+const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
-  paintFrom: 1.62,
-  paintWidth: 0.5,
+  const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
+  return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
 };
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
-  machine_gun: soldier("gunner", 1.6),
-  mortar: soldier("mortar", 1.6),
+  machine_gun: soldier("gunner"),
+  mortar: soldier("mortar", 0.2),
+  launcher: soldier("launcher", 0.2),
 };
 /** Everyone else, by kind of unit. */
 const LOOKS: Record<string, Look> = {
-  engineer_squad: soldier("engineer", 1.5),
-  rifle_squad: RIFLEMAN,
-  machine_gun_squad: RIFLEMAN,
-  mortar_squad: RIFLEMAN,
+  engineer_squad: soldier("engineer", 0.2),
+  rifle_squad: soldier("rifleman"),
+  machine_gun_squad: soldier("rifleman"),
+  mortar_squad: soldier("rifleman"),
   carver_pack: {
     model: "creature",
     body: "creature",
@@ -68,22 +65,22 @@ const LOOKS: Record<string, Look> = {
     // From above, the hood looks much the same at both ends.
     snout: { above: 1.28, from: 0.25, to: 0.68 },
   },
+  // Of both, the roof of the turret is painted, and not the gun.
   light_vehicle: {
     model: "light_vehicle",
     body: "vehicle",
-    footing: 1.4,
-    paintFrom: 1.2,
-    paintWidth: 0.42,
-    brightness: 1.5,
+    footing: 1.2,
+    paintFrom: 2.5,
+    paintWidth: 0.7,
+    brightness: 1.1,
   },
   heavy_vehicle: {
     model: "heavy_vehicle",
     body: "vehicle",
     footing: 2,
-    // The turret only.
-    paintFrom: 2.06,
-    paintWidth: 0.6,
-    brightness: 1.6,
+    paintFrom: 2.3,
+    paintWidth: 0.9,
+    brightness: 1.1,
   },
 };
 const UNKNOWN: Look = {

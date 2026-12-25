@@ -1,13 +1,13 @@
 /**
  * How a soldier holds themselves. A pose says where the hips and the feet are
  * and how the back is bent. The knees follow from that, so a foot that stands
- * on the ground stays there. Free arms follow the weapon in the same way.
+ * on the ground stays there. Hands go to what they hold, and elbows follow.
  *
  * Angles are in radians. Leaning forward and turning right are positive.
  */
 
 import * as THREE from "three";
-import { along, hinge, NUMBERS_PER_BONE, writeBones } from "../joints.ts";
+import { along, hinge, NUMBERS_PER_BONE, type Spot, writeBones } from "../joints.ts";
 import {
   type Arm,
   bonesIn,
@@ -19,6 +19,7 @@ import {
   RIGHT_ARM,
   RIGHT_LEG,
   type Rig,
+  TOOL,
   TORSO,
   WEAPON,
 } from "./rig.ts";
@@ -60,6 +61,13 @@ export interface Pose {
   across: number;
   back: number;
   heave: number;
+  /** Whether the weapon stands on the ground, if it is one that can. */
+  planted: number;
+  /** Whether the tool is in the hands, and the weapon on the back. */
+  tool: number;
+  /** Whether the hands let go and hang down, or cover the head. */
+  loose: number;
+  cover: number;
   left: Foot;
   right: Foot;
 }
@@ -90,6 +98,10 @@ const STRAIGHT = {
   across: 0,
   back: 0,
   heave: 0,
+  planted: 0,
+  tool: 0,
+  loose: 0,
+  cover: 0,
 };
 
 /** The pose in which the model was made, with some things changed. */
@@ -97,8 +109,8 @@ export function pose(rig: Rig, changes: Changes = {}): Pose {
   return {
     ...STRAIGHT,
     ...changes,
-    left: { ...atRest(rig.left), ...changes.left },
-    right: { ...atRest(rig.right), ...changes.right },
+    left: { ...atRest(rig.leftLeg), ...changes.left },
+    right: { ...atRest(rig.rightLeg), ...changes.right },
   };
 }
 
@@ -124,12 +136,39 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
   return out;
 }
 
-const bones = Array.from({ length: RIGHT_ARM + 3 }, () => new THREE.Matrix4());
-const withoutArms = bones.slice(0, LEFT_ARM);
+const bones = Array.from({ length: TOOL + 1 }, () => new THREE.Matrix4());
+const withoutTool = bones.slice(0, TOOL);
 const boneAt = (index: number): THREE.Matrix4 => bones[index] as THREE.Matrix4;
-const [pelvis, torso, head, weapon] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD), boneAt(WEAPON)];
+const [pelvis, torso, head] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD)];
+const [weapon, tool] = [boneAt(WEAPON), boneAt(TOOL)];
 const euler = new THREE.Euler();
 const [shift, turn] = [new THREE.Matrix4(), new THREE.Matrix4()];
+const [carried, standing, hanging, grip] = [
+  new THREE.Matrix4(),
+  new THREE.Matrix4(),
+  new THREE.Matrix4(),
+  new THREE.Matrix4(),
+];
+const [from, to] = [new THREE.Quaternion(), new THREE.Quaternion()];
+const [here, there] = [new THREE.Vector3(), new THREE.Vector3()];
+
+/**
+ * Moves `out`, which neither shrinks nor grows, some of the way to another place.
+ * On the way it turns about a point of its own: the wrist of a hand, for one.
+ */
+function goTo(out: THREE.Matrix4, other: THREE.Matrix4, share: number, about: Spot): void {
+  if (share <= 0) return;
+  if (share >= 1) {
+    out.copy(other);
+    return;
+  }
+  here.set(...about).applyMatrix4(out);
+  here.lerp(there.set(...about).applyMatrix4(other), share);
+  from.setFromRotationMatrix(out).slerp(to.setFromRotationMatrix(other), share);
+  out.makeRotationFromQuaternion(from);
+  here.sub(there.set(...about).applyMatrix4(out));
+  out.setPosition(here);
+}
 
 /** From the ankle to the ball of the foot, and to the heel. */
 const [TOE_M, HEEL_M] = [0.24, 0.07];
@@ -151,18 +190,36 @@ export function bend(
   hinge(torso, rig.waist, p.bend, p.twist, p.sway);
   head.copy(torso);
   hinge(head, rig.neck, p.nod, p.look, 0);
-  weapon.copy(torso);
+  carried.copy(torso);
   // Sideways first, so that it means the same however high the weapon points.
-  hinge(weapon, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
-  bendLeg(LEFT_LEG, rig.left, p.left, ground);
-  bendLeg(RIGHT_LEG, rig.right, p.right, ground);
-  const { free } = rig;
-  if (free) {
-    weapon.multiply(free.hold);
-    bendArm(LEFT_ARM, free.left);
-    bendArm(RIGHT_ARM, free.right);
+  hinge(carried, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
+  bendLeg(LEFT_LEG, rig.leftLeg, p.left, ground);
+  bendLeg(RIGHT_LEG, rig.rightLeg, p.right, ground);
+
+  // One of them is in the hands, and the other on the back.
+  const digs = rig.tool !== undefined && p.tool > 0.5;
+  if (digs) weapon.multiplyMatrices(torso, rig.weapon.stow);
+  else weapon.multiplyMatrices(carried, rig.weapon.hold);
+  if (rig.tool) {
+    if (digs) tool.multiplyMatrices(carried, rig.tool.hold);
+    else tool.multiplyMatrices(torso, rig.tool.stow);
   }
-  writeBones(out, offset, free ? bones : withoutArms);
+  const [item, held] = digs && rig.tool ? [rig.tool, tool] : [rig.weapon, weapon];
+  let [left, free, right] = [p.loose, p.loose, item.right];
+  if (rig.stands && p.planted > 0) {
+    const { home, ahead, aside } = rig.stands;
+    standing.makeRotationY(-p.across).multiply(home);
+    standing.premultiply(shift.makeTranslation(aside, ground(aside, ahead), -ahead));
+    goTo(weapon, standing, p.planted, rig.stands.base);
+    left = Math.max(left, p.planted);
+    // While it goes up or down it is out of reach for a moment.
+    free = Math.max(free, 2 * p.planted * (1 - p.planted));
+    right = grip.copy(right);
+    goTo(right, rig.stands.right, p.planted, rig.rightArm.wrist);
+  }
+  bendArm(LEFT_ARM, rig.leftArm, held, item.left, left, p.cover);
+  bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover);
+  writeBones(out, offset, rig.tool ? bones : withoutTool);
 }
 
 const [hip, knee, ankle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -192,9 +249,18 @@ function middleOf(
 /** How far a shoulder gives if the arm is too short, in metres. */
 const SHOULDER_GIVES_M = 0.12;
 
-/** Puts the hand on the weapon, and the elbow where the arm then has it. */
-function bendArm(bone: number, arm: Arm): void {
-  const hand = boneAt(bone + 2).multiplyMatrices(weapon, arm.grip);
+/** Puts the hand where it should be, and the elbow where the arm then has it. */
+function bendArm(
+  bone: number,
+  arm: Arm,
+  held: THREE.Matrix4,
+  grip: THREE.Matrix4,
+  loose: number,
+  cover: number,
+): void {
+  const hand = boneAt(bone + 2).multiplyMatrices(held, grip);
+  goTo(hand, hanging.multiplyMatrices(torso, arm.hanging), loose, arm.wrist);
+  goTo(hand, hanging.multiplyMatrices(head, arm.covering), cover, arm.wrist);
   wrist.set(...arm.wrist).applyMatrix4(hand);
   shoulder.set(...arm.shoulder).applyMatrix4(torso);
   way.subVectors(wrist, shoulder);

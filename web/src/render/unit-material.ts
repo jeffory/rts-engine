@@ -8,6 +8,8 @@ export interface Paint {
   paintFrom: number;
   /** ...and within this distance of the middle, so vehicles get a stripe. */
   paintWidth: number;
+  /** What is further back than this stays unpainted: planks, or shells. */
+  paintBack?: number;
   /** Evens out how light or dark the generated textures came out. */
   brightness: number;
   /** Something dark at the front, that shows which way it faces. */
@@ -76,7 +78,7 @@ export class Skeletons {
 /** The model's own texture, with team paint on upper surfaces. */
 export function unitMaterial(
   map: THREE.Texture | null,
-  { paintFrom, paintWidth, brightness, snout }: Paint,
+  { paintFrom, paintWidth, paintBack = 9, brightness, snout }: Paint,
   skeletons: Skeletons,
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
@@ -90,7 +92,7 @@ export function unitMaterial(
         // By the shape of the model at rest, so that it stays where it was put.
         `#include <project_vertex>
         vPaint = smoothstep(0.25, 0.6, normal.y) * step(${paintFrom.toFixed(2)}, position.y)
-          * step(abs(position.x), ${paintWidth.toFixed(2)});`,
+          * step(abs(position.x), ${paintWidth.toFixed(2)}) * step(position.z, ${paintBack.toFixed(2)});`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vPaint;")
@@ -106,7 +108,7 @@ export function unitMaterial(
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const look = `unit ${paintFrom} ${paintWidth} ${brightness} ${JSON.stringify(snout)}`;
+  const look = `unit ${JSON.stringify([paintFrom, paintWidth, paintBack, brightness, snout])}`;
   material.customProgramCacheKey = () => look;
   return material;
 }

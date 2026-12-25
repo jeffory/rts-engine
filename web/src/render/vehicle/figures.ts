@@ -5,7 +5,7 @@ import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { place } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
-import { BONES, GUN, giveParts, type Rig } from "./rig.ts";
+import { bonesIn, GUN, giveParts, type Rig } from "./rig.ts";
 import { bend, type Pose, Vehicle } from "./vehicle.ts";
 
 /** Vehicles are heavy. Without this they seem to hover, as the sun is low. */
@@ -23,8 +23,9 @@ export class VehicleFigures extends Figures<Pose> {
     look: Paint & { footing: number },
     most: number,
   ) {
-    super(geometry, map, look, BONES, most);
-    this.#rig = giveParts(model, geometry);
+    const rig = giveParts(model, geometry);
+    super(geometry, map, look, bonesIn(rig), most);
+    this.#rig = rig;
     this.#footing = look.footing;
   }
 

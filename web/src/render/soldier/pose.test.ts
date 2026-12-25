@@ -1,6 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { mix, pose } from "./pose.ts";
-import { HEAD, LEFT_LEG, PELVIS, RIGHT_LEG, TORSO, WEAPON } from "./rig.ts";
+import { mix, type Pose, pose } from "./pose.ts";
+import {
+  HEAD,
+  LEFT_ARM,
+  LEFT_LEG,
+  PELVIS,
+  RIGHT_ARM,
+  RIGHT_LEG,
+  TOOL,
+  TORSO,
+  WEAPON,
+} from "./rig.ts";
 import { Mannequin, MODELS } from "./testing.ts";
 
 const distance = (a: readonly number[], b: readonly number[]) =>
@@ -14,36 +24,31 @@ describe.each(MODELS)("the %s", (model) => {
       [PELVIS, rig.middle],
       [TORSO, rig.neck],
       [HEAD, [0, 2, 0]],
-      [LEFT_LEG, rig.left.hip],
-      [LEFT_LEG + 2, [rig.left.ankle[0], 0, rig.left.ankle[2]]],
-      [RIGHT_LEG + 2, [rig.right.ankle[0], 0, rig.right.ankle[2] - 0.2]],
+      [LEFT_LEG, rig.leftLeg.hip],
+      [LEFT_LEG + 2, [rig.leftLeg.ankle[0], 0, rig.leftLeg.ankle[2]]],
+      [RIGHT_LEG + 2, [rig.rightLeg.ankle[0], 0, rig.rightLeg.ankle[2] - 0.2]],
     ] as const) {
       expect(distance(body.joint(bone, joint, pose(rig)), joint), `bone ${bone}`).toBeLessThan(
         0.01,
       );
     }
-    // Free arms are spread out in the model, and hold the weapon in every pose.
-    const [weapon, held] = [WEAPON, [0.3, 1, -0.6]] as const;
-    if (!rig.free) {
-      expect(distance(body.joint(weapon, held, pose(rig)), held)).toBeLessThan(0.01);
-    }
     // The knees find their own place, close to where they were.
-    expect(distance(body.joint(LEFT_LEG, rig.left.knee, pose(rig)), rig.left.knee)).toBeLessThan(
-      0.12,
-    );
+    expect(
+      distance(body.joint(LEFT_LEG, rig.leftLeg.knee, pose(rig)), rig.leftLeg.knee),
+    ).toBeLessThan(0.12);
   });
 
   test("keeps the feet where they are when the hips move", async () => {
     const body = await Mannequin.of(model);
     const { rig } = body;
-    const sole = [rig.left.ankle[0], 0, rig.left.ankle[2]] as const;
+    const sole = [rig.leftLeg.ankle[0], 0, rig.leftLeg.ankle[2]] as const;
     const crouched = pose(rig, { up: -0.35, ahead: 0.1, side: 0.05, pitch: 0.4, yaw: 0.2 });
     expect(distance(body.joint(LEFT_LEG + 2, sole, crouched), sole)).toBeLessThan(0.001);
   });
 
   test("never stretches a leg, or parts it at the knee", async () => {
     const body = await Mannequin.of(model);
-    const { hip, knee, ankle, thigh, shin } = body.rig.left;
+    const { hip, knee, ankle, thigh, shin } = body.rig.leftLeg;
     for (const p of [
       pose(body.rig, { up: -0.5 }),
       pose(body.rig, { up: 0.4 }),
@@ -61,7 +66,7 @@ describe.each(MODELS)("the %s", (model) => {
 test("each foot stands on the ground below it", async () => {
   const { rig, ...body } = await mannequin();
   const slope = (right: number) => 0.3 * right;
-  const { left, right } = rig;
+  const { leftLeg: left, rightLeg: right } = rig;
   const crouched = pose(rig, { up: -0.2 });
   for (const [bone, { ankle }] of [
     [LEFT_LEG + 2, left],
@@ -74,7 +79,7 @@ test("each foot stands on the ground below it", async () => {
 
 test("on its toes, a foot turns about them", async () => {
   const { rig, ...body } = await mannequin();
-  const { ankle, toes } = rig.left;
+  const { ankle, toes } = rig.leftLeg;
   const ball = [ankle[0] + Math.sin(toes) * 0.24, 0, ankle[2] - Math.cos(toes) * 0.24] as const;
   const heel = [ankle[0], 0, ankle[2]] as const;
   const raised = pose(rig, { up: -0.1, left: { pitch: 0.7 } });
@@ -84,12 +89,57 @@ test("on its toes, a foot turns about them", async () => {
 
 test("raising the weapon brings its muzzle up, and pointing it right takes it there", async () => {
   const { rig, ...body } = await mannequin();
-  const muzzle = rig.muzzle ?? [0, 0, 0];
+  const { muzzle } = rig;
   const [x, y] = body.joint(WEAPON, muzzle, pose(rig));
   const [, high] = body.joint(WEAPON, muzzle, pose(rig, { raise: 0.5 }));
   expect(high).toBeGreaterThan(y + 0.2);
   const [right] = body.joint(WEAPON, muzzle, pose(rig, { across: 0.5 }));
   expect(right).toBeGreaterThan(x + 0.2);
+});
+
+describe("a tool", () => {
+  const front = [0, 1, -3.3] as const;
+
+  test("is either in the hands or on the back, and the weapon where it is not", async () => {
+    for (const model of ["engineer", "launcher"]) {
+      const body = await Mannequin.of(model);
+      const { rig } = body;
+      const ahead = (bone: number, p: Pose) =>
+        -body.joint(bone, bone === TOOL ? front : rig.muzzle, p)[2];
+      const [armed, digging] = [pose(rig), pose(rig, { tool: 1 })];
+      expect(ahead(WEAPON, armed), model).toBeGreaterThan(0.5);
+      expect(ahead(TOOL, armed), model).toBeLessThan(-0.15);
+      expect(ahead(TOOL, digging), model).toBeGreaterThan(0.5);
+      expect(ahead(WEAPON, digging), model).toBeLessThan(0.05);
+    }
+  });
+});
+
+test("a weapon that stands does so on the ground beside its carrier, however they move", async () => {
+  const body = await Mannequin.of("mortar");
+  const { rig } = body;
+  const ground = (right: number) => 0.2 * right;
+  const lowest = (p: Pose) => {
+    const weapon = body.points(p, ground).filter(({ part }) => part === "weapon");
+    return Math.min(...weapon.map(({ y }) => y));
+  };
+  const kneeling = pose(rig, { up: -0.4, bend: 0.5, planted: 1 });
+  expect(lowest(pose(rig, { planted: 1 }))).toBeCloseTo(lowest(kneeling), 5);
+  expect(Math.abs(lowest(kneeling) - ground(0.42))).toBeLessThan(0.12);
+  expect(lowest(pose(rig))).toBeGreaterThan(0.3);
+});
+
+test("hands that let go hang beside the hips, and can cover the ears", async () => {
+  const { rig, ...body } = await mannequin();
+  for (const [side, bone, { wrist }] of [
+    [-1, LEFT_ARM, rig.leftArm],
+    [1, RIGHT_ARM, rig.rightArm],
+  ] as const) {
+    const [x, y] = body.joint(bone + 2, wrist, pose(rig, { loose: 1 }));
+    expect(x * side).toBeGreaterThan(0.25);
+    expect(y).toBeLessThan(1.15);
+    expect(body.joint(bone + 2, wrist, pose(rig, { cover: 1 }))[1]).toBeGreaterThan(1.7);
+  }
 });
 
 test("poses mix evenly, and the originals stay as they are", async () => {

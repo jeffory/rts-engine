@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import * as moves from "./moves.ts";
-import type { Pose } from "./pose.ts";
-import { LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, WEAPON } from "./rig.ts";
+import { mix, type Pose } from "./pose.ts";
+import { HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, WEAPON } from "./rig.ts";
 import { Mannequin, MODELS, PARTS, type Point } from "./testing.ts";
 
 const { MANNERS, NO_SHOT } = moves;
@@ -33,7 +33,7 @@ describe.each(MODELS)("the %s", (model) => {
         ["left", LEFT_LEG],
         ["right", RIGHT_LEG],
       ] as const) {
-        const { ankle, toes } = rig[side];
+        const { ankle, toes } = side === "left" ? rig.leftLeg : rig.rightLeg;
         const ball = [ankle[0] + Math.sin(toes) * 0.24, 0, ankle[2] - Math.cos(toes) * 0.24];
         let down: [x: number, z: number] | undefined;
         for (const t of times(120)) {
@@ -56,11 +56,11 @@ describe.each(MODELS)("the %s", (model) => {
 
   test("never sinks into the ground", () => {
     const { body, rig, manner } = cast(model);
-    const start = moves.stand(rig, 0);
+    const start = moves.stand(rig, manner, 0);
     const all: [name: string, poses: Pose[]][] = [
       ["run", times(16).map((t) => moves.run(rig, manner, t, 4.2, NO_SHOT))],
       ["duck", times(16).map((t) => moves.duck(rig, manner, t, 2.5, NO_SHOT))],
-      ["stand", times(8).map((t) => moves.stand(rig, t * 14))],
+      ["stand", times(8).map((t) => moves.stand(rig, manner, t * 14))],
       ["aim", [moves.aim(rig, manner, CALM)]],
       ["kneel", [moves.kneel(rig, manner, CALM)]],
       ["huddle", [moves.huddle(rig, manner, 0)]],
@@ -72,12 +72,14 @@ describe.each(MODELS)("the %s", (model) => {
         [0.1, 0.3, 0.5, 0.7, 3].map((t) => moves.fall(rig, manner, start, way, t)),
       ]),
     ];
-    // The blade of a shovel does go in.
-    const deep = (name: string, part: string) => (name === "dig" && part === "weapon" ? 0.5 : 0.13);
+    // The blade of a shovel does go in, and those on their backs lie on it.
+    const deep = (name: string, part: string) =>
+      part !== "tool" ? 0.13 : name === "dig" ? 0.5 : name === "fall back" ? 0.3 : 0.13;
     for (const [name, poses] of all) {
       poses.forEach((pose, i) => {
         for (const part of PARTS) {
           const points = body.points(pose).filter((point) => point.part === part);
+          if (points.length === 0) continue;
           const low = Math.min(...points.map(({ y }) => y));
           expect(low, `${name} ${i}, ${part}`).toBeGreaterThan(-deep(name, part));
         }
@@ -87,8 +89,9 @@ describe.each(MODELS)("the %s", (model) => {
 
   test("gets lower the more it is shot at", () => {
     const { body, rig, manner } = cast(model);
-    const height = (pose: Pose) => top(body.points(pose).filter(({ part }) => part === "body"));
-    const standing = height(moves.stand(rig, 0));
+    // Of the helmet, as some have a pack that is higher.
+    const height = (pose: Pose) => body.joint(HEAD, [0, 2, 0], pose)[1];
+    const standing = height(moves.stand(rig, manner, 0));
     const kneeling = height(moves.kneel(rig, manner, CALM));
     const lying = height(moves.prone(rig, manner, CALM));
     expect(standing).toBeGreaterThan(1.95);
@@ -115,7 +118,8 @@ describe.each(MODELS)("the %s", (model) => {
         body.points(later).filter(({ part }) => part === "legs" || part === "body"),
       );
       const sits = way === "slump" || (manner.planted && way !== "back");
-      expect(highest, way).toBeLessThan(sits ? 1.35 : 1);
+      // Planks on the back reach over the head.
+      expect(highest, way).toBeLessThan(sits ? 1.42 : 1);
     }
   });
 });
@@ -123,7 +127,6 @@ describe.each(MODELS)("the %s", (model) => {
 /** Which way the weapon points, in radians to the right of and above level. */
 function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
   const { muzzle } = body.rig;
-  if (!muzzle) throw new Error("it has no gun");
   // The barrel, from a hand's width behind its end.
   const at = body.geometry.getAttribute("position");
   let rear = muzzle;
@@ -138,7 +141,10 @@ function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
   return { right: Math.atan2(dx, -dz), up: Math.atan2(dy, Math.hypot(dx, dz)) };
 }
 
-describe.each(["rifleman", "gunner"])("the weapon of the %s", (model) => {
+/** Everyone with a weapon that they hold while they fire it. */
+const GUNNERS = MODELS.filter((model) => !MANNERS[model]?.planted);
+
+describe.each(GUNNERS)("the weapon of the %s", (model) => {
   test("points at the target, whether standing, kneeling or lying", () => {
     const { body, rig, manner } = cast(model);
     for (const pose of [
@@ -175,18 +181,23 @@ describe.each(["rifleman", "gunner"])("the weapon of the %s", (model) => {
   });
 });
 
-describe("the free arms of the rifleman", () => {
+describe.each(MODELS)("the arms of the %s", (model) => {
   /** Everything it does, except for lying dead. */
   function* doings(): Generator<[name: string, pose: Pose]> {
-    const { rig, manner } = cast("rifleman");
-    for (const side of [-1.2, -0.6, 0, 0.6, 1.2]) {
+    const { rig, manner } = cast(model);
+    for (const side of [-1.2, -0.6, -0.2, 0, 0.2, 0.6, 1.2]) {
       const moment = { shot: { ago: 0.05, side }, seconds: 0 };
       yield [`aim at ${side}`, moves.aim(rig, manner, moment)];
       yield [`kneel at ${side}`, moves.kneel(rig, manner, moment)];
       yield [`prone at ${side}`, moves.prone(rig, manner, moment)];
     }
+    const [running, kneeling] = [
+      moves.run(rig, manner, 0.2, 3, NO_SHOT),
+      moves.kneel(rig, manner, CALM),
+    ];
     for (const t of times(12)) {
-      yield [`stand ${t}`, moves.stand(rig, t * 14)];
+      yield [`get down ${t}`, mix(running, kneeling, t)];
+      yield [`stand ${t}`, moves.stand(rig, manner, t * 14)];
       yield [`run ${t}`, moves.run(rig, manner, t, 4.2, NO_SHOT)];
       yield [`shoot on the run ${t}`, moves.run(rig, manner, t, 4.2, { ago: 0.1, side: 0.8 })];
       yield [`duck ${t}`, moves.duck(rig, manner, t, 2.5, NO_SHOT)];
@@ -196,9 +207,8 @@ describe("the free arms of the rifleman", () => {
   }
 
   test("reach the weapon with both hands, whatever it does", () => {
-    const { body, rig } = cast("rifleman");
-    const { left, right } = rig.free ?? {};
-    if (!left || !right) throw new Error("its arms are not free");
+    const { body, rig } = cast(model);
+    const { leftArm: left, rightArm: right } = rig;
     for (const [name, pose] of doings()) {
       for (const [arm, bone] of [
         [left, LEFT_ARM],
@@ -216,9 +226,10 @@ describe("the free arms of the rifleman", () => {
   });
 
   test("bring the weapon to exactly where it aims", () => {
-    const { body, rig, manner } = cast("rifleman");
+    const { body, rig, manner } = cast(model);
+    // That one stands on the ground.
+    if (manner.planted) return;
     const { muzzle } = rig;
-    if (!muzzle) throw new Error("it has no gun");
     const behind = [muzzle[0], muzzle[1], muzzle[2] + 0.5] as const;
     const shot = { ago: 5, side: 0 };
     for (const pose of [

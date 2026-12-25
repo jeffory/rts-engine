@@ -134,7 +134,7 @@ export class Soldier implements Actor<Pose> {
       case "duck":
         return moves.duck(rig, manner, phase, speed, shot);
       case "stand":
-        return moves.stand(rig, seconds);
+        return moves.stand(rig, manner, seconds);
       case "aim":
         return moves.aim(rig, manner, moment);
       case "kneel":

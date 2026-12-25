@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { bonesOf, loadGeometry } from "../testing.ts";
-import { giveJoints, LEFT_LEG, RIGHT_LEG, WEAPON } from "./rig.ts";
+import {
+  giveJoints,
+  LEFT_ARM,
+  LEFT_LEG,
+  RIGHT_ARM,
+  RIGHT_LEG,
+  TOOL,
+  TORSO,
+  WEAPON,
+} from "./rig.ts";
 import { MODELS } from "./testing.ts";
 
 describe.each(MODELS)("the joints of the %s", (model) => {
@@ -17,20 +26,20 @@ describe.each(MODELS)("the joints of the %s", (model) => {
 
   test("put the hips over the origin", async () => {
     const geometry = await loadGeometry(model);
-    const { middle, left, right } = giveJoints(model, geometry);
+    const { middle, leftLeg, rightLeg } = giveJoints(model, geometry);
     expect([middle[0], middle[2]]).toEqual([0, 0]);
-    expect(left.hip[0]).toBeLessThan(-0.1);
-    expect(right.hip[0]).toBeGreaterThan(0.1);
+    expect(leftLeg.hip[0]).toBeLessThan(-0.1);
+    expect(rightLeg.hip[0]).toBeGreaterThan(0.1);
   });
 
   test("give each foot to its own leg", async () => {
     const geometry = await loadGeometry(model);
-    const { left, right } = giveJoints(model, geometry);
+    const { leftLeg, rightLeg } = giveJoints(model, geometry);
     const at = geometry.getAttribute("position");
     const bones = bonesOf(geometry, 0.5);
     for (const [leg, bone] of [
-      [left, LEFT_LEG],
-      [right, RIGHT_LEG],
+      [leftLeg, LEFT_LEG],
+      [rightLeg, RIGHT_LEG],
     ] as const) {
       const near = bones.filter((_, i) => {
         const off = Math.hypot(at.getX(i) - leg.ankle[0], at.getZ(i) - leg.ankle[2]);
@@ -41,18 +50,12 @@ describe.each(MODELS)("the joints of the %s", (model) => {
     }
   });
 
-  test("leave no surface between the legs, or a leg and the weapon", async () => {
+  test("leave no surface between the legs", async () => {
     const geometry = await loadGeometry(model);
     const before = geometry.getIndex()?.count ?? 0;
     giveJoints(model, geometry);
     const limbs = bonesOf(geometry, 0.75).map(([bone = 0]) =>
-      bone === WEAPON
-        ? "arms"
-        : bone >= RIGHT_LEG
-          ? "right"
-          : bone >= LEFT_LEG
-            ? "left"
-            : undefined,
+      bone < LEFT_LEG || bone >= LEFT_ARM ? undefined : bone >= RIGHT_LEG ? "right" : "left",
     );
     const faces = Array.from(geometry.getIndex()?.array ?? []);
     for (let t = 0; t < faces.length; t += 3) {
@@ -63,18 +66,57 @@ describe.each(MODELS)("the joints of the %s", (model) => {
     // Only a few had to go.
     expect(faces.length).toBeGreaterThan(before * 0.97);
   });
+
+  test("give the hands to nothing but the hands, also once they are closed", async () => {
+    const geometry = await loadGeometry(model);
+    const spread = geometry.clone().getAttribute("position");
+    const { leftArm, rightArm } = giveJoints(model, geometry);
+    const bones = bonesOf(geometry, 0.01);
+    for (const [arm, bone, side] of [
+      [leftArm, LEFT_ARM, -1],
+      [rightArm, RIGHT_ARM, 1],
+    ] as const) {
+      const beyond = Math.abs(arm.wrist[0]) + 0.04;
+      const hand = bones.filter((_, i) => spread.getX(i) * side > beyond && spread.getZ(i) > -0.9);
+      expect(hand.length).toBeGreaterThan(20);
+      for (const carriers of hand) expect([...carriers]).toEqual([bone + 2]);
+    }
+  });
+
+  test("keep what is carried in one piece", async () => {
+    const geometry = await loadGeometry(model);
+    const at = geometry.clone().getAttribute("position");
+    const { tool } = giveJoints(model, geometry);
+    const carriers = bonesOf(geometry, 0.01);
+    const of = (from: number, to: number) =>
+      new Set(
+        carriers.flatMap((bones, i) => (at.getZ(i) > from && at.getZ(i) < to ? [...bones] : [])),
+      );
+    expect([...of(-2.4, -0.9)]).toEqual([WEAPON]);
+    expect([...of(-9, -2.4)]).toEqual(tool ? [TOOL] : []);
+  });
 });
 
 test("the muzzle is at the front end of the weapon", async () => {
-  for (const model of ["rifleman", "gunner"]) {
+  for (const model of MODELS) {
     const geometry = await loadGeometry(model);
     const { muzzle } = giveJoints(model, geometry);
     const at = geometry.getAttribute("position");
-    const front = Math.min(...Array.from({ length: at.count }, (_, i) => at.getZ(i)));
-    expect(muzzle?.[2]).toBeCloseTo(front, 1);
+    const fronts = bonesOf(geometry, 0.5).map(([bone], i) => (bone === WEAPON ? at.getZ(i) : 0));
+    expect(Math.abs(muzzle[2] - Math.min(...fronts)), model).toBeLessThan(0.08);
   }
-  // Nobody shoots with a shovel.
-  expect(giveJoints("engineer", await loadGeometry("engineer")).muzzle).toBeUndefined();
+});
+
+test("planks and shells go along with the chest, and not with the head", async () => {
+  for (const model of ["engineer", "launcher", "mortar"]) {
+    const geometry = await loadGeometry(model);
+    giveJoints(model, geometry);
+    const at = geometry.getAttribute("position");
+    // As high as the head, but well behind it.
+    const behind = bonesOf(geometry, 0.01).filter((_, i) => at.getY(i) > 1.8 && at.getZ(i) > 0.3);
+    expect(behind.length, model).toBeGreaterThan(8);
+    for (const carriers of behind) expect([...carriers]).toEqual([TORSO]);
+  }
 });
 
 test("the open hands of the rifleman close around a handle", async () => {

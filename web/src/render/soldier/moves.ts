@@ -25,61 +25,50 @@ export interface Manner {
   thick: number;
   /** How hard a shot kicks. */
   kick: number;
-  /** Feet apart while running, on top of the usual. */
-  wide: number;
+  /** Whether it puts the weapon on its back and digs with a tool. */
   digs: boolean;
-  /** The tube stands on the ground whenever its carrier does. */
+  /** Whether the weapon stands on the ground unless its carrier walks. */
   planted: boolean;
 }
 
 const RIFLE: Manner = {
-  aim: [0.6, 0.45, 0.3],
+  aim: [0.55, 0.35, 0.5],
   carry: [0.12, 0.1, 0],
-  prone: [1.85, 0.75, 0.05, 0],
-  dropped: [2.11, 0.45],
-  thick: 0,
+  prone: [1.66, 0.88, 0.05, 0],
+  dropped: [2.1, 1.2],
+  // The magazine.
+  thick: 0.08,
   kick: 1,
-  wide: 0,
   digs: false,
   planted: false,
 };
 /** By the name of the model. */
 export const MANNERS: Record<string, Manner> = {
-  rifleman: {
+  rifleman: RIFLE,
+  engineer: { ...RIFLE, digs: true },
+  launcher: {
     ...RIFLE,
-    // The back turns more than the weapon does, which brings the left hand closer.
-    aim: [0.55, 0.35, 0.5],
-    prone: [1.66, 0.88, 0.05, 0],
-    dropped: [2.1, 1.2],
-    // The magazine.
-    thick: 0.08,
-  },
-  engineer: {
-    ...RIFLE,
-    aim: [0.15, 0.1, 0.1],
-    carry: [0.1, 0.1, 0.05],
-    prone: [0.12, 0, 0.05, 0.34],
-    dropped: [0.12, -0.3],
-    thick: 0,
+    aim: [0.05, 0.05, 0.12],
+    carry: [0.05, 0, 0],
+    prone: [1.21, 0.17, 0, 0],
+    dropped: [1.3, 0.5],
+    kick: 1.3,
     digs: true,
   },
   gunner: {
     ...RIFLE,
-    aim: [0.05, 0.65, 0.5],
-    carry: [0.06, 0, 0.03],
-    prone: [1.5, 1.15, 0.05, 0.2],
+    aim: [0.3, 0.3, 0.45],
+    carry: [0.1, 0.05, 0],
+    prone: [1.445, 0.75, 0.05, 0],
     dropped: [1.76, 0.85],
+    // The box with the belt.
     thick: 0.12,
     kick: 0.5,
-    wide: 0.05,
   },
   mortar: {
     ...RIFLE,
     aim: [0, 0, 0],
-    carry: [1.05, 0, 0.12],
-    prone: [0, 0, 0, 0],
-    dropped: [0, -0.3],
-    kick: 1.3,
+    carry: [0, 0, 0],
     planted: true,
   },
 };
@@ -163,7 +152,7 @@ export function run(rig: Rig, manner: Manner, phase: number, speed: number, shot
       lerp(0.5, 0.42, w),
       lerp(0.6, 0.85, w),
     );
-    f.x = side * (lerp(0.13, 0.1, w) + manner.wide);
+    f.x = side * lerp(0.13, 0.1, w);
     f.turn = side * 0.08;
     return f;
   };
@@ -200,7 +189,10 @@ export function duck(rig: Rig, manner: Manner, phase: number, speed: number, sho
   return p;
 }
 
-export function stand(rig: Rig, seconds: number): Pose {
+/** The weapon stands on the ground, and the hands are free. */
+const LEFT_ALONE = { planted: 1, loose: 1 };
+
+export function stand(rig: Rig, manner: Manner, seconds: number): Pose {
   const breath = Math.sin(seconds * 1.7);
   const weight = Math.sin(seconds * 0.45);
   return pose(rig, {
@@ -212,6 +204,7 @@ export function stand(rig: Rig, seconds: number): Pose {
     twist: 0.05 * Math.sin(seconds * 0.31),
     look: 0.45 * Math.sin(seconds * 0.5) * smooth(0.2, 0.8, Math.abs(Math.sin(seconds * 0.23))),
     raise: 0.012 * breath,
+    ...(manner.planted && LEFT_ALONE),
   });
 }
 
@@ -224,6 +217,16 @@ function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
   if (share === 0) return p;
   const kick = kickOf(manner, shot);
   const side = Math.min(MOST_SIDE, Math.max(-MOST_SIDE, shot.side));
+  if (manner.planted) {
+    // The whole thing turns on its plate. Whoever fires it covers their ears.
+    p.across = side * share * p.planted;
+    // It turns out of reach.
+    p.loose = Math.max(p.loose, smooth(0.05, 0.4, Math.abs(p.across)));
+    p.look = 0.3 * side * share;
+    p.cover = share * p.planted * smooth(0, 0.1, shot.ago) * (1 - smooth(0.5, 1, shot.ago));
+    p.bend += 0.25 * p.cover;
+    return p;
+  }
   const [raise, across, twist] = manner.aim;
   p.raise = lerp(p.raise, raise, share) + 0.1 * kick;
   p.across = lerp(p.across, across + 0.35 * side, share);
@@ -236,7 +239,9 @@ function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
 }
 
 /** On its feet, with the weapon at the target. */
-export function aim(rig: Rig, manner: Manner, { shot }: Moment): Pose {
+export function aim(rig: Rig, manner: Manner, moment: Moment): Pose {
+  const { shot } = moment;
+  if (manner.planted) return kneel(rig, manner, moment);
   return aimed(
     manner,
     pose(rig, {
@@ -245,8 +250,6 @@ export function aim(rig: Rig, manner: Manner, { shot }: Moment): Pose {
       bend: 0.14,
       left: { ahead: 0.24, x: -0.15, turn: -0.1 },
       right: { ahead: -0.3, x: 0.17, turn: 0.6, pitch: 0.12 },
-      // The hips sink and the tube does not.
-      heave: manner.planted ? 0.08 : 0,
     }),
     shot,
   );
@@ -267,9 +270,11 @@ export function kneel(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose
   const p = knees(rig);
   p.bend += 0.01 * Math.sin(seconds * 1.7);
   if (manner.planted) {
-    p.heave = 0.41;
-    p.bend = 0;
-    p.pitch = 0;
+    p.planted = 1;
+    // Within reach of the tube.
+    p.ahead = 0.1;
+    p.bend += 0.3;
+    p.nod = -0.2;
   }
   return aimed(manner, p, shot);
 }
@@ -300,8 +305,9 @@ export function huddle(rig: Rig, manner: Manner, seconds: number): Pose {
   p.pitch = 0.25;
   p.bend = 0.5 + shiver;
   p.nod = 0.35;
-  // Holds on to the tube, or pulls the weapon in.
-  [p.raise, p.heave, p.back] = manner.planted ? [0.75, 0.62, 0.1] : [0.35, 0.05, 0.08];
+  // Pulls the weapon in, or covers the head beside it.
+  [p.raise, p.heave, p.back] = [0.35, 0.05, 0.08];
+  if (manner.planted) [p.planted, p.cover] = [1, 1];
   return p;
 }
 
@@ -312,6 +318,8 @@ export function prone(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose
   const down = smooth(0.2, 0.8, Math.sin(seconds * 1.3));
   p.nod += 0.3 * down;
   p.bend += 0.12 * down;
+  // The weapon stays level meanwhile.
+  p.raise += 0.12 * down;
   const kick = kickOf(manner, shot);
   p.heave -= 0.05 * kick;
   p.ahead -= 0.025 * kick;
@@ -324,7 +332,6 @@ export function crawl(rig: Rig, manner: Manner, phase: number): Pose {
     p.up -= 0.16;
     p.bend += 0.55;
     p.nod -= 0.3;
-    p.raise += 0.1;
     return p;
   }
   const p = flat(rig, manner);
@@ -421,7 +428,8 @@ export function dig(rig: Rig, seconds: number): Pose {
   const next = SPADEFUL.findIndex(([at]) => at > t);
   const [before, after] = [SPADEFUL[next - 1], SPADEFUL[next]];
   if (!before || !after) return pose(rig);
-  return mix(pose(rig, before[1]), pose(rig, after[1]), smooth(before[0], after[0], t));
+  const p = mix(pose(rig, before[1]), pose(rig, after[1]), smooth(before[0], after[0], t));
+  return { ...p, tool: 1 };
 }
 
 /** Slumping is for a trench, where there is no room to stretch out. */
@@ -500,7 +508,10 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
       },
     });
   }
-  if (manner.planted) [buckled.heave, down.heave] = [0.4, way === "slump" ? 0.74 : 0];
+  if (manner.planted) {
+    Object.assign(buckled, LEFT_ALONE);
+    Object.assign(down, LEFT_ALONE);
+  }
   const hit = 0.28;
   if (t <= 0) return start;
   if (t < hit) return mix(start, buckled, smooth(0, hit, t));
