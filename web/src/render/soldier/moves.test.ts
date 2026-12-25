@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import * as moves from "./moves.ts";
 import type { Pose } from "./pose.ts";
-import { ARMS, LEFT_LEG, RIGHT_LEG } from "./rig.ts";
-import { Mannequin, MODELS, type Point } from "./testing.ts";
+import { LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, WEAPON } from "./rig.ts";
+import { Mannequin, MODELS, PARTS, type Point } from "./testing.ts";
 
 const { MANNERS, NO_SHOT } = moves;
 const CALM = { shot: NO_SHOT, seconds: 0 };
@@ -73,10 +73,10 @@ describe.each(MODELS)("the %s", (model) => {
       ]),
     ];
     // The blade of a shovel does go in.
-    const deep = (name: string, part: string) => (name === "dig" && part === "arms" ? 0.5 : 0.13);
+    const deep = (name: string, part: string) => (name === "dig" && part === "weapon" ? 0.5 : 0.13);
     for (const [name, poses] of all) {
       poses.forEach((pose, i) => {
-        for (const part of ["legs", "body", "arms"] as const) {
+        for (const part of PARTS) {
           const points = body.points(pose).filter((point) => point.part === part);
           const low = Math.min(...points.map(({ y }) => y));
           expect(low, `${name} ${i}, ${part}`).toBeGreaterThan(-deep(name, part));
@@ -111,7 +111,9 @@ describe.each(MODELS)("the %s", (model) => {
       const later = moves.fall(rig, manner, start, way, moves.FALL_SECONDS + 5);
       expect(Math.abs(down.up - later.up)).toBeLessThan(0.002);
       expect(Math.abs(down.bend - later.bend)).toBeLessThan(0.002);
-      const highest = top(body.points(later).filter(({ part }) => part !== "arms"));
+      const highest = top(
+        body.points(later).filter(({ part }) => part === "legs" || part === "body"),
+      );
       const sits = way === "slump" || (manner.planted && way !== "back");
       expect(highest, way).toBeLessThan(sits ? 1.35 : 1);
     }
@@ -129,9 +131,9 @@ function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
   body.points(pose).forEach(({ part }, i) => {
     const point = [at.getX(i), at.getY(i), at.getZ(i)] as const;
     const away = Math.hypot(...point.map((v, k) => v - (muzzle[k] ?? 0)));
-    if (part === "arms" && away > far && point[1] > 0.9) [rear, far] = [point, away];
+    if (part === "weapon" && away > far && point[1] > 0.9) [rear, far] = [point, away];
   });
-  const [from, to] = [body.joint(ARMS, rear, pose), body.joint(ARMS, muzzle, pose)];
+  const [from, to] = [body.joint(WEAPON, rear, pose), body.joint(WEAPON, muzzle, pose)];
   const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   return { right: Math.atan2(dx, -dz), up: Math.atan2(dy, Math.hypot(dx, dz)) };
 }
@@ -170,6 +172,64 @@ describe.each(["rifleman", "gunner"])("the weapon of the %s", (model) => {
       moves.aim(rig, manner, { shot: { ago, side: 0 }, seconds: 0 }).back;
     expect(back(0.03)).toBeGreaterThan(back(0) + 0.01);
     expect(back(0.03)).toBeGreaterThan(back(0.5) + 0.01);
+  });
+});
+
+describe("the free arms of the rifleman", () => {
+  /** Everything it does, except for lying dead. */
+  function* doings(): Generator<[name: string, pose: Pose]> {
+    const { rig, manner } = cast("rifleman");
+    for (const side of [-1.2, -0.6, 0, 0.6, 1.2]) {
+      const moment = { shot: { ago: 0.05, side }, seconds: 0 };
+      yield [`aim at ${side}`, moves.aim(rig, manner, moment)];
+      yield [`kneel at ${side}`, moves.kneel(rig, manner, moment)];
+      yield [`prone at ${side}`, moves.prone(rig, manner, moment)];
+    }
+    for (const t of times(12)) {
+      yield [`stand ${t}`, moves.stand(rig, t * 14)];
+      yield [`run ${t}`, moves.run(rig, manner, t, 4.2, NO_SHOT)];
+      yield [`shoot on the run ${t}`, moves.run(rig, manner, t, 4.2, { ago: 0.1, side: 0.8 })];
+      yield [`duck ${t}`, moves.duck(rig, manner, t, 2.5, NO_SHOT)];
+      yield [`crawl ${t}`, moves.crawl(rig, manner, t)];
+      yield [`huddle ${t}`, moves.huddle(rig, manner, t * 5)];
+    }
+  }
+
+  test("reach the weapon with both hands, whatever it does", () => {
+    const { body, rig } = cast("rifleman");
+    const { left, right } = rig.free ?? {};
+    if (!left || !right) throw new Error("its arms are not free");
+    for (const [name, pose] of doings()) {
+      for (const [arm, bone] of [
+        [left, LEFT_ARM],
+        [right, RIGHT_ARM],
+      ] as const) {
+        const apart = (a: number, b: number, at: readonly [number, number, number]) => {
+          const [p, q] = [body.joint(bone + a, at, pose), body.joint(bone + b, at, pose)];
+          return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        };
+        // The hand is always on the weapon. The arm has to get that far.
+        expect(apart(1, 2, arm.wrist), `wrist, ${name}`).toBeLessThan(0.02);
+        expect(apart(0, 1, arm.elbow), `elbow, ${name}`).toBeLessThan(0.001);
+      }
+    }
+  });
+
+  test("bring the weapon to exactly where it aims", () => {
+    const { body, rig, manner } = cast("rifleman");
+    const { muzzle } = rig;
+    if (!muzzle) throw new Error("it has no gun");
+    const behind = [muzzle[0], muzzle[1], muzzle[2] + 0.5] as const;
+    const shot = { ago: 5, side: 0 };
+    for (const pose of [
+      moves.aim(rig, manner, { shot, seconds: 0 }),
+      moves.kneel(rig, manner, { shot, seconds: 0 }),
+      moves.prone(rig, manner, { shot, seconds: 0 }),
+    ]) {
+      const [from, to] = [body.joint(WEAPON, behind, pose), body.joint(WEAPON, muzzle, pose)];
+      expect(Math.abs(to[0] - from[0]) / 0.5).toBeLessThan(0.04);
+      expect(Math.abs(to[1] - from[1]) / 0.5).toBeLessThan(0.04);
+    }
   });
 });
 

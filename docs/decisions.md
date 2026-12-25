@@ -18,14 +18,14 @@ Decided by the project owner on 25 December 2026, after the seven milestones of 
 
 A third army, crews from ships in armoured pressure suits, was not chosen.
 
-**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. Only the tank and the light vehicle have been replaced by ones from Tripo since, and those are placeholders too.
+**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. The tank and the light vehicle from Tripo are placeholders too. The rifleman is the first one in the new style.
 
 What the present models taught us to ask of the new ones:
 
-- **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. Now they are one piece, so nobody can reload or throw, and an engineer aims with the shovel.
+- **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. The rifleman has that now. In the other three they are still one piece, so those cannot reload or throw, and the engineer aims with the shovel.
 - **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun. The gun of the light vehicle had to be taken off the roof, and its wheels are one with the body.
 - **Creature:** all four legs and both blades clear of the body and of each other. In the present model the skin stretches where the hind legs meet the body.
-- **All:** few triangles from the start. The present soldiers and the creature have 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
+- **All:** few triangles from the start. The rifleman has 3,000 with his weapon, the older soldiers and the creature 1,200 to 1,400, and the vehicles 3,400 to 4,600. The frame rate holds with those. Measure again if new ones have more.
 - **All:** keep the original files. Those of the first set are not in the repository.
 
 New models also need their joints measured, see "Things to remember".
@@ -353,6 +353,20 @@ Known limits:
 
 **The tank and the light vehicle were made with Tripo and are stand-ins.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end.
 
+## The rifleman of 2150
+
+**The body and the rifle are two models from Tripo, joined in one file.** The body was made from a front and a back view with its arms spread, and the rifle from a picture of its own. `scripts/prepare-model.sh --item` hangs the rifle in the air in front of the body and puts both textures in one picture, so a soldier is still one draw call.
+
+**The hands hold the weapon, and the elbows follow.** A pose still only says where the weapon points. Each hand has its place on the weapon, and the arm is worked out from there in the way that the knee follows from the foot. So the poses that the older soldiers use fit this one as well. An arm that is too short brings its shoulder along by up to 12 cm. The fingers of the model are open, and are bent around a handle when it is loaded.
+
+**The weapon is held so that aiming is exact.** Where it lies at rest follows from what aiming does to the back and the arms (`aiming` in `rig.ts`), which has to match `aim` in `MANNERS`. A test compares the two.
+
+**He is 12% broader than Tripo made him.** With real proportions he looked thin from the height of the game camera, next to the older soldiers with their large packs. `--broad` does this while the model is prepared.
+
+**He costs about 8% more per frame than the one before.** That is for a battle of 400, drawn as fast as the computer can: 140 frames per second instead of 152. Cutting him from 3,000 to 2,000 triangles gained 2%, so he keeps them.
+
+**Not yet:** the hands never let go, so nobody reloads or throws, and the dead keep hold of the rifle. The magazine is a loose piece of the model, so it can get a bone of its own.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -363,7 +377,7 @@ Known limits:
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
-- A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
+- A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as `--item`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them. If the gun is not a loose piece, look for a thin place to cut through and set `fused`.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.

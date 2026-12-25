@@ -1,13 +1,20 @@
 /**
  * Gives the generated soldier models joints. They come as one closed surface,
  * so this decides for every point which bones carry it.
+ *
+ * There are two kinds. In the older models the arms are one with what they
+ * hold, and turn with it as one piece. The newer ones have free arms, spread
+ * out to the sides, and a weapon that hangs in front of them in the model.
  */
 
 import * as THREE from "three";
 import { along, Carriers, type Spot, step } from "../joints.ts";
 
-export const BONES = 10;
-export const [PELVIS, TORSO, HEAD, ARMS, LEFT_LEG, RIGHT_LEG] = [0, 1, 2, 3, 4, 7];
+/** The weapon has a bone, and so have the arms if they are one with it. */
+export const [PELVIS, TORSO, HEAD, WEAPON, LEFT_LEG, RIGHT_LEG] = [0, 1, 2, 3, 4, 7];
+/** Free arms have three each: above the elbow, below it, and the hand. */
+export const [LEFT_ARM, RIGHT_ARM] = [10, 13];
+const [WITHOUT_ARMS, WITH_ARMS] = [10, 16];
 
 interface Joints {
   hip: Spot;
@@ -26,6 +33,31 @@ export interface Leg extends Joints {
   shinHome: THREE.Matrix4;
 }
 
+interface Reach {
+  shoulder: Spot;
+  elbow: Spot;
+  wrist: Spot;
+  fingertips: Spot;
+}
+
+export interface Arm extends Reach {
+  /** Metres from the shoulder to the elbow, and from there to the wrist. */
+  upper: number;
+  fore: number;
+  upperHome: THREE.Matrix4;
+  foreHome: THREE.Matrix4;
+  /** Takes the hand from its place in the model to the weapon there. */
+  grip: THREE.Matrix4;
+}
+
+/** Arms that are not one with the weapon. */
+interface Free {
+  /** Takes the weapon from its place in the model to the shoulder. */
+  hold: THREE.Matrix4;
+  left: Arm;
+  right: Arm;
+}
+
 export interface Rig {
   /** Between the hips. The body turns about this, and it stands over the origin. */
   middle: Spot;
@@ -37,39 +69,82 @@ export interface Rig {
   muzzle?: Spot;
   left: Leg;
   right: Leg;
+  free?: Free;
 }
 
-interface Measured extends Omit<Rig, "left" | "right"> {
+/** How many bones it has. */
+export const bonesIn = ({ free }: Pick<Rig, "free">): number => (free ? WITH_ARMS : WITHOUT_ARMS);
+
+/** Where a hand holds the weapon, in the coordinates of the model. */
+interface Grip {
+  wrist: Spot;
+  /** Which way the fingers point before they close, and where the palm faces. */
+  fingers: Spot;
+  palm: Spot;
+}
+
+interface Measured extends Omit<Rig, "left" | "right" | "free"> {
   left: Joints;
   right: Joints;
-  /** True for points below the waist that belong to the weapon or tool. */
+  /** True for points that belong to the weapon or tool. Those above the waist
+   * need not be named if the arms are one with it. */
   carried: (x: number, y: number, z: number) => boolean;
-  /** The arms begin at the first z and are free of the chest from the second. */
-  reach: readonly [number, number];
+  /**
+   * For arms that are one with the weapon. They begin at the first z and are
+   * free of the chest from the second.
+   */
+  reach?: readonly [number, number];
+  free?: {
+    /** The right arm. The left is its mirror image. */
+    arm: Reach;
+    /** The plates on the shoulders begin at this height, above the arms. */
+    plates: number;
+    /** The end of the weapon that goes to the shoulder. */
+    butt: Spot;
+    /**
+     * What aiming does to the back and the weapon. The weapon is held so that it
+     * then points straight ahead.
+     */
+    aiming: { bend: number; twist: number; raise: number; across: number };
+    left: Grip;
+    right: Grip;
+  };
 }
 
 /** Measured on the models, in their own coordinates: metres, facing -z. */
 const MEASURED: Record<string, Measured> = {
   rifleman: {
-    middle: [0, 0.98, 0.13],
-    waist: [0, 1.08, 0.13],
-    neck: [0, 1.68, 0.12],
-    shoulder: [0.24, 1.48, 0.02],
-    muzzle: [-0.36, 1.12, -0.68],
+    middle: [0, 1.02, 0],
+    waist: [0, 1.15, 0],
+    neck: [0, 1.76, 0.034],
+    shoulder: [0.19, 1.56, -0.08],
+    muzzle: [0.01, 1.08, -1.78],
     left: {
-      hip: [-0.17, 0.98, 0.04],
-      knee: [-0.2, 0.57, -0.03],
-      ankle: [-0.25, 0.19, 0.04],
-      toes: -0.35,
+      hip: [-0.145, 1.02, 0],
+      knee: [-0.18, 0.56, 0],
+      ankle: [-0.213, 0.19, 0.078],
+      toes: -0.15,
     },
     right: {
-      hip: [0.17, 0.98, 0.22],
-      knee: [0.13, 0.57, 0.35],
-      ankle: [0.15, 0.19, 0.46],
-      toes: 0.7,
+      hip: [0.145, 1.02, 0],
+      knee: [0.18, 0.56, 0],
+      ankle: [0.213, 0.19, 0.078],
+      toes: 0.15,
     },
-    carried: (_x, y, z) => y > 0.7 && z < -0.22,
-    reach: [-0.02, -0.22],
+    carried: (_x, _y, z) => z < -0.7,
+    free: {
+      arm: {
+        shoulder: [0.235, 1.65, 0.04],
+        elbow: [0.56, 1.63, 0.06],
+        wrist: [0.885, 1.615, -0.085],
+        fingertips: [1.07, 1.585, -0.112],
+      },
+      plates: 1.69,
+      butt: [0.01, 1.05, -1],
+      aiming: { bend: 0.14, twist: 0.5, raise: 0.55, across: 0.35 },
+      left: { wrist: [-0.05, 0.95, -1.54], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
+      right: { wrist: [0.05, 0.95, -1.4], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
+    },
   },
   engineer: {
     middle: [0.15, 0.98, -0.04],
@@ -142,6 +217,10 @@ const CROTCH = 0.86;
 export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   const rig = MEASURED[name];
   if (!rig) throw new Error(`no joints measured for ${name}`);
+  if (rig.free) {
+    closeHands(geometry, rig.free.arm);
+    pressPlates(geometry, rig.free);
+  }
   const at = geometry.getAttribute("position");
   const faces = Array.from(geometry.getIndex()?.array ?? []);
   const carriers = new Carriers(at.count);
@@ -149,12 +228,12 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
 
   for (let i = 0; i < at.count; i++) {
     const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-    const held = y < 1.02 && rig.carried(x, y, z);
+    const held = (rig.free || y < 1.02) && rig.carried(x, y, z);
     const side = legs[i] === 1 ? rig.right : rig.left;
     const bone = legs[i] === 1 ? RIGHT_LEG : LEFT_LEG;
     const add = (to: number, amount: number) => carriers.add(to, amount);
 
-    const leg = held ? 0 : 1 - step(0.9, 1.08, y);
+    const leg = held ? 0 : 1 - step(rig.left.hip[1] - 0.08, rig.left.hip[1] + 0.1, y);
     const shin = 1 - step(side.knee[1] - 0.09, side.knee[1] + 0.09, y);
     const foot = 1 - step(side.ankle[1] - 0.04, side.ankle[1] + 0.05, y);
     // In the middle of the trousers both legs pull the same.
@@ -166,15 +245,30 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     add(bone + 2, leg * shin * foot);
 
     const upper = 1 - leg;
-    const chest = held ? 1 : step(1.0, 1.25, y);
-    const reach = held ? 1 : step(rig.reach[0], rig.reach[1], z) * step(0.98, 1.05, y);
-    const off = Math.hypot(x - rig.neck[0], z - rig.neck[2]);
-    const head = step(rig.neck[1] - 0.05, rig.neck[1] + 0.07, y) * (1 - step(0.27, 0.33, off));
-    const arms = held ? 1 : reach * (1 - head) * (1 - step(1.62, 1.72, y));
-    add(PELVIS, upper * (1 - chest) * (1 - arms));
-    add(TORSO, upper * chest * (1 - head) * (1 - arms));
-    add(HEAD, upper * chest * head);
-    add(ARMS, upper * arms);
+    const chest = held ? 1 : step(rig.waist[1] - 0.08, rig.waist[1] + 0.17, y);
+    const head = held ? 0 : headOf(rig, x, y, z);
+    if (rig.free && !held) {
+      const { shoulder, elbow, wrist } = rig.free.arm;
+      const [out, limb] = [Math.abs(x), x > 0 ? RIGHT_ARM : LEFT_ARM];
+      // The armpit stays with the chest.
+      const arm = step(shoulder[0] - 0.05, shoulder[0] + 0.1, out) * step(1.42, 1.55, y);
+      const fore = step(elbow[0] - 0.06, elbow[0] + 0.06, out);
+      const hand = step(wrist[0] - 0.03, wrist[0] + 0.03, out);
+      add(limb, upper * arm * (1 - fore));
+      add(limb + 1, upper * arm * fore * (1 - hand));
+      add(limb + 2, upper * arm * hand);
+      add(PELVIS, upper * (1 - chest) * (1 - arm));
+      add(TORSO, upper * chest * (1 - head) * (1 - arm));
+      add(HEAD, upper * chest * head * (1 - arm));
+    } else {
+      const [begins, ends] = rig.reach ?? [0, 0];
+      const reach = held ? 1 : step(begins, ends, z) * step(0.98, 1.05, y);
+      const arms = held ? 1 : reach * (1 - head) * (1 - step(1.62, 1.72, y));
+      add(PELVIS, upper * (1 - chest) * (1 - arms));
+      add(TORSO, upper * chest * (1 - head) * (1 - arms));
+      add(HEAD, upper * chest * head);
+      add(WEAPON, upper * arms);
+    }
     carriers.finish(i);
   }
 
@@ -182,7 +276,8 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   // from one to the other. It would stretch into a flap once they move apart.
   const limb = (i: number) => {
     const bone = carriers.main(i, 0.75) ?? PELVIS;
-    return bone === ARMS ? 1 : bone >= RIGHT_LEG ? 2 : bone >= LEFT_LEG ? 3 : 0;
+    if (bone === WEAPON) return 1;
+    return bone >= LEFT_ARM || bone < LEFT_LEG ? 0 : bone >= RIGHT_LEG ? 2 : 3;
   };
   const kept: number[] = [];
   for (let t = 0; t < faces.length; t += 3) {
@@ -193,6 +288,70 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   geometry.setIndex(kept);
   carriers.attach(geometry);
   return centred(rig, geometry);
+}
+
+/** How much of a point the head carries. */
+function headOf({ neck, free }: Measured, x: number, y: number, z: number): number {
+  // Without a hood or a pack in the way, the straps on the shoulders are close.
+  if (free) return step(neck[1] - 0.03, neck[1] + 0.05, y) * (1 - step(0.145, 0.19, Math.abs(x)));
+  const off = Math.hypot(x - neck[0], z - neck[2]);
+  return step(neck[1] - 0.05, neck[1] + 0.07, y) * (1 - step(0.27, 0.33, off));
+}
+
+/** The palms of spread arms face down. */
+const DOWN = new THREE.Vector3(0, -1, 0);
+/** Fingers bend from here on, in metres from the wrist, around something so thick. */
+const [KNUCKLES_M, HANDLE_M] = [0.075, 0.04];
+
+/** Where a hand is: along the fingers, and with the palm to the y axis. */
+function handAt(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3): THREE.Matrix4 {
+  return along(new THREE.Matrix4(), wrist, fingers.clone().add(wrist), palm);
+}
+
+const mirrored = ([x, y, z]: Spot): Spot => [-x, y, z];
+
+/** The hands of the model are open. This bends the fingers around a handle. */
+function closeHands(geometry: THREE.BufferGeometry, right: Reach): void {
+  const at = geometry.getAttribute("position");
+  const normals = geometry.getAttribute("normal");
+  const [point, normal] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (const side of [1, -1]) {
+    const spot = (s: Spot) => new THREE.Vector3(...(side > 0 ? s : mirrored(s)));
+    const [wrist, tips] = [spot(right.wrist), spot(right.fingertips)];
+    const home = handAt(wrist, tips.sub(wrist), DOWN);
+    const back = home.clone().invert();
+    for (let i = 0; i < at.count; i++) {
+      if (at.getX(i) * side < right.wrist[0]) continue;
+      point.fromBufferAttribute(at, i).applyMatrix4(back);
+      const angle = Math.max(0, point.x - KNUCKLES_M) / HANDLE_M;
+      if (angle === 0) continue;
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+      const inside = HANDLE_M - point.y;
+      point.set(KNUCKLES_M + inside * sin, HANDLE_M - inside * cos, point.z);
+      at.setXYZ(i, ...point.applyMatrix4(home).toArray());
+      if (!normals) continue;
+      normal.fromBufferAttribute(normals, i).transformDirection(back);
+      normal.set(normal.x * cos - normal.y * sin, normal.x * sin + normal.y * cos, normal.z);
+      normals.setXYZ(i, ...normal.transformDirection(home).toArray());
+    }
+  }
+}
+
+const PRESSED_M = 0.035;
+
+/** Plates that lie on spread arms would stand off from arms that hang down. */
+function pressPlates(
+  geometry: THREE.BufferGeometry,
+  { arm, plates }: NonNullable<Measured["free"]>,
+): void {
+  const at = geometry.getAttribute("position");
+  for (let i = 0; i < at.count; i++) {
+    const [out, y] = [Math.abs(at.getX(i)), at.getY(i)];
+    if (out > arm.elbow[0]) continue;
+    const plate =
+      step(plates, plates + 0.02, y) * step(arm.shoulder[0], arm.shoulder[0] + 0.08, out);
+    at.setY(i, y - PRESSED_M * plate);
+  }
 }
 
 /** 1 for points of the right leg and 0 for the left, found along the surface. */
@@ -269,6 +428,62 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
       move(rig.right.knee),
       move(rig.right.ankle),
       rig.right.toes,
+    ),
+    ...(rig.free && { free: freeArms(rig.free, move(rig.shoulder), move) }),
+  };
+}
+
+function freeArms(
+  { arm, butt, aiming, left, right }: NonNullable<Measured["free"]>,
+  shoulder: Spot,
+  move: (spot: Spot) => Spot,
+): Free {
+  const matrix = () => new THREE.Matrix4();
+  const hold = matrix()
+    .makeTranslation(...shoulder)
+    .multiply(matrix().makeRotationY(aiming.across))
+    .multiply(matrix().makeRotationX(aiming.bend - aiming.raise))
+    .multiply(matrix().makeRotationY(aiming.twist))
+    .multiply(
+      matrix()
+        .makeTranslation(...move(butt))
+        .invert(),
+    );
+  const mirror: Reach = {
+    shoulder: mirrored(arm.shoulder),
+    elbow: mirrored(arm.elbow),
+    wrist: mirrored(arm.wrist),
+    fingertips: mirrored(arm.fingertips),
+  };
+  return { hold, left: armFrom(mirror, left, move), right: armFrom(arm, right, move) };
+}
+
+function armFrom(reach: Reach, grip: Grip, move: (spot: Spot) => Spot): Arm {
+  const vector = (spot: Spot) => new THREE.Vector3(...spot);
+  const [shoulder, elbow, wrist, fingertips] = [
+    move(reach.shoulder),
+    move(reach.elbow),
+    move(reach.wrist),
+    move(reach.fingertips),
+  ];
+  const [a, b, c] = [vector(shoulder), vector(elbow), vector(wrist)];
+  // Of a spread arm, the elbow points backwards.
+  const axis = new THREE.Vector3()
+    .subVectors(c, a)
+    .cross(new THREE.Vector3(0, 0, 1))
+    .normalize();
+  const home = handAt(c, vector(fingertips).sub(c), DOWN);
+  return {
+    shoulder,
+    elbow,
+    wrist,
+    fingertips,
+    upper: a.distanceTo(b),
+    fore: b.distanceTo(c),
+    upperHome: along(new THREE.Matrix4(), a, b, axis).invert(),
+    foreHome: along(new THREE.Matrix4(), b, c, axis).invert(),
+    grip: handAt(vector(move(grip.wrist)), vector(grip.fingers), vector(grip.palm)).multiply(
+      home.invert(),
     ),
   };
 }

@@ -20,6 +20,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
     "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
     "@types/three": "0.188.0",

@@ -19,6 +19,8 @@ export interface Manner {
   carry: readonly [raise: number, across: number, heave: number];
   /** The same lying down, where ahead is past the head. */
   prone: readonly [raise: number, across: number, heave: number, back: number];
+  /** How it lies under or beside those who fell on their front. */
+  dropped: readonly [raise: number, across: number];
   /** Extra room under the chest for what they lie on. */
   thick: number;
   /** How hard a shot kicks. */
@@ -34,6 +36,7 @@ const RIFLE: Manner = {
   aim: [0.6, 0.45, 0.3],
   carry: [0.12, 0.1, 0],
   prone: [1.85, 0.75, 0.05, 0],
+  dropped: [2.11, 0.45],
   thick: 0,
   kick: 1,
   wide: 0,
@@ -42,12 +45,21 @@ const RIFLE: Manner = {
 };
 /** By the name of the model. */
 export const MANNERS: Record<string, Manner> = {
-  rifleman: RIFLE,
+  rifleman: {
+    ...RIFLE,
+    // The back turns more than the weapon does, which brings the left hand closer.
+    aim: [0.55, 0.35, 0.5],
+    prone: [1.66, 0.88, 0.05, 0],
+    dropped: [2.1, 1.2],
+    // The magazine.
+    thick: 0.08,
+  },
   engineer: {
     ...RIFLE,
     aim: [0.15, 0.1, 0.1],
     carry: [0.1, 0.1, 0.05],
     prone: [0.12, 0, 0.05, 0.34],
+    dropped: [0.12, -0.3],
     thick: 0,
     digs: true,
   },
@@ -56,6 +68,7 @@ export const MANNERS: Record<string, Manner> = {
     aim: [0.05, 0.65, 0.5],
     carry: [0.06, 0, 0.03],
     prone: [1.5, 1.15, 0.05, 0.2],
+    dropped: [1.76, 0.85],
     thick: 0.12,
     kick: 0.5,
     wide: 0.05,
@@ -65,6 +78,7 @@ export const MANNERS: Record<string, Manner> = {
     aim: [0, 0, 0],
     carry: [1.05, 0, 0.12],
     prone: [0, 0, 0, 0],
+    dropped: [0, -0.3],
     kick: 1.3,
     planted: true,
   },
@@ -455,6 +469,7 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
     });
   } else {
     const side = way === "side" ? 1 : 0;
+    const [raise, across] = manner.dropped;
     down = pose(rig, {
       ...flat(rig, manner),
       up: -rig.middle[1] + 0.2 + manner.thick + 0.07 * side,
@@ -463,8 +478,8 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
       look: 0.6,
       roll: 0.1 + 0.45 * side,
       twist: 0.2 * side,
-      raise: manner.prone[0] + (manner.prone[0] > 1 ? 0.26 : 0),
-      across: manner.prone[1] - 0.3,
+      raise,
+      across,
       left: {
         x: -0.32,
         ahead: -1.36,

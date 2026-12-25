@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { bonesOf, loadGeometry } from "../testing.ts";
-import { ARMS, giveJoints, LEFT_LEG, RIGHT_LEG } from "./rig.ts";
+import { giveJoints, LEFT_LEG, RIGHT_LEG, WEAPON } from "./rig.ts";
 import { MODELS } from "./testing.ts";
 
 describe.each(MODELS)("the joints of the %s", (model) => {
@@ -46,7 +46,13 @@ describe.each(MODELS)("the joints of the %s", (model) => {
     const before = geometry.getIndex()?.count ?? 0;
     giveJoints(model, geometry);
     const limbs = bonesOf(geometry, 0.75).map(([bone = 0]) =>
-      bone === ARMS ? "arms" : bone >= RIGHT_LEG ? "right" : bone >= LEFT_LEG ? "left" : undefined,
+      bone === WEAPON
+        ? "arms"
+        : bone >= RIGHT_LEG
+          ? "right"
+          : bone >= LEFT_LEG
+            ? "left"
+            : undefined,
     );
     const faces = Array.from(geometry.getIndex()?.array ?? []);
     for (let t = 0; t < faces.length; t += 3) {
@@ -69,6 +75,17 @@ test("the muzzle is at the front end of the weapon", async () => {
   }
   // Nobody shoots with a shovel.
   expect(giveJoints("engineer", await loadGeometry("engineer")).muzzle).toBeUndefined();
+});
+
+test("the open hands of the rifleman close around a handle", async () => {
+  const open = await loadGeometry("rifleman");
+  const closed = open.clone();
+  giveJoints("rifleman", closed);
+  const reach = (geometry: THREE.BufferGeometry) => {
+    const at = geometry.getAttribute("position");
+    return Math.max(...Array.from({ length: at.count }, (_, i) => Math.abs(at.getX(i))));
+  };
+  expect(reach(closed)).toBeLessThan(reach(open) - 0.03);
 });
 
 test("a model that nobody measured is refused", () => {

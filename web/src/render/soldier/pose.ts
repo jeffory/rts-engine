@@ -1,7 +1,7 @@
 /**
  * How a soldier holds themselves. A pose says where the hips and the feet are
  * and how the back is bent. The knees follow from that, so a foot that stands
- * on the ground stays there.
+ * on the ground stays there. Free arms follow the weapon in the same way.
  *
  * Angles are in radians. Leaning forward and turning right are positive.
  */
@@ -9,19 +9,22 @@
 import * as THREE from "three";
 import { along, hinge, NUMBERS_PER_BONE, writeBones } from "../joints.ts";
 import {
-  ARMS,
-  BONES,
+  type Arm,
+  bonesIn,
   HEAD,
+  LEFT_ARM,
   LEFT_LEG,
   type Leg,
   PELVIS,
+  RIGHT_ARM,
   RIGHT_LEG,
   type Rig,
   TORSO,
+  WEAPON,
 } from "./rig.ts";
 
 /** Numbers that `bend` writes. */
-export const BONE_NUMBERS = BONES * NUMBERS_PER_BONE;
+export const boneNumbers = (rig: Rig): number => bonesIn(rig) * NUMBERS_PER_BONE;
 
 export interface Foot {
   /** Of the ankle, in metres to the right of and ahead of the middle. */
@@ -121,9 +124,10 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
   return out;
 }
 
-const bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
+const bones = Array.from({ length: RIGHT_ARM + 3 }, () => new THREE.Matrix4());
+const withoutArms = bones.slice(0, LEFT_ARM);
 const boneAt = (index: number): THREE.Matrix4 => bones[index] as THREE.Matrix4;
-const [pelvis, torso, head, arms] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD), boneAt(ARMS)];
+const [pelvis, torso, head, weapon] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD), boneAt(WEAPON)];
 const euler = new THREE.Euler();
 const [shift, turn] = [new THREE.Matrix4(), new THREE.Matrix4()];
 
@@ -147,16 +151,66 @@ export function bend(
   hinge(torso, rig.waist, p.bend, p.twist, p.sway);
   head.copy(torso);
   hinge(head, rig.neck, p.nod, p.look, 0);
-  arms.copy(torso);
+  weapon.copy(torso);
   // Sideways first, so that it means the same however high the weapon points.
-  hinge(arms, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
+  hinge(weapon, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
   bendLeg(LEFT_LEG, rig.left, p.left, ground);
   bendLeg(RIGHT_LEG, rig.right, p.right, ground);
-  writeBones(out, offset, bones);
+  const { free } = rig;
+  if (free) {
+    weapon.multiply(free.hold);
+    bendArm(LEFT_ARM, free.left);
+    bendArm(RIGHT_ARM, free.right);
+  }
+  writeBones(out, offset, free ? bones : withoutArms);
 }
 
 const [hip, knee, ankle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [shoulder, elbow, wrist] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const [way, bow, axis] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+/**
+ * Finds the joint in the middle of a limb, which bends towards `bow`. Leaves the
+ * way along the limb in `way`, and what the joint turns about in `axis`.
+ */
+function middleOf(
+  out: THREE.Vector3,
+  from: THREE.Vector3,
+  far: number,
+  upper: number,
+  lower: number,
+): void {
+  bow.addScaledVector(way, -bow.dot(way)).normalize();
+  const reach = (upper * upper - lower * lower + far * far) / (2 * far);
+  out
+    .copy(from)
+    .addScaledVector(way, reach)
+    .addScaledVector(bow, Math.sqrt(Math.max(0, upper * upper - reach * reach)));
+  axis.crossVectors(way, bow);
+}
+
+/** How far a shoulder gives if the arm is too short, in metres. */
+const SHOULDER_GIVES_M = 0.12;
+
+/** Puts the hand on the weapon, and the elbow where the arm then has it. */
+function bendArm(bone: number, arm: Arm): void {
+  const hand = boneAt(bone + 2).multiplyMatrices(weapon, arm.grip);
+  wrist.set(...arm.wrist).applyMatrix4(hand);
+  shoulder.set(...arm.shoulder).applyMatrix4(torso);
+  way.subVectors(wrist, shoulder);
+  let far = way.length();
+  way.normalize();
+  const most = (arm.upper + arm.fore) * 0.99;
+  const gives = Math.min(SHOULDER_GIVES_M, Math.max(0, far - most));
+  shoulder.addScaledVector(way, gives);
+  far = Math.min(most, far - gives);
+  // Elbows hang down and a little out, whichever way the body leans.
+  bow.set(bone === LEFT_ARM ? -0.6 : 0.6, -0.5, 0).transformDirection(torso);
+  bow.y -= 0.7;
+  middleOf(elbow, shoulder, far, arm.upper, arm.fore);
+  along(boneAt(bone), shoulder, elbow, axis).multiply(arm.upperHome);
+  along(boneAt(bone + 1), elbow, wrist, axis).multiply(arm.foreHome);
+}
 
 /** Puts the foot where it should be, and the knee where the leg then has it. */
 function bendLeg(
@@ -185,13 +239,7 @@ function bendLeg(
   way.normalize();
   ankle.copy(hip).addScaledVector(way, far);
   bow.set(foot.kneeOut * (bone === LEFT_LEG ? -1 : 1), foot.kneeUp, -foot.kneeAhead);
-  bow.addScaledVector(way, -bow.dot(way)).normalize();
-  const reach = (thigh * thigh - shin * shin + far * far) / (2 * far);
-  knee
-    .copy(hip)
-    .addScaledVector(way, reach)
-    .addScaledVector(bow, Math.sqrt(Math.max(0, thigh * thigh - reach * reach)));
-  axis.crossVectors(way, bow);
+  middleOf(knee, hip, far, thigh, shin);
 
   along(boneAt(bone), hip, knee, axis).multiply(rest.thighHome);
   along(boneAt(bone + 1), knee, ankle, axis).multiply(rest.shinHome);
