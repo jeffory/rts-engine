@@ -14,7 +14,7 @@ export async function simulate(map: object): Promise<{ sim: SimModule; field: Te
   ]);
   const sim = await SimModule.create(new Uint8Array(wasm));
   const scenario = { name: "t", seed: 1, ticks: 1, map, units: [], sandbox: true };
-  sim.load(joinData({ units: "{}", maps }), JSON.stringify(scenario));
+  sim.load(joinData({ units: "{}", movement: "{}", maps }), JSON.stringify(scenario));
   const field = new TerrainField();
   field.apply(sim.terrain() ?? new ArrayBuffer(0));
   return { sim, field };

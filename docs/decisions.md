@@ -64,10 +64,45 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Browser tests use Vulkan.** The OpenGL flag used in milestone 1 holds headless Chrome at 30 fps even on an empty page, so frame rates measured with it say nothing.
 
+## Milestone 3: movement
+
+**Flow fields, one per destination and movement class.** A field holds the travel time to the destination from every cell of the map, so 200 units with one order share one search. The alternatives were a path search per unit, which costs most exactly when a large group gets an order, and a coarse graph of map sectors, which has to be repaired after every crater. Times spread like a wave (the fast marching method), so routes run at any angle and not just in eight directions.
+
+**Field work is limited to 24,000 cells per tick.** A whole field is 65,536 cells. When the ground changes, the old field stays in use until the new one is complete, so nobody stops to wait. The limit is a count because a time limit would differ between machines and break determinism. A unit that gets a new order sets off at once if the way is clear, before its field is ready.
+
+**Movement classes are data (`movement.json`).** A class says how steep a step it can take, how steep a wall it can climb and at what cost, its speed in a trench, and how much room it needs. Infantry climb trench walls, heavy vehicles cross them slowly, light vehicles cannot. No code mentions a unit type.
+
+**Bare rock is judged by its true slope.** Judged one direction at a time, a cliff looks level to someone walking along its face, and squads crossed the ridge sideways. Rock that is shelled stays rock, so the ridge cannot be opened by accident.
+
+**Anyone in a hole they could not leave may scramble out over earth.** A heavy crater is too steep for a vehicle, and one caught inside would be stuck for good. This does not apply to masonry or rock. The limit is a hole of 150 cells.
+
+**A group keeps its arrangement, and every member gets a place of its own.** Places are free of other claims and in a straight line from where the route ends. Close to its place, a unit that cannot see it searches for a short way round, limited to 1,500 cells and six searches per tick. The flow field leads to the end of the route and not to each place.
+
+**Avoidance is leaning away and pushing apart.** People and vehicles steer around others ahead of them, and overlapping bodies are then moved apart by weight, in three rounds. Two that meet head on pick sides from their directions, or both would dodge the same way. Units standing about give way to their own side. ORCA and similar methods, which predict collisions, solve a small optimisation problem per unit. That is harder to get right in fixed point, and dense crowds in narrow gaps are a known weakness of theirs. They were not tried here.
+
+**Units settle nearby when their place cannot be reached.** Once a second each one checks if it has less far to go than before. If not, it accepts a wider distance, and after ten checks it gets a new place. An army sent into a corner comes to rest and does not jitter.
+
+**A scenario can ask for several seeds, and `sim-cli check` runs them all.** The two-army scenario passed with seed 1 and failed with half of the others, so a single seed proves little. `crossing` is the gate for this milestone, 200 entities through the gap. `passing` is harder: 400 entities in opposite directions, with 24 shells landing in the gap. Both ran clean over 40 seeds, and `check.sh` runs 8 of each.
+
+**The scenario `moving-dots` allows more room around its two destinations, 35 m where it was 9 m.** It dates from before units had bodies, when an army could stand on one point.
+
+**Routes are read from the simulation on request.** The page asks about eight times a second for the units it shows, and draws order lines and the debug overlay from the same answer. In every snapshot they would cost time that nobody uses.
+
+**Order markers do not wait for the simulation.** The page draws the marker in the frame after the click. A browser test checks this while the battle is paused.
+
+**Control groups are saved with Shift and a number.** Browsers keep Ctrl and a number for their tabs. Ctrl works too where the browser passes it on.
+
+**Attack-move is left to milestone 5.** Without weapons it would be the same as a move.
+
+Known limits:
+
+- Routes hug the corners of the gap, because the shortest ones do, so a big group queues at both corners while the middle is less full. Making cells near obstacles cost more was tried at four strengths. At best the crossing took 7% less time. With two armies passing, half of the units arrived later at every strength, and the slowest of 8 runs got slower. Routes that react to crowding would solve it.
+- Units pushed off their place after arriving do not walk back.
+
 ## Things to remember
 
-- Entities are found by scanning in `begin_order`. This is fine for 400, and should change when squads get member lists in milestone 3.
-- There is no spacing between units yet. Whole armies sent to one point overlap until milestone 3.
+- Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
+- After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice in one project. Stop `npm run dev` before running `qa.sh`.

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Frame } from "../sim/interpolator.ts";
+import type { UnitKind } from "../sim/module.ts";
 import type { TerrainField } from "../terrain/field.ts";
 
 const MAX_PER_MODEL = 1024;
@@ -46,16 +47,19 @@ const FILES = import.meta.glob<string>("../models/*.glb", {
   eager: true,
 });
 
-/** How fast things turn on screen, in radians per second. */
-const TURN_RATE = 9;
+/**
+ * How fast things move up and down on screen, in metres per second, on top of
+ * what following a slope takes. The simulation has no heights for entities, so
+ * climbing out of a trench would otherwise be a jump.
+ */
+const CLIMB_RATE = 4;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
 interface Walker {
   x: number;
+  y: number;
   z: number;
-  /** 0 faces north, along -z. */
-  heading: number;
   seen: number;
 }
 
@@ -64,7 +68,7 @@ export class UnitView {
   /** Resolves when every model has loaded. */
   readonly ready: Promise<unknown>;
 
-  readonly #kinds: () => readonly string[];
+  readonly #kinds: () => readonly UnitKind[];
   readonly #meshes = new Map<string, THREE.InstancedMesh>();
   readonly #walkers = new Map<number, Walker>();
   readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
@@ -73,7 +77,7 @@ export class UnitView {
   readonly #matrix = new THREE.Matrix4();
   #frame = 0;
 
-  constructor(kinds: () => readonly string[]) {
+  constructor(kinds: () => readonly UnitKind[]) {
     this.#kinds = kinds;
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
@@ -99,16 +103,17 @@ export class UnitView {
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, packed >>> 16];
-      const { heading } = this.#walk(frame.ids[i] ?? 0, x, z, owner, seconds);
-      const y = ground.heightAt(x, z);
+      const heading = frame.heading[i] ?? 0;
+      const drop = this.#ease(frame.ids[i] ?? 0, x, ground.heightAt(x, z), z, seconds);
+      const y = ground.heightAt(x, z) + drop;
       this.#sphere.center.set(x, y, z);
       this.#sphere.radius = SHADOW_REACH_M;
       if (!this.#frustum.intersectsSphere(this.#sphere)) continue;
 
-      const look = LOOKS[kinds[packed & 0xffff] ?? ""] ?? UNKNOWN;
+      const look = LOOKS[kinds[packed & 0xffff]?.name ?? ""] ?? UNKNOWN;
       const mesh = this.#meshes.get(look.model) ?? this.#meshes.get("");
       if (!mesh || mesh.count === MAX_PER_MODEL) continue;
-      place(this.#matrix, ground, look.footing, heading, x, y, z);
+      place(this.#matrix, ground, look.footing, heading, x, drop, z);
       mesh.setMatrixAt(mesh.count, this.#matrix);
       const colour = this.#colours[owner % this.#colours.length];
       if (colour) mesh.setColorAt(mesh.count, colour);
@@ -124,23 +129,18 @@ export class UnitView {
     }
   }
 
-  /** Turns an entity towards the way it is moving. */
-  #walk(id: number, x: number, z: number, owner: number, seconds: number): Walker {
+  /** How far above the ground to draw something so that it never jumps. */
+  #ease(id: number, x: number, ground: number, z: number, seconds: number): number {
     let walker = this.#walkers.get(id);
     if (!walker) {
-      walker = { x, z, heading: owner === 0 ? 0 : Math.PI, seen: 0 };
+      walker = { x, y: ground, z, seen: 0 };
       this.#walkers.set(id, walker);
     }
-    const [dx, dz] = [x - walker.x, z - walker.z];
-    if (Math.hypot(dx, dz) > 0.02) {
-      const wanted = Math.atan2(-dx, -dz);
-      const left = Math.atan2(Math.sin(wanted - walker.heading), Math.cos(wanted - walker.heading));
-      const most = TURN_RATE * seconds;
-      walker.heading += Math.max(-most, Math.min(most, left));
-      [walker.x, walker.z] = [x, z];
-    }
-    walker.seen = this.#frame;
-    return walker;
+    const moved = Math.hypot(x - walker.x, z - walker.z);
+    const most = moved * 1.2 + CLIMB_RATE * seconds;
+    walker.y += Math.max(-most, Math.min(most, ground - walker.y));
+    [walker.x, walker.z, walker.seen] = [x, z, this.#frame];
+    return walker.y - ground;
   }
 
   #add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): void {
@@ -164,16 +164,18 @@ function place(
   footing: number,
   heading: number,
   x: number,
-  y: number,
+  above: number,
   z: number,
 ): void {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  back.set(sin, 0, cos);
-  side.set(cos, 0, -sin);
+  // Facing is -back, and north is -z.
+  back.set(-sin, 0, cos);
+  side.set(cos, 0, sin);
+  let y = ground.heightAt(x, z);
   if (footing > 0) {
-    const [bx, bz] = [sin * footing, cos * footing];
-    const [front, rear] = [ground.heightAt(x - bx, z - bz), ground.heightAt(x + bx, z + bz)];
-    const [left, right] = [ground.heightAt(x - bz, z + bx), ground.heightAt(x + bz, z - bx)];
+    const at = (dx: number, dz: number) => ground.heightAt(x + dx * footing, z + dz * footing);
+    const [front, rear] = [at(sin, -cos), at(-sin, cos)];
+    const [left, right] = [at(-cos, -sin), at(cos, sin)];
     back.y = (rear - front) / (2 * footing);
     side.y = (right - left) / (2 * footing);
     y = (front + rear + left + right) / 4;
@@ -181,7 +183,7 @@ function place(
   up.crossVectors(back, side).normalize();
   side.crossVectors(up, back).normalize();
   back.crossVectors(side, up);
-  out.makeBasis(side, up, back).setPosition(x, y, z);
+  out.makeBasis(side, up, back).setPosition(x, y + above, z);
 }
 
 /** The model's own texture, with team paint on upper surfaces. */

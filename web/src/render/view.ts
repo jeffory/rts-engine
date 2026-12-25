@@ -1,11 +1,15 @@
 /** Puts the scene together and draws one frame at a time. */
 
 import * as THREE from "three";
+import type { Body } from "../input/pick-units.ts";
+import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
+import type { UnitKind } from "../sim/module.ts";
 import { TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
+import { CommandView } from "./command-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { UnitView } from "./unit-view.ts";
 
@@ -16,16 +20,19 @@ export class View {
   readonly rig = new CameraRig();
   readonly terrain = new TerrainView();
   readonly units: UnitView;
+  readonly commands: CommandView;
   readonly atmosphere: Atmosphere;
   readonly ground = new TerrainField();
 
+  readonly #kinds: () => readonly UnitKind[];
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
   readonly #lens = new THREE.PerspectiveCamera(34, 1, 1, 900);
   readonly #target = new THREE.Vector3();
   readonly #ray = new THREE.Raycaster();
 
-  constructor(container: HTMLElement, unitKinds: () => readonly string[]) {
+  constructor(container: HTMLElement, unitKinds: () => readonly UnitKind[]) {
+    this.#kinds = unitKinds;
     this.#renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
@@ -33,7 +40,13 @@ export class View {
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
     this.units = new UnitView(unitKinds);
-    this.#scene.add(this.terrain.object, this.terrain.rebuilt, this.units.object);
+    this.commands = new CommandView(this.ground, unitKinds);
+    this.#scene.add(
+      this.terrain.object,
+      this.terrain.rebuilt,
+      this.units.object,
+      this.commands.object,
+    );
     new ResizeObserver(() => this.#resize(container)).observe(container);
     this.#resize(container);
   }
@@ -64,11 +77,38 @@ export class View {
     return pickGround(this.ground, origin.toArray(), direction.toArray());
   }
 
-  render(frame: Frame, seconds: number, drive: CameraDrive): void {
+  /** Everyone as they appear on the page now, for selecting. */
+  bodies(frame: Frame): Body[] {
+    const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
+    const kinds = this.#kinds();
+    const point = new THREE.Vector3();
+    const perMetre = height / (2 * Math.tan(THREE.MathUtils.degToRad(this.#lens.fov / 2)));
+    const bodies: Body[] = [];
+    for (let i = 0; i < frame.count; i++) {
+      const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
+      const kind = (frame.packed[i] ?? 0) & 0xffff;
+      point.set(x, this.ground.heightAt(x, z) + 1, z);
+      const distance = point.distanceTo(this.#lens.position);
+      point.project(this.#lens);
+      if (point.z > 1) continue;
+      bodies.push({
+        unit: frame.unitIds[i] ?? 0,
+        kind,
+        owner: (frame.packed[i] ?? 0) >>> 16,
+        x: left + ((point.x + 1) / 2) * width,
+        y: top + ((1 - point.y) / 2) * height,
+        radius: (((kinds[kind]?.radius_cm ?? 40) / 100) * 1.3 * perMetre) / distance,
+      });
+    }
+    return bodies;
+  }
+
+  render(frame: Frame, selection: Selection, seconds: number, drive: CameraDrive): void {
     this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
     this.terrain.advance(seconds);
     this.#aim();
     this.units.update(frame, seconds, this.ground, this.#lens);
+    this.commands.update(frame, selection, seconds);
     this.#renderer.render(this.#scene, this.#lens);
   }
 

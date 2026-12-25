@@ -225,11 +225,10 @@ fn count_by_player(world: &World) -> BTreeMap<PlayerId, u32> {
 mod tests {
     use super::*;
     use crate::command::{Action, UnitId};
+    use crate::testing::DATA;
     use alloc::format;
     use alloc::string::String;
     use alloc::vec;
-
-    const DATA: &str = r#"{"units":{"squad":{"members":4,"speed_cm_s":400,"spacing_cm":150}}}"#;
 
     fn json(extra: &str) -> String {
         format!(

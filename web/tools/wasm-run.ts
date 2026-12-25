@@ -18,9 +18,14 @@ const { ticks } = JSON.parse(scenario) as { ticks: number };
 
 const sim = await SimModule.create(new Uint8Array(wasm));
 sim.load(data, scenario);
-const start = performance.now();
-sim.step(ticks);
-const meanUs = ((performance.now() - start) / ticks) * 1000;
-console.log(
-  JSON.stringify({ ...sim.report(), timings: { mean_us: Math.round(meanUs * 10) / 10 } }),
-);
+const micros: number[] = [];
+for (let i = 0; i < ticks; i++) {
+  const start = performance.now();
+  sim.step(1);
+  micros.push((performance.now() - start) * 1000);
+}
+const total = micros.reduce((sum, us) => sum + us, 0);
+micros.sort((a, b) => a - b);
+const at = (share: number) => Math.round(micros[Math.round((ticks - 1) * share)] ?? 0);
+const timings = { mean_us: Math.round(total / ticks), p99_us: at(0.99), max_us: at(1) };
+console.log(JSON.stringify({ ...sim.report(), timings }));

@@ -2,13 +2,17 @@
 //! Exit codes: 0 passed, 1 an assertion or replay check failed, 2 could not run.
 
 use serde_json::json;
+use sim::scenario::Scenario;
 use sim::session::Session;
 use std::fs;
 use std::process::ExitCode;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 const USAGE: &str = "usage:
   sim-cli run <scenario.json> [--seed N] [--save-replay FILE]
+  sim-cli check <scenario.json>     run it with every seed it asks for
   sim-cli replay <replay.json>
 Run from the repository root, or set RTS_DATA to the data directory.";
 
@@ -17,6 +21,7 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
         ["run", scenario, options @ ..] => run(scenario, options),
+        ["check", scenario] => check(scenario),
         ["replay", replay] => verify(replay),
         _ => Err(USAGE.to_owned()),
     };
@@ -78,6 +83,50 @@ fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
     output["timings"] = timings(&mut micros);
     println!("{output}");
     Ok(report.passed)
+}
+
+/// Runs all seeds side by side and prints which of them failed.
+fn check(path: &str) -> Result<bool, String> {
+    let (data, text) = (game_data()?, read(path)?);
+    let scenario = Scenario::from_json(&text)?;
+    let seeds: Vec<u64> = (0..u64::from(scenario.seeds))
+        .map(|i| scenario.seed.wrapping_add(i))
+        .collect();
+    let run = |seed: u64| {
+        let mut session = Session::from_json(&data, &text, Some(seed))?;
+        session.run(scenario.ticks);
+        Ok::<_, String>((seed, session.report()))
+    };
+    let (next, reports) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(seeds.len()) {
+            scope.spawn(|| {
+                while let Some(&seed) = seeds.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let report = run(seed);
+                    reports.lock().expect("no run panicked").push(report);
+                }
+            });
+        }
+    });
+    let reports = reports.into_inner().expect("no run panicked");
+    let mut failed = Vec::new();
+    for report in reports {
+        let (seed, report) = report?;
+        if !report.passed {
+            let broken = report.assertions.iter().filter(|a| !a.passed);
+            failed.push((
+                seed,
+                broken.map(|a| a.assertion.clone()).collect::<Vec<_>>(),
+            ));
+        }
+    }
+    failed.sort_by_key(|(seed, _)| *seed);
+    println!(
+        "{}",
+        json!({ "scenario": scenario.name, "seeds": seeds.len(), "failed": failed })
+    );
+    Ok(failed.is_empty())
 }
 
 fn timings(micros: &mut [f64]) -> serde_json::Value {

@@ -1,0 +1,156 @@
+/**
+ * Selecting units and giving orders. Left button selects, right button sends.
+ *
+ * Browsers keep Ctrl+1 to Ctrl+8 for their own tabs, so groups are saved with
+ * Shift. Ctrl works too wherever the browser lets it through.
+ */
+
+import { type Body, type Box, bodyAt, boxBetween, unitsIn } from "./pick-units.ts";
+import type { Selection } from "./selection.ts";
+
+/** Further than this and a click becomes a box. */
+const DRAG_PX = 6;
+const DOUBLE_MS = 320;
+
+export interface CommandTarget {
+  /** Everyone on the screen now. */
+  bodies(): Body[];
+  groundAt(x: number, y: number): { x: number; z: number } | undefined;
+  move(units: number[], at: { x: number; z: number }, queue: boolean): void;
+  stop(units: number[]): void;
+  /** Brings the selected units into view. */
+  centre(units: number[]): void;
+  /** A click that selects nothing because a tool has claimed the left button. */
+  claimed(): boolean;
+}
+
+export class CommandInput {
+  readonly #selection: Selection;
+  readonly #target: CommandTarget;
+  readonly #player: number;
+  readonly #frame = document.createElement("div");
+  #start: { x: number; y: number } | undefined;
+  #lastClick = { unit: -1, at: 0 };
+  #lastGroup = { group: -1, at: 0 };
+
+  constructor(view: HTMLElement, selection: Selection, target: CommandTarget, player: number) {
+    this.#selection = selection;
+    this.#target = target;
+    this.#player = player;
+    this.#frame.id = "box";
+    this.#frame.hidden = true;
+    document.body.append(this.#frame);
+
+    view.addEventListener("contextmenu", (event) => event.preventDefault());
+    view.addEventListener("pointerdown", (event) => {
+      if (event.button === 0 && !target.claimed()) {
+        view.setPointerCapture(event.pointerId);
+        this.#start = { x: event.clientX, y: event.clientY };
+      }
+      if (event.button === 2) this.#send(event);
+    });
+    view.addEventListener("pointermove", (event) => {
+      if (this.#start) this.#draw(this.#dragged(event));
+    });
+    view.addEventListener("pointerup", (event) => {
+      if (event.button !== 0 || !this.#start) return;
+      const box = this.#dragged(event);
+      this.#start = undefined;
+      this.#draw(undefined);
+      if (box) this.#selectBox(box, event.shiftKey);
+      else this.#click(event);
+    });
+    view.addEventListener("pointercancel", () => {
+      this.#start = undefined;
+      this.#draw(undefined);
+    });
+    addEventListener("keydown", (event) => this.#key(event));
+  }
+
+  #own(): Body[] {
+    return this.#target.bodies().filter((body) => body.owner === this.#player);
+  }
+
+  /** The box so far, or nothing while it could still be a click. */
+  #dragged(event: PointerEvent): Box | undefined {
+    if (!this.#start) return undefined;
+    const box = boxBetween(this.#start, { x: event.clientX, y: event.clientY });
+    const size = Math.max(box.right - box.left, box.bottom - box.top);
+    return size > DRAG_PX ? box : undefined;
+  }
+
+  #draw(box: Box | undefined): void {
+    this.#frame.hidden = !box;
+    if (!box) return;
+    const { style } = this.#frame;
+    style.left = `${box.left}px`;
+    style.top = `${box.top}px`;
+    style.width = `${box.right - box.left}px`;
+    style.height = `${box.bottom - box.top}px`;
+  }
+
+  #selectBox(box: Box, add: boolean): void {
+    const units = unitsIn(this.#own(), box);
+    if (add) this.#selection.add(units);
+    else this.#selection.replace(units);
+  }
+
+  #click(event: PointerEvent): void {
+    const own = this.#own();
+    const body = bodyAt(own, event.clientX, event.clientY);
+    const again =
+      body?.unit === this.#lastClick.unit && event.timeStamp - this.#lastClick.at < DOUBLE_MS;
+    this.#lastClick = { unit: body?.unit ?? -1, at: event.timeStamp };
+    if (!body) {
+      if (!event.shiftKey) this.#selection.clear();
+    } else if (again) {
+      const alike = own.filter(
+        ({ kind, x, y }) =>
+          kind === body.kind && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight,
+      );
+      const units = alike.map(({ unit }) => unit);
+      if (event.shiftKey) this.#selection.add(units);
+      else this.#selection.replace(units);
+    } else if (event.shiftKey) {
+      this.#selection.toggle([body.unit]);
+    } else {
+      this.#selection.replace([body.unit]);
+    }
+  }
+
+  #send(event: PointerEvent): void {
+    if (this.#selection.size === 0) return;
+    const at = this.#target.groundAt(event.clientX, event.clientY);
+    if (at) this.#target.move(this.#selection.units, at, event.shiftKey);
+  }
+
+  #key(event: KeyboardEvent): void {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+      return;
+    }
+    const group = /^Digit([1-9])$/.exec(event.code)?.[1];
+    if (group) {
+      this.#group(Number(group), event);
+    } else if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+      return;
+    } else if (event.code === "KeyS" && this.#selection.size > 0) {
+      this.#target.stop(this.#selection.units);
+    } else if (event.code === "Escape") {
+      this.#selection.clear();
+    }
+  }
+
+  #group(group: number, event: KeyboardEvent): void {
+    if (event.altKey || event.metaKey || event.repeat) return;
+    if (event.ctrlKey || event.shiftKey) {
+      event.preventDefault();
+      if (this.#selection.size > 0) this.#selection.save(group);
+      return;
+    }
+    if (!this.#selection.recall(group)) return;
+    const again =
+      group === this.#lastGroup.group && event.timeStamp - this.#lastGroup.at < DOUBLE_MS;
+    this.#lastGroup = { group, at: event.timeStamp };
+    if (again) this.#target.centre(this.#selection.units);
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "foot": {
+    "max_step_cm": 110,
+    "climb_step_cm": 260,
+    "climb_cost_cm": 220,
+    "trench_speed_percent": 85,
+    "clearance_m": 0
+  },
+  "wheels": {
+    "max_step_cm": 65,
+    "climb_step_cm": 0,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 100,
+    "clearance_m": 1
+  },
+  "tracks": {
+    "max_step_cm": 105,
+    "climb_step_cm": 260,
+    "climb_cost_cm": 300,
+    "trench_speed_percent": 25,
+    "clearance_m": 1
+  }
+}

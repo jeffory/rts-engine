@@ -1,8 +1,13 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod movement;
+mod orders;
+
 use crate::command::{Action, PlayerId, UnitId};
-use crate::data::{GameData, UnitKind, UnitKindId};
+use crate::data::{GameData, UnitKindId};
+use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
+use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
 use alloc::collections::VecDeque;
@@ -19,13 +24,35 @@ pub struct Entity {
     pub id: EntityId,
     pub unit: UnitId,
     pub pos: Vec2,
-    /// Where this entity is walking to, if anywhere.
-    goal: Option<Vec2>,
+    /// Always of length 1.
+    pub facing: Vec2,
+    /// The place it is making its way to. Nobody else is given the same one.
+    pub goal: Option<Vec2>,
+    /// Distance covered per tick.
+    velocity: Vec2,
+    /// Ticks until it has finished climbing in or out of a trench.
+    climbing: u16,
+    /// The way it wants to go, with length 1. Zero without a goal.
+    ahead: Vec2,
+    /// Corners to pass on the way round something close to its place, last
+    /// one first.
+    detour: Vec<Vec2>,
+    /// Do not look for a detour again before this tick.
+    detour_from: u32,
+    /// The least it has had left to go.
+    left: Fx,
+    /// How many checks in a row it had hardly got any nearer.
+    stalled: u8,
 }
 
 #[derive(Clone, Hash, Debug)]
-enum Order {
-    Move(Vec2),
+pub enum Order {
+    Move {
+        /// Where the whole group was sent.
+        to: Vec2,
+        /// This unit's place in the group, from there.
+        offset: Vec2,
+    },
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -33,7 +60,14 @@ pub struct Unit {
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: UnitKindId,
-    orders: VecDeque<Order>,
+    /// In ascending order. Empty once everyone is dead.
+    pub members: Vec<EntityId>,
+    /// The first is being carried out.
+    pub orders: VecDeque<Order>,
+    /// The flow field that leads to the current order's destination.
+    route: Option<FieldKey>,
+    /// The order's target cannot be reached, so the route ends near it.
+    diverted: bool,
 }
 
 /// `Hash` is derived all the way down. Adding a field adds it to the hash.
@@ -44,6 +78,9 @@ pub struct World {
     data: GameData,
     terrain: Terrain,
     sandbox: bool,
+    /// One per movement class.
+    grids: Vec<NavGrid>,
+    flows: Flows,
     units: Vec<Unit>,
     entities: Vec<Entity>,
     next_entity: u32,
@@ -51,9 +88,12 @@ pub struct World {
 
 impl World {
     pub fn new(data: GameData, terrain: Terrain, seed: u64) -> World {
+        let grid = |class: &crate::nav::MoveClass| NavGrid::new(class.def.clone(), &terrain);
         World {
             tick: 0,
             rng: Rng::new(seed),
+            grids: data.classes().iter().map(grid).collect(),
+            flows: Flows::new(),
             data,
             terrain,
             sandbox: false,
@@ -89,44 +129,77 @@ impl World {
         &self.entities
     }
 
-    pub fn unit_is_idle(&self, id: UnitId) -> bool {
-        self.units[usize::from(id.0)].orders.is_empty()
+    /// The movement grid that a kind of unit uses.
+    fn grid(&self, kind: UnitKindId) -> &NavGrid {
+        &self.grids[usize::from(self.data.unit(kind).movement)]
+    }
+
+    fn index_of(&self, id: EntityId) -> usize {
+        self.entities
+            .binary_search_by_key(&id, |e| e.id)
+            .expect("units only list entities that exist")
     }
 
     pub fn spawn_unit(&mut self, owner: PlayerId, kind: UnitKindId, at: Vec2) -> UnitId {
         let id = UnitId(u16::try_from(self.units.len()).expect("too many units"));
+        // Face the far side of the map.
+        let one = Fx::from_int(1);
+        let south = at.z + at.z < Fx::from_int(self.terrain.size() as i32);
+        let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
+        let mut members = Vec::new();
+        for pos in self.places(kind, at, facing, None) {
+            let member = EntityId(self.next_entity);
+            self.next_entity += 1;
+            members.push(member);
+            self.entities.push(Entity {
+                id: member,
+                unit: id,
+                pos,
+                facing,
+                goal: None,
+                velocity: Vec2::ZERO,
+                climbing: 0,
+                ahead: Vec2::ZERO,
+                detour: Vec::new(),
+                detour_from: 0,
+                left: Fx::MAX,
+                stalled: 0,
+            });
+        }
         self.units.push(Unit {
             id,
             owner,
             kind,
+            members,
             orders: VecDeque::new(),
+            route: None,
+            diverted: false,
         });
-        for member in 0..self.data.unit(kind).members {
-            let pos = self.slot(kind, member, at);
-            self.entities.push(Entity {
-                id: EntityId(self.next_entity),
-                unit: id,
-                pos,
-                goal: None,
-            });
-            self.next_entity += 1;
-        }
         id
     }
 
     /// Carries out one player's command. Units that do not exist or belong to
     /// someone else are skipped. Returns whether anything obeyed.
     pub fn apply(&mut self, player: PlayerId, action: &Action) -> bool {
-        let (ids, order, queue) = match action {
+        match action {
             Action::Move {
                 units,
                 to_cm,
                 queue,
             } => {
-                let target = self.clamp_to_map(Vec2::from_cm(*to_cm));
-                (units, Some(Order::Move(target)), *queue)
+                let units = self.obeying(player, units);
+                let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
+                self.order_move(&units, to, *queue);
+                !units.is_empty()
             }
-            Action::Stop { units } => (units, None, false),
+            Action::Stop { units } => {
+                let units = self.obeying(player, units);
+                for &unit in &units {
+                    self.units[unit].orders.clear();
+                }
+                self.begin_orders(&units);
+                !units.is_empty()
+            }
             Action::Explode {
                 at_cm,
                 radius_cm,
@@ -139,95 +212,32 @@ impl World {
                         (*depth_cm).min(MAX_DEPTH_CM),
                     );
                 }
-                return self.sandbox;
-            }
-        };
-        let mut obeyed = false;
-        for &id in ids {
-            let Some(unit) = self.units.get_mut(usize::from(id.0)) else {
-                continue;
-            };
-            if unit.owner != player {
-                continue;
-            }
-            obeyed = true;
-            let was_idle = unit.orders.is_empty();
-            if !queue {
-                unit.orders.clear();
-            }
-            unit.orders.extend(order.clone());
-            if !queue || was_idle {
-                self.begin_order(id);
+                self.sandbox
             }
         }
-        obeyed
+    }
+
+    /// The units in the list that belong to the player, each once.
+    fn obeying(&self, player: PlayerId, ids: &[UnitId]) -> Vec<usize> {
+        let mut units: Vec<usize> = ids.iter().map(|id| usize::from(id.0)).collect();
+        units.sort_unstable();
+        units.dedup();
+        units.retain(|&i| {
+            let unit = self.units.get(i);
+            unit.is_some_and(|u| u.owner == player && !u.members.is_empty())
+        });
+        units
     }
 
     pub fn step(&mut self) {
-        self.move_entities();
+        for grid in &mut self.grids {
+            grid.update(&self.terrain);
+        }
+        let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
+        self.check_routes(&finished);
+        self.move_everyone();
         self.finish_orders();
         self.tick += 1;
-    }
-
-    /// Gives every member of the unit a goal for the unit's current order.
-    fn begin_order(&mut self, id: UnitId) {
-        let unit = &self.units[usize::from(id.0)];
-        let kind = unit.kind;
-        let target = unit.orders.front().map(|Order::Move(target)| *target);
-        let mut member = 0;
-        for i in 0..self.entities.len() {
-            if self.entities[i].unit == id {
-                self.entities[i].goal = target.map(|t| self.slot(kind, member, t));
-                member += 1;
-            }
-        }
-    }
-
-    fn move_entities(&mut self) {
-        for entity in &mut self.entities {
-            let Some(goal) = entity.goal else { continue };
-            let kind = self.units[usize::from(entity.unit.0)].kind;
-            let speed = self.data.unit(kind).speed_per_tick;
-            let to_goal = goal - entity.pos;
-            if to_goal.length() <= speed {
-                entity.pos = goal;
-                entity.goal = None;
-            } else {
-                entity.pos += to_goal.with_length(speed);
-            }
-        }
-    }
-
-    fn finish_orders(&mut self) {
-        let mut moving = alloc::vec![false; self.units.len()];
-        for entity in &self.entities {
-            moving[usize::from(entity.unit.0)] |= entity.goal.is_some();
-        }
-        for (i, moving) in moving.into_iter().enumerate() {
-            if !moving && self.units[i].orders.pop_front().is_some() {
-                self.begin_order(UnitId(i as u16));
-            }
-        }
-    }
-
-    /// A loose block around `centre`: a regular grid, with each place nudged
-    /// so squads do not look like parade formations.
-    fn slot(&mut self, kind: UnitKindId, member: u16, centre: Vec2) -> Vec2 {
-        let UnitKind {
-            members, spacing, ..
-        } = *self.data.unit(kind);
-        let columns = i32::from(members).isqrt().max(1) + i32::from(members > 3);
-        let rows = (i32::from(members) + columns - 1) / columns;
-        let (column, row) = (i32::from(member) % columns, i32::from(member) / columns);
-        let half = Fx::from_int(2);
-        let offset =
-            |index: i32, count: i32| Fx::from_int(2 * index - (count - 1)) * spacing / half;
-        let nudge = spacing / Fx::from_int(5);
-        let place = Vec2::new(
-            centre.x + offset(column, columns) + self.rng.spread(nudge),
-            centre.z + offset(row, rows) + self.rng.spread(nudge),
-        );
-        self.clamp_to_map(place)
     }
 
     fn clamp_to_map(&self, p: Vec2) -> Vec2 {
@@ -243,12 +253,8 @@ mod tests {
     use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::terrain::Terrain;
+    use crate::testing::DATA;
     use alloc::vec;
-
-    const DATA: &str = r#"{"units": {
-        "squad": {"members": 4, "speed_cm_s": 400, "spacing_cm": 150},
-        "truck": {"members": 1, "speed_cm_s": 1000, "spacing_cm": 400}
-    }}"#;
 
     fn world() -> World {
         World::new(GameData::from_json(DATA).unwrap(), Terrain::flat(256), 1)
@@ -300,19 +306,19 @@ mod tests {
     }
 
     #[test]
-    fn a_moving_unit_covers_ground_at_its_data_speed_and_stops_at_the_target() {
+    fn a_vehicle_gets_up_to_its_data_speed_and_stops_at_the_target() {
         let mut w = world();
         let truck = spawn(&mut w, 0, "truck", [1_000, 1_000]);
-        go(&mut w, 0, truck, [6_000, 1_000], false);
+        go(&mut w, 0, truck, [9_000, 1_000], false);
+        run(&mut w, 60);
+        let early = w.entities()[0].pos;
         run(&mut w, 40);
-        // 10 m/s for two seconds, minus the small random offset of its slot
-        let travelled = (w.entities()[0].pos - Vec2::from_cm([1_000, 1_000]))
-            .length()
-            .to_cm();
-        assert!((1_800..=2_050).contains(&travelled), "{travelled}");
-        run(&mut w, 100);
+        // 10 m/s for two seconds.
+        let travelled = (w.entities()[0].pos - early).length().to_cm();
+        assert!((1_950..=2_005).contains(&travelled), "{travelled}");
+        run(&mut w, 200);
         assert!(w.unit_is_idle(truck));
-        assert!((w.entities()[0].pos - Vec2::from_cm([6_000, 1_000])).length() < Fx::from_int(3));
+        assert!((w.entities()[0].pos - Vec2::from_cm([9_000, 1_000])).length() < Fx::from_int(1));
     }
 
     #[test]
@@ -342,7 +348,10 @@ mod tests {
         assert!(w.apply(PlayerId(0), &Action::Stop { units: vec![truck] }));
         let before = w.entities()[0].pos;
         run(&mut w, 20);
-        assert_eq!(w.entities()[0].pos, before);
+        let braked = w.entities()[0].pos;
+        assert!((braked - before).length() < Fx::from_int(2));
+        run(&mut w, 20);
+        assert_eq!(w.entities()[0].pos, braked);
     }
 
     #[test]

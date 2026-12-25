@@ -1,0 +1,339 @@
+//! Turning a player's order into a route and a place for every member.
+
+use super::{Order, UnitId, World};
+use crate::crowd::{Circle, Crowd};
+use crate::data::UnitKindId;
+use crate::flow::FieldKey;
+use crate::fx::{Fx, Vec2};
+use crate::nav::Cell;
+use alloc::vec::Vec;
+
+/// Space between units of a group, on top of their own size.
+const UNIT_GAP_CM: i32 = 150;
+/// How far from its ideal place someone may be put when that is taken or blocked.
+const PLACE_REACH: i32 = 14;
+
+impl World {
+    /// Sends units to a point as one group. They keep their arrangement: those
+    /// in front stay in front, those on the left stay on the left.
+    pub(super) fn order_move(&mut self, units: &[usize], to: Vec2, queue: bool) {
+        let from = self.middle_of(units, queue);
+        let ahead = heading(from, to);
+        let side = ahead.right();
+        let mut sorted: Vec<(Fx, usize)> = units
+            .iter()
+            .map(|&i| ((self.position(i, queue) - from).dot(ahead), i))
+            .collect();
+        sorted.sort_by_key(|&(forward, i)| (core::cmp::Reverse(forward), i));
+
+        let columns = (units.len().max(1) - 1).isqrt() + 1;
+        let widest = units.iter().map(|&i| self.width(self.units[i].kind)).max();
+        let gap = widest.unwrap_or(Fx::ZERO) + Fx::from_cm(UNIT_GAP_CM);
+        let rows = units.len().div_ceil(columns);
+        for (row, units) in sorted.chunks(columns).enumerate() {
+            let mut units: Vec<(Fx, usize)> = units
+                .iter()
+                .map(|&(_, i)| ((self.position(i, queue) - from).dot(side), i))
+                .collect();
+            units.sort();
+            for (column, &(_, i)) in units.iter().enumerate() {
+                let offset =
+                    side * centred(column, units.len(), gap) + -ahead * centred(row, rows, gap);
+                let unit = &mut self.units[i];
+                if !queue {
+                    unit.orders.clear();
+                }
+                unit.orders.push_back(Order::Move { to, offset });
+            }
+        }
+        let starting: Vec<usize> = units
+            .iter()
+            .copied()
+            .filter(|&i| self.units[i].orders.len() == 1)
+            .collect();
+        self.begin_orders(&starting);
+    }
+
+    /// Gives every member of these units a place for their current order.
+    /// Without an order they stop where they are.
+    pub(super) fn begin_orders(&mut self, units: &[usize]) {
+        for &i in units {
+            let unit = &mut self.units[i];
+            (unit.route, unit.diverted) = (None, false);
+            for m in 0..self.units[i].members.len() {
+                let e = self.index_of(self.units[i].members[m]);
+                self.entities[e].goal = None;
+                self.entities[e].detour.clear();
+                self.entities[e].detour_from = 0;
+                self.entities[e].left = Fx::MAX;
+                self.entities[e].stalled = 0;
+            }
+        }
+        if units.iter().all(|&i| self.units[i].orders.is_empty()) {
+            return;
+        }
+        let mut claims = self.claims(units);
+        // Units of a group nearly always share these.
+        let mut hubs: Vec<(FieldKey, u32, Vec2)> = Vec::new();
+        for &i in units {
+            let kind = self.units[i].kind;
+            let Some(&Order::Move { to, offset }) = self.units[i].orders.front() else {
+                continue;
+            };
+            let class = self.data.unit(kind).movement;
+            let start = self.position(i, false);
+            let grid = &mut self.grids[usize::from(class)];
+            grid.refresh_regions();
+            let grid = &*grid;
+            let Some(region) = grid.region_near(start) else {
+                continue;
+            };
+            let known = hubs
+                .iter()
+                .find(|(key, r, target)| (key.0, *r, *target) == (class, region, to));
+            let hub = match known {
+                Some((key, ..)) => key.1,
+                None => {
+                    let reachable = |c: Cell| grid.fits(c) && grid.region(c) == region;
+                    let Some(hub) = grid.nearest(to, i32::MAX, reachable) else {
+                        continue;
+                    };
+                    hubs.push(((class, hub), region, to));
+                    hub
+                }
+            };
+            let diverted = hub != grid.cell_at(to);
+            let middle = if diverted { grid.centre(hub) } else { to };
+            let ahead = heading(start, middle);
+            let route = (class, hub);
+            let places = self.places(kind, middle + offset, ahead, Some((route, &mut claims)));
+            self.assign(i, &places);
+            self.units[i].route = Some(route);
+            self.units[i].diverted = diverted;
+            self.flows.request(route);
+        }
+    }
+
+    /// Everyone's place, except that of the units about to be given new ones.
+    fn claims(&self, moving: &[usize]) -> Crowd {
+        let mut leaving = alloc::vec![false; self.units.len()];
+        for &i in moving {
+            leaving[i] = true;
+        }
+        let mut claims = Crowd::new(self.terrain.size() as i32);
+        for (tag, e) in self.entities.iter().enumerate() {
+            let unit = usize::from(e.unit.0);
+            if !leaving[unit] {
+                claims.add(Circle {
+                    tag,
+                    pos: e.goal.unwrap_or(e.pos),
+                    radius: self.data.unit(self.units[unit].kind).radius,
+                });
+            }
+        }
+        claims
+    }
+
+    /// Places for one unit: a loose block around `centre`. With a route, each
+    /// is free and can be walked to in a straight line from the route's end.
+    pub(super) fn places(
+        &mut self,
+        kind: UnitKindId,
+        centre: Vec2,
+        ahead: Vec2,
+        mut route: Option<(FieldKey, &mut Crowd)>,
+    ) -> Vec<Vec2> {
+        let def = self.data.unit(kind);
+        let (members, spacing, radius) = (usize::from(def.members), def.spacing, def.radius);
+        let columns = block_width(members);
+        let rows = members.div_ceil(columns);
+        // Nudged about, so that squads do not look like they are on parade.
+        let nudge = if members > 1 {
+            spacing / Fx::from_int(5)
+        } else {
+            Fx::ZERO
+        };
+        let mut places = Vec::new();
+        for member in 0..members {
+            let (row, column) = (member / columns, member % columns);
+            let in_row = columns.min(members - row * columns);
+            let ideal = centre
+                + ahead.right() * centred(column, in_row, spacing)
+                + -ahead * centred(row, rows, spacing)
+                + Vec2::new(self.rng.spread(nudge), self.rng.spread(nudge));
+            let ideal = self.clamp_to_map(ideal);
+            let grid = self.grid(kind);
+            let own = grid.cell_at(ideal);
+            let exact = |cell: Cell| {
+                if cell == own {
+                    ideal
+                } else {
+                    grid.centre(cell)
+                }
+            };
+            let place = match &mut route {
+                None => grid
+                    .nearest(ideal, PLACE_REACH, |c| grid.fits(c))
+                    .map_or(ideal, exact),
+                Some(((_, hub), claims)) => {
+                    let end = grid.centre(*hub);
+                    let free = |c: Cell| {
+                        grid.fits(c)
+                            && claims.near(exact(c), radius).next().is_none()
+                            && grid.straight(end, exact(c), true)
+                    };
+                    let place = grid.nearest(ideal, PLACE_REACH, free).map_or(end, exact);
+                    claims.add(Circle {
+                        tag: usize::MAX,
+                        pos: place,
+                        radius,
+                    });
+                    place
+                }
+            };
+            places.push(place);
+        }
+        places
+    }
+
+    /// Shares out the places so that nobody walks further than they need to.
+    fn assign(&mut self, unit: usize, places: &[Vec2]) {
+        let mut free: Vec<usize> = (0..self.units[unit].members.len())
+            .map(|m| self.index_of(self.units[unit].members[m]))
+            .collect();
+        for &place in places {
+            let nearest = (0..free.len()).min_by_key(|&f| {
+                let e = &self.entities[free[f]];
+                ((e.pos - place).length(), e.id)
+            });
+            let Some(nearest) = nearest else { break };
+            self.entities[free.swap_remove(nearest)].goal = Some(place);
+        }
+    }
+
+    /// After a field was finished: sends units somewhere else if it does not
+    /// reach them, or if the place they were first sent to is open again.
+    pub(super) fn check_routes(&mut self, finished: &[FieldKey]) {
+        let mut lost = Vec::new();
+        for (i, unit) in self.units.iter().enumerate() {
+            let Some(route) = unit.route.filter(|r| finished.contains(r)) else {
+                continue;
+            };
+            let grid = self.grid(unit.kind);
+            let start = self.position(i, false);
+            let from = grid.nearest(start, PLACE_REACH, |c| !grid.trapped(c));
+            let view = self.flows.view(route);
+            let reached = from.is_none_or(|c| view.is_some_and(|v| v.time(c).is_some()));
+            let reopened = unit.diverted
+                && matches!(unit.orders.front(), Some(Order::Move { to, .. })
+                    if view.is_some_and(|v| v.time(grid.cell_at(*to)).is_some()));
+            if !reached || reopened {
+                lost.push(i);
+            }
+        }
+        self.begin_orders(&lost);
+    }
+
+    pub(super) fn finish_orders(&mut self) {
+        let mut next = Vec::new();
+        for i in 0..self.units.len() {
+            let unit = &self.units[i];
+            let done = |m: &super::EntityId| self.entities[self.index_of(*m)].goal.is_none();
+            if !unit.orders.is_empty() && unit.members.iter().all(done) {
+                self.units[i].orders.pop_front();
+                next.push(i);
+            }
+        }
+        if !next.is_empty() {
+            self.begin_orders(&next);
+        }
+        let units = &self.units;
+        self.flows
+            .keep(|key| units.iter().any(|u| u.route == Some(key)));
+    }
+
+    /// Where a unit is, or where its last order will take it.
+    fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
+        let unit = &self.units[unit];
+        if let (true, Some(Order::Move { to, offset })) = (after_orders, unit.orders.back()) {
+            return *to + *offset;
+        }
+        self.entities[self.index_of(unit.members[0])].pos
+    }
+
+    fn middle_of(&self, units: &[usize], after_orders: bool) -> Vec2 {
+        let mut middle = Vec2::ZERO;
+        let share = Fx::from_int(units.len().max(1) as i32);
+        for &i in units {
+            let pos = self.position(i, after_orders);
+            middle += Vec2::new(pos.x / share, pos.z / share);
+        }
+        middle
+    }
+
+    /// Side of the square that a unit takes up when it stands still.
+    fn width(&self, kind: UnitKindId) -> Fx {
+        let def = self.data.unit(kind);
+        def.spacing * Fx::from_int(block_width(usize::from(def.members)) as i32)
+    }
+
+    /// The way a unit is about to take, for showing to the player: from where
+    /// it is to its place, then on to the places of its queued orders.
+    pub fn route_ahead(&self, id: UnitId) -> Vec<Vec2> {
+        const LONGEST: usize = 600;
+        let mut points = Vec::new();
+        let Some(unit) = self.units.get(usize::from(id.0)) else {
+            return points;
+        };
+        if unit.orders.is_empty() || unit.members.is_empty() {
+            return points;
+        }
+        let grid = self.grid(unit.kind);
+        let leader = &self.entities[self.index_of(unit.members[0])];
+        let view = unit.route.and_then(|key| self.flows.view(key));
+        let mut pos = leader.pos;
+        points.push(pos);
+        if let (Some(goal), Some(view)) = (leader.goal, view) {
+            for step in 1..LONGEST {
+                if grid.straight(pos, goal, false) {
+                    break;
+                }
+                let way = view.direction(grid, grid.cell_at(pos));
+                let Some(way) = way.filter(|&way| way != Vec2::ZERO) else {
+                    break;
+                };
+                pos = grid.slide(pos, way * Fx::from_cm(50), Fx::ZERO, true).0;
+                if step % 6 == 0 {
+                    points.push(pos);
+                }
+            }
+        }
+        points.extend(leader.goal);
+        let queued = unit.orders.iter().skip(1);
+        points.extend(queued.map(|Order::Move { to, offset }| self.clamp_to_map(*to + *offset)));
+        points
+    }
+
+    pub fn unit_is_idle(&self, id: UnitId) -> bool {
+        self.units[usize::from(id.0)].orders.is_empty()
+    }
+}
+
+/// Columns in a block of this many: nearly square, and wider than it is deep.
+fn block_width(members: usize) -> usize {
+    (members.max(1) - 1).isqrt() + 1
+}
+
+/// Position of one of `count` things spaced evenly around zero.
+fn centred(index: usize, count: usize, gap: Fx) -> Fx {
+    Fx::from_int(2 * index as i32 - (count as i32 - 1)) * gap / Fx::from_int(2)
+}
+
+/// Direction from one point to another, with length 1.
+fn heading(from: Vec2, to: Vec2) -> Vec2 {
+    let one = Fx::from_int(1);
+    match (to - from).with_length(one) {
+        Vec2::ZERO => Vec2::new(Fx::ZERO, -one),
+        ahead => ahead,
+    }
+}

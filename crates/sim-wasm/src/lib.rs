@@ -6,9 +6,9 @@
 //! consumes them. Results come back through one shared output buffer. The
 //! host must copy it before the next call.
 
-use sim::command::{Action, Command, PlayerId};
+use sim::command::{Action, Command, PlayerId, UnitId};
 use sim::session::Session;
-use sim::snapshot::{write_snapshot, write_terrain};
+use sim::snapshot::{write_routes, write_snapshot, write_terrain};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -20,6 +20,7 @@ struct Host {
     terrain: Vec<i32>,
     /// Version of each terrain chunk the host already has.
     terrain_seen: Vec<u32>,
+    routes: Vec<i32>,
 }
 
 thread_local! {
@@ -170,6 +171,27 @@ pub extern "C" fn terrain_ptr() -> *const i32 {
     with(|h| h.terrain.as_ptr())
 }
 
+/// Input: a list of unit ids as JSON. Writes where they are going. Returns the
+/// length in 32-bit words.
+#[unsafe(no_mangle)]
+pub extern "C" fn routes(len: usize) -> usize {
+    with(|h| {
+        let units = h.input_text(0, len).ok();
+        let units: Vec<UnitId> = units
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default();
+        let mut out = std::mem::take(&mut h.routes);
+        write_routes(h.session().world(), &units, &mut out);
+        h.routes = out;
+        h.routes.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn routes_ptr() -> *const i32 {
+    with(|h| h.routes.as_ptr())
+}
+
 /// Puts the run report in the text buffer as JSON.
 #[unsafe(no_mangle)]
 pub extern "C" fn report() {
@@ -196,16 +218,16 @@ pub extern "C" fn hash() {
 pub extern "C" fn info() {
     with(|h| {
         let session = h.session();
-        let names: Vec<&str> = session
+        let kinds: Vec<_> = session
             .world()
             .data()
             .units()
             .iter()
-            .map(|u| u.name.as_str())
+            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm() }))
             .collect();
         h.text = serde_json::json!({
             "map_size_m": session.world().terrain().size(),
-            "unit_kinds": names,
+            "unit_kinds": kinds,
             "sandbox": session.scenario().sandbox,
         })
         .to_string();

@@ -1,0 +1,901 @@
+//! Where each kind of movement can go, worked out from the shape of the ground.
+//!
+//! Every movement class has a grid with one entry per terrain cell: how slow
+//! the cell is, and which of its four neighbours can be reached from it. A grid
+//! is brought up to date only around terrain chunks whose version changed.
+
+use crate::fx::{Fx, Vec2};
+use crate::terrain::{CHUNK, Surface, Terrain};
+use alloc::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::cmp::Reverse;
+use serde::Deserialize;
+
+/// Index into the movement classes, which are numbered in name order.
+pub type ClassId = u8;
+
+/// Read from `data/movement.json`.
+#[derive(Clone, Hash, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassDef {
+    /// Steepest rise or fall between neighbouring cells it can walk or drive.
+    pub max_step_cm: i32,
+    /// Steepest it can climb slowly where the earth was dug or blown loose,
+    /// such as the side of a trench. 0 if it cannot.
+    pub climb_step_cm: i32,
+    /// One climb takes as long as covering this much open ground.
+    pub climb_cost_cm: i32,
+    pub trench_speed_percent: i32,
+    /// Obstacles this close block it, because its body is wider than a cell.
+    pub clearance_m: i32,
+}
+
+#[derive(Clone, Hash, Debug)]
+pub struct MoveClass {
+    pub name: String,
+    pub def: ClassDef,
+}
+
+/// A cell, as `z * size + x`.
+pub type Cell = u32;
+
+/// Neighbours in the order of the bits in `NavGrid::links`.
+pub const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+
+/// Cost of a cell at full speed. A cell at half speed costs twice this.
+pub const OPEN_COST: i32 = 16;
+/// Region of cells in a hole so small that whoever is in it has to be let out.
+const TRAP: u32 = u32::MAX;
+const TRAP_CELLS: usize = 150;
+/// Even the steepest ground is not slower than this.
+const SLOWEST_PERCENT: i32 = 40;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Blocked,
+    Walk,
+    Climb,
+    /// Too steep, but only earth. See `TRAP`.
+    Scramble,
+}
+
+#[derive(Clone, Hash, Debug)]
+pub struct NavGrid {
+    def: ClassDef,
+    size: i32,
+    /// 0 where this class does not fit.
+    cost: Vec<u8>,
+    /// Bits 0 to 3: that side is open. Bits 4 to 7: getting there is a climb,
+    /// or if the side is not open, something only the trapped may do.
+    links: Vec<u8>,
+    /// Terrain versions this grid is up to date with, one per chunk.
+    seen: Vec<u32>,
+    /// Counts the updates that changed something here.
+    changes: u32,
+    /// Cells with the same number can reach each other. Brought up to date on
+    /// demand, because only new orders need it.
+    regions: Vec<u32>,
+    regions_for: u32,
+}
+
+impl NavGrid {
+    pub fn new(def: ClassDef, terrain: &Terrain) -> NavGrid {
+        let cells = terrain.size() * terrain.size();
+        let mut grid = NavGrid {
+            def,
+            size: terrain.size() as i32,
+            cost: vec![0; cells],
+            links: vec![0; cells],
+            seen: vec![0; terrain.versions().len()],
+            changes: 0,
+            regions: vec![0; cells],
+            regions_for: 0,
+        };
+        grid.update(terrain);
+        grid
+    }
+
+    /// Goes up whenever a path worked out earlier may no longer be right.
+    pub fn changes(&self) -> u32 {
+        self.changes
+    }
+
+    pub fn size(&self) -> i32 {
+        self.size
+    }
+
+    /// Longest delay that one climb adds, in the units of `cost`.
+    pub fn climb_cost(&self) -> i32 {
+        self.def.climb_cost_cm * OPEN_COST / 100
+    }
+
+    /// Whether it keeps away from obstacles because it is wider than a cell.
+    pub fn has_clearance(&self) -> bool {
+        self.def.clearance_m > 0
+    }
+
+    pub fn climb_distance(&self) -> Fx {
+        Fx::from_cm(self.def.climb_cost_cm)
+    }
+
+    pub fn cost(&self, cell: Cell) -> i32 {
+        i32::from(self.cost[cell as usize])
+    }
+
+    pub fn links(&self, cell: Cell) -> u8 {
+        self.links[cell as usize]
+    }
+
+    pub fn fits(&self, cell: Cell) -> bool {
+        self.cost[cell as usize] != 0
+    }
+
+    /// The cell on one side. Only valid where `links` says it is open.
+    pub fn beside(&self, cell: Cell, side: usize) -> Cell {
+        let (dx, dz) = SIDES[side];
+        (cell as i32 + dz * self.size + dx) as Cell
+    }
+
+    pub fn cell_at(&self, pos: Vec2) -> Cell {
+        let index = |v: Fx| (v.raw() >> 16).clamp(0, self.size - 1);
+        (index(pos.z) * self.size + index(pos.x)) as Cell
+    }
+
+    pub fn centre(&self, cell: Cell) -> Vec2 {
+        let (x, z) = self.split(cell);
+        let half = Fx::from_cm(50);
+        Vec2::new(Fx::from_int(x) + half, Fx::from_int(z) + half)
+    }
+
+    fn split(&self, cell: Cell) -> (i32, i32) {
+        (cell as i32 % self.size, cell as i32 / self.size)
+    }
+
+    fn join(&self, x: i32, z: i32) -> Option<Cell> {
+        let inside = |v: i32| (0..self.size).contains(&v);
+        (inside(x) && inside(z)).then(|| (z * self.size + x) as Cell)
+    }
+
+    /// Looks again at the ground around every chunk that changed.
+    pub fn update(&mut self, terrain: &Terrain) {
+        let per_side = terrain.size() / CHUNK;
+        let mut changed = false;
+        for chunk in 0..self.seen.len() {
+            if self.seen[chunk] == terrain.versions()[chunk] {
+                continue;
+            }
+            self.seen[chunk] = terrain.versions()[chunk];
+            let (x, z) = ((chunk % per_side) as i32, (chunk / per_side) as i32);
+            changed |= self.survey(terrain, x * CHUNK as i32, z * CHUNK as i32);
+        }
+        self.changes += u32::from(changed);
+    }
+
+    /// Works out one chunk again, and the cells outside it that depend on it.
+    fn survey(&mut self, terrain: &Terrain, left: i32, top: i32) -> bool {
+        let mut changed = false;
+        let around = |margin: i32, size: i32| {
+            let range =
+                move |from: i32| (from - margin).max(0)..(from + CHUNK as i32 + margin).min(size);
+            range(top).flat_map(move |z| range(left).map(move |x| (x, z)))
+        };
+        let reach = self.def.clearance_m.max(1);
+        for (x, z) in around(reach, self.size) {
+            let cost = self.judge_cell(terrain, x, z);
+            let old = &mut self.cost[(z * self.size + x) as usize];
+            changed |= *old != cost;
+            *old = cost;
+        }
+        for (x, z) in around(reach + 1, self.size) {
+            let mut links = 0;
+            let fits = self.cost[(z * self.size + x) as usize] != 0;
+            for (side, (dx, dz)) in SIDES.into_iter().enumerate() {
+                let open = fits && self.join(x + dx, z + dz).is_some_and(|n| self.fits(n));
+                links |= match self.judge_step(terrain, (x, z), (x + dx, z + dz)) {
+                    Step::Walk if open => 1 << side,
+                    Step::Climb if open => 0x11 << side,
+                    Step::Blocked => 0,
+                    _ => 0x10 << side,
+                };
+            }
+            let old = &mut self.links[(z * self.size + x) as usize];
+            changed |= *old != links;
+            *old = links;
+        }
+        changed
+    }
+
+    fn judge_step(&self, terrain: &Terrain, a: (i32, i32), b: (i32, i32)) -> Step {
+        if self.join(a.0, a.1).is_none() || self.join(b.0, b.1).is_none() {
+            return Step::Blocked;
+        }
+        let height = |c: (i32, i32)| terrain.height_cm(c.0 as usize, c.1 as usize);
+        let loose = |c: (i32, i32)| {
+            matches!(
+                terrain.surface(c.0 as usize, c.1 as usize),
+                Surface::Trench | Surface::Spoil | Surface::Scorched
+            )
+        };
+        let solid = |c: (i32, i32)| {
+            matches!(
+                terrain.surface(c.0 as usize, c.1 as usize),
+                Surface::Masonry | Surface::Rock
+            )
+        };
+        let step = (height(a) - height(b)).abs();
+        if step <= self.def.max_step_cm {
+            Step::Walk
+        } else if step <= self.def.climb_step_cm && (loose(a) || loose(b)) {
+            Step::Climb
+        } else if solid(a) || solid(b) {
+            Step::Blocked
+        } else {
+            Step::Scramble
+        }
+    }
+
+    /// Cost of a cell, or 0 if this class does not fit there.
+    fn judge_cell(&self, terrain: &Terrain, x: i32, z: i32) -> u8 {
+        let k = self.def.clearance_m;
+        if k > 0 {
+            for nz in z - k..=z + k {
+                for nx in x - k..=x + k {
+                    let bad = |to| {
+                        let step = self.judge_step(terrain, (nx, nz), to);
+                        matches!(step, Step::Blocked | Step::Scramble)
+                    };
+                    if (nx < x + k && bad((nx + 1, nz))) || (nz < z + k && bad((nx, nz + 1))) {
+                        return 0;
+                    }
+                }
+            }
+        }
+        let height = |x: i32, z: i32| terrain.height_cm(x as usize, z as usize);
+        // Judged one direction at a time, a cliff looks level to someone
+        // walking along its face.
+        if terrain.surface(x as usize, z as usize) == Surface::Rock {
+            let drop = |sides: [usize; 2]| {
+                let drops = sides.into_iter().filter_map(|side| {
+                    let (nx, nz) = (x + SIDES[side].0, z + SIDES[side].1);
+                    self.join(nx, nz)?;
+                    Some((height(x, z) - height(nx, nz)).abs())
+                });
+                drops.max().unwrap_or(0)
+            };
+            let (across, down) = (drop([0, 2]), drop([1, 3]));
+            if across * across + down * down > self.def.max_step_cm.pow(2) {
+                return 0;
+            }
+        }
+        let steepest = SIDES
+            .into_iter()
+            .filter(|(dx, dz)| self.judge_step(terrain, (x, z), (x + dx, z + dz)) == Step::Walk)
+            .map(|(dx, dz)| (height(x, z) - height(x + dx, z + dz)).abs())
+            .max()
+            .unwrap_or(0);
+        let slope = 100 - (100 - SLOWEST_PERCENT) * steepest / self.def.max_step_cm.max(1);
+        let ground = match terrain.surface(x as usize, z as usize) {
+            Surface::Trench => self.def.trench_speed_percent,
+            _ => 100,
+        };
+        let percent = (slope * ground / 100).max(10);
+        (OPEN_COST * 100 / percent) as u8
+    }
+
+    /// Steps straight from one point to another, cell by cell.
+    pub fn straight(&self, from: Vec2, to: Vec2, may_climb: bool) -> bool {
+        let (mut x, mut z) = self.split(self.cell_at(from));
+        let (end_x, end_z) = self.split(self.cell_at(to));
+        let raw = |v: Fx| i64::from(v.raw());
+        let (dx, dz) = (raw(to.x) - raw(from.x), raw(to.z) - raw(from.z));
+        while (x, z) != (end_x, end_z) {
+            // How far along the line the next border in each direction is.
+            let border = |cell: i32, d: i64| i64::from(cell + i32::from(d > 0)) << 16;
+            let to_x = (border(x, dx) - raw(from.x)).abs() * dz.abs();
+            let to_z = (border(z, dz) - raw(from.z)).abs() * dx.abs();
+            let along_x = z == end_z || (x != end_x && to_x <= to_z);
+            let side = match (along_x, dx > 0, dz > 0) {
+                (true, true, _) => 0,
+                (true, false, _) => 2,
+                (false, _, true) => 1,
+                (false, _, false) => 3,
+            };
+            let links = self.links[(z * self.size + x) as usize];
+            if links & (1 << side) == 0 || (!may_climb && links & (0x10 << side) != 0) {
+                return false;
+            }
+            x += SIDES[side].0;
+            z += SIDES[side].1;
+        }
+        true
+    }
+
+    /// A short way round whatever stands between two points, as the corners to
+    /// pass, last one first. Gives up after looking at `limit` cells.
+    pub fn detour(&self, from: Vec2, to: Vec2, limit: usize) -> Option<Vec<Vec2>> {
+        let (start, end) = (self.cell_at(from), self.cell_at(to));
+        let guess = |cell: Cell| {
+            let ((ax, az), (bx, bz)) = (self.split(cell), self.split(end));
+            let (dx, dz) = ((ax - bx).abs(), (az - bz).abs());
+            // Diagonal steps are 1.4 times as long.
+            (dx.max(dz) * 10 + dx.min(dz) * 4) * OPEN_COST / 10
+        };
+        let mut best = BTreeMap::from([(start, (0, start))]);
+        let mut open = BinaryHeap::from([Reverse((guess(start), start))]);
+        for _ in 0..limit {
+            let Reverse((estimate, cell)) = open.pop()?;
+            if cell == end {
+                return Some(self.corners(&best, from, to));
+            }
+            let (so_far, _) = best[&cell];
+            if estimate > so_far + guess(cell) {
+                continue;
+            }
+            for side in 0..4 {
+                let Some((beside, cost)) = self.step_cost(cell, side) else {
+                    continue;
+                };
+                // A diagonal step needs both ways round the corner to be open.
+                let turn = (side + 1) % 4;
+                let diagonal = || {
+                    let (corner, first) = self.step_cost(beside, turn)?;
+                    let (other, second) = self.step_cost(cell, turn)?;
+                    let (_, third) = self.step_cost(other, side)?;
+                    let level = cost.max(first).max(second).max(third);
+                    Some((corner, level * 14 / 10))
+                };
+                for (next, cost) in [Some((beside, cost)), diagonal()].into_iter().flatten() {
+                    let total = so_far + cost;
+                    if best.get(&next).is_none_or(|&(known, _)| total < known) {
+                        best.insert(next, (total, cell));
+                        open.push(Reverse((total + guess(next), next)));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn step_cost(&self, cell: Cell, side: usize) -> Option<(Cell, i32)> {
+        let links = self.links(cell);
+        if links & (1 << side) == 0 {
+            return None;
+        }
+        let next = self.beside(cell, side);
+        let climb = if links & (0x10 << side) != 0 {
+            self.climb_cost()
+        } else {
+            0
+        };
+        Some((next, self.cost(next) + climb))
+    }
+
+    /// Keeps only the points of a path where it cannot go straight on.
+    fn corners(&self, best: &BTreeMap<Cell, (i32, Cell)>, from: Vec2, to: Vec2) -> Vec<Vec2> {
+        let mut corners = vec![to];
+        let (mut anchor, mut last) = (to, to);
+        let mut cell = self.cell_at(to);
+        while best[&cell].1 != cell {
+            cell = best[&cell].1;
+            let here = if best[&cell].1 == cell {
+                from
+            } else {
+                self.centre(cell)
+            };
+            if !self.straight(here, anchor, false) {
+                if last != anchor {
+                    corners.push(last);
+                }
+                anchor = last;
+            }
+            last = here;
+        }
+        corners
+    }
+
+    /// Moves by less than a cell, sliding along anything in the way and
+    /// keeping `margin` from it. Also says whether that was a climb.
+    pub fn slide(&self, from: Vec2, by: Vec2, margin: Fx, may_climb: bool) -> (Vec2, bool) {
+        let mut pos = from;
+        let mut climbed = false;
+        let edge = Fx::from_raw(1);
+        let last = Fx::from_int(self.size) - edge;
+        for axis in 0..2 {
+            let cell = self.cell_at(pos);
+            let (x, z) = self.split(cell);
+            let (at, delta, index) = if axis == 0 {
+                (pos.x, by.x, x)
+            } else {
+                (pos.z, by.z, z)
+            };
+            let links = self.links(cell);
+            let trapped = self.trapped(cell);
+            let open = |side: usize| match (links & (1 << side) != 0, links & (0x10 << side) != 0) {
+                (true, climb) => may_climb || !climb,
+                (false, scramble) => scramble && trapped,
+            };
+            let (low, high) = (Fx::from_int(index), Fx::from_int(index + 1));
+            let mut to = at + delta;
+            if !open(axis) {
+                to = to.min(high - margin - edge);
+            }
+            if !open(axis + 2) {
+                to = to.max(low + margin);
+            }
+            let crossed = if to >= high {
+                Some(axis)
+            } else if to < low {
+                Some(axis + 2)
+            } else {
+                None
+            };
+            if let Some(side) = crossed.filter(|side| links & (0x11 << side) == 0x11 << side) {
+                climbed = true;
+                let clear = Fx::from_cm(25);
+                to = if side < 2 {
+                    to.max(high + clear)
+                } else {
+                    to.min(low - clear)
+                };
+            }
+            let to = to.clamp(Fx::ZERO, last);
+            if axis == 0 {
+                pos.x = to;
+            } else {
+                pos.z = to;
+            }
+        }
+        (pos, climbed)
+    }
+
+    /// Numbers the regions again if the grid changed since the last time.
+    pub fn refresh_regions(&mut self) {
+        if self.regions_for == self.changes {
+            return;
+        }
+        self.regions_for = self.changes;
+        self.regions.fill(0);
+        let mut small = Vec::new();
+        let mut cells = Vec::new();
+        for start in 0..self.regions.len() as Cell {
+            if self.regions[start as usize] != 0 || !self.fits(start) {
+                continue;
+            }
+            cells.clear();
+            cells.push(start);
+            self.regions[start as usize] = start + 1;
+            let mut looked_at = 0;
+            while let Some(&cell) = cells.get(looked_at) {
+                looked_at += 1;
+                for side in 0..4 {
+                    if self.links(cell) & (1 << side) != 0 {
+                        let next = self.beside(cell, side);
+                        if self.regions[next as usize] == 0 {
+                            self.regions[next as usize] = start + 1;
+                            cells.push(next);
+                        }
+                    }
+                }
+            }
+            if cells.len() < TRAP_CELLS {
+                small.push(cells.clone());
+            }
+        }
+        // Marked first, so that one hole does not count as the way out of another.
+        let holes: Vec<bool> = small.iter().map(|cells| self.has_way_out(cells)).collect();
+        for (cells, _) in small.iter().zip(holes).filter(|(_, hole)| *hole) {
+            for &cell in cells {
+                self.regions[cell as usize] = TRAP;
+            }
+        }
+    }
+
+    /// Whether scrambling over earth leads from a small region to a bigger one.
+    /// A yard with a wall around it has no way out.
+    fn has_way_out(&self, region: &[Cell]) -> bool {
+        let own = self.regions[region[0] as usize];
+        let mut seen: BTreeSet<Cell> = region.iter().copied().collect();
+        let mut edge = region.to_vec();
+        let (mut looked_at, mut other) = (0, 0);
+        while let Some(&cell) = edge.get(looked_at) {
+            looked_at += 1;
+            let there = self.regions[cell as usize];
+            if there != 0 && there != own {
+                other += 1;
+                if other >= TRAP_CELLS {
+                    return true;
+                }
+            }
+            for side in 0..4 {
+                if self.links(cell) & (0x11 << side) != 0 {
+                    let next = self.beside(cell, side);
+                    if seen.insert(next) {
+                        edge.push(next);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// The region of a point, or of the nearest cell this class fits in.
+    pub fn region_near(&self, pos: Vec2) -> Option<u32> {
+        let cell = self.cell_at(pos);
+        let nearest = || self.nearest(pos, self.size, |cell| !self.trapped(cell));
+        let cell = match self.way_out(cell) {
+            Some(way) => way.last().copied().unwrap_or(cell),
+            None => nearest()?,
+        };
+        Some(self.regions[cell as usize])
+    }
+
+    /// The shortest way over earth from a cell to where movement is normal
+    /// again. Empty if it already is, and `None` if walls or rock are in the way.
+    pub fn way_out(&self, from: Cell) -> Option<Vec<Cell>> {
+        let mut came_from = BTreeMap::from([(from, from)]);
+        let mut edge = vec![from];
+        let mut looked_at = 0;
+        while let Some(&cell) = edge.get(looked_at) {
+            looked_at += 1;
+            if !self.trapped(cell) {
+                let mut way = Vec::new();
+                let mut back = cell;
+                while back != from {
+                    way.push(back);
+                    back = came_from[&back];
+                }
+                way.reverse();
+                return Some(way);
+            }
+            if looked_at > 4 * TRAP_CELLS {
+                break;
+            }
+            for side in 0..4 {
+                if self.links(cell) & (0x11 << side) != 0 {
+                    let next = self.beside(cell, side);
+                    came_from.entry(next).or_insert_with(|| {
+                        edge.push(next);
+                        cell
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether something here has to get out before it can go anywhere: the
+    /// ground changed under it, or it sits in a hole.
+    pub fn trapped(&self, cell: Cell) -> bool {
+        !self.fits(cell) || self.regions[cell as usize] == TRAP
+    }
+
+    pub fn region(&self, cell: Cell) -> u32 {
+        self.regions[cell as usize]
+    }
+
+    /// The cell closest to a point that passes the test, at most `reach` cells
+    /// away along either axis.
+    pub fn nearest(&self, pos: Vec2, reach: i32, test: impl Fn(Cell) -> bool) -> Option<Cell> {
+        let (cx, cz) = self.split(self.cell_at(pos));
+        let mut best: Option<(i32, Cell)> = None;
+        for ring in 0..=reach.min(self.size) {
+            // Rings are square. Nothing further out can beat a hit this close.
+            if best.is_some_and(|(distance, _)| distance <= ring * ring) {
+                break;
+            }
+            for along in -ring..=ring {
+                for (dx, dz) in [(along, -ring), (along, ring), (-ring, along), (ring, along)] {
+                    let distance = dx * dx + dz * dz;
+                    if best.is_some_and(|(shortest, _)| shortest <= distance) {
+                        continue;
+                    }
+                    if let Some(cell) = self.join(cx + dx, cz + dz).filter(|&c| test(c)) {
+                        best = Some((distance, cell));
+                    }
+                }
+            }
+        }
+        best.map(|(_, cell)| cell)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn foot() -> ClassDef {
+        ClassDef {
+            max_step_cm: 110,
+            climb_step_cm: 260,
+            climb_cost_cm: 220,
+            trench_speed_percent: 85,
+            clearance_m: 0,
+        }
+    }
+
+    pub(crate) fn wheels() -> ClassDef {
+        ClassDef {
+            max_step_cm: 65,
+            climb_step_cm: 0,
+            climb_cost_cm: 0,
+            trench_speed_percent: 100,
+            clearance_m: 1,
+        }
+    }
+
+    pub(crate) fn tracks() -> ClassDef {
+        ClassDef {
+            max_step_cm: 105,
+            climb_step_cm: 260,
+            climb_cost_cm: 300,
+            trench_speed_percent: 25,
+            clearance_m: 1,
+        }
+    }
+
+    fn at(x_cm: i32, z_cm: i32) -> Vec2 {
+        Vec2::from_cm([x_cm, z_cm])
+    }
+
+    /// Flat ground with a straight trench across it, along x at z = 32 m.
+    fn trenched() -> Terrain {
+        let mut terrain = Terrain::flat(64);
+        terrain.dig_trench(&[[-500, 3_200], [7_000, 3_200]]);
+        terrain
+    }
+
+    fn joined(def: ClassDef, terrain: &Terrain, a: Vec2, b: Vec2) -> bool {
+        let mut grid = NavGrid::new(def, terrain);
+        grid.refresh_regions();
+        grid.region_near(a) == grid.region_near(b)
+    }
+
+    #[test]
+    fn a_trench_stops_wheels_but_not_tracks_or_infantry() {
+        let terrain = trenched();
+        let (north, south) = (at(3_200, 1_000), at(3_200, 5_400));
+        assert!(!joined(wheels(), &terrain, north, south));
+        assert!(joined(tracks(), &terrain, north, south));
+        assert!(joined(foot(), &terrain, north, south));
+    }
+
+    #[test]
+    fn getting_into_a_trench_is_a_climb_and_walking_along_it_is_not() {
+        let grid = NavGrid::new(foot(), &trenched());
+        assert!(grid.straight(at(1_000, 3_200), at(5_000, 3_200), false));
+        assert!(!grid.straight(at(1_000, 2_500), at(1_000, 3_200), false));
+        assert!(grid.straight(at(1_000, 2_500), at(1_000, 3_200), true));
+    }
+
+    #[test]
+    fn tracks_are_slow_in_a_trench() {
+        let grid = NavGrid::new(tracks(), &trenched());
+        let cost = |z| grid.cost(grid.cell_at(at(3_250, z)));
+        assert_eq!(cost(1_050), OPEN_COST);
+        assert!(cost(3_250) >= 4 * OPEN_COST);
+    }
+
+    #[test]
+    fn walls_block_everyone_and_vehicles_keep_their_distance() {
+        let mut terrain = Terrain::flat(64);
+        for x in 0..64 {
+            if x != 30 {
+                terrain.build_wall(x, 32, 300);
+            }
+        }
+        // One missing cell lets a soldier through, but not a vehicle.
+        let (north, south) = (at(1_000, 1_000), at(1_000, 5_400));
+        assert!(joined(foot(), &terrain, north, south));
+        assert!(!joined(wheels(), &terrain, north, south));
+        assert!(!joined(tracks(), &terrain, north, south));
+        let grid = NavGrid::new(wheels(), &terrain);
+        assert!(!grid.fits(grid.cell_at(at(1_050, 3_150))));
+        assert!(grid.fits(grid.cell_at(at(1_050, 3_050))));
+    }
+
+    #[test]
+    fn a_partly_updated_grid_equals_one_built_from_scratch() {
+        let mut terrain = trenched();
+        for def in [foot(), wheels(), tracks()] {
+            let mut grid = NavGrid::new(def.clone(), &terrain);
+            let before = grid.changes();
+            // On a corner where four chunks meet, so all their borders matter.
+            terrain.explode(at(3_190, 3_210), 520, 200);
+            terrain.explode(at(900, 5_000), 300, 100);
+            grid.update(&terrain);
+            assert!(grid.changes() > before);
+            let fresh = NavGrid::new(def, &terrain);
+            assert_eq!(grid.cost, fresh.cost);
+            assert_eq!(grid.links, fresh.links);
+            let settled = grid.changes();
+            grid.update(&terrain);
+            assert_eq!(grid.changes(), settled, "nothing new to see");
+        }
+    }
+
+    #[test]
+    fn a_soldier_can_always_leave_a_shelled_trench() {
+        let mut terrain = trenched();
+        for i in 0..14 {
+            terrain.explode(at(1_000 + i * 330, 3_120 + (i % 3) * 80), 300, 100);
+            let mut grid = NavGrid::new(foot(), &terrain);
+            grid.refresh_regions();
+            let outside = grid.region_near(at(3_200, 500));
+            for x in 0..64 {
+                let floor = at(x * 100 + 50, 3_250);
+                assert_eq!(grid.region_near(floor), outside, "shell {i}, x {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn sliding_stops_at_a_wall_and_keeps_the_rest_of_the_motion() {
+        let mut terrain = Terrain::flat(64);
+        for z in 0..64 {
+            terrain.build_wall(40, z, 300);
+        }
+        let grid = NavGrid::new(foot(), &terrain);
+        let margin = Fx::from_cm(30);
+        let mut pos = at(3_900, 1_000);
+        for _ in 0..20 {
+            pos = grid.slide(pos, at(20, 20), margin, true).0;
+        }
+        assert_eq!(pos.to_cm(), [3_970, 1_400]);
+    }
+
+    #[test]
+    fn pushing_never_makes_anyone_climb() {
+        let grid = NavGrid::new(foot(), &trenched());
+        let floor = at(3_200, 3_200);
+        let mut pushed = floor;
+        for _ in 0..40 {
+            pushed = grid.slide(pushed, at(0, -20), Fx::ZERO, false).0;
+        }
+        assert!(pushed.z >= Fx::from_int(31), "{pushed:?}");
+        let mut climbs = 0;
+        let mut walked = floor;
+        for _ in 0..40 {
+            let (pos, climbed) = grid.slide(walked, at(0, -20), Fx::ZERO, true);
+            walked = pos;
+            climbs += u32::from(climbed);
+        }
+        assert_eq!(climbs, 1);
+        assert!(walked.z < Fx::from_int(29), "{walked:?}");
+    }
+
+    #[test]
+    fn a_deep_crater_is_a_trap_with_a_way_out_but_a_walled_yard_is_not() {
+        let mut terrain = Terrain::flat(64);
+        terrain.explode(at(1_600, 1_600), 520, 250);
+        for i in 40..50 {
+            for (x, z) in [(i, 40), (i, 49), (40, i), (49, i)] {
+                terrain.build_wall(x, z, 300);
+            }
+        }
+        let mut grid = NavGrid::new(wheels(), &terrain);
+        grid.refresh_regions();
+        let (crater, yard) = (at(1_650, 1_650), at(4_450, 4_450));
+        let outside = grid.region_near(at(3_200, 1_600));
+        assert!(grid.trapped(grid.cell_at(crater)));
+        assert_eq!(grid.region_near(crater), outside);
+        assert!(!grid.trapped(grid.cell_at(yard)));
+        assert_ne!(grid.region_near(yard), outside);
+
+        let crawl = |mut pos: Vec2| {
+            for _ in 0..60 {
+                pos = grid.slide(pos, at(20, 0), Fx::ZERO, true).0;
+            }
+            pos.to_cm()[0]
+        };
+        assert!(crawl(crater) > 2_400);
+        assert!(crawl(yard) < 5_000);
+    }
+
+    #[test]
+    fn the_way_out_goes_round_rock_even_if_the_far_side_is_nearer() {
+        // A vehicle on a ledge between a cliff to the east and a drop on the
+        // other sides that is too steep for it but only earth.
+        let mut terrain = Terrain::flat(64);
+        for z in 26..39 {
+            for x in 26..32 {
+                terrain.shape(x, z, 200, Surface::Soil);
+            }
+            terrain.shape(32, z, 900, Surface::Rock);
+        }
+        let mut grid = NavGrid::new(wheels(), &terrain);
+        grid.refresh_regions();
+        let from = grid.cell_at(at(3_050, 3_250));
+        let way = grid.way_out(from).expect("there is a way");
+        let end = grid.split(*way.last().unwrap());
+        assert!(grid.trapped(from) && !grid.trapped(*way.last().unwrap()));
+        assert!(end.0 <= 32, "{end:?}");
+        let mut before = from;
+        for &cell in &way {
+            let side = (0..4)
+                .find(|&side| grid.beside(before, side) == cell)
+                .unwrap();
+            assert_ne!(grid.links(before) & (0x11 << side), 0);
+            before = cell;
+        }
+    }
+
+    #[test]
+    fn a_detour_leads_round_a_wall_in_a_few_straight_lines() {
+        let mut terrain = Terrain::flat(64);
+        for x in 20..40 {
+            terrain.build_wall(x, 32, 300);
+        }
+        for def in [foot(), wheels(), tracks()] {
+            let grid = NavGrid::new(def, &terrain);
+            let (from, to) = (at(3_550, 2_950), at(3_450, 3_650));
+            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
+            assert!(way.len() <= 5, "{way:?}");
+            assert_eq!(way[0], to);
+            let (mut pos, mut length) = (from, Fx::ZERO);
+            while let Some(next) = way.pop() {
+                assert!(grid.straight(pos, next, false), "{pos:?} to {next:?}");
+                length += (next - pos).length();
+                pos = next;
+            }
+            assert!(length < Fx::from_int(20), "{length:?}");
+        }
+    }
+
+    #[test]
+    fn a_detour_that_is_too_long_or_impossible_is_given_up() {
+        let mut terrain = Terrain::flat(64);
+        for x in 0..64 {
+            terrain.build_wall(x, 32, 300);
+        }
+        let grid = NavGrid::new(foot(), &terrain);
+        assert_eq!(grid.detour(at(3_250, 3_150), at(3_250, 3_350), 1_500), None);
+        assert_eq!(grid.detour(at(150, 150), at(6_250, 2_250), 5), None);
+    }
+
+    #[test]
+    fn a_detour_may_climb() {
+        let grid = NavGrid::new(foot(), &trenched());
+        let way = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500);
+        assert!(way.is_some_and(|way| way.len() >= 2));
+    }
+
+    #[test]
+    fn nearest_finds_the_closest_cell_and_not_just_the_first_ring() {
+        let grid = NavGrid::new(foot(), &Terrain::flat(64));
+        // A corner of ring 2 is further away than the side of ring 3 is not.
+        let corner = grid.cell_at(at(3_450, 3_450));
+        let side = grid.cell_at(at(3_250, 3_550));
+        let found = grid.nearest(at(3_250, 3_250), 9, |c| c == corner || c == side);
+        assert_eq!(found, Some(corner));
+        let far = grid.cell_at(at(3_550, 3_550));
+        let found = grid.nearest(at(3_250, 3_250), 9, |c| c == far || c == side);
+        assert_eq!(found, Some(side));
+        assert_eq!(grid.nearest(at(3_250, 3_250), 9, |_| false), None);
+    }
+
+    #[test]
+    fn the_ridge_on_the_shipped_map_can_only_be_passed_at_the_gap() {
+        let maps = serde_json::from_str(include_str!("../../../data/maps.json")).unwrap();
+        let map: crate::map::MapDef = serde_json::from_str(r#"{"base":"broken_ridge"}"#).unwrap();
+        let mut terrain = map.build(&maps).unwrap();
+        for def in [foot(), wheels(), tracks()] {
+            assert!(joined(def, &terrain, at(12_800, 2_000), at(12_800, 24_000)));
+        }
+        // Close the gap with a wall. Nothing may get past anywhere else.
+        for x in 100..165 {
+            for z in 98..102 {
+                terrain.build_wall(x, z, 2_000);
+            }
+        }
+        for def in [foot(), wheels(), tracks()] {
+            assert!(!joined(
+                def,
+                &terrain,
+                at(12_800, 2_000),
+                at(12_800, 24_000)
+            ));
+        }
+    }
+}

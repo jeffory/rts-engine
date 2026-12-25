@@ -1,8 +1,8 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 export const HEADER_WORDS = 4;
-export const COLUMNS = 5;
+export const COLUMNS = 6;
 
 const METRES = 1 / 65536;
 
@@ -18,6 +18,9 @@ export interface Snapshot {
   zOf(index: number): number;
   kindOf(index: number): number;
   ownerOf(index: number): number;
+  /** Which way it faces, as a vector of length 1. */
+  facingXOf(index: number): number;
+  facingZOf(index: number): number;
 }
 
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
@@ -27,7 +30,8 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   }
   const column = (index: number) =>
     new Int32Array(buffer, (HEADER_WORDS + index * count) * 4, count);
-  const [ids, x, z, unitIds, packed] = [column(0), column(1), column(2), column(3), column(4)];
+  const [ids, x, z] = [column(0), column(1), column(2)];
+  const [unitIds, packed, facing] = [column(3), column(4), column(5)];
   return {
     buffer,
     tick,
@@ -39,5 +43,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => (packed[i] ?? 0) & 0xffff,
     ownerOf: (i) => (packed[i] ?? 0) >>> 16,
+    facingXOf: (i) => (((facing[i] ?? 0) << 16) >> 16) / 16384,
+    facingZOf: (i) => ((facing[i] ?? 0) >> 16) / 16384,
   };
 }

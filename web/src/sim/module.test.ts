@@ -1,14 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, test } from "vitest";
-import { joinData, SimModule } from "./module.ts";
+import { TEST_DATA } from "../testing.ts";
+import { SimModule } from "./module.ts";
+import { decodeRoutes } from "./routes.ts";
 import { decodeSnapshot } from "./snapshot.ts";
 
-const DATA = joinData({
-  "data/units.json": JSON.stringify({
-    squad: { members: 3, speed_cm_s: 400, spacing_cm: 150 },
-    truck: { members: 1, speed_cm_s: 1000, spacing_cm: 400 },
-  }),
-});
 const SCENARIO = JSON.stringify({
   name: "bindings",
   seed: 4,
@@ -28,7 +24,7 @@ beforeAll(async () => {
 
 async function loaded(seed?: bigint): Promise<SimModule> {
   const sim = await SimModule.create(wasm);
-  sim.load(DATA, SCENARIO, seed);
+  sim.load(TEST_DATA, SCENARIO, seed);
   return sim;
 }
 
@@ -52,7 +48,10 @@ describe("SimModule", () => {
   test("describes the battle so the renderer can name unit kinds", async () => {
     expect((await loaded()).info()).toEqual({
       map_size_m: 128,
-      unit_kinds: ["squad", "truck"],
+      unit_kinds: [
+        { name: "squad", radius_cm: 35 },
+        { name: "truck", radius_cm: 150 },
+      ],
       sandbox: true,
     });
   });
@@ -64,8 +63,32 @@ describe("SimModule", () => {
     sim.step(20);
     expect(decodeSnapshot(sim.snapshot()).xOf(0)).toBe(start);
     sim.command(0, { move: { units: [0], to_cm: [9000, 2000] } });
-    sim.step(20);
+    sim.step(40);
     expect(decodeSnapshot(sim.snapshot()).xOf(0)).toBeGreaterThan(start + 9);
+  });
+
+  test("snapshots say which way a unit faces", async () => {
+    const sim = await loaded();
+    sim.command(0, { move: { units: [0], to_cm: [9000, 2000] } });
+    sim.step(40);
+    const snapshot = decodeSnapshot(sim.snapshot());
+    expect(snapshot.facingXOf(0)).toBeCloseTo(1, 1);
+    expect(snapshot.facingZOf(0)).toBeCloseTo(0, 1);
+  });
+
+  test("routes lead from a unit to its place and its queued orders", async () => {
+    const sim = await loaded();
+    expect(decodeRoutes(sim.routes([0, 1]))).toEqual([
+      { unit: 0, points: [], places: [] },
+      { unit: 1, points: [], places: [] },
+    ]);
+    sim.command(1, { move: { units: [1], to_cm: [9000, 7000] } });
+    sim.command(1, { move: { units: [1], to_cm: [9000, 3000], queue: true } });
+    sim.step(1);
+    const [route] = decodeRoutes(sim.routes([1]));
+    expect(route?.places).toHaveLength(3);
+    expect(Math.abs((route?.points[0]?.[0] ?? 0) - 60)).toBeLessThan(3);
+    expect(route?.points.at(-1)).toEqual([90, 30]);
   });
 
   test("a seed above 2^53 survives the crossing", async () => {
@@ -75,7 +98,7 @@ describe("SimModule", () => {
 
   test("bad input is reported with the reason", async () => {
     const sim = await SimModule.create(wasm);
-    expect(() => sim.load(DATA, '{"name": 5}')).toThrow(/scenario/);
+    expect(() => sim.load(TEST_DATA, '{"name": 5}')).toThrow(/scenario/);
   });
 
   test('a panic surfaces its message instead of a bare "unreachable"', async () => {

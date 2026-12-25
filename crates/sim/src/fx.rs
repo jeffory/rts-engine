@@ -138,6 +138,84 @@ impl Vec2 {
         let scale = |v: Fx| Fx::checked(i64::from(v.0) * i64::from(length.0) / current);
         Vec2::new(scale(self.x), scale(self.z))
     }
+
+    /// At most this long, in the same direction.
+    pub fn at_most(self, length: Fx) -> Vec2 {
+        if self.length() > length {
+            self.with_length(length)
+        } else {
+            self
+        }
+    }
+
+    pub fn dot(self, rhs: Vec2) -> Fx {
+        let product = |a: Fx, b: Fx| i64::from(a.0) * i64::from(b.0);
+        Fx::checked((product(self.x, rhs.x) + product(self.z, rhs.z)) / SCALE)
+    }
+
+    /// Positive if `rhs` lies clockwise of this, seen from above with north
+    /// (-z) at the top.
+    pub fn cross(self, rhs: Vec2) -> Fx {
+        self.dot(Vec2::new(rhs.z, -rhs.x))
+    }
+
+    /// A quarter turn clockwise, seen from above.
+    pub fn right(self) -> Vec2 {
+        Vec2::new(-self.z, self.x)
+    }
+}
+
+/// The most that something turns in one tick.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Turn {
+    sin: Fx,
+    cos: Fx,
+}
+
+impl Turn {
+    /// A turning rate, shared out over the ticks in a second. Good to a tenth
+    /// of a degree for up to 45 degrees per tick, which is where it stops.
+    pub fn from_degrees(per_second: i32, ticks: i32) -> Turn {
+        // Pi / 180 in 1/2^32ths, for enough digits.
+        const RADIAN: i64 = 74_961_321;
+        let degrees = i64::from(per_second.clamp(0, 45 * ticks));
+        let a = Fx::checked(degrees * RADIAN / i64::from(ticks) / SCALE);
+        let square = a * a;
+        let (six, twenty) = (Fx::from_int(6), Fx::from_int(20));
+        let sin = a - a * square / six * (Fx::from_int(1) - square / twenty);
+        let rest = SCALE * SCALE - i64::from(sin.0) * i64::from(sin.0);
+        Turn {
+            sin,
+            cos: Fx::checked(rest.isqrt()),
+        }
+    }
+
+    /// Turns one unit vector towards another by at most this angle.
+    pub fn apply(self, from: Vec2, to: Vec2) -> Vec2 {
+        if from.dot(to) >= self.cos {
+            return to;
+        }
+        let side = if from.cross(to) >= Fx::ZERO {
+            self.sin
+        } else {
+            -self.sin
+        };
+        (from * self.cos + from.right() * side).with_length(Fx::from_int(1))
+    }
+}
+
+impl Mul<Fx> for Vec2 {
+    type Output = Vec2;
+    fn mul(self, rhs: Fx) -> Vec2 {
+        Vec2::new(self.x * rhs, self.z * rhs)
+    }
+}
+
+impl Neg for Vec2 {
+    type Output = Vec2;
+    fn neg(self) -> Vec2 {
+        Vec2::new(-self.x, -self.z)
+    }
 }
 
 impl Add for Vec2 {
@@ -208,5 +286,41 @@ mod tests {
     #[test]
     fn with_length_of_zero_vector_is_zero() {
         assert_eq!(Vec2::ZERO.with_length(Fx::from_int(3)), Vec2::ZERO);
+    }
+
+    #[test]
+    fn right_is_east_when_facing_north() {
+        let north = Vec2::from_cm([0, -100]);
+        let east = Vec2::from_cm([100, 0]);
+        assert_eq!(north.right(), east);
+        assert!(north.cross(east) > Fx::ZERO);
+        assert!(east.cross(north) < Fx::ZERO);
+        assert_eq!(north.dot(east), Fx::ZERO);
+    }
+
+    #[test]
+    fn turning_takes_the_short_way_round_at_the_given_rate() {
+        let turn = Turn::from_degrees(90, 20);
+        let (north, east) = (Vec2::from_cm([0, -100]), Vec2::from_cm([100, 0]));
+        for (from, to) in [(north, east), (east, north), (north, -east), (-east, north)] {
+            let mut facing = from;
+            for tick in 1..=20 {
+                assert_ne!(facing, to, "there after {tick} ticks");
+                facing = turn.apply(facing, to);
+                assert!((facing.length() - Fx::from_int(1)).to_cm() == 0);
+            }
+            assert!((facing - to).length() < Fx::from_cm(1), "{facing:?}");
+        }
+    }
+
+    #[test]
+    fn it_can_turn_right_round() {
+        let turn = Turn::from_degrees(360, 20);
+        let north = Vec2::from_cm([0, -100]);
+        let mut facing = north;
+        for _ in 0..11 {
+            facing = turn.apply(facing, -north);
+        }
+        assert_eq!(facing, -north);
     }
 }

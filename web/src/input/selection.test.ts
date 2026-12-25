@@ -1,0 +1,78 @@
+import { describe, expect, test } from "vitest";
+import { type Body, bodyAt, boxBetween, unitsIn } from "./pick-units.ts";
+import { Selection } from "./selection.ts";
+
+describe("Selection", () => {
+  test("shift-clicking adds, and removes what was already selected", () => {
+    const selection = new Selection();
+    selection.replace([3]);
+    selection.toggle([1, 3]);
+    expect(selection.units).toEqual([1, 3]);
+    selection.toggle([3]);
+    expect(selection.units).toEqual([1]);
+  });
+
+  test("groups come back as saved, whatever was selected since", () => {
+    const selection = new Selection();
+    selection.replace([4, 2]);
+    selection.save(1);
+    selection.replace([9]);
+    expect(selection.recall(1)).toBe(true);
+    expect(selection.units).toEqual([2, 4]);
+    expect(selection.recall(7)).toBe(false);
+    expect(selection.units).toEqual([2, 4]);
+  });
+
+  test("dead units leave the selection and their groups", () => {
+    const selection = new Selection();
+    selection.replace([1, 2]);
+    selection.save(1);
+    selection.keep(new Set([2, 5]));
+    expect(selection.units).toEqual([2]);
+    selection.clear();
+    selection.recall(1);
+    expect(selection.units).toEqual([2]);
+    selection.keep(new Set([5]));
+    expect(selection.recall(1)).toBe(false);
+  });
+
+  test("the version changes only when the selection does", () => {
+    const selection = new Selection();
+    selection.replace([1]);
+    const { version } = selection;
+    selection.keep(new Set([1]));
+    selection.save(2);
+    expect(selection.version).toBe(version);
+    selection.clear();
+    expect(selection.version).toBeGreaterThan(version);
+  });
+});
+
+describe("picking", () => {
+  const body = (unit: number, x: number, y: number, radius = 5): Body => ({
+    unit,
+    x,
+    y,
+    radius,
+    kind: 0,
+    owner: 0,
+  });
+
+  test("a click takes the nearest body, and nothing if all are too far", () => {
+    const bodies = [body(1, 100, 100), body(2, 118, 100)];
+    expect(bodyAt(bodies, 107, 100)?.unit).toBe(1);
+    expect(bodyAt(bodies, 111, 100)?.unit).toBe(2);
+    expect(bodyAt(bodies, 100, 120)).toBeUndefined();
+  });
+
+  test("a soldier standing against a tank can still be clicked", () => {
+    const bodies = [body(1, 100, 100, 50), body(2, 140, 100)];
+    expect(bodyAt(bodies, 139, 101)?.unit).toBe(2);
+    expect(bodyAt(bodies, 80, 100)?.unit).toBe(1);
+  });
+
+  test("a box takes a whole squad if it touches one member, dragged either way", () => {
+    const bodies = [body(1, 10, 10), body(1, 90, 90), body(2, 200, 200), body(1, 95, 90)];
+    expect(unitsIn(bodies, boxBetween({ x: 100, y: 100 }, { x: 50, y: 50 }))).toEqual([1]);
+  });
+});

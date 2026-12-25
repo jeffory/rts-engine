@@ -1,5 +1,6 @@
 /** Overlays, numbers and a shelling tool. Development builds only. */
 
+import type { Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 
@@ -20,7 +21,7 @@ export class DevPanel {
   #frames = 0;
   #since = performance.now();
 
-  constructor(view: View, sim: SimClient, surface: HTMLElement) {
+  constructor(view: View, sim: SimClient, surface: HTMLElement, player: Player) {
     this.#view = view;
     this.#sim = sim;
     const panel = document.createElement("form");
@@ -28,8 +29,14 @@ export class DevPanel {
     panel.append(
       this.#numbers,
       this.#shellPicker(),
-      this.#overlay("Show rebuilt terrain chunks", view.terrain.rebuilt),
+      this.#overlay("Show all routes and places", (on) => {
+        player.showAllRoutes = on;
+      }),
+      this.#overlay("Show rebuilt terrain chunks", (on) => {
+        view.terrain.rebuilt.visible = on;
+      }),
     );
+    player.claimed = () => this.#armed;
     document.body.append(panel);
     surface.addEventListener("pointerdown", (event) => {
       if (event.button === 0) this.#fire(event.clientX, event.clientY);
@@ -50,6 +57,11 @@ export class DevPanel {
     this.#shell.disabled = !this.#sim.info?.sandbox;
   }
 
+  /** Whether a click drops a shell instead of selecting. */
+  get #armed(): boolean {
+    return this.#shell.value !== "" && !this.#shell.disabled;
+  }
+
   #fire(clientX: number, clientY: number): void {
     const shell = SHELLS[this.#shell.value as Shell];
     if (!shell || !this.#sim.info?.sandbox) return;
@@ -68,18 +80,16 @@ export class DevPanel {
       ["mortar", "a mortar shell"],
       ["heavy", "a heavy shell"],
     ] as const) {
-      this.#shell.add(new Option(text, value, value === "mortar", value === "mortar"));
+      this.#shell.add(new Option(text, value));
     }
     label.append("Click the ground to drop ", this.#shell);
     return label;
   }
 
-  #overlay(text: string, object: { visible: boolean }): HTMLElement {
+  #overlay(text: string, show: (on: boolean) => void): HTMLElement {
     const [label, box] = [document.createElement("label"), document.createElement("input")];
     box.type = "checkbox";
-    box.addEventListener("change", () => {
-      object.visible = box.checked;
-    });
+    box.addEventListener("change", () => show(box.checked));
     label.append(box, ` ${text}`);
     return label;
   }

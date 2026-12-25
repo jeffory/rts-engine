@@ -13,6 +13,8 @@ export interface Frame {
   packed: Int32Array;
   x: Float32Array;
   z: Float32Array;
+  /** Radians clockwise from north (-z), seen from above. */
+  heading: Float32Array;
 }
 
 function emptyFrame(capacity: number): Frame {
@@ -23,6 +25,7 @@ function emptyFrame(capacity: number): Frame {
     packed: new Int32Array(capacity),
     x: new Float32Array(capacity),
     z: new Float32Array(capacity),
+    heading: new Float32Array(capacity),
   };
 }
 
@@ -99,6 +102,10 @@ export class Interpolator {
       const [fromX, fromZ] = known ? [previous.xOf(p), previous.zOf(p)] : [x, z];
       frame.x[i] = fromX + (x - fromX) * amount;
       frame.z[i] = fromZ + (z - fromZ) * amount;
+      const [toX, toZ] = [next.facingXOf(i), next.facingZOf(i)];
+      const [wasX, wasZ] = known ? [previous.facingXOf(p), previous.facingZOf(p)] : [toX, toZ];
+      const facingX = wasX + (toX - wasX) * amount;
+      frame.heading[i] = Math.atan2(facingX, -(wasZ + (toZ - wasZ) * amount));
     }
   }
 }

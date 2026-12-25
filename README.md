@@ -12,10 +12,27 @@ scripts/qa.sh               browser and frame-rate tests, with screenshots in
                             web/test-results (stop the dev server first)
 scripts/prepare-model.sh    turn a generated GLB into a game model
 
-target/release/sim-cli run scenarios/moving-dots.json
+target/release/sim-cli run scenarios/crossing.json
+target/release/sim-cli check scenarios/crossing.json     (with several seeds)
 target/release/sim-cli replay saved.replay.json
 ```
 
-Arrow keys or the screen edges move the camera, Q and E or a middle-button drag turn it, and the wheel zooms. In the default `sandbox` scenario, clicking the ground drops a shell.
+## Controls
+
+| Input | What it does |
+| --- | --- |
+| Arrow keys, or the pointer at a screen edge | Move the camera |
+| Q and E, or drag with the middle button | Turn the camera |
+| Wheel | Zoom |
+| Click, or drag a box | Select your units |
+| Shift with a click or box | Add to the selection. A click on a selected unit removes it |
+| Double-click | Select all units of that type on screen |
+| Shift and 1 to 9 | Save the selection as a group |
+| 1 to 9 | Select a group. Twice in a row also moves the camera there |
+| Right-click | Move. With Shift, after the orders already given |
+| S | Stop |
+| Escape | Clear the selection |
+
+Development builds have a panel at the bottom left with overlays and, in the default `sandbox` scenario, a choice of shells to drop with a click.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera and reads state.

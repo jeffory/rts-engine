@@ -14,9 +14,29 @@ function snapshot(tick: number, entities: [number, number][]) {
   return decodeSnapshot(words.buffer);
 }
 
+function facing(tick: number, x: number, z: number) {
+  const words = new Int32Array(HEADER_WORDS + COLUMNS);
+  words.set([SNAPSHOT_VERSION, tick, 1, 0]);
+  words[HEADER_WORDS + 5] = ((x * 16384) & 0xffff) | ((z * 16384) << 16);
+  return decodeSnapshot(words.buffer);
+}
+
 const TICK = 1 / 20;
 
 describe("Interpolator", () => {
+  test("turns the short way round, through north", () => {
+    const view = new Interpolator();
+    const [sin, cos] = [Math.sin(0.4), Math.cos(0.4)];
+    view.push(facing(0, -sin, -cos));
+    view.push(facing(1, sin, -cos));
+    view.advance(0);
+    expect(view.frame.heading[0]).toBeCloseTo(-0.4, 2);
+    view.advance(TICK / 2);
+    expect(view.frame.heading[0]).toBeCloseTo(0, 2);
+    view.advance(TICK / 2);
+    expect(view.frame.heading[0]).toBeCloseTo(0.4, 2);
+  });
+
   test("moves smoothly between ticks, one tick behind the newest", () => {
     const view = new Interpolator();
     view.push(snapshot(0, [[7, 0]]));

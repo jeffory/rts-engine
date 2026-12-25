@@ -1,0 +1,197 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+/** The middle of a unit on the page. */
+async function spot(page: Page, unit: number): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate((unit) => {
+    const members = window.rts?.bodies().filter((body) => body.unit === unit) ?? [];
+    return members[0] ? { x: members[0].x, y: members[0].y } : null;
+  }, unit);
+  if (!at) throw new Error(`unit ${unit} is not in view`);
+  return at;
+}
+
+const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? []);
+
+/** Own units that are in view, by kind. */
+async function own(page: Page): Promise<{ squads: number[]; tank: number }> {
+  return page.evaluate(() => {
+    const kinds = new Map(window.rts?.state().entities.map((e) => [e.unit, e.kind]));
+    const inside = (b: { x: number; y: number }) =>
+      b.x > 20 && b.y > 20 && b.x < innerWidth - 20 && b.y < innerHeight - 160;
+    const bodies = window.rts?.bodies().filter((b) => b.owner === 0 && inside(b)) ?? [];
+    const of = (kind: string) =>
+      [...new Set(bodies.map((b) => b.unit))].filter((unit) => kinds.get(unit) === kind);
+    return { squads: of("rifle_squad"), tank: of("heavy_vehicle")[0] ?? -1 };
+  });
+}
+
+/** The sandbox from high enough to see several squads and the tank. */
+async function sandbox(page: Page): Promise<string[]> {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
+  await page.waitForTimeout(500);
+  return problems;
+}
+
+test("clicks, shift-clicks and double-clicks select units", async ({ page }) => {
+  const problems = await sandbox(page);
+  const { squads, tank } = await own(page);
+  expect(squads.length).toBeGreaterThan(1);
+  const [first = -1, second = -1] = squads;
+
+  const click = async (unit: number, shift = false) => {
+    const { x, y } = await spot(page, unit);
+    // Far enough apart not to be taken for a double-click.
+    await page.waitForTimeout(400);
+    if (shift) await page.keyboard.down("Shift");
+    await page.mouse.click(x, y);
+    if (shift) await page.keyboard.up("Shift");
+  };
+  await click(first);
+  expect(await selected(page)).toEqual([first]);
+  await expect(page.locator("#selection")).toHaveText("1 Rifle squad");
+  await click(tank, true);
+  expect(await selected(page)).toEqual([first, tank].sort((a, b) => a - b));
+  await click(first, true);
+  expect(await selected(page)).toEqual([tank]);
+
+  const { x, y } = await spot(page, second);
+  await page.mouse.dblclick(x, y);
+  expect(await selected(page)).toEqual(expect.arrayContaining(squads));
+  expect(await selected(page)).not.toContain(tank);
+
+  await page.keyboard.press("Escape");
+  expect(await selected(page)).toEqual([]);
+  await expect(page.locator("#selection")).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("dragging a box selects own units, and groups bring them back", async ({ page }) => {
+  await sandbox(page);
+  await page.mouse.move(30, 30);
+  await page.mouse.down();
+  await page.mouse.move(1570, 740, { steps: 4 });
+  await expect(page.locator("#box")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator("#box")).toBeHidden();
+  const boxed = await selected(page);
+  const { squads, tank } = await own(page);
+  expect(boxed).toEqual(expect.arrayContaining([...squads, tank]));
+  const owners = await page.evaluate(
+    (units) =>
+      window.rts
+        ?.state()
+        .entities.filter((e) => units.includes(e.unit ?? -1))
+        .map((e) => e.owner),
+    boxed,
+  );
+  expect(new Set(owners)).toEqual(new Set([0]));
+
+  await page.keyboard.press("Shift+Digit1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Digit1");
+  expect(await selected(page)).toEqual(boxed);
+
+  // Twice in a row also brings the group into view.
+  const camera = () => page.evaluate(() => window.rts?.camera({}));
+  await page.evaluate(() => window.rts?.camera({ x: 30, z: 40 }));
+  await page.keyboard.press("Digit1");
+  await page.keyboard.press("Digit1");
+  await page.waitForTimeout(1500);
+  expect((await camera())?.x).toBeGreaterThan(80);
+  expect((await camera())?.z).toBeGreaterThan(130);
+});
+
+test("an order is marked on the next frame, before the simulation has it", async ({ page }) => {
+  await sandbox(page);
+  const { squads } = await own(page);
+  // Paused, so whatever shows up cannot come from the simulation.
+  const seen = await page.evaluate(
+    async (units) => {
+      const rts = window.rts;
+      if (!rts) throw new Error("no debug API");
+      rts.select(units);
+      await new Promise((done) => requestAnimationFrame(done));
+      const before = { pings: rts.pings(), tick: rts.state().tick };
+      document.querySelector("#view canvas")?.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          button: 2,
+          clientX: 800,
+          clientY: 200,
+          bubbles: true,
+        }),
+      );
+      await new Promise((done) => requestAnimationFrame(done));
+      return { before, pings: rts.pings(), tick: rts.state().tick };
+    },
+    squads.slice(0, 1),
+  );
+  expect(seen.before.pings).toBe(0);
+  expect(seen.pings).toBe(1);
+  expect(seen.tick).toBe(seen.before.tick);
+});
+
+test("right-click moves, shift queues and S stops", async ({ page }) => {
+  const problems = await sandbox(page);
+  const { squads } = await own(page);
+  const [unit = -1] = squads;
+  await page.evaluate((unit) => window.rts?.select([unit]), unit);
+  const step = (ticks: number) => page.evaluate((ticks) => window.rts?.step(ticks), ticks);
+  const route = () =>
+    page.evaluate(async (unit) => (await window.rts?.routes([unit]))?.[0]?.points ?? [], unit);
+  const ground = (x: number, y: number) =>
+    page.evaluate(([x, y]) => window.rts?.groundAt(x, y), [x, y] as const);
+
+  const [first, second] = [await ground(800, 220), await ground(420, 200)];
+  await page.mouse.click(800, 220, { button: "right" });
+  await page.keyboard.down("Shift");
+  await page.mouse.click(420, 200, { button: "right" });
+  await page.keyboard.up("Shift");
+  await step(2);
+  const points = await route();
+  const [endX = 0, endZ = 0] = points.at(-1) ?? [];
+  expect(Math.hypot(endX - (second?.x ?? 0), endZ - (second?.z ?? 0))).toBeLessThan(4);
+  const passes = points.map(([x, z]) => Math.hypot(x - (first?.x ?? 0), z - (first?.z ?? 0)));
+  expect(Math.min(...passes)).toBeLessThan(4);
+
+  await page.keyboard.press("KeyS");
+  await step(40);
+  expect(await route()).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("routes can be shown while snapshots come and go", async ({ page }) => {
+  const problems = await openAt(page, "passing", 0);
+  await page.evaluate(async () => {
+    window.rts?.show("routes", true);
+    // Each burst replaces the snapshot that a request for routes began with.
+    for (let i = 0; i < 40; i++) {
+      await window.rts?.step(10);
+      await new Promise((done) => setTimeout(done, 30));
+    }
+  });
+  expect(problems).toEqual([]);
+});
+
+test("screenshots", async ({ page }, info) => {
+  const problems = await openAt(page, "crossing", 300);
+  const shot = async (name: string, view: { x: number; z: number; distance: number }) => {
+    await page.evaluate(async (view) => {
+      window.rts?.camera(view);
+      await window.rts?.rendered();
+    }, view);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  };
+  await page.evaluate(() => window.rts?.show("routes", true));
+  await shot("routes", { x: 128, z: 128, distance: 150 });
+  await page.evaluate(() => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.show("routes", false);
+    window.rts?.select([...new Set(units)].filter((unit) => unit % 3 === 0));
+  });
+  await page.evaluate(() => window.rts?.step(150));
+  await shot("chokepoint", { x: 128, z: 104, distance: 70 });
+  expect(problems).toEqual([]);
+});

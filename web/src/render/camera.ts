@@ -55,6 +55,11 @@ export class CameraRig {
     this.pose = { ...this.#goal };
   }
 
+  /** Goes there smoothly. */
+  glide(x: number, z: number): void {
+    [this.#goal.x, this.#goal.z] = [x, z];
+  }
+
   /** One notch of a mouse wheel is 1. Positive moves away. */
   zoom(notches: number): void {
     const distance = this.#goal.distance * ZOOM_PER_NOTCH ** notches;

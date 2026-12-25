@@ -12,6 +12,7 @@ test("clicking the ground drops a shell there", async ({ page }) => {
     });
   // The view keeps moving after a jump until the ground height has settled.
   await page.waitForTimeout(500);
+  await page.selectOption("select[name=shell]", "mortar");
   const before = await height();
   await page.mouse.click(900, 400);
   await page.evaluate(async () => {

@@ -1,5 +1,31 @@
 {
-  "rifle_squad": { "members": 8, "speed_cm_s": 420, "spacing_cm": 160 },
-  "light_vehicle": { "members": 1, "speed_cm_s": 1100, "spacing_cm": 400 },
-  "heavy_vehicle": { "members": 1, "speed_cm_s": 520, "spacing_cm": 600 }
+  "rifle_squad": {
+    "members": 8,
+    "movement": "foot",
+    "speed_cm_s": 420,
+    "accel_cm_s2": 1600,
+    "turn_deg_s": 540,
+    "radius_cm": 35,
+    "spacing_cm": 160
+  },
+  "light_vehicle": {
+    "members": 1,
+    "movement": "wheels",
+    "steers": true,
+    "speed_cm_s": 1100,
+    "accel_cm_s2": 700,
+    "turn_deg_s": 150,
+    "radius_cm": 150,
+    "spacing_cm": 400
+  },
+  "heavy_vehicle": {
+    "members": 1,
+    "movement": "tracks",
+    "steers": true,
+    "speed_cm_s": 520,
+    "accel_cm_s2": 300,
+    "turn_deg_s": 70,
+    "radius_cm": 200,
+    "spacing_cm": 600
+  }
 }

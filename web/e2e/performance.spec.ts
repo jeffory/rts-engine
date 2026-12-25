@@ -100,6 +100,28 @@ test("50 craters in quick succession drop no frames", async ({ page }, info) => 
   expect(shelled.frames).toBeGreaterThan(290);
 });
 
+test("400 units pushing through the gap drop no frames", async ({ page }) => {
+  await expectQuietMachine(page);
+  await openAt(page, "passing", 700);
+  await page.evaluate(() => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.select([...new Set(units)]);
+    window.rts?.show("routes", true);
+    window.rts?.camera({ x: 128, z: 104, distance: 90 });
+  });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => window.rts?.resume());
+  const moving = await frameGaps(page, 5000);
+  const { ticks, tickMs } = await page.evaluate(() => {
+    const state = window.rts?.state();
+    return { ticks: (state?.tick ?? 0) - 700, tickMs: state?.tickMs };
+  });
+  console.log("400 units", JSON.stringify({ moving, ticks, tickMs }));
+  expect(ticks).toBeGreaterThan(90);
+  expect(moving.late).toBe(0);
+  expect(moving.frames).toBeGreaterThan(290);
+});
+
 test("a crater is on screen soon after the shell lands", async ({ page }) => {
   await openAt(page, "sandbox", 0);
   const delays = await page.evaluate(async () => {
@@ -122,13 +144,15 @@ test("a crater is on screen soon after the shell lands", async ({ page }) => {
 
 test("shelling again and again does not pile up geometry", async ({ page }) => {
   await openAt(page, "shelling", 0);
+  // Only what has been in view is counted, so the camera must have come to rest.
+  await page.evaluate(() => window.rts?.camera({ x: 125, z: 165, distance: 118 }));
+  await page.waitForTimeout(1500);
   const counts = await page.evaluate(async () => {
     const rts = window.rts;
     if (!rts) throw new Error("no debug API");
     const counts: number[] = [];
     for (let round = 0; round < 4; round++) {
       await rts.load("shelling");
-      rts.camera({ x: 125, z: 165, distance: 118 });
       await rts.step(100);
       await rts.rendered();
       counts.push(rts.cost().geometries);

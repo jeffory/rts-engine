@@ -1,0 +1,751 @@
+//! Moving everyone by one tick: steering, then keeping bodies apart.
+//!
+//! All decisions are made from the positions at the start of the tick and
+//! applied together, so nobody gains from being listed first.
+
+use super::{Entity, World};
+use crate::TICK_RATE;
+use crate::crowd::{Circle, Crowd};
+use crate::flow::{FINENESS, View};
+use crate::fx::{Fx, Vec2};
+use crate::nav::{NavGrid, OPEN_COST};
+use alloc::vec::Vec;
+
+/// Close enough to a place to be there. Things that steer need more room.
+const ARRIVED_CM: i32 = 12;
+const PARKED_CM: i32 = 50;
+/// Within this distance someone walks straight to their place if they can.
+const STRAIGHT_CM: i32 = 4_000;
+/// Within this distance the straight way may lead through a trench.
+const STRAIGHT_CLIMB_CM: i32 = 1_200;
+/// How far ahead people look for others to walk around.
+const LOOK_AHEAD_CM: i32 = 350;
+/// Distance that infantry keep from walls.
+const WALL_MARGIN_CM: i32 = 30;
+const SEPARATION_ROUNDS: u32 = 3;
+
+/// Those this close to the end of their route look for a way round obstacles
+/// themselves when they cannot see their place.
+const DETOUR_METRES: i32 = 45;
+const DETOUR_CELLS: usize = 1_500;
+/// Searches per tick, over everyone. The rest wait their turn.
+const DETOURS_PER_TICK: usize = 6;
+const DETOUR_RETRY_TICKS: u32 = 40;
+
+/// How often progress is checked.
+const CHECK_TICKS: u32 = TICK_RATE as u32;
+
+/// What someone wants to do this tick.
+#[derive(Default)]
+struct Wish {
+    velocity: Vec2,
+    /// See `Entity::ahead`.
+    ahead: Vec2,
+    /// Distance still to go, if known.
+    left: Option<Fx>,
+    arrived: bool,
+}
+
+struct Mover<'a> {
+    index: usize,
+    grid: &'a NavGrid,
+    /// Where the route ends.
+    hub: Vec2,
+    route: Option<View<'a>>,
+    speed: Fx,
+    radius: Fx,
+    comfort: Fx,
+    steers: bool,
+    /// Members of a squad further ahead than this slow down.
+    hurry_limit: Option<u32>,
+}
+
+impl World {
+    pub(super) fn move_everyone(&mut self) {
+        self.plan_detours();
+        let crowd = self.crowd();
+        let mut next = self.entities.clone();
+        for unit in &self.units {
+            let kind = self.data.unit(unit.kind);
+            let grid = self.grid(unit.kind);
+            let route = unit.route.and_then(|key| self.flows.view(key));
+            let members: Vec<usize> = unit.members.iter().map(|&m| self.index_of(m)).collect();
+            let hurry_limit = route.and_then(|r| self.pace(&members, grid, r));
+            for &index in &members {
+                let mover = Mover {
+                    index,
+                    grid,
+                    hub: unit.route.map_or(Vec2::ZERO, |(_, hub)| grid.centre(hub)),
+                    route,
+                    speed: kind.speed_per_tick,
+                    radius: kind.radius,
+                    comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
+                    steers: kind.steers,
+                    hurry_limit,
+                };
+                let e = &mut next[index];
+                if e.climbing > 0 {
+                    e.climbing -= 1;
+                    e.velocity = Vec2::ZERO;
+                    continue;
+                }
+                let Wish {
+                    velocity: wish,
+                    ahead,
+                    left,
+                    arrived,
+                } = self.wish(&mover, &crowd);
+                if arrived {
+                    e.goal = None;
+                }
+                e.ahead = ahead;
+                self.note_progress(e, left, kind.speed_per_tick);
+                let still = wish == Vec2::ZERO && e.goal.is_none();
+                if kind.steers {
+                    let aim = if wish == Vec2::ZERO { e.facing } else { wish };
+                    let aim = aim.with_length(Fx::from_int(1));
+                    e.facing = kind.turn_per_tick.apply(e.facing, aim);
+                    // It slows down for corners and turns sharp ones on the spot.
+                    let turned = e.facing.dot(aim).max(Fx::ZERO);
+                    let target = wish.length() * turned * turned * turned;
+                    let speed = e.velocity.length();
+                    let speed = target.clamp(
+                        speed - kind.accel_per_tick * Fx::from_int(3),
+                        speed + kind.accel_per_tick,
+                    );
+                    e.velocity = e.facing * speed;
+                } else {
+                    e.velocity += (wish - e.velocity).at_most(kind.accel_per_tick);
+                    if !still && e.velocity.length() > kind.speed_per_tick / Fx::from_int(4) {
+                        let aim = e.velocity.with_length(Fx::from_int(1));
+                        e.facing = kind.turn_per_tick.apply(e.facing, aim);
+                    }
+                }
+                let (pos, climbed) = grid.slide(e.pos, e.velocity, margin(grid), true);
+                e.pos = pos;
+                if climbed {
+                    let ticks = grid.climb_distance() / kind.speed_per_tick;
+                    e.climbing = (ticks.raw() >> 16) as u16;
+                }
+            }
+        }
+        self.entities = next;
+        for _ in 0..SEPARATION_ROUNDS {
+            self.separate();
+        }
+        self.settle_or_retry();
+    }
+
+    /// Finds ways round for those near their place who cannot see it, and
+    /// drops the corners that have been passed.
+    fn plan_detours(&mut self) {
+        let count = self.entities.len();
+        let mut searches = 0;
+        for i in 0..count {
+            // Start with someone else each tick, so that everyone gets a turn.
+            let i = (i + self.tick as usize) % count;
+            let e = &self.entities[i];
+            let Some(goal) = e.goal else { continue };
+            let unit = &self.units[usize::from(e.unit.0)];
+            let grid = self.grid(unit.kind);
+            let cell = grid.cell_at(e.pos);
+            if grid.trapped(cell) || self.sees(grid, e.pos, goal) {
+                self.entities[i].detour.clear();
+                continue;
+            }
+            let mut detour = e.detour.clone();
+            // A corner is behind us as soon as the one after it is in sight.
+            while detour.len() > 1 && self.sees(grid, e.pos, detour[detour.len() - 2]) {
+                detour.pop();
+            }
+            let lost = !detour
+                .last()
+                .is_some_and(|&next| self.sees(grid, e.pos, next));
+            if lost {
+                detour.clear();
+                let route = unit.route.and_then(|key| self.flows.view(key));
+                let time = route.and_then(|r| r.time(cell));
+                let close = time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
+                if !close || self.tick < e.detour_from || searches == DETOURS_PER_TICK {
+                    self.entities[i].detour = detour;
+                    continue;
+                }
+                searches += 1;
+                match grid.detour(e.pos, goal, DETOUR_CELLS) {
+                    Some(way) => detour = way,
+                    None => self.entities[i].detour_from = self.tick + DETOUR_RETRY_TICKS,
+                }
+            }
+            self.entities[i].detour = detour;
+        }
+    }
+
+    /// Whether someone can simply walk to a point.
+    fn sees(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
+        let distance = (to - from).length();
+        distance <= Fx::from_cm(STRAIGHT_CM)
+            && grid.straight(from, to, distance <= Fx::from_cm(STRAIGHT_CLIMB_CM))
+    }
+
+    fn crowd(&self) -> Crowd {
+        let mut crowd = Crowd::new(self.terrain.size() as i32);
+        for (tag, e) in self.entities.iter().enumerate() {
+            crowd.add(Circle {
+                tag,
+                pos: e.pos,
+                radius: self.radius_of(tag),
+            });
+        }
+        crowd
+    }
+
+    fn radius_of(&self, entity: usize) -> Fx {
+        let unit = usize::from(self.entities[entity].unit.0);
+        self.data.unit(self.units[unit].kind).radius
+    }
+
+    /// The time left on the route below which a member is too far ahead of the
+    /// rest of the squad.
+    fn pace(&self, members: &[usize], grid: &NavGrid, route: View) -> Option<u32> {
+        if members.len() < 2 {
+            return None;
+        }
+        let mut total = 0u64;
+        for &m in members {
+            total += u64::from(route.time(grid.cell_at(self.entities[m].pos))?);
+        }
+        let lead = 3 * (OPEN_COST * FINENESS) as u32;
+        Some(((total / members.len() as u64) as u32).saturating_sub(lead))
+    }
+
+    fn wish(&self, mover: &Mover, crowd: &Crowd) -> Wish {
+        let me = &self.entities[mover.index];
+        let Some(goal) = me.goal else {
+            return Wish::default();
+        };
+        let cell = mover.grid.cell_at(me.pos);
+        let to_goal = goal - me.pos;
+        let distance = to_goal.length();
+        let close = if mover.steers { PARKED_CM } else { ARRIVED_CM };
+        if distance <= Fx::from_cm(close) {
+            return Wish {
+                arrived: true,
+                ..Wish::default()
+            };
+        }
+        let one = Fx::from_int(1);
+        if mover.grid.trapped(cell) {
+            let next = mover
+                .grid
+                .way_out(cell)
+                .and_then(|way| way.first().copied());
+            let next = next.or_else(|| {
+                // Shut in on all sides. Head for the open and hope for a shell.
+                mover.grid.nearest(me.pos, 14, |c| !mover.grid.trapped(c))
+            });
+            let way = next.map_or(Vec2::ZERO, |c| mover.grid.centre(c) - me.pos);
+            return Wish {
+                velocity: way.with_length(mover.speed / Fx::from_int(2)),
+                ahead: way.with_length(one),
+                ..Wish::default()
+            };
+        }
+
+        let mut speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
+        let way = mover.route.and_then(|r| r.direction(mover.grid, cell));
+        let time = mover.route.and_then(|r| r.time(cell));
+        // The field may not have spread this far yet. Set off if the way is
+        // clear anyway, so that orders are obeyed at once.
+        let straight = match way {
+            None => mover.grid.straight(me.pos, goal, false),
+            Some(_) => self.sees(mover.grid, me.pos, goal),
+        };
+        let (ahead, left) = if straight {
+            (to_goal.with_length(one), distance)
+        } else if let Some(&corner) = me.detour.last() {
+            let legs = me.detour.windows(2).map(|w| (w[0] - w[1]).length());
+            let left = legs.fold((corner - me.pos).length(), |sum, leg| sum + leg);
+            ((corner - me.pos).with_length(one), left)
+        } else if let (Some(way), Some(time)) = (way, time) {
+            if mover.hurry_limit.is_some_and(|limit| time < limit) {
+                speed = speed * Fx::from_int(3) / Fx::from_int(4);
+            }
+            // Every place can be seen from the exact end of the route.
+            let to_hub = mover.hub - me.pos;
+            let ahead = if way != Vec2::ZERO {
+                way
+            } else if to_hub.length() > Fx::from_cm(10) {
+                to_hub.with_length(one)
+            } else {
+                to_goal.with_length(one)
+            };
+            (ahead, metres(time) + (goal - mover.hub).length())
+        } else {
+            return Wish::default();
+        };
+        // Slow down over the last stretch instead of overshooting.
+        let speed = speed.min(distance / Fx::from_int(3));
+        let lean = self.make_room(mover, ahead, distance, crowd);
+        Wish {
+            velocity: (ahead * speed + lean * speed).at_most(speed),
+            ahead,
+            left: Some(left),
+            arrived: false,
+        }
+    }
+
+    /// Which way to lean to keep a distance from others and get round them,
+    /// as a share of the full speed.
+    fn make_room(&self, mover: &Mover, ahead: Vec2, left: Fx, crowd: &Crowd) -> Vec2 {
+        let me = &self.entities[mover.index];
+        let look = Fx::from_cm(LOOK_AHEAD_CM);
+        let mut lean = Vec2::ZERO;
+        for other in crowd.near(me.pos, mover.radius + look) {
+            if other.tag == mover.index {
+                continue;
+            }
+            let them = &self.entities[other.tag];
+            let offset = other.pos - me.pos;
+            let distance = offset.length();
+            let gap = (distance - mover.radius - other.radius).max(Fx::ZERO);
+            if gap < mover.comfort && distance > Fx::ZERO {
+                let push = (mover.comfort - gap) / mover.comfort;
+                lean += -offset.with_length(push * Fx::from_cm(60));
+            }
+            // Someone in the way who is not going the same way: step aside.
+            let forward = offset.dot(ahead);
+            let sideways = ahead.cross(offset);
+            let clear = mover.radius + other.radius + Fx::from_cm(25);
+            let in_the_way = forward > Fx::ZERO
+                && forward < left
+                && sideways < clear
+                && -sideways < clear
+                && them.velocity.dot(ahead) < mover.speed / Fx::from_int(2);
+            if in_the_way {
+                let urgency = Fx::from_int(1) - gap / look;
+                // Both work this out from the difference between their headings,
+                // which gives both the same answer, so they never dodge into
+                // each other's way. Dead ahead, everybody keeps to one side.
+                let turned = (ahead - them.ahead).cross(offset);
+                let side = if turned > Fx::from_cm(-5) {
+                    -ahead.right()
+                } else {
+                    ahead.right()
+                };
+                lean += side * (urgency * Fx::from_cm(90));
+            }
+        }
+        // Never so much that it cancels the way ahead. Whoever has somewhere to
+        // be presses on, and those standing about are nudged out of the way.
+        let forward = lean.dot(ahead);
+        let least = Fx::from_cm(-40);
+        if forward < least {
+            lean += ahead * (least - forward);
+        }
+        lean
+    }
+
+    /// Pushes overlapping bodies apart. The heavier one gives way less.
+    fn separate(&mut self) {
+        let crowd = self.crowd();
+        let slack = Fx::from_cm(2);
+        let mut pushes = alloc::vec![Vec2::ZERO; self.entities.len()];
+        for (i, push) in pushes.iter_mut().enumerate() {
+            let me = &self.entities[i];
+            let radius = self.radius_of(i);
+            for other in crowd.near(me.pos, radius - slack) {
+                if other.tag == i {
+                    continue;
+                }
+                let offset = me.pos - other.pos;
+                let distance = offset.length();
+                let overlap = radius + other.radius - distance;
+                let away = if distance > Fx::ZERO {
+                    offset
+                } else {
+                    // Exactly on top of each other. Any direction will do.
+                    let one = Fx::from_int(1);
+                    Vec2::new(if i < other.tag { one } else { -one }, Fx::ZERO)
+                };
+                let share = self.yields(i, other.tag);
+                *push += away.with_length(overlap * share);
+            }
+        }
+        let most = Fx::from_cm(30);
+        for (i, push) in pushes.into_iter().enumerate() {
+            if push == Vec2::ZERO {
+                continue;
+            }
+            let kind = self.units[usize::from(self.entities[i].unit.0)].kind;
+            let grid = self.grid(kind);
+            let from = self.entities[i].pos;
+            let (pos, _) = grid.slide(from, push.at_most(most), margin(grid), false);
+            self.entities[i].pos = pos;
+        }
+    }
+
+    /// Once a second, notes whether someone got any nearer to their place.
+    fn note_progress(&self, e: &mut Entity, left: Option<Fx>, speed: Fx) {
+        let Some(left) = left else { return };
+        if !(self.tick + e.id.0).is_multiple_of(CHECK_TICKS) {
+            return;
+        }
+        let enough = speed * Fx::from_int(CHECK_TICKS as i32 / 8);
+        if e.left == Fx::MAX || left <= e.left - enough {
+            e.left = left;
+            e.stalled = 0;
+        } else {
+            e.stalled += 1;
+        }
+    }
+
+    /// Which part of an overlap the first of two bodies makes room for.
+    fn yields(&self, a: usize, b: usize) -> Fx {
+        let owner = |i: usize| self.units[usize::from(self.entities[i].unit.0)].owner;
+        let busy = |i: usize| self.entities[i].goal.is_some();
+        if owner(a) == owner(b) && busy(a) != busy(b) {
+            // Those standing about let their own side through.
+            return Fx::from_cm(if busy(a) { 15 } else { 85 });
+        }
+        let weight = |i: usize| self.radius_of(i) * self.radius_of(i);
+        weight(b) / (weight(a) + weight(b))
+    }
+
+    /// Lets those who cannot get to their exact place settle for being near it,
+    /// and looks for new places for units that are stuck elsewhere.
+    fn settle_or_retry(&mut self) {
+        let mut stuck = Vec::new();
+        for e in &mut self.entities {
+            let Some(goal) = e.goal else { continue };
+            let enough = match e.stalled {
+                0..2 => continue,
+                2..5 => Fx::from_int(3),
+                _ => Fx::from_int(8),
+            };
+            if (goal - e.pos).length() < enough {
+                e.goal = None;
+                e.ahead = Vec2::ZERO;
+            } else if e.stalled >= 10 {
+                stuck.push(usize::from(e.unit.0));
+            }
+        }
+        stuck.sort_unstable();
+        stuck.dedup();
+        if !stuck.is_empty() {
+            self.begin_orders(&stuck);
+        }
+    }
+}
+
+/// Distance that a time in a flow field stands for on open ground.
+fn metres(time: u32) -> Fx {
+    let whole = i64::from(time.min(1 << 20));
+    Fx::from_raw((whole * 65_536 / i64::from(OPEN_COST * FINENESS)) as i32)
+}
+
+fn margin(grid: &NavGrid) -> Fx {
+    // Classes with clearance already keep a whole cell away.
+    Fx::from_cm(if grid.has_clearance() {
+        0
+    } else {
+        WALL_MARGIN_CM
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::command::{Action, PlayerId, UnitId};
+    use crate::data::GameData;
+    use crate::fx::{Fx, Vec2};
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
+    use crate::world::World;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    fn world(terrain: Terrain) -> World {
+        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+    }
+
+    fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
+        let kind = w.data().find_unit(kind).unwrap();
+        w.spawn_unit(PlayerId(player), kind, Vec2::from_cm(at))
+    }
+
+    fn go(w: &mut World, player: u8, units: &[UnitId], to_cm: [i32; 2]) {
+        let units = units.to_vec();
+        let action = Action::Move {
+            units,
+            to_cm,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(player), &action));
+    }
+
+    /// Steps until everyone is idle. Returns the ticks that took.
+    fn settle(w: &mut World, limit: u32) -> u32 {
+        for tick in 0..limit {
+            if w.units().iter().all(|u| w.unit_is_idle(u.id)) {
+                return tick;
+            }
+            w.step();
+        }
+        let left: Vec<_> = w
+            .entities()
+            .iter()
+            .filter(|e| e.goal.is_some())
+            .map(|e| (e.id.0, e.pos.to_cm(), e.goal.unwrap().to_cm()))
+            .collect();
+        panic!("not there after {limit} ticks: {left:?}");
+    }
+
+    fn furthest(w: &World, units: &[UnitId], from: [i32; 2]) -> i32 {
+        let near = w.entities().iter().filter(|e| units.contains(&e.unit));
+        near.map(|e| (e.pos - Vec2::from_cm(from)).length().to_cm())
+            .max()
+            .unwrap()
+    }
+
+    /// Largest overlap between any two bodies, in centimetres.
+    fn overlap(w: &World) -> i32 {
+        let bodies: Vec<_> = (0..w.entities().len())
+            .map(|i| (w.entities()[i].pos, w.radius_of(i)))
+            .collect();
+        let mut worst = Fx::ZERO;
+        for (i, a) in bodies.iter().enumerate() {
+            for b in &bodies[i + 1..] {
+                worst = worst.max(a.1 + b.1 - (a.0 - b.0).length());
+            }
+        }
+        worst.to_cm()
+    }
+
+    /// Two halves of a map with one opening of so many metres between them.
+    fn gate(width: usize) -> Terrain {
+        let mut terrain = Terrain::flat(128);
+        for x in 0..128 {
+            if x < 64 - width / 2 || x >= 64 + width.div_ceil(2) {
+                terrain.build_wall(x, 64, 300);
+            }
+        }
+        terrain
+    }
+
+    #[test]
+    fn a_mixed_group_squeezes_through_a_narrow_gate_and_settles() {
+        let mut w = world(gate(6));
+        let mut units = Vec::new();
+        for i in 0..6 {
+            units.push(spawn(&mut w, 0, "squad", [4_000 + i * 900, 3_000]));
+            units.push(spawn(
+                &mut w,
+                0,
+                ["truck", "tank"][i as usize % 2],
+                [4_000 + i * 900, 1_800],
+            ));
+        }
+        go(&mut w, 0, &units, [6_400, 10_000]);
+        let ticks = settle(&mut w, 1_600);
+        assert!(
+            furthest(&w, &units, [6_400, 10_000]) < 2_200,
+            "after {ticks} ticks"
+        );
+        assert!(overlap(&w) < 10, "{} cm", overlap(&w));
+
+        // The last vehicle may still be braking.
+        for _ in 0..20 {
+            w.step();
+        }
+        let before: Vec<Vec2> = w.entities().iter().map(|e| e.pos).collect();
+        for _ in 0..100 {
+            w.step();
+        }
+        for (e, before) in w.entities().iter().zip(before) {
+            assert_eq!(e.pos, before, "jitter: {e:?}");
+        }
+    }
+
+    #[test]
+    fn groups_meeting_head_on_in_a_corridor_get_past_each_other() {
+        let mut terrain = Terrain::flat(128);
+        for x in 0..128 {
+            for z in 40..90 {
+                if !(58..70).contains(&x) {
+                    terrain.build_wall(x, z, 300);
+                }
+            }
+        }
+        let mut w = world(terrain);
+        let (mut north, mut south) = (Vec::new(), Vec::new());
+        for i in 0..4 {
+            north.push(spawn(&mut w, 0, "squad", [5_500 + i * 600, 2_500]));
+            south.push(spawn(&mut w, 1, "squad", [5_500 + i * 600, 10_500]));
+        }
+        go(&mut w, 0, &north, [6_400, 11_000]);
+        go(&mut w, 1, &south, [6_400, 2_000]);
+        settle(&mut w, 1_200);
+        assert!(furthest(&w, &north, [6_400, 11_000]) < 1_500);
+        assert!(furthest(&w, &south, [6_400, 2_000]) < 1_500);
+    }
+
+    #[test]
+    fn a_group_keeps_its_arrangement() {
+        let mut w = world(Terrain::flat(128));
+        let line = [2_000, 3_000, 4_000, 5_000].map(|x| spawn(&mut w, 0, "truck", [x, 2_000]));
+        go(&mut w, 0, &line, [8_000, 9_000]);
+        settle(&mut w, 600);
+        let at = |i: usize| w.entities()[i].pos;
+        // Two rows of two. The way there leads south-east, so those who were
+        // further east are ahead, and the pairs did not swap sides.
+        let ahead = Vec2::from_cm([65, 76]);
+        assert!(at(2).dot(ahead).min(at(3).dot(ahead)) > at(0).dot(ahead).max(at(1).dot(ahead)));
+        assert!(at(2).dot(ahead.right()) < at(3).dot(ahead.right()) || at(3).x > at(2).x);
+        assert!(overlap(&w) <= 0);
+    }
+
+    #[test]
+    fn a_wall_that_appears_on_the_way_is_walked_around() {
+        let mut w = world(Terrain::flat(128));
+        let squad = spawn(&mut w, 0, "squad", [6_400, 1_500]);
+        go(&mut w, 0, &[squad], [6_400, 11_000]);
+        for _ in 0..60 {
+            w.step();
+        }
+        for x in 30..98 {
+            w.terrain.build_wall(x, 64, 300);
+        }
+        settle(&mut w, 1_200);
+        assert!(furthest(&w, &[squad], [6_400, 11_000]) < 400);
+    }
+
+    #[test]
+    fn a_target_that_cannot_be_reached_is_approached_as_far_as_possible() {
+        // A closed yard. The nearest point outside its wall is to the west.
+        let mut terrain = Terrain::flat(128);
+        for i in 60..81 {
+            for (x, z) in [(i, 50), (i, 70), (60, i - 10), (80, i - 10)] {
+                terrain.build_wall(x, z, 300);
+            }
+        }
+        let mut w = world(terrain);
+        let squad = spawn(&mut w, 0, "squad", [2_000, 6_000]);
+        go(&mut w, 0, &[squad], [6_250, 6_050]);
+        settle(&mut w, 600);
+        assert!(furthest(&w, &[squad], [5_950, 6_050]) < 500);
+    }
+
+    #[test]
+    fn a_vehicle_goes_round_a_trench_that_was_dug_across_its_way() {
+        let mut w = world(Terrain::flat(128));
+        let truck = spawn(&mut w, 0, "truck", [6_400, 2_000]);
+        go(&mut w, 0, &[truck], [6_400, 11_000]);
+        for _ in 0..40 {
+            w.step();
+        }
+        w.terrain.dig_trench(&[[2_000, 7_000], [9_000, 7_000]]);
+        let mut furthest_east = Fx::ZERO;
+        for _ in 0..500 {
+            w.step();
+            furthest_east = furthest_east.max(w.entities()[0].pos.x);
+        }
+        assert!(furthest_east > Fx::from_int(92), "{furthest_east:?}");
+        assert!(w.unit_is_idle(truck));
+        assert!(furthest(&w, &[truck], [6_400, 11_000]) < 100);
+    }
+
+    #[test]
+    fn soldiers_climb_into_a_trench_and_walk_along_it() {
+        let mut terrain = Terrain::flat(128);
+        terrain.dig_trench(&[[2_000, 6_450], [10_000, 6_450]]);
+        let mut w = world(terrain);
+        let squad = spawn(&mut w, 0, "squad", [3_000, 5_000]);
+        go(&mut w, 0, &[squad], [3_050, 6_450]);
+        settle(&mut w, 400);
+        let inside = |w: &World| {
+            let deep = |e: &&crate::world::Entity| {
+                let [x, z] = e.pos.to_cm().map(|cm| (cm / 100) as usize);
+                w.terrain().height_cm(x, z) < -100
+            };
+            w.entities().iter().filter(deep).count()
+        };
+        assert!(inside(&w) >= 1, "at least the one in the middle");
+
+        go(&mut w, 0, &[squad], [9_050, 6_450]);
+        settle(&mut w, 800);
+        assert!(furthest(&w, &[squad], [9_050, 6_450]) < 400);
+    }
+
+    #[test]
+    fn nobody_ends_up_inside_a_wall() {
+        let mut w = world(gate(3));
+        let squads = [0, 1, 2].map(|i| spawn(&mut w, 0, "squad", [5_000 + i * 700, 4_500]));
+        go(&mut w, 0, &squads, [6_400, 8_000]);
+        for _ in 0..500 {
+            w.step();
+            for e in w.entities() {
+                let [x, z] = e.pos.to_cm().map(|cm| (cm / 100) as usize);
+                assert!(w.terrain().height_cm(x, z) < 50, "{:?}", e.pos.to_cm());
+            }
+        }
+        assert!(furthest(&w, &squads, [6_400, 8_000]) < 900);
+    }
+
+    #[test]
+    fn mirrored_battles_stay_mirrored_closely_enough_to_be_fair() {
+        // The same group walks east and west. Rounding must not favour a side.
+        let run = |from: i32, to: i32| {
+            let mut w = world(Terrain::flat(128));
+            let tank = spawn(&mut w, 0, "tank", [from, 6_400]);
+            go(&mut w, 0, &[tank], [to, 6_400]);
+            settle(&mut w, 1_000)
+        };
+        let (east, west) = (run(2_000, 10_800), run(10_800, 2_000));
+        assert!(east.abs_diff(west) <= 1, "{east} against {west}");
+    }
+
+    #[test]
+    fn a_crater_under_a_vehicle_does_not_trap_it() {
+        let mut w = world(Terrain::flat(128));
+        w.allow_sandbox();
+        let truck = spawn(&mut w, 0, "truck", [6_400, 6_400]);
+        for _ in 0..4 {
+            let action = Action::Explode {
+                at_cm: [6_500, 6_300],
+                radius_cm: 520,
+                depth_cm: 250,
+            };
+            w.apply(PlayerId(0), &action);
+        }
+        go(&mut w, 0, &[truck], [10_000, 10_000]);
+        settle(&mut w, 600);
+        assert!(furthest(&w, &[truck], [10_000, 10_000]) < 100);
+    }
+
+    #[test]
+    fn units_near_each_other_are_never_given_the_same_place() {
+        let mut w = world(Terrain::flat(128));
+        let a = spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        let b = spawn(&mut w, 0, "squad", [9_000, 3_000]);
+        go(&mut w, 0, &[a], [6_000, 9_000]);
+        go(&mut w, 0, &[b], [6_000, 9_000]);
+        let goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
+        assert_eq!(goals.len(), 8);
+        for (i, a) in goals.iter().enumerate() {
+            for b in &goals[i + 1..] {
+                assert!((*a - *b).length() >= Fx::from_cm(69));
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_order_list_is_harmless() {
+        let mut w = world(Terrain::flat(64));
+        let nobody = Action::Move {
+            units: vec![],
+            to_cm: [100, 100],
+            queue: false,
+        };
+        assert!(!w.apply(PlayerId(0), &nobody));
+        w.step();
+    }
+}

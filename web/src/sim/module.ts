@@ -6,12 +6,18 @@ export type Action =
   /** Obeyed only in scenarios marked `sandbox`. */
   | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } };
 
+export interface UnitKind {
+  name: string;
+  /** Of one member's body. */
+  radius_cm: number;
+}
+
 export interface BattleInfo {
   map_size_m: number;
   /** Whether test commands such as `explode` are obeyed. */
   sandbox: boolean;
   /** Indexed by the kind number in a snapshot. */
-  unit_kinds: string[];
+  unit_kinds: UnitKind[];
 }
 
 export interface Report {
@@ -41,6 +47,8 @@ interface Exports {
   snapshot_ptr(): number;
   terrain(): number;
   terrain_ptr(): number;
+  routes(len: number): number;
+  routes_ptr(): number;
   report(): void;
   replay(): void;
   hash(): void;
@@ -125,6 +133,18 @@ export class SimModule {
       if (words === 0) return undefined;
       const { memory, terrain_ptr } = this.#wasm;
       return new Int32Array(memory.buffer, terrain_ptr(), words).slice().buffer;
+    });
+  }
+
+  /** Where units are going. Read it with `decodeRoutes`. */
+  routes(units: readonly number[]): ArrayBuffer {
+    const bytes = this.#encoder.encode(JSON.stringify(units));
+    return this.#guard(() => {
+      const address = this.#wasm.input(bytes.length);
+      new Uint8Array(this.#wasm.memory.buffer, address, bytes.length).set(bytes);
+      const words = this.#wasm.routes(bytes.length);
+      const { memory, routes_ptr } = this.#wasm;
+      return new Int32Array(memory.buffer, routes_ptr(), words).slice().buffer;
     });
   }
 

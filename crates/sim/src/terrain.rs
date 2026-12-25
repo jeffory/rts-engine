@@ -152,20 +152,21 @@ impl Terrain {
                     below
                 };
                 let standing = height - self.original_cm(x, z) > MAX_SPOIL_CM;
-                let surface = if surface == Surface::Masonry && standing {
-                    surface
-                } else {
-                    Surface::Scorched
+                // Blown rock is still rock, or shelling a cliff would make a
+                // ramp of loose earth that infantry can climb.
+                let surface = match surface {
+                    Surface::Masonry if standing => surface,
+                    Surface::Rock => surface,
+                    _ => Surface::Scorched,
                 };
                 self.move_earth(x, z, height, surface);
             } else if distance < reach && surface != Surface::Masonry {
                 let rim = depth_cm * (reach - distance) / (reach - radius_cm) / 4;
                 // Later shells throw the same earth about. The rim stops growing.
                 let top = height.max(self.original_cm(x, z) + depth_cm / 5);
-                let surface = if surface == Surface::Trench {
-                    surface
-                } else {
-                    Surface::Spoil
+                let surface = match surface {
+                    Surface::Trench | Surface::Rock => surface,
+                    _ => Surface::Spoil,
                 };
                 self.move_earth(x, z, (height + rim).min(top), surface);
             }
@@ -456,5 +457,17 @@ mod tests {
         assert_eq!(t.height_cm(30, 30), 500, "near miss");
         t.explode(Vec2::from_cm([3_050, 3_050]), 300, 100);
         assert!(t.height_cm(30, 30) < 500, "direct hit");
+    }
+
+    #[test]
+    fn shelled_rock_is_dented_but_stays_rock() {
+        let mut terrain = Terrain::flat(64);
+        for (x, z) in terrain.cells_around(&[[3_200, 3_200]], 900) {
+            terrain.shape(x, z, 0, Surface::Rock);
+        }
+        terrain.explode(Vec2::from_cm([3_200, 3_200]), 400, 150);
+        assert!(terrain.height_cm(32, 32) < -100);
+        assert_eq!(terrain.surface(32, 32), Surface::Rock);
+        assert_eq!(terrain.surface(37, 32), Surface::Rock, "the rim");
     }
 }

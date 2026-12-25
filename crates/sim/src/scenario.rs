@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub struct Scenario {
     pub name: String,
     pub seed: u64,
+    /// How many seeds `sim-cli check` tries, counting up from `seed`.
+    #[serde(default = "one")]
+    pub seeds: u32,
     /// How long a headless run lasts.
     pub ticks: u32,
     pub map: MapDef,
@@ -27,6 +30,10 @@ pub struct Scenario {
     pub commands: Vec<Command>,
     #[serde(default)]
     pub assertions: Vec<Assertion>,
+}
+
+fn one() -> u32 {
+    1
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -112,9 +119,8 @@ impl Assertion {
 mod tests {
     use super::*;
     use crate::data::GameData;
+    use crate::testing::DATA;
     use alloc::string::String;
-
-    const DATA: &str = r#"{"units":{"truck":{"members":1,"speed_cm_s":1000,"spacing_cm":400}}}"#;
 
     fn scenario(body: &str) -> Result<Scenario, String> {
         Scenario::from_json(&alloc::format!(
@@ -174,7 +180,7 @@ mod tests {
     #[test]
     fn a_scenario_can_use_a_map_from_the_data_files() {
         let json = r#"{"name":"t","seed":1,"ticks":1,"map":{"base":"field"},"units":[]}"#;
-        let data = r#"{"units":{},"maps":{"field":{"size_m":96}}}"#;
+        let data = r#"{"units":{},"movement":{},"maps":{"field":{"size_m":96}}}"#;
         let world = Scenario::from_json(json)
             .unwrap()
             .build(&GameData::from_json(data).unwrap(), 1)

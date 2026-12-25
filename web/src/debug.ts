@@ -4,12 +4,14 @@
  */
 
 import { GAME_DATA, scenarioNames, scenarioText } from "./content.ts";
+import type { Player } from "./player.ts";
 import type { CameraPose } from "./render/camera.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
+import { decodeRoutes } from "./sim/routes.ts";
 
-export function createDebugApi(sim: SimClient, view: View) {
+export function createDebugApi(sim: SimClient, view: View, player: Player) {
   /** Resolves once the newest snapshot and terrain are on screen. */
   async function rendered(): Promise<void> {
     await view.units.ready;
@@ -27,6 +29,7 @@ export function createDebugApi(sim: SimClient, view: View) {
         seed === undefined ? undefined : BigInt(seed),
       );
       view.setMap(info.map_size_m);
+      player.selection.reset();
     },
     pause: () => sim.setPace({ paused: true }),
     resume: (speed = 1) => sim.setPace({ paused: false, speed }),
@@ -39,12 +42,22 @@ export function createDebugApi(sim: SimClient, view: View) {
       return { ...view.rig.pose };
     },
     /** Shows or hides a debug overlay, or the haze. */
-    show(what: "rebuilt_chunks" | "haze", on: boolean): void {
+    show(what: "rebuilt_chunks" | "routes" | "haze", on: boolean): void {
       if (what === "haze") view.atmosphere.clear = !on;
+      else if (what === "routes") player.showAllRoutes = on;
       else view.terrain.rebuilt.visible = on;
     },
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
+    select: (units: number[]) => player.selection.replace(units),
+    selected: () => player.selection.units,
+    /** Order markers on screen at this moment. */
+    pings: () => view.commands.pings,
+    /** Where units are on the page, in pixels. */
+    bodies: () => view.bodies(sim.playback.frame),
+    async routes(units: number[]) {
+      return decodeRoutes(await sim.call("routes", { units }));
+    },
     /** What the last frame cost to draw. */
     cost: () => view.cost,
     rendered,
@@ -57,7 +70,7 @@ export function createDebugApi(sim: SimClient, view: View) {
       const entities = Array.from({ length: now?.count ?? 0 }, (_, i) => ({
         id: now?.ids[i],
         unit: now?.unitIds[i],
-        kind: sim.info?.unit_kinds[now?.kindOf(i) ?? -1],
+        kind: sim.info?.unit_kinds[now?.kindOf(i) ?? -1]?.name,
         owner: now?.ownerOf(i),
         x: now?.xOf(i),
         z: now?.zOf(i),
