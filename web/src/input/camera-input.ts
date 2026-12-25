@@ -1,26 +1,43 @@
 /**
- * Mouse and keyboard for the camera. Arrow keys pan and Q/E turn. The other
+ * Mouse and keyboard for the camera. WASD, the arrow keys and the edges of the
+ * screen pan, and Q/E turn. The right button drags the ground along. The other
  * letters are left free for orders.
  */
 
 import type { CameraDrive, CameraRig } from "../render/camera.ts";
+import type { RightButton } from "./right-button.ts";
 
 const EDGE_PX = 14;
 const DEGREES_PER_PX = 0.3;
 /** Pixels of wheel movement in one notch of an ordinary mouse wheel. */
 const WHEEL_NOTCH_PX = 100;
 
+export interface CameraTarget {
+  readonly rig: CameraRig;
+  /** The point on the ground under a point on the page. */
+  groundAt(x: number, y: number): { x: number; z: number } | undefined;
+  heightAt(x: number, z: number): number;
+  /** The same as `groundAt` for level ground of some height. */
+  levelAt(x: number, y: number, height: number): { x: number; z: number } | undefined;
+}
+
 export class CameraInput {
   readonly #keys = new Set<string>();
+  readonly #target: CameraTarget;
   readonly #rig: CameraRig;
   readonly #view: HTMLElement;
+  readonly #right: RightButton;
+  /** The point on the ground that is being dragged along. */
+  #held: { x: number; y: number; z: number } | undefined;
   /** Where the pointer is, while it is over the page. */
   #pointer: { x: number; y: number } | undefined;
   #turning = false;
 
-  constructor(view: HTMLElement, rig: CameraRig) {
+  constructor(view: HTMLElement, target: CameraTarget, right: RightButton) {
     this.#view = view;
-    this.#rig = rig;
+    this.#target = target;
+    this.#rig = target.rig;
+    this.#right = right;
     addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
         return;
@@ -61,19 +78,37 @@ export class CameraInput {
     );
   }
 
+  /** Call once per drawn frame. */
   drive(): CameraDrive {
-    const held = (code: string) => Number(this.#keys.has(code));
+    this.#drag();
+    const held = (...codes: string[]) => Number(codes.some((code) => this.#keys.has(code)));
     const edge = this.#edge();
     const limit = (v: number) => Math.max(-1, Math.min(1, v));
     return {
-      right: limit(held("ArrowRight") - held("ArrowLeft") + edge.right),
-      forward: limit(held("ArrowUp") - held("ArrowDown") + edge.forward),
+      right: limit(held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft") + edge.right),
+      forward: limit(held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown") + edge.forward),
       turn: held("KeyE") - held("KeyQ"),
     };
   }
 
+  /** Keeps what was under the mouse when the drag began under the mouse. */
+  #drag(): void {
+    const { drag } = this.#right;
+    if (!drag) {
+      this.#held = undefined;
+      return;
+    }
+    if (!this.#held) {
+      const { x, y } = drag.from;
+      const at = this.#target.groundAt(x, y);
+      this.#held = at && { ...at, y: this.#target.heightAt(at.x, at.z) };
+    }
+    const now = this.#held && this.#target.levelAt(drag.to.x, drag.to.y, this.#held.y);
+    if (this.#held && now) this.#rig.pull(this.#held.x - now.x, this.#held.z - now.z);
+  }
+
   #edge(): { right: number; forward: number } {
-    if (!this.#pointer || this.#turning) return { right: 0, forward: 0 };
+    if (!this.#pointer || this.#turning || this.#right.drag) return { right: 0, forward: 0 };
     const { x, y } = this.#pointer;
     const { clientWidth: width, clientHeight: height } = this.#view;
     return {

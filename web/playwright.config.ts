@@ -29,7 +29,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npx vite --port 5199 --strictPort",
+    command: "npx vite --config e2e/vite.config.ts --port 5199 --strictPort",
     url: "http://localhost:5199",
     reuseExistingServer: false,
   },

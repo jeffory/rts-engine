@@ -10,7 +10,7 @@ npm --prefix web run dev    play in the browser (add ?scenario=NAME to pick one)
 scripts/check.sh            everything that must pass before a commit
 scripts/soak.sh             battles of 400 for 20 minutes, watching memory
 scripts/qa.sh               browser and frame-rate tests, with screenshots in
-                            web/test-results (stop the dev server first)
+                            web/test-results
 scripts/prepare-model.sh    turn a generated GLB into a game model
 
 target/release/sim-cli run scenarios/crossing.json
@@ -36,7 +36,8 @@ Some things that help:
 
 | Input | What it does |
 | --- | --- |
-| Arrow keys, or the pointer at a screen edge | Move the camera |
+| W, A, S and D, the arrow keys, or the pointer at a screen edge | Move the camera |
+| Drag with the right button | Move the camera, as if pulling the ground along |
 | Q and E, or drag with the middle button | Turn the camera |
 | Wheel | Zoom |
 | Click, or drag a box | Select your units |
@@ -46,9 +47,9 @@ Some things that help:
 | 1 to 9 | Select a group. Twice in a row also moves the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit |
-| A, then click | Attack-move: stop to fight whoever they meet on the way |
-| S | Stop |
-| D, then drag | Plan a trench, with engineers selected. Red crosses mark what cannot be dug |
+| F, then click | Attack-move: stop to fight whoever they meet on the way |
+| X | Stop |
+| T, then drag | Plan a trench, with engineers selected. Red crosses mark what cannot be dug |
 | Enter | Dig the planned trench. With Shift, after the orders already given |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
@@ -57,6 +58,8 @@ Some things that help:
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
 | Escape | Put the current tool away, or clear the selection |
+
+Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.
 

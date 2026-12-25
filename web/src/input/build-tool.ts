@@ -42,11 +42,10 @@ export class BuildTool {
   constructor(view: HTMLElement, target: BuildTarget) {
     this.#target = target;
     this.#view = view;
-    // While in use, the tool has both buttons to itself.
+    // While in use, the tool has the left button to itself.
     const press = (event: PointerEvent) => {
-      if (!this.#active || (event.button !== 0 && event.button !== 2)) return;
+      if (!this.#active || event.button !== 0) return;
       event.stopImmediatePropagation();
-      if (event.button === 2) return this.stop();
       this.#hover(event);
       if (!this.#site) return;
       view.setPointerCapture(event.pointerId);

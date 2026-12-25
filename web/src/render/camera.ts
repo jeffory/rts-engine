@@ -60,6 +60,12 @@ export class CameraRig {
     [this.#goal.x, this.#goal.z] = [x, z];
   }
 
+  /** Moves at once, as when the ground is dragged along by hand. */
+  pull(x: number, z: number): void {
+    this.pose.x = this.#goal.x = clamp(this.pose.x + x, 0, this.#size);
+    this.pose.z = this.#goal.z = clamp(this.pose.z + z, 0, this.#size);
+  }
+
   /** One notch of a mouse wheel is 1. Positive moves away. */
   zoom(notches: number): void {
     const distance = this.#goal.distance * ZOOM_PER_NOTCH ** notches;

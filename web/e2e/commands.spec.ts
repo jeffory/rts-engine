@@ -106,33 +106,92 @@ test("dragging a box selects own units, and groups bring them back", async ({ pa
 test("an order is marked on the next frame, before the simulation has it", async ({ page }) => {
   await sandbox(page);
   const { squads } = await own(page);
+  await page.evaluate((units) => window.rts?.select(units), squads.slice(0, 1));
+  await page.mouse.move(800, 200);
+  await page.mouse.down({ button: "right" });
   // Paused, so whatever shows up cannot come from the simulation.
-  const seen = await page.evaluate(
-    async (units) => {
-      const rts = window.rts;
-      if (!rts) throw new Error("no debug API");
-      rts.select(units);
-      await new Promise((done) => requestAnimationFrame(done));
-      const before = { pings: rts.pings(), tick: rts.state().tick };
-      document.querySelector("#view canvas")?.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          button: 2,
-          clientX: 800,
-          clientY: 200,
-          bubbles: true,
-        }),
-      );
-      await new Promise((done) => requestAnimationFrame(done));
-      return { before, pings: rts.pings(), tick: rts.state().tick };
-    },
-    squads.slice(0, 1),
-  );
-  expect(seen.before.pings).toBe(0);
-  expect(seen.pings).toBe(1);
-  expect(seen.tick).toBe(seen.before.tick);
+  const seen = page.evaluate(async () => {
+    const rts = window.rts;
+    if (!rts) throw new Error("no debug API");
+    const before = { pings: rts.pings(), tick: rts.state().tick };
+    await new Promise((done) => addEventListener("pointerup", done, { once: true, capture: true }));
+    await new Promise((done) => requestAnimationFrame(done));
+    return { before, pings: rts.pings(), tick: rts.state().tick };
+  });
+  await page.waitForTimeout(200);
+  await page.mouse.up({ button: "right" });
+  const { before, pings, tick } = await seen;
+  expect(before.pings).toBe(0);
+  expect(pings).toBe(1);
+  expect(tick).toBe(before.tick);
 });
 
-test("right-click moves, shift queues and S stops", async ({ page }) => {
+test("dragging with the right button moves the ground along and gives no order", async ({
+  page,
+}) => {
+  const problems = await sandbox(page);
+  const { squads } = await own(page);
+  await page.evaluate((units) => window.rts?.select(units), squads);
+  const ground = (x: number, y: number) =>
+    page.evaluate(([x, y]) => window.rts?.groundAt(x, y), [x, y] as const);
+  await page.mouse.move(700, 300);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(710, 300);
+  await page.waitForTimeout(100);
+  const grabbed = await ground(710, 300);
+  await page.mouse.move(1000, 520, { steps: 12 });
+  // The height of the camera eases after the ground below it.
+  await page.waitForTimeout(600);
+  const now = await ground(1000, 520);
+  await expect(page.locator("#view")).toHaveClass(/dragging/);
+  expect(now?.x).toBeCloseTo(grabbed?.x ?? 0, 0);
+  expect(now?.z).toBeCloseTo(grabbed?.z ?? 0, 0);
+  await page.mouse.up({ button: "right" });
+  await expect(page.locator("#view")).not.toHaveClass(/dragging/);
+
+  await page.evaluate(() => window.rts?.step(3));
+  const routes = await page.evaluate((units) => window.rts?.routes(units), squads);
+  expect(routes?.flatMap(({ points }) => points)).toEqual([]);
+  expect(await selected(page)).toEqual(squads);
+  expect(problems).toEqual([]);
+});
+
+test("health shows over units that are selected or under the mouse", async ({ page }, info) => {
+  const problems = await openAt(page, "entrenched", 500);
+  const units = () => page.evaluate(() => window.rts?.bars().map(({ unit }) => unit));
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 104, distance: 80 }));
+  await page.mouse.move(400, 60);
+  await page.waitForTimeout(600);
+  expect(await units()).toEqual([]);
+
+  await page.evaluate(() => window.rts?.select([0]));
+  await expect.poll(units).toEqual([0]);
+  const { x, y } = await spot(page, 1);
+  await page.mouse.move(x, y);
+  await expect.poll(units).toEqual([0, 1]);
+
+  // What it shows is what the simulation says.
+  const { bars, members } = await page.evaluate(() => ({
+    bars: window.rts?.bars() ?? [],
+    members: window.rts?.state().entities.map(({ unit, health }) => ({ unit, health })) ?? [],
+  }));
+  for (const bar of bars) {
+    const alive = members.filter(({ unit }) => unit === bar.unit).map(({ health }) => health);
+    expect(bar.health).toEqual(alive.sort((a, b) => b - a));
+    expect(bar.members).toBe(8);
+    const bodies = await page.evaluate(
+      (unit) => window.rts?.bodies().filter((body) => body.unit === unit) ?? [],
+      bar.unit,
+    );
+    expect(bar.y).toBeLessThan(Math.max(...bodies.map((body) => body.y)));
+    expect(bar.x).toBeGreaterThan(Math.min(...bodies.map((body) => body.x)) - 1);
+    expect(bar.x).toBeLessThan(Math.max(...bodies.map((body) => body.x)) + 1);
+  }
+  await page.screenshot({ path: info.outputPath("health.png") });
+  expect(problems).toEqual([]);
+});
+
+test("right-click moves, shift queues and X stops", async ({ page }) => {
   const problems = await sandbox(page);
   const { squads } = await own(page);
   const [unit = -1] = squads;
@@ -155,7 +214,7 @@ test("right-click moves, shift queues and S stops", async ({ page }) => {
   const passes = points.map(([x, z]) => Math.hypot(x - (first?.x ?? 0), z - (first?.z ?? 0)));
   expect(Math.min(...passes)).toBeLessThan(4);
 
-  await page.keyboard.press("KeyS");
+  await page.keyboard.press("KeyX");
   await step(40);
   expect(await route()).toEqual([]);
   expect(problems).toEqual([]);

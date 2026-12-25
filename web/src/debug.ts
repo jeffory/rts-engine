@@ -61,6 +61,8 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
     planning: () => player.trenches.tool.active,
     /** Order markers on screen at this moment. */
     pings: () => view.commands.pings,
+    /** The health on show, and where it is on the page. */
+    bars: () => view.health.bars,
     /** Where units are on the page, in pixels. */
     bodies: () => view.bodies(sim.playback.frame),
     async routes(units: number[]) {

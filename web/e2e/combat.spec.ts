@@ -100,7 +100,7 @@ test("the cover preview shows the places that soldiers then take", async ({ page
   expect(problems).toEqual([]);
 });
 
-test("A and a click attack, and so does a right-click on an enemy", async ({ page }) => {
+test("F and a click attack, and so does a right-click on an enemy", async ({ page }) => {
   const problems = await openAt(page, "frontal-assault", 1);
   await page.evaluate(() => {
     window.rts?.select([0]);
@@ -111,7 +111,7 @@ test("A and a click attack, and so does a right-click on an enemy", async ({ pag
   const field = page.locator("#view");
   const goal = await onPage(page, 128, 80);
 
-  await page.keyboard.press("a");
+  await page.keyboard.press("f");
   await expect(field).toHaveClass(/aiming/);
   await page.keyboard.press("Escape");
   await expect(field).not.toHaveClass(/aiming/);

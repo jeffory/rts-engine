@@ -2,7 +2,8 @@ import { Battle } from "./battle.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
-import { Player } from "./player.ts";
+import { RightButton } from "./input/right-button.ts";
+import { PLAYER, Player } from "./player.ts";
 import { View } from "./render/view.ts";
 import { SimClient } from "./sim/client.ts";
 
@@ -18,9 +19,10 @@ function element(id: string): HTMLElement {
 const status = element("status");
 const surface = element("view");
 const sim = new SimClient();
-const view = new View(surface, () => sim.info);
-const cameraInput = new CameraInput(surface, view.rig);
-const player = new Player(view, sim, surface);
+const view = new View(surface, () => sim.info, PLAYER);
+const rightButton = new RightButton(surface);
+const cameraInput = new CameraInput(surface, view, rightButton);
+const player = new Player(view, sim, surface, rightButton);
 const battle = new Battle(view, sim, player);
 sim.onTerrain = (patch) => view.updateTerrain(patch);
 sim.onCrash = (message) => {

@@ -51,12 +51,10 @@ export class TrenchTool {
     this.#bubble.append(this.#text, this.#confirm, cancel);
     document.body.append(this.#bubble);
 
-    // While in use, the tool has both buttons to itself: a click that puts it
-    // away must not be taken for an order as well.
+    // While in use, the tool has the left button to itself.
     const press = (event: PointerEvent) => {
-      if (!this.#active || (event.button !== 0 && event.button !== 2)) return;
+      if (!this.#active || event.button !== 0) return;
       event.stopImmediatePropagation();
-      if (event.button === 2) return this.stop();
       const start = this.#pointAt(event);
       if (!start) return;
       view.setPointerCapture(event.pointerId);

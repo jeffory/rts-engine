@@ -20,6 +20,7 @@ const SAMPLE_MS = 30_000;
 const MOST_GROWTH = 0.05;
 
 const server = await createServer({
+  configFile: "e2e/vite.config.ts",
   // Editing files meanwhile must not reload the page.
   server: { port: 5198, strictPort: true, hmr: false, watch: null },
   logLevel: "error",

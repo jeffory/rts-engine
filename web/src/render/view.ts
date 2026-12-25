@@ -12,6 +12,7 @@ import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
+import { HealthBars } from "./health-bars.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
@@ -31,6 +32,9 @@ export class View {
   readonly effects: Effects;
   readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
+  readonly health: HealthBars;
+  /** The unit under the mouse, which shows its health like selected ones. */
+  hovered: number | undefined;
   readonly ground = new TerrainField();
 
   readonly #info: () => BattleInfo | undefined;
@@ -40,7 +44,7 @@ export class View {
   readonly #target = new THREE.Vector3();
   readonly #ray = new THREE.Raycaster();
 
-  constructor(container: HTMLElement, info: () => BattleInfo | undefined) {
+  constructor(container: HTMLElement, info: () => BattleInfo | undefined, player: number) {
     this.#info = info;
     const kinds = () => info()?.unit_kinds ?? [];
     const weapons = () => info()?.weapons ?? [];
@@ -57,6 +61,7 @@ export class View {
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.trenches = new TrenchMarks(this.ground);
+    this.health = new HealthBars(this.ground, kinds, player);
     const structures = () => info()?.structures ?? [];
     const { wood, soil } = this.terrain;
     this.structures = new StructureView(this.ground, structures, wood, soil);
@@ -69,6 +74,7 @@ export class View {
       this.overlays.object,
       this.commands.object,
       this.effects.object,
+      this.health.object,
     );
     new ResizeObserver(() => this.#resize(container)).observe(container);
     this.#resize(container);
@@ -101,12 +107,28 @@ export class View {
 
   /** The point on the ground under a point on the page. */
   groundAt(clientX: number, clientY: number): { x: number; z: number } | undefined {
+    const { origin, direction } = this.#rayAt(clientX, clientY);
+    return pickGround(this.ground, origin.toArray(), direction.toArray());
+  }
+
+  heightAt(x: number, z: number): number {
+    return this.ground.heightAt(x, z);
+  }
+
+  /** The same as `groundAt` for level ground of some height. */
+  levelAt(clientX: number, clientY: number, height: number): { x: number; z: number } | undefined {
+    const { origin, direction } = this.#rayAt(clientX, clientY);
+    if (direction.y > -0.01) return undefined;
+    const reach = (height - origin.y) / direction.y;
+    return { x: origin.x + direction.x * reach, z: origin.z + direction.z * reach };
+  }
+
+  #rayAt(clientX: number, clientY: number): THREE.Ray {
     const box = this.#renderer.domElement.getBoundingClientRect();
     const x = ((clientX - box.left) / box.width) * 2 - 1;
     const y = 1 - ((clientY - box.top) / box.height) * 2;
     this.#ray.setFromCamera(new THREE.Vector2(x, y), this.#lens);
-    const { origin, direction } = this.#ray.ray;
-    return pickGround(this.ground, origin.toArray(), direction.toArray());
+    return this.#ray.ray;
   }
 
   /** From the camera to a point on the ground. */
@@ -171,6 +193,14 @@ export class View {
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
     this.commands.update(frame, selection, seconds);
+    const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
+    this.health.update(
+      frame,
+      (unit) => selection.has(unit) || unit === this.hovered,
+      this.#lens,
+      { width, height },
+      this.#renderer.getPixelRatio(),
+    );
     this.#renderer.render(this.#scene, this.#lens);
   }
 

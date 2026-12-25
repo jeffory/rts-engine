@@ -23,9 +23,9 @@ export class Hud {
   readonly #panel = document.createElement("div");
   readonly #list = document.createElement("ul");
   readonly #selection: Selection;
-  readonly #dig = button("Dig a trench", "D");
+  readonly #dig = button("Dig a trench", "T");
   readonly #build = button("Build a bunker", "B");
-  readonly #attack = button("Attack-move", "A");
+  readonly #attack = button("Attack-move", "F");
   #shown = "";
 
   constructor(selection: Selection, actions: HudActions) {

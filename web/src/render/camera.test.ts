@@ -78,6 +78,16 @@ describe("CameraRig", () => {
     expect(rig.pose).toMatchObject({ x: 10, distance: 300, pitch: 89 });
   });
 
+  test("can be pulled along, which is immediate and ends any glide", () => {
+    rig.glide(20, 20);
+    rig.pull(3, -4);
+    expect(rig.pose).toMatchObject({ x: 131, z: 124 });
+    run(1);
+    expect(rig.pose).toMatchObject({ x: 131, z: 124 });
+    rig.pull(500, 0);
+    expect(rig.pose.x).toBe(256);
+  });
+
   test("follows the ground it looks at", () => {
     for (let i = 0; i < 120; i++) rig.advance(1 / 60, still, () => 8);
     expect(rig.groundHeight).toBeCloseTo(8, 1);

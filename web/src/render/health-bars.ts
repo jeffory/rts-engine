@@ -1,0 +1,197 @@
+/**
+ * Health above units: one bar for each, with a part for every member it began
+ * with. Drawn in whole pixels on top of the picture, so that it stays sharp.
+ */
+
+import * as THREE from "three";
+import type { Frame } from "../sim/interpolator.ts";
+import type { UnitKind } from "../sim/module.ts";
+import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
+import type { TerrainField } from "../terrain/field.ts";
+import { prepareInstances, uploadInstances } from "./instances.ts";
+
+/** Two for each of 400 members, and a plate for every unit. */
+const MOST_RECTANGLES = 1536;
+/** In pixels of the page, without the border. */
+const [WIDTH, HEIGHT, BORDER] = [63, 6, 1];
+/** How far above the ground it floats: a person, and more for big vehicles. */
+const [HEADROOM_M, PER_RADIUS] = [2.4, 0.9];
+
+const PLATE = 0x14110d;
+/** Health, and behind it the part that someone still alive has lost. */
+interface Paint {
+  full: number;
+  lost: number;
+}
+const ENEMY: Paint = { full: 0xe8503a, lost: 0x6b2a20 };
+const GOOD: Paint = { full: 0x86d957, lost: 0x3d5a2b };
+const HURT: Paint = { full: 0xecc443, lost: 0x665522 };
+const CRITICAL: Paint = { full: 0xf0862e, lost: 0x6b3f1a };
+
+/** One unit's bar, in pixels of the page. */
+export interface Bar {
+  unit: number;
+  owner: number;
+  /** The middle of its lower edge. */
+  x: number;
+  y: number;
+  /** How many it began with, and the health of those left, best first. */
+  members: number;
+  health: number[];
+}
+
+/** One part of the bar for everyone alive. The dead leave the end of it empty. */
+export function segments(
+  health: readonly number[],
+  members: number,
+  width: number,
+): { left: number; width: number; filled: number }[] {
+  const step = Math.floor((width + 1) / members);
+  const full = members === 1 ? width : step - 1;
+  return [...health]
+    .sort((a, b) => b - a)
+    .map((percent, i) => ({
+      left: i * step,
+      width: full,
+      filled: Math.max(1, Math.round((full * percent) / 100)),
+    }));
+}
+
+/** What is left of a unit, in percent of what it began with. */
+export function strengthOf(health: readonly number[], members: number): number {
+  return health.reduce((sum, percent) => sum + percent, 0) / members;
+}
+
+function paintFor(strength: number, enemy: boolean): Paint {
+  if (enemy) return ENEMY;
+  return strength > 60 ? GOOD : strength > 30 ? HURT : CRITICAL;
+}
+
+export class HealthBars {
+  readonly object: THREE.InstancedMesh;
+  /** What is on the screen now. */
+  bars: Bar[] = [];
+  readonly #page = new THREE.Vector2(1, 1);
+  readonly #kinds: () => readonly UnitKind[];
+  readonly #ground: TerrainField;
+  readonly #player: number;
+
+  constructor(ground: TerrainField, kinds: () => readonly UnitKind[], player: number) {
+    this.#ground = ground;
+    this.#player = player;
+    this.#kinds = kinds;
+    const shape = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { page: { value: this.#page } },
+      // The copies are placed in pixels, from the top left corner.
+      vertexShader: `
+        uniform vec2 page;
+        varying vec3 vColour;
+        void main() {
+          vec2 at = (instanceMatrix * vec4(position, 1.0)).xy / page;
+          gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+          vColour = instanceColor;
+        }`,
+      fragmentShader: `
+        varying vec3 vColour;
+        void main() {
+          gl_FragColor = vec4(vColour, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    this.object = new THREE.InstancedMesh(shape, material, MOST_RECTANGLES);
+    prepareInstances(this.object);
+    this.object.renderOrder = 100;
+  }
+
+  /** `size` is that of the page and `ratio` the real pixels in each of its own. */
+  update(
+    frame: Frame,
+    shown: (unit: number) => boolean,
+    lens: THREE.PerspectiveCamera,
+    size: { width: number; height: number },
+    ratio: number,
+  ): void {
+    this.bars = this.#gather(frame, shown, lens, size);
+    this.object.count = 0;
+    this.#page.set(size.width * ratio, size.height * ratio);
+    const px = (length: number) => Math.max(1, Math.round(length * ratio));
+    const [width, height, border] = [px(WIDTH), px(HEIGHT), px(BORDER)];
+    for (const { owner, x, y, members, health } of this.bars) {
+      const left = Math.round(x * ratio - width / 2);
+      const top = Math.round(y * ratio) - height - border;
+      this.#add(left - border, top - border, width + 2 * border, height + 2 * border, PLATE);
+      const paint = paintFor(strengthOf(health, members), owner !== this.#player);
+      for (const part of segments(health, members, width)) {
+        this.#add(left + part.left, top, part.width, height, paint.lost);
+        this.#add(left + part.left, top, part.filled, height, paint.full);
+      }
+    }
+    uploadInstances(this.object);
+  }
+
+  /** One bar for each of the units, over the middle of its members. */
+  #gather(
+    frame: Frame,
+    shown: (unit: number) => boolean,
+    lens: THREE.PerspectiveCamera,
+    size: { width: number; height: number },
+  ): Bar[] {
+    const units = new Map<number, Bar & { sum: THREE.Vector3; radius: number; inside: boolean }>();
+    for (let i = 0; i < frame.count; i++) {
+      const unit = frame.unitIds[i] ?? -1;
+      if (!shown(unit)) continue;
+      const packed = frame.packed[i] ?? 0;
+      let bar = units.get(unit);
+      if (!bar) {
+        const kind = this.#kinds()[kindIn(packed)];
+        bar = {
+          unit,
+          owner: ownerIn(packed),
+          x: 0,
+          y: 0,
+          members: kind?.members ?? 1,
+          health: [],
+          sum: new THREE.Vector3(),
+          radius: (kind?.radius_cm ?? 40) / 100,
+          inside: isInside(packed),
+        };
+        units.set(unit, bar);
+      }
+      const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
+      bar.sum.add(point.set(x, this.#ground.belowWreck(x, z), z));
+      bar.health.push(healthIn(frame.state[i] ?? 0));
+    }
+    const bars: Bar[] = [];
+    for (const { sum, radius, inside, ...bar } of units.values()) {
+      point.copy(sum).divideScalar(bar.health.length);
+      // Those in a structure are nowhere to be seen. Theirs is above the roof.
+      if (inside) point.y = this.#ground.heightAt(point.x, point.z);
+      point.y += HEADROOM_M + PER_RADIUS * radius;
+      point.project(lens);
+      if (point.z > 1) continue;
+      bar.x = ((point.x + 1) / 2) * size.width;
+      bar.y = ((1 - point.y) / 2) * size.height;
+      bar.health.sort((a, b) => b - a);
+      bars.push(bar);
+    }
+    return bars;
+  }
+
+  #add(left: number, top: number, width: number, height: number, hex: number): void {
+    const { object } = this;
+    if (object.count === MOST_RECTANGLES) return;
+    object.setMatrixAt(object.count, matrix.makeScale(width, height, 1).setPosition(left, top, 0));
+    object.setColorAt(object.count, colour.setHex(hex));
+    object.count++;
+  }
+}
+
+const point = new THREE.Vector3();
+const matrix = new THREE.Matrix4();
+const colour = new THREE.Color();

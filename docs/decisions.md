@@ -56,7 +56,7 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **All data files travel as one bundle, keyed by file name.** Adding a file needs no new plumbing in the WASM module, the runner or the page.
 
-**Arrow keys and screen edges move the camera, Q and E turn it.** WASD would take letters that orders need.
+**Arrow keys and screen edges move the camera, Q and E turn it.** WASD would take letters that orders need. The project owner asked for WASD after playing, see "After the slice".
 
 **Generated models go through `scripts/prepare-model.sh`.** It cuts the triangles (soldier 5,000 to 1,200, heavy vehicle 12,000 to 3,900), adds normals, shrinks the texture and sets real size and facing. The usual command-line tool stopped at 6,400 triangles for the tank, because generated models are cut into many texture islands. Team colour is painted on upper surfaces in the shader, so one model serves every player. There is no separate distant version: the frame rate holds without one.
 
@@ -289,6 +289,14 @@ Known limits:
 - When an attack-move stops for an enemy, those in the back who are out of range wait there. They do not look for a place to shoot from.
 - The attacker goes straight for the post. It does not try to get round a strong position.
 
+## After the slice
+
+**WASD moves the camera, so three orders have other keys.** Attack-move is F, stop is X and digging is T. The keys go by their place on the keyboard, so they work on other layouts too.
+
+**The right button gives its order when it is let go.** Only then is it clear that it was a click and not a drag. Moving more than 6 pixels makes it a drag, which gives no order and does not put a tool away. The ground stays under the mouse. The alternative, scrolling faster the further one drags, is quicker over long distances, but the edges of the screen and the keys do that already.
+
+**Health is one bar for each unit and not for each soldier.** Squads are what the player commands, and eight bars in a trench would hide it. It is drawn in whole pixels by one draw call.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -297,7 +305,7 @@ Known limits:
 - Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
-- Vite refuses to start twice in one project. Stop `npm run dev` before running `qa.sh`.
+- Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.

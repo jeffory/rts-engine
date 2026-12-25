@@ -68,12 +68,23 @@ test("nothing that turns up during a battle needs a new shader", async ({ page }
 test("keys and wheel move the camera", async ({ page }) => {
   await openAt(page, "sandbox", 0);
   const start = await pose(page);
-  await page.keyboard.down("ArrowRight");
-  await page.waitForTimeout(400);
-  await page.keyboard.up("ArrowRight");
-  const panned = await pose(page);
-  expect(panned?.x).toBeGreaterThan((start?.x ?? 0) + 5);
-  expect(panned?.z).toBeCloseTo(start?.z ?? 0, 1);
+  for (const [key, axis, way] of [
+    ["ArrowRight", "x", 1],
+    ["KeyD", "x", 1],
+    ["KeyA", "x", -1],
+    ["KeyW", "z", -1],
+    ["KeyS", "z", 1],
+  ] as const) {
+    const before = await pose(page);
+    await page.keyboard.down(key);
+    await page.waitForTimeout(400);
+    await page.keyboard.up(key);
+    await page.waitForTimeout(400);
+    const after = await pose(page);
+    const other = axis === "x" ? "z" : "x";
+    expect(way * ((after?.[axis] ?? 0) - (before?.[axis] ?? 0)), key).toBeGreaterThan(5);
+    expect(after?.[other], key).toBeCloseTo(before?.[other] ?? 0, 1);
+  }
 
   await page.mouse.move(800, 450);
   await page.mouse.wheel(0, -300);

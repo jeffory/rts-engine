@@ -79,7 +79,7 @@ test("what cannot be dug is marked in the preview", async ({ page }, info) => {
   const { problems } = await engineers(page);
   await page.evaluate(() => window.rts?.camera({ x: 97, z: 152, distance: 45 }));
   await page.waitForTimeout(700);
-  await page.keyboard.press("KeyD");
+  await page.keyboard.press("KeyT");
   await page.mouse.move(400, 300);
   await page.mouse.down();
   await page.mouse.move(1200, 520, { steps: 6 });
@@ -95,14 +95,14 @@ test("work can be interrupted, taken up again and abandoned", async ({ page }) =
     const sections = (await plans(page))[0]?.sections ?? [];
     return sections.reduce((sum, { left }) => sum + 1.6 - left, 0);
   };
-  await page.keyboard.press("KeyD");
+  await page.keyboard.press("KeyT");
   await drag(page, FROM, TO);
   await page.keyboard.press("Enter");
   await step(page, 150);
   const first = await dug();
   expect(first).toBeGreaterThan(0.5);
 
-  await page.keyboard.press("KeyS");
+  await page.keyboard.press("KeyX");
   await step(page, 100);
   const stopped = await dug();
   await step(page, 100);
@@ -129,7 +129,7 @@ test("cancelling the tool gives no order and keeps the selection", async ({ page
   const route = () =>
     page.evaluate(async (unit) => (await window.rts?.routes([unit]))?.[0]?.points ?? [], unit);
   for (const cancel of ["Escape", "right-click"]) {
-    await page.keyboard.press("KeyD");
+    await page.keyboard.press("KeyT");
     await drag(page, FROM, TO);
     await expect(page.locator("#trench")).toBeVisible();
     if (cancel === "Escape") await page.keyboard.press("Escape");
@@ -151,7 +151,7 @@ test("units that cannot dig get no trench tool", async ({ page }) => {
   });
   await expect(page.locator("#selection ul")).toHaveText("1 Rifle squad");
   await expect(page.getByRole("button", { name: "Dig a trench" })).toBeHidden();
-  await page.keyboard.press("KeyD");
+  await page.keyboard.press("KeyT");
   expect(await planning(page)).toBe(false);
 });
 

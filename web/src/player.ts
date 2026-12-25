@@ -3,6 +3,7 @@
 import { CoverPreview } from "./cover-preview.ts";
 import { Hud } from "./hud.ts";
 import { CommandInput } from "./input/command-input.ts";
+import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { Overlays } from "./overlays.ts";
 import type { Held } from "./render/structure-view.ts";
@@ -53,7 +54,7 @@ export class Player {
   /** The selection the panel shows. */
   #listed = -1;
 
-  constructor(view: View, sim: SimClient, surface: HTMLElement) {
+  constructor(view: View, sim: SimClient, surface: HTMLElement, right: RightButton) {
     this.#view = view;
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
@@ -67,6 +68,7 @@ export class Player {
     const { tool } = this.trenches;
     this.#input = new CommandInput(
       surface,
+      right,
       this.selection,
       {
         bodies: () => view.bodies(sim.playback.frame),
@@ -98,10 +100,7 @@ export class Player {
           const at = this.#structureAt({ x, y }) && view.groundAt(x, y);
           return at ? view.distanceTo(at.x, at.z) : Number.POSITIVE_INFINITY;
         },
-        garrisonAt: (x, y) => {
-          const structure = this.#structureAt({ x, y });
-          return structure?.holder === PLAYER ? structure.garrison : undefined;
-        },
+        garrisonAt: (x, y) => this.#structureAt({ x, y })?.garrison,
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
@@ -159,6 +158,7 @@ export class Player {
     this.trenches.frame();
     this.structures.frame();
     this.#markStructures();
+    this.#view.hovered = this.#busy() ? undefined : this.#input.hovered;
     this.overlays.frame(now);
     this.#previewCover(now);
     if (now >= this.#nextRoutes && !this.#asking) {

@@ -6,10 +6,9 @@
  */
 
 import { type Body, type Box, bodyAt, boxBetween, unitsIn } from "./pick-units.ts";
+import { DRAG_PX, type RightButton } from "./right-button.ts";
 import type { Selection } from "./selection.ts";
 
-/** Further than this and a click becomes a box. */
-const DRAG_PX = 6;
 const DOUBLE_MS = 320;
 
 export interface CommandTarget {
@@ -27,7 +26,7 @@ export interface CommandTarget {
   visit(units: number[], x: number, y: number, queue: boolean): boolean;
   /** How far away the structure at a point on the page is, or infinity. */
   wallAt(x: number, y: number): number;
-  /** Our own unit inside the structure at a point on the page. */
+  /** The unit inside the structure at a point on the page. */
   garrisonAt(x: number, y: number): number | undefined;
   /** Brings the selected units into view. */
   centre(units: number[]): void;
@@ -53,11 +52,25 @@ export class CommandInput {
   #lastGroup = { group: -1, at: 0 };
   /** Where the mouse is over the battlefield, if it is. */
   pointer: { x: number; y: number } | undefined;
+  /** The unit under the mouse, whoever it belongs to. */
+  get hovered(): number | undefined {
+    if (!this.pointer) return undefined;
+    const { x, y } = this.pointer;
+    const body = bodyAt(this.#target.bodies(), x, y, this.#target.wallAt(x, y));
+    return body?.unit ?? this.#target.garrisonAt(x, y);
+  }
+
   /** Waiting for a click that says where to attack. */
   #aiming = false;
   readonly #surface: HTMLElement;
 
-  constructor(view: HTMLElement, selection: Selection, target: CommandTarget, player: number) {
+  constructor(
+    view: HTMLElement,
+    right: RightButton,
+    selection: Selection,
+    target: CommandTarget,
+    player: number,
+  ) {
     this.#surface = view;
     this.#selection = selection;
     this.#target = target;
@@ -66,22 +79,21 @@ export class CommandInput {
     this.#frame.hidden = true;
     document.body.append(this.#frame);
 
-    view.addEventListener("contextmenu", (event) => event.preventDefault());
+    right.clicked = (event) => {
+      // A click that puts a tool away must not be taken for an order as well.
+      if (this.#aiming) this.aim(false);
+      else if (!target.cancel()) this.#send(event, false);
+    };
     view.addEventListener("pointerdown", (event) => {
       if (this.#aiming && event.button === 0) {
         this.#send(event, true);
         if (!event.shiftKey) this.aim(false);
         return;
       }
-      if (this.#aiming && event.button === 2) {
-        this.aim(false);
-        return;
-      }
       if (event.button === 0 && !target.claimed()) {
         view.setPointerCapture(event.pointerId);
         this.#start = { x: event.clientX, y: event.clientY };
       }
-      if (event.button === 2) this.#send(event, false);
     });
     view.addEventListener("pointermove", (event) => {
       this.pointer = { x: event.clientX, y: event.clientY };
@@ -195,12 +207,12 @@ export class CommandInput {
       this.#group(Number(group), event);
     } else if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
       return;
-    } else if (event.code === "KeyS" && this.#selection.size > 0) {
+    } else if (event.code === "KeyX" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
-    } else if (event.code === "KeyA") {
+    } else if (event.code === "KeyF") {
       this.#target.cancel();
       this.aim(true);
-    } else if (event.code === "KeyD") {
+    } else if (event.code === "KeyT") {
       this.aim(false);
       this.#target.planTrench();
     } else if (event.code === "KeyB") {
