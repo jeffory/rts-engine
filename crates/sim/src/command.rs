@@ -98,6 +98,12 @@ pub enum Action {
         radius_cm: i32,
         depth_cm: i32,
     },
+    /// Puts a unit of the player's on the map. Only obeyed in scenarios marked
+    /// `sandbox`. Those that charge set off for the nearest enemy.
+    Spawn {
+        kind: String,
+        at_cm: [i32; 2],
+    },
 }
 
 fn no(flag: &bool) -> bool {

@@ -74,9 +74,21 @@ test("a bunker is placed, faced, built, entered and left with the mouse", async 
   expect(plan).toMatchObject({ owner: 0, finished: false });
   expect(Math.hypot((plan?.x ?? 0) - SITE[0], (plan?.z ?? 0) - SITE[1])).toBeLessThan(0.3);
   expect(plan?.heading).toBeCloseTo(Math.PI / 4, 1);
+  // How far it is, and what the selected engineers can do here.
+  const badge = page.locator("#sites > div");
+  const offer = page.locator("#work");
+  await expect(badge).toHaveAttribute("aria-valuenow", `${plan?.health}`);
+  const middle = await onPage(page, SITE);
+  await page.mouse.move(middle.x, middle.y);
+  await expect(offer).toHaveText(`Build ${plan?.health}%`);
   await page.screenshot({ path: info.outputPath("building.png") });
+  await page.evaluate((units) => window.rts?.select(units), [rifles]);
+  await expect(offer).toBeHidden();
   await step(page, 900);
   expect(await structures(page)).toMatchObject([{ finished: true, health: 100 }]);
+  await expect(badge).toHaveCount(0);
+  await page.evaluate((unit) => window.rts?.select([unit]), engineers);
+  await expect(offer, "there is nothing left to do").toBeHidden();
 
   // Engineers are still selected. One squad goes in, whoever is nearest.
   await page.evaluate((units) => window.rts?.select(units), [rifles]);
@@ -103,6 +115,39 @@ test("a bunker is placed, faced, built, entered and left with the mouse", async 
   await expect(page.locator("#selection")).not.toContainText("in a bunker");
   await page.screenshot({ path: info.outputPath("left.png") });
   expect(await programs(page)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("engineers are offered the repair of a bunker that was hit", async ({ page }, info) => {
+  const { problems, engineers, rifles } = await sandbox(page);
+  const at_cm = [SITE[0] * 100, SITE[1] * 100] as [number, number];
+  await page.evaluate(
+    ([unit, at_cm]) => {
+      const towards_cm: [number, number] = [at_cm[0] + 1_000, at_cm[1]];
+      const build = { units: [unit], kind: "bunker", at_cm, towards_cm, queue: false };
+      return window.rts?.command(0, { build });
+    },
+    [engineers, at_cm] as const,
+  );
+  await step(page, 1_100);
+  expect(await structures(page)).toMatchObject([{ finished: true }]);
+  await page.evaluate(
+    ([unit]) => window.rts?.command(0, { enter: { units: [unit], structure: 0, queue: false } }),
+    [rifles] as const,
+  );
+  await step(page, 400);
+  await page.evaluate(
+    ([x, z]) => window.rts?.command(1, { spawn: { kind: "heavy_vehicle", at_cm: [x + 4_000, z] } }),
+    at_cm,
+  );
+  const health = async () => (await structures(page))[0]?.health ?? 0;
+  for (let i = 0; i < 60 && (await health()) === 100; i++) await step(page, 10);
+  const left = await health();
+  expect(left).toBeLessThan(100);
+  const { x, y } = await onPage(page, SITE);
+  await page.mouse.move(x, y);
+  await expect(page.locator("#work")).toHaveText(`Repair ${left}%`);
+  await page.screenshot({ path: info.outputPath("repair.png") });
   expect(problems).toEqual([]);
 });
 

@@ -75,6 +75,225 @@ test("a dragged line is previewed, confirmed and dug", async ({ page }, info) =>
   expect(problems).toEqual([]);
 });
 
+test("a trench is planned with clicks, and its end follows the mouse", async ({ page }, info) => {
+  const { unit, problems } = await engineers(page);
+  const bubble = page.locator("#trench");
+  const move = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.move(x, y);
+  };
+  const press = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  };
+  await move(FROM);
+  await page.keyboard.press("KeyT");
+  await expect(bubble).toContainText("Click where the trench starts");
+  await press(FROM);
+  await expect(bubble).toContainText("Click where it ends or turns");
+  // No button is held down.
+  await move([103, 173]);
+  await expect(bubble).toContainText("6 m to dig");
+  await expect(bubble.getByRole("button")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("start.png") });
+  await move([105, 173]);
+  await expect(bubble).toContainText("8 m to dig");
+
+  await press([105, 173]);
+  await expect(bubble.getByRole("button", { name: "Dig" })).toBeVisible();
+  await move([105, 180]);
+  // Seven more, but they are not part of it before the next click.
+  await expect(bubble).toContainText("8 m to dig");
+  await expect(bubble).toContainText("Click to add 7 m");
+  await page.screenshot({ path: info.outputPath("next.png") });
+  await page.keyboard.press("Enter");
+  expect(await planning(page)).toBe(false);
+  await step(page, 1);
+  expect((await plans(page)).map(({ sections }) => sections.length)).toEqual([8]);
+
+  // With only a start, Enter digs up to the mouse.
+  await page.keyboard.press("KeyT");
+  await press([97, 180]);
+  await move([102, 180]);
+  await expect(bubble).toContainText("5 m to dig");
+  await page.keyboard.press("Shift+Enter");
+  await step(page, 1);
+  expect((await plans(page)).map(({ sections }) => sections.length)).toEqual([8, 5]);
+  expect(await page.evaluate(() => window.rts?.selected())).toEqual([unit]);
+  expect(problems).toEqual([]);
+});
+
+test("a trench shows how far it has come, and whether the selected units can dig it", async ({
+  page,
+}, info) => {
+  const { unit, problems } = await engineers(page);
+  const badge = page.locator("#sites > div");
+  const offer = page.locator("#work");
+  await expect(badge).toHaveCount(0);
+  await page.keyboard.press("KeyT");
+  await drag(page, FROM, TO);
+  await page.keyboard.press("Enter");
+  await step(page, 1);
+  await expect(badge).toHaveAttribute("aria-valuenow", "0");
+
+  // The mouse is on the last section, and engineers are selected.
+  await expect(offer).toHaveText("Dig 0%");
+  await step(page, 200);
+  const percent = async () => Number(await badge.getAttribute("aria-valuenow"));
+  await expect.poll(percent).toBeGreaterThan(20);
+  expect(await percent()).toBeLessThan(90);
+  await expect(offer).toHaveText(`Dig ${await percent()}%`);
+  // The ring fills up as far as the number says, once it has stopped moving.
+  const drawn = () =>
+    badge.evaluate((element) => {
+      const ring = element.querySelector("circle:last-child");
+      return Number.parseFloat(ring ? getComputedStyle(ring).strokeDasharray : "");
+    });
+  await expect.poll(drawn).toBe(await percent());
+  const middle = await onPage(page, MIDDLE);
+  const box = await badge.boundingBox();
+  expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - middle.x)).toBeLessThan(30);
+  await page.screenshot({ path: info.outputPath("progress.png") });
+
+  // Riflemen cannot dig, and nothing is offered away from the trench.
+  const rifles = await page.evaluate(
+    () => window.rts?.state().entities.find((e) => e.kind === "rifle_squad")?.unit ?? -1,
+  );
+  await page.evaluate((unit) => window.rts?.select([unit]), rifles);
+  await expect(offer).toBeHidden();
+  await page.evaluate((unit) => window.rts?.select([unit]), unit);
+  await expect(offer).toBeVisible();
+  const away = await onPage(page, [92, 180]);
+  await page.mouse.move(away.x, away.y);
+  await expect(offer).toBeHidden();
+
+  await step(page, 700);
+  await expect(badge).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("several trenches are chained and dug as one", async ({ page }, info) => {
+  const { problems } = await engineers(page);
+  const press = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  };
+  const bubble = page.locator("#trench");
+  await page.keyboard.press("KeyT");
+  await drag(page, FROM, [103, 173]);
+  await expect(bubble).toContainText("6 m to dig");
+  await press([103, 179]);
+  await expect(bubble).toContainText("12 m to dig");
+  // Where a drag begins does not matter, only where it ends.
+  await drag(page, [95, 180], [110, 179]);
+  await expect(bubble).toContainText("19 m to dig");
+  await page.screenshot({ path: info.outputPath("chain.png") });
+
+  await page.keyboard.press("Escape");
+  await expect(bubble).toContainText("12 m to dig");
+  expect(await planning(page)).toBe(true);
+  await press([109, 179]);
+  await expect(bubble).toContainText("18 m to dig");
+  await page.keyboard.press("Enter");
+  expect(await planning(page)).toBe(false);
+  await step(page, 1);
+  expect(await plans(page)).toHaveLength(1);
+
+  // A branch joins the plan, though nothing is dug there yet. It is dug after
+  // the rest.
+  await page.keyboard.press("KeyT");
+  await drag(page, [101, 174.2], [101, 167]);
+  await page.keyboard.press("Shift+Enter");
+  await step(page, 1);
+  const branch = (await plans(page))[1]?.sections ?? [];
+  expect(branch[0]?.z).toBeCloseTo(172.5, 0);
+  expect(branch).toHaveLength(6);
+  await step(page, 400);
+  await page.screenshot({ path: info.outputPath("chain-half-dug.png") });
+  await step(page, 1_100);
+  await page.screenshot({ path: info.outputPath("chain-dug.png") });
+  const deep = await Promise.all(
+    (
+      [
+        [100, 173],
+        [103, 176],
+        [107, 179],
+      ] as const
+    ).map((at) => height(page, at)),
+  );
+  const level = await height(page, [115, 173]);
+  for (const at of deep) expect(level - at).toBeGreaterThan(1.2);
+  expect(problems).toEqual([]);
+});
+
+test("a chain that gets too long says so", async ({ page }, info) => {
+  const { problems } = await engineers(page);
+  await page.evaluate(() => window.rts?.camera({ x: 100, z: 190, distance: 90, heading: 0 }));
+  await page.waitForTimeout(700);
+  const bubble = page.locator("#trench");
+  await page.keyboard.press("KeyT");
+  const corners: Point[] = [
+    [80, 180],
+    [120, 180],
+    [120, 190],
+    [80, 190],
+    [80, 200],
+  ];
+  for (const at of corners) {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  }
+  await expect(bubble).toContainText("m to dig");
+  await expect(bubble).not.toContainText("as long as one can be");
+  const { x, y } = await onPage(page, [120, 200]);
+  await page.mouse.click(x, y);
+  await expect(bubble).toContainText("as long as one can be");
+  await page.screenshot({ path: info.outputPath("too-long.png") });
+  // Taking a piece back makes it whole again.
+  await page.keyboard.press("Escape");
+  await expect(bubble).not.toContainText("as long as one can be");
+  // The mouse is still where the line got too long.
+  await expect(bubble).toContainText(/Click to add the last \d+ m/);
+  expect(problems).toEqual([]);
+});
+
+test("engineers in a trench dig on from in there", async ({ page }, info) => {
+  const { unit, problems } = await engineers(page);
+  const level = await height(page, [103, 176]);
+  const squad = () =>
+    page.evaluate((unit) => {
+      const rts = window.rts;
+      const members = rts?.state().entities.filter((e) => e.unit === unit) ?? [];
+      return members.map(({ x = 0, z = 0, doing }) => ({ doing, y: rts?.heightAt(x, z) ?? 0 }));
+    }, unit);
+  await page.evaluate(
+    (unit) =>
+      window.rts?.command(0, {
+        move: { units: [unit], to_cm: [10_300, 16_850], queue: false, attack: false },
+      }),
+    unit,
+  );
+  await step(page, 300);
+  for (const { y } of await squad()) expect(level - y).toBeGreaterThan(1.2);
+
+  await page.keyboard.press("KeyT");
+  await drag(page, [103, 170], [103, 180]);
+  await page.keyboard.press("Enter");
+  let dug = 0;
+  for (let round = 1; round <= 40 && (round === 1 || (await plans(page)).length > 0); round++) {
+    await step(page, 20);
+    const now = await squad();
+    for (const { y } of now) expect(level - y, `after ${round * 20} ticks`).toBeGreaterThan(1);
+    dug += now.filter(({ doing }) => doing === "dig").length;
+    if (round === 10) await page.screenshot({ path: info.outputPath("from-inside.png") });
+  }
+  expect(await plans(page)).toEqual([]);
+  // They are seen at work, not just standing there.
+  expect(dug).toBeGreaterThan(20);
+  await page.screenshot({ path: info.outputPath("from-inside-done.png") });
+  expect(problems).toEqual([]);
+});
+
 test("what cannot be dug is marked in the preview", async ({ page }, info) => {
   const { problems } = await engineers(page);
   await page.evaluate(() => window.rts?.camera({ x: 97, z: 152, distance: 45 }));

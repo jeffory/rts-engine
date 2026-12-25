@@ -80,7 +80,7 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Terrain meshes are built in their own worker.** A chunk takes about 3 ms to build, and one shell can touch four. All the chunks of a batch are swapped in together, or their borders would disagree for a frame. The cost is that a crater appears 50 to 85 ms after its tick, which explosion effects in milestone 5 will cover.
 
-**`explode` is an ordinary command that only sandbox scenarios obey.** A separate debug entry point would bypass replays and hashes.
+**`explode` and `spawn` are ordinary commands that only sandbox scenarios obey.** A separate debug entry point would bypass replays and hashes. A unit dropped by `spawn` waits where it is, unless it is of a kind that charges: that sets off for the nearest enemy, so that creatures can be tried against a trench with one click.
 
 **All data files travel as one bundle, keyed by file name.** Adding a file needs no new plumbing in the WASM module, the runner or the page.
 
@@ -134,7 +134,7 @@ Known limits:
 
 **Sections go down in steps of 20 cm.** Every change of the ground costs route repairs and a rebuilt terrain chunk. In steps of one tick's work there would be 20 changes a second for each digger. In steps of 20 cm there are one or two.
 
-**Two people can work on a section, and they spread out first.** Each one takes the nearest section where nobody digs yet, and doubles up only when none is left. More diggers finish sooner until the trench is full of them.
+**Two people can work on a section, and they spread out first.** This is for those who come from the open. For those in a trench see "Digging on from a trench" below. Each one takes the nearest section where nobody digs yet, and doubles up only when none is left. More diggers finish sooner until the trench is full of them.
 
 **The rules for where digging is possible exist once, in the simulation.** While the line is dragged, the page asks the simulation what the trench would be, and draws the answer. The same function lays out the real plan, so the preview cannot promise something else. The alternative, a copy of the rules in TypeScript, would have to be kept in step by hand.
 
@@ -354,6 +354,36 @@ Known limits:
 **Vehicles have three bones: hull, turret and gun.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was. The light vehicle is one closed surface, but its gun stands on a post 20 cm thick. Every triangle above a cut through that post turns, which needed no new model.
 
 **The tank and the light vehicle were made with Tripo and are stand-ins.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end.
+
+## Digging on from a trench
+
+**A unit decides once whether it digs from inside.** It does if at least half of it is in a finished trench when it begins the order, and the plan joins that trench. Its people then stay below ground until the order is over. Others dig from above, as before. If each person decided anew for every section, a squad that came from the open would climb down into its own work halfway, and all four would crowd at one end.
+
+**From inside, up to four dig at one end, in two rows.** A trench is two or three metres wide, so only two or three can stand at the end itself. The row behind digs as well, or half of each squad would stand idle. A test fails if digging from inside takes more than one and a half times as long as from above.
+
+**Whoever finds no place waits close behind, and the order goes on for them.** Two squads in one trench therefore follow each other, and the second takes over when the first is sent away. Those who wait look for a place four times a second and not in every tick. With ten squads in one trench, looking every tick had doubled the time for a tick.
+
+**The half-dug part is a wall for those inside.** The step up to it is lower than the one they can take, so when people pushed past each other, some ended up standing on it, half out of cover.
+
+**A trench that is joined keeps its timber.** The first section of a plan overlaps the trench it starts from. Digging it used to turn those cells back into loose earth for a moment, and people standing there were no longer in a trench.
+
+**A chain is one plan with corners.** The simulation could already lay out a line with up to 32 points, so only the page had to change. Enter confirms all pieces, and Escape takes back the last one. Right-click still puts the tool away.
+
+**Trenches are planned with clicks, and the line follows the mouse in between.** The project owner asked for this instead of dragging. Enter digs only what has been clicked, which is the part drawn filled in. The piece that the next click would add has only its outline. While there is just a start, Enter digs up to the mouse. A drag from the start still makes a piece, so that nobody who tries it ends up with a single point.
+
+**The buttons stay at the last corner while the mouse goes on.** If they followed it, nobody could reach them. For the same reason only the buttons themselves catch the mouse, and the ground below the rest of the bubble can be clicked.
+
+**Lines join planned trenches as well as finished ones.** A branch can be planned before anything is dug.
+
+**The page notices from the preview that a line is too long.** The limit of 120 m exists only in the simulation. If the preview ends well short of the line, the bubble says that the trench cannot be any longer.
+
+## Seeing work in progress
+
+**Whatever is unfinished has a ring above it that fills up, with a hammer or a spade in the middle.** The project owner chose the ring over a bar with a number. A bunker looks complete long before it is: at 77% it has its roof. The dashed outline alone did not say how much was left. The ring is there without selecting anything, because it answers a question about the site and not about the engineers.
+
+**The simulation says how much of a trench is dug.** Only it knows how deep a trench has to be and which parts cannot be dug. While any work is left it says less than 100.
+
+**A hammer or a spade beside the mouse says what a right-click would do.** It appears when the selected engineers can build, repair or dig what is below the mouse, and gives the exact percentage. The outline turns white as well. The page asks the same function that carries out the click (`visit`), so the two cannot disagree. Engineers who would dig there show no places in cover.
 
 ## The rifleman of 2150
 

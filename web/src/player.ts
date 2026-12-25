@@ -14,8 +14,17 @@ import { decodeRoutes } from "./sim/routes.ts";
 import type { Snapshot } from "./sim/snapshot.ts";
 import { type Caller, Structures, type Visit, visit } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
+import { type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
 export const PLAYER = 0;
+
+/** What the selected engineers would do about whatever is below the mouse. */
+interface Job {
+  work: Work;
+  percent: number;
+  /** Set if it is a trench. */
+  trench?: number;
+}
 
 /** How often routes are asked for while something is selected. */
 const ROUTES_MS = 120;
@@ -48,6 +57,11 @@ export class Player {
       this.#planStructure();
     },
   });
+  readonly #badges = new WorksiteBadges();
+  #sites = worksites([], [], [], PLAYER);
+  /** What the badges were last made from. */
+  #built: readonly [Structures["all"], Trenches["plans"]] = [[], []];
+  #job: Job | undefined;
   #nextRoutes = 0;
   #asking = false;
   #checked: Snapshot | undefined;
@@ -110,6 +124,11 @@ export class Player {
         cancel: () => {
           return this.#putAway();
         },
+        back: () => {
+          if (!tool.active) return this.#putAway();
+          tool.back();
+          return true;
+        },
         abandon: (x, y) => {
           const at = view.groundAt(x, y);
           const structure = at && this.structures.at(at.x, at.z);
@@ -159,6 +178,10 @@ export class Player {
     this.structures.frame();
     this.#markStructures();
     this.#view.hovered = this.#busy() ? undefined : this.#input.hovered;
+    this.#job = this.#jobAt(this.#input.pointer);
+    this.trenches.pointedAt = this.#job?.trench;
+    this.#badges.offer(this.#job, this.#input.pointer);
+    this.#updateSites();
     this.overlays.frame(now);
     this.#previewCover(now);
     if (now >= this.#nextRoutes && !this.#asking) {
@@ -223,6 +246,43 @@ export class Player {
     }
   }
 
+  /** What a right-click at a point on the page would set selected engineers to. */
+  #jobAt(pointer: { x: number; y: number } | undefined): Job | undefined {
+    if (!pointer || this.#busy() || this.selection.size === 0) return undefined;
+    // An enemy who stands there would be attacked instead.
+    if (this.#view.hovered !== undefined && this.#ownerOf(this.#view.hovered) !== PLAYER) {
+      return undefined;
+    }
+    const structure = this.#structureAt(pointer);
+    if (structure) {
+      const { build } = this.#visitors(structure, this.selection.units);
+      const work = structure.finished ? "repair" : "build";
+      return build.length > 0 ? { work, percent: structure.health } : undefined;
+    }
+    const at = this.#view.groundAt(pointer.x, pointer.y);
+    const trench = at && this.trenches.planAt(at.x, at.z);
+    const plan = this.trenches.plans.find(({ id }) => id === trench);
+    if (!plan || this.#diggers().size === 0) return undefined;
+    return { work: "dig", percent: plan.percent, trench: plan.id };
+  }
+
+  #ownerOf(unit: number): number | undefined {
+    const { newest } = this.#sim.playback;
+    const member = newest?.unitIds.indexOf(unit) ?? -1;
+    return member < 0 ? undefined : newest?.ownerOf(member);
+  }
+
+  /** Shows how far everything unfinished has come. */
+  #updateSites(): void {
+    const [structures, trenches] = [this.structures.all, this.trenches.plans];
+    if (structures !== this.#built[0] || trenches !== this.#built[1]) {
+      this.#built = [structures, trenches];
+      this.#sites = worksites(structures, this.#sim.info?.structures ?? [], trenches, PLAYER);
+      this.#badges.update(this.#sites);
+    }
+    this.#badges.place(this.#sites, (x, z, up) => this.#view.onPage(x, z, up));
+  }
+
   /** Outlines what a click would send the selected units to, or select. */
   #markStructures(): void {
     const { pointer } = this.#input;
@@ -266,7 +326,10 @@ export class Player {
     const busy = this.#busy() || this.selection.size === 0;
     const under = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
     const at = under && !this.structures.at(under.x, under.z) ? under : undefined;
-    const units = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
+    // Those who would dig there do not look for cover.
+    const digs = this.#job?.trench === undefined ? new Set<number>() : this.#diggers();
+    const soldiers = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
+    const units = soldiers.filter((unit) => !digs.has(unit));
     this.cover.frame(now, units, at);
   }
 

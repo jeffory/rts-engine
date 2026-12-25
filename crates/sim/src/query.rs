@@ -4,7 +4,7 @@ use crate::command::{PlayerId, UnitId};
 use crate::fx::Vec2;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
-use crate::trench::{Section, TrenchPlan, lay_out};
+use crate::trench::{Section, TrenchPlan, lay_out, percent_dug};
 use crate::world::{Entity, Outcome, World};
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -197,11 +197,13 @@ fn write_routes(world: &World, units: &[UnitId], out: &mut Vec<i32>) {
     }
 }
 
-/// Its id and owner, the number of sections, then four words for each: x and z
-/// in centimetres, the way it runs as x | z << 16 where 1 is 16384, and how far
-/// it still has to go down in centimetres. That is -1 where nothing can be dug.
+/// Its id and owner, how much of it is dug in percent, the number of sections,
+/// then four words for each: x and z in centimetres, the way it runs as
+/// x | z << 16 where 1 is 16384, and how far it still has to go down in
+/// centimetres. That is -1 where nothing can be dug.
 fn write_trench(terrain: &Terrain, head: [i32; 2], sections: &[Section], out: &mut Vec<i32>) {
     out.extend(head);
+    out.push(percent_dug(terrain, sections));
     out.push(sections.len() as i32);
     for section in sections {
         out.extend(section.at.to_cm());
@@ -326,11 +328,12 @@ mod tests {
             serde_json::from_str(r#"{"trench_preview":{"line_cm":[[1500,3050],[3500,3050]]}}"#)
                 .unwrap();
         answer(&world, &query, &mut out);
-        assert_eq!(out[..3], [-1, -1, 20]);
-        assert_eq!(out.len(), 3 + 4 * 20);
-        let left = |metre: usize| out[3 + 4 * (metre - 15) + 3];
+        // Of 19 sections that can be dug, three are in the trench already.
+        assert_eq!(out[..4], [-1, -1, 15, 20]);
+        assert_eq!(out.len(), 4 + 4 * 20);
+        let left = |metre: usize| out[4 + 4 * (metre - 15) + 3];
         assert_eq!((left(16), left(20), left(30)), (TRENCH_DEPTH_CM, -1, 0));
-        assert_eq!(out[3..6], [1_550, 3_050, 16_384]);
+        assert_eq!(out[4..7], [1_550, 3_050, 16_384]);
     }
 
     #[test]
@@ -347,8 +350,9 @@ mod tests {
         world.apply(PlayerId(0), &dig);
         let mut out = Vec::new();
         answer(&world, &Query::Trenches, &mut out);
-        assert_eq!(out[..3], [0, 0, 4]);
+        assert_eq!(out[..4], [0, 0, 0, 4]);
         let mut changes = world.trench_changes();
+        let mut steps = alloc::vec![0];
         for _ in 0..600 {
             world.step();
             let before = core::mem::take(&mut out);
@@ -356,8 +360,13 @@ mod tests {
             let told = world.trench_changes() != changes;
             assert!(told || out == before, "the page would miss this");
             changes = world.trench_changes();
+            steps.extend(out.get(2));
         }
         assert!(out.is_empty());
+        // How far it has come, and never all the way while there is work left.
+        assert!(steps.is_sorted() && steps.iter().all(|percent| *percent < 100));
+        steps.dedup();
+        assert!(steps.len() > 8 && steps.last() > Some(&80), "{steps:?}");
     }
 
     fn numbers(world: &World, query: &str) -> Vec<i32> {

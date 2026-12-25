@@ -55,20 +55,22 @@ Some things that help:
 | Right-click on an enemy | Attack that unit |
 | F, then click | Attack-move: stop to fight whoever they meet on the way |
 | X | Stop |
-| T, then drag | Plan a trench, with engineers selected. Red crosses mark what cannot be dug |
-| Enter | Dig the planned trench. With Shift, after the orders already given |
+| T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug |
+| Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
 | B, then press, drag and let go | Build a bunker, with engineers selected. Drag towards what it should face. The dashed line shows where those inside can shoot |
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
-| Escape | Put the current tool away, or clear the selection |
+| Escape | Take back the last piece of a planned trench, put the current tool away, or clear the selection |
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
 
+Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
+
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.
 
-Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells to drop with a click.
+Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera and reads state.

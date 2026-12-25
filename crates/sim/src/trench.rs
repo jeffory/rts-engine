@@ -94,6 +94,24 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
     sections
 }
 
+/// How much of what can be dug has been dug, in percent. This is 100 only if
+/// nothing is left to do.
+pub fn percent_dug(terrain: &Terrain, sections: &[Section]) -> i32 {
+    let mut count = 0;
+    let mut left = 0;
+    for section in sections.iter().filter(|s| s.valid) {
+        count += 1;
+        if !section.is_done(terrain) {
+            left += section.left_cm(terrain).clamp(1, TRENCH_DEPTH_CM);
+        }
+    }
+    let all = count * TRENCH_DEPTH_CM;
+    if all == 0 {
+        return 0;
+    }
+    100 * (all - left) / all
+}
+
 /// Keeps the line on the map and within the limits.
 fn shorten(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<[i32; 2]> {
     let size = terrain.size() as i32 * 100;
@@ -140,6 +158,14 @@ fn point_on(line_cm: &[[i32; 2]], along_cm: i32) -> (Vec2, Vec2) {
 }
 
 impl Section {
+    /// The cells to dig, and those next to them.
+    pub fn floor_and_edge(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        self.floor.iter().flat_map(|&(x, z)| {
+            let (left, up) = (x.saturating_sub(1), z.saturating_sub(1));
+            [(x, z), (x + 1, z), (x, z + 1), (left, z), (x, up)]
+        })
+    }
+
     /// How far the highest part of the floor still has to go down.
     pub fn left_cm(&self, terrain: &Terrain) -> i32 {
         let above = self.floor.iter().map(|&(x, z)| {
@@ -187,6 +213,10 @@ impl Section {
         };
         for &(x, z) in &self.floor {
             let (x, z) = (usize::from(x), usize::from(z));
+            // A trench that is joined stays as it is.
+            if terrain.surface(x, z) == Surface::Trench {
+                continue;
+            }
             let floor = terrain.original_cm(x, z) - TRENCH_DEPTH_CM;
             let height = if left == 0 {
                 // Also fills what a shell had made too deep.
@@ -318,6 +348,23 @@ mod tests {
         }
         for x in 11..49 {
             assert_eq!(terrain.surface(x, 30), Surface::Trench, "at {x}");
+        }
+    }
+
+    #[test]
+    fn a_trench_keeps_its_timber_while_another_is_joined_to_it() {
+        let mut terrain = Terrain::flat(64);
+        terrain.dig_trench(&[[1_000, 3_050], [3_000, 3_050]]);
+        let before = terrain.clone();
+        for section in &mut lay_out(&terrain, &[[3_000, 3_050], [4_000, 3_050]]) {
+            section.dig(&mut terrain, Fx::from_cm(TRENCH_DEPTH_CM / 2));
+        }
+        // Next to the end of the trench, and further on.
+        assert_eq!(terrain.surface(30, 29), Surface::Spoil);
+        assert_eq!(terrain.surface(35, 30), Surface::Spoil);
+        let cells = (0..64 * 64).map(|i| (i % 64, i / 64));
+        for (x, z) in cells.filter(|&(x, z)| before.surface(x, z) == Surface::Trench) {
+            assert_eq!(terrain.surface(x, z), Surface::Trench, "at {x}, {z}");
         }
     }
 

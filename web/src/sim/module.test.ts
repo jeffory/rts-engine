@@ -189,6 +189,9 @@ describe("SimModule", () => {
     const [plan] = decodeTrenches(sim.query("trenches"));
     expect(plan).toMatchObject({ id: 0, owner: 0 });
     expect(plan?.sections[0]?.left).toBeLessThan(1.6);
+    expect(preview?.percent).toBe(0);
+    expect(plan?.percent).toBeGreaterThan(0);
+    expect(plan?.percent).toBeLessThan(50);
   });
 
   test("a fight shows up as shots, wounds, fear and deaths", async () => {

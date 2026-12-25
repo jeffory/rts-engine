@@ -333,7 +333,11 @@ impl NavGrid {
 
     /// A short way round whatever stands between two points, as the corners to
     /// pass, last one first. Gives up after looking at `limit` cells.
-    pub fn detour(&self, from: Vec2, to: Vec2, limit: usize) -> Option<Vec<Vec2>> {
+    pub fn detour(&self, from: Vec2, to: Vec2, limit: usize, may_climb: bool) -> Option<Vec<Vec2>> {
+        let step_cost = |cell: Cell, side: usize| {
+            let climb = self.links(cell) & (0x10 << side) != 0;
+            self.step_cost(cell, side).filter(|_| may_climb || !climb)
+        };
         let (start, end) = (self.cell_at(from), self.cell_at(to));
         let guess = |cell: Cell| {
             let ((ax, az), (bx, bz)) = (self.split(cell), self.split(end));
@@ -353,15 +357,15 @@ impl NavGrid {
                 continue;
             }
             for side in 0..4 {
-                let Some((beside, cost)) = self.step_cost(cell, side) else {
+                let Some((beside, cost)) = step_cost(cell, side) else {
                     continue;
                 };
                 // A diagonal step needs both ways round the corner to be open.
                 let turn = (side + 1) % 4;
                 let diagonal = || {
-                    let (corner, first) = self.step_cost(beside, turn)?;
-                    let (other, second) = self.step_cost(cell, turn)?;
-                    let (_, third) = self.step_cost(other, side)?;
+                    let (corner, first) = step_cost(beside, turn)?;
+                    let (other, second) = step_cost(cell, turn)?;
+                    let (_, third) = step_cost(other, side)?;
                     let level = cost.max(first).max(second).max(third);
                     Some((corner, level * 14 / 10))
                 };
@@ -866,7 +870,7 @@ pub(crate) mod tests {
         for def in [foot(), wheels(), tracks()] {
             let grid = NavGrid::new(def, &terrain);
             let (from, to) = (at(3_550, 2_950), at(3_450, 3_650));
-            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
+            let mut way = grid.detour(from, to, 1_500, true).expect("there is a way");
             assert!(way.len() <= 5, "{way:?}");
             assert_eq!(way[0], to);
             let (mut pos, mut length) = (from, Fx::ZERO);
@@ -889,7 +893,7 @@ pub(crate) mod tests {
         let from = at(3_550, 2_850);
         for step in 0..100 {
             let to = at(3_050 + step % 10 * 190, 3_650 + step / 10 * 190);
-            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
+            let mut way = grid.detour(from, to, 1_500, true).expect("there is a way");
             let mut pos = way.pop().unwrap();
             while let Some(next) = way.pop() {
                 for by in [[30, 0], [-30, 0], [0, 30], [0, -30]] {
@@ -909,15 +913,21 @@ pub(crate) mod tests {
             terrain.build_wall(x, 32, 300);
         }
         let grid = NavGrid::new(foot(), &terrain);
-        assert_eq!(grid.detour(at(3_250, 3_150), at(3_250, 3_350), 1_500), None);
-        assert_eq!(grid.detour(at(150, 150), at(6_250, 2_250), 5), None);
+        assert_eq!(
+            grid.detour(at(3_250, 3_150), at(3_250, 3_350), 1_500, true),
+            None
+        );
+        assert_eq!(grid.detour(at(150, 150), at(6_250, 2_250), 5, true), None);
     }
 
     #[test]
     fn a_detour_may_climb() {
         let grid = NavGrid::new(foot(), &trenched());
-        let way = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500);
+        let way = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500, true);
         assert!(way.is_some_and(|way| way.len() >= 2));
+        // The trench runs across the whole map.
+        let level = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500, false);
+        assert_eq!(level, None);
     }
 
     #[test]

@@ -1,23 +1,32 @@
-/** Overlays, numbers and a shelling tool. Development builds only. */
+/** Overlays, numbers, and things to drop on the map. Development builds only. */
 
-import type { Player } from "./player.ts";
+import { label } from "./hud.ts";
+import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
+import type { Action } from "./sim/module.ts";
 
 const SHELLS = {
   light: { radius_cm: 180, depth_cm: 60 },
   mortar: { radius_cm: 300, depth_cm: 100 },
   heavy: { radius_cm: 520, depth_cm: 200 },
 } as const;
-type Shell = keyof typeof SHELLS;
+
+/** Every scenario has the enemy as this player. */
+const ENEMY = 1;
 
 const REFRESH_MS = 500;
+
+type At = [x: number, z: number];
 
 export class DevPanel {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #numbers = document.createElement("p");
-  readonly #shell = document.createElement("select");
+  readonly #drop = document.createElement("select");
+  /** What a click does for each choice in the list. */
+  readonly #drops = new Map<string, { player: number; action: (at: At) => Action }>();
+  #hasUnits = false;
   #frames = 0;
   #since = performance.now();
 
@@ -28,7 +37,7 @@ export class DevPanel {
     panel.id = "dev";
     panel.append(
       this.#numbers,
-      this.#shellPicker(),
+      this.#dropPicker(),
       this.#overlay("Show all routes and places", (on) => {
         player.showAllRoutes = on;
       }),
@@ -43,7 +52,7 @@ export class DevPanel {
     player.claimed = () => this.#armed;
     document.body.append(panel);
     surface.addEventListener("pointerdown", (event) => {
-      if (event.button === 0) this.#fire(event.clientX, event.clientY);
+      if (event.button === 0) this.#release(event.clientX, event.clientY);
     });
   }
 
@@ -58,36 +67,63 @@ export class DevPanel {
       `${Math.round(triangles / 1000)}k triangles, ${calls} draws`;
     this.#frames = 0;
     this.#since = now;
-    this.#shell.disabled = !this.#sim.info?.sandbox;
+    this.#drop.disabled = !this.#sim.info?.sandbox;
+    if (this.#sim.info && !this.#hasUnits) this.#addUnits(this.#sim.info.unit_kinds);
   }
 
-  /** Whether a click drops a shell instead of selecting. */
+  /** Whether a click drops something instead of selecting. */
   get #armed(): boolean {
-    return this.#shell.value !== "" && !this.#shell.disabled;
+    return this.#drops.has(this.#drop.value) && !this.#drop.disabled;
   }
 
-  #fire(clientX: number, clientY: number): void {
-    const shell = SHELLS[this.#shell.value as Shell];
-    if (!shell || !this.#sim.info?.sandbox) return;
+  #release(clientX: number, clientY: number): void {
+    const drop = this.#drops.get(this.#drop.value);
+    if (!drop || !this.#sim.info?.sandbox) return;
     const at = this.#view.groundAt(clientX, clientY);
     if (!at) return;
-    const at_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
-    this.#sim.call("command", { player: 0, action: { explode: { at_cm, ...shell } } });
+    const action = drop.action([Math.round(at.x * 100), Math.round(at.z * 100)]);
+    this.#sim.call("command", { player: drop.player, action });
   }
 
-  #shellPicker(): HTMLElement {
-    const label = document.createElement("label");
-    this.#shell.name = "shell";
-    for (const [value, text] of [
-      ["", "nothing"],
-      ["light", "a light shell"],
-      ["mortar", "a mortar shell"],
-      ["heavy", "a heavy shell"],
-    ] as const) {
-      this.#shell.add(new Option(text, value));
+  #dropPicker(): HTMLElement {
+    const picker = document.createElement("label");
+    this.#drop.name = "drop";
+    this.#drop.add(new Option("nothing", ""));
+    const shells = this.#group("Shells");
+    for (const [name, shell] of Object.entries(SHELLS)) {
+      shells.append(new Option(`${label(name, 1)} shell`, name));
+      this.#drops.set(name, {
+        player: PLAYER,
+        action: (at_cm) => ({ explode: { at_cm, ...shell } }),
+      });
     }
-    label.append("Click the ground to drop ", this.#shell);
-    return label;
+    // Letters are for giving orders again, and not for searching the list.
+    this.#drop.addEventListener("change", () => this.#drop.blur());
+    picker.append("Click the ground to drop ", this.#drop);
+    return picker;
+  }
+
+  #addUnits(kinds: readonly { name: string }[]): void {
+    this.#hasUnits = true;
+    for (const [player, side] of [
+      [ENEMY, "Enemy"],
+      [PLAYER, "Own"],
+    ] as const) {
+      const group = this.#group(`${side} units`);
+      for (const { name: kind } of kinds) {
+        const value = `${side} ${kind}`;
+        // The closed list shows only this, so it has to say whose it is.
+        group.append(new Option(label(value.toLowerCase(), 1), value));
+        this.#drops.set(value, { player, action: (at_cm) => ({ spawn: { kind, at_cm } }) });
+      }
+    }
+  }
+
+  #group(title: string): HTMLOptGroupElement {
+    const group = document.createElement("optgroup");
+    group.label = title;
+    this.#drop.append(group);
+    return group;
   }
 
   #overlay(text: string, show: (on: boolean) => void): HTMLElement {

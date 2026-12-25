@@ -38,6 +38,8 @@ export interface CommandTarget {
   confirm(queue: boolean): void;
   /** Puts the current tool away. Returns false if there is none. */
   cancel(): boolean;
+  /** Takes back the last step made with the current tool, or puts it away. */
+  back(): boolean;
   /** Drops the trench or structure planned at a point on the page. */
   abandon(x: number, y: number): void;
 }
@@ -224,7 +226,7 @@ export class CommandInput {
       if (this.pointer) this.#target.abandon(this.pointer.x, this.pointer.y);
     } else if (event.code === "Escape" && this.#aiming) {
       this.aim(false);
-    } else if (event.code === "Escape" && !this.#target.cancel()) {
+    } else if (event.code === "Escape" && !this.#target.back()) {
       this.#selection.clear();
     }
   }

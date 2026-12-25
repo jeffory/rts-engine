@@ -132,6 +132,7 @@ impl World {
             let unit = &mut self.units[i];
             if !queue {
                 unit.orders.clear();
+                unit.inside = None;
             }
             unit.orders.push_back(order(i));
         }
@@ -150,6 +151,7 @@ impl World {
             let unit = &mut self.units[i];
             (unit.route, unit.diverted) = (None, false);
             (unit.halted, unit.quiet) = (false, 0);
+            unit.waiting = false;
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
                 self.entities[e].head_for(None);
@@ -167,7 +169,10 @@ impl World {
             };
             let (id, kind) = (self.units[i].id, self.units[i].kind);
             let class = self.data.unit(kind).movement;
-            let start = self.position(i, false);
+            let start = match order {
+                Order::Dig { .. } => self.begin_digging(i),
+                _ => self.position(i, false),
+            };
             self.grids[usize::from(class)].refresh_regions();
             let grid = &self.grids[usize::from(class)];
             let (to, offset) = match order {
@@ -194,7 +199,7 @@ impl World {
                     let region = grid.region_near(start);
                     let reachable = |at| Some(grid.region(grid.cell_at(at))) == region;
                     let plan = self.plan(trench);
-                    match plan.and_then(|p| self.next_stretch(p, start, reachable)) {
+                    match plan.and_then(|p| self.next_stretch(i, p, start, reachable)) {
                         Some(at) => (at, Vec2::ZERO),
                         None => continue,
                     }
@@ -210,7 +215,9 @@ impl World {
                 _ => None,
             };
             if let Order::Dig { trench } = order {
-                self.share_out_digging(i, trench, to);
+                let members = self.units[i].members.iter();
+                let members = members.map(|&m| self.index_of(m)).collect();
+                self.units[i].waiting = self.share_out_digging(trench, members, Some(to));
             } else if let Order::Enter { .. } = order {
                 for m in 0..self.units[i].members.len() {
                     let e = self.index_of(self.units[i].members[m]);
@@ -377,11 +384,12 @@ impl World {
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
-                Some(_) => !unit.halted && unit.members.iter().all(there),
+                Some(_) => !unit.halted && !unit.waiting && unit.members.iter().all(there),
             };
             if done {
                 let unit = &mut self.units[i];
                 unit.orders.pop_front();
+                unit.inside = None;
                 (unit.arrived, unit.cover_from) = (true, 0);
                 next.push(i);
             }

@@ -12,7 +12,7 @@ test("clicking the ground drops a shell there", async ({ page }) => {
     });
   // The view keeps moving after a jump until the ground height has settled.
   await page.waitForTimeout(500);
-  await page.selectOption("select[name=shell]", "mortar");
+  await page.selectOption("select[name=drop]", "mortar");
   const before = await height();
   await page.mouse.click(900, 400);
   await page.evaluate(async () => {
@@ -24,6 +24,45 @@ test("clicking the ground drops a shell there", async ({ page }) => {
     before?.z ?? 0,
   ] as const);
   expect((before?.height ?? 0) - after).toBeGreaterThan(0.6);
+  expect(problems).toEqual([]);
+});
+
+test("units of either side can be dropped, and creatures attack", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 100, z: 190, distance: 80, heading: 0 }));
+  await page.waitForTimeout(700);
+  const drop = async (what: string, x: number, z: number) => {
+    await page.selectOption("select[name=drop]", what);
+    // The keys give orders again at once.
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+    const at = await page.evaluate(([x, z]) => window.rts?.onPage(x, z), [x, z] as const);
+    await page.mouse.click(at?.x ?? 0, at?.y ?? 0);
+  };
+  const step = (ticks: number) =>
+    page.evaluate(async (ticks) => {
+      await window.rts?.step(ticks);
+      await window.rts?.rendered();
+    }, ticks);
+  const count = (kind: string, owner: number) =>
+    page.evaluate(
+      ([kind, owner]) =>
+        window.rts?.state().entities.filter((e) => e.kind === kind && e.owner === owner) ?? [],
+      [kind, owner] as const,
+    );
+  const tanks = (await count("heavy_vehicle", 0)).length;
+  await drop("Enemy carver_pack", 100, 212);
+  await drop("Own heavy_vehicle", 80, 195);
+  await expect(page.locator("select[name=drop] option:checked")).toHaveText("Own heavy vehicle");
+  await step(1);
+  const pack = await count("carver_pack", 1);
+  expect(pack).toHaveLength(12);
+  expect(await count("heavy_vehicle", 0)).toHaveLength(tanks + 1);
+  await page.screenshot({ path: info.outputPath("dropped.png") });
+
+  await step(50);
+  await page.screenshot({ path: info.outputPath("attacking.png") });
+  const middle = (of: typeof pack) => of.reduce((sum, { z = 0 }) => sum + z, 0) / of.length;
+  expect(middle(await count("carver_pack", 1))).toBeLessThan(middle(pack) - 8);
   expect(problems).toEqual([]);
 });
 

@@ -1,10 +1,11 @@
 /** Everything the page does about trenches: the tool, and plans already made. */
 
-import { type Point, TrenchTool } from "./input/trench-tool.ts";
+import type { Point } from "./input/chain.ts";
+import { TrenchTool } from "./input/trench-tool.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
-import { decodeTrenches, type Trench } from "./sim/trenches.ts";
+import { decodeTrenches, nearestOn, type Trench } from "./sim/trenches.ts";
 
 const centimetres = ([x, z]: Point): [number, number] => [Math.round(x * 100), Math.round(z * 100)];
 
@@ -13,7 +14,8 @@ export class Trenches {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: number;
-  #plans: Trench[] = [];
+  #plans: readonly Trench[] = [];
+  #pointedAt: number | undefined;
   /** `trenchChanges` of the snapshot the plans were last asked for. */
   #known = -1;
   #asking = false;
@@ -32,7 +34,7 @@ export class Trenches {
     this.#player = player;
     this.tool = new TrenchTool(surface, {
       groundAt: (x, y) => view.groundAt(x, y),
-      trenchNear: (x, z, reach) => view.ground.trenchNear(x, z, reach),
+      trenchNear: (x, z, reach) => this.#near(x, z, reach),
       onPage: (x, z) => view.onPage(x, z),
       preview: async (line) => {
         const line_cm = line.map(centimetres);
@@ -45,6 +47,14 @@ export class Trenches {
       },
       changed: () => this.#draw(),
     });
+  }
+
+  /** The nearest point in a finished trench, or on one that we have planned. */
+  #near(x: number, z: number, reach: number): Point | undefined {
+    const planned = this.#plans.flatMap(({ sections }) => sections);
+    const both = [this.#view.ground.trenchNear(x, z, reach), nearestOn(planned, x, z, reach)];
+    const far = ([a, b]: Point) => Math.hypot(a - x, b - z);
+    return both.filter((at) => at !== undefined).sort((a, b) => far(a) - far(b))[0];
   }
 
   /** Our unfinished trench at a point on the ground. */
@@ -64,6 +74,13 @@ export class Trenches {
 
   get plans(): readonly Trench[] {
     return this.#plans;
+  }
+
+  /** The one that a click would send the selected units to. */
+  set pointedAt(trench: number | undefined) {
+    if (trench === this.#pointedAt) return;
+    this.#pointedAt = trench;
+    this.#draw();
   }
 
   /** Call once per drawn frame. */
@@ -89,7 +106,6 @@ export class Trenches {
   }
 
   #draw(): void {
-    const planned = this.#plans.flatMap(({ sections }) => sections);
-    this.#view.trenches.show(planned, this.tool?.sections ?? []);
+    this.#view.trenches.show(this.#plans, this.#pointedAt, this.tool.preview);
   }
 }

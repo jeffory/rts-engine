@@ -67,6 +67,9 @@ pub struct Entity {
     stalled: u8,
     /// Where it digs, or is going to dig.
     task: Option<Task>,
+    /// It is in a trench to dig that further, and does not climb out on the way
+    /// to its place.
+    below: bool,
     /// The place it keeps to once it is there, so nobody else is sent to it.
     spot: Option<Vec2>,
     pub health: i32,
@@ -87,11 +90,11 @@ pub struct Entity {
     building: bool,
 }
 
-/// One of the two places on a section of trench.
+/// A section of trench, and where to stand to dig it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct Task {
     section: u16,
-    left: bool,
+    at: Vec2,
 }
 
 impl Entity {
@@ -99,15 +102,17 @@ impl Entity {
     fn head_for(&mut self, goal: Option<Vec2>) {
         self.goal = goal;
         self.spot = goal;
+        self.below = false;
         self.detour.clear();
         self.detour_from = 0;
         self.left = Fx::MAX;
         self.stalled = 0;
     }
 
-    fn start(&mut self, task: Task, spot: Vec2) {
+    fn start(&mut self, task: Task, below: bool) {
         self.task = Some(task);
-        self.head_for(Some(spot));
+        self.head_for(Some(task.at));
+        self.below = below;
     }
 
     /// The place it keeps to or is making for.
@@ -168,6 +173,10 @@ pub struct Unit {
     threats: Vec<Threat>,
     /// It has stopped on its way to fight.
     halted: bool,
+    /// Whether it digs from inside a trench. That is decided as it begins.
+    inside: Option<bool>,
+    /// It is in a trench to dig that further, but others have all the places.
+    waiting: bool,
     /// Ticks since it last had somebody to shoot at.
     quiet: u16,
     /// It has just got somewhere and has not looked for cover there yet.
@@ -322,6 +331,7 @@ impl World {
                 left: Fx::MAX,
                 stalled: 0,
                 task: None,
+                below: false,
                 spot: Some(pos),
                 health,
                 weapon: None,
@@ -348,6 +358,8 @@ impl World {
             fired_on: 0,
             threats: Vec::new(),
             halted: false,
+            inside: None,
+            waiting: false,
             quiet: 0,
             arrived: false,
             cover_from: 0,
@@ -493,7 +505,32 @@ impl World {
                 }
                 self.sandbox
             }
+            Action::Spawn { kind, at_cm } => {
+                self.sandbox && self.drop_in(player, kind, Vec2::from_cm(*at_cm))
+            }
         }
+    }
+
+    /// Puts a new unit on the map, if there is room for it. Those that charge
+    /// set off for the nearest enemy.
+    fn drop_in(&mut self, player: PlayerId, kind: &str, at: Vec2) -> bool {
+        let Some(kind) = self.data.find_unit(kind) else {
+            return false;
+        };
+        let def = self.data.unit(kind);
+        let charges = def.charge > Fx::ZERO;
+        if self.entities.len() + usize::from(def.members) > MOST_ENTITIES {
+            return false;
+        }
+        let at = self.clamp_to_map(at);
+        let unit = usize::from(self.spawn_unit(player, kind, at).0);
+        let hostile = |e: &&Entity| self.units[usize::from(e.unit.0)].owner != player;
+        let enemies = self.entities.iter().filter(hostile);
+        let nearest = enemies.min_by_key(|e| ((e.pos - at).length(), e.id));
+        if let Some(to) = nearest.filter(|_| charges).map(|e| e.pos) {
+            self.order_move(&[unit], to, false, true);
+        }
+        true
     }
 
     /// The units in the list that belong to the player, each once.
@@ -681,6 +718,71 @@ mod tests {
         assert!(w.apply(PlayerId(0), &explode));
         assert!(w.terrain().height_cm(50, 50) < -80);
         assert_ne!(state_hash(&w), before);
+    }
+
+    fn drop_in(w: &mut World, player: u8, kind: &str, at_cm: [i32; 2]) -> bool {
+        let kind = kind.into();
+        w.apply(PlayerId(player), &Action::Spawn { kind, at_cm })
+    }
+
+    #[test]
+    fn units_can_be_put_on_the_map_only_in_a_sandbox() {
+        let mut w = world();
+        let before = state_hash(&w);
+        assert!(!drop_in(&mut w, 1, "squad", [5_000, 5_000]));
+        assert_eq!(state_hash(&w), before, "not a move a player can make");
+
+        w.allow_sandbox();
+        let before = state_hash(&w);
+        assert!(!drop_in(&mut w, 1, "dragon", [5_000, 5_000]));
+        assert_eq!(state_hash(&w), before, "there are no dragons");
+        assert!(drop_in(&mut w, 1, "squad", [5_000, 5_000]));
+        assert_eq!(w.units()[0].owner, PlayerId(1));
+        assert_eq!(w.entities().len(), 4);
+        for e in w.entities() {
+            let away = (e.pos - Vec2::from_cm([5_000, 5_000])).length();
+            assert!(away < Fx::from_int(5));
+        }
+        // They wait there to be told what to do.
+        run(&mut w, 100);
+        assert!(w.unit_is_idle(UnitId(0)));
+    }
+
+    #[test]
+    fn beasts_put_on_the_map_set_off_for_the_nearest_enemy() {
+        let mut w = world();
+        w.allow_sandbox();
+        // There is nobody to go for yet.
+        assert!(drop_in(&mut w, 1, "beasts", [2_000, 2_000]));
+        run(&mut w, 20);
+        assert!(w.unit_is_idle(UnitId(0)));
+
+        let far = spawn(&mut w, 0, "truck", [24_000, 5_000]);
+        let near = spawn(&mut w, 0, "truck", [12_000, 18_000]);
+        assert!(drop_in(&mut w, 1, "beasts", [12_000, 8_000]));
+        let distance = |w: &World, to: UnitId| {
+            let place = |unit: UnitId| {
+                let mut of = w.entities().iter().filter(|e| e.unit == unit);
+                of.next().unwrap().pos
+            };
+            (place(UnitId(3)) - place(to)).length()
+        };
+        let before = distance(&w, near);
+        assert!(before < distance(&w, far));
+        run(&mut w, 60);
+        assert!(distance(&w, near) < before - Fx::from_int(10));
+    }
+
+    #[test]
+    fn a_full_map_takes_no_more_units() {
+        let mut w = world();
+        w.allow_sandbox();
+        let mut dropped = 0;
+        while drop_in(&mut w, 0, "squad", [12_800, 12_800]) {
+            dropped += 1;
+            assert!(dropped < 1_000);
+        }
+        assert_eq!(w.entities().len(), MOST_ENTITIES);
     }
 
     #[test]

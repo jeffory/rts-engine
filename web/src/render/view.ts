@@ -141,10 +141,10 @@ export class View {
     return this.#lens.position.distanceTo(new THREE.Vector3(x, this.ground.heightAt(x, z), z));
   }
 
-  /** Where a point on the ground is on the page, if it is in front of us. */
-  onPage(x: number, z: number): { x: number; y: number } | undefined {
+  /** Where a point `up` metres above the ground is on the page, if it is in front of us. */
+  onPage(x: number, z: number, up = 0): { x: number; y: number } | undefined {
     const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
-    const point = new THREE.Vector3(x, this.ground.heightAt(x, z), z).project(this.#lens);
+    const point = new THREE.Vector3(x, this.ground.heightAt(x, z) + up, z).project(this.#lens);
     if (point.z > 1) return undefined;
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
   }

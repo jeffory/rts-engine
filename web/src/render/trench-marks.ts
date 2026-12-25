@@ -1,13 +1,16 @@
 /** Outlines of trenches that are planned or being dug. */
 
 import * as THREE from "three";
-import type { Section } from "../sim/trenches.ts";
+import type { TrenchPreview } from "../input/trench-tool.ts";
+import type { Section, Trench } from "../sim/trenches.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 
 const WIDTH_M = 2.2;
+const CORNER_M = 0.75;
 const PLANNED = 0xf0dca0;
 const PREVIEW = 0xffe9a8;
+const POINTED_AT = 0xffffff;
 const BLOCKED = 0xe0452c;
 
 export class TrenchMarks {
@@ -24,15 +27,25 @@ export class TrenchMarks {
     this.object.add(this.#fill.object, this.#edges.object, this.#crosses.object);
   }
 
-  show(plans: readonly Section[], preview: readonly Section[]): void {
+  /** `pointedAt` is the plan that a click would send the selected units to. */
+  show(plans: readonly Trench[], pointedAt: number | undefined, preview: TrenchPreview): void {
     for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.start();
-    for (const section of plans) this.#outline(section, PLANNED);
-    for (const section of preview) {
-      if (section.state === "blocked") this.#cross(section);
-      else if (section.state === "open") {
+    for (const { id, sections } of plans) {
+      for (const section of sections)
+        this.#outline(section, id === pointedAt ? POINTED_AT : PLANNED);
+    }
+    for (const section of preview.sure) {
+      if (section.state === "open") {
         this.#fill.add(section.x, section.z, section.heading, WIDTH_M, 0.92, PREVIEW);
-        this.#outline(section, PREVIEW);
       }
+    }
+    // What the next click would add has only its edges.
+    for (const section of [...preview.sure, ...preview.next]) {
+      if (section.state === "blocked") this.#cross(section);
+      else this.#outline(section, PREVIEW);
+    }
+    for (const [x, z] of preview.corners) {
+      this.#edges.add(x, z, Math.PI / 4, CORNER_M, CORNER_M, PREVIEW);
     }
     for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.finish();
   }

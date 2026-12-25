@@ -3,6 +3,7 @@
 //! All decisions are made from the positions at the start of the tick and
 //! applied together, so nobody gains from being listed first.
 
+use super::digging::cell_at;
 use super::{Entity, SUPPRESSED, Unit, World};
 use crate::TICK_RATE;
 use crate::crowd::{Circle, Crowd};
@@ -145,7 +146,7 @@ impl World {
                         e.facing = kind.turn_per_tick.apply(e.facing, aim);
                     }
                 }
-                let (pos, climbed) = grid.slide(e.pos, e.velocity, margin(grid), e.ahead);
+                let (pos, climbed) = self.step_from(grid, e, e.velocity, e.ahead);
                 e.pos = pos;
                 if climbed {
                     let ticks = grid.climb_distance() / kind.speed_per_tick;
@@ -185,7 +186,7 @@ impl World {
                 }
                 detour.pop();
             }
-            if grid.trapped(cell) || detour.is_empty() && self.sees(grid, e.pos, goal) {
+            if grid.trapped(cell) || detour.is_empty() && self.sees_place(grid, e, goal) {
                 self.entities[i].detour.clear();
                 continue;
             }
@@ -196,13 +197,14 @@ impl World {
                 detour.clear();
                 let route = unit.route.and_then(|key| self.flows.view(key));
                 let time = route.and_then(|r| r.time(cell));
-                let close = time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
+                let close =
+                    e.below || time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
                 if !close || self.tick < e.detour_from || searches == DETOURS_PER_TICK {
                     self.entities[i].detour = detour;
                     continue;
                 }
                 searches += 1;
-                match grid.detour(e.pos, goal, DETOUR_CELLS) {
+                match grid.detour(e.pos, goal, DETOUR_CELLS, !e.below) {
                     Some(way) => detour = way,
                     None => self.entities[i].detour_from = self.tick + DETOUR_RETRY_TICKS,
                 }
@@ -214,6 +216,11 @@ impl World {
     /// Whether someone can simply walk to a point.
     pub(super) fn sees(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
         (to - from).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear(grid, from, to)
+    }
+
+    /// Whether someone can simply walk to their place, the way they mean to go.
+    fn sees_place(&self, grid: &NavGrid, e: &Entity, place: Vec2) -> bool {
+        self.sees(grid, e.pos, place) && (!e.below || grid.straight(e.pos, place, false))
     }
 
     /// The same at any distance, for the way between two corners.
@@ -304,7 +311,7 @@ impl World {
         // clear anyway, so that orders are obeyed at once.
         let straight = match way {
             None => mover.grid.straight(me.pos, goal, false),
-            Some(_) => me.detour.is_empty() && self.sees(mover.grid, me.pos, goal),
+            Some(_) => me.detour.is_empty() && self.sees_place(mover.grid, me, goal),
         };
         let (ahead, left) = if straight {
             (to_goal.with_length(one), distance)
@@ -312,6 +319,9 @@ impl World {
             let legs = me.detour.windows(2).map(|w| (w[0] - w[1]).length());
             let left = legs.fold((corner - me.pos).length(), |sum, leg| sum + leg);
             ((corner - me.pos).with_length(one), left)
+        } else if me.below && self.tick >= me.detour_from {
+            // The way round is looked for in a moment. The route may climb out.
+            return Wish::default();
         } else if let (Some(way), Some(time)) = (way, time) {
             if mover.hurry_limit.is_some_and(|limit| time < limit) {
                 speed = speed * Fx::from_int(3) / Fx::from_int(4);
@@ -404,7 +414,7 @@ impl World {
     }
 
     /// Pushes overlapping bodies apart. The heavier one gives way less.
-    fn separate(&mut self) {
+    pub(super) fn separate(&mut self) {
         let crowd = self.crowd();
         let slack = Fx::from_cm(2);
         let mut pushes = alloc::vec![Vec2::ZERO; self.entities.len()];
@@ -439,10 +449,23 @@ impl World {
             }
             let kind = self.units[usize::from(self.entities[i].unit.0)].kind;
             let grid = self.grid(kind);
-            let from = self.entities[i].pos;
-            let (pos, _) = grid.slide(from, push.at_most(most), margin(grid), Vec2::ZERO);
+            let e = &self.entities[i];
+            let (pos, _) = self.step_from(grid, e, push.at_most(most), Vec2::ZERO);
             self.entities[i].pos = pos;
         }
+    }
+
+    /// Where a step takes someone, and whether they climb. Those who dig from
+    /// inside a trench are not pushed out onto the part that is half dug.
+    fn step_from(&self, grid: &NavGrid, e: &Entity, by: Vec2, ahead: Vec2) -> (Vec2, bool) {
+        let whole = grid.slide(e.pos, by, margin(grid), ahead);
+        if !self.keeps_below(e) || self.is_dug(cell_at(whole.0)) {
+            return whole;
+        }
+        let along = [Vec2::new(by.x, Fx::ZERO), Vec2::new(Fx::ZERO, by.z)];
+        let steps = along.map(|by| grid.slide(e.pos, by, margin(grid), ahead));
+        let inside = steps.into_iter().find(|step| self.is_dug(cell_at(step.0)));
+        inside.unwrap_or((e.pos, false))
     }
 
     /// Once a second, notes whether someone got any nearer to their place.

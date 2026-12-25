@@ -24,7 +24,9 @@ export type Action =
   /** Only the first unit that fits goes in. */
   | { enter: { units: number[]; structure: number; queue?: boolean } }
   /** Obeyed only in scenarios marked `sandbox`. */
-  | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } };
+  | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } }
+  /** So is this. Creatures set off for the nearest enemy. */
+  | { spawn: { kind: string; at_cm: [number, number] } };
 
 /** Questions that change nothing. See `crates/sim/src/query.rs`. */
 export type Query =

@@ -84,6 +84,10 @@
       #selection small {
         font-size: inherit;
       }
+      #trench small {
+        color: #c9bb9c;
+        font-size: 12px;
+      }
       #selection em:empty,
       #selection small:empty {
         display: none;
@@ -135,14 +139,70 @@
         font: 14px/1.4 system-ui, sans-serif;
         white-space: nowrap;
       }
-      /* Only the numbers while the line is still being drawn. */
-      #trench.dragging {
+      /* The ground below can be clicked. Only the buttons are in the way. */
+      #trench {
         pointer-events: none;
+      }
+      #trench.following {
         padding-right: 12px;
       }
-      #trench.dragging button,
+      #trench.following button,
       #trench[hidden],
-      #trench button[hidden] {
+      #trench [hidden] {
+        display: none;
+      }
+      #work {
+        position: fixed;
+        left: 0;
+        top: 0;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px 5px 7px;
+        border-radius: 4px;
+        background: rgb(26 22 17 / 0.82);
+        color: #f7f1e2;
+        font: 600 14px/1 system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      #work svg {
+        width: 22px;
+        height: 22px;
+        color: #f0c35a;
+      }
+      #sites > div {
+        position: fixed;
+        left: 0;
+        top: 0;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: rgb(26 22 17 / 0.82);
+        color: #f7ecd0;
+        pointer-events: none;
+      }
+      #sites svg {
+        grid-area: 1 / 1;
+        width: 22px;
+        height: 22px;
+      }
+      /* The ring begins at the top and goes round clockwise. */
+      #sites svg:first-child {
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke-width: 5;
+        rotate: -90deg;
+      }
+      #sites circle {
+        transition: stroke-dasharray 0.25s linear;
+      }
+      #sites > [hidden],
+      #work[hidden] {
         display: none;
       }
       #battle {
