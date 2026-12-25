@@ -16,8 +16,8 @@
   "tracks": {
     "max_step_cm": 105,
     "climb_step_cm": 260,
-    "climb_cost_cm": 300,
-    "trench_speed_percent": 25,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 50,
     "clearance_m": 1
   },
   "scuttle": {

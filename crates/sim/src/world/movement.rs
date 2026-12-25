@@ -766,6 +766,39 @@ mod tests {
     }
 
     #[test]
+    fn a_tank_slows_down_over_a_trench_but_keeps_rolling() {
+        // Rows of cells two and three wide.
+        for middle in [6_400, 6_450] {
+            let mut terrain = Terrain::flat(128);
+            terrain.dig_trench(&[[1_000, middle], [11_800, middle]]);
+            let mut w = world(terrain);
+            let tank = spawn(&mut w, 0, "tank", [6_400, 4_400]);
+            go(&mut w, 0, &[tank], [6_400, 8_800]);
+            let full = w
+                .data()
+                .unit(w.data().find_unit("tank").unwrap())
+                .speed_per_tick;
+            let mut ticks = 0;
+            while w.entities()[0].pos.z < Fx::from_int(70) {
+                let before = w.entities()[0].pos;
+                w.step();
+                let moved = (w.entities()[0].pos - before).length();
+                if (58..70).contains(&(before.to_cm()[1] / 100)) {
+                    ticks += 1;
+                    assert!(moved > full / Fx::from_int(3), "{moved:?} at {before:?}");
+                    assert!(moved <= full + Fx::from_cm(1), "{moved:?} at {before:?}");
+                }
+                assert!(ticks < 200);
+            }
+            let open = (Fx::from_int(12) / full).raw() >> 16;
+            assert!(
+                (open + 15..open + 30).contains(&ticks),
+                "{ticks}, not {open}"
+            );
+        }
+    }
+
+    #[test]
     fn nobody_ends_up_inside_a_wall() {
         let mut w = world(gate(3));
         let squads = [0, 1, 2].map(|i| spawn(&mut w, 0, "squad", [5_000 + i * 700, 4_500]));

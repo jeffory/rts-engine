@@ -467,7 +467,10 @@ impl NavGrid {
             };
             if let Some(side) = crossed.filter(|side| links & (0x11 << side) == 0x11 << side) {
                 climbed = true;
-                let clear = Fx::from_cm(25);
+                // Whoever paid for it is not nudged back at once. For others it
+                // would only be a jump.
+                let paid = self.def.climb_cost_cm > 0;
+                let clear = Fx::from_cm(if paid { 25 } else { 0 });
                 to = if side < 2 {
                     to.max(high + clear)
                 } else {
