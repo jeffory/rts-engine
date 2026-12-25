@@ -18,6 +18,10 @@ target/release/sim-cli check scenarios/crossing.json     (with several seeds)
 target/release/sim-cli replay saved.replay.json
 ```
 
+## Hosting
+
+GitHub Actions runs `scripts/check.sh` and builds the page for every pull request. When `main` changes, it also puts the page on Cloudflare (`.github/workflows/check-and-deploy.yml` and `wrangler.jsonc`). The repository needs two secrets for that: `CLOUDFLARE_API_TOKEN`, made from the "Edit Cloudflare Workers" template, and `CLOUDFLARE_ACCOUNT_ID`. The browser tests in `scripts/qa.sh` need a GPU and are not part of it.
+
 ## The battle
 
 The page opens on `hold-the-gap`: eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The line at the top says what the next wave brings. Help arrives from the south with most waves and walks to the post by itself.

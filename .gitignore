@@ -7,3 +7,4 @@ dist
 /out
 .superpowers/
 .playwright-mcp/
+.wrangler/
