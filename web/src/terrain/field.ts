@@ -187,6 +187,13 @@ export class TerrainField {
     return ((this.original[cell] ?? 0) - (this.height[cell] ?? 0)) / 100;
   }
 
+  /** The height of a cell without the structure or wreck on it, in centimetres. */
+  bareHeight(cell: number): number {
+    const surface = this.surface[cell];
+    if (surface === Surface.Structure) return this.original[cell] ?? 0;
+    return (this.height[cell] ?? 0) - (surface === Surface.Wreck ? WRECK_CM : 0);
+  }
+
   /** Whether there is a wreck at a point. */
   isWreck(x: number, z: number): boolean {
     return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Wreck;

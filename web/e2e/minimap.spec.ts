@@ -1,0 +1,336 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+type Point = readonly [x: number, z: number];
+
+const step = (page: Page, ticks: number) =>
+  page.evaluate(async (ticks) => {
+    await window.rts?.step(ticks);
+    await window.rts?.rendered();
+  }, ticks);
+const camera = (page: Page) => page.evaluate(() => window.rts?.camera({}) ?? { x: 0, z: 0 });
+const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? []);
+const entities = (page: Page) => page.evaluate(() => window.rts?.state().entities ?? []);
+/** Long enough for the minimap to have been drawn again. */
+const redrawn = (page: Page) => page.waitForTimeout(200);
+
+/** Where a point on the map is on the page, in the minimap. */
+async function onMinimap(page: Page, [x, z]: Point, size = 256): Promise<{ x: number; y: number }> {
+  const box = await page.locator("#minimap canvas").first().boundingBox();
+  if (!box) throw new Error("there is no minimap");
+  return { x: box.x + (x / size) * box.width, y: box.y + (z / size) * box.height };
+}
+
+/** A layer of the minimap: the field, or the outline on top of it. */
+interface Layer {
+  /** Pixels along a side. */
+  side: number;
+  data: number[];
+}
+
+/** Reads a copy, because reading the real one often would make Chrome treat it differently. */
+function layer(page: Page, which: "field" | "outline"): Promise<Layer> {
+  return page.evaluate((which) => {
+    const canvases = document.querySelectorAll<HTMLCanvasElement>("#minimap canvas");
+    const canvas = canvases[which === "field" ? 0 : 1];
+    if (!canvas) throw new Error("there is no minimap");
+    const side = canvas.width;
+    const copy = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+    copy?.drawImage(canvas, 0, 0);
+    return { side, data: [...(copy?.getImageData(0, 0, side, side).data ?? [])] };
+  }, which);
+}
+
+/** Red, green, blue and alpha at a point on the map. */
+function pixel({ side, data }: Layer, [x, z]: Point, size = 256): number[] {
+  const at = (metres: number) => Math.floor((metres / size) * side);
+  return data.slice((at(z) * side + at(x)) * 4, (at(z) * side + at(x)) * 4 + 4);
+}
+
+const isOurs = ([r = 0, , b = 0]: number[]) => b > r + 60;
+const isTheirs = ([r = 0, , b = 0]: number[]) => r > b + 110;
+const light = ([r = 0, g = 0, b = 0]: number[]) => 0.3 * r + 0.6 * g + 0.1 * b;
+
+test("everybody is where they are on the field, in the colour of their side", async ({ page }) => {
+  for (const [scenario, ticks, size] of [
+    ["sandbox", 1, 256],
+    ["skirmish", 101, 128],
+  ] as const) {
+    const problems = await openAt(page, scenario, ticks);
+    await redrawn(page);
+    const all = await entities(page);
+    const shown = await layer(page, "field");
+    expect(new Set(all.map(({ owner }) => owner)).size).toBe(2);
+    for (const { owner, kind, x = 0, z = 0 } of all) {
+      const colour = pixel(shown, [x, z], size);
+      expect(owner === 0 ? isOurs(colour) : isTheirs(colour), `${kind}: ${colour}`).toBe(true);
+    }
+    expect(problems).toEqual([]);
+  }
+});
+
+test("a bunker and the post are marked, and whose the bunker is", async ({ page }) => {
+  await openAt(page, "bunker-holds", 0);
+  await redrawn(page);
+  // Two metres from the middle, where nobody stands.
+  const corner: Point = [126, 126];
+  const empty = pixel(await layer(page, "field"), corner);
+  expect(isOurs(empty) || isTheirs(empty)).toBe(false);
+  await step(page, 400);
+  // Those inside are being shot at, so it blinks between blue and white.
+  const held = async () => pixel(await layer(page, "field"), corner);
+  await expect.poll(async () => isOurs(await held())).toBe(true);
+  await expect.poll(async () => light(await held())).toBeGreaterThan(240);
+
+  await openAt(page, "hold-the-gap", 1);
+  await redrawn(page);
+  const field = await layer(page, "field");
+  const ring = Array.from({ length: 24 }, (_, i) => {
+    const turn = (i * Math.PI) / 12;
+    return pixel(field, [128 + 14 * Math.sin(turn), 134 + 14 * Math.cos(turn)]);
+  });
+  // The line is thin, so some of the points beside it show its dark border.
+  expect(ring.filter((colour) => light(colour) > 150).length).toBeGreaterThan(12);
+});
+
+test("the ground can be read, and craters and trenches appear on it", async ({ page }) => {
+  await openAt(page, "sandbox", 0);
+  await redrawn(page);
+  const spot: Point = [60, 215];
+  const calm = await layer(page, "field");
+  const ground = light(pixel(calm, spot));
+  expect(light(pixel(calm, [60, 98]))).toBeGreaterThan(1.25 * ground);
+  expect(light(pixel(calm, [94, 165]))).toBeLessThan(0.6 * ground);
+
+  await page.evaluate(async ([x, z]) => {
+    const at_cm: [number, number] = [x * 100, z * 100];
+    await window.rts?.command(0, { explode: { at_cm, radius_cm: 520, depth_cm: 200 } });
+  }, spot);
+  await step(page, 1);
+  await redrawn(page);
+  expect(light(pixel(await layer(page, "field"), spot))).toBeLessThan(0.7 * ground);
+});
+
+test("the outline goes round what the camera sees", async ({ page }) => {
+  const problems = await openAt(page, "even-fight", 0);
+  for (const pose of [
+    { x: 128, z: 128, distance: 80, heading: 0 },
+    { x: 100, z: 150, distance: 110, heading: 40 },
+    { x: 180, z: 90, distance: 40, heading: -100 },
+  ]) {
+    await page.evaluate((pose) => window.rts?.camera(pose), pose);
+    await redrawn(page);
+    // Corners of the screen and the middles of its sides. The ground is level.
+    const border = await page.evaluate(() =>
+      [0, 0.5, 1].flatMap((x) =>
+        [0, 0.5, 1]
+          .filter((y) => x !== 0.5 || y !== 0.5)
+          .map((y) => window.rts?.groundAt(x * innerWidth, y * innerHeight)),
+      ),
+    );
+    const drawn = await layer(page, "outline");
+    const metre = 256 / drawn.side;
+    const missing = border.filter(
+      (at) =>
+        !at ||
+        ![-1, 0, 1].some((dx) =>
+          [-1, 0, 1].some(
+            (dz) => (pixel(drawn, [at.x + dx * metre, at.z + dz * metre])[3] ?? 0) > 120,
+          ),
+        ),
+    );
+    expect(border).toHaveLength(8);
+    expect(missing, JSON.stringify(pose)).toEqual([]);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("a click jumps there and a drag takes the camera along", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.select([0, 4]));
+  await page.keyboard.press("f");
+  const attack = page.getByRole("button", { name: "Attack-move" });
+  await expect(attack).toHaveAttribute("aria-pressed", "true");
+
+  const [first, second] = [await onMinimap(page, [60, 200]), await onMinimap(page, [190, 70])];
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.waitForTimeout(50);
+  let pose = await camera(page);
+  expect(Math.hypot(pose.x - 60, pose.z - 200)).toBeLessThan(1.5);
+  await page.mouse.move(second.x, second.y, { steps: 5 });
+  await page.waitForTimeout(50);
+  pose = await camera(page);
+  expect(Math.hypot(pose.x - 190, pose.z - 70)).toBeLessThan(1.5);
+  // Over the field it is still the minimap that is being dragged on.
+  await page.mouse.move(400, second.y, { steps: 5 });
+  await page.waitForTimeout(50);
+  pose = await camera(page);
+  expect(pose.x).toBe(0);
+  expect(Math.abs(pose.z - 70)).toBeLessThan(1.5);
+  await page.mouse.up();
+  await page.mouse.move(600, 300);
+  await page.waitForTimeout(50);
+  expect((await camera(page)).x).toBe(0);
+
+  // Nothing on the field below has noticed.
+  expect(await selected(page)).toEqual([0, 4]);
+  await expect(attack).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#box")).toBeHidden();
+  await step(page, 3);
+  const routes = await page.evaluate(() => window.rts?.routes([0, 4]));
+  expect(routes?.flatMap(({ points }) => points)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("a right-click sends the selected units, and Shift does so afterwards", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const before = await camera(page);
+  const route = () => page.evaluate(async () => (await window.rts?.routes([0]))?.[0]?.points ?? []);
+  // With nobody selected there is nobody to send.
+  const [first, second] = [await onMinimap(page, [60, 200]), await onMinimap(page, [128, 215])];
+  await page.mouse.click(first.x, first.y, { button: "right" });
+  expect(await page.evaluate(() => window.rts?.pings())).toBe(0);
+
+  await page.evaluate(() => window.rts?.select([0]));
+  await page.mouse.click(first.x, first.y, { button: "right" });
+  expect(await page.evaluate(() => window.rts?.pings())).toBe(1);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(second.x, second.y, { button: "right" });
+  await page.keyboard.up("Shift");
+  await step(page, 2);
+  const points = await route();
+  const [endX = 0, endZ = 0] = points.at(-1) ?? [];
+  expect(Math.hypot(endX - 128, endZ - 215)).toBeLessThan(4);
+  expect(Math.min(...points.map(([x, z]) => Math.hypot(x - 60, z - 200)))).toBeLessThan(4);
+  expect(await selected(page)).toEqual([0]);
+  expect(await camera(page)).toEqual(before);
+  expect(problems).toEqual([]);
+});
+
+test("the tools for trenches and bunkers stay in use", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const engineers =
+    (await entities(page)).find(({ kind }) => kind === "engineer_squad")?.unit ?? -1;
+  await page.evaluate((unit) => {
+    window.rts?.select([unit]);
+    window.rts?.camera({ x: 100, z: 176, distance: 42, heading: 0 });
+  }, engineers);
+  const at = await onMinimap(page, [140, 200]);
+  await page.keyboard.press("t");
+  await page.mouse.click(800, 300);
+  await page.mouse.click(900, 400);
+  await expect(page.locator("#trench")).toContainText("to dig");
+  const text = await page.locator("#trench").textContent();
+  await page.mouse.click(at.x, at.y);
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  expect(await page.evaluate(() => window.rts?.planning())).toBe(true);
+  await expect(page.locator("#trench")).toContainText(text?.match(/^\d+ m to dig/)?.[0] ?? "?");
+
+  await page.keyboard.press("b");
+  await page.mouse.click(at.x, at.y);
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  await expect(page.getByRole("button", { name: "Build a bunker" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await step(page, 3);
+  expect(await page.evaluate(() => window.rts?.structures())).toEqual([]);
+  expect(await selected(page)).toEqual([engineers]);
+  expect(problems).toEqual([]);
+});
+
+test("the wheel zooms over it, and the edge of the screen behind it does nothing", async ({
+  page,
+}) => {
+  await openAt(page, "sandbox", 1);
+  const before = await camera(page);
+  const box = await page.locator("#minimap").boundingBox();
+  if (!box) throw new Error("there is no minimap");
+  // Its last pixels are close enough to the edge to move the camera otherwise.
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
+  await page.waitForTimeout(400);
+  expect(await camera(page)).toEqual(before);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(600);
+  const { distance = 0 } = await page.evaluate(() => window.rts?.camera({}) ?? { distance: 0 });
+  expect(distance).toBeGreaterThan(75);
+  await page.mouse.move(1599, 400);
+  await page.waitForTimeout(400);
+  expect((await camera(page)).x).toBeGreaterThan(before.x + 1);
+});
+
+test("a drag that began on the field goes on across it", async ({ page }) => {
+  await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
+  await page.waitForTimeout(500);
+  const before = await camera(page);
+  await page.mouse.move(100, 100);
+  await page.mouse.down();
+  await page.mouse.move(1480, 780, { steps: 6 });
+  await expect(page.locator("#box")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator("#box")).toBeHidden();
+  expect((await selected(page)).length).toBeGreaterThan(3);
+  expect(await camera(page)).toEqual(before);
+});
+
+test("the ground is painted only where it changed, and units a few times a second", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const { putImageData, drawImage } = CanvasRenderingContext2D.prototype;
+    const counts = { cells: 0, draws: 0 };
+    Object.assign(window, { counts });
+    CanvasRenderingContext2D.prototype.putImageData = function (...args: unknown[]) {
+      counts.cells += Number(args[5]) * Number(args[6]);
+      return Reflect.apply(putImageData, this, args);
+    };
+    CanvasRenderingContext2D.prototype.drawImage = function (...args: unknown[]) {
+      counts.draws++;
+      return Reflect.apply(drawImage, this, args);
+    };
+  });
+  await openAt(page, "sandbox", 1);
+  const during = (work: () => Promise<unknown>) =>
+    page.evaluate(`(async () => {
+      const before = { ...window.counts };
+      await (${work})();
+      await new Promise((done) => setTimeout(done, 1000));
+      const { cells, draws } = window.counts;
+      return { cells: cells - before.cells, draws: draws - before.draws };
+    })()`) as Promise<{ cells: number; draws: number }>;
+
+  const calm = await during(async () => {});
+  expect(calm.cells).toBe(0);
+  expect(calm.draws).toBeGreaterThan(3);
+  expect(calm.draws).toBeLessThanOrEqual(20);
+  const shelled = await during(async () => {
+    const at_cm: [number, number] = [6000, 21500];
+    await window.rts?.command(0, { explode: { at_cm, radius_cm: 520, depth_cm: 200 } });
+    await window.rts?.step(1);
+  });
+  expect(shelled.cells).toBeGreaterThan(60);
+  // A chunk has 1024 cells, and the whole map 64 of those.
+  expect(shelled.cells).toBeLessThan(800);
+});
+
+test("screenshots", async ({ page }, info) => {
+  for (const [scenario, ticks, pose] of [
+    ["hold-the-gap", 2_600, {}],
+    ["sandbox", 1, { x: 118, z: 176, distance: 95 }],
+    ["big-battle", 560, { x: 130, z: 128, distance: 105 }],
+  ] as const) {
+    const problems = await openAt(page, scenario, ticks);
+    await page.evaluate((pose) => window.rts?.camera(pose), pose);
+    for (const [width, height] of [
+      [1600, 900],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: info.outputPath(`${scenario}-${width}.png`) });
+    }
+    expect(problems).toEqual([]);
+  }
+});

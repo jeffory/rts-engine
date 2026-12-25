@@ -23,7 +23,7 @@ interface Paint {
   full: number;
   lost: number;
 }
-const ENEMY: Paint = { full: 0xe8503a, lost: 0x6b2a20 };
+export const ENEMY: Paint = { full: 0xe8503a, lost: 0x6b2a20 };
 const GOOD: Paint = { full: 0x86d957, lost: 0x3d5a2b };
 const HURT: Paint = { full: 0xecc443, lost: 0x665522 };
 const CRITICAL: Paint = { full: 0xf0862e, lost: 0x6b3f1a };

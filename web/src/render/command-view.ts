@@ -19,20 +19,21 @@ const PINNED = 0xe2583a;
 const ATTACK = 0xe2583a;
 const ROUTE = 0xe9d9a6;
 const PLACE = 0xf2ead2;
-/** Colours of the debug overlay, by player. */
-const TEAMS = [0x7cc4dd, 0xe88a70] as const;
+/** By player, for marks and not for paint, which has to be darker. */
+export const TEAM_MARKS = [0x7cc4dd, 0xe88a70] as const;
 
 /** Length of the dashes round the post, with the gaps between them. */
 const POST_DASH_M = 2.6;
 const FLAG_SCALE = 2.6;
-const PING_SECONDS = 0.55;
+/** How long an order stays marked. */
+export const PING_SECONDS = 0.55;
 const DASH_GAP_M = 1.7;
 
 interface Ping {
   x: number;
   z: number;
   age: number;
-  hex: number;
+  attack: boolean;
 }
 
 /** Colour of a place by how well it is protected, in percent. */
@@ -88,7 +89,7 @@ export class CommandView {
 
   /** Marks a point at once, before the simulation has seen the order. */
   ping(x: number, z: number, attack = false): void {
-    this.#live.push({ x, z, age: 0, hex: attack ? ATTACK : SELECTED });
+    this.#live.push({ x, z, age: 0, attack });
   }
 
   /**
@@ -114,8 +115,9 @@ export class CommandView {
     return this.#coverRims.object.count;
   }
 
-  get pings(): number {
-    return this.#live.length;
+  /** Order markers on show at this moment. */
+  get live(): readonly Ping[] {
+    return this.#live;
   }
 
   update(frame: Frame, selection: Selection, seconds: number): void {
@@ -153,7 +155,7 @@ export class CommandView {
     for (const ping of this.#live) {
       const left = 1 - ping.age / PING_SECONDS;
       const radius = 0.4 + 1.5 * left ** 2;
-      this.#pings.add(ping.x, ping.z, 0, radius, radius, ping.hex);
+      this.#pings.add(ping.x, ping.z, 0, radius, radius, ping.attack ? ATTACK : SELECTED);
       ping.age += seconds;
     }
     this.#pings.finish();
@@ -164,7 +166,7 @@ export class CommandView {
     this.#dashes.start();
     this.#places.start();
     for (const { unit, points, places } of routes) {
-      const team = ownerOf && TEAMS[ownerOf(unit) % TEAMS.length];
+      const team = ownerOf && TEAM_MARKS[ownerOf(unit) % TEAM_MARKS.length];
       this.#dash(points, team ?? ROUTE);
       for (const [x, z] of places) this.#places.add(x, z, 0, 0.28, 0.28, team ?? PLACE);
     }

@@ -6,12 +6,13 @@ import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { type BattleEvent, kindIn, ownerIn } from "../sim/snapshot.ts";
-import { TerrainField } from "../terrain/field.ts";
+import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
+import { footprint } from "./footprint.ts";
 import { HealthBars } from "./health-bars.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { StructureView } from "./structure-view.ts";
@@ -104,10 +105,11 @@ export class View {
     this.effects.clear();
   }
 
-  /** Takes the buffer over. */
-  updateTerrain(patch: ArrayBuffer): void {
-    this.ground.apply(patch);
+  /** Takes the buffer over. Returns the parts of the ground that changed. */
+  updateTerrain(patch: ArrayBuffer): Area[] {
+    const areas = this.ground.apply(patch);
     this.terrain.update(patch);
+    return areas;
   }
 
   /** The point on the ground under a point on the page. */
@@ -139,6 +141,11 @@ export class View {
   /** From the camera to a point on the ground. */
   distanceTo(x: number, z: number): number {
     return this.#lens.position.distanceTo(new THREE.Vector3(x, this.ground.heightAt(x, z), z));
+  }
+
+  /** Writes the x and z of what the corners of the screen show, clockwise from the top left. */
+  footprint(out: Float32Array): void {
+    footprint(this.#lens, this.rig.groundHeight, out);
   }
 
   /** Where a point `up` metres above the ground is on the page, if it is in front of us. */

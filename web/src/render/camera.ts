@@ -60,10 +60,15 @@ export class CameraRig {
     [this.#goal.x, this.#goal.z] = [x, z];
   }
 
+  /** Goes there at once, while a zoom or a turn that is under way goes on. */
+  moveTo(x: number, z: number): void {
+    this.pose.x = this.#goal.x = clamp(x, 0, this.#size);
+    this.pose.z = this.#goal.z = clamp(z, 0, this.#size);
+  }
+
   /** Moves at once, as when the ground is dragged along by hand. */
   pull(x: number, z: number): void {
-    this.pose.x = this.#goal.x = clamp(this.pose.x + x, 0, this.#size);
-    this.pose.z = this.#goal.z = clamp(this.pose.z + z, 0, this.#size);
+    this.moveTo(this.pose.x + x, this.pose.z + z);
   }
 
   /** One notch of a mouse wheel is 1. Positive moves away. */

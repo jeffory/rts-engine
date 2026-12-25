@@ -32,6 +32,8 @@ export class CameraInput {
   /** Where the pointer is, while it is over the page. */
   #pointer: { x: number; y: number } | undefined;
   #turning = false;
+  /** Set by whatever has the mouse to itself, so that the edges of the screen do nothing. */
+  resting: () => boolean = () => false;
 
   constructor(view: HTMLElement, target: CameraTarget, right: RightButton) {
     this.#view = view;
@@ -67,7 +69,12 @@ export class CameraInput {
     view.addEventListener("pointercancel", () => {
       this.#turning = false;
     });
-    view.addEventListener(
+    this.zoomOver(view);
+  }
+
+  /** Lets the wheel zoom while the mouse is over a part of the page. */
+  zoomOver(part: HTMLElement): void {
+    part.addEventListener(
       "wheel",
       (event) => {
         event.preventDefault();
@@ -108,7 +115,9 @@ export class CameraInput {
   }
 
   #edge(): { right: number; forward: number } {
-    if (!this.#pointer || this.#turning || this.#right.drag) return { right: 0, forward: 0 };
+    if (!this.#pointer || this.#turning || this.#right.drag || this.resting()) {
+      return { right: 0, forward: 0 };
+    }
     const { x, y } = this.#pointer;
     const { clientWidth: width, clientHeight: height } = this.#view;
     return {

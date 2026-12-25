@@ -5,10 +5,9 @@ import type { Frame } from "../sim/interpolator.ts";
 import { suppressionIn } from "../sim/snapshot.ts";
 import type { LineOfFire, Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { coverColour } from "./command-view.ts";
+import { coverColour, TEAM_MARKS } from "./command-view.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
 
-const TEAMS = [0x7cc4dd, 0xe88a70] as const;
 const DASH_M = 2;
 const GAP_M = 3;
 
@@ -40,7 +39,7 @@ export class OverlayView {
   showClaims(places: readonly Worth[]): void {
     this.#claims.start();
     for (const { x, z, value } of places) {
-      this.#claims.add(x, z, 0, 0.35, 0.35, TEAMS[value % TEAMS.length] ?? 0);
+      this.#claims.add(x, z, 0, 0.35, 0.35, TEAM_MARKS[value % TEAM_MARKS.length] ?? 0);
     }
     this.#claims.finish();
   }

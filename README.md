@@ -46,6 +46,8 @@ Some things that help:
 | Drag with the right button | Move the camera, as if pulling the ground along |
 | Q and E, or drag with the middle button | Turn the camera |
 | Wheel | Zoom |
+| Click on the minimap, or drag over it | Move the camera there |
+| Right-click on the minimap | Send the selected units there. With Shift, after the orders already given |
 | Click, or drag a box | Select your units |
 | Shift with a click or box | Add to the selection. A click on a selected unit removes it |
 | Double-click | Select all units of that type on screen |
@@ -64,6 +66,8 @@ Some things that help:
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
 | Escape | Take back the last piece of a planned trench, put the current tool away, or clear the selection |
+
+The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees, and units with a pale border are selected. Your units blink white while they are being shot at. A tool that you are using stays in use when you click there.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
 

@@ -385,6 +385,44 @@ Known limits:
 
 **A hammer or a spade beside the mouse says what a right-click would do.** It appears when the selected engineers can build, repair or dig what is below the mouse, and gives the exact percentage. The outline turns white as well. The page asks the same function that carries out the click (`visit`), so the two cannot disagree. Engineers who would dig there show no places in cover.
 
+## The minimap
+
+**The page draws it from what it already has.** The simulation sends the ground and everybody's place anyway, so nothing was added to it. North is always at the top, however the camera is turned.
+
+**The ground is a picture with one pixel for each cell, painted only where it changed.** The copy of the terrain on the page already says which cells a patch really changed. The picture is then scaled to whatever size the minimap has, so maps of any size work. Taking a picture of the real scene from above was the alternative. It would cost another pass on the graphics card for each change, and trenches two metres wide would be lost in it.
+
+**Heights are shown by light from the north-west, and higher ground is lighter.** Slopes are treated as 3.4 times as steep as they are, or the low hills would not show. The sun of the battlefield also stands in the north-west, so both look alike.
+
+**It has two layers.** Ground and units are drawn about 15 times a second. The outline of what the camera sees has a layer of its own and is drawn whenever the camera has moved, because at 15 times a second it would lag behind the mouse during a drag.
+
+**The outline is worked out on level ground.** It takes the height that the camera looks at. Following every hill would make the line jump at each cliff. Behind the ridge it can therefore be off by some metres.
+
+**Everybody is a square of their own, not one for each squad.** A squad in a trench then looks like a line, and an army in the gap like a crowd. Vehicles are larger. The size comes from the radius in the unit data, so no unit is named in the code.
+
+**Own units blink white while they are shot at, and so does a bunker that holds them.** Soldiers count as under fire while they are suppressed at all. Nothing frightens a tank, so losing health counts too, for two seconds. Enemies do not blink, as that would only distract.
+
+**A left click never does anything but move the camera.** With attack-move in use, other games send the units to that place. Here a tool that is in use stays in use, and its click still belongs to the field. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag of the camera. Here it cannot.
+
+**It sends units to a place and not after an enemy.** Two marks are often only a pixel or two apart, so a click could not say who is meant.
+
+**An order is also marked on the minimap.** The mark on the ground is usually out of sight when the order is given there.
+
+**The wheel zooms over it as well, and the edge of the screen does nothing behind it.** Otherwise the camera would slide away while somebody clicks near the border of the map.
+
+**Its look is one block of CSS at the end of the style sheet in `web/index.html`.** Size, distance from the corner, frame and background are custom properties there, and the code never asks where it is. The interface is being redesigned, so it will move.
+
+**What it costs, in `big-battle` at 1920x1080 on the computer named above:**
+
+| Milliseconds on the main thread | Median | 99th percentile | Worst |
+| --- | --- | --- | --- |
+| All scripts of a frame, without the minimap | 4.50 | 8.5 | 16.5 |
+| All scripts of a frame, with it | 4.27 | 8.0 | 18.8 |
+| The minimap alone, over all frames | 0.01 | 0.17 | 0.45 |
+| The minimap alone, when it draws the units | 0.11 | 0.23 | 0.45 |
+| Painting the ground after a change | 0.05 | 0.18 | 0.19 |
+
+These are eight runs of 12 seconds each way, in turns. The first two rows differ by less than one run does from the next. None of the 5,760 frames with the minimap came late. In two earlier rounds of ten runs each way, while other programs kept the processor busy, 104 of 7,068 frames came late with it and 16 of 7,170 without. Most of the 104 were in two runs, and the minimap alone never took more than 3.5 ms. Painting the whole map takes 7 to 10 ms, once, while a battle loads.
+
 ## The rifleman of 2150
 
 **The body and the rifle are two models from Tripo, joined in one file.** The body was made from a front and a back view with its arms spread, and the rifle from a picture of its own. `scripts/prepare-model.sh` with `--item` hangs the rifle in the air in front of the body and puts both textures in one picture, so a soldier is still one draw call.

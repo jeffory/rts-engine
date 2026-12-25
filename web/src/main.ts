@@ -3,6 +3,7 @@ import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
 import { RightButton } from "./input/right-button.ts";
+import { Minimap } from "./minimap.ts";
 import { PLAYER, Player } from "./player.ts";
 import { View } from "./render/view.ts";
 import { SimClient } from "./sim/client.ts";
@@ -24,7 +25,11 @@ const rightButton = new RightButton(surface);
 const cameraInput = new CameraInput(surface, view, rightButton);
 const player = new Player(view, sim, surface, rightButton);
 const battle = new Battle(view, sim, player);
-sim.onTerrain = (patch) => view.updateTerrain(patch);
+const minimap = new Minimap(view, sim, player);
+document.body.append(minimap.element);
+cameraInput.zoomOver(minimap.element);
+cameraInput.resting = () => minimap.pointed;
+sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
 sim.onCrash = (message) => {
   status.textContent = message;
   status.hidden = false;
@@ -48,6 +53,7 @@ function draw(now: number): void {
   battle.frame(now);
   const { frame } = sim.playback;
   view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());
+  minimap.frame(now);
   panel?.frame(now);
   requestAnimationFrame(draw);
 }

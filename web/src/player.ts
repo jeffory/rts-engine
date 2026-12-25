@@ -87,19 +87,7 @@ export class Player {
       {
         bodies: () => view.bodies(sim.playback.frame),
         groundAt: (x, y) => view.groundAt(x, y),
-        move: (units, at, queue, attack) => {
-          view.commands.ping(at.x, at.z, attack);
-          const to_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
-          const trench = this.trenches.planAt(at.x, at.z);
-          const digs = trench === undefined ? new Set<number>() : this.#diggers();
-          const others = units.filter((unit) => !digs.has(unit));
-          if (others.length > 0) {
-            this.#order({ move: { units: others, to_cm, queue, attack } });
-          }
-          if (trench !== undefined && digs.size > 0) {
-            this.#order({ resume_digging: { units: [...digs], trench, queue } });
-          }
-        },
+        move: (units, at, queue, attack) => this.#move(units, at, queue, attack),
         attack: (units, target, queue) => {
           const at = this.#place([target]);
           if (at) view.commands.ping(at.x, at.z, true);
@@ -149,6 +137,14 @@ export class Player {
     this.selection.reset();
     this.trenches.reset();
     this.structures.reset();
+  }
+
+  /**
+   * Sends whoever is selected to a point on the map, as a right-click on the
+   * ground there would. A tool that is in use stays in use.
+   */
+  send(at: { x: number; z: number }, queue: boolean): void {
+    if (this.selection.size > 0) this.#move(this.selection.units, at, queue, false);
   }
 
   /** Call once per drawn frame. */
@@ -331,6 +327,21 @@ export class Player {
     const soldiers = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
     const units = soldiers.filter((unit) => !digs.has(unit));
     this.cover.frame(now, units, at);
+  }
+
+  /** Those who dig go on with an unfinished trench if there is one. */
+  #move(units: number[], at: { x: number; z: number }, queue: boolean, attack: boolean): void {
+    this.#view.commands.ping(at.x, at.z, attack);
+    const to_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
+    const trench = this.trenches.planAt(at.x, at.z);
+    const digs = trench === undefined ? new Set<number>() : this.#diggers();
+    const others = units.filter((unit) => !digs.has(unit));
+    if (others.length > 0) {
+      this.#order({ move: { units: others, to_cm, queue, attack } });
+    }
+    if (trench !== undefined && digs.size > 0) {
+      this.#order({ resume_digging: { units: [...digs], trench, queue } });
+    }
   }
 
   #order(action: Action): void {

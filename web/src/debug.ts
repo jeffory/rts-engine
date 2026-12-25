@@ -60,7 +60,7 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
     /** Whether the trench tool is in use. */
     planning: () => player.trenches.tool.active,
     /** Order markers on screen at this moment. */
-    pings: () => view.commands.pings,
+    pings: () => view.commands.live.length,
     /** The health on show, and where it is on the page. */
     bars: () => view.health.bars,
     /** Where units are on the page, in pixels. */

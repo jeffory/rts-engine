@@ -34,6 +34,16 @@ describe("CameraRig", () => {
     expect(rig.pose.z).toBeLessThan(120);
   });
 
+  test("goes to a place at once and keeps on zooming", () => {
+    rig.zoom(3);
+    rig.moveTo(40, 900);
+    expect([rig.pose.x, rig.pose.z]).toEqual([40, 256]);
+    expect(rig.pose.distance).toBeCloseTo(60);
+    run(1);
+    expect([rig.pose.x, rig.pose.z]).toEqual([40, 256]);
+    expect(rig.pose.distance).toBeGreaterThan(80);
+  });
+
   test("covers the same share of the screen at any zoom", () => {
     const travel = (distance: number) => {
       rig.jump({ x: 128, z: 128, distance });
