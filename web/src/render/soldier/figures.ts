@@ -1,24 +1,22 @@
-/** All copies of one soldier model, each in a pose of its own, in one draw call. */
+/** All copies of one soldier model. */
 
-import * as THREE from "three";
-import { prepareInstances, uploadInstances } from "../instances.ts";
-import {
-  boneTexture,
-  type Paint,
-  shadowMaterial,
-  unitMaterial,
-  uploadBones,
-} from "../unit-material.ts";
-import { MANNERS, type Manner } from "./moves.ts";
-import { BONE_NUMBERS } from "./pose.ts";
-import { ARMS, giveJoints, type Rig } from "./rig.ts";
+import type * as THREE from "three";
+import type { TerrainField } from "../../terrain/field.ts";
+import { Figures, type Standing } from "../figures.ts";
+import { place, underfoot, WALL_M } from "../place.ts";
+import type { Paint } from "../unit-material.ts";
+import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
+import { bend, type Pose } from "./pose.ts";
+import { ARMS, BONES, giveJoints, type Rig } from "./rig.ts";
+import { Soldier } from "./soldier.ts";
 
-export class Figures {
-  readonly mesh: THREE.InstancedMesh;
-  readonly rig: Rig;
-  readonly manner: Manner;
-  readonly #texture: THREE.DataTexture;
-  readonly #bones: Float32Array;
+/** Those who lie down follow the slope, measured this far out. */
+const LYING_FOOTING = 0.8;
+
+export class SoldierFigures extends Figures<Pose> {
+  readonly stillAfter = FALL_SECONDS;
+  readonly #rig: Rig;
+  readonly #manner: Manner;
 
   constructor(
     model: string,
@@ -27,58 +25,40 @@ export class Figures {
     paint: Paint,
     most: number,
   ) {
+    super(geometry, map, paint, BONES, most);
     const manner = MANNERS[model];
     if (!manner) throw new Error(`nobody decided how a ${model} moves`);
-    this.manner = manner;
-    this.rig = giveJoints(model, geometry);
-    this.#texture = boneTexture(most);
-    this.#bones = this.#texture.image.data as Float32Array;
-    this.mesh = new THREE.InstancedMesh(geometry, unitMaterial(map, paint, this.#texture), most);
-    this.mesh.customDepthMaterial = shadowMaterial(this.#texture);
-    prepareInstances(this.mesh);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.#manner = manner;
+    this.#rig = giveJoints(model, geometry);
   }
 
-  /**
-   * Adds a copy where `matrix` says. `write` puts its bones into an array from
-   * some index. Returns its number, or nothing if there is no room.
-   */
-  add(
-    matrix: THREE.Matrix4,
-    colour: THREE.Color,
-    write: (out: Float32Array, offset: number) => void,
-  ): number | undefined {
-    const copy = this.mesh.count;
-    if (copy === this.mesh.instanceMatrix.count) return undefined;
-    this.mesh.setMatrixAt(copy, matrix);
-    this.mesh.setColorAt(copy, colour);
-    write(this.#bones, copy * BONE_NUMBERS);
-    this.mesh.count++;
-    return copy;
+  cast(id: number): Soldier {
+    return new Soldier(id, this.#rig, this.#manner);
   }
 
-  upload(): void {
-    uploadInstances(this.mesh);
-    uploadBones(this.#texture, this.mesh.count);
+  protected settle(
+    out: THREE.Matrix4,
+    ground: TerrainField,
+    { x, z, above, heading }: Standing,
+    { pitch }: Pose,
+  ): (right: number, ahead: number) => number {
+    // Whoever lies down lies along the slope, so to them the ground is level.
+    const lying = Math.min(1, Math.max(0, Math.abs(pitch) - 0.4) / 0.9);
+    const stance = { footing: lying > 0 ? LYING_FOOTING : 0, share: lying, wall: WALL_M };
+    place(out, ground, stance, heading, x, above, z);
+    return underfoot(ground, heading, x, z, 1 - lying);
   }
 
-  /** The bones of a copy, to use again. */
-  bonesOf(copy: number): Float32Array {
-    return this.#bones.slice(copy * BONE_NUMBERS, (copy + 1) * BONE_NUMBERS);
+  protected bend(
+    out: Float32Array,
+    offset: number,
+    pose: Pose,
+    under: (right: number, ahead: number) => number,
+  ): void {
+    bend(out, offset, this.#rig, pose, under);
   }
 
-  /** Where the muzzle of a copy is in the world. Nothing for those without a gun. */
-  muzzle(copy: number): THREE.Vector3 | undefined {
-    if (!this.rig.muzzle) return undefined;
-    const [x, y, z] = this.rig.muzzle;
-    const row = (axis: number) => {
-      const at = copy * BONE_NUMBERS + ARMS * 12 + axis * 4;
-      const [a = 0, b = 0, c = 0, d = 0] = this.#bones.subarray(at, at + 4);
-      return a * x + b * y + c * z + d;
-    };
-    this.mesh.getMatrixAt(copy, placed);
-    return new THREE.Vector3(row(0), row(1), row(2)).applyMatrix4(placed);
+  override muzzle(copy: number): THREE.Vector3 | undefined {
+    return this.#rig.muzzle && this.carried(copy, ARMS, this.#rig.muzzle);
   }
 }
-
-const placed = new THREE.Matrix4();

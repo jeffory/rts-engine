@@ -4,11 +4,10 @@
  */
 
 import * as THREE from "three";
+import { along, Carriers, type Spot, step } from "../joints.ts";
 
 export const BONES = 10;
 export const [PELVIS, TORSO, HEAD, ARMS, LEFT_LEG, RIGHT_LEG] = [0, 1, 2, 3, 4, 7];
-
-export type Spot = readonly [x: number, y: number, z: number];
 
 interface Joints {
   hip: Spot;
@@ -136,11 +135,6 @@ const MEASURED: Record<string, Measured> = {
   },
 };
 
-const step = (from: number, to: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};
-
 /** Where the legs part. Below this every point belongs to one leg only. */
 const CROTCH = 0.86;
 
@@ -150,8 +144,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   if (!rig) throw new Error(`no joints measured for ${name}`);
   const at = geometry.getAttribute("position");
   const faces = Array.from(geometry.getIndex()?.array ?? []);
-  const ids = new Float32Array(at.count * 4);
-  const shares = new Float32Array(at.count * 4);
+  const carriers = new Carriers(at.count);
   const legs = legOf(rig, at, faces);
 
   for (let i = 0; i < at.count; i++) {
@@ -159,8 +152,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     const held = y < 1.02 && rig.carried(x, y, z);
     const side = legs[i] === 1 ? rig.right : rig.left;
     const bone = legs[i] === 1 ? RIGHT_LEG : LEFT_LEG;
-    const share = new Map<number, number>();
-    const add = (to: number, amount: number) => share.set(to, (share.get(to) ?? 0) + amount);
+    const add = (to: number, amount: number) => carriers.add(to, amount);
 
     const leg = held ? 0 : 1 - step(0.9, 1.08, y);
     const shin = 1 - step(side.knee[1] - 0.09, side.knee[1] + 0.09, y);
@@ -183,20 +175,13 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     add(TORSO, upper * chest * (1 - head) * (1 - arms));
     add(HEAD, upper * chest * head);
     add(ARMS, upper * arms);
-
-    const most = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const sum = most.reduce((total, [, amount]) => total + amount, 0);
-    most.forEach(([to, amount], k) => {
-      ids[i * 4 + k] = to;
-      shares[i * 4 + k] = amount / sum;
-    });
+    carriers.finish(i);
   }
 
   // Where the weapon touches a leg, or the legs each other, the surface runs
   // from one to the other. It would stretch into a flap once they move apart.
   const limb = (i: number) => {
-    if ((shares[i * 4] ?? 0) < 0.75) return 0;
-    const bone = ids[i * 4] ?? 0;
+    const bone = carriers.main(i, 0.75) ?? PELVIS;
     return bone === ARMS ? 1 : bone >= RIGHT_LEG ? 2 : bone >= LEFT_LEG ? 3 : 0;
   };
   const kept: number[] = [];
@@ -206,8 +191,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     if (limbs.size < 2) kept.push(...corners);
   }
   geometry.setIndex(kept);
-  geometry.setAttribute("boneIds", new THREE.BufferAttribute(ids, 4));
-  geometry.setAttribute("boneShares", new THREE.BufferAttribute(shares, 4));
+  carriers.attach(geometry);
   return centred(rig, geometry);
 }
 
@@ -308,19 +292,4 @@ function legFrom(hip: Spot, knee: Spot, ankle: Spot, toes: number): Leg {
     thighHome: along(new THREE.Matrix4(), a, b, axis).invert(),
     shinHome: along(new THREE.Matrix4(), b, c, axis).invert(),
   };
-}
-
-const [ahead, sideways, square] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-
-/** Puts a bone that lies along the x axis between two joints. */
-export function along(
-  out: THREE.Matrix4,
-  from: THREE.Vector3,
-  to: THREE.Vector3,
-  axis: THREE.Vector3,
-): THREE.Matrix4 {
-  ahead.subVectors(to, from).normalize();
-  sideways.copy(axis).addScaledVector(ahead, -axis.dot(ahead)).normalize();
-  square.crossVectors(ahead, sideways);
-  return out.makeBasis(ahead, sideways, square).setPosition(from);
 }

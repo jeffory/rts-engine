@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
-import { place, underfoot } from "./place.ts";
+import { incline, place, tilt, underfoot, uneven } from "./place.ts";
 
 /** Ground whose height is a function of the place. */
 const ground = (height: (x: number, z: number) => number) => ({
@@ -52,5 +52,57 @@ describe("a foot", () => {
 
   test("does not reach down into a trench", () => {
     expect(underfoot(TRENCH, EAST, 9.9, 5, 1)(0, 0.4)).toBe(0);
+  });
+});
+
+describe("something long that tilts", () => {
+  const matrix = new THREE.Matrix4();
+
+  test("goes up and down with what is ahead, even over a wall", () => {
+    const up = incline(underfoot(HILL, EAST, 5, 5, 1), 0.9);
+    expect(up.climb).toBeCloseTo(0.3, 5);
+    expect(up.bank).toBeCloseTo(0, 5);
+    expect(incline(underfoot(HILL, 0, 5, 5, 1), 0.9).bank).toBeCloseTo(0.3, 5);
+    const step = (right: number, ahead: number) => (ahead > 0.5 || right > 0.5 ? -1.6 : 0);
+    const down = incline(step, 0.9);
+    expect(down.climb).toBeLessThan(-0.7);
+    // Beside it, a wall does not count.
+    expect(down.bank).toBe(0);
+    // Not further than it could hold on.
+    expect(incline((_right, ahead) => 5 * ahead, 0.9).climb).toBeLessThan(1.1);
+  });
+
+  test("points the way it is told to", () => {
+    tilt(matrix, { climb: 0.5, bank: 0 }, EAST, 5, 2, 7);
+    expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([5, 2, 7]);
+    const ahead = axes(matrix).back.negate();
+    expect(ahead.x).toBeGreaterThan(0.8);
+    expect(ahead.y / ahead.x).toBeCloseTo(0.5, 5);
+    tilt(matrix, { climb: 0, bank: 0.2 }, EAST, 5, 2, 7);
+    const { side } = axes(matrix);
+    expect(side.z).toBeGreaterThan(0.9);
+    expect(side.y / side.z).toBeCloseTo(0.2, 5);
+  });
+
+  test("finds only what is left of a slope that it lies along", () => {
+    tilt(matrix, { climb: 0.3, bank: 0 }, EAST, 5, 1.5, 5);
+    const flat = uneven(matrix, HILL);
+    for (const [right, ahead] of [
+      [0, 1],
+      [0.6, -0.5],
+    ] as const) {
+      expect(Math.abs(flat(right, ahead))).toBeLessThan(0.001);
+    }
+    const bump = uneven(
+      matrix,
+      ground((x) => 0.3 * x + (x > 5.5 ? 0.2 : 0)),
+    );
+    expect(bump(0, 1)).toBeCloseTo(0.2, 1);
+    // Nobody puts a foot at the bottom of a trench from up here.
+    const pit = uneven(
+      matrix,
+      ground((x) => 0.3 * x - (x > 5.5 ? 1.6 : 0)),
+    );
+    expect(pit(0, 1)).toBeCloseTo(0, 6);
   });
 });

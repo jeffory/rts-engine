@@ -1,19 +1,9 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
+import type { Actor, Situation } from "../figures.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
-
-export interface Situation {
-  /** In radians, seen from above. */
-  heading: number;
-  suppressed: boolean;
-  pinned: boolean;
-  /** Digging or building. */
-  working: boolean;
-  /** In a trench or a deep crater, where there is no room to lie down. */
-  dugIn: boolean;
-}
 
 type Doing = "stand" | "aim" | "run" | "duck" | "kneel" | "huddle" | "prone" | "crawl" | "dig";
 
@@ -35,13 +25,17 @@ const LIE_SECONDS = 0.75;
 /** How fast the weapon goes from one target to the next, in radians per second. */
 const SWING_RATE = 8;
 
+/** How they fall where there is room. */
+const WAYS = ["forward", "back", "side"] as const;
+
 const TURN = 2 * Math.PI;
 
 const smooth = (t: number): number => t * t * t * (t * (6 * t - 15) + 10);
 const limit = (most: number, x: number): number => Math.min(most, Math.max(-most, x));
 const liesDown = (pose: Pose): boolean => pose.pitch > 1;
 
-export class Soldier {
+export class Soldier implements Actor<Pose> {
+  readonly #id: number;
   readonly #rig: Rig;
   readonly #manner: moves.Manner;
   #doing: Doing = "stand";
@@ -62,6 +56,7 @@ export class Soldier {
   #target = 0;
 
   constructor(id: number, rig: Rig, manner: moves.Manner) {
+    this.#id = id;
     this.#rig = rig;
     this.#manner = manner;
     // Nobody marches in time, or breathes in time either.
@@ -73,13 +68,11 @@ export class Soldier {
     return this.#doing;
   }
 
-  /** It has just fired in some direction. */
   fire(bearing: number): void {
     this.#target = bearing;
     this.#shot.ago = 0;
   }
 
-  /** `moved` is in metres over the ground, and negative if it went backwards. */
   advance(moved: number, around: Situation, seconds: number): void {
     if (seconds <= 0) return;
     const last = this.#now;
@@ -126,7 +119,6 @@ export class Soldier {
     return aimed ? "aim" : "stand";
   }
 
-  /** How it holds itself now. Only needed while it is in view. */
   pose(): Pose {
     this.#now ??= this.#blend(this.#goal());
     return this.#now;
@@ -156,6 +148,13 @@ export class Soldier {
       case "dig":
         return moves.dig(rig, seconds);
     }
+  }
+
+  die({ dugIn }: Situation): (age: number) => Pose {
+    const from = this.pose();
+    // In a trench there is no room to stretch out. They slump down instead.
+    const way = dugIn ? "slump" : (WAYS[this.#id % WAYS.length] ?? "back");
+    return (age) => moves.fall(this.#rig, this.#manner, from, way, age);
   }
 
   /** Part of the way from what it did before. */

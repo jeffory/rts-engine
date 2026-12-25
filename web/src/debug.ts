@@ -89,7 +89,7 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
         pinned: isPinned(now?.packed[i] ?? 0),
         inside: isInside(now?.packed[i] ?? 0),
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
-        /** What it is seen doing, if it is a soldier. */
+        /** What it is seen doing, if it is a soldier or a creature. */
         doing: view.units.doing(now?.ids[i] ?? -1),
       }));
       return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };

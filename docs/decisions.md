@@ -303,7 +303,15 @@ Known limits:
 
 **In a trench nobody lies down.** They stand to fire over the edge, get on one knee when pinned, and slump down when they die. The preview had them kneel to fire, but the bank is higher than that. The carrier of a mortar never lies down either, because the tube is as tall as its carrier.
 
-**The creatures still move as one piece.** They would need joints measured for a body with other legs.
+**The creatures scuttle.** They run low and level on six points, three at a time, with the blades stabbing the ground as a third pair of legs. The project owner saw this and a bounding run like that of a big cat next to each other in the browser, and found the scuttle far creepier.
+
+**Creatures have 25 bones, soldiers 10.** Both use the same code for drawing, for choosing a pose and for falling (`web/src/render/figures.ts`). Their joints, poses and movements are their own, because a leg with three parts and a body that bends in the middle have little in common with a soldier. The number of bones is given to the shaders as a value, so that the shadows of all models still share one program.
+
+**A blow is added to whatever the creature does.** It strikes while running, as the simulation lets it, and the legs go on. Afterwards the blades stay up for a while if it stands.
+
+**Creatures tilt over edges, and soldiers do not.** They go into a trench head first and come out of it nose up, at up to 45 degrees. Their tilt follows the ground a little late, because the ground at the edge of a trench changes within one step. What a wall beside them does is left out, or they would lean against the air.
+
+**Dead creatures slump onto one flank, or lie on their backs.** Lying flat on their bellies, which was the first try, they looked as if they were still crouching to attack. In a trench they fold up, so that no leg sticks into a wall.
 
 ## Things to remember
 
@@ -316,5 +324,6 @@ Known limits:
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
+- The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.

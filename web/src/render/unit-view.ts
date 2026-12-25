@@ -15,12 +15,11 @@ import {
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { CreatureFigures } from "./creature/figures.ts";
+import type { Actor, Figures, Situation } from "./figures.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
-import { place, underfoot, WALL_M } from "./place.ts";
-import { Figures } from "./soldier/figures.ts";
-import { FALL_SECONDS, fall, stand, WAYS, type Way } from "./soldier/moves.ts";
-import { bend, type Pose } from "./soldier/pose.ts";
-import { Soldier } from "./soldier/soldier.ts";
+import { around, place } from "./place.ts";
+import { SoldierFigures } from "./soldier/figures.ts";
 import { type Paint, unitMaterial } from "./unit-material.ts";
 
 const MAX_PER_MODEL = 1024;
@@ -29,10 +28,13 @@ export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
-  body: "soldier" | "vehicle" | "beast";
-  /** Half the distance between the points it rests on. 0 stays upright. */
+  /** The joints it has. Vehicles have none. */
+  body: "soldier" | "creature" | "vehicle";
+  /** For vehicles, half the distance between the points it rests on. */
   footing: number;
 }
+
+const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures };
 
 const soldier = (model: string, brightness: number): Look => {
   return { model, body: "soldier", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
@@ -51,8 +53,8 @@ const LOOKS: Record<string, Look> = {
   mortar_squad: RIFLEMAN,
   carver_pack: {
     model: "creature",
-    body: "beast",
-    footing: 0.5,
+    body: "creature",
+    footing: 0,
     // Nobody paints these.
     paintFrom: 9,
     paintWidth: 0,
@@ -104,15 +106,6 @@ const SHADOW_REACH_M = 8;
 /** Ground this far below its old height leaves no room to lie down. */
 const DUG_IN_M = 0.6;
 
-/** Those who lie down follow the slope, measured this far out. */
-const LYING_FOOTING = 0.8;
-
-/** Metres that a beast's leap takes, and how high and how far it rocks. */
-const GAIT = { stride: 2.6, rise: 0.3, pitch: 0.2, roll: 0.05 };
-/** Slower than this, in metres per second, it does not leap. */
-const STEPPING_SPEED = 0.6;
-const LUNGE_SECONDS = 0.32;
-
 const FALLING_SECONDS = 0.45;
 const LYING_SECONDS = 26;
 const SINKING_SECONDS = 4;
@@ -124,16 +117,11 @@ interface Walker {
   x: number;
   y: number;
   z: number;
-  /** Only soldiers have joints to move. */
-  soldier: Soldier | undefined;
+  /** Who plays it. Vehicles have no joints to move. */
+  actor: Actor<unknown> | undefined;
   /** Who it looks like, and which copy of that is in the picture. */
-  figures: Figures | undefined;
+  figures: Figures<unknown> | undefined;
   copy: number | undefined;
-  /** Metres gone, and how much that shows, from 0 to 1. */
-  gone: number;
-  stepping: number;
-  /** Seconds left of a blow it is striking. */
-  lunge: number;
   seen: number;
 }
 
@@ -145,17 +133,13 @@ interface Fallen {
   heading: number;
   /** How far round it turns as it falls. */
   turn: number;
-  /** Which way a beast rolls over. */
-  tilt: number;
-  roll: number;
   age: number;
-  /** What a soldier was doing, and how it falls from there. */
-  start: Pose | undefined;
-  way: Way;
-  /** Whether it has been in the picture. */
-  shown: boolean;
+  figures: Figures<unknown> | undefined;
+  actor: Actor<unknown> | undefined;
+  /** How it falls. Decided when it is first in the picture. */
+  death: ((age: number) => unknown) | undefined;
   /** How it lies once it no longer moves. */
-  rest: { pose: Pose; bones: Float32Array } | undefined;
+  rest: { pose: unknown; bones: Float32Array } | undefined;
 }
 
 export class UnitView {
@@ -166,7 +150,7 @@ export class UnitView {
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
   readonly #meshes = new Map<string, THREE.InstancedMesh>();
-  readonly #figures = new Map<string, Figures>();
+  readonly #figures = new Map<string, Figures<unknown>>();
   readonly #walkers = new Map<number, Walker>();
   readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
   readonly #frustum = new THREE.Frustum();
@@ -187,11 +171,11 @@ export class UnitView {
         const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
         const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
         const { map } = mesh.material as THREE.MeshStandardMaterial;
-        if (look.body !== "soldier") {
+        if (look.body === "vehicle") {
           this.#add(model, mesh.geometry, unitMaterial(map, look));
           return;
         }
-        const figures = new Figures(model, mesh.geometry, map, look, MAX_PER_MODEL);
+        const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
         this.#figures.set(model, figures);
         this.object.add(figures.mesh);
       }),
@@ -206,25 +190,23 @@ export class UnitView {
     for (const event of events) {
       const walker = this.#walkers.get(event.entity);
       if (event.type === "shot" || event.type === "launch") {
-        walker?.soldier?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
-        if (walker && this.#weapons()[event.weapon]?.melee) walker.lunge = LUNGE_SECONDS;
+        walker?.actor?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
       }
       if (event.type !== "death" || atPort(event.x, event.z)) continue;
       const { x, z, heading, owner, entity } = event;
-      const side = entity % 3;
+      const look = this.#lookOf(event.kind, event.weapon);
+      const figures = this.#figures.get(look.model);
       this.#fallen.push({
-        look: this.#lookOf(event.kind, event.weapon),
+        look,
         owner,
         x,
         z,
         heading,
         turn: ((entity * 37) % 100) / 100 - 0.5,
-        tilt: side === 0 ? -1.5 : 1.5,
-        roll: side === 2 ? 0.7 : -0.4,
         age: 0,
-        start: walker?.soldier?.pose(),
-        way: WAYS[side] ?? "back",
-        shown: false,
+        figures,
+        actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
+        death: undefined,
         rest: undefined,
       });
       if (this.#fallen.length > MOST_FALLEN) {
@@ -263,30 +245,20 @@ export class UnitView {
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const walker = this.#ease(id, x, height, z, seconds);
-      const { soldier, figures } = this.#cast(id, walker, look);
-      const dugIn = soldier !== undefined && ground.dugAt(x, z) > DUG_IN_M;
-      if (soldier) {
+      const { actor, figures } = this.#cast(id, walker, look);
+      if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
-        const around = {
-          heading,
-          suppressed: isSuppressed(packed),
-          pinned: isPinned(packed),
-          working: isWorking(packed),
-          dugIn,
-        };
-        soldier.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
+        const around = situation(ground, x, z, heading, packed);
+        actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
       if (!this.#inView(x, walker.y, z)) continue;
       const colour = this.#colours[owner % this.#colours.length] ?? BURNT;
       const above = walker.y - height;
-      if (soldier && figures) {
-        const pose = soldier.pose();
-        walker.copy = this.#pose(figures, ground, pose, heading, x, above, z, colour);
+      if (actor && figures) {
+        walker.copy = figures.show({ x, z, above, heading }, actor.pose(), ground, colour);
         continue;
       }
-      const settled = look.body === "vehicle" ? SETTLED_M : 0;
-      place(this.#matrix, ground, look, heading, x, above - settled, z);
-      if (look.body === "beast") stride(this.#matrix, walker);
+      place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
       this.#draw(look, colour);
     }
     this.#drawFallen(ground, seconds);
@@ -297,9 +269,9 @@ export class UnitView {
     }
   }
 
-  /** What a soldier is seen doing, for tests. */
+  /** What a soldier or creature is seen doing, for tests. */
   doing(entity: number): string | undefined {
-    return this.#walkers.get(entity)?.soldier?.doing;
+    return this.#walkers.get(entity)?.actor?.doing;
   }
 
   /** Where the muzzle of someone's gun is, if it is in the picture. */
@@ -308,36 +280,14 @@ export class UnitView {
     return copy === undefined ? undefined : figures?.muzzle(copy);
   }
 
-  /** Finds out who plays a soldier. That changes when it picks up another weapon. */
+  /** Finds out who plays someone. That changes when they pick up another weapon. */
   #cast(id: number, walker: Walker, look: Look): Walker {
     const figures = this.#figures.get(look.model);
     if (figures !== walker.figures) {
       walker.figures = figures;
-      walker.soldier = figures && new Soldier(id, figures.rig, figures.manner);
+      walker.actor = figures?.cast(id);
     }
     return walker;
-  }
-
-  /** Adds a soldier. `above` is how high it is over the ground. */
-  #pose(
-    figures: Figures,
-    ground: TerrainField,
-    pose: Pose,
-    heading: number,
-    x: number,
-    above: number,
-    z: number,
-    colour: THREE.Color,
-    ready?: Float32Array,
-  ): number | undefined {
-    // Whoever lies down lies along the slope, so to them the ground is level.
-    const lying = Math.min(1, Math.max(0, Math.abs(pose.pitch) - 0.4) / 0.9);
-    const stance = { footing: lying > 0 ? LYING_FOOTING : 0, share: lying, wall: WALL_M };
-    place(this.#matrix, ground, stance, heading, x, above, z);
-    return figures.add(this.#matrix, colour, (out, offset) => {
-      if (ready) out.set(ready, offset);
-      else bend(out, offset, figures.rig, pose, underfoot(ground, heading, x, z, 1 - lying));
-    });
   }
 
   #inView(x: number, y: number, z: number): boolean {
@@ -358,50 +308,31 @@ export class UnitView {
   #drawFallen(ground: TerrainField, seconds: number): void {
     for (const body of this.#fallen) {
       body.age += seconds;
-      const { look, x, z, age } = body;
-      const vehicle = look.body === "vehicle";
-      if (vehicle && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
+      const { look, x, z, age, heading } = body;
+      if (look.body === "vehicle" && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
-      const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
-      const figures = this.#figures.get(look.model);
-      if (figures) {
-        this.#drawFallenSoldier(figures, ground, body, -0.6 * sunk, colour);
+      if (look.body !== "vehicle") {
+        this.#drawBody(ground, body, -0.6 * sunk);
         continue;
       }
-      const fallen = Math.min(1, age / FALLING_SECONDS) ** 2;
-      const heading = body.heading + (vehicle ? 0 : body.turn * fallen);
-      const footing = vehicle ? look.footing : LYING_FOOTING;
-      const above = vehicle ? -SETTLED_M - 2.6 * sunk : -0.6 * sunk;
-      place(this.#matrix, ground, { footing }, heading, x, above, z);
-      if (!vehicle) {
-        // Over on its side, legs in the air.
-        tilted.makeRotationZ(1.35 * body.tilt * fallen).setPosition(0, 0.62 * fallen, 0);
-        turned.makeRotationY(body.roll * fallen);
-        this.#matrix.multiply(turned).multiply(tilted);
-      }
-      this.#draw(look, vehicle ? BURNT : colour);
+      place(this.#matrix, ground, look, heading, x, -SETTLED_M - 2.6 * sunk, z);
+      this.#draw(look, BURNT);
     }
     const gone = this.#fallen.findIndex(({ age }) => age > LYING_SECONDS + SINKING_SECONDS);
     if (gone >= 0) this.#fallen.splice(gone, 1);
   }
 
-  #drawFallenSoldier(
-    figures: Figures,
-    ground: TerrainField,
-    body: Fallen,
-    above: number,
-    colour: THREE.Color,
-  ): void {
-    const { x, z, age, rest } = body;
-    const { rig, manner } = figures;
-    // In a trench there is no room to stretch out. They slump down instead.
-    if (!body.shown && ground.dugAt(x, z) > DUG_IN_M) body.way = "slump";
-    body.shown = true;
-    const pose = rest?.pose ?? fall(rig, manner, body.start ?? stand(rig, 0), body.way, age);
-    const heading = body.heading + body.turn * Math.min(1, age / FALLING_SECONDS) ** 2;
-    const copy = this.#pose(figures, ground, pose, heading, x, above, z, colour, rest?.bones);
-    if (!rest && age > FALL_SECONDS && copy !== undefined) {
+  /** Someone with joints, who falls and then lies there. */
+  #drawBody(ground: TerrainField, body: Fallen, above: number): void {
+    const { figures, actor, x, z, age, turn, rest } = body;
+    if (!figures || !actor) return;
+    body.death ??= actor.die(situation(ground, x, z, body.heading + turn));
+    const pose = rest?.pose ?? body.death(age);
+    const heading = body.heading + turn * Math.min(1, age / FALLING_SECONDS) ** 2;
+    const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
+    const copy = figures.show({ x, z, above, heading }, pose, ground, colour, rest?.bones);
+    if (!rest && age > figures.stillAfter && copy !== undefined) {
       body.rest = { pose, bones: figures.bonesOf(copy) };
     }
   }
@@ -410,17 +341,13 @@ export class UnitView {
   #ease(id: number, x: number, ground: number, z: number, seconds: number): Walker {
     let walker = this.#walkers.get(id);
     if (!walker) {
-      // Started at different points of a step, so that they do not march in time.
       walker = {
         x,
         y: ground,
         z,
-        soldier: undefined,
+        actor: undefined,
         figures: undefined,
         copy: undefined,
-        gone: id * 0.77,
-        stepping: 0,
-        lunge: 0,
         seen: 0,
       };
       this.#walkers.set(id, walker);
@@ -428,10 +355,6 @@ export class UnitView {
     const moved = Math.hypot(x - walker.x, z - walker.z);
     const most = moved * 1.2 + CLIMB_RATE * seconds;
     walker.y += Math.max(-most, Math.min(most, ground - walker.y));
-    walker.gone += moved;
-    const steps = seconds > 0 && moved / seconds > STEPPING_SPEED ? 1 : 0;
-    walker.stepping += (steps - walker.stepping) * Math.min(1, seconds * 8);
-    walker.lunge = Math.max(0, walker.lunge - seconds);
     walker.copy = undefined;
     [walker.x, walker.z, walker.seen] = [x, z, this.#frame];
     return walker;
@@ -446,18 +369,20 @@ export class UnitView {
   }
 }
 
-/** Lets a beast leap along, and throws it forward when it strikes. */
-function stride(matrix: THREE.Matrix4, { gone, stepping, lunge }: Walker): void {
-  if (stepping < 0.02 && lunge === 0) return;
-  const phase = (gone / GAIT.stride) * 2 * Math.PI;
-  const strike = Math.sin((lunge / LUNGE_SECONDS) * Math.PI);
-  const [rise, pitch] = [
-    stepping * GAIT.rise * Math.abs(Math.sin(phase)) + 0.35 * strike,
-    stepping * GAIT.pitch * Math.cos(phase * 2) + 0.4 * strike,
-  ];
-  tilted.makeRotationX(pitch).setPosition(0, rise, -0.7 * strike);
-  turned.makeRotationZ(stepping * GAIT.roll * Math.sin(phase));
-  matrix.multiply(tilted).multiply(turned);
+/** What goes on around someone in some place. `packed` is from the snapshot. */
+function situation(
+  field: TerrainField,
+  x: number,
+  z: number,
+  heading: number,
+  packed = 0,
+): Situation {
+  return {
+    heading,
+    suppressed: isSuppressed(packed),
+    pinned: isPinned(packed),
+    working: isWorking(packed),
+    dugIn: field.dugAt(x, z) > DUG_IN_M,
+    ground: around(field, heading, x, z),
+  };
 }
-
-const [tilted, turned] = [new THREE.Matrix4(), new THREE.Matrix4()];

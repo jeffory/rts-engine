@@ -1,0 +1,131 @@
+/** All copies of one model with joints, each in a pose of its own, in one draw call. */
+
+import * as THREE from "three";
+import type { TerrainField } from "../terrain/field.ts";
+import { prepareInstances, uploadInstances } from "./instances.ts";
+import { NUMBERS_PER_BONE } from "./joints.ts";
+import { type Paint, Skeletons, shadowMaterial, unitMaterial } from "./unit-material.ts";
+
+/** What goes on around somebody. */
+export interface Situation {
+  /** In radians, seen from above. */
+  heading: number;
+  suppressed: boolean;
+  pinned: boolean;
+  /** Digging or building. */
+  working: boolean;
+  /** In a trench or a deep crater, where there is no room to lie down. */
+  dugIn: boolean;
+  /** How much higher the ground is to the right and ahead. */
+  ground: (right: number, ahead: number) => number;
+}
+
+/** What somebody with joints does, in poses of some kind. */
+export interface Actor<P> {
+  readonly doing: string;
+  /** It has just fired or struck in some direction. */
+  fire(bearing: number): void;
+  /** `moved` is in metres over the ground, and negative if it went backwards. */
+  advance(moved: number, around: Situation, seconds: number): void;
+  /** How it holds itself now. Only needed while it is in view. */
+  pose(): P;
+  /** How it falls, by the seconds since then. */
+  die(around: Situation): (age: number) => P;
+}
+
+export interface Standing {
+  x: number;
+  z: number;
+  /** Over the ground. */
+  above: number;
+  heading: number;
+}
+
+type Under = (right: number, ahead: number) => number;
+
+export abstract class Figures<P> {
+  readonly mesh: THREE.InstancedMesh;
+  /** Seconds after which the dead no longer move. */
+  abstract readonly stillAfter: number;
+  readonly #skeletons: Skeletons;
+
+  constructor(
+    geometry: THREE.BufferGeometry,
+    map: THREE.Texture | null,
+    paint: Paint,
+    bones: number,
+    most: number,
+  ) {
+    this.#skeletons = new Skeletons(most, bones);
+    this.mesh = new THREE.InstancedMesh(geometry, unitMaterial(map, paint, this.#skeletons), most);
+    this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);
+    prepareInstances(this.mesh);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+  }
+
+  /** Finds somebody to play an entity. */
+  abstract cast(id: number): Actor<P>;
+
+  /**
+   * Puts somebody on the ground. Returns how much higher the ground is around
+   * them than where they stand, in their own terms.
+   */
+  protected abstract settle(
+    out: THREE.Matrix4,
+    ground: TerrainField,
+    standing: Standing,
+    pose: P,
+  ): Under;
+
+  protected abstract bend(out: Float32Array, offset: number, pose: P, under: Under): void;
+
+  /**
+   * Adds a copy, with bones from an earlier one if there are any. Returns its
+   * number, or nothing if there is no room.
+   */
+  show(
+    standing: Standing,
+    pose: P,
+    ground: TerrainField,
+    colour: THREE.Color,
+    ready?: Float32Array,
+  ): number | undefined {
+    const copy = this.mesh.count;
+    if (copy === this.mesh.instanceMatrix.count) return undefined;
+    const under = this.settle(placed, ground, standing, pose);
+    this.mesh.setMatrixAt(copy, placed);
+    this.mesh.setColorAt(copy, colour);
+    if (ready) this.#skeletons.numbers.set(ready, this.#skeletons.at(copy));
+    else this.bend(this.#skeletons.numbers, this.#skeletons.at(copy), pose, under);
+    this.mesh.count++;
+    return copy;
+  }
+
+  upload(): void {
+    uploadInstances(this.mesh);
+    this.#skeletons.upload(this.mesh.count);
+  }
+
+  /** The bones of a copy, to use again. */
+  bonesOf(copy: number): Float32Array {
+    return this.#skeletons.numbers.slice(this.#skeletons.at(copy), this.#skeletons.at(copy + 1));
+  }
+
+  /** Where the muzzle of a copy is in the world. Nothing for those without a gun. */
+  muzzle(_copy: number): THREE.Vector3 | undefined {
+    return undefined;
+  }
+
+  /** Where a bone of a copy takes a point of the model, in the world. */
+  protected carried(copy: number, bone: number, [x, y, z]: readonly number[]): THREE.Vector3 {
+    const row = (axis: number) => {
+      const at = this.#skeletons.at(copy) + bone * NUMBERS_PER_BONE + axis * 4;
+      const [a = 0, b = 0, c = 0, d = 0] = this.#skeletons.numbers.subarray(at, at + 4);
+      return a * (x ?? 0) + b * (y ?? 0) + c * (z ?? 0) + d;
+    };
+    this.mesh.getMatrixAt(copy, placed);
+    return new THREE.Vector3(row(0), row(1), row(2)).applyMatrix4(placed);
+  }
+}
+
+const placed = new THREE.Matrix4();

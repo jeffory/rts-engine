@@ -7,9 +7,9 @@
  */
 
 import * as THREE from "three";
+import { along, hinge, NUMBERS_PER_BONE, writeBones } from "../joints.ts";
 import {
   ARMS,
-  along,
   BONES,
   HEAD,
   LEFT_LEG,
@@ -17,12 +17,11 @@ import {
   PELVIS,
   RIGHT_LEG,
   type Rig,
-  type Spot,
   TORSO,
 } from "./rig.ts";
 
-/** Numbers that `bend` writes: three rows of four for each bone. */
-export const BONE_NUMBERS = BONES * 12;
+/** Numbers that `bend` writes. */
+export const BONE_NUMBERS = BONES * NUMBERS_PER_BONE;
 
 export interface Foot {
   /** Of the ankle, in metres to the right of and ahead of the middle. */
@@ -128,26 +127,11 @@ const [pelvis, torso, head, arms] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD)
 const euler = new THREE.Euler();
 const [shift, turn] = [new THREE.Matrix4(), new THREE.Matrix4()];
 
-/** out = out · (turn about a joint, then move). */
-function hinge(
-  out: THREE.Matrix4,
-  [x, y, z]: Spot,
-  pitch: number,
-  yaw: number,
-  roll: number,
-  move: Spot = [0, 0, 0],
-  order: THREE.EulerOrder = "YXZ",
-): void {
-  out.multiply(shift.makeTranslation(x + move[0], y + move[1], z + move[2]));
-  out.multiply(turn.makeRotationFromEuler(euler.set(-pitch, -yaw, -roll, order)));
-  out.multiply(shift.makeTranslation(-x, -y, -z));
-}
-
 /** From the ankle to the ball of the foot, and to the heel. */
 const [TOE_M, HEEL_M] = [0.24, 0.07];
 
 /**
- * Writes the bones, three rows of four numbers each. `ground` is the height of
+ * Writes the bones into an array, from some index on. `ground` is the height of
  * the ground to the right and ahead of the middle.
  */
 export function bend(
@@ -168,14 +152,7 @@ export function bend(
   hinge(arms, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
   bendLeg(LEFT_LEG, rig.left, p.left, ground);
   bendLeg(RIGHT_LEG, rig.right, p.right, ground);
-  for (let bone = 0; bone < BONES; bone++) {
-    const { elements } = boneAt(bone);
-    for (let row = 0; row < 3; row++) {
-      for (let column = 0; column < 4; column++) {
-        out[offset + bone * 12 + row * 4 + column] = elements[column * 4 + row] ?? 0;
-      }
-    }
-  }
+  writeBones(out, offset, bones);
 }
 
 const [hip, knee, ankle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

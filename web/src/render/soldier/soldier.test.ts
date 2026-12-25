@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import type { Situation } from "../figures.ts";
+import { loadGeometry } from "../testing.ts";
 import { MANNERS, strideAt } from "./moves.ts";
 import type { Pose } from "./pose.ts";
 import { giveJoints, type Rig } from "./rig.ts";
-import { type Situation, Soldier } from "./soldier.ts";
-import { loadGeometry } from "./testing.ts";
+import { Soldier } from "./soldier.ts";
 
 const FRAME = 1 / 60;
 const CALM: Situation = {
@@ -12,6 +13,7 @@ const CALM: Situation = {
   pinned: false,
   working: false,
   dugIn: false,
+  ground: () => 0,
 };
 const rigs = new Map<string, Rig>();
 beforeAll(async () => {
@@ -181,5 +183,27 @@ describe("the picture", () => {
   test("differs from one soldier to the next", () => {
     const [a, b] = [0, 1].map((id) => new Actor("rifleman", id).live(1, 4).soldier.pose());
     expect(a?.left.ahead).not.toBeCloseTo(b?.left.ahead ?? 0, 1);
+  });
+});
+
+describe("dying", () => {
+  const dead = (id: number, around: Partial<Situation> = {}) =>
+    new Actor("rifleman", id).live(0.5, 4.2).soldier.die({ ...CALM, ...around })(10);
+
+  test("starts from what it was doing", () => {
+    const { soldier } = new Actor().live(0.7, 4.2);
+    expect(soldier.die(CALM)(0)).toEqual(soldier.pose());
+  });
+
+  test("is not the same for everyone, and leaves them lying down", () => {
+    const poses = [0, 1, 2].map((id) => dead(id));
+    expect(new Set(poses.map((pose) => JSON.stringify(pose))).size).toBe(3);
+    for (const { pitch } of poses) expect(Math.abs(pitch)).toBeGreaterThan(1);
+  });
+
+  test("in a trench leaves no room for that", () => {
+    for (const id of [0, 1, 2]) {
+      expect(Math.abs(dead(id, { dugIn: true }).pitch)).toBeLessThan(1);
+    }
   });
 });

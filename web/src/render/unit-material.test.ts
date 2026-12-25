@@ -1,26 +1,33 @@
-import { expect, test } from "vitest";
-import { BONE_NUMBERS } from "./soldier/pose.ts";
-import { boneTexture, uploadBones } from "./unit-material.ts";
+import { describe, expect, test } from "vitest";
+import { Skeletons } from "./unit-material.ts";
 
-test("only the bones in use are sent, each part within one row", () => {
-  const texture = boneTexture(1024);
-  expect(texture.image.data?.length).toBe(1024 * BONE_NUMBERS);
-  const row = 4 * texture.image.width;
+describe.each([10, 25])("skeletons of %i bones", (bones) => {
+  test("have room for every copy, in a texture that any graphics card takes", () => {
+    const skeletons = new Skeletons(1024, bones);
+    expect(skeletons.at(1)).toBe(bones * 12);
+    expect(skeletons.numbers.length).toBeGreaterThanOrEqual(skeletons.at(1024));
+    const { width, height } = skeletons.texture.image;
+    expect(Math.max(width, height)).toBeLessThanOrEqual(2048);
+  });
 
-  uploadBones(texture, 70);
-  let sent = 0;
-  for (const { start, count } of texture.updateRanges) {
-    expect(start).toBe(sent);
-    expect(Math.floor(start / row)).toBe(Math.floor((start + count - 1) / row));
-    sent += count;
-  }
-  expect(sent).toBe(70 * BONE_NUMBERS);
-});
+  test("are sent only as far as they are in use, each part within one row", () => {
+    const skeletons = new Skeletons(1024, bones);
+    const row = 4 * skeletons.texture.image.width;
+    skeletons.upload(70);
+    let sent = 0;
+    for (const { start, count } of skeletons.texture.updateRanges) {
+      expect(start).toBe(sent);
+      expect(Math.floor(start / row)).toBe(Math.floor((start + count - 1) / row));
+      sent += count;
+    }
+    expect(sent).toBe(skeletons.at(70));
+  });
 
-test("nothing is sent when nobody is in view", () => {
-  const texture = boneTexture(64);
-  const before = texture.version;
-  uploadBones(texture, 0);
-  expect(texture.updateRanges).toEqual([]);
-  expect(texture.version).toBe(before);
+  test("are not sent when nobody is in view", () => {
+    const skeletons = new Skeletons(64, bones);
+    const before = skeletons.texture.version;
+    skeletons.upload(0);
+    expect(skeletons.texture.updateRanges).toEqual([]);
+    expect(skeletons.texture.version).toBe(before);
+  });
 });

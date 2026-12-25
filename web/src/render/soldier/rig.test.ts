@@ -1,16 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
+import { bonesOf, loadGeometry } from "../testing.ts";
 import { ARMS, giveJoints, LEFT_LEG, RIGHT_LEG } from "./rig.ts";
-import { loadGeometry, MODELS } from "./testing.ts";
-
-/** Bones of each point that carry at least this share of it. */
-function bonesOf(geometry: THREE.BufferGeometry, least: number): Set<number>[] {
-  const [ids, shares] = [geometry.getAttribute("boneIds"), geometry.getAttribute("boneShares")];
-  return Array.from({ length: ids.count }, (_, i) => {
-    const slots = [0, 1, 2, 3].filter((k) => shares.getComponent(i, k) >= least);
-    return new Set(slots.map((k) => ids.getComponent(i, k)));
-  });
-}
+import { MODELS } from "./testing.ts";
 
 describe.each(MODELS)("the joints of the %s", (model) => {
   test("carry every point of the surface completely", async () => {

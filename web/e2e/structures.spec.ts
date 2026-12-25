@@ -173,10 +173,18 @@ test("a swarm runs into a trench", async ({ page }, info) => {
   const shaders = await programs(page);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 123, distance: 34, heading: 15 }));
   await page.waitForTimeout(600);
-  for (let i = 0; i < 24; i++) await step(page, 4);
+  const seen = new Set<string | undefined>();
+  let left = 0;
+  for (let i = 0; i < 24; i++) {
+    await step(page, 4);
+    const swarm = (await entities(page)).filter((e) => e.kind === "carver_pack");
+    for (const { doing } of swarm) seen.add(doing);
+    left = swarm.length;
+    if (i === 6) await page.screenshot({ path: info.outputPath("fight.png") });
+  }
   await page.screenshot({ path: info.outputPath("swarm.png") });
-  const swarm = (await entities(page)).filter((e) => e.kind === "carver_pack");
-  expect(swarm.length).toBeGreaterThan(0);
+  expect(left).toBeGreaterThan(0);
+  expect([...seen]).toEqual(expect.arrayContaining(["run", "strike"]));
   expect(await programs(page)).toBe(shaders);
   expect(problems).toEqual([]);
 });

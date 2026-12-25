@@ -1,7 +1,7 @@
 /** How soldiers and vehicles are painted, and how bones bend them. */
 
 import * as THREE from "three";
-import { BONES } from "./soldier/rig.ts";
+import { NUMBERS_PER_BONE } from "./joints.ts";
 
 export interface Paint {
   /** Team paint covers upper surfaces above this height, in metres... */
@@ -12,40 +12,65 @@ export interface Paint {
   brightness: number;
 }
 
-/** Copies whose bones share a row of the texture. More rows than needed cost nothing. */
-const PER_ROW = 32;
-/** Three rows of a matrix for each bone. */
-const TEXELS = BONES * 3;
-
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 
-/** Holds the bones of so many copies, one after the other. */
-export function boneTexture(copies: number): THREE.DataTexture {
-  const [width, height] = [PER_ROW * TEXELS, Math.ceil(copies / PER_ROW)];
-  const numbers = new Float32Array(4 * width * height);
-  return new THREE.DataTexture(numbers, width, height, THREE.RGBAFormat, THREE.FloatType);
-}
+/** Every graphics card takes textures of this width. */
+const WIDEST = 2048;
+/** Three rows of a matrix for each bone. */
+const TEXELS_PER_BONE = NUMBERS_PER_BONE / 4;
 
-/** Sends the bones of the first few copies to the graphics card. */
-export function uploadBones(texture: THREE.DataTexture, copies: number): void {
-  if (copies === 0) return;
-  const row = 4 * PER_ROW * TEXELS;
-  // Three.js can only send parts of one row at a time.
-  for (let start = 0; start < copies * TEXELS * 4; start += row) {
-    texture.addUpdateRange(start, Math.min(row, copies * TEXELS * 4 - start));
+/** The bones of many copies, one after the other, in a texture for the shaders. */
+export class Skeletons {
+  readonly texture: THREE.DataTexture;
+  readonly numbers: Float32Array;
+  /** Bones of one copy, and copies in one row of the texture. */
+  readonly bones: number;
+  readonly perRow: number;
+
+  constructor(copies: number, bones: number) {
+    this.bones = bones;
+    // More rows than needed cost nothing, as only those in use are sent.
+    this.perRow = Math.min(32, Math.floor(WIDEST / (bones * TEXELS_PER_BONE)));
+    const [width, height] = [
+      this.perRow * bones * TEXELS_PER_BONE,
+      Math.ceil(copies / this.perRow),
+    ];
+    this.numbers = new Float32Array(4 * width * height);
+    this.texture = new THREE.DataTexture(
+      this.numbers,
+      width,
+      height,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    );
   }
-  texture.needsUpdate = true;
+
+  /** Where the numbers of a copy begin. */
+  at(copy: number): number {
+    return copy * this.bones * NUMBERS_PER_BONE;
+  }
+
+  /** Sends the bones of the first few copies to the graphics card. */
+  upload(copies: number): void {
+    if (copies === 0) return;
+    const [row, end] = [this.at(this.perRow), this.at(copies)];
+    // Three.js can only send parts of one row at a time.
+    for (let start = 0; start < end; start += row) {
+      this.texture.addUpdateRange(start, Math.min(row, end - start));
+    }
+    this.texture.needsUpdate = true;
+  }
 }
 
 /** The model's own texture, with team paint on upper surfaces. */
 export function unitMaterial(
   map: THREE.Texture | null,
   { paintFrom, paintWidth, brightness }: Paint,
-  bones?: THREE.Texture,
+  skeletons?: Skeletons,
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
   material.onBeforeCompile = (shader) => {
-    if (bones) bendByBones(shader, bones, true);
+    if (skeletons) bendByBones(shader, skeletons, true);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vPaint;")
       .replace(
@@ -66,22 +91,24 @@ export function unitMaterial(
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const look = `unit ${paintFrom} ${paintWidth} ${brightness} ${bones !== undefined}`;
+  const look = `unit ${paintFrom} ${paintWidth} ${brightness} ${skeletons !== undefined}`;
   material.customProgramCacheKey = () => look;
   return material;
 }
 
 /** Shadows are drawn by a shader of their own, which has to bend the same way. */
-export function shadowMaterial(bones: THREE.Texture): THREE.Material {
+export function shadowMaterial(skeletons: Skeletons): THREE.Material {
   const material = new THREE.MeshDepthMaterial();
-  material.onBeforeCompile = (shader) => bendByBones(shader, bones, false);
+  material.onBeforeCompile = (shader) => bendByBones(shader, skeletons, false);
   material.customProgramCacheKey = () => "shadow of bones";
   return material;
 }
 
 /** The shader for shadows has no normals, so it is not `lit`. */
-function bendByBones(shader: Shader, bones: THREE.Texture, lit: boolean): void {
-  shader.uniforms.bones = { value: bones };
+function bendByBones(shader: Shader, skeletons: Skeletons, lit: boolean): void {
+  shader.uniforms.bones = { value: skeletons.texture };
+  // Not written into the shader, so that the shadows of all models share one program.
+  shader.uniforms.boneLayout = { value: new THREE.Vector2(skeletons.bones, skeletons.perRow) };
   const skin = `
     mat4 skin = boneShares.x * boneAt(boneIds.x) + boneShares.y * boneAt(boneIds.y)
       + boneShares.z * boneAt(boneIds.z) + boneShares.w * boneAt(boneIds.w);`;
@@ -92,9 +119,11 @@ function bendByBones(shader: Shader, bones: THREE.Texture, lit: boolean): void {
       attribute vec4 boneIds;
       attribute vec4 boneShares;
       uniform highp sampler2D bones;
+      uniform vec2 boneLayout;
       mat4 boneAt(float bone) {
-        ivec2 at = ivec2((gl_InstanceID % ${PER_ROW}) * ${TEXELS} + int(bone + 0.5) * 3,
-          gl_InstanceID / ${PER_ROW});
+        int each = int(boneLayout.x) * 3;
+        int row = int(boneLayout.y);
+        ivec2 at = ivec2((gl_InstanceID % row) * each + int(bone + 0.5) * 3, gl_InstanceID / row);
         return transpose(mat4(texelFetch(bones, at, 0), texelFetch(bones, at + ivec2(1, 0), 0),
           texelFetch(bones, at + ivec2(2, 0), 0), vec4(0.0, 0.0, 0.0, 1.0)));
       }`,
