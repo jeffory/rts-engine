@@ -1,0 +1,18 @@
+[package]
+name = "sim"
+description = "Deterministic battle simulation. No browser, clock, file or network access."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+float_arithmetic = "deny"
+disallowed_types = "deny"

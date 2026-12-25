@@ -1,0 +1,27 @@
+[workspace]
+members = ["crates/sim", "crates/sim-wasm", "crates/sim-cli"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+sim = { path = "crates/sim" }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# Overflow stops the simulation in every build. Wrapping silently would let a
+# native and a WASM run drift apart without anyone noticing.
+[profile.release]
+overflow-checks = true
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev.package.sim]
+opt-level = 1

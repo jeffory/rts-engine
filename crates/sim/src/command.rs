@@ -1,0 +1,64 @@
+//! Commands: the only way anything outside the simulation can change it.
+
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+pub struct PlayerId(pub u8);
+
+/// A unit is what a player orders: a squad of soldiers or one vehicle.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+pub struct UnitId(pub u16);
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    /// The tick this command takes effect on.
+    pub tick: u32,
+    pub player: PlayerId,
+    pub action: Action,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Action {
+    Move {
+        units: Vec<UnitId>,
+        to_cm: [i32; 2],
+        /// Run after the orders the unit already has, instead of replacing them.
+        #[serde(default)]
+        queue: bool,
+    },
+    Stop {
+        units: Vec<UnitId>,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn json_form_is_stable_because_replays_and_the_client_depend_on_it() {
+        let command = Command {
+            tick: 12,
+            player: PlayerId(1),
+            action: Action::Move {
+                units: vec![UnitId(0), UnitId(3)],
+                to_cm: [100, -200],
+                queue: true,
+            },
+        };
+        let json = r#"{"tick":12,"player":1,"action":{"move":{"units":[0,3],"to_cm":[100,-200],"queue":true}}}"#;
+        assert_eq!(serde_json::to_string(&command).unwrap(), json);
+        assert_eq!(serde_json::from_str::<Command>(json).unwrap(), command);
+    }
+
+    #[test]
+    fn queue_defaults_to_false() {
+        let json = r#"{"tick":0,"player":0,"action":{"move":{"units":[0],"to_cm":[1,2]}}}"#;
+        let command: Command = serde_json::from_str(json).unwrap();
+        assert!(matches!(command.action, Action::Move { queue: false, .. }));
+    }
+}

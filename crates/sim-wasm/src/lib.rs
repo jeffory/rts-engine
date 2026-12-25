@@ -1,0 +1,186 @@
+//! Thin WASM bindings. The browser worker and the Node test runner both use
+//! these exports, and the module imports nothing from its host.
+//!
+//! Text goes in through one shared input buffer: the host calls `input`,
+//! copies UTF-8 bytes to the returned address, then calls the export that
+//! consumes them. Results come back through one shared output buffer. The
+//! host must copy it before the next call.
+
+use sim::command::{Action, Command, PlayerId};
+use sim::session::Session;
+use sim::snapshot::write_snapshot;
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Host {
+    session: Option<Session>,
+    input: Vec<u8>,
+    text: String,
+    snapshot: Vec<i32>,
+}
+
+thread_local! {
+    static HOST: RefCell<Host> = RefCell::default();
+}
+
+/// Kept apart from `HOST`, which may be borrowed when a panic happens.
+static PANIC: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn with<R>(f: impl FnOnce(&mut Host) -> R) -> R {
+    HOST.with_borrow_mut(f)
+}
+
+impl Host {
+    fn input_text(&self, from: usize, to: usize) -> Result<&str, String> {
+        let bytes = self.input.get(from..to).ok_or("input range")?;
+        std::str::from_utf8(bytes).map_err(|e| e.to_string())
+    }
+
+    fn session(&mut self) -> &mut Session {
+        self.session.as_mut().expect("no scenario loaded")
+    }
+
+    /// Stores an error for the host to read. Returns 1 for success, 0 for failure.
+    fn finish(&mut self, result: Result<(), String>) -> u32 {
+        self.text = result.as_ref().err().cloned().unwrap_or_default();
+        u32::from(result.is_ok())
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn init() {
+    std::panic::set_hook(Box::new(|info| {
+        if let Ok(mut message) = PANIC.lock() {
+            *message = info.to_string();
+        }
+    }));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn panic_ptr() -> *const u8 {
+    PANIC.lock().map_or(std::ptr::null(), |m| m.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn panic_len() -> usize {
+    PANIC.lock().map_or(0, |m| m.len())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn input(len: usize) -> *mut u8 {
+    with(|h| {
+        h.input.clear();
+        h.input.resize(len, 0);
+        h.input.as_mut_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn text_ptr() -> *const u8 {
+    with(|h| h.text.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn text_len() -> usize {
+    with(|h| h.text.len())
+}
+
+/// Input: unit data JSON, then scenario JSON starting at `split`.
+/// The scenario's own seed is used unless `override_seed` is 1.
+#[unsafe(no_mangle)]
+pub extern "C" fn load(split: usize, len: usize, override_seed: u32, seed: u64) -> u32 {
+    with(|h| {
+        let result = (|| {
+            let (data, scenario) = (h.input_text(0, split)?, h.input_text(split, len)?);
+            Session::from_json(data, scenario, (override_seed == 1).then_some(seed))
+        })();
+        let result = result.map(|session| h.session = Some(session));
+        h.finish(result)
+    })
+}
+
+/// Input: one action as JSON. It is stamped with the next tick to run.
+#[unsafe(no_mangle)]
+pub extern "C" fn command(len: usize, player: u8) -> u32 {
+    with(|h| {
+        let action = h
+            .input_text(0, len)
+            .and_then(|t| serde_json::from_str::<Action>(t).map_err(|e| e.to_string()));
+        let result = action.and_then(|action| {
+            let session = h.session();
+            session.submit(Command {
+                tick: session.world().tick(),
+                player: PlayerId(player),
+                action,
+            })
+        });
+        h.finish(result)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn step(ticks: u32) {
+    with(|h| h.session().run(ticks));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tick() -> u32 {
+    with(|h| h.session().world().tick())
+}
+
+/// Writes the renderer snapshot. Returns its length in 32-bit words.
+#[unsafe(no_mangle)]
+pub extern "C" fn snapshot() -> usize {
+    with(|h| {
+        let mut out = std::mem::take(&mut h.snapshot);
+        write_snapshot(h.session().world(), &mut out);
+        h.snapshot = out;
+        h.snapshot.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn snapshot_ptr() -> *const i32 {
+    with(|h| h.snapshot.as_ptr())
+}
+
+/// Puts the run report in the text buffer as JSON.
+#[unsafe(no_mangle)]
+pub extern "C" fn report() {
+    with(|h| {
+        let report = h.session().report();
+        h.text = serde_json::to_string(&report).expect("a report always serialises");
+    });
+}
+
+/// Puts a replay of everything so far in the text buffer as JSON.
+#[unsafe(no_mangle)]
+pub extern "C" fn replay() {
+    with(|h| h.text = h.session().replay_json());
+}
+
+/// Puts the current state hash in the text buffer as hex.
+#[unsafe(no_mangle)]
+pub extern "C" fn hash() {
+    with(|h| h.text = format!("{:016x}", h.session().hash()));
+}
+
+/// Puts what the renderer needs to know once per battle in the text buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn info() {
+    with(|h| {
+        let session = h.session();
+        let names: Vec<&str> = session
+            .world()
+            .data()
+            .units()
+            .iter()
+            .map(|u| u.name.as_str())
+            .collect();
+        h.text = serde_json::json!({
+            "map_size_m": session.scenario().map.size_m,
+            "unit_kinds": names,
+        })
+        .to_string();
+    });
+}

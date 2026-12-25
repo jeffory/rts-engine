@@ -1,0 +1,9 @@
+/target
+node_modules
+dist
+/web/generated
+/web/test-results
+/web/playwright-report
+/out
+.superpowers/
+.playwright-mcp/

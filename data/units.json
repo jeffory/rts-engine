@@ -1,0 +1,5 @@
+{
+  "rifle_squad": { "members": 8, "speed_cm_s": 420, "spacing_cm": 160 },
+  "light_vehicle": { "members": 1, "speed_cm_s": 1100, "spacing_cm": 400 },
+  "heavy_vehicle": { "members": 1, "speed_cm_s": 520, "spacing_cm": 600 }
+}

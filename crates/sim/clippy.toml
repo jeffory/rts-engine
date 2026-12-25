@@ -1,0 +1,4 @@
+disallowed-types = [
+  { path = "f32", reason = "simulation state is fixed-point, use Fx" },
+  { path = "f64", reason = "simulation state is fixed-point, use Fx" },
+]

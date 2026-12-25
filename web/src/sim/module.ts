@@ -1,0 +1,145 @@
+/** Typed wrapper around the WASM exports. Used by the worker and by Node tools. */
+
+export type Action =
+  | { move: { units: number[]; to_cm: [number, number]; queue?: boolean } }
+  | { stop: { units: number[] } };
+
+export interface BattleInfo {
+  map_size_m: number;
+  /** Indexed by the kind number in a snapshot. */
+  unit_kinds: string[];
+}
+
+export interface Report {
+  scenario: string;
+  seed: number;
+  tick: number;
+  passed: boolean;
+  players: { player: number; started: number; lost: number }[];
+  assertions: { assertion: unknown; passed: boolean }[];
+  /** [tick, hash as hex] */
+  hashes: [number, string][];
+}
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  init(): void;
+  panic_ptr(): number;
+  panic_len(): number;
+  input(len: number): number;
+  text_ptr(): number;
+  text_len(): number;
+  load(split: number, len: number, overrideSeed: number, seed: bigint): number;
+  command(len: number, player: number): number;
+  step(ticks: number): void;
+  tick(): number;
+  snapshot(): number;
+  snapshot_ptr(): number;
+  report(): void;
+  replay(): void;
+  hash(): void;
+  info(): void;
+}
+
+export class SimModule {
+  readonly #wasm: Exports;
+  readonly #encoder = new TextEncoder();
+  readonly #decoder = new TextDecoder();
+
+  private constructor(wasm: Exports) {
+    this.#wasm = wasm;
+  }
+
+  static async create(source: BufferSource): Promise<SimModule> {
+    const { instance } = await WebAssembly.instantiate(source, {});
+    const wasm = instance.exports as unknown as Exports;
+    wasm.init();
+    return new SimModule(wasm);
+  }
+
+  load(units: string, scenario: string, seed?: bigint): void {
+    const [a, b] = [this.#encoder.encode(units), this.#encoder.encode(scenario)];
+    const length = a.length + b.length;
+    this.#guard(() => {
+      const address = this.#wasm.input(length);
+      const target = new Uint8Array(this.#wasm.memory.buffer, address, length);
+      target.set(a);
+      target.set(b, a.length);
+      this.#check(this.#wasm.load(a.length, length, seed === undefined ? 0 : 1, seed ?? 0n));
+    });
+  }
+
+  /** Takes effect on the next tick to run. */
+  command(player: number, action: Action): void {
+    const bytes = this.#encoder.encode(JSON.stringify(action));
+    this.#guard(() => {
+      const address = this.#wasm.input(bytes.length);
+      new Uint8Array(this.#wasm.memory.buffer, address, bytes.length).set(bytes);
+      this.#check(this.#wasm.command(bytes.length, player));
+    });
+  }
+
+  step(ticks: number): void {
+    this.#guard(() => this.#wasm.step(ticks));
+  }
+
+  get tick(): number {
+    return this.#guard(() => this.#wasm.tick());
+  }
+
+  /** Copies the snapshot out, into `reuse` when it is large enough. */
+  snapshot(reuse?: ArrayBuffer): ArrayBuffer {
+    return this.#guard(() => {
+      const words = this.#wasm.snapshot();
+      const source = new Int32Array(this.#wasm.memory.buffer, this.#wasm.snapshot_ptr(), words);
+      const bytes = source.byteLength;
+      const buffer = reuse && reuse.byteLength >= bytes ? reuse : new ArrayBuffer(bytes);
+      new Int32Array(buffer, 0, words).set(source);
+      return buffer;
+    });
+  }
+
+  report(): Report {
+    return JSON.parse(this.#text("report")) as Report;
+  }
+
+  info(): BattleInfo {
+    return JSON.parse(this.#text("info")) as BattleInfo;
+  }
+
+  replay(): string {
+    return this.#text("replay");
+  }
+
+  hash(): string {
+    return this.#text("hash");
+  }
+
+  #text(call: "report" | "info" | "replay" | "hash"): string {
+    return this.#guard(() => {
+      this.#wasm[call]();
+      return this.#readText();
+    });
+  }
+
+  #readText(): string {
+    const { memory, text_ptr, text_len } = this.#wasm;
+    return this.#decoder.decode(new Uint8Array(memory.buffer, text_ptr(), text_len()));
+  }
+
+  #check(ok: number): void {
+    if (ok !== 1) throw new Error(this.#readText());
+  }
+
+  /** A Rust panic arrives as a bare trap. Attach the message it left behind. */
+  #guard<T>(call: () => T): T {
+    try {
+      return call();
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+      const { memory, panic_ptr, panic_len } = this.#wasm;
+      const message = new Uint8Array(memory.buffer, panic_ptr(), panic_len());
+      throw new Error(`simulation crashed: ${this.#decoder.decode(message)}`, { cause: error });
+    }
+  }
+}
