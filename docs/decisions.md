@@ -413,6 +413,8 @@ Known limits:
 
 **The new army costs the graphics card no more than the old one.** With 400 units on the move it takes 7.5 to 7.6 ms per frame, and it took 7.3 to 7.6 ms before, at the same clock of about 1,750 MHz. Under shellfire it is 6.4 ms instead of 6.5 ms. A frame has 16.7 ms.
 
+**It costs the page 0.3 ms more per frame,** 4.3 instead of 4.0 ms with 400 units, because soldiers have 16 bones instead of 10. Some runs of the frame-rate tests had late frames, more of them with the new army, and this was measured to find out why. In 18 runs by turns, old and new, no frame was late in either. The late ones came from other programs that were busy at the time.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
