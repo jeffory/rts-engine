@@ -82,6 +82,22 @@ test("loops fall silent while the battle is paused", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("nothing is heard while the tab is hidden", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await ready(page);
+  const hide = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  const state = async () => (await sounds(page))?.state;
+  await hide(true);
+  await expect.poll(state).toBe("suspended");
+  await hide(false);
+  await expect.poll(state).toBe("running");
+  expect(problems).toEqual([]);
+});
+
 test("the player hears what the page answers", async ({ page }) => {
   const problems = await openAt(page, "sandbox", 1);
   await ready(page);
