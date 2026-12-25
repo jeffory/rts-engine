@@ -67,7 +67,7 @@ const LOOKS: Record<string, Look> = {
     footing: 1.4,
     paintFrom: 1.2,
     paintWidth: 0.42,
-    brightness: 0.62,
+    brightness: 1.5,
   },
   heavy_vehicle: {
     model: "heavy_vehicle",

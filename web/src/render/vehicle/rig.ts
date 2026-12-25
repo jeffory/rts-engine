@@ -1,9 +1,10 @@
 /**
- * Finds the turret and the gun of the generated vehicles. Their models come as
- * many loose pieces, so whole pieces are given to one part or another.
+ * Finds the turret and the gun of the generated vehicles. Where their models
+ * come as loose pieces, whole pieces are given to one part or another. A gun
+ * that is one with the roof is taken off it triangle by triangle.
  */
 
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Carriers, type Spot } from "../joints.ts";
 
 export const BONES = 3;
@@ -19,14 +20,29 @@ export interface Rig {
 }
 
 interface Measured extends Rig {
-  /** Pieces that lie wholly above this belong to the turret... */
+  /** What lies wholly above this belongs to the turret... */
   above: number;
-  /** ...and to the gun if they also reach further ahead than this. */
+  /** ...unless it reaches further back than this... */
+  behind?: number;
+  /** ...and to the gun if it also reaches further ahead than this. */
   ahead: number;
+  /** Whether that is asked of each triangle, as the gun is not a loose piece. */
+  fused?: boolean;
 }
 
 /** Measured on the models, in their own coordinates: metres, facing -z. */
 const MEASURED: Record<string, Measured> = {
+  light_vehicle: {
+    // Through the post that the gun stands on. The luggage is as high.
+    above: 2.4,
+    behind: 0.95,
+    // All of it, as the gun and its mount are one and jump together.
+    ahead: Number.POSITIVE_INFINITY,
+    fused: true,
+    ring: [0.105, 2.4, -0.145],
+    muzzle: [0.03, 2.84, -1.95],
+    kick: 0.07,
+  },
   heavy_vehicle: {
     above: 1.98,
     ahead: -1.2,
@@ -43,17 +59,33 @@ const MEASURED: Record<string, Measured> = {
 export function giveParts(name: string, geometry: THREE.BufferGeometry): Rig | undefined {
   const rig = MEASURED[name];
   const at = geometry.getAttribute("position");
-  const carriers = new Carriers(at.count);
-  const pieces = piecesOf(geometry);
-  const reach = new Map<number, { low: number; front: number }>();
-  pieces.forEach((piece, i) => {
-    const { low, front } = reach.get(piece) ?? { low: Infinity, front: Infinity };
-    reach.set(piece, { low: Math.min(low, at.getY(i)), front: Math.min(front, at.getZ(i)) });
+  const faces = Array.from(geometry.getIndex()?.array ?? []);
+  const pieces = rig?.fused ? undefined : piecesOf(at, faces);
+
+  // How far each piece or each triangle reaches.
+  const groupOf = (corner: number) =>
+    pieces ? (pieces[faces[corner] ?? 0] ?? 0) : Math.floor(corner / 3);
+  const reach = new Map<number, { low: number; front: number; back: number }>();
+  faces.forEach((i, corner) => {
+    const group = groupOf(corner);
+    const known = reach.get(group) ?? { low: Infinity, front: Infinity, back: -Infinity };
+    reach.set(group, {
+      low: Math.min(known.low, at.getY(i)),
+      front: Math.min(known.front, at.getZ(i)),
+      back: Math.max(known.back, at.getZ(i)),
+    });
   });
-  pieces.forEach((piece, i) => {
-    const { low, front } = reach.get(piece) ?? { low: 0, front: 0 };
-    const turns = rig !== undefined && low > rig.above;
-    carriers.add(turns ? (front < rig.ahead ? GUN : TURRET) : HULL, 1);
+  const bones = faces.map((_, corner) => {
+    const group = reach.get(groupOf(corner));
+    if (!rig || !group || group.low <= rig.above) return HULL;
+    if (group.back > (rig.behind ?? Number.POSITIVE_INFINITY)) return HULL;
+    return group.front < rig.ahead ? GUN : TURRET;
+  });
+
+  const carriedBy = part(geometry, faces, bones);
+  const carriers = new Carriers(carriedBy.length);
+  carriedBy.forEach((bone, i) => {
+    carriers.add(bone, 1);
     carriers.finish(i);
   });
   carriers.attach(geometry);
@@ -61,11 +93,50 @@ export function giveParts(name: string, geometry: THREE.BufferGeometry): Rig | u
 }
 
 /**
+ * Gives points that are shared by two parts to one of them, and a copy to the
+ * other. Returns the bone of every point.
+ */
+function part(
+  geometry: THREE.BufferGeometry,
+  faces: readonly number[],
+  bones: readonly number[],
+): number[] {
+  const count = geometry.getAttribute("position").count;
+  const owner: (number | undefined)[] = Array.from({ length: count }, () => undefined);
+  const source = Array.from({ length: count }, (_, i) => i);
+  const copies = new Map<string, number>();
+  const index = faces.map((i, corner) => {
+    const bone = bones[corner] ?? HULL;
+    owner[i] ??= bone;
+    if (owner[i] === bone) return i;
+    const known = copies.get(`${i} ${bone}`);
+    if (known !== undefined) return known;
+    copies.set(`${i} ${bone}`, source.length);
+    owner.push(bone);
+    source.push(i);
+    return source.length - 1;
+  });
+  if (copies.size > 0) {
+    for (const [name, old] of Object.entries(geometry.attributes)) {
+      const size = old.itemSize;
+      const numbers = source.flatMap((i) =>
+        Array.from({ length: size }, (_, k) => old.getComponent(i, k)),
+      );
+      geometry.setAttribute(name, new THREE.Float32BufferAttribute(numbers, size));
+    }
+    geometry.setIndex(index);
+  }
+  return owner.map((bone) => bone ?? HULL);
+}
+
+/**
  * For every point, a number that all points of the same piece share. Points in
  * the same place are one, as the model repeats them along edges and seams.
  */
-function piecesOf(geometry: THREE.BufferGeometry): number[] {
-  const at = geometry.getAttribute("position");
+function piecesOf(
+  at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  faces: readonly number[],
+): number[] {
   const first = new Map<string, number>();
   const next = Array.from({ length: at.count }, (_, i) => {
     const place = [at.getX(i), at.getY(i), at.getZ(i)].map((v) => v.toFixed(4)).join();
@@ -81,7 +152,6 @@ function piecesOf(geometry: THREE.BufferGeometry): number[] {
     }
     return i;
   };
-  const faces = geometry.getIndex()?.array ?? [];
   for (let t = 0; t < faces.length; t += 3) {
     const [a = 0, b = 0, c = 0] = [faces[t], faces[t + 1], faces[t + 2]];
     next[end(a)] = end(b);
