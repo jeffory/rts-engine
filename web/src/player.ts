@@ -1,8 +1,8 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
-import { CoverPreview } from "./cover-preview.ts";
+import { CoverPreview, centimetres } from "./cover-preview.ts";
 import { Hud } from "./hud.ts";
-import { CommandInput } from "./input/command-input.ts";
+import { CommandInput, type March } from "./input/command-input.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { Overlays } from "./overlays.ts";
@@ -87,14 +87,17 @@ export class Player {
       {
         bodies: () => view.bodies(sim.playback.frame),
         groundAt: (x, y) => view.groundAt(x, y),
-        move: (units, at, queue, attack) => this.#move(units, at, queue, attack),
+        groundPast: ({ x, z }, pageX, pageY) =>
+          view.groundAt(pageX, pageY) ?? view.levelAt(pageX, pageY, view.heightAt(x, z)),
+        onPage: (x, z) => view.onPage(x, z),
+        move: (units, order) => this.#move(units, order),
         attack: (units, target, queue) => {
           const at = this.#place([target]);
           if (at) view.commands.ping(at.x, at.z, true);
           this.#order({ attack: { units, target, queue } });
         },
-        visit: (units, x, y, queue) => {
-          const structure = this.#structureAt({ x, y });
+        visit: (units, { x, z }, queue) => {
+          const structure = this.structures.at(x, z);
           if (structure) this.#visit(structure, units, queue);
           return structure !== undefined;
         },
@@ -106,6 +109,7 @@ export class Player {
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
+        busy: () => this.#busy(),
         planTrench: () => this.#planTrench(),
         planStructure: () => this.#planStructure(),
         confirm: (queue) => tool.confirm(queue),
@@ -144,7 +148,8 @@ export class Player {
    * ground there would. A tool that is in use stays in use.
    */
   send(at: { x: number; z: number }, queue: boolean): void {
-    if (this.selection.size > 0) this.#move(this.selection.units, at, queue, false);
+    if (this.selection.size > 0)
+      this.#move(this.selection.units, { at, towards: undefined, attack: false, queue });
   }
 
   /** Call once per drawn frame. */
@@ -179,7 +184,7 @@ export class Player {
     this.#badges.offer(this.#job, this.#input.pointer);
     this.#updateSites();
     this.overlays.frame(now);
-    this.#previewCover(now);
+    this.#previewPlaces(now);
     if (now >= this.#nextRoutes && !this.#asking) {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
@@ -237,7 +242,7 @@ export class Player {
     if (enter.length > 0) this.#order({ enter: { units: enter, structure: id, queue } });
     if (move.length > 0) {
       this.#order({
-        move: { units: move, to_cm: [Math.round(x * 100), Math.round(z * 100)], queue },
+        move: { units: move, to_cm: centimetres({ x, z }), queue },
       });
     }
   }
@@ -316,28 +321,33 @@ export class Player {
     return units;
   }
 
-  /** Soldiers show what they would find where the mouse is. */
-  #previewCover(now: number): void {
-    const { pointer } = this.#input;
+  /**
+   * Soldiers show what they would find where the mouse is. While an order is
+   * drawn with it, everyone shows where they would stand.
+   */
+  #previewPlaces(now: number): void {
+    const { pointer, march } = this.#input;
     const busy = this.#busy() || this.selection.size === 0;
     const under = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
     const at = under && !this.structures.at(under.x, under.z) ? under : undefined;
     // Those who would dig there do not look for cover.
     const digs = this.#job?.trench === undefined ? new Set<number>() : this.#diggers();
-    const soldiers = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
-    const units = soldiers.filter((unit) => !digs.has(unit));
-    this.cover.frame(now, units, at);
+    const shown = this.#selected(({ uses_cover }) => march !== undefined || uses_cover);
+    const units = at ? [...shown].filter((unit) => !digs.has(unit)) : [];
+    this.#view.commands.march = units.length > 0 ? march : undefined;
+    this.cover.frame(now, units, march ?? (at && { at }));
   }
 
   /** Those who dig go on with an unfinished trench if there is one. */
-  #move(units: number[], at: { x: number; z: number }, queue: boolean, attack: boolean): void {
+  #move(units: number[], { at, towards, attack, queue }: March): void {
     this.#view.commands.ping(at.x, at.z, attack);
-    const to_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
+    const to_cm = centimetres(at);
+    const way = towards && { towards_cm: centimetres(towards) };
     const trench = this.trenches.planAt(at.x, at.z);
     const digs = trench === undefined ? new Set<number>() : this.#diggers();
     const others = units.filter((unit) => !digs.has(unit));
     if (others.length > 0) {
-      this.#order({ move: { units: others, to_cm, queue, attack } });
+      this.#order({ move: { units: others, to_cm, queue, attack, ...way } });
     }
     if (trench !== undefined && digs.size > 0) {
       this.#order({ resume_digging: { units: [...digs], trench, queue } });

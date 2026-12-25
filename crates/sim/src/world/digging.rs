@@ -491,6 +491,7 @@ mod tests {
             to_cm,
             queue: false,
             attack: false,
+            towards_cm: None,
         };
         assert!(w.apply(PlayerId(0), &action));
     }

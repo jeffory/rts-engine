@@ -1,12 +1,13 @@
 //! Turning a player's order into a route and a place for every member.
 
 use super::tactics::POST_REACH;
-use super::{Order, UnitId, World};
+use super::{Front, Order, UnitId, World};
 use crate::command::PlayerId;
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
 use crate::flow::FieldKey;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::nav::{Cell, NavGrid};
 use crate::rng::Rng;
 use alloc::borrow::Cow;
@@ -14,25 +15,49 @@ use alloc::vec::Vec;
 
 /// Space between units of a group, on top of their own size.
 const UNIT_GAP_CM: i32 = 150;
+/// Units side by side in one row, if they were told which way to look.
+const MOST_ABREAST: usize = 8;
+/// Members of one unit side by side in one rank, in the same case.
+const MOST_IN_RANK: usize = 5;
 /// How far from its ideal place someone may be put when that is taken or blocked.
 const PLACE_REACH: i32 = 14;
 
+/// Where a unit takes up position.
+pub(super) struct Spot {
+    pub centre: Vec2,
+    /// Where danger is expected. Always of length 1.
+    pub ahead: Vec2,
+    /// In ranks across the way ahead, and not in a block.
+    pub ranks: bool,
+    /// Where the route there ends.
+    pub end: Vec2,
+}
+
 impl World {
     /// Sends units to a point as one group. They keep their arrangement: those
-    /// in front stay in front, those on the left stay on the left.
-    pub(super) fn order_move(&mut self, units: &[usize], to: Vec2, queue: bool, attack: bool) {
-        let offsets = self.formation(units, to, queue);
+    /// in front stay in front, those on the left stay on the left. Told which
+    /// way to look, they stand side by side.
+    pub(super) fn order_move(
+        &mut self,
+        units: &[usize],
+        to: Vec2,
+        facing: Option<Vec2>,
+        queue: bool,
+        attack: bool,
+    ) {
+        let offsets = self.formation(units, to, facing, queue);
         self.give(units, queue, |i| Order::Move {
             to,
             offset: offsets[i],
             attack,
+            facing: Added(facing),
         });
     }
 
     /// Each unit's place in a group that is sent somewhere, by unit index.
-    fn formation(&self, units: &[usize], to: Vec2, queue: bool) -> Vec<Vec2> {
+    fn formation(&self, units: &[usize], to: Vec2, facing: Option<Vec2>, queue: bool) -> Vec<Vec2> {
         let from = self.middle_of(units, queue);
-        let ahead = heading(from, to);
+        let ahead = facing.unwrap_or_else(|| heading(from, to));
         let side = ahead.right();
         let mut sorted: Vec<(Fx, usize)> = units
             .iter()
@@ -40,8 +65,12 @@ impl World {
             .collect();
         sorted.sort_by_key(|&(forward, i)| (core::cmp::Reverse(forward), i));
 
-        let columns = (units.len().max(1) - 1).isqrt() + 1;
-        let widest = units.iter().map(|&i| self.width(self.units[i].kind)).max();
+        let columns = match facing {
+            Some(_) => abreast(units.len(), MOST_ABREAST),
+            None => block_width(units.len()),
+        };
+        let width = |&i: &usize| self.width(self.units[i].kind, facing.is_some());
+        let widest = units.iter().map(width).max();
         let gap = widest.unwrap_or(Fx::ZERO) + Fx::from_cm(UNIT_GAP_CM);
         let rows = units.len().div_ceil(columns);
         let mut offsets = alloc::vec![Vec2::ZERO; self.units.len()];
@@ -67,10 +96,12 @@ impl World {
         player: PlayerId,
         ids: &[UnitId],
         to: Vec2,
+        facing: Option<Vec2>,
+        queue: bool,
     ) -> Vec<(Vec2, Option<i32>)> {
         let units = self.obeying(player, ids);
         let to = self.clamp_to_map(to);
-        let offsets = self.formation(&units, to, false);
+        let offsets = self.formation(&units, to, facing, queue);
         let mut claims = self.claims(&units);
         let mut hubs = Vec::new();
         let mut preview = Vec::new();
@@ -84,15 +115,19 @@ impl World {
                 continue;
             };
             let end = grid.centre(route.1);
-            let ahead = heading(self.position(i, false), middle);
+            let ahead = facing.unwrap_or_else(|| heading(self.position(i, false), middle));
             let unit = &self.units[i];
-            let centre = middle + offsets[i];
-            let around = (centre, ahead, end);
+            let spot = Spot {
+                centre: middle + offsets[i],
+                ahead,
+                ranks: facing.is_some(),
+                end,
+            };
             let count = unit.members.len();
-            let ground = self.judge_ground(Some(i), centre, ahead, POST_REACH);
-            for place in self.places(Some(i), unit.id, unit.kind, count, around, &mut claims) {
+            let dangers = self.dangers(Some(i), spot.centre, ahead);
+            for place in self.places(Some(i), unit.id, unit.kind, count, &spot, &mut claims) {
                 let covered = self.data.unit(unit.kind).uses_cover;
-                preview.push((place, covered.then(|| ground.at(place))));
+                preview.push((place, covered.then(|| self.protection_at(place, &dangers))));
             }
         }
         preview
@@ -152,6 +187,10 @@ impl World {
             (unit.route, unit.diverted) = (None, false);
             (unit.halted, unit.quiet) = (false, 0);
             unit.waiting = false;
+            // Without another order they go on looking the way they were told.
+            if let Some(order) = unit.orders.front() {
+                unit.front = Added(Front::of(order));
+            }
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
                 self.entities[e].head_for(None);
@@ -228,9 +267,15 @@ impl World {
             } else if let Some(structure) = stormed {
                 self.surround(i, structure);
             } else {
-                let around = (middle + offset, heading(start, middle), end);
+                let facing = self.units[i].front.0.map(|front| front.way);
+                let spot = Spot {
+                    centre: middle + offset,
+                    ahead: facing.unwrap_or_else(|| heading(start, middle)),
+                    ranks: facing.is_some(),
+                    end,
+                };
                 let count = self.units[i].members.len();
-                let places = self.places(Some(i), id, kind, count, around, &mut claims);
+                let places = self.places(Some(i), id, kind, count, &spot, &mut claims);
                 self.assign(i, &places);
             }
             self.units[i].route = Some(route);
@@ -259,24 +304,27 @@ impl World {
         claims
     }
 
-    /// Places for one unit: a loose block around a point, looking ahead. Each
-    /// is free, and can be walked to in a straight line from where the route
-    /// ends. Those who use cover look for some close to their place.
-    ///
-    /// `around` is the point, the way ahead and the end of the route.
+    /// Places for one unit: a loose block or line, looking ahead. Each is free,
+    /// and can be walked to in a straight line from where the route ends. Those
+    /// who use cover look for some close to their place.
     pub(super) fn places(
         &self,
         unit: Option<usize>,
         id: UnitId,
         kind: UnitKindId,
         members: usize,
-        around: (Vec2, Vec2, Vec2),
+        spot: &Spot,
         claims: &mut Crowd,
     ) -> Vec<Vec2> {
-        let (centre, ahead, end) = around;
+        let &Spot {
+            centre,
+            ahead,
+            ranks,
+            end,
+        } = spot;
         let def = self.data.unit(kind);
         let (spacing, radius) = (def.spacing, def.radius);
-        let columns = block_width(members);
+        let columns = columns(members, ranks);
         let rows = members.div_ceil(columns);
         let grid = self.grid(kind);
         let wide = (spacing * Fx::from_int(columns as i32)).raw() >> 17;
@@ -319,7 +367,13 @@ impl World {
                         && claims.near(exact(c), radius).next().is_none()
                         && grid.straight(end, exact(c), true)
                 };
-                grid.nearest(ideal, PLACE_REACH, free).map_or(end, exact)
+                let near = |at: Vec2| grid.nearest(at, PLACE_REACH, free).map(exact);
+                // A long line can reach far beyond a wall or a cliff. Those who
+                // would be behind it close up to the others.
+                let closer = || near(end + (ideal - end) * Fx::from_cm(50)).or_else(|| near(end));
+                near(ideal)
+                    .or_else(|| ranks.then(closer).flatten())
+                    .unwrap_or(end)
             });
             claims.add(Circle {
                 tag: usize::MAX,
@@ -445,10 +499,10 @@ impl World {
         middle
     }
 
-    /// Side of the square that a unit takes up when it stands still.
-    fn width(&self, kind: UnitKindId) -> Fx {
+    /// How wide a unit is when it stands still, in ranks or in a block.
+    fn width(&self, kind: UnitKindId, ranks: bool) -> Fx {
         let def = self.data.unit(kind);
-        def.spacing * Fx::from_int(block_width(usize::from(def.members)) as i32)
+        def.spacing * Fx::from_int(columns(usize::from(def.members), ranks) as i32)
     }
 
     /// The way a unit is about to take, for showing to the player: from where
@@ -496,6 +550,20 @@ impl World {
 /// Columns in a block of this many: nearly square, and wider than it is deep.
 fn block_width(members: usize) -> usize {
     (members.max(1) - 1).isqrt() + 1
+}
+
+/// Members of a unit side by side.
+fn columns(members: usize, ranks: bool) -> usize {
+    if ranks {
+        abreast(members, MOST_IN_RANK)
+    } else {
+        block_width(members)
+    }
+}
+
+/// Columns for this many in as few rows as they fit in, all about as long.
+fn abreast(count: usize, most: usize) -> usize {
+    count.div_ceil(count.div_ceil(most).max(1))
 }
 
 /// Position of one of `count` things spaced evenly around zero.

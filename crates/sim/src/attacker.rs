@@ -67,6 +67,7 @@ fn attack_move(units: Vec<crate::command::UnitId>, to_cm: [i32; 2]) -> Action {
         to_cm,
         queue: false,
         attack: true,
+        towards_cm: None,
     }
 }
 
@@ -90,6 +91,7 @@ mod tests {
                     to_cm,
                     queue: false,
                     attack: true,
+                    towards_cm: None,
                 } => (units, to_cm),
                 other => panic!("not an attack-move: {other:?}"),
             })

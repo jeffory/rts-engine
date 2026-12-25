@@ -127,7 +127,7 @@ impl World {
             let unit = self.spawn_unit(next.owner, next.kind, next.at);
             // Help makes its own way to where it is needed.
             if let Some(battle) = self.battle.as_ref().filter(|b| b.player == next.owner) {
-                self.order_move(&[usize::from(unit.0)], battle.at, false, false);
+                self.order_move(&[usize::from(unit.0)], battle.at, None, false, false);
             }
         }
     }

@@ -5,7 +5,7 @@ use crate::fx::Vec2;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out, percent_dug};
-use crate::world::{Entity, Outcome, World};
+use crate::world::{Entity, Outcome, World, way_towards};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -32,11 +32,15 @@ pub enum Query {
     },
     /// Where units of a player would take up position if they were sent
     /// somewhere: x and z in centimetres and the protection there in percent,
-    /// or -1 for those who do not use cover.
+    /// or -1 for those who do not use cover. The rest is as in `Action::Move`.
     Places {
         player: PlayerId,
         units: Vec<UnitId>,
         to_cm: [i32; 2],
+        #[serde(default)]
+        towards_cm: Option<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
     },
     /// What the ground around a point is worth to a unit, or to someone who
     /// expects the enemy in the north. The same three numbers for each cell.
@@ -96,8 +100,11 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             player,
             units,
             to_cm,
+            towards_cm,
+            queue,
         } => {
-            for (at, protection) in world.preview_move(*player, units, Vec2::from_cm(*to_cm)) {
+            let (to, facing) = (Vec2::from_cm(*to_cm), way_towards(*to_cm, *towards_cm));
+            for (at, protection) in world.preview_move(*player, units, to, facing, *queue) {
                 out.extend(at.to_cm());
                 out.push(protection.unwrap_or(-1));
             }
@@ -228,6 +235,7 @@ mod tests {
     use crate::terrain::TRENCH_DEPTH_CM;
     use crate::testing::battle::*;
     use crate::world::{Arrival, HoldDef};
+    use alloc::format;
 
     #[test]
     fn the_battle_is_reported_with_its_next_wave() {
@@ -287,6 +295,7 @@ mod tests {
                     to_cm,
                     queue,
                     attack: false,
+                    towards_cm: None,
                 },
             );
         }
@@ -407,6 +416,31 @@ mod tests {
         assert_eq!(cover.len(), 7 * 7 * 3);
         let worth = |z: i32| cover.chunks(3).find(|c| c[..2] == [4_550, z]).unwrap()[2];
         assert!(worth(4_050) > 50 && worth(3_850) == 0, "{cover:?}");
+    }
+
+    #[test]
+    fn places_line_up_across_the_way_that_was_asked_for() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let squad = data.find_unit("squad").unwrap();
+        let mut world = World::new(data, Terrain::flat(96), 1);
+        world.spawn_unit(PlayerId(0), squad, Vec2::from_cm([4_500, 8_000]));
+        world.step();
+        let spread = |more: &str| {
+            let ask =
+                format!(r#"{{"places":{{"player":0,"units":[0],"to_cm":[4500,4500]{more}}}}}"#);
+            let places = numbers(&world, &ask);
+            assert_eq!(places.len(), 4 * 3);
+            [0, 1].map(|axis| {
+                let at = || places.chunks(3).map(|p| p[axis]);
+                at().max().unwrap() - at().min().unwrap()
+            })
+        };
+        let [x, z] = spread(r#","towards_cm":[9000,4500]"#);
+        assert!(z > 3 * x, "{x} {z}");
+        let [x, z] = spread(r#","towards_cm":[4500,0],"queue":true"#);
+        assert!(x > 3 * z, "{x} {z}");
+        // The same point says nothing about a direction.
+        assert_eq!(spread(r#","towards_cm":[4500,4500]"#), spread(""));
     }
 
     #[test]

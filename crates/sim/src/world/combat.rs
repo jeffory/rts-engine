@@ -303,7 +303,8 @@ impl World {
                 // Keep everyone's head down, not just one squad's.
                 score = score * (1_500 - unit.suppression) / 1_000;
             }
-            if weapon.setup > 0 && me.set_up > 0 && !in_arc(weapon, me.aim, way) {
+            let set_up = self.set_up_way(me).filter(|_| weapon.setup > 0);
+            if set_up.is_some_and(|aim| !in_arc(weapon, aim, way)) {
                 score /= 6;
             }
             if let Some(turret) = me.turret {
@@ -406,7 +407,10 @@ impl World {
             let to = match target {
                 Some(t) => (self.entities[t].pos - me.pos).with_length(Fx::from_int(1)),
                 None if self.on_the_move(me) => me.facing,
-                None => continue,
+                None => match self.way_to_turn(me, false) {
+                    Some(way) => way,
+                    None => continue,
+                },
             };
             if to != Vec2::ZERO {
                 self.entities[i].turret = Some(turn.apply(turret, to));
@@ -427,6 +431,7 @@ impl World {
         let one = Fx::from_int(1);
         let way = target.map(|t| (self.entities[t].pos - pos).with_length(one));
         let moving = self.on_the_move(me);
+        let (look, set_up) = self.stance(me, &weapon, way);
 
         let me = &mut self.entities[i];
         me.reload = me.reload.saturating_sub(1);
@@ -437,19 +442,14 @@ impl World {
                 return;
             }
         } else {
-            let way = way.unwrap_or(if me.aim == Vec2::ZERO {
-                me.facing
-            } else {
-                me.aim
-            });
             if weapon.setup > 0 {
-                if me.aim == Vec2::ZERO || !in_arc(&weapon, me.aim, way) {
-                    (me.set_up, me.aim, me.burst) = (0, way, 0);
+                if me.aim == Vec2::ZERO || !in_arc(&weapon, me.aim, look) {
+                    (me.set_up, me.aim, me.burst) = (0, set_up, 0);
                 }
                 me.set_up = (me.set_up + 1).min(weapon.setup);
             }
             if target.is_some() && me.turret.is_none() {
-                me.facing = turn.apply(me.facing, way);
+                me.facing = turn.apply(me.facing, look);
             }
             if me.set_up < weapon.setup {
                 return;
@@ -786,7 +786,7 @@ impl World {
     }
 }
 
-fn in_arc(weapon: &Weapon, aim: Vec2, way: Vec2) -> bool {
+pub(super) fn in_arc(weapon: &Weapon, aim: Vec2, way: Vec2) -> bool {
     aim.dot(way.with_length(Fx::from_int(1))) >= weapon.arc
 }
 
@@ -814,6 +814,7 @@ mod tests {
             to_cm,
             queue: false,
             attack,
+            towards_cm: None,
         };
         assert!(w.apply(PlayerId(player), &action));
     }

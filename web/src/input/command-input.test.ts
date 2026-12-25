@@ -1,0 +1,239 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CommandInput, type CommandTarget } from "./command-input.ts";
+import type { Body } from "./pick-units.ts";
+import { RightButton } from "./right-button.ts";
+import { Selection } from "./selection.ts";
+
+/** As much of an element as these classes use. */
+class Surface extends EventTarget {
+  readonly names = new Set<string>();
+  readonly classList = {
+    add: (...names: string[]) => {
+      for (const name of names) this.names.add(name);
+    },
+    remove: (...names: string[]) => {
+      for (const name of names) this.names.delete(name);
+    },
+    toggle: (name: string, on: boolean) => (on ? this.names.add(name) : this.names.delete(name)),
+  };
+  hidden = false;
+  style = {};
+  append(): void {}
+  setPointerCapture(): void {}
+}
+
+const ENEMY: Body = { unit: 9, kind: 0, owner: 1, x: 500, y: 500, distance: 50, radius: 12 };
+/** Ten pixels are a metre here. */
+const HUT = { left: 700, right: 760 };
+
+/** A player with a mouse on a flat map, seen straight from above. */
+function player(selected: number[]) {
+  const [page, view] = [new Surface(), new Surface()];
+  vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+  vi.stubGlobal("document", { createElement: () => new Surface(), body: new Surface() });
+  vi.stubGlobal("HTMLInputElement", class {});
+  vi.stubGlobal("HTMLSelectElement", class {});
+  const orders: unknown[] = [];
+  /** `off` is by how many pixels the way back from the ground to the page is off. */
+  const state = { busy: false, off: 0 };
+  const target: CommandTarget = {
+    bodies: () => [ENEMY],
+    groundAt: (x, y) => ({ x: x / 10, z: y / 10 }),
+    groundPast: (_, x, y) => ({ x: x / 10, z: y / 10 }),
+    onPage: (x, z) => ({ x: x * 10 + state.off, y: z * 10 }),
+    move: (units, march) => orders.push({ move: units, ...march }),
+    attack: (units, enemy, queue) => orders.push({ attack: enemy, units, queue }),
+    visit: (units, { x }, queue) => {
+      const there = x * 10 >= HUT.left && x * 10 <= HUT.right;
+      if (there) orders.push({ visit: units, queue });
+      return there;
+    },
+    wallAt: (x) => (x >= HUT.left && x <= HUT.right ? 40 : Number.POSITIVE_INFINITY),
+    garrisonAt: () => undefined,
+    stop: () => {},
+    centre: () => {},
+    claimed: () => false,
+    busy: () => state.busy,
+    planTrench: () => {},
+    planStructure: () => {},
+    confirm: () => {},
+    cancel: () => false,
+    back: () => false,
+    abandon: () => {},
+  };
+  const selection = new Selection();
+  selection.replace(selected);
+  const surface = view as unknown as HTMLElement;
+  const right = new RightButton(surface);
+  const input = new CommandInput(surface, right, selection, target, 0);
+
+  const mouse = (type: string, x: number, y: number, more: object) =>
+    view.dispatchEvent(
+      Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, ...more }),
+    );
+  const [LEFT, RIGHT] = [
+    { button: 0, buttons: 1 },
+    { button: 2, buttons: 2 },
+  ];
+  /** Presses at the first point and goes to the others, without letting go. */
+  const press = (which: typeof LEFT, points: Place[], shiftKey = false) => {
+    points.forEach(([x, y], i) => {
+      mouse(i === 0 ? "pointerdown" : "pointermove", x, y, { ...which, shiftKey });
+    });
+  };
+  const release = (which: typeof LEFT, [x, y]: Place, shiftKey = false) =>
+    mouse("pointerup", x, y, { ...which, buttons: 0, shiftKey });
+  const key = (code: string, more: object = {}) =>
+    page.dispatchEvent(Object.assign(new Event("keydown"), { code, ...more }));
+  return { orders, state, selection, right, input, view, mouse, press, release, key, LEFT, RIGHT };
+}
+
+type Place = [x: number, y: number];
+const FROM: Place = [200, 200];
+const SHORT: Place = [210, 200];
+const FAR: Place = [300, 200];
+const at = { x: 20, z: 20 };
+const towards = { x: 30, z: 20 };
+
+beforeEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("the right button", () => {
+  test("a click sends them there, and says nothing about a direction", () => {
+    const { orders, press, release, RIGHT } = player([1, 2]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    expect(orders).toEqual([{ move: [1, 2], at, towards: undefined, attack: false, queue: false }]);
+  });
+
+  test("a drag sends them to where it began, looking the way of the drag", () => {
+    const { orders, right, input, view, press, release, RIGHT } = player([1, 2]);
+    press(RIGHT, [FROM, SHORT, FAR]);
+    expect(orders).toEqual([]);
+    expect(input.march).toEqual({ at, towards, attack: false, queue: false });
+    expect(input.pointer).toEqual({ x: 200, y: 200 });
+    expect(right.drag, "the camera stays").toBeUndefined();
+    expect([...view.names]).toEqual(["facing"]);
+    release(RIGHT, FAR);
+    expect(orders).toEqual([{ move: [1, 2], at, towards, attack: false, queue: false }]);
+    expect(input.march).toBeUndefined();
+    expect([...view.names]).toEqual([]);
+  });
+
+  test("with Shift the order waits for those before it", () => {
+    const { orders, input, press, release, RIGHT } = player([1]);
+    press(RIGHT, [FROM, FAR], true);
+    expect(input.march?.queue).toBe(true);
+    release(RIGHT, FAR, true);
+    expect(orders).toMatchObject([{ towards, queue: true }]);
+  });
+
+  test("a hand that was not quite still gives a plain order", () => {
+    const { orders, input, press, release, RIGHT } = player([1]);
+    press(RIGHT, [FROM, SHORT]);
+    expect(input.march).toBeUndefined();
+    release(RIGHT, SHORT);
+    expect(orders).toMatchObject([{ at, towards: undefined }]);
+  });
+
+  test("with nobody selected a drag moves the camera", () => {
+    const { orders, right, input, view, press, release, RIGHT } = player([]);
+    press(RIGHT, [FROM, SHORT, FAR]);
+    expect(right.drag).toEqual({ from: { x: 210, y: 200 }, to: { x: 300, y: 200 } });
+    expect(input.march).toBeUndefined();
+    expect([...view.names]).toEqual(["dragging"]);
+    release(RIGHT, FAR);
+    expect(orders).toEqual([]);
+  });
+
+  test("and so it does while a tool is in use", () => {
+    const { orders, state, right, key, press, release, RIGHT } = player([1]);
+    state.busy = true;
+    press(RIGHT, [FROM, SHORT, FAR]);
+    expect(right.drag).toBeDefined();
+    release(RIGHT, FAR);
+    state.busy = false;
+    key("KeyF");
+    press(RIGHT, [FROM, SHORT, FAR]);
+    expect(right.drag).toBeDefined();
+    release(RIGHT, FAR);
+    expect(orders).toEqual([]);
+  });
+
+  test("a drag from an enemy or a structure is as good as a click there", () => {
+    const { orders, input, press, release, RIGHT } = player([1]);
+    press(RIGHT, [[500, 500], FAR]);
+    expect(input.march).toBeUndefined();
+    release(RIGHT, FAR);
+    press(RIGHT, [[720, 300], FAR]);
+    expect(input.march).toBeUndefined();
+    release(RIGHT, FAR);
+    expect(orders).toEqual([
+      { attack: 9, units: [1], queue: false },
+      { visit: [1], queue: false },
+    ]);
+  });
+
+  test("a click at the edge of a structure is one on the structure", () => {
+    const { orders, state, press, release, RIGHT } = player([1]);
+    state.off = 3;
+    press(RIGHT, [[759, 300]]);
+    release(RIGHT, [759, 300]);
+    expect(orders).toEqual([{ visit: [1], queue: false }]);
+  });
+
+  test("Escape takes a drag back and keeps the selection", () => {
+    const { orders, selection, input, right, press, release, key, mouse, RIGHT } = player([1]);
+    press(RIGHT, [FROM, FAR]);
+    key("Escape");
+    expect(input.march).toBeUndefined();
+    mouse("pointermove", 400, 200, RIGHT);
+    expect(right.drag).toBeUndefined();
+    release(RIGHT, FAR);
+    expect(orders).toEqual([]);
+    expect(selection.units).toEqual([1]);
+  });
+
+  test("a drag that is lost gives no order later", () => {
+    const { orders, input, right, press, release, mouse, RIGHT } = player([1]);
+    // Let go while the left button was down, which no event says.
+    press(RIGHT, [FROM, FAR]);
+    mouse("pointermove", 400, 200, { button: -1, buttons: 1 });
+    expect(input.march).toBeUndefined();
+    release(RIGHT, FAR);
+    press(RIGHT, [FROM, FAR]);
+    mouse("pointercancel", 0, 0, {});
+    release(RIGHT, FAR);
+    expect(right.drag).toBeUndefined();
+    expect(orders).toEqual([]);
+  });
+});
+
+describe("attack-move", () => {
+  test("can be clicked, or dragged to say which way to look", () => {
+    const { orders, input, press, release, key, LEFT } = player([1]);
+    key("KeyF");
+    press(LEFT, [FROM]);
+    release(LEFT, FROM);
+    expect(input.aiming).toBe(false);
+    key("KeyF");
+    press(LEFT, [FROM, FAR]);
+    expect(input.march).toMatchObject({ at, towards, attack: true });
+    release(LEFT, FAR);
+    expect(orders).toEqual([
+      { move: [1], at, towards: undefined, attack: true, queue: false },
+      { move: [1], at, towards, attack: true, queue: false },
+    ]);
+  });
+
+  test("Escape puts it away in the middle of a drag", () => {
+    const { orders, input, selection, press, release, key, LEFT } = player([1]);
+    key("KeyF");
+    press(LEFT, [FROM, FAR]);
+    key("Escape");
+    release(LEFT, FAR);
+    expect(input.aiming).toBe(false);
+    expect(orders).toEqual([]);
+    expect(selection.units).toEqual([1]);
+  });
+});

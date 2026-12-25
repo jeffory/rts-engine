@@ -43,20 +43,31 @@ export class GroundMarks {
     this.object.count = 0;
   }
 
-  /** `heading` is in radians, clockwise from north. */
-  add(x: number, z: number, heading: number, width: number, length: number, hex: number): void {
+  /**
+   * `heading` is in radians, clockwise from north. With `y` it hangs level at
+   * that height, and does not lie on the ground.
+   */
+  add(
+    x: number,
+    z: number,
+    heading: number,
+    width: number,
+    length: number,
+    hex: number,
+    y?: number,
+  ): void {
     const { object } = this;
     if (object.count === object.instanceMatrix.count) return;
     const h = (dx: number, dz: number) => this.#ground.heightAt(x + dx, z + dz);
     up.set(h(-REACH_M, 0) - h(REACH_M, 0), 2 * REACH_M, h(0, -REACH_M) - h(0, REACH_M));
     // Beside a wall the slope says nothing useful.
-    if (up.x ** 2 + up.z ** 2 > 2) up.set(0, 1, 0);
+    if (y !== undefined || up.x ** 2 + up.z ** 2 > 2) up.set(0, 1, 0);
     up.normalize();
     back.set(-Math.sin(heading), 0, Math.cos(heading));
     side.crossVectors(up, back).normalize();
     back.crossVectors(side, up);
     matrix.makeBasis(side.multiplyScalar(width), up, back.multiplyScalar(length));
-    matrix.setPosition(x, h(0, 0) + LIFT_M, z);
+    matrix.setPosition(x, (y ?? h(0, 0)) + LIFT_M, z);
     object.setMatrixAt(object.count, matrix);
     object.setColorAt(object.count, colour.setHex(hex));
     object.count++;
@@ -69,6 +80,17 @@ export class GroundMarks {
 
 export function ringShape(inner: number, outer: number): THREE.BufferGeometry {
   return new THREE.RingGeometry(inner, outer, 28).rotateX(-Math.PI / 2);
+}
+
+/** An arrowhead as long and as wide as 1, with its point at the origin. */
+export function headShape(): THREE.BufferGeometry {
+  const shape = new THREE.Shape([
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(-0.5, -1),
+    new THREE.Vector2(0, -0.68),
+    new THREE.Vector2(0.5, -1),
+  ]);
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
 }
 
 export function dashShape(): THREE.BufferGeometry {

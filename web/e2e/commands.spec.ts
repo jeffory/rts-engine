@@ -141,12 +141,11 @@ test("an order is marked on the next frame, before the simulation has it", async
   expect(tick).toBe(before.tick);
 });
 
-test("dragging with the right button moves the ground along and gives no order", async ({
+test("with nobody selected, dragging with the right button moves the ground along", async ({
   page,
 }) => {
   const problems = await sandbox(page);
   const { squads } = await own(page);
-  await page.evaluate((units) => window.rts?.select(units), squads);
   const ground = (x: number, y: number) =>
     page.evaluate(([x, y]) => window.rts?.groundAt(x, y), [x, y] as const);
   await page.mouse.move(700, 300);
@@ -167,7 +166,177 @@ test("dragging with the right button moves the ground along and gives no order",
   await page.evaluate(() => window.rts?.step(3));
   const routes = await page.evaluate((units) => window.rts?.routes(units), squads);
   expect(routes?.flatMap(({ points }) => points)).toEqual([]);
-  expect(await selected(page)).toEqual(squads);
+  expect(await selected(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+const step = (page: Page, ticks: number) =>
+  page.evaluate(async (ticks) => {
+    await window.rts?.step(ticks);
+    await window.rts?.rendered();
+  }, ticks);
+
+type Point = readonly [x: number, z: number];
+
+/** Where a point on the ground is on the page. */
+async function onPage(page: Page, [x, z]: Point): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate(([x, z]) => window.rts?.onPage(x, z), [x, z] as const);
+  if (!at) throw new Error(`${x}, ${z} is not in view`);
+  return at;
+}
+
+/** Holds a button down at one point and goes to another. */
+async function hold(page: Page, from: Point, to: Point, button: "left" | "right" = "right") {
+  const [start, end] = [await onPage(page, from), await onPage(page, to)];
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button });
+  await page.mouse.move(end.x, end.y, { steps: 6 });
+}
+
+/** The order that is drawn with the mouse, once the page has drawn it. */
+const march = (page: Page) =>
+  page.evaluate(async () => {
+    await window.rts?.rendered();
+    return window.rts?.march();
+  });
+const places = (page: Page) => page.evaluate(() => window.rts?.coverPreview() ?? []);
+const members = (page: Page, units: number[]) =>
+  page.evaluate(
+    (units) => window.rts?.state().entities.filter(({ unit }) => units.includes(unit ?? -1)) ?? [],
+    units,
+  );
+
+/** The orders given so far, oldest first. */
+async function orders(page: Page): Promise<{ move?: Record<string, unknown> }[]> {
+  await step(page, 1);
+  const { commands } = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "{}") as {
+    commands: { action: { move?: Record<string, unknown> } }[];
+  };
+  return commands.map(({ action }) => action);
+}
+
+/** Degrees between two directions. */
+const apart = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+
+test("dragging with units selected sends them there, looking the way of the drag", async ({
+  page,
+}, info) => {
+  const problems = await sandbox(page);
+  const shaders = await page.evaluate(() => window.rts?.cost().programs);
+  const { squads, tank } = await own(page);
+  const units = [...squads.slice(0, 2), tank].sort((a, b) => a - b);
+  await page.evaluate((units) => window.rts?.select(units), units);
+  const pose = await page.evaluate(() => window.rts?.camera({}));
+
+  const [from, to]: Point[] = [
+    [112, 176],
+    [124, 172],
+  ];
+  if (!from || !to) throw new Error("no points");
+  await hold(page, from, to);
+  await expect(page.locator("#view")).toHaveClass(/facing/);
+  expect((await march(page))?.attack).toBe(false);
+  const count = (await members(page, units)).length;
+  await expect.poll(async () => (await places(page)).length).toBe(count);
+  // The tank shows its place as well, and nobody has set off yet.
+  const shown = await places(page);
+  expect(shown.filter(({ value }) => value < 0)).toHaveLength(1);
+  const waiting = await page.evaluate((units) => window.rts?.routes(units), units);
+  expect(waiting?.flatMap(({ points }) => points)).toEqual([]);
+  await page.screenshot({ path: info.outputPath("facing.png") });
+
+  await page.mouse.up({ button: "right" });
+  await expect(page.locator("#view")).not.toHaveClass(/facing/);
+  expect(await march(page)).toBeUndefined();
+  expect(await page.evaluate(() => window.rts?.camera({}))).toEqual(pose);
+  expect(await selected(page)).toEqual(units);
+  expect((await orders(page)).at(-1)).toMatchObject({ move: { units, queue: false } });
+
+  await step(page, 700);
+  const heading = (Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI;
+  const there = await members(page, units);
+  expect(there).toHaveLength(count);
+  for (const { x = 0, z = 0, facing, turret, unit } of there) {
+    expect(apart(facing, heading)).toBeLessThan(6);
+    expect(apart(turret, heading)).toBeLessThan(6);
+    const nearest = Math.min(...shown.map((at) => Math.hypot(at.x - x, at.z - z)));
+    // In a trench they push each other about, by less than a cell of the ground.
+    expect(nearest).toBeLessThan(unit === squads[1] ? 0.3 : 1);
+  }
+  await page.mouse.move(800, 60);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("arrived.png") });
+  // The arrow was ready before it was needed.
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("an order to look somewhere can be queued, taken back, or be an attack-move", async ({
+  page,
+}, info) => {
+  const problems = await sandbox(page);
+  const { squads } = await own(page);
+  const units = squads.slice(0, 1);
+  await page.evaluate((units) => window.rts?.select(units), units);
+  const before = (await orders(page)).length;
+
+  await hold(page, [112, 176], [124, 176]);
+  expect(await march(page)).toBeDefined();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => march(page)).toBeUndefined();
+  await page.mouse.up({ button: "right" });
+  expect(await selected(page), "still selected").toEqual(units);
+  expect(await orders(page)).toHaveLength(before);
+
+  await page.keyboard.press("KeyF");
+  await hold(page, [112, 176], [112, 164], "left");
+  expect((await march(page))?.attack).toBe(true);
+  await expect.poll(async () => (await places(page)).length).toBe(8);
+  await page.screenshot({ path: info.outputPath("attack.png") });
+  await page.mouse.up();
+  await expect(page.locator("#view")).not.toHaveClass(/aiming/);
+  await page.keyboard.down("Shift");
+  await hold(page, [112, 190], [124, 190]);
+  expect((await march(page))?.queue).toBe(true);
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.up("Shift");
+
+  const [first, second] = (await orders(page)).slice(before);
+  expect(first?.move).toMatchObject({ units, attack: true, queue: false });
+  expect(second?.move).toMatchObject({ units, queue: true });
+  for (const [order, [x, z]] of [
+    [first, [0, -1]],
+    [second, [1, 0]],
+  ] as const) {
+    const { to_cm, towards_cm } = (order?.move ?? {}) as Record<string, [number, number]>;
+    const [dx, dz] = [
+      (towards_cm?.[0] ?? 0) - (to_cm?.[0] ?? 0),
+      (towards_cm?.[1] ?? 0) - (to_cm?.[1] ?? 0),
+    ];
+    expect((dx * x + dz * z) / Math.hypot(dx, dz)).toBeGreaterThan(0.98);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("the camera can be moved while a direction is drawn", async ({ page }) => {
+  const problems = await sandbox(page);
+  const { squads } = await own(page);
+  await page.evaluate((units) => window.rts?.select(units), squads.slice(0, 1));
+  await hold(page, [112, 176], [118, 176]);
+  const first = await march(page);
+  const x = () => page.evaluate(() => window.rts?.camera({}).x ?? 0);
+  const start = await x();
+  await page.keyboard.down("KeyD");
+  await expect.poll(x).toBeGreaterThan(start + 8);
+  await page.keyboard.up("KeyD");
+  // The camera glides on for a moment, and the arrow goes with it.
+  const tip = async () => (await march(page))?.towards?.x ?? 0;
+  await expect.poll(tip).toBeGreaterThan((first?.towards?.x ?? 0) + 7);
+  // Where they go stays where the drag began.
+  expect((await march(page))?.at).toEqual(first?.at);
+  await page.mouse.up({ button: "right" });
+  const { to_cm } = ((await orders(page)).at(-1)?.move ?? {}) as { to_cm?: [number, number] };
+  expect(Math.hypot((to_cm?.[0] ?? 0) - 11_200, (to_cm?.[1] ?? 0) - 17_600)).toBeLessThan(60);
   expect(problems).toEqual([]);
 });
 

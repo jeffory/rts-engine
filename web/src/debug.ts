@@ -46,6 +46,8 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
     },
     /** Where the selected soldiers would go, as shown at the cursor now. */
     coverPreview: () => player.cover.places,
+    /** The order that is being drawn with the mouse, if there is one. */
+    march: () => view.commands.march,
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
     onPage: (x: number, z: number) => view.onPage(x, z),

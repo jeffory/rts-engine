@@ -1,7 +1,16 @@
 /** Typed wrapper around the WASM exports. Used by the worker and by Node tools. */
 
 export type Action =
-  | { move: { units: number[]; to_cm: [number, number]; queue?: boolean; attack?: boolean } }
+  | {
+      move: {
+        units: number[];
+        to_cm: [number, number];
+        queue?: boolean;
+        attack?: boolean;
+        /** Once there they line up across the way to this point, and face it. */
+        towards_cm?: [number, number];
+      };
+    }
   | { attack: { units: number[]; target: number; queue?: boolean } }
   | { stop: { units: number[] } }
   /** Units that cannot dig ignore these two. */
@@ -43,7 +52,15 @@ export type Query =
   /** Whether a structure can be put here, for `decodeSite`. */
   | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
   /** Where units would take up position at a point, for `decodeWorth`. */
-  | { places: { player: number; units: number[]; to_cm: [number, number] } }
+  | {
+      places: {
+        player: number;
+        units: number[];
+        to_cm: [number, number];
+        towards_cm?: [number, number];
+        queue?: boolean;
+      };
+    }
   /** What the ground is worth as cover to a unit, for `decodeWorth`. */
   | { cover: { unit: number | null; at_cm: [number, number]; reach: number } }
   /** Everyone's place and whose it is, for `decodeWorth`. */

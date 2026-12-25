@@ -317,7 +317,7 @@ Known limits:
 
 **WASD moves the camera, so three orders have other keys.** Attack-move is F, stop is X and digging is T. The keys go by their place on the keyboard, so they work on other layouts too.
 
-**The right button gives its order when it is let go.** Only then is it clear that it was a click and not a drag. Moving more than 6 pixels makes it a drag, which gives no order and does not put a tool away. The ground stays under the mouse. The alternative, scrolling faster the further one drags, is quicker over long distances, but the edges of the screen and the keys do that already.
+**The right button gives its order when it is let go.** Only then is it clear that it was a click and not a drag. Moving more than 6 pixels makes it a drag, which does not put a tool away. With nobody selected it moves the camera, and the ground stays under the mouse. With units selected it is an order (see "Which way units look"). The alternative, scrolling faster the further one drags, is quicker over long distances, but the edges of the screen and the keys do that already.
 
 **Health is one bar for each unit and not for each soldier.** Squads are what the player commands, and eight bars in a trench would hide it. It is drawn in whole pixels by one draw call.
 
@@ -401,7 +401,7 @@ Known limits:
 
 **Own units blink white while they are shot at, and so does a bunker that holds them.** Soldiers count as under fire while they are suppressed at all. Nothing frightens a tank, so losing health counts too, for two seconds. Enemies do not blink, as that would only distract.
 
-**A left click never does anything but move the camera.** With attack-move in use, other games send the units to that place. Here a tool that is in use stays in use, and its click still belongs to the field. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag of the camera. Here it cannot.
+**A left click never does anything but move the camera.** With attack-move in use, other games send the units to that place. Here a tool that is in use stays in use, and its click still belongs to the field. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag. Here it cannot.
 
 **It sends units to a place and not after an enemy.** Two marks are often only a pixel or two apart, so a click could not say who is meant.
 
@@ -422,6 +422,38 @@ Known limits:
 | Painting the ground after a change | 0.05 | 0.18 | 0.19 |
 
 These are eight runs of 12 seconds each way, in turns. The first two rows differ by less than one run does from the next. None of the 5,760 frames with the minimap came late. In two earlier rounds of ten runs each way, while other programs kept the processor busy, 104 of 7,068 frames came late with it and 16 of 7,170 without. Most of the 104 were in two runs, and the minimap alone never took more than 3.5 ms. Painting the whole map takes 7 to 10 ms, once, while a battle loads.
+
+## Which way units look
+
+**With units selected, dragging with the right button sends them to where the drag began, looking the way of the drag.** With nobody selected it moves the camera, as before. The project owner decided this. The keys and the edges of the screen always move the camera, also during such a drag. The other choices were to hold down a key such as Alt, or to move the camera with another button. The middle one already turns it.
+
+**A right-click without dragging is the order it always was.** A drag shorter than 16 pixels is a click as well, because a hand is never quite still.
+
+**A drag that begins on an enemy or a structure does what a click there does.** Attacking, going in and building have no direction to choose, and an order to move into a bunker's wall would help nobody. No arrow appears, so it is clear that the drag adds nothing.
+
+**While a tool is in use, dragging with the right button still moves the camera.** Planning a long trench needs that, and the tool has the mouse until it is put away.
+
+**Attack-move takes a direction with the left button.** Press F, then press, drag and let go, as for a bunker. F and a click still work. The order is now sent when the button is let go.
+
+**Escape during the drag takes it back and keeps the selection.** So does starting a tool.
+
+**The direction is a point in the `Move` command, `towards_cm`.** Bunkers already work that way, and a point needs no angles. It may be left out. Commands without it are written, read and carried out exactly as before.
+
+**A new part of the state counts in the hash only where it is used** (`Added` in `crates/sim/src/hash.rs`). Otherwise every replay from before would have failed its check, although nothing in it went differently.
+
+**Squads stand in ranks across the direction, up to five abreast.** Several units stand side by side, up to eight in a row, and further rows go behind. They keep the order from left to right in which they stood, so that they do not cross on the way. Without a direction units gather as they always did.
+
+**A line that a wall or a cliff cuts short closes up.** A row of eight units can be longer than the open ground there. Whoever finds no place looks again halfway to the middle, and then in the middle. Without that, between a tenth and a fifth of all orders with eight units on the first map put soldiers on top of each other.
+
+**Soldiers look for cover against that direction as long as they know of no enemy.** A known enemy matters more. Their places may then lie beside the line, because cover is worth more than a straight rank.
+
+**The direction counts once they are there.** Whoever stops on an attack-move to fight looks at the enemy. Turrets and soldiers turn to a target wherever it is, and back when there has been none for two seconds. Without that wait they would turn away after every enemy who falls. A hull with a turret does not need to wait, so it always shows its front to the side it was told.
+
+**A machine gun is set up along the direction, and prefers targets in its arc.** If someone comes from another side it still turns, which takes as long as setting it up always did. Holding its side at all costs would let it be shot from behind without an answer.
+
+**The preview shows where each one will stand, and which way.** The simulation answers with the function that also carries out the order, so the page works out nothing itself. Vehicles are shown only during such a drag, since they have no cover to compare. Marks for places in a trench hang level with the earth beside it, because its near side would hide them. In a narrow trench soldiers push each other up to a metre away from their marks. That is so without a direction too.
+
+**The preview now knows the cover at the ends of a long line.** It used to look only near the middle and said 0% for anyone further out.
 
 ## The rifleman of 2150
 

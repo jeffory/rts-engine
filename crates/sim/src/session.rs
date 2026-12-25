@@ -272,6 +272,7 @@ fn count_by_player(world: &World) -> BTreeMap<PlayerId, u32> {
 mod tests {
     use super::*;
     use crate::command::{Action, UnitId};
+    use crate::fx::{Fx, Vec2};
     use crate::testing::DATA;
     use alloc::format;
     use alloc::string::String;
@@ -299,6 +300,7 @@ mod tests {
                 to_cm,
                 queue: false,
                 attack: false,
+                towards_cm: None,
             },
         }
     }
@@ -363,6 +365,27 @@ mod tests {
         s.run(250);
         let saved = s.replay_json();
         assert_eq!(Session::verify_replay(DATA, &saved), Ok(300));
+    }
+
+    #[test]
+    fn a_replay_contains_the_way_that_units_were_told_to_look() {
+        let mut told = move_unit(0, 1, 1, [7_000, 8_000]);
+        let Action::Move { towards_cm, .. } = &mut told.action else {
+            unreachable!()
+        };
+        *towards_cm = Some([7_000, 9_000]);
+        let mut s = session(None);
+        s.submit(told).unwrap();
+        s.run(300);
+        let south = Vec2::from_cm([0, 100]);
+        let squad = || s.world().entities().iter().filter(|e| e.unit == UnitId(1));
+        assert!(squad().all(|e| e.facing.dot(south) > Fx::from_cm(99)));
+        let saved = s.replay_json();
+        assert!(saved.contains(r#""towards_cm":[7000,9000]"#));
+        assert_eq!(Session::verify_replay(DATA, &saved), Ok(300));
+        let without = saved.replace(r#","towards_cm":[7000,9000]"#, "");
+        assert_ne!(without, saved);
+        assert!(Session::verify_replay(DATA, &without).is_err());
     }
 
     #[test]

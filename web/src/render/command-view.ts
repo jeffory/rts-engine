@@ -1,6 +1,8 @@
 /** Shows what is selected and where it is going. */
 
 import * as THREE from "three";
+import type { March } from "../input/command-input.ts";
+import { headingTo } from "../input/facing.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
@@ -8,7 +10,7 @@ import type { Route } from "../sim/routes.ts";
 import { isInside, isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
 import type { Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
+import { dashShape, GroundMarks, headShape, ringShape } from "./ground-marks.ts";
 import { flag } from "./structure-view.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
@@ -22,6 +24,12 @@ const PLACE = 0xf2ead2;
 /** By player, for marks and not for paint, which has to be darker. */
 export const TEAM_MARKS = [0x7cc4dd, 0xe88a70] as const;
 
+/** The mark for a soldier's place, and for a vehicle's. */
+const SOLDIER_M = 0.42;
+const VEHICLE_M = 1.9;
+/** How long the arrow of an order can be, and its head. */
+const ARROW_M = [4, 22] as const;
+const ARROW_HEAD_M = 1.7;
 /** Length of the dashes round the post, with the gaps between them. */
 const POST_DASH_M = 2.6;
 const FLAG_SCALE = 2.6;
@@ -51,12 +59,18 @@ export class CommandView {
   readonly #cover: GroundMarks;
   readonly #coverRims: GroundMarks;
   readonly #post: GroundMarks;
+  /** Which way those in the marked places would look. */
+  readonly #ways: GroundMarks;
+  readonly #shaft: GroundMarks;
+  readonly #head: GroundMarks;
   readonly #flag: THREE.Mesh;
   readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
   /** The place to hold, and whether the enemy is taking it. */
   post: { x: number; z: number; radius: number } | undefined;
   alarm = false;
+  /** The order that is being drawn with the mouse. */
+  march: March | undefined;
   #live: Ping[] = [];
 
   /** `solid` is the material of things with coloured corners. */
@@ -74,12 +88,18 @@ export class CommandView {
     this.#cover = new GroundMarks(ringShape(0, 1), ground, 1024, 0.85);
     this.#coverRims = new GroundMarks(ringShape(0.8, 1), ground, 1024, 0.85);
     this.#post = new GroundMarks(dashShape(), ground, 256, 0.75);
+    this.#ways = new GroundMarks(headShape(), ground, 1024, 0.95);
+    this.#shaft = new GroundMarks(dashShape(), ground, 64, 0.95);
+    this.#head = new GroundMarks(headShape(), ground, 1, 0.95);
     for (const marks of [
       this.#post,
       this.#dashes,
       this.#places,
       this.#cover,
       this.#coverRims,
+      this.#ways,
+      this.#shaft,
+      this.#head,
       this.#rings,
       this.#pings,
     ]) {
@@ -94,20 +114,31 @@ export class CommandView {
 
   /**
    * Where the selected soldiers would take up position. The better protected,
-   * the greener and fuller the dot.
+   * the greener and fuller the dot. With a `heading`, in radians, vehicles are
+   * there as well and everyone shows which way they would look.
    */
-  showCover(places: readonly Worth[]): void {
+  showCover(places: readonly Worth[], heading?: number): void {
     this.#cover.start();
     this.#coverRims.start();
+    this.#ways.start();
     for (const { x, z, value } of places) {
-      if (value < 0) continue;
-      const hex = coverColour(value);
-      this.#coverRims.add(x, z, 0, 0.42, 0.42, hex);
-      const filled = 0.42 * Math.sqrt(value / 100);
-      if (value > 0) this.#cover.add(x, z, 0, filled, filled, hex);
+      const vehicle = value < 0;
+      if (vehicle && heading === undefined) continue;
+      const hex = vehicle ? SELECTED : coverColour(value);
+      const radius = vehicle ? VEHICLE_M : SOLDIER_M;
+      // The side of a trench would hide whoever is to stand in it.
+      const y = heading === undefined ? undefined : this.#ground.aboveTrench(x, z);
+      this.#coverRims.add(x, z, 0, radius, radius, hex, y);
+      const filled = SOLDIER_M * Math.sqrt(value / 100);
+      if (value > 0) this.#cover.add(x, z, 0, filled, filled, hex, y);
+      if (heading === undefined) continue;
+      const [size, ahead] = vehicle ? [1.5, VEHICLE_M + 1.1] : [0.62, SOLDIER_M + 0.62];
+      const [dx, dz] = [Math.sin(heading) * ahead, -Math.cos(heading) * ahead];
+      this.#ways.add(x + dx, z + dz, heading, size, size, hex, y);
     }
     this.#cover.finish();
     this.#coverRims.finish();
+    this.#ways.finish();
   }
 
   /** Places in the cover preview now. */
@@ -159,6 +190,28 @@ export class CommandView {
       ping.age += seconds;
     }
     this.#pings.finish();
+    this.#point();
+  }
+
+  /** The arrow from where units are being sent to where they are to look. */
+  #point(): void {
+    this.#shaft.start();
+    this.#head.start();
+    if (this.march?.towards) {
+      const { at, towards, attack } = this.march;
+      const heading = headingTo(at, towards);
+      const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+      const [least, most] = ARROW_M;
+      const far = Math.hypot(towards.x - at.x, towards.z - at.z);
+      const length = Math.min(most, Math.max(least, far));
+      const hex = attack ? ATTACK : SELECTED;
+      this.#head.add(at.x + dx * length, at.z + dz * length, heading, 1.5, ARROW_HEAD_M, hex);
+      for (let along = length - ARROW_HEAD_M - 0.3; along > 0.4; along -= 1.1) {
+        this.#shaft.add(at.x + dx * along, at.z + dz * along, heading, 0.26, 0.8, hex);
+      }
+    }
+    this.#shaft.finish();
+    this.#head.finish();
   }
 
   /** `ownerOf` colours the routes by player. Without it all look the same. */

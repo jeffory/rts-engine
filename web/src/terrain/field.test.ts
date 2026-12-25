@@ -112,6 +112,16 @@ describe("TerrainField", () => {
     expect(field.heightAt(50.3, 49.05)).toBeGreaterThan(0.6);
   });
 
+  test("above a trench is level with the earth beside it, and nowhere else is", async () => {
+    const { field } = await simulate(TRENCH);
+    expect(field.heightAt(50.5, 48.5)).toBeLessThan(-1);
+    // Both rows of it, seen from either side.
+    expect(field.aboveTrench(50.5, 47.5)).toBeCloseTo(0.7);
+    expect(field.aboveTrench(50.5, 48.5)).toBeCloseTo(0.7);
+    expect(field.aboveTrench(50.5, 60)).toBeUndefined();
+    expect(field.aboveTrench(-3, 48)).toBeUndefined();
+  });
+
   test("ground height has no jumps where there is no wall", async () => {
     const { sim, field } = await simulate({ base: "broken_ridge" });
     explode(sim, 128, 170, 4, 1.4);

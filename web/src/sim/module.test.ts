@@ -246,6 +246,33 @@ describe("SimModule", () => {
     expect(decodeWorth(sim.query("claims"))).toHaveLength(4);
   });
 
+  test("told which way to look, they line up across it, as the preview says", async () => {
+    const sim = await loaded();
+    const order = {
+      units: [1],
+      to_cm: [8000, 7000] as [number, number],
+      towards_cm: [9000, 7000] as [number, number],
+    };
+    const places = decodeWorth(sim.query({ places: { player: 1, ...order } }));
+    const across = places.map(({ z }) => z).sort((a, b) => a - b);
+    expect((across[2] ?? 0) - (across[0] ?? 0)).toBeGreaterThan(2.3);
+    for (const { x } of places) expect(Math.abs(x - 80)).toBeLessThan(0.6);
+
+    sim.command(1, { move: order });
+    sim.step(600);
+    const now = decodeSnapshot(sim.snapshot());
+    const squad = Array.from(now.unitIds, (unit, i) => ({ unit, i })).filter(
+      ({ unit }) => unit === 1,
+    );
+    expect(squad).toHaveLength(3);
+    for (const { i } of squad) {
+      expect(now.facingXOf(i)).toBeGreaterThan(0.99);
+      const near = places.map(({ x, z }) => Math.hypot(x - now.xOf(i), z - now.zOf(i)));
+      expect(Math.min(...near)).toBeLessThan(0.3);
+    }
+    expect(sim.replay()).toContain('"towards_cm":[9000,7000]');
+  });
+
   test("a structure shows where it stands, how far it has come and who is inside", async () => {
     const sim = await SimModule.create(wasm);
     const units = [

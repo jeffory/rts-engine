@@ -1,29 +1,57 @@
 /**
  * Selecting units and giving orders. Left button selects, right button sends.
+ * Units that are sent by dragging look the way of the drag once they are there.
  *
  * Browsers keep Ctrl+1 to Ctrl+8 for their own tabs, so groups are saved with
  * Shift. Ctrl works too wherever the browser lets it through.
  */
 
+import { type FacingTarget, facing, type Ground } from "./facing.ts";
 import { type Body, type Box, bodyAt, boxBetween, unitsIn } from "./pick-units.ts";
-import { DRAG_PX, type RightButton } from "./right-button.ts";
+import { DRAG_PX, type RightButton, type Spot } from "./right-button.ts";
 import type { Selection } from "./selection.ts";
 
 const DOUBLE_MS = 320;
 
-export interface CommandTarget {
+/** An order to go somewhere. */
+export interface March {
+  at: Ground;
+  /** They look towards this point when they get there. */
+  towards: Ground | undefined;
+  /** They stop to fight whoever they meet. */
+  attack: boolean;
+  /** After the orders already given. */
+  queue: boolean;
+}
+
+/** What an order given at a point on the page is about. */
+interface Goal {
+  spot: Spot;
+  at: Ground | undefined;
+  enemy: number | undefined;
+}
+
+/** An order that is being given for as long as a button is down. */
+interface Held extends Goal {
+  /** What `MouseEvent.buttons` has for that button. */
+  button: number;
+  attack: boolean;
+  /** Whether it began on a structure. */
+  structure: boolean;
+}
+
+export interface CommandTarget extends FacingTarget {
   /** Everyone on the screen now. */
   bodies(): Body[];
-  groundAt(x: number, y: number): { x: number; z: number } | undefined;
-  /** With `attack` they stop to fight whoever they meet. */
-  move(units: number[], at: { x: number; z: number }, queue: boolean, attack: boolean): void;
+  groundAt(x: number, y: number): Ground | undefined;
+  move(units: number[], march: March): void;
   attack(units: number[], target: number, queue: boolean): void;
   stop(units: number[]): void;
   /**
    * Sends units to a structure, to do whatever makes sense there. Returns
-   * false if there is none at that point on the page.
+   * false if there is none at that point.
    */
-  visit(units: number[], x: number, y: number, queue: boolean): boolean;
+  visit(units: number[], at: Ground, queue: boolean): boolean;
   /** How far away the structure at a point on the page is, or infinity. */
   wallAt(x: number, y: number): number;
   /** The unit inside the structure at a point on the page. */
@@ -32,6 +60,8 @@ export interface CommandTarget {
   centre(units: number[]): void;
   /** A click that selects nothing because a tool has claimed the left button. */
   claimed(): boolean;
+  /** Whether the mouse is in use for something other than orders. */
+  busy(): boolean;
   planTrench(): void;
   planStructure(): void;
   /** Goes ahead with what the current tool shows. */
@@ -49,11 +79,35 @@ export class CommandInput {
   readonly #target: CommandTarget;
   readonly #player: number;
   readonly #frame = document.createElement("div");
-  #start: { x: number; y: number } | undefined;
+  readonly #right: RightButton;
+  #start: Spot | undefined;
+  #held: Held | undefined;
+  /** Whether Shift is down. */
+  #shift = false;
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
-  /** Where the mouse is over the battlefield, if it is. */
-  pointer: { x: number; y: number } | undefined;
+  #mouse: Spot | undefined;
+
+  /**
+   * The place on the page that an order would be about: where the mouse is over
+   * the battlefield, or where the button went down while an order is given.
+   */
+  get pointer(): Spot | undefined {
+    return this.#held ? this.#spotOf(this.#held) : this.#mouse;
+  }
+
+  /**
+   * The order to go somewhere that is being drawn with the mouse. Nothing while
+   * it is no different from a click.
+   */
+  get march(): March | undefined {
+    if (!this.#held || !this.#mouse) return undefined;
+    const { at, enemy, structure, attack } = this.#held;
+    if (!at || enemy !== undefined || structure) return undefined;
+    const towards = facing(this.#target, at, this.#mouse);
+    return towards && { at, towards, attack, queue: this.#shift };
+  }
+
   /** The unit under the mouse, whoever it belongs to. */
   get hovered(): number | undefined {
     if (!this.pointer) return undefined;
@@ -74,6 +128,7 @@ export class CommandInput {
     player: number,
   ) {
     this.#surface = view;
+    this.#right = right;
     this.#selection = selection;
     this.#target = target;
     this.#player = player;
@@ -81,15 +136,24 @@ export class CommandInput {
     this.#frame.hidden = true;
     document.body.append(this.#frame);
 
+    right.pressed = (event) => {
+      // A tool that is in use has the left button and the keys. The right one
+      // moves the camera or puts the tool away.
+      if (selection.size === 0 || this.#aiming || target.busy()) return false;
+      this.#hold(event, 2, false);
+      return true;
+    };
+    right.dropped = (event) => this.#drop(event);
     right.clicked = (event) => {
+      this.#held = undefined;
       // A click that puts a tool away must not be taken for an order as well.
       if (this.#aiming) this.aim(false);
-      else if (!target.cancel()) this.#send(event, false);
+      else if (!target.cancel()) this.#send(this.#goalAt(event), false, event.shiftKey);
     };
     view.addEventListener("pointerdown", (event) => {
       if (this.#aiming && event.button === 0) {
-        this.#send(event, true);
-        if (!event.shiftKey) this.aim(false);
+        view.setPointerCapture(event.pointerId);
+        this.#hold(event, 1, true);
         return;
       }
       if (event.button === 0 && !target.claimed()) {
@@ -98,10 +162,18 @@ export class CommandInput {
       }
     });
     view.addEventListener("pointermove", (event) => {
-      this.pointer = { x: event.clientX, y: event.clientY };
+      this.#mouse = { x: event.clientX, y: event.clientY };
+      this.#shift = event.shiftKey;
+      // Nobody is told that it was let go while another button is down.
+      if (this.#held && !(event.buttons & this.#held.button)) this.#held = undefined;
       if (this.#start) this.#draw(this.#dragged(event));
     });
     view.addEventListener("pointerup", (event) => {
+      if (event.button === 0 && this.#held?.button === 1) {
+        this.#drop(event);
+        if (!event.shiftKey) this.aim(false);
+        return;
+      }
       if (event.button !== 0 || !this.#start) return;
       const box = this.#dragged(event);
       this.#start = undefined;
@@ -110,13 +182,23 @@ export class CommandInput {
       else this.#click(event);
     });
     view.addEventListener("pointerleave", () => {
-      this.pointer = undefined;
+      this.#mouse = undefined;
     });
     view.addEventListener("pointercancel", () => {
-      this.#start = undefined;
+      this.#start = this.#held = undefined;
       this.#draw(undefined);
     });
-    addEventListener("keydown", (event) => this.#key(event));
+    addEventListener("blur", () => {
+      this.#held = undefined;
+      this.#shift = false;
+    });
+    addEventListener("keydown", (event) => {
+      this.#shift = event.shiftKey;
+      this.#key(event);
+    });
+    addEventListener("keyup", (event) => {
+      this.#shift = event.shiftKey;
+    });
   }
 
   /** Starts or stops waiting for a click that says where to attack. */
@@ -185,19 +267,53 @@ export class CommandInput {
     }
   }
 
+  #goalAt(event: PointerEvent): Goal {
+    const [x, y] = [event.clientX, event.clientY];
+    const enemies = this.#target.bodies().filter((body) => body.owner !== this.#player);
+    return {
+      spot: { x, y },
+      at: this.#target.groundAt(x, y),
+      enemy: this.#bodyAt(enemies, event)?.unit,
+    };
+  }
+
+  /** Where it is on the page now. The camera may have moved. */
+  #spotOf({ at, spot }: Goal): Spot {
+    return (at && this.#target.onPage(at.x, at.z)) ?? spot;
+  }
+
+  #hold(event: PointerEvent, button: number, attack: boolean): void {
+    this.#mouse = { x: event.clientX, y: event.clientY };
+    const structure = this.#target.wallAt(event.clientX, event.clientY) < Number.POSITIVE_INFINITY;
+    this.#held = { ...this.#goalAt(event), button, attack, structure };
+  }
+
+  /** Gives the order that the button was held down for. */
+  #drop(event: PointerEvent): void {
+    if (!this.#held) return;
+    this.#mouse = { x: event.clientX, y: event.clientY };
+    const [held, towards] = [this.#held, this.march?.towards];
+    this.#held = undefined;
+    this.#send(held, held.attack, event.shiftKey, towards);
+  }
+
   /** Sends the selected units to a point, or after an enemy that is there. */
-  #send(event: PointerEvent, attack: boolean): void {
+  #send(goal: Goal, attack: boolean, queue: boolean, towards?: Ground): void {
     if (this.#selection.size === 0) return;
     const { units } = this.#selection;
-    const enemies = this.#target.bodies().filter((body) => body.owner !== this.#player);
-    const enemy = this.#bodyAt(enemies, event);
-    if (enemy) {
-      this.#target.attack(units, enemy.unit, event.shiftKey);
+    const { at, enemy } = goal;
+    if (enemy !== undefined) {
+      this.#target.attack(units, enemy, queue);
       return;
     }
-    if (this.#target.visit(units, event.clientX, event.clientY, event.shiftKey)) return;
-    const at = this.#target.groundAt(event.clientX, event.clientY);
-    if (at) this.#target.move(units, at, event.shiftKey, attack);
+    if (!at || this.#target.visit(units, at, queue)) return;
+    this.#target.move(units, { at, towards, attack, queue });
+  }
+
+  /** The button that is held down gives no order after all. */
+  #giveUp(): void {
+    this.#held = undefined;
+    this.#right.forget();
   }
 
   #key(event: KeyboardEvent): void {
@@ -212,19 +328,23 @@ export class CommandInput {
     } else if (event.code === "KeyX" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
     } else if (event.code === "KeyF") {
+      this.#giveUp();
       this.#target.cancel();
       this.aim(true);
     } else if (event.code === "KeyT") {
+      this.#giveUp();
       this.aim(false);
       this.#target.planTrench();
     } else if (event.code === "KeyB") {
+      this.#giveUp();
       this.aim(false);
       this.#target.planStructure();
     } else if (event.code === "Enter") {
       this.#target.confirm(event.shiftKey);
     } else if (event.code === "Delete" || event.code === "Backspace") {
       if (this.pointer) this.#target.abandon(this.pointer.x, this.pointer.y);
-    } else if (event.code === "Escape" && this.#aiming) {
+    } else if (event.code === "Escape" && (this.#aiming || this.#held)) {
+      this.#giveUp();
       this.aim(false);
     } else if (event.code === "Escape" && !this.#target.back()) {
       this.#selection.clear();

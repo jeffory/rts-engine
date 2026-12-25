@@ -34,6 +34,9 @@ pub enum Action {
         /// Stop to fight whoever they meet on the way.
         #[serde(default, skip_serializing_if = "no")]
         attack: bool,
+        /// Once there they line up across the way to this point, and face it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        towards_cm: Option<[i32; 2]>,
     },
     /// Goes after one enemy unit until it is destroyed.
     Attack {
@@ -125,11 +128,22 @@ mod tests {
                 to_cm: [100, -200],
                 queue: true,
                 attack: false,
+                towards_cm: None,
             },
         };
         let json = r#"{"tick":12,"player":1,"action":{"move":{"units":[0,3],"to_cm":[100,-200],"queue":true}}}"#;
         assert_eq!(serde_json::to_string(&command).unwrap(), json);
         assert_eq!(serde_json::from_str::<Command>(json).unwrap(), command);
+    }
+
+    #[test]
+    fn a_direction_is_written_down_only_if_there_is_one() {
+        let json = r#"{"move":{"units":[0],"to_cm":[1,2],"queue":false,"towards_cm":[1,-90]}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = json.replace(r#","towards_cm":[1,-90]"#, "");
+        let action: Action = serde_json::from_str(&plain).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), plain);
     }
 
     #[test]

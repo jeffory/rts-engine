@@ -197,6 +197,22 @@ export class TerrainField {
     return (this.height[cell] ?? 0) - (surface === Surface.Wreck ? WRECK_CM : 0);
   }
 
+  /** The height of the earth thrown up beside a trench, for a point in one. */
+  aboveTrench(x: number, z: number): number | undefined {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)];
+    if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) return undefined;
+    const own = this.index(cx, cz);
+    if (this.surface[own] !== Surface.Trench) return undefined;
+    let top = this.original[own] ?? 0;
+    for (let z = Math.max(0, cz - 2); z <= Math.min(this.size - 1, cz + 2); z++) {
+      for (let x = Math.max(0, cx - 2); x <= Math.min(this.size - 1, cx + 2); x++) {
+        const cell = this.index(x, z);
+        if (this.surface[cell] === Surface.Spoil) top = Math.max(top, this.height[cell] ?? 0);
+      }
+    }
+    return top / 100;
+  }
+
   /** Whether there is a wreck at a point. */
   isWreck(x: number, z: number): boolean {
     return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Wreck;

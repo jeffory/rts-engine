@@ -5,6 +5,7 @@ mod building;
 mod charge;
 mod combat;
 mod digging;
+mod front;
 mod garrison;
 mod movement;
 mod orders;
@@ -13,6 +14,7 @@ mod wrecks;
 
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use combat::{Event, PINNED, SUPPRESSED};
+pub use front::way_towards;
 pub use garrison::Berth;
 
 use crate::command::{Action, PlayerId, UnitId};
@@ -20,6 +22,7 @@ use crate::cover::CoverMap;
 use crate::data::{GameData, UnitKindId};
 use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::structure::{Site, Structure, StructureId};
@@ -29,6 +32,8 @@ use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use combat::Shell;
+use front::Front;
+use orders::Spot;
 use tactics::Threat;
 use wrecks::Wreck;
 
@@ -135,6 +140,8 @@ pub enum Order {
         offset: Vec2,
         /// Stop to fight on the way.
         attack: bool,
+        /// The way to look once there. Always of length 1.
+        facing: Added<Vec2>,
     },
     Attack {
         target: UnitId,
@@ -165,6 +172,7 @@ pub struct Unit {
     diverted: bool,
     /// Where it was sent. Its members look for cover close to this.
     post: Vec2,
+    front: Added<Front>,
     /// How frightened it is, from 0 to 1000. See `SUPPRESSED` and `PINNED`.
     pub suppression: i32,
     pub pinned: bool,
@@ -312,7 +320,13 @@ impl World {
         let mut claims = self.claims(&[]);
         let count = usize::from(self.data.unit(kind).members);
         let health = self.data.unit(kind).health;
-        for pos in self.places(None, id, kind, count, (at, facing, at), &mut claims) {
+        let ground = Spot {
+            centre: at,
+            ahead: facing,
+            ranks: false,
+            end: at,
+        };
+        for pos in self.places(None, id, kind, count, &ground, &mut claims) {
             let member = EntityId(self.next_entity);
             self.next_entity += 1;
             members.push(member);
@@ -353,6 +367,7 @@ impl World {
             route: None,
             diverted: false,
             post: at,
+            front: Added(None),
             suppression: 0,
             pinned: false,
             fired_on: 0,
@@ -377,10 +392,12 @@ impl World {
                 to_cm,
                 queue,
                 attack,
+                towards_cm,
             } => {
                 let units = self.obeying(player, units);
                 let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
-                self.order_move(&units, to, *queue, *attack);
+                let facing = way_towards(*to_cm, *towards_cm);
+                self.order_move(&units, to, facing, *queue, *attack);
                 !units.is_empty()
             }
             Action::Attack {
@@ -402,6 +419,7 @@ impl World {
                 let units = self.obeying(player, units);
                 for &unit in &units {
                     self.units[unit].orders.clear();
+                    self.units[unit].front = Added(None);
                 }
                 self.begin_orders(&units);
                 !units.is_empty()
@@ -528,7 +546,7 @@ impl World {
         let enemies = self.entities.iter().filter(hostile);
         let nearest = enemies.min_by_key(|e| ((e.pos - at).length(), e.id));
         if let Some(to) = nearest.filter(|_| charges).map(|e| e.pos) {
-            self.order_move(&[unit], to, false, true);
+            self.order_move(&[unit], to, None, false, true);
         }
         true
     }
@@ -566,6 +584,7 @@ impl World {
         self.cover.update(&self.terrain);
         let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
         self.check_routes(&finished);
+        self.watch_fronts();
         self.think();
         self.use_doors();
         self.move_everyone();
@@ -610,6 +629,7 @@ mod tests {
                 to_cm,
                 queue,
                 attack: false,
+                towards_cm: None,
             },
         )
     }

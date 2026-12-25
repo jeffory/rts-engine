@@ -44,16 +44,6 @@ pub(super) struct Ground {
     cells: Vec<(Vec2, i32)>,
 }
 
-impl Ground {
-    /// Protection in the cell that a point is in.
-    pub(super) fn at(&self, p: Vec2) -> i32 {
-        let same = |c: &&(Vec2, i32)| {
-            c.0.x.raw() >> 16 == p.x.raw() >> 16 && c.0.z.raw() >> 16 == p.z.raw() >> 16
-        };
-        self.cells.iter().find(same).map_or(0, |c| c.1)
-    }
-}
-
 impl Unit {
     /// Whether going this way leads closer to a known enemy.
     pub(super) fn is_danger(&self, from: Vec2, ahead: Vec2) -> bool {
@@ -82,7 +72,12 @@ impl World {
     }
 
     /// Where fire is to be expected from, with the height it comes from.
-    fn dangers(&self, unit: Option<usize>, centre: Vec2, ahead: Vec2) -> Vec<(Vec2, i32)> {
+    pub(super) fn dangers(
+        &self,
+        unit: Option<usize>,
+        centre: Vec2,
+        ahead: Vec2,
+    ) -> Vec<(Vec2, i32)> {
         let eyes = |p: Vec2| (p, self.cover.ground_cm(&self.terrain, p) + 150);
         let known = unit.map_or(&[][..], |u| &self.units[u].threats);
         let known: Vec<_> = known.iter().map(|t| eyes(t.at)).collect();
@@ -118,7 +113,7 @@ impl World {
     }
 
     /// Protection at a point from several directions, on average.
-    fn protection_at(&self, at: Vec2, dangers: &[(Vec2, i32)]) -> i32 {
+    pub(super) fn protection_at(&self, at: Vec2, dangers: &[(Vec2, i32)]) -> i32 {
         let from = |&(p, cm): &(Vec2, i32)| self.cover.protection(&self.terrain, at, p, cm);
         dangers.iter().map(from).sum::<i32>() / dangers.len().max(1) as i32
     }
@@ -355,6 +350,7 @@ mod tests {
             to_cm,
             queue: false,
             attack,
+            towards_cm: None,
         };
         assert!(w.apply(PlayerId(player), &action));
     }
@@ -502,7 +498,7 @@ mod tests {
         let mut w = world(trench());
         let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
         let to = Vec2::from_cm([12_800, 13_100]);
-        let mut preview = w.preview_move(PlayerId(0), &[squad], to);
+        let mut preview = w.preview_move(PlayerId(0), &[squad], to, None, false);
         assert_eq!(preview.len(), 4);
         assert!(
             preview
@@ -515,7 +511,8 @@ mod tests {
         preview.sort_by_key(|(p, _)| p.to_cm());
         assert_eq!(goals, preview.iter().map(|p| p.0).collect::<Vec<_>>());
         // In the open there is nothing to show.
-        let open = w.preview_move(PlayerId(0), &[squad], Vec2::from_cm([12_800, 18_000]));
+        let to = Vec2::from_cm([12_800, 18_000]);
+        let open = w.preview_move(PlayerId(0), &[squad], to, None, false);
         assert!(open.iter().all(|(_, protection)| *protection == Some(0)));
     }
 

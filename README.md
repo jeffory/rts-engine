@@ -44,7 +44,7 @@ Some things that help:
 | Input | What it does |
 | --- | --- |
 | W, A, S and D, the arrow keys, or the pointer at a screen edge | Move the camera |
-| Drag with the right button | Move the camera, as if pulling the ground along |
+| Drag with the right button, with nobody selected | Move the camera, as if pulling the ground along |
 | Q and E, or drag with the middle button | Turn the camera |
 | Wheel | Zoom |
 | Click on the minimap, or drag over it | Move the camera there |
@@ -55,8 +55,9 @@ Some things that help:
 | Shift and 1 to 9 | Save the selection as a group |
 | 1 to 9 | Select a group. Twice in a row also moves the camera there |
 | Right-click | Move. With Shift, after the orders already given |
+| Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit |
-| F, then click | Attack-move: stop to fight whoever they meet on the way |
+| F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | X | Stop |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug |
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
@@ -66,7 +67,7 @@ Some things that help:
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
-| Escape | Take back the last piece of a planned trench, put the current tool away, or clear the selection |
+| Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, or clear the selection |
 
 The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees, and units with a pale border are selected. Your units blink white while they are being shot at. A tool that you are using stays in use when you click there.
 
@@ -74,7 +75,7 @@ Units show their health while they are selected or under the mouse. A squad's ba
 
 Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
 
-With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.
+With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 
 Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
 

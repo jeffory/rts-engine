@@ -138,6 +138,7 @@ pub mod battle {
             to_cm,
             queue: false,
             attack,
+            towards_cm: None,
         };
         assert!(w.apply(PlayerId(player), &action));
     }

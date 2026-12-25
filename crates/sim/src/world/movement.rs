@@ -126,8 +126,13 @@ impl World {
                 e.ahead = ahead;
                 self.note_progress(e, left, kind.speed_per_tick);
                 let still = wish == Vec2::ZERO && e.goal.is_none();
+                let look = self.way_to_turn(e, true);
                 if kind.steers {
-                    let aim = if wish == Vec2::ZERO { e.facing } else { wish };
+                    let aim = if wish == Vec2::ZERO {
+                        look.unwrap_or(e.facing)
+                    } else {
+                        wish
+                    };
                     let aim = aim.with_length(Fx::from_int(1));
                     e.facing = kind.turn_per_tick.apply(e.facing, aim);
                     // It slows down for corners and turns sharp ones on the spot.
@@ -144,6 +149,8 @@ impl World {
                     if !still && e.velocity.length() > kind.speed_per_tick / Fx::from_int(4) {
                         let aim = e.velocity.with_length(Fx::from_int(1));
                         e.facing = kind.turn_per_tick.apply(e.facing, aim);
+                    } else if let Some(way) = look {
+                        e.facing = kind.turn_per_tick.apply(e.facing, way);
                     }
                 }
                 let (pos, climbed) = self.step_from(grid, e, e.velocity, e.ahead);
@@ -568,6 +575,7 @@ mod tests {
             to_cm,
             queue: false,
             attack: false,
+            towards_cm: None,
         };
         assert!(w.apply(PlayerId(player), &action));
     }
@@ -911,6 +919,7 @@ mod tests {
             to_cm: [100, 100],
             queue: false,
             attack: false,
+            towards_cm: None,
         };
         assert!(!w.apply(PlayerId(0), &nobody));
         w.step();

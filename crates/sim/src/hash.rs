@@ -10,6 +10,19 @@ pub fn state_hash<T: Hash + ?Sized>(state: &T) -> u64 {
     hasher.finish()
 }
 
+/// Something that most states do not have. Without it nothing is hashed, unlike
+/// with an `Option`, so replays from before it was added stay valid.
+#[derive(Clone, Copy, Debug)]
+pub struct Added<T>(pub Option<T>);
+
+impl<T: Hash> Hash for Added<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if let Some(value) = &self.0 {
+            value.hash(state);
+        }
+    }
+}
+
 /// Every write is widened to 64 bits. Slices of integers reach `write` as raw
 /// bytes, which is safe because WASM and all our native targets are
 /// little-endian.
@@ -99,6 +112,14 @@ mod tests {
     fn known_value_pins_the_algorithm() {
         let state: (u32, Vec<i32>, Option<u8>) = (7, vec![1, -2, 3], Some(9));
         assert_eq!(state_hash(&state), 13_421_651_837_569_276_731);
+    }
+
+    #[test]
+    fn an_added_field_counts_only_where_it_is_used() {
+        let with = |added| state_hash(&(7u32, Added(added), 9u32));
+        assert_eq!(with(None), state_hash(&(7u32, 9u32)));
+        assert_ne!(with(Some(0u32)), with(None));
+        assert_ne!(with(Some(0u32)), with(Some(1)));
     }
 
     #[test]
