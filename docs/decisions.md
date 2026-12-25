@@ -416,6 +416,7 @@ Known limits:
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
 - After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
 - In a browser test, choose the tick for a half-finished state with care. All four members of a squad finish their sections at almost the same moment, and then nothing is half dug.
+- In a browser test, let the camera come to rest before clicking on the ground (`cameraStill` in `web/e2e/commands.spec.ts`). It glides to the height of the ground for more than a second. A fixed wait worked until the computer was a little slower, and then a route went another way round.
 - Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.

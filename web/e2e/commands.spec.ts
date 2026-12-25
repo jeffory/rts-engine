@@ -30,8 +30,23 @@ async function own(page: Page): Promise<{ squads: number[]; tank: number }> {
 async function sandbox(page: Page): Promise<string[]> {
   const problems = await openAt(page, "sandbox", 1);
   await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
-  await page.waitForTimeout(500);
+  await cameraStill(page);
   return problems;
+}
+
+/**
+ * The camera glides to the height of the ground below it. Until it is there,
+ * the same place on the page is somewhere else in the world each time.
+ */
+async function cameraStill(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const seen = () => window.rts?.groundAt(innerWidth / 2, innerHeight / 3)?.z ?? 0;
+    let before: number;
+    do {
+      before = seen();
+      for (let i = 0; i < 6; i++) await new Promise((done) => requestAnimationFrame(done));
+    } while (Math.abs(seen() - before) > 0.005);
+  });
 }
 
 test("clicks, shift-clicks and double-clicks select units", async ({ page }) => {
