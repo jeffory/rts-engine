@@ -327,3 +327,9 @@ Known limits:
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
+
+## Hosting
+
+**GitHub Actions builds the page and Cloudflare Workers serves it as static files.** Cloudflare can also build from the repository, but its list of installed tools does not include Rust, and the checks should decide whether something goes online. The page needs no server.
+
+**The job that deploys builds nothing.** It gets the finished files from the job that checked them. Packages and build scripts therefore never run where the Cloudflare token is.
