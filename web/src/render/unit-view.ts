@@ -16,22 +16,22 @@ import {
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import { place, underfoot, WALL_M } from "./place.ts";
+import { Figures } from "./soldier/figures.ts";
+import { FALL_SECONDS, fall, stand, WAYS, type Way } from "./soldier/moves.ts";
+import { bend, type Pose } from "./soldier/pose.ts";
+import { Soldier } from "./soldier/soldier.ts";
+import { type Paint, unitMaterial } from "./unit-material.ts";
 
 const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 
-interface Look {
+interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
   body: "soldier" | "vehicle" | "beast";
   /** Half the distance between the points it rests on. 0 stays upright. */
   footing: number;
-  /** Team paint covers upper surfaces above this height, in metres... */
-  paintFrom: number;
-  /** ...and within this distance of the middle, so vehicles get a stripe. */
-  paintWidth: number;
-  /** Evens out how light or dark the generated textures came out. */
-  brightness: number;
 }
 
 const soldier = (model: string, brightness: number): Look => {
@@ -77,7 +77,7 @@ const LOOKS: Record<string, Look> = {
 };
 const UNKNOWN: Look = {
   model: "",
-  body: "soldier",
+  body: "vehicle",
   footing: 0,
   paintFrom: 1,
   paintWidth: 1,
@@ -101,20 +101,15 @@ const SETTLED_M = 0.09;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
-/** How fast someone gets down or up again, in times per second. */
-const STANCE_RATE = 4.5;
-/** Ground this far below its old height gives enough shelter to kneel in. */
+/** Ground this far below its old height leaves no room to lie down. */
 const DUG_IN_M = 0.6;
 
 /** Those who lie down follow the slope, measured this far out. */
 const LYING_FOOTING = 0.8;
 
-/** Metres that a pair of steps takes, and how high and how far it rocks. */
-const GAITS = {
-  soldier: { stride: 1.5, rise: 0.05, pitch: 0, roll: 0.035 },
-  beast: { stride: 2.6, rise: 0.3, pitch: 0.2, roll: 0.05 },
-} as const;
-/** Slower than this, in metres per second, nobody seems to take steps. */
+/** Metres that a beast's leap takes, and how high and how far it rocks. */
+const GAIT = { stride: 2.6, rise: 0.3, pitch: 0.2, roll: 0.05 };
+/** Slower than this, in metres per second, it does not leap. */
 const STEPPING_SPEED = 0.6;
 const LUNGE_SECONDS = 0.32;
 
@@ -129,8 +124,11 @@ interface Walker {
   x: number;
   y: number;
   z: number;
-  /** From 0, upright, to 1, down. */
-  low: number;
+  /** Only soldiers have joints to move. */
+  soldier: Soldier | undefined;
+  /** Who it looks like, and which copy of that is in the picture. */
+  figures: Figures | undefined;
+  copy: number | undefined;
   /** Metres gone, and how much that shows, from 0 to 1. */
   gone: number;
   stepping: number;
@@ -145,10 +143,19 @@ interface Fallen {
   x: number;
   z: number;
   heading: number;
-  /** Which way the body falls, and how far round it ends up. */
+  /** How far round it turns as it falls. */
+  turn: number;
+  /** Which way a beast rolls over. */
   tilt: number;
   roll: number;
   age: number;
+  /** What a soldier was doing, and how it falls from there. */
+  start: Pose | undefined;
+  way: Way;
+  /** Whether it has been in the picture. */
+  shown: boolean;
+  /** How it lies once it no longer moves. */
+  rest: { pose: Pose; bones: Float32Array } | undefined;
 }
 
 export class UnitView {
@@ -159,6 +166,7 @@ export class UnitView {
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
   readonly #meshes = new Map<string, THREE.InstancedMesh>();
+  readonly #figures = new Map<string, Figures>();
   readonly #walkers = new Map<number, Walker>();
   readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
   readonly #frustum = new THREE.Frustum();
@@ -166,7 +174,6 @@ export class UnitView {
   readonly #matrix = new THREE.Matrix4();
   readonly #fallen: Fallen[] = [];
   #frame = 0;
-  #seconds = 0;
 
   constructor(kinds: () => readonly UnitKind[], weapons: () => readonly WeaponKind[]) {
     this.#kinds = kinds;
@@ -180,7 +187,13 @@ export class UnitView {
         const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
         const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
         const { map } = mesh.material as THREE.MeshStandardMaterial;
-        this.#add(model, mesh.geometry, unitMaterial(map, look));
+        if (look.body !== "soldier") {
+          this.#add(model, mesh.geometry, unitMaterial(map, look));
+          return;
+        }
+        const figures = new Figures(model, mesh.geometry, map, look, MAX_PER_MODEL);
+        this.#figures.set(model, figures);
+        this.object.add(figures.mesh);
       }),
     );
   }
@@ -191,9 +204,10 @@ export class UnitView {
    */
   show(events: readonly BattleEvent[], atPort: (x: number, z: number) => boolean): void {
     for (const event of events) {
-      if (event.type === "shot" && this.#weapons()[event.weapon]?.melee) {
-        const walker = this.#walkers.get(event.entity);
-        if (walker) walker.lunge = LUNGE_SECONDS;
+      const walker = this.#walkers.get(event.entity);
+      if (event.type === "shot" || event.type === "launch") {
+        walker?.soldier?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
+        if (walker && this.#weapons()[event.weapon]?.melee) walker.lunge = LUNGE_SECONDS;
       }
       if (event.type !== "death" || atPort(event.x, event.z)) continue;
       const { x, z, heading, owner, entity } = event;
@@ -203,10 +217,15 @@ export class UnitView {
         owner,
         x,
         z,
-        heading: heading + (((entity * 37) % 100) / 100 - 0.5),
+        heading,
+        turn: ((entity * 37) % 100) / 100 - 0.5,
         tilt: side === 0 ? -1.5 : 1.5,
         roll: side === 2 ? 0.7 : -0.4,
         age: 0,
+        start: walker?.soldier?.pose(),
+        way: WAYS[side] ?? "back",
+        shown: false,
+        rest: undefined,
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
@@ -229,38 +248,96 @@ export class UnitView {
 
   update(frame: Frame, seconds: number, ground: TerrainField, lens: THREE.Camera): void {
     this.#frame++;
-    this.#seconds += seconds;
     this.#matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const mesh of this.#meshes.values()) mesh.count = 0;
+    for (const { mesh } of this.#figures.values()) mesh.count = 0;
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
       if (isInside(packed)) continue;
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
-      const heading = frame.heading[i] ?? 0;
+      const [id, heading] = [frame.ids[i] ?? 0, frame.heading[i] ?? 0];
       const look = this.#lookOf(kindIn(packed), weaponIn(frame.state[i] ?? 0));
       const height = ground.heightAt(x, z);
-      const walker = this.#ease(frame.ids[i] ?? 0, x, height, z, seconds);
-      const down =
-        look.body !== "soldier" ? 0 : isPinned(packed) ? 1 : isSuppressed(packed) ? 0.45 : 0;
-      const step = STANCE_RATE * seconds;
-      walker.low += Math.max(-step, Math.min(step, down - walker.low));
+      const known = this.#walkers.get(id);
+      const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
+      const walker = this.#ease(id, x, height, z, seconds);
+      const { soldier, figures } = this.#cast(id, walker, look);
+      const dugIn = soldier !== undefined && ground.dugAt(x, z) > DUG_IN_M;
+      if (soldier) {
+        const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
+        const around = {
+          heading,
+          suppressed: isSuppressed(packed),
+          pinned: isPinned(packed),
+          working: isWorking(packed),
+          dugIn,
+        };
+        soldier.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
+      }
       if (!this.#inView(x, walker.y, z)) continue;
-      const dugIn = ground.dugAt(x, z) > DUG_IN_M;
-      const footing = walker.low > 0 && !dugIn ? LYING_FOOTING : look.footing;
-      const above = walker.y - height - (look.body === "vehicle" ? SETTLED_M : 0);
-      place(this.#matrix, ground, footing, heading, x, above, z);
-      if (look.body !== "vehicle") stride(this.#matrix, walker, GAITS[look.body]);
-      if (isWorking(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
-      if (walker.low > 0) crouch(this.#matrix, walker.low, dugIn);
-      this.#draw(look, this.#colours[owner % this.#colours.length]);
+      const colour = this.#colours[owner % this.#colours.length] ?? BURNT;
+      const above = walker.y - height;
+      if (soldier && figures) {
+        const pose = soldier.pose();
+        walker.copy = this.#pose(figures, ground, pose, heading, x, above, z, colour);
+        continue;
+      }
+      const settled = look.body === "vehicle" ? SETTLED_M : 0;
+      place(this.#matrix, ground, look, heading, x, above - settled, z);
+      if (look.body === "beast") stride(this.#matrix, walker);
+      this.#draw(look, colour);
     }
     this.#drawFallen(ground, seconds);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
+    for (const figures of this.#figures.values()) figures.upload();
     for (const [id, walker] of this.#walkers) {
       if (walker.seen !== this.#frame) this.#walkers.delete(id);
     }
+  }
+
+  /** What a soldier is seen doing, for tests. */
+  doing(entity: number): string | undefined {
+    return this.#walkers.get(entity)?.soldier?.doing;
+  }
+
+  /** Where the muzzle of someone's gun is, if it is in the picture. */
+  muzzle(entity: number): THREE.Vector3 | undefined {
+    const { figures, copy } = this.#walkers.get(entity) ?? {};
+    return copy === undefined ? undefined : figures?.muzzle(copy);
+  }
+
+  /** Finds out who plays a soldier. That changes when it picks up another weapon. */
+  #cast(id: number, walker: Walker, look: Look): Walker {
+    const figures = this.#figures.get(look.model);
+    if (figures !== walker.figures) {
+      walker.figures = figures;
+      walker.soldier = figures && new Soldier(id, figures.rig, figures.manner);
+    }
+    return walker;
+  }
+
+  /** Adds a soldier. `above` is how high it is over the ground. */
+  #pose(
+    figures: Figures,
+    ground: TerrainField,
+    pose: Pose,
+    heading: number,
+    x: number,
+    above: number,
+    z: number,
+    colour: THREE.Color,
+    ready?: Float32Array,
+  ): number | undefined {
+    // Whoever lies down lies along the slope, so to them the ground is level.
+    const lying = Math.min(1, Math.max(0, Math.abs(pose.pitch) - 0.4) / 0.9);
+    const stance = { footing: lying > 0 ? LYING_FOOTING : 0, share: lying, wall: WALL_M };
+    place(this.#matrix, ground, stance, heading, x, above, z);
+    return figures.add(this.#matrix, colour, (out, offset) => {
+      if (ready) out.set(ready, offset);
+      else bend(out, offset, figures.rig, pose, underfoot(ground, heading, x, z, 1 - lying));
+    });
   }
 
   #inView(x: number, y: number, z: number): boolean {
@@ -270,43 +347,63 @@ export class UnitView {
   }
 
   /** Adds a copy of a model where `#matrix` says. */
-  #draw(look: Look, colour: THREE.Color | undefined): void {
+  #draw(look: Look, colour: THREE.Color): void {
     const mesh = this.#meshes.get(look.model) ?? this.#meshes.get("");
     if (!mesh || mesh.count === MAX_PER_MODEL) return;
     mesh.setMatrixAt(mesh.count, this.#matrix);
-    if (colour) mesh.setColorAt(mesh.count, colour);
+    mesh.setColorAt(mesh.count, colour);
     mesh.count++;
   }
 
   #drawFallen(ground: TerrainField, seconds: number): void {
     for (const body of this.#fallen) {
       body.age += seconds;
-      const { look, x, z, heading, age } = body;
+      const { look, x, z, age } = body;
       const vehicle = look.body === "vehicle";
       if (vehicle && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
-      // In a trench there is no room to stretch out. They slump down instead.
-      const dugIn = ground.dugAt(x, z) > DUG_IN_M;
-      const footing = vehicle ? look.footing : dugIn ? 0 : LYING_FOOTING;
-      const above = vehicle ? -SETTLED_M - 2.6 * sunk : -0.6 * sunk;
-      place(this.#matrix, ground, footing, heading, x, above, z);
-      if (!vehicle) {
-        const fall = Math.min(1, age / FALLING_SECONDS) ** 2;
-        if (look.body === "beast") {
-          // Over on its side, legs in the air.
-          bend.makeRotationZ(1.35 * body.tilt * fall).setPosition(0, 0.62 * fall, 0);
-        } else {
-          const [tilt, rise] = dugIn ? [0.62 * body.tilt, -0.5] : [body.tilt, 0.2];
-          bend.makeRotationX(tilt * fall).setPosition(0, rise * fall, 0);
-        }
-        turn.makeRotationY(body.roll * fall);
-        this.#matrix.multiply(turn).multiply(bend);
+      const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
+      const figures = this.#figures.get(look.model);
+      if (figures) {
+        this.#drawFallenSoldier(figures, ground, body, -0.6 * sunk, colour);
+        continue;
       }
-      this.#draw(look, vehicle ? BURNT : this.#colours[body.owner % this.#colours.length]);
+      const fallen = Math.min(1, age / FALLING_SECONDS) ** 2;
+      const heading = body.heading + (vehicle ? 0 : body.turn * fallen);
+      const footing = vehicle ? look.footing : LYING_FOOTING;
+      const above = vehicle ? -SETTLED_M - 2.6 * sunk : -0.6 * sunk;
+      place(this.#matrix, ground, { footing }, heading, x, above, z);
+      if (!vehicle) {
+        // Over on its side, legs in the air.
+        tilted.makeRotationZ(1.35 * body.tilt * fallen).setPosition(0, 0.62 * fallen, 0);
+        turned.makeRotationY(body.roll * fallen);
+        this.#matrix.multiply(turned).multiply(tilted);
+      }
+      this.#draw(look, vehicle ? BURNT : colour);
     }
     const gone = this.#fallen.findIndex(({ age }) => age > LYING_SECONDS + SINKING_SECONDS);
     if (gone >= 0) this.#fallen.splice(gone, 1);
+  }
+
+  #drawFallenSoldier(
+    figures: Figures,
+    ground: TerrainField,
+    body: Fallen,
+    above: number,
+    colour: THREE.Color,
+  ): void {
+    const { x, z, age, rest } = body;
+    const { rig, manner } = figures;
+    // In a trench there is no room to stretch out. They slump down instead.
+    if (!body.shown && ground.dugAt(x, z) > DUG_IN_M) body.way = "slump";
+    body.shown = true;
+    const pose = rest?.pose ?? fall(rig, manner, body.start ?? stand(rig, 0), body.way, age);
+    const heading = body.heading + body.turn * Math.min(1, age / FALLING_SECONDS) ** 2;
+    const copy = this.#pose(figures, ground, pose, heading, x, above, z, colour, rest?.bones);
+    if (!rest && age > FALL_SECONDS && copy !== undefined) {
+      body.rest = { pose, bones: figures.bonesOf(copy) };
+    }
   }
 
   /** Brings someone to a new place without a jump in height. */
@@ -314,7 +411,18 @@ export class UnitView {
     let walker = this.#walkers.get(id);
     if (!walker) {
       // Started at different points of a step, so that they do not march in time.
-      walker = { x, y: ground, z, low: 0, gone: id * 0.77, stepping: 0, lunge: 0, seen: 0 };
+      walker = {
+        x,
+        y: ground,
+        z,
+        soldier: undefined,
+        figures: undefined,
+        copy: undefined,
+        gone: id * 0.77,
+        stepping: 0,
+        lunge: 0,
+        seen: 0,
+      };
       this.#walkers.set(id, walker);
     }
     const moved = Math.hypot(x - walker.x, z - walker.z);
@@ -324,6 +432,7 @@ export class UnitView {
     const steps = seconds > 0 && moved / seconds > STEPPING_SPEED ? 1 : 0;
     walker.stepping += (steps - walker.stepping) * Math.min(1, seconds * 8);
     walker.lunge = Math.max(0, walker.lunge - seconds);
+    walker.copy = undefined;
     [walker.x, walker.z, walker.seen] = [x, z, this.#frame];
     return walker;
   }
@@ -337,98 +446,18 @@ export class UnitView {
   }
 }
 
-const [side, up, back] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-
-/** Stands something on the ground, tilted to match the slope if it has a footing. */
-function place(
-  out: THREE.Matrix4,
-  ground: TerrainField,
-  footing: number,
-  heading: number,
-  x: number,
-  above: number,
-  z: number,
-): void {
-  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  // Facing is -back, and north is -z.
-  back.set(-sin, 0, cos);
-  side.set(cos, 0, sin);
-  let y = ground.belowWreck(x, z);
-  if (footing > 0) {
-    const at = (dx: number, dz: number) => ground.belowWreck(x + dx * footing, z + dz * footing);
-    const [front, rear] = [at(sin, -cos), at(-sin, cos)];
-    const [left, right] = [at(-cos, -sin), at(cos, sin)];
-    back.y = (rear - front) / (2 * footing);
-    side.y = (right - left) / (2 * footing);
-    y = (front + rear + left + right) / 4;
-  }
-  up.crossVectors(back, side).normalize();
-  side.crossVectors(up, back).normalize();
-  back.crossVectors(side, up);
-  out.makeBasis(side, up, back).setPosition(x, y + above, z);
-}
-
-/** Rocks someone on their way, and throws them forward when they strike. */
-function stride(
-  matrix: THREE.Matrix4,
-  { gone, stepping, lunge }: Walker,
-  gait: { stride: number; rise: number; pitch: number; roll: number },
-): void {
+/** Lets a beast leap along, and throws it forward when it strikes. */
+function stride(matrix: THREE.Matrix4, { gone, stepping, lunge }: Walker): void {
   if (stepping < 0.02 && lunge === 0) return;
-  const phase = (gone / gait.stride) * 2 * Math.PI;
+  const phase = (gone / GAIT.stride) * 2 * Math.PI;
   const strike = Math.sin((lunge / LUNGE_SECONDS) * Math.PI);
   const [rise, pitch] = [
-    stepping * gait.rise * Math.abs(Math.sin(phase)) + 0.35 * strike,
-    stepping * gait.pitch * Math.cos(phase * 2) + 0.4 * strike,
+    stepping * GAIT.rise * Math.abs(Math.sin(phase)) + 0.35 * strike,
+    stepping * GAIT.pitch * Math.cos(phase * 2) + 0.4 * strike,
   ];
-  bend.makeRotationX(pitch).setPosition(0, rise, -0.7 * strike);
-  turn.makeRotationZ(stepping * gait.roll * Math.sin(phase));
-  matrix.multiply(bend).multiply(turn);
+  tilted.makeRotationX(pitch).setPosition(0, rise, -0.7 * strike);
+  turned.makeRotationZ(stepping * GAIT.roll * Math.sin(phase));
+  matrix.multiply(tilted).multiply(turned);
 }
 
-/** Bends a digger forward and back. The models have no joints to move. */
-function swing(matrix: THREE.Matrix4, seconds: number, id: number): void {
-  const stroke = Math.sin(seconds * 5 + id * 1.7);
-  bend.makeRotationX(-0.2 - 0.24 * stroke).setPosition(0, -0.06 * stroke, 0);
-  matrix.multiply(bend);
-}
-
-/** Gets someone down: flat on the ground, or only on their knees when dug in. */
-function crouch(matrix: THREE.Matrix4, low: number, dugIn: boolean): void {
-  if (dugIn) bend.makeRotationX(-0.3 * low).setPosition(0, -0.45 * low, 0.15 * low);
-  else bend.makeRotationX(-1.38 * low).setPosition(0, 0.22 * low, 0.9 * low);
-  matrix.multiply(bend);
-}
-
-const bend = new THREE.Matrix4();
-const turn = new THREE.Matrix4();
-
-/** The model's own texture, with team paint on upper surfaces. */
-function unitMaterial(
-  map: THREE.Texture | null,
-  { paintFrom, paintWidth, brightness }: Look,
-): THREE.Material {
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vPaint;")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        vPaint = smoothstep(0.25, 0.6, normal.y) * step(${paintFrom.toFixed(2)}, position.y)
-          * step(abs(position.x), ${paintWidth.toFixed(2)});`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vPaint;")
-      .replace(
-        "#include <color_fragment>",
-        `float worn = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-        // Paint that has worn through where the texture is dark or rusty.
-        vec3 paint = vColor.rgb * (0.35 + worn * 3.2);
-        diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, 0.06 + 0.76 * vPaint);`,
-      );
-  };
-  // Three.js would otherwise share one program between different looks.
-  material.customProgramCacheKey = () => `unit ${paintFrom} ${paintWidth} ${brightness}`;
-  return material;
-}
+const [tilted, turned] = [new THREE.Matrix4(), new THREE.Matrix4()];

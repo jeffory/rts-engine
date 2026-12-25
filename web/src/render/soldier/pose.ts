@@ -1,0 +1,227 @@
+/**
+ * How a soldier holds themselves. A pose says where the hips and the feet are
+ * and how the back is bent. The knees follow from that, so a foot that stands
+ * on the ground stays there.
+ *
+ * Angles are in radians. Leaning forward and turning right are positive.
+ */
+
+import * as THREE from "three";
+import {
+  ARMS,
+  along,
+  BONES,
+  HEAD,
+  LEFT_LEG,
+  type Leg,
+  PELVIS,
+  RIGHT_LEG,
+  type Rig,
+  type Spot,
+  TORSO,
+} from "./rig.ts";
+
+/** Numbers that `bend` writes: three rows of four for each bone. */
+export const BONE_NUMBERS = BONES * 12;
+
+export interface Foot {
+  /** Of the ankle, in metres to the right of and ahead of the middle. */
+  x: number;
+  ahead: number;
+  /** Of the sole above the ground. */
+  lift: number;
+  /** Heel up is positive. It then stands on the toes. */
+  pitch: number;
+  turn: number;
+  /** Which way the knee points. */
+  kneeOut: number;
+  kneeUp: number;
+  kneeAhead: number;
+}
+
+export interface Pose {
+  /** Of the hips, from where they are in the model. */
+  up: number;
+  ahead: number;
+  side: number;
+  pitch: number;
+  yaw: number;
+  roll: number;
+  /** Of the back, on top of what the hips do. */
+  bend: number;
+  twist: number;
+  sway: number;
+  nod: number;
+  look: number;
+  /** Raises the weapon, points it to the right, and pushes it back and up. */
+  raise: number;
+  across: number;
+  back: number;
+  heave: number;
+  left: Foot;
+  right: Foot;
+}
+
+export type Changes = Partial<Omit<Pose, "left" | "right">> & {
+  left?: Partial<Foot>;
+  right?: Partial<Foot>;
+};
+
+function atRest({ ankle, toes }: Leg): Foot {
+  const [x, , z] = ankle;
+  return { x, ahead: -z, lift: 0, pitch: 0, turn: toes, kneeOut: 0, kneeUp: 0, kneeAhead: 1 };
+}
+
+const STRAIGHT = {
+  up: 0,
+  ahead: 0,
+  side: 0,
+  pitch: 0,
+  yaw: 0,
+  roll: 0,
+  bend: 0,
+  twist: 0,
+  sway: 0,
+  nod: 0,
+  look: 0,
+  raise: 0,
+  across: 0,
+  back: 0,
+  heave: 0,
+};
+
+/** The pose in which the model was made, with some things changed. */
+export function pose(rig: Rig, changes: Changes = {}): Pose {
+  return {
+    ...STRAIGHT,
+    ...changes,
+    left: { ...atRest(rig.left), ...changes.left },
+    right: { ...atRest(rig.right), ...changes.right },
+  };
+}
+
+const FOOT_NUMBERS = Object.keys(atRestNowhere()) as (keyof Foot)[];
+const POSE_NUMBERS = Object.keys(STRAIGHT) as (keyof typeof STRAIGHT)[];
+
+function atRestNowhere(): Foot {
+  return { x: 0, ahead: 0, lift: 0, pitch: 0, turn: 0, kneeOut: 0, kneeUp: 0, kneeAhead: 0 };
+}
+
+function mixFeet(a: Foot, b: Foot, t: number): Foot {
+  const out = { ...a };
+  for (const key of FOOT_NUMBERS) out[key] += (b[key] - a[key]) * t;
+  return out;
+}
+
+/** From one pose, at 0, to another, at 1. */
+export function mix(a: Pose, b: Pose, t: number): Pose {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const out = { ...a, left: mixFeet(a.left, b.left, t), right: mixFeet(a.right, b.right, t) };
+  for (const key of POSE_NUMBERS) out[key] += (b[key] - a[key]) * t;
+  return out;
+}
+
+const bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
+const boneAt = (index: number): THREE.Matrix4 => bones[index] as THREE.Matrix4;
+const [pelvis, torso, head, arms] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD), boneAt(ARMS)];
+const euler = new THREE.Euler();
+const [shift, turn] = [new THREE.Matrix4(), new THREE.Matrix4()];
+
+/** out = out · (turn about a joint, then move). */
+function hinge(
+  out: THREE.Matrix4,
+  [x, y, z]: Spot,
+  pitch: number,
+  yaw: number,
+  roll: number,
+  move: Spot = [0, 0, 0],
+  order: THREE.EulerOrder = "YXZ",
+): void {
+  out.multiply(shift.makeTranslation(x + move[0], y + move[1], z + move[2]));
+  out.multiply(turn.makeRotationFromEuler(euler.set(-pitch, -yaw, -roll, order)));
+  out.multiply(shift.makeTranslation(-x, -y, -z));
+}
+
+/** From the ankle to the ball of the foot, and to the heel. */
+const [TOE_M, HEEL_M] = [0.24, 0.07];
+
+/**
+ * Writes the bones, three rows of four numbers each. `ground` is the height of
+ * the ground to the right and ahead of the middle.
+ */
+export function bend(
+  out: Float32Array,
+  offset: number,
+  rig: Rig,
+  p: Pose,
+  ground: (right: number, ahead: number) => number,
+): void {
+  pelvis.identity();
+  hinge(pelvis, rig.middle, p.pitch, p.yaw, p.roll, [p.side, p.up, -p.ahead]);
+  torso.copy(pelvis);
+  hinge(torso, rig.waist, p.bend, p.twist, p.sway);
+  head.copy(torso);
+  hinge(head, rig.neck, p.nod, p.look, 0);
+  arms.copy(torso);
+  // Sideways first, so that it means the same however high the weapon points.
+  hinge(arms, rig.shoulder, -p.raise, p.across, 0, [0, p.heave, p.back], "XYZ");
+  bendLeg(LEFT_LEG, rig.left, p.left, ground);
+  bendLeg(RIGHT_LEG, rig.right, p.right, ground);
+  for (let bone = 0; bone < BONES; bone++) {
+    const { elements } = boneAt(bone);
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 4; column++) {
+        out[offset + bone * 12 + row * 4 + column] = elements[column * 4 + row] ?? 0;
+      }
+    }
+  }
+}
+
+const [hip, knee, ankle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [way, bow, axis] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+/** Puts the foot where it should be, and the knee where the leg then has it. */
+function bendLeg(
+  bone: number,
+  rest: Leg,
+  foot: Foot,
+  ground: (right: number, ahead: number) => number,
+): void {
+  hip.set(...rest.hip).applyMatrix4(pelvis);
+
+  // On its toes or its heel, the ankle moves around the one that stands.
+  const pivot = foot.pitch > 0 ? TOE_M : -HEEL_M;
+  const [sin, cos] = [Math.sin(foot.pitch), Math.cos(foot.pitch)];
+  const height = rest.ankle[1];
+  const forward = pivot - pivot * cos + height * sin;
+  const rise = height * cos + pivot * sin;
+  ankle.set(
+    foot.x + Math.sin(foot.turn) * forward,
+    ground(foot.x, foot.ahead) + foot.lift + rise,
+    -foot.ahead - Math.cos(foot.turn) * forward,
+  );
+
+  const { thigh, shin } = rest;
+  way.subVectors(ankle, hip);
+  const far = Math.min(way.length(), (thigh + shin) * 0.998);
+  way.normalize();
+  ankle.copy(hip).addScaledVector(way, far);
+  bow.set(foot.kneeOut * (bone === LEFT_LEG ? -1 : 1), foot.kneeUp, -foot.kneeAhead);
+  bow.addScaledVector(way, -bow.dot(way)).normalize();
+  const reach = (thigh * thigh - shin * shin + far * far) / (2 * far);
+  knee
+    .copy(hip)
+    .addScaledVector(way, reach)
+    .addScaledVector(bow, Math.sqrt(Math.max(0, thigh * thigh - reach * reach)));
+  axis.crossVectors(way, bow);
+
+  along(boneAt(bone), hip, knee, axis).multiply(rest.thighHome);
+  along(boneAt(bone + 1), knee, ankle, axis).multiply(rest.shinHome);
+  const [x, y, z] = rest.ankle;
+  boneAt(bone + 2)
+    .makeRotationFromEuler(euler.set(-foot.pitch, -foot.turn, 0, "YXZ"))
+    .setPosition(ankle)
+    .multiply(turn.makeRotationY(rest.toes))
+    .multiply(shift.makeTranslation(-x, -y, -z));
+}

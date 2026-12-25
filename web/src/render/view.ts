@@ -55,8 +55,13 @@ export class View {
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
     this.units = new UnitView(kinds, weapons);
-    this.effects = new Effects(this.ground, SUN_DIRECTION, kinds, weapons, (x, z) =>
-      this.structures.slitAt(x, z),
+    this.effects = new Effects(
+      this.ground,
+      SUN_DIRECTION,
+      kinds,
+      weapons,
+      (x, z) => this.structures.slitAt(x, z),
+      (entity) => this.units.muzzle(entity),
     );
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);

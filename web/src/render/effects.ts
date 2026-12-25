@@ -84,6 +84,7 @@ export class Effects {
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
   readonly #slitAt: (x: number, z: number) => number | undefined;
+  readonly #muzzleOf: (entity: number) => THREE.Vector3 | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
@@ -96,8 +97,10 @@ export class Effects {
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
     slitAt: (x: number, z: number) => number | undefined,
+    muzzleOf: (entity: number) => THREE.Vector3 | undefined,
   ) {
     this.#slitAt = slitAt;
+    this.#muzzleOf = muzzleOf;
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
@@ -144,7 +147,7 @@ export class Effects {
     delay: number,
   ): void {
     const { x, z, toX, toZ, hit } = event;
-    const from = this.#muzzle(x, z, toX, toZ, muzzle);
+    const from = this.#muzzle(event, muzzle);
     const ground = this.#ground.heightAt(toX, toZ);
     const slit = this.#slitAt(toX, toZ);
     const body = slit ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
@@ -227,7 +230,7 @@ export class Effects {
 
   #launch(event: BattleEvent & { type: "launch" }, look: GunLook, delay: number): void {
     const { x, z, toX, toZ, seconds } = event;
-    const from = this.#muzzle(x, z, toX, toZ, look.muzzle);
+    const from = this.#muzzle(event, look.muzzle);
     this.#flash(from, look.flash, delay);
     this.#puffs(from, 4, 1.4, DUST, 1.4, delay);
     // Thrown so that it comes down on time from well above the battle.
@@ -399,13 +402,20 @@ export class Effects {
     for (const [id, { seen }] of this.#tracks) if (seen !== this.#frame) this.#tracks.delete(id);
   }
 
-  /** In a trench the muzzle rests on the edge. */
-  #muzzle(x: number, z: number, toX: number, toZ: number, height: number): Point {
+  /**
+   * At the end of the gun if that can be seen, or else at some height in front
+   * of whoever fires. In a trench the muzzle rests on the edge.
+   */
+  #muzzle(
+    { entity, x, z, toX, toZ }: BattleEvent & { type: "shot" | "launch" },
+    height: number,
+  ): Point {
     const [dx, dz] = [toX - x, toZ - z];
     const length = Math.hypot(dx, dz) || 1;
-    const standing = () =>
-      Math.max(this.#ground.heightAt(x, z) + height, this.#lip(x, z, toX, toZ));
-    const y = this.#slitAt(x, z) ?? standing();
+    const lip = () => this.#lip(x, z, toX, toZ);
+    const gun = this.#muzzleOf(entity);
+    if (gun) return [gun.x, Math.max(gun.y, lip()), gun.z];
+    const y = this.#slitAt(x, z) ?? Math.max(this.#ground.heightAt(x, z) + height, lip());
     return [x + (dx / length) * 0.7, y, z + (dz / length) * 0.7];
   }
 

@@ -42,7 +42,7 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 ## Milestone 2: terrain and camera
 
-**The look, chosen by the project owner from browser mockups:** low sun and dust, timber-lined trenches, and generated models for units. The last one replaces "simple shapes" in the brief. The models have no skeleton, so soldiers do not animate.
+**The look, chosen by the project owner from browser mockups:** low sun and dust, timber-lined trenches, and generated models for units. The last one replaces "simple shapes" in the brief. The models came without a skeleton. Soldiers have since been given joints, see "After the slice".
 
 **Ground is whole centimetres in 1 m cells, with a surface type per cell.** The surface decides colour, scattered stones and whether a step is drawn as a wall or a slope. Ruin walls are cells of tall masonry, not objects. Movement, line of sight and cover will then treat them like any other ground.
 
@@ -118,8 +118,6 @@ Known limits:
 
 **Infantry climb out of a trench only when that is where they are going.** Before, people who stepped aside for each other in a trench were pushed up its wall and stood outside. Now a push along or against the wall slides along it.
 
-**Diggers rock back and forth.** The generated models have no skeleton, so there is no digging animation to play. The movement is applied to the whole model.
-
 **Every shader is compiled while the page loads.** Three.js compiles a shader when it first draws a mesh that needs it. The first timber wall on a map without trenches cost 16 ms in one frame, and that frame came late. Meshes for units and marks now stay in the scene while they are empty, and a speck of timber, grass and stone is always drawn. A browser test counts shaders and fails if one is added during a battle.
 
 **The scenario `digging` is the gate for this milestone.** A light vehicle drives towards the nearer of two gaps in a rock wall while four squads dig a trench across it. At tick 270, 35 m short of it, the strip not yet dug has become too narrow for the vehicle, and it turns off to the other gap, 120 m further east. A heavy vehicle then crosses the trench and a rifle squad is sent into it. It passed with 40 seeds, and `check.sh` runs 8. A browser test checks that the route goes through the near gap first and through the far one afterwards.
@@ -152,8 +150,6 @@ Known limits:
 **Attack-move stops a squad as soon as it has a target, and it goes on two seconds after the last one.** An order to attack one enemy follows it until it is dead.
 
 **Things to see travel with the snapshot as events.** Shots, launches, blasts and deaths are kept from every tick, also from those that no snapshot was taken after. They are not part of the hashed state. Smoke, dirt, flashes and tracers move on the graphics card, so the page only writes a few numbers for each when it starts.
-
-**Soldiers have no skeleton, so they lie down and fall over as a whole.** Pinned squads lie flat. In a trench they duck.
 
 **Scenarios can ask for a share of seeds.** `pass_percent` gives the least and the most, because "wins 80% of the time" is a fact about many battles. `truce` stops all shooting in the scenarios about movement.
 
@@ -297,6 +293,18 @@ Known limits:
 
 **Health is one bar for each unit and not for each soldier.** Squads are what the player commands, and eight bars in a trench would hide it. It is drawn in whole pixels by one draw call.
 
+**Soldiers got joints without new models.** The page works out ten bones when it loads a model: hips, back, head, arms with the weapon, and three for each leg. Only the places of the joints are measured by hand (`web/src/render/soldier/rig.ts`). The arms and the weapon move as one piece, because in the generated models they are one. Reloading and throwing would need new models. The alternative was a rigging service or Blender for each model, which would have to be done again whenever one is replaced.
+
+**Movements are calculated, not recorded.** A pose is a few dozen numbers, such as how low the hips are and where each foot stands. The knees follow from that. Feet therefore stay where they were put at any speed and on any slope, any two poses can be mixed, and a soldier falls from what it was just doing. Recorded clips would slide at every speed but one. The project owner chose the movements from a preview in the browser.
+
+**The simulation knows nothing of this.** What a soldier is seen doing follows from its speed, from being suppressed, pinned or at work, and from the shots it fires. Nothing was added to the snapshot, and results do not depend on it.
+
+**Bones reach the graphics card as a texture, with only the rows in use sent.** All copies of a model are still one draw call, and one more for the shadows. Three.js can bend a model by bones, but only one copy for each draw call.
+
+**In a trench nobody lies down.** They stand to fire over the edge, get on one knee when pinned, and slump down when they die. The preview had them kneel to fire, but the bank is higher than that. The carrier of a mortar never lies down either, because the tube is as tall as its carrier.
+
+**The creatures still move as one piece.** They would need joints measured for a body with other legs.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -305,7 +313,8 @@ Known limits:
 - Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
-- Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Frame times still suffer if a battle is on the screen meanwhile.
+- Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
+- A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.

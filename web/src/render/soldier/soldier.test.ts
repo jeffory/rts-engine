@@ -1,0 +1,185 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import { MANNERS, strideAt } from "./moves.ts";
+import type { Pose } from "./pose.ts";
+import { giveJoints, type Rig } from "./rig.ts";
+import { type Situation, Soldier } from "./soldier.ts";
+import { loadGeometry } from "./testing.ts";
+
+const FRAME = 1 / 60;
+const CALM: Situation = {
+  heading: 0,
+  suppressed: false,
+  pinned: false,
+  working: false,
+  dugIn: false,
+};
+const rigs = new Map<string, Rig>();
+beforeAll(async () => {
+  for (const model of ["rifleman", "engineer"]) {
+    rigs.set(model, giveJoints(model, await loadGeometry(model)));
+  }
+});
+
+/** Somebody who can be told what goes on around them for some time. */
+class Actor {
+  readonly soldier: Soldier;
+  readonly seen: Pose[] = [];
+
+  constructor(model = "rifleman", id = 0) {
+    const [rig, manner] = [rigs.get(model), MANNERS[model]];
+    if (!rig || !manner) throw new Error(model);
+    this.soldier = new Soldier(id, rig, manner);
+  }
+
+  /** `speed` is in metres per second, backwards if negative. */
+  live(seconds: number, speed = 0, around: Partial<Situation> = {}): this {
+    for (let t = 0; t < seconds - 1e-9; t += FRAME) {
+      this.soldier.advance(speed * FRAME, { ...CALM, ...around }, FRAME);
+      this.seen.push(this.soldier.pose());
+    }
+    return this;
+  }
+
+  get doing(): string {
+    return this.soldier.doing;
+  }
+}
+
+describe("what a soldier does", () => {
+  test("follows from how fast it moves and how much it is shot at", () => {
+    const doing = (speed: number, around: Partial<Situation>) =>
+      new Actor().live(1, speed, around).doing;
+    expect(doing(0, {})).toBe("stand");
+    expect(doing(4.2, {})).toBe("run");
+    expect(doing(2.5, { suppressed: true })).toBe("duck");
+    expect(doing(0, { suppressed: true })).toBe("kneel");
+    expect(doing(0, { suppressed: true, pinned: true })).toBe("prone");
+    expect(doing(1.4, { suppressed: true, pinned: true })).toBe("crawl");
+  });
+
+  test("in a trench is never to lie down", () => {
+    const pinned = { suppressed: true, pinned: true, dugIn: true };
+    expect(new Actor().live(1, 0, pinned).doing).toBe("huddle");
+    expect(new Actor().live(1, 1.3, pinned).doing).toBe("duck");
+  });
+
+  test("is to dig when it has work, but only on the spot", () => {
+    expect(new Actor("engineer").live(1, 0, { working: true }).doing).toBe("dig");
+    expect(new Actor("engineer").live(1, 2, { working: true }).doing).toBe("run");
+    // Without a shovel it stands by.
+    expect(new Actor("rifleman").live(1, 0, { working: true }).doing).toBe("stand");
+  });
+
+  test("does not flicker when others push it about a little", () => {
+    const actor = new Actor().live(1);
+    for (let i = 0; i < 30; i++) actor.live(0.05, 0.5).live(0.05, 0);
+    expect(actor.doing).toBe("stand");
+  });
+});
+
+describe("a shot", () => {
+  test("brings the weapon up quickly, and it stays up for a while", () => {
+    const actor = new Actor().live(1);
+    const low = actor.soldier.pose().raise;
+    actor.soldier.fire(0);
+    expect(actor.live(0.15).doing).toBe("aim");
+    expect(actor.soldier.pose().raise).toBeGreaterThan(low + 0.4);
+    expect(actor.live(1.8).doing).toBe("aim");
+    expect(actor.live(3).doing).toBe("stand");
+  });
+
+  test("off to the side turns the back there", () => {
+    const twist = (side: number) => {
+      const actor = new Actor().live(1);
+      actor.soldier.fire(side);
+      return actor.live(0.3).soldier.pose().twist;
+    };
+    expect(twist(0.8)).toBeGreaterThan(twist(-0.8) + 0.8);
+  });
+
+  test("keeps the weapon on the target while the body turns", () => {
+    const actor = new Actor().live(1);
+    actor.soldier.fire(0.8);
+    const aside = actor.live(0.4).soldier.pose().twist;
+    const facing = actor.live(0.4, 0, { heading: 0.8 }).soldier.pose().twist;
+    expect(facing).toBeLessThan(aside - 0.4);
+    // Nearly south from the east and from the west is almost the same.
+    const other = new Actor().live(1, 0, { heading: 3.1 });
+    other.soldier.fire(-3.1);
+    const across = other.live(0.4, 0, { heading: 3.1 }).soldier.pose().twist;
+    expect(Math.abs(across - facing)).toBeLessThan(0.1);
+  });
+
+  test("on the run does not stop the legs", () => {
+    const actor = new Actor().live(1, 4);
+    actor.soldier.fire(0);
+    expect(actor.live(0.2, 4).doing).toBe("run");
+  });
+});
+
+describe("the picture", () => {
+  test("changes smoothly, whatever happens", () => {
+    const actor = new Actor();
+    const pinned = { suppressed: true, pinned: true };
+    actor.live(1).live(1, 4.2).live(0.1, 2.5, { suppressed: true });
+    actor.live(0.2, 0, pinned).live(0.1).live(2, 1.4, pinned).live(0.7, 0, pinned);
+    actor.soldier.fire(0.5);
+    actor.live(1).live(1, 4.2);
+    for (let i = 1; i < actor.seen.length; i++) {
+      const [a, b] = [actor.seen[i - 1], actor.seen[i]];
+      if (!a || !b) continue;
+      // Per frame: 9 cm for the hips, and a tenth of a turn for the body.
+      expect(Math.abs(a.up - b.up), `hips, frame ${i}`).toBeLessThan(0.09);
+      expect(Math.abs(a.pitch - b.pitch), `body, frame ${i}`).toBeLessThan(0.2);
+    }
+  });
+
+  test("goes down by way of the knees", () => {
+    const actor = new Actor().live(1);
+    actor.live(1, 0, { suppressed: true, pinned: true });
+    const halfway = actor.seen.find(({ up }) => up < -0.38);
+    // The hips are as low as when kneeling, and the back is not down yet.
+    expect(halfway?.pitch).toBeLessThan(0.4);
+    expect(actor.soldier.pose().pitch).toBeGreaterThan(1.3);
+  });
+
+  test("steps with the ground that goes by", () => {
+    const actor = new Actor().live(2, 4);
+    const before = actor.soldier.pose();
+    // One whole pair of steps later.
+    actor.soldier.advance(strideAt(4), CALM, strideAt(4) / 4);
+    expect(actor.soldier.pose().left.ahead).toBeCloseTo(before.left.ahead, 2);
+    // Backwards, the feet go the other way.
+    actor.soldier.advance(-0.3, CALM, 0.3 / 4);
+    const back = actor.soldier.pose();
+    actor.soldier.advance(0.3, CALM, 0.3 / 4);
+    expect(actor.soldier.pose().left.ahead).toBeCloseTo(before.left.ahead, 1);
+    expect(back.left.ahead).not.toBeCloseTo(before.left.ahead, 1);
+  });
+
+  test("stands still while the battle is paused", () => {
+    const actor = new Actor().live(0.3, 4).live(0.1);
+    const before = actor.soldier.pose();
+    actor.soldier.advance(0, { ...CALM, pinned: true }, 0);
+    expect(actor.soldier.pose()).toEqual(before);
+  });
+
+  test("is right at once after a jump in time", () => {
+    const actor = new Actor().live(0.5, 4);
+    actor.soldier.advance(0, { ...CALM, suppressed: true, pinned: true }, 12);
+    expect(actor.soldier.pose().pitch).toBeGreaterThan(1.3);
+  });
+
+  test("does not start from a pose that nobody has seen", () => {
+    // Out of view, poses are not worked out.
+    const { soldier } = new Actor().live(0.5);
+    for (let i = 0; i < 60; i++) soldier.advance(0.07, CALM, FRAME);
+    for (let i = 0; i < 3; i++) soldier.advance(0, { ...CALM, pinned: true }, FRAME);
+    expect(soldier.pose().pitch).toBeGreaterThan(1.3);
+  });
+
+  test("differs from one soldier to the next", () => {
+    const [a, b] = [0, 1].map((id) => new Actor("rifleman", id).live(1, 4).soldier.pose());
+    expect(a?.left.ahead).not.toBeCloseTo(b?.left.ahead ?? 0, 1);
+  });
+});

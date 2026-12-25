@@ -1,0 +1,181 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import * as moves from "./moves.ts";
+import type { Pose } from "./pose.ts";
+import { ARMS, LEFT_LEG, RIGHT_LEG } from "./rig.ts";
+import { Mannequin, MODELS, type Point } from "./testing.ts";
+
+const { MANNERS, NO_SHOT } = moves;
+const CALM = { shot: NO_SHOT, seconds: 0 };
+const bodies = new Map<string, Mannequin>();
+beforeAll(async () => {
+  for (const model of MODELS) bodies.set(model, await Mannequin.of(model));
+});
+
+function cast(model: string) {
+  const body = bodies.get(model);
+  const manner = MANNERS[model];
+  if (!body || !manner) throw new Error(model);
+  return { body, rig: body.rig, manner };
+}
+const times = (count: number) => Array.from({ length: count }, (_, i) => i / count);
+const top = (points: Point[]) => Math.max(...points.map(({ y }) => y));
+
+describe.each(MODELS)("the %s", (model) => {
+  test("runs without sliding over the ground", () => {
+    const { body, rig, manner } = cast(model);
+    for (const [move, speed] of [
+      [moves.run, 4.2],
+      [moves.run, 3.2],
+      [moves.duck, 2.5],
+      [moves.duck, 2.1],
+    ] as const) {
+      for (const [side, bone] of [
+        ["left", LEFT_LEG],
+        ["right", RIGHT_LEG],
+      ] as const) {
+        const { ankle, toes } = rig[side];
+        const ball = [ankle[0] + Math.sin(toes) * 0.24, 0, ankle[2] - Math.cos(toes) * 0.24];
+        let down: [x: number, z: number] | undefined;
+        for (const t of times(120)) {
+          // From where this foot comes down.
+          const phase = t + (side === "left" ? 0 : 0.5);
+          const pose = move(rig, manner, phase, speed, NO_SHOT);
+          if (pose[side].lift > 0) continue;
+          const [x, y, z] = body.joint(bone + 2, ball as [number, number, number], pose);
+          const at: [number, number] = [x, z - t * moves.strideAt(speed)];
+          down ??= at;
+          const slid = Math.hypot(at[0] - down[0], at[1] - down[1]);
+          expect(slid, `${move.name} at ${speed}, ${side}, ${t}`).toBeLessThan(0.03);
+          // The last push leaves the ground a little early.
+          expect(Math.abs(y)).toBeLessThan(0.1);
+        }
+        expect(down).toBeDefined();
+      }
+    }
+  });
+
+  test("never sinks into the ground", () => {
+    const { body, rig, manner } = cast(model);
+    const start = moves.stand(rig, 0);
+    const all: [name: string, poses: Pose[]][] = [
+      ["run", times(16).map((t) => moves.run(rig, manner, t, 4.2, NO_SHOT))],
+      ["duck", times(16).map((t) => moves.duck(rig, manner, t, 2.5, NO_SHOT))],
+      ["stand", times(8).map((t) => moves.stand(rig, t * 14))],
+      ["aim", [moves.aim(rig, manner, CALM)]],
+      ["kneel", [moves.kneel(rig, manner, CALM)]],
+      ["huddle", [moves.huddle(rig, manner, 0)]],
+      ["prone", times(8).map((t) => moves.prone(rig, manner, { ...CALM, seconds: t * 5 }))],
+      ["crawl", times(16).map((t) => moves.crawl(rig, manner, t))],
+      ["dig", times(16).map((t) => moves.dig(rig, t * moves.DIG_SECONDS))],
+      ...moves.WAYS.map((way): [string, Pose[]] => [
+        `fall ${way}`,
+        [0.1, 0.3, 0.5, 0.7, 3].map((t) => moves.fall(rig, manner, start, way, t)),
+      ]),
+    ];
+    // The blade of a shovel does go in.
+    const deep = (name: string, part: string) => (name === "dig" && part === "arms" ? 0.5 : 0.13);
+    for (const [name, poses] of all) {
+      poses.forEach((pose, i) => {
+        for (const part of ["legs", "body", "arms"] as const) {
+          const points = body.points(pose).filter((point) => point.part === part);
+          const low = Math.min(...points.map(({ y }) => y));
+          expect(low, `${name} ${i}, ${part}`).toBeGreaterThan(-deep(name, part));
+        }
+      });
+    }
+  });
+
+  test("gets lower the more it is shot at", () => {
+    const { body, rig, manner } = cast(model);
+    const height = (pose: Pose) => top(body.points(pose).filter(({ part }) => part === "body"));
+    const standing = height(moves.stand(rig, 0));
+    const kneeling = height(moves.kneel(rig, manner, CALM));
+    const lying = height(moves.prone(rig, manner, CALM));
+    expect(standing).toBeGreaterThan(1.95);
+    expect(kneeling).toBeLessThan(standing - 0.35);
+    expect(lying).toBeLessThan(kneeling - 0.1);
+    // Nobody can lie on a mortar.
+    if (!manner.planted) expect(lying).toBeLessThan(1);
+    expect(height(moves.crawl(rig, manner, 0.3))).toBeLessThan(manner.planted ? 1.85 : 1.05);
+    expect(height(moves.duck(rig, manner, 0.2, 2.5, NO_SHOT))).toBeLessThan(
+      height(moves.run(rig, manner, 0.2, 2.5, NO_SHOT)) - 0.08,
+    );
+  });
+
+  test("falls from what it was doing and then lies still", () => {
+    const { body, rig, manner } = cast(model);
+    const start = moves.run(rig, manner, 0.3, 4.2, NO_SHOT);
+    for (const way of moves.WAYS) {
+      expect(moves.fall(rig, manner, start, way, 0)).toEqual(start);
+      const down = moves.fall(rig, manner, start, way, moves.FALL_SECONDS);
+      const later = moves.fall(rig, manner, start, way, moves.FALL_SECONDS + 5);
+      expect(Math.abs(down.up - later.up)).toBeLessThan(0.002);
+      expect(Math.abs(down.bend - later.bend)).toBeLessThan(0.002);
+      const highest = top(body.points(later).filter(({ part }) => part !== "arms"));
+      const sits = way === "slump" || (manner.planted && way !== "back");
+      expect(highest, way).toBeLessThan(sits ? 1.35 : 1);
+    }
+  });
+});
+
+/** Which way the weapon points, in radians to the right of and above level. */
+function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
+  const { muzzle } = body.rig;
+  if (!muzzle) throw new Error("it has no gun");
+  // The barrel, from a hand's width behind its end.
+  const at = body.geometry.getAttribute("position");
+  let rear = muzzle;
+  let far = 0;
+  body.points(pose).forEach(({ part }, i) => {
+    const point = [at.getX(i), at.getY(i), at.getZ(i)] as const;
+    const away = Math.hypot(...point.map((v, k) => v - (muzzle[k] ?? 0)));
+    if (part === "arms" && away > far && point[1] > 0.9) [rear, far] = [point, away];
+  });
+  const [from, to] = [body.joint(ARMS, rear, pose), body.joint(ARMS, muzzle, pose)];
+  const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  return { right: Math.atan2(dx, -dz), up: Math.atan2(dy, Math.hypot(dx, dz)) };
+}
+
+describe.each(["rifleman", "gunner"])("the weapon of the %s", (model) => {
+  test("points at the target, whether standing, kneeling or lying", () => {
+    const { body, rig, manner } = cast(model);
+    for (const pose of [
+      moves.aim(rig, manner, CALM),
+      moves.kneel(rig, manner, { shot: { ago: 5, side: 0 }, seconds: 0 }),
+      moves.prone(rig, manner, CALM),
+    ]) {
+      const { right, up } = pointing(body, pose);
+      expect(Math.abs(right)).toBeLessThan(0.3);
+      expect(Math.abs(up)).toBeLessThan(0.3);
+    }
+  });
+
+  test("turns to a target off to the side, also on the run", () => {
+    const { body, rig, manner } = cast(model);
+    for (const side of [-0.9, -0.4, 0.4, 0.9]) {
+      const shot = { ago: 0.2, side };
+      for (const [name, pose] of [
+        ["aim", moves.aim(rig, manner, { shot, seconds: 0 })],
+        ["run", moves.run(rig, manner, 0.25, 4.2, shot)],
+      ] as const) {
+        const off = pointing(body, pose).right - side;
+        expect(Math.abs(off), `${name} at ${side}`).toBeLessThan(0.45);
+      }
+    }
+  });
+
+  test("kicks when it fires", () => {
+    const { rig, manner } = cast(model);
+    const back = (ago: number) =>
+      moves.aim(rig, manner, { shot: { ago, side: 0 }, seconds: 0 }).back;
+    expect(back(0.03)).toBeGreaterThan(back(0) + 0.01);
+    expect(back(0.03)).toBeGreaterThan(back(0.5) + 0.01);
+  });
+});
+
+test("a pair of steps ends as it began", () => {
+  const { rig, manner } = cast("rifleman");
+  const [a, b] = [0.2, 3.2].map((phase) => moves.run(rig, manner, phase, 4, NO_SHOT));
+  expect(a?.left.ahead).toBeCloseTo(b?.left.ahead ?? 9, 6);
+  expect(a?.up).toBeCloseTo(b?.up ?? 9, 6);
+});

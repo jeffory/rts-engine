@@ -1,0 +1,498 @@
+/** What soldiers do, as poses that depend on time or on the distance gone. */
+
+import { type Changes, type Foot, mix, type Pose, pose } from "./pose.ts";
+import type { Rig } from "./rig.ts";
+
+const clamp = (x: number): number => Math.min(1, Math.max(0, x));
+const smooth = (from: number, to: number, x: number): number => {
+  const t = clamp((x - from) / (to - from));
+  return t * t * (3 - 2 * t);
+};
+const lerp = (from: number, to: number, t: number): number => from + (to - from) * t;
+const TURN = 2 * Math.PI;
+
+/** How each one carries what they have. */
+export interface Manner {
+  /** Brings the weapon to the target when firing. The twist is of the back. */
+  aim: readonly [raise: number, across: number, twist: number];
+  /** While running. */
+  carry: readonly [raise: number, across: number, heave: number];
+  /** The same lying down, where ahead is past the head. */
+  prone: readonly [raise: number, across: number, heave: number, back: number];
+  /** Extra room under the chest for what they lie on. */
+  thick: number;
+  /** How hard a shot kicks. */
+  kick: number;
+  /** Feet apart while running, on top of the usual. */
+  wide: number;
+  digs: boolean;
+  /** The tube stands on the ground whenever its carrier does. */
+  planted: boolean;
+}
+
+const RIFLE: Manner = {
+  aim: [0.6, 0.45, 0.3],
+  carry: [0.12, 0.1, 0],
+  prone: [1.85, 0.75, 0.05, 0],
+  thick: 0,
+  kick: 1,
+  wide: 0,
+  digs: false,
+  planted: false,
+};
+/** By the name of the model. */
+export const MANNERS: Record<string, Manner> = {
+  rifleman: RIFLE,
+  engineer: {
+    ...RIFLE,
+    aim: [0.15, 0.1, 0.1],
+    carry: [0.1, 0.1, 0.05],
+    prone: [0.12, 0, 0.05, 0.34],
+    thick: 0,
+    digs: true,
+  },
+  gunner: {
+    ...RIFLE,
+    aim: [0.05, 0.65, 0.5],
+    carry: [0.06, 0, 0.03],
+    prone: [1.5, 1.15, 0.05, 0.2],
+    thick: 0.12,
+    kick: 0.5,
+    wide: 0.05,
+  },
+  mortar: {
+    ...RIFLE,
+    aim: [0, 0, 0],
+    carry: [1.05, 0, 0.12],
+    prone: [0, 0, 0, 0],
+    kick: 1.3,
+    planted: true,
+  },
+};
+
+/** The last shot somebody fired. */
+export interface Shot {
+  /** Seconds since then. */
+  ago: number;
+  /** Where the target was, in radians to the right of straight ahead. */
+  side: number;
+}
+export const NO_SHOT: Shot = { ago: Number.POSITIVE_INFINITY, side: 0 };
+
+export interface Moment {
+  shot: Shot;
+  /** Runs on while they stay in place, to keep them from freezing. */
+  seconds: number;
+}
+
+/** The back and the arms cannot turn any further than this. */
+const MOST_SIDE = 1.2;
+
+/** Metres that a pair of steps takes at some speed. */
+export function strideAt(speed: number): number {
+  return lerp(1.35, 2.5, smooth(1.4, 3.6, speed));
+}
+export const CRAWL_STRIDE = 1;
+
+/** Where a foot is, for a stride that begins as it comes down. */
+function stepping(
+  phase: number,
+  stride: number,
+  duty: number,
+  lift: number,
+  reach: number,
+  heel: number,
+): Foot {
+  const p = phase - Math.floor(phase);
+  const ground = stride * duty;
+  const front = ground * reach;
+  const foot = {
+    x: 0,
+    ahead: 0,
+    lift: 0,
+    pitch: 0,
+    turn: 0,
+    kneeOut: 0.12,
+    kneeUp: 0,
+    kneeAhead: 1,
+  };
+  if (p < duty) {
+    const s = p / duty;
+    foot.ahead = front - ground * s;
+    foot.pitch = heel * smooth(0.45, 1, s) - 0.12 * (1 - smooth(0, 0.2, s));
+    return foot;
+  }
+  const s = (p - duty) / (1 - duty);
+  // Leaves and meets the ground at the speed at which the ground goes by.
+  const pull = -stride * (1 - duty);
+  const [s2, s3] = [s * s, s * s * s];
+  foot.ahead =
+    (2 * s3 - 3 * s2 + 1) * (front - ground) +
+    (s3 - 2 * s2 + s) * pull +
+    (3 * s2 - 2 * s3) * front +
+    (s3 - s2) * pull;
+  foot.lift = lift * Math.sin(Math.PI * s ** 0.75) ** 1.3;
+  foot.pitch = lerp(heel + 0.25 * Math.sin(Math.PI * clamp(s * 2)), -0.12, smooth(0.15, 0.9, s));
+  return foot;
+}
+
+/** The phase counts pairs of steps. Those who have just fired keep aiming on the run. */
+export function run(rig: Rig, manner: Manner, phase: number, speed: number, shot: Shot): Pose {
+  const w = smooth(1.4, 3.6, speed);
+  const [stride, duty] = [strideAt(speed), lerp(0.6, 0.37, w)];
+  const foot = (offset: number, side: number): Foot => {
+    const f = stepping(
+      phase + offset,
+      stride,
+      duty,
+      lerp(0.1, 0.36, w),
+      lerp(0.5, 0.42, w),
+      lerp(0.6, 0.85, w),
+    );
+    f.x = side * (lerp(0.13, 0.1, w) + manner.wide);
+    f.turn = side * 0.08;
+    return f;
+  };
+  const beat = TURN * (phase - duty / 2);
+  const swing = Math.cos(TURN * phase);
+  const [raise, across, heave] = manner.carry;
+  const p = pose(rig, {
+    up: lerp(-0.05, -0.045, w) - lerp(-0.02, 0.05, w) * Math.cos(2 * beat),
+    side: -0.025 * Math.cos(beat),
+    ahead: lerp(0, 0.04, w),
+    pitch: lerp(0.03, 0.12, w),
+    yaw: 0.16 * swing,
+    roll: 0.05 * Math.cos(beat),
+    bend: lerp(0.06, 0.2, w),
+    twist: -lerp(0.2, 0.34, w) * swing,
+    sway: -0.06 * Math.cos(beat),
+    nod: -lerp(0.05, 0.22, w),
+    look: 0.14 * swing,
+    raise: raise + 0.07 * w * Math.sin(2 * beat),
+    across: across + 0.05 * swing,
+    heave: heave + 0.02 * w * Math.cos(2 * beat - 0.6),
+    left: foot(0, -1),
+    right: foot(0.5, 1),
+  });
+  return aimed(manner, p, shot, 1 - smooth(0.7, 1.3, shot.ago));
+}
+
+/** Runs bent over, under fire. */
+export function duck(rig: Rig, manner: Manner, phase: number, speed: number, shot: Shot): Pose {
+  const p = run(rig, manner, phase, speed, shot);
+  p.up -= 0.12;
+  p.bend += 0.3;
+  p.nod -= 0.25;
+  return p;
+}
+
+export function stand(rig: Rig, seconds: number): Pose {
+  const breath = Math.sin(seconds * 1.7);
+  const weight = Math.sin(seconds * 0.45);
+  return pose(rig, {
+    up: -0.02 + 0.004 * breath,
+    side: 0.03 * weight,
+    roll: 0.02 * weight,
+    sway: -0.03 * weight,
+    bend: 0.03 + 0.012 * breath,
+    twist: 0.05 * Math.sin(seconds * 0.31),
+    look: 0.45 * Math.sin(seconds * 0.5) * smooth(0.2, 0.8, Math.abs(Math.sin(seconds * 0.23))),
+    raise: 0.012 * breath,
+  });
+}
+
+/** The kick of a shot, from 0 to about 0.8. */
+const kickOf = ({ kick }: Manner, { ago }: Shot): number =>
+  kick * Math.exp(-ago * 11) * smooth(0, 0.03, ago);
+
+/** Brings the weapon up to the target by some share, and adds the kick of a shot. */
+function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
+  if (share === 0) return p;
+  const kick = kickOf(manner, shot);
+  const side = Math.min(MOST_SIDE, Math.max(-MOST_SIDE, shot.side));
+  const [raise, across, twist] = manner.aim;
+  p.raise = lerp(p.raise, raise, share) + 0.1 * kick;
+  p.across = lerp(p.across, across + 0.35 * side, share);
+  p.twist = lerp(p.twist, twist + 0.65 * side, share);
+  p.look = lerp(p.look, 0.2 * side - 0.85 * twist, share);
+  p.back += 0.07 * kick;
+  p.bend -= 0.07 * kick;
+  p.nod += 0.05 * kick + 0.08 * share;
+  return p;
+}
+
+/** On its feet, with the weapon at the target. */
+export function aim(rig: Rig, manner: Manner, { shot }: Moment): Pose {
+  return aimed(
+    manner,
+    pose(rig, {
+      up: -0.08,
+      ahead: 0.05,
+      bend: 0.14,
+      left: { ahead: 0.24, x: -0.15, turn: -0.1 },
+      right: { ahead: -0.3, x: 0.17, turn: 0.6, pitch: 0.12 },
+      // The hips sink and the tube does not.
+      heave: manner.planted ? 0.08 : 0,
+    }),
+    shot,
+  );
+}
+
+function knees(rig: Rig): Pose {
+  return pose(rig, {
+    up: -0.41,
+    ahead: -0.03,
+    pitch: 0.05,
+    bend: 0.1,
+    left: { ahead: 0.32, x: -0.17, turn: -0.12, kneeOut: 0.15, kneeUp: 0.4 },
+    right: { ahead: -0.8, x: 0.15, turn: 0.15, pitch: 1.05, kneeOut: 0.25, kneeUp: -0.3 },
+  });
+}
+
+export function kneel(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose {
+  const p = knees(rig);
+  p.bend += 0.01 * Math.sin(seconds * 1.7);
+  if (manner.planted) {
+    p.heave = 0.41;
+    p.bend = 0;
+    p.pitch = 0;
+  }
+  return aimed(manner, p, shot);
+}
+
+function flat(rig: Rig, manner: Manner): Pose {
+  const [raise, across, heave, back] = manner.prone;
+  const ankles = { pitch: 1.35, kneeUp: -0.25, kneeOut: 1, kneeAhead: 0.15 };
+  return pose(rig, {
+    up: -rig.middle[1] + 0.2 + manner.thick,
+    ahead: -0.3,
+    pitch: 1.5,
+    bend: -0.2,
+    nod: -0.55,
+    raise,
+    across,
+    heave,
+    back,
+    left: { ...ankles, x: -0.24, ahead: -1.36, turn: -0.5 },
+    right: { ...ankles, x: 0.26, ahead: -1.32, turn: 0.6 },
+  });
+}
+
+/** Down on one knee and bent over, for those who cannot lie flat. */
+export function huddle(rig: Rig, manner: Manner, seconds: number): Pose {
+  const p = knees(rig);
+  const shiver = 0.012 * Math.sin(seconds * 9) * smooth(0.3, 0.9, Math.sin(seconds * 0.9));
+  p.up -= 0.03;
+  p.pitch = 0.25;
+  p.bend = 0.5 + shiver;
+  p.nod = 0.35;
+  // Holds on to the tube, or pulls the weapon in.
+  [p.raise, p.heave, p.back] = manner.planted ? [0.75, 0.62, 0.1] : [0.35, 0.05, 0.08];
+  return p;
+}
+
+/** Pinned: flat on the ground, head down, and a shot now and then. */
+export function prone(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose {
+  if (manner.planted) return huddle(rig, manner, seconds);
+  const p = flat(rig, manner);
+  const down = smooth(0.2, 0.8, Math.sin(seconds * 1.3));
+  p.nod += 0.3 * down;
+  p.bend += 0.12 * down;
+  const kick = kickOf(manner, shot);
+  p.heave -= 0.05 * kick;
+  p.ahead -= 0.025 * kick;
+  return p;
+}
+
+export function crawl(rig: Rig, manner: Manner, phase: number): Pose {
+  if (manner.planted) {
+    const p = run(rig, manner, phase * (CRAWL_STRIDE / strideAt(1.5)), 1.5, NO_SHOT);
+    p.up -= 0.16;
+    p.bend += 0.55;
+    p.nod -= 0.3;
+    p.raise += 0.1;
+    return p;
+  }
+  const p = flat(rig, manner);
+  const swing = Math.cos(TURN * phase);
+  const foot = (offset: number, side: number): Foot => {
+    const f = stepping(phase + offset, CRAWL_STRIDE, 0.55, 0.05, 0.5, 0);
+    f.ahead -= 1.08;
+    f.x = side * (0.25 + 0.14 * smooth(-1.32, -0.82, f.ahead));
+    return { ...f, pitch: 1.35, turn: side * 0.6, kneeOut: 1, kneeUp: -0.15, kneeAhead: 0.4 };
+  };
+  p.left = foot(0, -1);
+  p.right = foot(0.5, 1);
+  p.yaw = 0.2 * swing;
+  p.roll = 0.16 * swing;
+  p.twist = -0.34 * swing;
+  p.sway = 0;
+  p.look = 0.1 * swing;
+  p.across += 0.18 * swing;
+  // Lifts what is slung below the chest clear of the ground.
+  p.back += 0.7 * manner.thick;
+  p.up += 0.015 * Math.cos(2 * TURN * phase);
+  return p;
+}
+
+export const DIG_SECONDS = 1.7;
+const STANCE = {
+  left: { ahead: 0.24, x: -0.2, turn: -0.2 },
+  right: { ahead: -0.22, x: 0.2, turn: 0.45 },
+};
+/** In, lever, lift, throw and back. */
+const SPADEFUL: readonly [at: number, Changes][] = [
+  [0, { ...STANCE, up: -0.1, bend: 0.3, twist: 0.1, nod: 0.1, raise: 0.1 }],
+  [
+    0.2,
+    {
+      ...STANCE,
+      up: -0.26,
+      ahead: 0.1,
+      pitch: 0.2,
+      bend: 0.5,
+      twist: 0.2,
+      sway: -0.26,
+      nod: -0.05,
+      raise: -0.12,
+      heave: -0.08,
+    },
+  ],
+  [
+    0.42,
+    {
+      ...STANCE,
+      up: -0.3,
+      ahead: 0.02,
+      pitch: 0.2,
+      bend: 0.42,
+      twist: 0.12,
+      sway: -0.2,
+      raise: 0.05,
+      heave: -0.05,
+    },
+  ],
+  [
+    0.66,
+    {
+      ...STANCE,
+      up: -0.07,
+      bend: 0.1,
+      twist: -0.25,
+      sway: 0.1,
+      raise: 0.3,
+      look: 0.2,
+      heave: 0.04,
+    },
+  ],
+  [
+    0.8,
+    {
+      ...STANCE,
+      up: -0.05,
+      yaw: -0.15,
+      bend: 0.12,
+      twist: -0.75,
+      sway: 0.16,
+      raise: 0.42,
+      look: 0.35,
+      heave: 0.08,
+    },
+  ],
+  [1, { ...STANCE, up: -0.1, bend: 0.3, twist: 0.1, nod: 0.1, raise: 0.1 }],
+];
+
+export function dig(rig: Rig, seconds: number): Pose {
+  const t = (seconds / DIG_SECONDS) % 1;
+  const next = SPADEFUL.findIndex(([at]) => at > t);
+  const [before, after] = [SPADEFUL[next - 1], SPADEFUL[next]];
+  if (!before || !after) return pose(rig);
+  return mix(pose(rig, before[1]), pose(rig, after[1]), smooth(before[0], after[0], t));
+}
+
+/** Slumping is for a trench, where there is no room to stretch out. */
+export const WAYS = ["forward", "back", "side", "slump"] as const;
+export type Way = (typeof WAYS)[number];
+/** After this many seconds the fallen lie still. */
+export const FALL_SECONDS = 1.6;
+
+/** Falls from whatever they were doing. `t` is in seconds since they were hit. */
+export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: number): Pose {
+  // A tube cannot be fallen on. It stays standing next to its carrier.
+  const way = manner.planted && wanted !== "back" ? "slump" : wanted;
+  const buckled = { ...knees(rig), up: -0.36, bend: way === "back" ? -0.35 : 0.35, raise: 0.1 };
+  buckled.left = { ...buckled.left, ahead: 0.12, x: -0.2 };
+  buckled.right = { ...buckled.right, ahead: -0.6, x: 0.2 };
+  const loose = { kneeOut: 0.5, kneeUp: 0.6, kneeAhead: 0.4 };
+  let down: Pose;
+  if (way === "slump") {
+    // Sits down against the wall.
+    down = pose(rig, {
+      up: -rig.middle[1] + 0.24,
+      ahead: -0.3,
+      pitch: -0.3,
+      bend: 0.5,
+      sway: 0.2,
+      nod: 0.55,
+      raise: -0.1,
+      left: { ...loose, x: -0.26, ahead: 0.25, turn: -0.5 },
+      right: { ...loose, x: 0.24, ahead: 0.42, pitch: -0.4, turn: 0.5 },
+    });
+  } else if (way === "back") {
+    // On the pack, with the knees still up a little.
+    down = pose(rig, {
+      up: -rig.middle[1] + 0.32,
+      ahead: -0.25,
+      pitch: -1.36,
+      bend: 0.08,
+      nod: -0.2,
+      look: 0.5,
+      roll: 0.12,
+      raise: manner.prone[0] > 1 ? -0.45 : -0.1,
+      across: 0.2,
+      left: { ...loose, x: -0.32, ahead: 0.32, pitch: -0.5, turn: -0.7 },
+      right: { ...loose, x: 0.3, ahead: 0.48, pitch: -1.1, turn: 0.8 },
+    });
+  } else {
+    const side = way === "side" ? 1 : 0;
+    down = pose(rig, {
+      ...flat(rig, manner),
+      up: -rig.middle[1] + 0.2 + manner.thick + 0.07 * side,
+      bend: 0.06,
+      nod: 0.1,
+      look: 0.6,
+      roll: 0.1 + 0.45 * side,
+      twist: 0.2 * side,
+      raise: manner.prone[0] + (manner.prone[0] > 1 ? 0.26 : 0),
+      across: manner.prone[1] - 0.3,
+      left: {
+        x: -0.32,
+        ahead: -1.36,
+        pitch: 1.45,
+        turn: -0.7,
+        kneeOut: 1,
+        kneeUp: -0.2,
+        kneeAhead: 0.2,
+      },
+      right: {
+        x: 0.24 + 0.1 * side,
+        ahead: -1.12,
+        pitch: 1.4,
+        turn: 0.9,
+        kneeOut: 1,
+        kneeUp: -0.1,
+        kneeAhead: 0.5,
+      },
+    });
+  }
+  if (manner.planted) [buckled.heave, down.heave] = [0.4, way === "slump" ? 0.74 : 0];
+  const hit = 0.28;
+  if (t <= 0) return start;
+  if (t < hit) return mix(start, buckled, smooth(0, hit, t));
+  // Falls faster and faster, then settles.
+  const s = clamp((t - hit) / 0.42);
+  const settle =
+    t > hit + 0.42 ? 0.035 * Math.exp(-(t - hit - 0.42) * 9) * Math.sin((t - hit - 0.42) * 22) : 0;
+  const p = mix(buckled, down, s * s * (1.35 - 0.35 * s));
+  return { ...p, up: p.up + Math.abs(settle), bend: p.bend + settle };
+}

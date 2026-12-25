@@ -34,11 +34,40 @@ test("a machine gun pins an assault, and the page shows it", async ({ page }, in
   const pinned = (await entities(page)).filter((e) => e.owner === 1 && e.pinned);
   expect(pinned.length).toBeGreaterThan(4);
   expect(pinned.every((e) => e.suppression >= 50)).toBe(true);
+  expect(pinned.filter((e) => e.doing !== "prone" && e.doing !== "crawl")).toEqual([]);
   await expect(page.locator("#selection")).toContainText("pinned down");
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("pinned.png") });
   // Tracers, flashes, dust and the dead were all ready before the first shot.
   expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("soldiers are seen doing what they do", async ({ page }) => {
+  const problems = await openAt(page, "frontal-assault", 90);
+  await step(page, 5);
+  const seen = async (owner: number) => {
+    const doing = (await entities(page)).filter((e) => e.owner === owner).map((e) => e.doing);
+    return new Set(doing);
+  };
+  expect(await seen(1)).toEqual(new Set(["run"]));
+
+  const load = (scenario: string) =>
+    page.evaluate((scenario) => window.rts?.load(scenario), scenario);
+  /** Whether anyone does that within a few seconds. They also walk in between. */
+  const comes = async (doing: string) => {
+    for (let i = 0; i < 12; i++) {
+      if ((await seen(0)).has(doing)) return true;
+      await step(page, 6);
+    }
+    return false;
+  };
+  await load("digging");
+  await step(page, 120);
+  expect(await comes("dig")).toBe(true);
+  await load("even-fight");
+  await step(page, 60);
+  expect(await comes("aim")).toBe(true);
   expect(problems).toEqual([]);
 });
 
