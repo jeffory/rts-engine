@@ -9,6 +9,7 @@ import { Soldier } from "./soldier.ts";
 const FRAME = 1 / 60;
 const CALM: Situation = {
   heading: 0,
+  aim: 0,
   suppressed: false,
   pinned: false,
   working: false,

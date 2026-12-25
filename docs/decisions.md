@@ -313,6 +313,18 @@ Known limits:
 
 **Dead creatures slump onto one flank, or lie on their backs.** Lying flat on their bellies, which was the first try, they looked as if they were still crouching to attack. In a trench they fold up, so that no leg sticks into a wall.
 
+**Turrets turn apart from the hull, and it matters in a fight.** A vehicle with `turret_deg_s` in `data/units.json` aims with its turret and fires once that points at the target, to within 8 degrees. The hull goes where it is driving, and a parked tank no longer swings round as a whole. Coming at a tank from behind now buys time: its turret needs 3.6 seconds for half a turn. Vehicles without the setting turn all of themselves, as before.
+
+**A turret prefers targets it already points at.** One behind it counts half as much as an equal one in front. Without this it swings to and fro between two enemies and rarely fires. With nobody to aim at it looks ahead while driving, and stays as it is when parked.
+
+**Turrets hardly change who wins.** The scripted player won `gap-held` in 65 of 100 battles, and in 68 before. That is within chance.
+
+**The snapshot has a column for the turret.** Its direction is part of the simulation, so the page cannot work it out as it does the poses of soldiers. For everyone without a turret it repeats the way they face.
+
+**Vehicles have three bones: hull, turret and gun.** The generated models consist of many loose pieces, so whole pieces go to one part or another by where they are (`web/src/render/vehicle/rig.ts`). Nothing is cut, and nothing had to be prepared in Blender. A shot throws the gun back, and a wreck keeps its turret the way it was. A model that is one closed surface moves as one, which is still so for the light vehicle.
+
+**The tank was made with Tripo and is a stand-in.** The project owner prefers its models to those made locally, and wants a grounded science fiction look in the end. That comes after the engine.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -325,6 +337,7 @@ Known limits:
 - The original generated models are not in the repository, only the prepared ones.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. Its tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
+- A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret is found by them.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
 

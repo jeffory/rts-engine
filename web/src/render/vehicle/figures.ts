@@ -1,0 +1,51 @@
+/** All copies of one vehicle model. */
+
+import type * as THREE from "three";
+import type { TerrainField } from "../../terrain/field.ts";
+import { Figures, type Standing } from "../figures.ts";
+import { place } from "../place.ts";
+import type { Paint } from "../unit-material.ts";
+import { BONES, GUN, giveParts, type Rig } from "./rig.ts";
+import { bend, type Pose, Vehicle } from "./vehicle.ts";
+
+/** Vehicles are heavy. Without this they seem to hover, as the sun is low. */
+export const SETTLED_M = 0.09;
+
+export class VehicleFigures extends Figures<Pose> {
+  readonly stillAfter = 0;
+  readonly #rig: Rig | undefined;
+  readonly #footing: number;
+
+  constructor(
+    model: string,
+    geometry: THREE.BufferGeometry,
+    map: THREE.Texture | null,
+    look: Paint & { footing: number },
+    most: number,
+  ) {
+    super(geometry, map, look, BONES, most);
+    this.#rig = giveParts(model, geometry);
+    this.#footing = look.footing;
+  }
+
+  cast(): Vehicle {
+    return new Vehicle();
+  }
+
+  protected settle(
+    out: THREE.Matrix4,
+    ground: TerrainField,
+    { x, z, above, heading }: Standing,
+  ): () => number {
+    place(out, ground, { footing: this.#footing }, heading, x, above - SETTLED_M, z);
+    return () => 0;
+  }
+
+  protected bend(out: Float32Array, offset: number, pose: Pose): void {
+    bend(out, offset, this.#rig, pose);
+  }
+
+  override muzzle(copy: number): THREE.Vector3 | undefined {
+    return this.#rig && this.carried(copy, GUN, this.#rig.muzzle);
+  }
+}

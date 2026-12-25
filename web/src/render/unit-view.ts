@@ -20,7 +20,8 @@ import type { Actor, Figures, Situation } from "./figures.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { around, place } from "./place.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
-import { type Paint, unitMaterial } from "./unit-material.ts";
+import type { Paint } from "./unit-material.ts";
+import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 
 const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
@@ -28,13 +29,13 @@ export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
-  /** The joints it has. Vehicles have none. */
+  /** The joints it has. */
   body: "soldier" | "creature" | "vehicle";
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
 }
 
-const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures };
+const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: VehicleFigures };
 
 const soldier = (model: string, brightness: number): Look => {
   return { model, body: "soldier", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
@@ -72,8 +73,9 @@ const LOOKS: Record<string, Look> = {
     model: "heavy_vehicle",
     body: "vehicle",
     footing: 2,
-    paintFrom: 1.4,
-    paintWidth: 0.55,
+    // The turret only.
+    paintFrom: 2.06,
+    paintWidth: 0.6,
     brightness: 1.6,
   },
 };
@@ -98,8 +100,6 @@ const FILES = import.meta.glob<string>("../models/*.glb", {
  * climbing out of a trench would otherwise be a jump.
  */
 const CLIMB_RATE = 4;
-/** Vehicles are heavy. Without this they seem to hover, as the sun is low. */
-const SETTLED_M = 0.09;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
@@ -117,7 +117,7 @@ interface Walker {
   x: number;
   y: number;
   z: number;
-  /** Who plays it. Vehicles have no joints to move. */
+  /** Who plays it. Nobody while its model is unknown. */
   actor: Actor<unknown> | undefined;
   /** Who it looks like, and which copy of that is in the picture. */
   figures: Figures<unknown> | undefined;
@@ -171,10 +171,6 @@ export class UnitView {
         const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
         const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
         const { map } = mesh.material as THREE.MeshStandardMaterial;
-        if (look.body === "vehicle") {
-          this.#add(model, mesh.geometry, unitMaterial(map, look));
-          return;
-        }
         const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
         this.#figures.set(model, figures);
         this.object.add(figures.mesh);
@@ -202,7 +198,7 @@ export class UnitView {
         x,
         z,
         heading,
-        turn: ((entity * 37) % 100) / 100 - 0.5,
+        turn: look.body === "vehicle" ? 0 : ((entity * 37) % 100) / 100 - 0.5,
         age: 0,
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
@@ -248,7 +244,7 @@ export class UnitView {
       const { actor, figures } = this.#cast(id, walker, look);
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
-        const around = situation(ground, x, z, heading, packed);
+        const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
       if (!this.#inView(x, walker.y, z)) continue;
@@ -269,7 +265,7 @@ export class UnitView {
     }
   }
 
-  /** What a soldier or creature is seen doing, for tests. */
+  /** What someone is seen doing, for tests. */
   doing(entity: number): string | undefined {
     return this.#walkers.get(entity)?.actor?.doing;
   }
@@ -312,8 +308,8 @@ export class UnitView {
       if (look.body === "vehicle" && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
-      if (look.body !== "vehicle") {
-        this.#drawBody(ground, body, -0.6 * sunk);
+      if (body.figures) {
+        this.#drawBody(ground, body, (look.body === "vehicle" ? -2.6 : -0.6) * sunk);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, -SETTLED_M - 2.6 * sunk, z);
@@ -327,10 +323,11 @@ export class UnitView {
   #drawBody(ground: TerrainField, body: Fallen, above: number): void {
     const { figures, actor, x, z, age, turn, rest } = body;
     if (!figures || !actor) return;
-    body.death ??= actor.die(situation(ground, x, z, body.heading + turn));
+    body.death ??= actor.die(situation(ground, x, z, body.heading + turn, body.heading + turn));
     const pose = rest?.pose ?? body.death(age);
     const heading = body.heading + turn * Math.min(1, age / FALLING_SECONDS) ** 2;
-    const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
+    const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
+    const colour = body.look.body === "vehicle" ? BURNT : own;
     const copy = figures.show({ x, z, above, heading }, pose, ground, colour, rest?.bones);
     if (!rest && age > figures.stillAfter && copy !== undefined) {
       body.rest = { pose, bones: figures.bonesOf(copy) };
@@ -375,10 +372,12 @@ function situation(
   x: number,
   z: number,
   heading: number,
+  aim: number,
   packed = 0,
 ): Situation {
   return {
     heading,
+    aim,
     suppressed: isSuppressed(packed),
     pinned: isPinned(packed),
     working: isWorking(packed),
