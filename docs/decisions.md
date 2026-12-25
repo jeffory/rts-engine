@@ -411,12 +411,15 @@ Known limits:
 
 **Everything on the back goes with the chest.** The planks and shells are as high as the head, so going by height alone they would bend as it turns. Loose pieces behind the body are told apart by that, and the drum of the gunner, which is one with the body, by how far back it is.
 
+**The new army costs the graphics card no more than the old one.** With 400 units on the move it takes 7.5 to 7.6 ms per frame, and it took 7.3 to 7.6 ms before, at the same clock of about 1,750 MHz. Under shellfire it is 6.4 ms instead of 6.5 ms. A frame has 16.7 ms.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
 - After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
 - In a browser test, choose the tick for a half-finished state with care. All four members of a squad finish their sections at almost the same moment, and then nothing is half dug.
 - In a browser test, let the camera come to rest before clicking on the ground (`cameraStill` in `web/e2e/commands.spec.ts`). It glides to the height of the ground for more than a second. A fixed wait worked until the computer was a little slower, and then a route went another way round.
+- When frame-rate tests fail, look at the clock of the graphics card first (`pp_dpm_sclk` in `/sys/class/drm`). A graphics card inside the processor shares its power. While another program was compiling, the clock fell from 1,800 to 900 MHz, a frame took twice as long, and frames came late.
 - Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
