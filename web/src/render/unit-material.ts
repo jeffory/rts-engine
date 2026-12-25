@@ -10,6 +10,17 @@ export interface Paint {
   paintWidth: number;
   /** Evens out how light or dark the generated textures came out. */
   brightness: number;
+  /** Something dark at the front, that shows which way it faces. */
+  snout?: Snout;
+}
+
+/** In metres, in the model. */
+interface Snout {
+  /** What is lower keeps its colour. */
+  above: number;
+  /** Ahead of the middle, where it begins and where it is darkest. */
+  from: number;
+  to: number;
 }
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -65,12 +76,13 @@ export class Skeletons {
 /** The model's own texture, with team paint on upper surfaces. */
 export function unitMaterial(
   map: THREE.Texture | null,
-  { paintFrom, paintWidth, brightness }: Paint,
+  { paintFrom, paintWidth, brightness, snout }: Paint,
   skeletons: Skeletons,
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, true);
+    if (snout) darken(shader, snout);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vPaint;")
       .replace(
@@ -94,9 +106,25 @@ export function unitMaterial(
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const look = `unit ${paintFrom} ${paintWidth} ${brightness}`;
+  const look = `unit ${paintFrom} ${paintWidth} ${brightness} ${JSON.stringify(snout)}`;
   material.customProgramCacheKey = () => look;
   return material;
+}
+
+/** Works on the colour of the texture, before the paint goes on. */
+function darken(shader: Shader, { above, from, to }: Snout): void {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vFront;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvFront = position.yz;");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vFront;")
+    .replace(
+      "#include <color_fragment>",
+      `float dark = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, -vFront.y)
+        * step(${above.toFixed(2)}, vFront.x);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.2, 0.12, 0.08), dark);
+      #include <color_fragment>`,
+    );
 }
 
 /** Shadows are drawn by a shader of their own, which has to bend the same way. */

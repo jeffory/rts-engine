@@ -67,11 +67,11 @@ describe("what a creature does", () => {
       expect(Math.abs(pose.up - before.up), `frame ${i}`).toBeLessThan(0.05);
       // A blow is the fastest thing it does.
       expect(Math.abs(pose.pitch - before.pitch), `frame ${i}`).toBeLessThan(0.13);
-      pose.front.forEach(({ ahead, lift }, side) => {
-        const { ahead: from = 9, lift: low = 9 } = before.front[side] ?? {};
+      pose.front.forEach(({ ahead, up }, side) => {
+        const { ahead: from = 9, up: low = 9 } = before.front[side] ?? {};
         // At most three times as fast as the ground goes by.
         expect(Math.abs(ahead - from), `frame ${i}`).toBeLessThan(0.4);
-        expect(Math.abs(lift - low), `frame ${i}`).toBeLessThan(0.16);
+        expect(Math.abs(up - low), `frame ${i}`).toBeLessThan(0.16);
       });
     });
   });

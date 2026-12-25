@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Skeletons } from "./unit-material.ts";
 
-describe.each([10, 25])("skeletons of %i bones", (bones) => {
+describe.each([10, 20])("skeletons of %i bones", (bones) => {
   test("have room for every copy, in a texture that any graphics card takes", () => {
     const skeletons = new Skeletons(1024, bones);
     expect(skeletons.at(1)).toBe(bones * 12);

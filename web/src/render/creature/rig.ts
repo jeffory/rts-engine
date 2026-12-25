@@ -1,141 +1,110 @@
 /**
- * Gives the generated creature joints: a chest, a rump, a head, a tail in two
- * parts, four legs, and two arms that end in blades. It comes as one closed
- * surface, so this decides for every point which bones carry it.
+ * Gives the creature joints: a body, the hood over it, four legs, and two arms
+ * that end in blades. It comes as one closed surface, so this decides for every
+ * point which bones carry it.
  */
 
 import * as THREE from "three";
 import { along, Carriers, type Spot, step } from "../joints.ts";
 
-export const BONES = 25;
-export const [CHEST, RUMP, HEAD, TAIL, TAIL_END] = [0, 1, 2, 3, 4];
-/** The first bone of each limb, left and right. The others follow. */
-export const FRONT = [5, 8] as const;
-export const HIND = [11, 15] as const;
-export const ARM = [19, 22] as const;
+export const BONES = 20;
+export const [BODY, HOOD] = [0, 1];
+/** The first bone of each limb, left and right. The other two follow. */
+export const ARM = [2, 5] as const;
+export const FRONT = [8, 11] as const;
+export const HIND = [14, 17] as const;
 
-/** Between two joints that bend like a knee, and what hangs on the end. */
+/**
+ * All six are built alike: a thigh down to the knee, a shin up to the ankle,
+ * and from there a long spike down to the ground. On the arms it is a blade.
+ */
 export interface Limb {
-  /** From the body outwards. */
-  joints: readonly THREE.Vector3[];
-  lengths: readonly number[];
-  /** Which way the first joint after the body bulges, in the model. */
+  /** Hip, knee, ankle and tip. */
+  joints: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  lengths: readonly [thigh: number, shin: number, spike: number];
+  /** Which way the knee bulges, in the model. */
   bow: THREE.Vector3;
-  /** Bring the first two bones from their places to the origin, along x. */
-  homes: readonly THREE.Matrix4[];
+  /** Bring the thigh and the shin from their places to the origin, along x. */
+  homes: readonly [THREE.Matrix4, THREE.Matrix4];
 }
+
+/** Left and right. */
+type Pair = readonly [Limb, Limb];
 
 export interface Rig {
   middle: Spot;
-  waist: Spot;
   neck: Spot;
-  tail: Spot;
-  tailEnd: Spot;
-  /** Left and right. */
-  front: readonly Limb[];
-  hind: readonly Limb[];
-  arms: readonly Limb[];
+  arms: Pair;
+  front: Pair;
+  hind: Pair;
 }
 
 /**
  * Measured on the right side of the model, in its own coordinates: metres,
- * facing -z. The left is the same to within 2 cm.
+ * facing -z. The left is the same to within 1 cm.
  */
 const JOINTS = {
-  // hip, knee, ankle, toes
-  front: [
-    [0.34, 0.88, -0.4],
-    [0.53, 0.43, -0.17],
-    [0.57, 0.14, -0.24],
-    [0.6, 0, -0.46],
-  ],
-  // hip, knee, hock, ankle, toes
-  hind: [
-    [0.28, 0.93, 0.14],
-    [0.41, 0.51, 0.1],
-    [0.43, 0.53, 0.53],
-    [0.5, 0.14, 0.48],
-    [0.52, 0, 0.26],
-  ],
-  // shoulder, elbow, wrist, tip
   arm: [
-    [0.34, 0.92, -0.8],
-    [0.57, 0.6, -0.7],
-    [0.58, 0.49, -1.03],
-    [0.16, 0.01, -1.5],
+    [0.27, 1.2, -0.2],
+    [0.39, 0.915, -0.335],
+    [0.47, 1.12, -0.51],
+    [0.5, 0, -0.785],
   ],
-} satisfies Record<string, Spot[]>;
+  front: [
+    [0.2, 1.19, 0.02],
+    [0.35, 0.86, 0.07],
+    [0.7, 1.09, 0.125],
+    [1.09, 0, 0.135],
+  ],
+  hind: [
+    [0.115, 1.18, 0.205],
+    [0.225, 0.845, 0.31],
+    [0.395, 1.09, 0.585],
+    [0.56, 0, 0.8],
+  ],
+} satisfies Record<string, readonly [Spot, Spot, Spot, Spot]>;
 
-const vector = ([x, y, z]: Spot, side: number) => new THREE.Vector3(x * side, y, z);
-
-function limb(spots: readonly Spot[], side: number): Limb {
-  const joints = spots.map((spot) => vector(spot, side));
-  const [a, b, c] = joints as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
-  const way = c.clone().sub(a).normalize();
-  const bow = b.clone().sub(a);
+function limb(spots: readonly [Spot, Spot, Spot, Spot], side: number): Limb {
+  const at = ([x, y, z]: Spot) => new THREE.Vector3(x * side, y, z);
+  const joints = [at(spots[0]), at(spots[1]), at(spots[2]), at(spots[3])] as const;
+  const [hip, knee, ankle, tip] = joints;
+  const way = ankle.clone().sub(hip).normalize();
+  const bow = knee.clone().sub(hip);
   bow.addScaledVector(way, -bow.dot(way)).normalize();
   const axis = way.clone().cross(bow);
   return {
     joints,
-    lengths: joints.slice(1).map((joint, i) => joint.distanceTo(joints[i] as THREE.Vector3)),
+    lengths: [hip.distanceTo(knee), knee.distanceTo(ankle), ankle.distanceTo(tip)],
     bow,
     homes: [
-      along(new THREE.Matrix4(), a, b, axis).invert(),
-      along(new THREE.Matrix4(), b, c, axis).invert(),
+      along(new THREE.Matrix4(), hip, knee, axis).invert(),
+      along(new THREE.Matrix4(), knee, ankle, axis).invert(),
     ],
   };
 }
 
-const sides = (spots: readonly Spot[]) => [limb(spots, -1), limb(spots, 1)];
+const both = (spots: readonly [Spot, Spot, Spot, Spot]): Pair => [limb(spots, -1), limb(spots, 1)];
 
 export const RIG: Rig = {
-  middle: [0, 0.95, -0.4],
-  waist: [0, 0.98, -0.08],
-  neck: [0, 1, -0.97],
-  tail: [0, 0.96, 0.44],
-  tailEnd: [0, 0.86, 0.92],
-  front: sides(JOINTS.front),
-  hind: sides(JOINTS.hind),
-  arms: sides(JOINTS.arm),
+  middle: [0, 1.3, 0],
+  neck: [0, 1.38, 0.1],
+  arms: both(JOINTS.arm),
+  front: both(JOINTS.front),
+  hind: both(JOINTS.hind),
 };
 
-/**
- * Where each limb leaves the body, as a point and a direction in x and y, and
- * how thick each of its bones is.
- */
+/** How thick the limbs are, in metres from the middle. */
 const LIMBS = [
-  {
-    limbs: RIG.front,
-    bones: FRONT,
-    root: [0.35, 0.82],
-    way: [0.6, -0.8],
-    thick: [0.19, 0.17, 0.2],
-    overhang: false,
-    blades: false,
-  },
-  {
-    limbs: RIG.hind,
-    bones: HIND,
-    root: [0.31, 0.94],
-    way: [0.9, -0.44],
-    thick: [0.26, 0.2, 0.17, 0.2],
-    overhang: true,
-    blades: false,
-  },
-  {
-    limbs: RIG.arms,
-    bones: ARM,
-    root: [0.335, 0.92],
-    way: [0.85, -0.53],
-    thick: [0.2, 0.19, 0.2],
-    overhang: false,
-    blades: true,
-  },
+  { limbs: RIG.arms, bones: ARM, leg: 0.065, spike: 0.1 },
+  { limbs: RIG.front, bones: FRONT, leg: 0.065, spike: 0.07 },
+  { limbs: RIG.hind, bones: HIND, leg: 0.06, spike: 0.055 },
 ] as const;
-
-/** The first bone of the limb that carries a point, or nothing for the body. */
-const limbOf = (bone: number | undefined): number | undefined =>
-  bone === undefined ? undefined : [...FRONT, ...HIND, ...ARM].filter((b) => b <= bone).at(-1);
+/** The spikes go on past the ankle, by this share of their length. */
+const PAST_ANKLE = 0.15;
+/** Lower than the first and further out than the second there are only limbs. */
+const [BELLY_M, BELLY_WIDE_M] = [0.93, 0.37];
+/** Above this there is only the hood. */
+const HIGHEST_LIMB_M = 1.31;
 
 /** Adds the bones to the geometry. */
 export function giveJoints(geometry: THREE.BufferGeometry): void {
@@ -144,88 +113,57 @@ export function giveJoints(geometry: THREE.BufferGeometry): void {
   const point = new THREE.Vector3();
   for (let i = 0; i < at.count; i++) {
     point.fromBufferAttribute(at, i);
-    const body = 1 - carryLimb(carriers, point);
-    const { y, z } = point;
-    const rump = step(-0.3, 0.12, z);
-    const head = step(-0.9, -1.03, z) * step(1.32, 1.25, y);
-    const tail = step(0.36, 0.56, z);
-    const end = step(0.8, 1.05, z);
-    carriers.add(CHEST, body * (1 - rump) * (1 - head));
-    carriers.add(HEAD, body * (1 - rump) * head);
-    carriers.add(RUMP, body * rump * (1 - tail));
-    carriers.add(TAIL, body * rump * tail * (1 - end));
-    carriers.add(TAIL_END, body * rump * tail * end);
+    const body = 1 - (point.y < HIGHEST_LIMB_M ? carryLimb(carriers, point) : 0);
+    // The rim of the hood hangs lower the further out it is.
+    const hood = step(1.3, 1.4, point.y + 0.25 * Math.max(0, Math.hypot(point.x, point.z) - 0.4));
+    carriers.add(HOOD, body * hood);
+    carriers.add(BODY, body * (1 - hood));
     carriers.finish(i);
   }
-
-  // Where two limbs touch, the surface runs from one to the other. High up they
-  // hardly part, but further down it would stretch into a flap.
-  const faces = Array.from(geometry.getIndex()?.array ?? []);
-  const kept: number[] = [];
-  for (let t = 0; t < faces.length; t += 3) {
-    const corners = faces.slice(t, t + 3);
-    const limbs = new Set(corners.map((i) => limbOf(carriers.main(i, 0.6))));
-    limbs.delete(undefined);
-    if (limbs.size < 2 || corners.every((i) => at.getY(i) > 0.68)) kept.push(...corners);
-  }
-  geometry.setIndex(kept);
   carriers.attach(geometry);
+}
+
+const [start, near, run] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+/** How far along the way between two joints a point is, and how far from it. */
+function beside(from: THREE.Vector3, to: THREE.Vector3, point: THREE.Vector3) {
+  run.subVectors(to, from);
+  const along = near.subVectors(point, from).dot(run) / run.lengthSq();
+  const t = Math.min(1, Math.max(0, along));
+  return { t, far: near.copy(from).addScaledVector(run, t).distanceTo(point) };
 }
 
 /** Lets the nearest limb carry a point, and returns how much of it. */
 function carryLimb(carriers: Carriers, point: THREE.Vector3): number {
   const side = point.x > 0 ? 1 : 0;
-  const wide = Math.abs(point.x);
-  const nearest = LIMBS.map((kind) => {
-    const joints = kind.limbs[side]?.joints ?? [];
-    return { ...kind, ...nearestTo(joints, kind.thick, point) };
-  }).reduce((a, b) => (b.far < a.far ? b : a));
-  const { root, way, far, at, blades } = nearest;
+  const [nearest] = LIMBS.map(({ limbs, bones, leg, spike }) => {
+    const [hip, knee, ankle, tip] = limbs[side].joints;
+    const parts = [
+      beside(hip, knee, point),
+      beside(knee, ankle, point),
+      beside(start.copy(ankle).lerp(tip, -PAST_ANKLE), tip, point),
+    ] as const;
+    const far = [parts[0].far / leg, parts[1].far / leg, parts[2].far / spike] as const;
+    return { first: bones[side], parts, far, least: Math.min(...far) };
+  }).sort((a, b) => a.least - b.least);
+  // Further away it is the belly, or the inside of the hood.
+  const inside = point.y > BELLY_M && Math.abs(point.x) < BELLY_WIDE_M;
+  if (!nearest || (inside && nearest.least > 1.9)) return 0;
 
-  const out = (wide - root[0]) * way[0] + (point.y - root[1]) * way[1];
-  // Past the first joint nothing belongs to the body.
-  let held = at > 0.95 && far < 1.6 ? 1 : step(-0.05, 0.05, out) * (1 - step(0.95, 1.25, far));
-  // Between the arms are the jaw and the chest.
-  if (blades && point.y > 0.45 && at < 1.9) held *= step(0.24, 0.37, wide);
-  // The body is narrow down here, so whatever is this far out is a limb.
-  held = Math.max(held, step(0.3, 0.38, wide) * step(0.76, 0.66, point.y));
-  if (held === 0) return 0;
-
-  // One bone gives way to the next around each joint.
-  const first = nearest.bones[side];
-  const beyond = (joint: number) => step(joint - 0.16, joint + 0.16, at);
-  // The back of the thigh hangs over the shin.
-  const thigh = nearest.overhang ? step(0.54, 0.62, point.y) * step(0.38, 0.31, point.z) : 0;
-  let left = held;
-  for (let bone = nearest.thick.length - 1; bone >= 1; bone--) {
-    const share = beyond(bone) * left;
-    left -= share;
-    const kept = bone === 1 ? share * thigh : 0;
-    carriers.add(first + bone, share - kept);
-    left += kept;
+  const { first, parts, far, least } = nearest;
+  const [thigh, shin] = parts;
+  if (least === far[2]) {
+    carriers.add(first + 2, 1);
+    return 1;
   }
-  carriers.add(first, left);
+  // One bone gives way to the next around each joint.
+  const along = least === far[1] ? 1 + shin.t : thigh.t;
+  const lower = step(0.8, 1.2, along);
+  const spike = step(1.8, 2, along);
+  // The thigh grows out of the belly, which is much wider.
+  const held = along > 0.7 ? 1 : step(0.05, 0.45, along) * step(1.9, 1.3, least);
+  carriers.add(first, held * (1 - lower));
+  carriers.add(first + 1, held * lower * (1 - spike));
+  carriers.add(first + 2, held * spike);
   return held;
-}
-
-const [near, run] = [new THREE.Vector3(), new THREE.Vector3()];
-
-/**
- * How far a point is from a limb, where 1 is as far as the limb is thick, and
- * how far along: 1.5 is halfway down the second bone.
- */
-function nearestTo(
-  joints: readonly THREE.Vector3[],
-  thick: readonly number[],
-  point: THREE.Vector3,
-): { far: number; at: number } {
-  let best = { far: Number.POSITIVE_INFINITY, at: 0 };
-  joints.slice(1).forEach((to, i) => {
-    const from = joints[i] as THREE.Vector3;
-    run.subVectors(to, from);
-    const t = Math.min(1, Math.max(0, near.subVectors(point, from).dot(run) / run.lengthSq()));
-    const far = near.copy(from).addScaledVector(run, t).distanceTo(point) / (thick[i] ?? 1);
-    if (far < best.far) best = { far, at: i + t };
-  });
-  return best;
 }

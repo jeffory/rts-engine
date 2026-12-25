@@ -1,16 +1,7 @@
 /** What creatures do, as poses that depend on time or on the distance gone. */
 
 import { step } from "../joints.ts";
-import {
-  type Arm,
-  type Foot,
-  FRONT_FOOT,
-  HIND_FOOT,
-  mix,
-  type Pose,
-  REST,
-  RESTING_ARM,
-} from "./pose.ts";
+import { ARM_REST, FRONT_REST, HIND_REST, mix, type Pose, REST, type Reach } from "./pose.ts";
 
 const TURN = 2 * Math.PI;
 const clamp = (x: number): number => Math.min(1, Math.max(0, x));
@@ -18,173 +9,151 @@ const lerp = (from: number, to: number, t: number): number => from + (to - from)
 const wrap = (x: number): number => x - Math.floor(x);
 const wave = (x: number): number => Math.sin(x * TURN);
 
-/** Metres on the ground before a foot has to come forward again. */
+/** Metres on the ground before a tip has to come forward again. */
 const TREAD_M = 0.92;
 
 /** Metres for one full round of all limbs. */
 export const strideAt = (speed: number): number => 0.95 + 0.13 * speed;
 
-/** One leg of a run. It stands still on the ground for the first part of its round. */
-function tread(
-  rest: Foot,
-  at: number,
-  stride: number,
-  reach: number,
-  height: number,
-  shift: number,
-): Foot {
-  const tread = Math.min(reach, stride * 0.62);
+/** One limb of a run. It stands still on the ground for the first part of its round. */
+function tread(rest: Reach, at: number, stride: number, longest: number, height: number): Reach {
+  const tread = Math.min(longest, stride * 0.62);
   const duty = tread / stride;
   const t = wrap(at);
-  if (t < duty) {
-    const gone = t / duty;
-    // The heel comes up last.
-    return {
-      ...rest,
-      ahead: rest.ahead + shift + tread * (0.5 - gone),
-      pitch: 0.55 * step(0.6, 1, gone),
-    };
-  }
-  const swing = (t - duty) / (1 - duty);
-  return {
+  const place = (gone: number, lift: number): Reach => ({
     ...rest,
-    x: rest.x + 0.05 * Math.sin(Math.PI * swing),
-    ahead:
-      rest.ahead +
-      shift +
-      tread * (step(0, 1, swing) - 0.5 + 0.08 * Math.sin(Math.PI * swing ** 1.5)),
-    lift: height * Math.sin(Math.PI * swing ** 0.8),
-    pitch: lerp(0.55, -0.1, step(0, 0.75, swing)) + 0.7 * Math.sin(Math.PI * clamp(swing * 1.6)),
-  };
+    up: lift,
+    ahead: rest.ahead + gone,
+    // The ankle goes along, but less far.
+    ankleAhead: rest.ankleAhead + 0.35 * gone,
+    ankleUp: rest.ankleUp + 0.7 * lift,
+  });
+  if (t < duty) return place(tread * (0.5 - t / duty), 0);
+  const swing = (t - duty) / (1 - duty);
+  const over = 0.1 * Math.sin(Math.PI * swing ** 1.5);
+  return place(tread * (step(0, 1, swing) - 0.5 + over), height * Math.sin(Math.PI * swing ** 0.8));
 }
 
-const arm = (
-  x: number,
-  up: number,
-  ahead: number,
-  wristX: number,
-  wristUp: number,
-  wristAhead: number,
-): Arm => {
-  return { x, up, ahead, wristX, wristUp, wristAhead, planted: 0 };
+/** Stands with its tip elsewhere, and with the ankle higher over the body. */
+const moved = (rest: Reach, out: number, ahead: number, higher: number): Reach => ({
+  ...rest,
+  x: rest.x + out,
+  ahead: rest.ahead + ahead,
+  ankleX: rest.ankleX + 0.4 * out,
+  ankleAhead: rest.ankleAhead + 0.4 * ahead,
+  ankleUp: rest.ankleUp + higher,
+});
+
+/** How low it runs, and how it then puts its limbs. */
+const LOW_M = 0.42;
+const LOW = {
+  arm: moved(ARM_REST, 0.04, 0.34, 0.3),
+  front: moved(FRONT_REST, 0.14, 0.08, 0.3),
+  hind: moved(HIND_REST, 0.2, -0.16, 0.3),
 };
-/** Blades up in front, ready to come down. */
-const RAISED = arm(0.34, 1.42, 1.72, 0.52, 0.98, 1.12);
+
 /**
- * Like an insect: low, level, three limbs at a time, and the blades stab the
+ * Like a spider: low, level, three limbs at a time, and the blades stab the
  * ground. `lean` is how hard it turns, from -1 to 1, to the right if positive.
  */
 export function run(phase: number, speed: number, lean = 0): Pose {
   const fast = step(1, 6, speed);
   const stride = strideAt(speed);
-  const lift = lerp(0.12, 0.24, fast);
-  const leg = (rest: Foot, start: number, shift: number) =>
-    tread({ ...rest, x: rest.x + 0.1 }, phase - start, stride, TREAD_M, lift, shift);
-  const stab = (start: number): Arm => {
-    const foot = tread(
-      { ...FRONT_FOOT, ahead: 1.42, x: 0.42 },
-      phase - start,
-      stride,
-      0.74,
-      0.42,
-      0,
-    );
-    const up = foot.lift - 0.03;
-    return {
-      x: foot.x,
-      up,
-      ahead: foot.ahead,
-      wristX: 0.62,
-      wristUp: 0.66 + foot.lift * 0.4,
-      wristAhead: 1 + (foot.ahead - 1.42) * 0.3,
-      planted: 1,
-    };
-  };
+  const lift = lerp(0.15, 0.29, fast);
+  const leg = (rest: Reach, start: number, higher = 1) =>
+    tread(rest, phase - start, stride, TREAD_M, lift * higher);
   return {
     ...REST,
-    up: -0.24 + 0.02 * Math.cos(phase * 2 * TURN),
-    side: 0.02 * wave(phase),
-    pitch: 0.05,
-    roll: lean * 0.1 + 0.045 * wave(phase + 0.1),
-    yaw: lean * 0.05 + 0.05 * wave(phase + 0.25),
-    curve: -lean * 0.2 - 0.12 * wave(phase + 0.25),
-    nod: -0.12,
+    up: -LOW_M + 0.025 * Math.cos(phase * 2 * TURN),
+    side: 0.025 * wave(phase),
+    pitch: 0.07,
+    roll: lean * 0.1 + 0.05 * wave(phase + 0.1),
+    yaw: lean * 0.08 + 0.06 * wave(phase + 0.25),
+    // The hood stays level while the body rocks below it.
+    nod: -0.05 + 0.025 * Math.cos((phase * 2 + 0.2) * TURN),
     look: lean * 0.12 - 0.05 * wave(phase + 0.25),
-    tail: 0.16,
-    tailEnd: 0.12,
-    wag: -lean * 0.3 + 0.2 * wave(phase + 0.1),
-    wagEnd: -lean * 0.2 + 0.3 * wave(phase - 0.05),
-    hind: [leg(HIND_FOOT, 0, 0.12), leg(HIND_FOOT, 0.5, 0.12)],
-    front: [leg(FRONT_FOOT, 0.5, 0.04), leg(FRONT_FOOT, 0, 0.04)],
-    arms: [stab(0), stab(0.5)],
+    tip: -0.05 * wave(phase + 0.05),
+    arms: [leg(LOW.arm, 0, 1.5), leg(LOW.arm, 0.5, 1.5)],
+    front: [leg(LOW.front, 0.5), leg(LOW.front, 0)],
+    hind: [leg(LOW.hind, 0), leg(LOW.hind, 0.5)],
   };
 }
 
-/** Waiting, on the tips of its blades. It looks about, and scrapes the ground. */
+/** Waiting, on all six. It looks about, and feels the ground with its blades. */
 export function wait(time: number): Pose {
   const breath = wave(time * 0.42);
   const look =
     0.5 * step(0.35, 0.9, wave(time * 0.13)) - 0.5 * step(0.35, 0.9, wave(time * 0.13 + 0.47));
-  const scrape = (side: 0 | 1): Arm => {
+  const feel = (side: 0 | 1): Reach => {
+    const rest = moved(ARM_REST, 0, 0.14, 0.14);
     const t = wrap(time * 0.19 + side * 0.5) / 0.2;
-    if (t > 1) return { ...RESTING_ARM, planted: 1 };
+    if (t > 1) return rest;
     // Up and forward, then drawn back over the ground.
     const drawn = t < 0.45 ? step(0, 0.45, t) : 1 - step(0.45, 1, t);
+    const lift = 0.3 * Math.sin(Math.PI * clamp(t / 0.45));
     return {
-      ...RESTING_ARM,
-      planted: 1,
-      ahead: RESTING_ARM.ahead + 0.22 * drawn,
-      up: RESTING_ARM.up + 0.2 * Math.sin(Math.PI * clamp(t / 0.45)),
+      ...rest,
+      ahead: rest.ahead + 0.24 * drawn,
+      up: rest.up + lift,
+      ankleUp: rest.ankleUp + 0.6 * lift,
     };
   };
+  const leg = (rest: Reach, ahead: number) => moved(rest, 0.05, ahead, 0.14);
   return {
     ...REST,
-    up: -0.06 + 0.016 * breath,
-    side: 0.03 * wave(time * 0.11),
-    pitch: 0.02 + 0.012 * breath,
-    nod: 0.05 + 0.05 * wave(time * 0.21),
-    look,
-    curve: -look * 0.12,
-    tail: 0.04 + 0.05 * wave(time * 0.3),
-    wag: 0.22 * wave(time * 0.17),
-    wagEnd: 0.3 * wave(time * 0.17 - 0.12),
-    arms: [scrape(0), scrape(1)],
+    up: -0.2 + 0.02 * breath,
+    side: 0.04 * wave(time * 0.11),
+    pitch: 0.03 + 0.012 * breath,
+    yaw: 0.35 * look,
+    nod: 0.05 * wave(time * 0.21) - 0.02 * breath,
+    look: 0.3 * look,
+    arms: [feel(0), feel(1)],
+    front: [leg(FRONT_REST, 0.06), leg(FRONT_REST, -0.04)],
+    hind: [leg(HIND_REST, -0.03), leg(HIND_REST, -0.08)],
   };
 }
 
-/** Next to somebody: blades up, weight on the back legs. */
+const reach = (
+  x: number,
+  up: number,
+  ahead: number,
+  ankleX: number,
+  ankleUp: number,
+  ankleAhead: number,
+): Reach => {
+  return { x, up, ahead, ankleX, ankleUp, ankleAhead, planted: 0 };
+};
+/** Blades up in front, ready to come down. */
+const RAISED = reach(0.42, 1.95, 1.5, 0.56, 1.62, 0.44);
+
+/** Next to somebody: reared up, blades high, and the dark under the hood in view. */
 export function threaten(time: number): Pose {
   const sway = wave(time * 0.7);
-  const up = (side: 0 | 1): Arm => ({
+  const up = (side: 0 | 1): Reach => ({
     ...RAISED,
-    up: RAISED.up + 0.05 * wave(time * 0.9 + side * 0.4),
-    x: RAISED.x + 0.04 * sway,
+    up: RAISED.up + 0.06 * wave(time * 0.9 + side * 0.4),
+    x: RAISED.x + 0.05 * sway,
   });
   return {
     ...REST,
-    up: -0.12 + 0.015 * wave(time * 1.4),
-    pitch: -0.14,
-    side: 0.04 * sway,
-    nod: 0.16,
-    tuck: 0.05,
-    tail: 0.16,
-    tailEnd: 0.15,
-    wag: 0.25 * wave(time * 0.6),
-    wagEnd: 0.35 * wave(time * 0.6 - 0.15),
-    front: [
-      { ...FRONT_FOOT, x: FRONT_FOOT.x + 0.08, ahead: FRONT_FOOT.ahead + 0.12 },
-      { ...FRONT_FOOT, x: FRONT_FOOT.x + 0.08, ahead: FRONT_FOOT.ahead + 0.06 },
-    ],
+    up: -0.14 + 0.02 * wave(time * 1.4),
+    pitch: -0.2,
+    side: 0.05 * sway,
+    nod: -0.1 + 0.03 * wave(time * 1.4 + 0.3),
+    tip: 0.05 * wave(time * 0.35),
     arms: [up(0), up(1)],
+    // The middle legs go forward to carry what the blades no longer do.
+    front: [moved(FRONT_REST, 0.02, 0.4, 0.14), moved(FRONT_REST, 0.02, 0.34, 0.14)],
+    hind: [moved(HIND_REST, 0.12, -0.05, 0.14), moved(HIND_REST, 0.12, -0.1, 0.14)],
   };
 }
 
 /** The way of a blade: seconds after the blow began, and where it is by then. */
-const SLASH: readonly [number, Arm][] = [
-  [0.09, arm(0.58, 1.95, 0.86, 0.56, 1.22, 0.98)],
-  [0.14, arm(0.44, 1.5, 1.86, 0.5, 1.2, 1.3)],
-  [0.19, arm(0.12, 0.42, 1.98, 0.36, 0.86, 1.42)],
-  [0.27, arm(-0.16, 0.06, 1.66, 0.3, 0.62, 1.3)],
+const SLASH: readonly [number, Reach][] = [
+  [0.09, reach(0.62, 2.72, 0.7, 0.58, 1.68, 0.3)],
+  [0.14, reach(0.44, 1.75, 1.66, 0.52, 1.62, 0.52)],
+  [0.19, reach(0.12, 0.42, 1.68, 0.4, 1.2, 0.76)],
+  [0.27, reach(-0.14, 0.05, 1.3, 0.34, 0.98, 0.7)],
 ];
 export const BLOW_SECONDS = 0.62;
 export type Blow = "left" | "right" | "both";
@@ -193,7 +162,7 @@ export const BLOWS = ["left", "right", "both"] as const;
 /** Strikes from whatever it is doing. `still` is 1 when it stands and 0 at a run. */
 export function strike(from: Pose, blow: Blow, ago: number, still: number): Pose {
   if (ago < 0 || ago >= BLOW_SECONDS) return from;
-  const swing = (rest: Arm): Arm => {
+  const swing = (rest: Reach): Reach => {
     let [before, start] = [0, rest];
     for (const [at, there] of SLASH) {
       if (ago < at) return mix(start, there, step(before, at, ago));
@@ -207,15 +176,12 @@ export function strike(from: Pose, blow: Blow, ago: number, still: number): Pose
   const hard = lerp(0.35, 1, still);
   return {
     ...from,
-    up: from.up + hard * (0.1 * cock - 0.1 * hit),
+    up: from.up + hard * (0.08 * cock - 0.1 * hit),
     ahead: from.ahead + still * (-0.08 * cock + 0.42 * hit),
-    pitch: from.pitch + hard * (-0.2 * cock + 0.3 * hit),
+    pitch: from.pitch + hard * (-0.16 * cock + 0.34 * hit),
     yaw: from.yaw + hard * turn * (-0.12 * cock + 0.2 * hit),
     roll: from.roll + hard * turn * (-0.06 * cock + 0.12 * hit),
-    tuck: from.tuck + hard * (0.1 * cock - 0.12 * hit),
-    nod: from.nod + hard * (0.1 * cock - 0.25 * hit),
-    tail: from.tail + hard * (-0.1 * cock + 0.3 * hit),
-    tailEnd: from.tailEnd + hard * 0.3 * hit,
+    nod: from.nod + hard * (-0.12 * cock + 0.14 * hit),
     arms: [
       blow === "right" ? from.arms[0] : swing(from.arms[0]),
       blow === "left" ? from.arms[1] : swing(from.arms[1]),
@@ -227,101 +193,71 @@ export const DEATHS = ["plough", "crumple", "roll", "fold"] as const;
 export type Death = (typeof DEATHS)[number];
 export const DEATH_SECONDS = 2.6;
 
-const lying = (
-  x: number,
-  up: number,
-  ahead: number,
-  wristX: number,
-  wristUp: number,
-  wristAhead: number,
-): Arm => {
-  return { ...arm(x, up, ahead, wristX, wristUp, wristAhead), planted: 1 };
+/** Lies flat on the ground. Its ankle is `out` and `along` from the middle, near the ground. */
+const limp = (out: number, along: number, x: number, ahead: number): Reach => {
+  return { x, up: 0.05, ahead, ankleX: out, ankleUp: 0.7, ankleAhead: along, planted: 1 };
 };
 
-/** In the air next to the body, wherever that lies. */
-const curled = (rest: Foot, x: number, lift: number, ahead: number): Foot => ({
-  ...rest,
-  x,
-  lift,
-  ahead,
-  pitch: 0.9,
-  held: 1,
-});
-/** Shot down while running: it ploughs on over its chest and slumps onto one flank. */
+/** Shot down while running: it ploughs on under its hood and slumps onto one flank. */
 const PLOUGHED: Pose = {
   ...REST,
-  up: -0.51,
+  up: -0.79,
   ahead: 1,
-  pitch: 0.04,
-  roll: 0.9,
-  yaw: 0.25,
-  curve: 0.25,
-  twist: 0.12,
-  nod: 0.15,
-  look: 0.35,
-  tail: -0.3,
-  wag: -0.3,
-  tailEnd: -0.15,
-  wagEnd: -0.3,
-  front: [curled(FRONT_FOOT, 0.62, 0.3, 0.75), curled(FRONT_FOOT, 0.88, 1.52, 0.95)],
-  hind: [curled(HIND_FOOT, 0.6, 0.28, -0.75), curled(HIND_FOOT, 0.8, 1.15, -0.8)],
-  arms: [lying(-0.1, 0.05, 2.5, 0.35, 0.45, 2), lying(0.75, 0.03, 2.6, 0.95, 0.16, 2)],
+  pitch: 0.24,
+  roll: 0.8,
+  yaw: 0.3,
+  nod: 0.1,
+  tip: 0.1,
+  arms: [reach(0.15, 0.55, 1.45, 0.62, 1.1, 0.55), limp(0.6, 0.62, 0.95, 1.7)],
+  front: [reach(0.5, 0.3, -0.85, 0.8, 1.1, -0.15), limp(0.9, -0.15, 1.5, -1.05)],
+  hind: [reach(0.05, 0.45, -1.35, 0.45, 1, -0.55), limp(0.5, -0.7, 0.75, -1.75)],
 };
 /** Shot down while standing: the legs give way, and it topples to the other side. */
 const CRUMPLED: Pose = {
   ...REST,
-  up: -0.5,
-  roll: -0.85,
+  up: -0.72,
+  roll: -0.95,
   yaw: -0.15,
-  curve: -0.3,
-  twist: -0.1,
-  nod: 0.2,
-  look: -0.45,
-  tail: -0.28,
-  wag: 0.4,
-  tailEnd: -0.1,
-  wagEnd: 0.4,
-  front: [curled(FRONT_FOOT, 0.85, 1.32, 0.75), curled(FRONT_FOOT, 0.55, 0.42, 0.55)],
-  hind: [curled(HIND_FOOT, 0.8, 1.05, -0.95), curled(HIND_FOOT, 0.5, 0.4, -0.35)],
-  arms: [lying(0.5, 0.03, 1.85, 0.95, 0.16, 1.35), lying(-0.15, 0.05, 1.7, 0.2, 0.5, 1.2)],
+  nod: 0.12,
+  tip: -0.1,
+  arms: [limp(0.75, 0.6, 1.5, 1.35), reach(-0.05, 0.4, 0.85, 0.62, 1, 0.5)],
+  front: [limp(0.95, 0.1, 1.85, -0.55), reach(0.05, 0.3, -0.1, 0.8, 1, 0.15)],
+  hind: [limp(0.6, -0.65, 0.9, -1.7), reach(0, 0.35, -0.35, 0.5, 0.95, -0.55)],
 };
 /** The same in a trench, where the walls hold it up and the legs have no room. */
 const FOLDED: Pose = {
   ...CRUMPLED,
-  up: -0.36,
-  roll: -0.4,
-  curve: -0.2,
-  front: [curled(FRONT_FOOT, 0.62, 0.62, 0.9), curled(FRONT_FOOT, 0.45, 0.35, 0.55)],
-  hind: [curled(HIND_FOOT, 0.55, 0.52, -0.95), curled(HIND_FOOT, 0.42, 0.32, -0.35)],
-  arms: [lying(0.35, 0.03, 1.75, 0.68, 0.16, 1.27), lying(0, 0.04, 1.65, 0.4, 0.4, 1.15)],
+  up: -1,
+  roll: -0.42,
+  tip: -0.05,
+  arms: [limp(0.6, 0.6, 0.45, 1.7), limp(0.55, 0.62, 0.05, 1.6)],
+  front: [limp(0.72, 0.2, 0.75, -0.9), reach(0, 0.45, 0.2, 0.62, 1.2, -0.25)],
+  hind: [limp(0.4, -0.62, 0.3, -1.75), limp(0.45, -0.6, 0.6, -1.65)],
 };
 /** Thrown over on its back, where the legs fold in as those of a dead spider. */
 const ROLLED: Pose = {
   ...REST,
-  up: -0.48,
-  roll: 2.62,
-  tuck: -0.1,
-  curve: 0.1,
-  nod: -0.3,
-  look: 0.25,
-  tail: -0.2,
-  wag: 0.2,
-  tailEnd: -0.3,
-  wagEnd: 0.3,
-  front: [curled(FRONT_FOOT, 0.2, 0.18, 0.5), curled(FRONT_FOOT, 0.34, 0.1, 0.36)],
-  hind: [curled(HIND_FOOT, 0.24, 0.16, -0.2), curled(HIND_FOOT, 0.4, 0.02, -0.38)],
-  arms: [arm(0.1, 0.12, 0.95, 0.5, 0.36, 1.18), arm(-0.05, 0.3, 1.08, 0.46, 0.4, 1.28)],
+  up: -0.62,
+  roll: 2.75,
+  pitch: 0.1,
+  nod: -0.1,
+  arms: [reach(0.05, 0.35, 0.7, 0.6, 0.95, 0.65), reach(-0.1, 0.6, 0.45, 0.62, 1.05, 0.6)],
+  front: [reach(0.15, 0.3, 0.1, 0.85, 0.8, 0.05), reach(0, 0.45, -0.1, 0.82, 0.9, 0.1)],
+  hind: [reach(0.05, 0.25, -0.45, 0.5, 0.75, -0.6), reach(0.1, 0.5, -0.2, 0.55, 0.85, -0.55)],
 };
 
 const twitching = (p: Pose, ago: number, seed: number): Pose => {
   const left = step(0.7, 0.95, ago) * (1 - step(1.4, DEATH_SECONDS - 0.1, ago));
   if (left === 0) return p;
-  const jerk = (k: number) => left * Math.max(0, wave(ago * 3.1 + k * 0.37 + seed) - 0.55) * 0.22;
-  const legs = (pair: readonly [Foot, Foot], k: number): [Foot, Foot] => [
-    { ...pair[0], ahead: pair[0].ahead + jerk(k), lift: pair[0].lift + jerk(k) * 0.6 },
-    { ...pair[1], ahead: pair[1].ahead + jerk(k + 1), lift: pair[1].lift + jerk(k + 1) * 0.6 },
+  const jerk = (k: number) => left * Math.max(0, wave(ago * 3.1 + k * 0.37 + seed) - 0.55) * 0.3;
+  const one = (limb: Reach, k: number): Reach => {
+    return { ...limb, ahead: limb.ahead + jerk(k), up: limb.up + jerk(k) * 0.6 };
+  };
+  const pair = ([a, b]: readonly [Reach, Reach], k: number): [Reach, Reach] => [
+    one(a, k),
+    one(b, k + 1),
   ];
-  return { ...p, front: legs(p.front, 0), hind: legs(p.hind, 2), wagEnd: p.wagEnd + jerk(5) * 1.5 };
+  return { ...p, arms: pair(p.arms, 4), front: pair(p.front, 0), hind: pair(p.hind, 2) };
 };
 
 /** Falls from whatever it was doing. `side` is 1 or -1, `seed` makes the twitching its own. */
@@ -330,17 +266,17 @@ export function die(from: Pose, way: Death, ago: number, side = 1, seed = 0): Po
   if (way === "plough") {
     const down = step(0, 0.3, ago);
     const p = mix(from, mirrored(PLOUGHED, side), down);
-    // Chest first. The rump comes up behind it and slams down.
+    // The rim of the hood first. The back comes up behind it and slams down.
     const over = Math.sin(Math.PI * clamp(ago / 0.42));
     const slid = 1 - (1 - clamp(ago / 0.75)) ** 2.2;
-    const over2 = 0.05 * Math.sin(Math.PI * clamp((ago - 0.42) / 0.2));
+    const again = 0.05 * Math.sin(Math.PI * clamp((ago - 0.42) / 0.2));
     return twitching(
       {
         ...p,
         ahead: lerp(from.ahead, 1.2, slid),
         pitch: p.pitch + 0.24 * over,
-        up: p.up + 0.06 * over + over2,
-        tail: p.tail + 0.5 * over,
+        up: p.up + 0.1 * over + again,
+        nod: p.nod - 2 * again,
       },
       ago,
       seed,
@@ -350,11 +286,7 @@ export function die(from: Pose, way: Death, ago: number, side = 1, seed = 0): Po
     const down = clamp(ago / 0.36) ** 1.7;
     const p = mix(from, mirrored(way === "fold" ? FOLDED : CRUMPLED, side), down);
     const bounce = 0.06 * Math.sin(Math.PI * clamp((ago - 0.36) / 0.18));
-    return twitching(
-      { ...p, up: p.up + bounce, nod: p.nod - 1.6 * bounce, tail: p.tail + 3 * bounce },
-      ago,
-      seed,
-    );
+    return twitching({ ...p, up: p.up + bounce, nod: p.nod - 2 * bounce }, ago, seed);
   }
   const over = step(0, 0.52, ago);
   const p = mix(from, mirrored(ROLLED, side), over);
@@ -377,13 +309,10 @@ function mirrored(p: Pose, side: number): Pose {
     side: -p.side,
     yaw: -p.yaw,
     roll: -p.roll,
-    curve: -p.curve,
-    twist: -p.twist,
     look: -p.look,
-    wag: -p.wag,
-    wagEnd: -p.wagEnd,
+    tip: -p.tip,
+    arms: flip(p.arms),
     front: flip(p.front),
     hind: flip(p.hind),
-    arms: flip(p.arms),
   };
 }

@@ -4,7 +4,7 @@ import type * as THREE from "three";
 import type { Spot } from "../joints.ts";
 import { bent, carry, loadGeometry } from "../testing.ts";
 import { BONE_NUMBERS, bend, type Ground, type Pose } from "./pose.ts";
-import { ARM, FRONT, giveJoints, HIND } from "./rig.ts";
+import { ARM, FRONT, giveJoints } from "./rig.ts";
 
 export const PARTS = ["body", "legs", "feet", "arms", "blades"] as const;
 type Part = (typeof PARTS)[number];
@@ -15,12 +15,12 @@ export interface Point {
   z: number;
 }
 
-const FEET: readonly number[] = [FRONT[0] + 2, FRONT[1] + 2, HIND[0] + 3, HIND[1] + 3];
-const BLADES: readonly number[] = [ARM[0] + 2, ARM[1] + 2];
+/** The feet and the blades are the last of the three bones of a limb. */
 export function partOf(bone: number): Part {
-  if (bone < FRONT[0]) return "body";
-  if (bone >= ARM[0]) return BLADES.includes(bone) ? "blades" : "arms";
-  return FEET.includes(bone) ? "feet" : "legs";
+  if (bone < ARM[0]) return "body";
+  const last = (bone - ARM[0]) % 3 === 2;
+  if (bone < FRONT[0]) return last ? "blades" : "arms";
+  return last ? "feet" : "legs";
 }
 
 const LEVEL: Ground = () => 0;

@@ -14,22 +14,22 @@ const times = (count: number, until = 1) =>
 /** The six limbs it runs on, and whether each stands on the ground in a pose. */
 const LEGS = [0, 1].flatMap((side) => [
   {
+    limb: RIG.arms[side],
+    bone: (ARM[side] ?? 0) + 2,
+    stands: ({ arms }: Pose) => arms[side]?.up === 0,
+  },
+  {
     limb: RIG.front[side],
     bone: (FRONT[side] ?? 0) + 2,
-    stands: ({ front }: Pose) => front[side]?.lift === 0,
+    stands: ({ front }: Pose) => front[side]?.up === 0,
   },
   {
     limb: RIG.hind[side],
-    bone: (HIND[side] ?? 0) + 3,
-    stands: ({ hind }: Pose) => hind[side]?.lift === 0,
-  },
-  {
-    limb: RIG.arms[side],
-    bone: (ARM[side] ?? 0) + 2,
-    stands: ({ arms }: Pose) => (arms[side]?.up ?? 9) < -0.029,
+    bone: (HIND[side] ?? 0) + 2,
+    stands: ({ hind }: Pose) => hind[side]?.up === 0,
   },
 ]);
-const endOf = (limb: Limb | undefined): Spot => limb?.joints.at(-1)?.toArray() ?? [9, 9, 9];
+const endOf = (limb: Limb | undefined): Spot => limb?.joints[3].toArray() ?? [9, 9, 9];
 
 describe("running", () => {
   test("no foot slides over the ground, and no blade", () => {
@@ -163,26 +163,23 @@ describe("dying", () => {
   });
 
   test("it does not look as if it only crouched", () => {
+    const alive = body.points(moves.wait(0)).map(({ y }) => y);
     for (const way of ["plough", "crumple", "fold"] as const) {
       for (const side of [1, -1]) {
         const dead = moves.die(start, way, 5, side);
         // It slumps onto one flank, except where walls hold it up.
-        const least = way === "fold" ? 0.25 : 0.4;
-        expect(Math.abs(dead.roll + dead.twist), way).toBeGreaterThan(least);
-        // The hind legs trail or stick out. They are not below it.
-        const hips = RIG.hind.map((limb) => limb.joints[0]?.y ?? 0);
-        const knees = RIG.hind.map((limb, i) => {
-          const knee = limb.joints[1]?.toArray() ?? [9, 9, 9];
-          return body.joint((HIND[i] ?? 0) + 1, knee, dead)[1];
-        });
-        expect(Math.min(...knees), way).toBeLessThan(Math.min(...hips) - 0.45);
+        const least = way === "fold" ? 0.35 : 0.7;
+        expect(Math.abs(dead.roll), way).toBeGreaterThan(least);
+        const high = Math.max(...body.points(dead).map(({ y }) => y));
+        expect(high, way).toBeLessThan(Math.max(...alive) - 0.4);
       }
     }
   });
 
   test("on its back, the legs are in the air", () => {
     const dead = moves.die(start, "roll", 5, 1);
-    expect(body.low("feet", dead)).toBeGreaterThan(0.5);
+    // Their ankles are the lowest, and their tips stick up.
+    expect(body.low("feet", dead)).toBeGreaterThan(0.4);
   });
 
   test("in a trench, nothing sticks into the walls beside it", () => {
