@@ -527,7 +527,7 @@ Known limits:
 
 **Nobody has listened while they were chosen.** They were judged by their beginning, length, loudness, clipping and spectrum. That finds a late or distorted shot, but not an ugly one. `sources.json` therefore names every recording, so that one sound can be exchanged alone.
 
-**A shot begins within 5 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
+**A shot begins within 6 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
 
 **All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 89 files have 1.7 MB in all, and are loaded once the battle is on the screen.
 
