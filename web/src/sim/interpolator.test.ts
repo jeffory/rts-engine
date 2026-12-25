@@ -20,10 +20,12 @@ function snapshot(tick: number, entities: [number, number][]) {
   return decodeSnapshot(words.buffer);
 }
 
-function facing(tick: number, x: number, z: number) {
+function facing(tick: number, x: number, z: number, turret = [x, z]) {
   const words = new Int32Array(HEADER_WORDS + COLUMNS);
   words.set([SNAPSHOT_VERSION, tick, 1, 0]);
-  words[HEADER_WORDS + 5] = ((x * 16384) & 0xffff) | ((z * 16384) << 16);
+  const packed = ([x = 0, z = 0]: number[]) => ((x * 16384) & 0xffff) | ((z * 16384) << 16);
+  words[HEADER_WORDS + 5] = packed([x, z]);
+  words[HEADER_WORDS + 7] = packed(turret);
   return decodeSnapshot(words.buffer);
 }
 
@@ -51,6 +53,15 @@ describe("Interpolator", () => {
     expect(view.frame.heading[0]).toBeCloseTo(0, 2);
     view.advance(TICK / 2);
     expect(view.frame.heading[0]).toBeCloseTo(0.4, 2);
+  });
+
+  test("turns a turret apart from the hull", () => {
+    const view = new Interpolator();
+    view.push(facing(0, 0, -1, [0, -1]));
+    view.push(facing(1, 0, -1, [Math.sin(0.4), -Math.cos(0.4)]));
+    view.advance(TICK / 2);
+    expect(view.frame.heading[0]).toBeCloseTo(0, 3);
+    expect(view.frame.aim[0]).toBeCloseTo(0.2, 2);
   });
 
   test("moves smoothly between ticks, one tick behind the newest", () => {

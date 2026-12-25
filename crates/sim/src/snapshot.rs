@@ -6,17 +6,19 @@ use crate::world::{Event, SUPPRESSED, World};
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 5;
+pub const SNAPSHOT_VERSION: i32 = 6;
 /// Version, tick, entity count, `World::trench_changes`, event count,
 /// `World::structure_changes`.
 pub const HEADER_WORDS: usize = 6;
-/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state.
+/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state,
+/// turret.
 /// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
 /// where 1 is 16384. The flags are 1 for someone who is digging or building, 2
 /// for being under heavy fire, 4 for being pinned down, 8 for having a target
 /// and 16 for being inside a structure. State is health in percent, rounded up | suppression in percent << 8 | weapon
-/// << 16, where 255 is none.
-pub const COLUMNS: usize = 7;
+/// << 16, where 255 is none. Turret is the way it points, written like facing,
+/// and the same as facing for those without one.
+pub const COLUMNS: usize = 8;
 /// The events come after the columns: type | weapon << 8 | hit << 16, tick,
 /// entity, then x and z of where it began, x and z of where it ended, all raw
 /// 16.16, and a number.
@@ -60,23 +62,29 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
             | i32::from(e.berth.is_some()) << 4;
         i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
-    out.extend(
-        entities
-            .iter()
-            .map(|e| ((e.facing.x.raw() / 4) & 0xffff) | ((e.facing.z.raw() / 4) << 16)),
-    );
+    out.extend(entities.iter().map(|e| packed_way(e.facing)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
         let whole = world.data().unit(unit.kind).health;
         let health = (e.health * 100 + whole - 1) / whole;
         health | (unit.suppression / 10) << 8 | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16
     }));
+    out.extend(
+        entities
+            .iter()
+            .map(|e| packed_way(e.turret.unwrap_or(e.facing))),
+    );
     for (tick, event) in events {
         out.extend(event_words(*tick, event));
     }
 }
 
 const NO_WEAPON: u8 = 255;
+
+/// A vector of length 1 in one word.
+fn packed_way(way: Vec2) -> i32 {
+    ((way.x.raw() / 4) & 0xffff) | ((way.z.raw() / 4) << 16)
+}
 
 fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
     let words = |kind: i32, weapon: u8, who: i32, from: Vec2, to: Vec2, number: i32| {
@@ -212,6 +220,26 @@ mod tests {
         );
         let rifle = i32::from(world.entities()[1].weapon.unwrap());
         assert_eq!(column(6)[1], 100 | rifle << 16, "state");
+        assert_eq!(column(7), column(5), "nobody here has a turret");
+    }
+
+    #[test]
+    fn a_turret_has_a_direction_of_its_own() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let tank = data.find_unit("tank").unwrap();
+        let mut world = World::new(data, Terrain::flat(128), 1);
+        world.spawn_unit(PlayerId(0), tank, Vec2::from_cm([6_000, 5_000]));
+        world.spawn_unit(PlayerId(1), tank, Vec2::from_cm([10_000, 5_000]));
+        for _ in 0..60 {
+            world.step();
+        }
+        let mut out = Vec::new();
+        write_snapshot(&world, &[], &mut out);
+        let column = |c: usize| &out[HEADER_WORDS + c * 2..HEADER_WORDS + (c + 1) * 2];
+        assert_eq!(column(5)[0], 16_384 << 16, "the hull still faces south");
+        let turret = column(7)[0];
+        assert!(turret as i16 > 16_300, "but the turret points east");
+        assert!((turret >> 16).abs() < 1_000);
     }
 
     #[test]

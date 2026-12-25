@@ -10,6 +10,8 @@ import { type Paint, Skeletons, shadowMaterial, unitMaterial } from "./unit-mate
 export interface Situation {
   /** In radians, seen from above. */
   heading: number;
+  /** Which way the turret points, or the same as `heading`. */
+  aim: number;
   suppressed: boolean;
   pinned: boolean;
   /** Digging or building. */

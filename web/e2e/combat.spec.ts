@@ -43,6 +43,29 @@ test("a machine gun pins an assault, and the page shows it", async ({ page }, in
   expect(problems).toEqual([]);
 });
 
+test("a tank drives one way and aims another", async ({ page }, info) => {
+  const problems = await openAt(page, "skirmish", 330);
+  const tank = async () => {
+    const found = (await entities(page)).find((e) => e.kind === "heavy_vehicle");
+    if (!found) throw new Error("the tank is gone");
+    return found;
+  };
+  await page.evaluate(() => window.rts?.command(0, { move: { units: [1], to_cm: [10800, 9000] } }));
+  await page.evaluate(() => window.rts?.camera({ x: 72, z: 88, distance: 26, heading: 0 }));
+  const seen = new Set<string | undefined>();
+  for (let i = 0; i < 40; i++) {
+    await step(page, 2);
+    seen.add((await tank()).doing);
+    if (i === 24) await page.screenshot({ path: info.outputPath("driving.png") });
+  }
+  const { facing, turret } = await tank();
+  expect(Math.abs(facing - 90)).toBeLessThan(25);
+  expect(Math.abs(turret)).toBeLessThan(45);
+  expect(seen).toContain("fires");
+  await page.screenshot({ path: info.outputPath("aiming.png") });
+  expect(problems).toEqual([]);
+});
+
 test("soldiers are seen doing what they do", async ({ page }) => {
   const problems = await openAt(page, "frontal-assault", 90);
   await step(page, 5);

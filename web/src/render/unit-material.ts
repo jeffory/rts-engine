@@ -66,11 +66,11 @@ export class Skeletons {
 export function unitMaterial(
   map: THREE.Texture | null,
   { paintFrom, paintWidth, brightness }: Paint,
-  skeletons?: Skeletons,
+  skeletons: Skeletons,
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
   material.onBeforeCompile = (shader) => {
-    if (skeletons) bendByBones(shader, skeletons, true);
+    bendByBones(shader, skeletons, true);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vPaint;")
       .replace(
@@ -87,11 +87,14 @@ export function unitMaterial(
         `float worn = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
         // Paint that has worn through where the texture is dark or rusty.
         vec3 paint = vColor.rgb * (0.35 + worn * 3.2);
-        diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, 0.06 + 0.76 * vPaint);`,
+        // Wrecks are given a colour close to black, and soot is everywhere.
+        float soot = 1.0 - smoothstep(0.02, 0.05, vColor.r + vColor.g + vColor.b);
+        float covered = max(0.06 + 0.76 * vPaint, 0.85 * soot);
+        diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, covered);`,
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const look = `unit ${paintFrom} ${paintWidth} ${brightness} ${skeletons !== undefined}`;
+  const look = `unit ${paintFrom} ${paintWidth} ${brightness}`;
   material.customProgramCacheKey = () => look;
   return material;
 }

@@ -1,8 +1,8 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 export const HEADER_WORDS = 6;
-export const COLUMNS = 7;
+export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
 
 const METRES = 1 / 65536;
@@ -69,7 +69,14 @@ export interface Snapshot {
   /** Which way it faces, as a vector of length 1. */
   facingXOf(index: number): number;
   facingZOf(index: number): number;
+  /** Which way its turret points, or it faces if it has none. The same kind of vector. */
+  turretXOf(index: number): number;
+  turretZOf(index: number): number;
 }
+
+/** The two halves of a vector of length 1 in one word. */
+const eastOf = (packed: number): number => ((packed << 16) >> 16) / 16384;
+const southOf = (packed: number): number => (packed >> 16) / 16384;
 
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const header = new Int32Array(buffer, 0, HEADER_WORDS);
@@ -82,6 +89,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     new Int32Array(buffer, (HEADER_WORDS + index * count) * 4, count);
   const [ids, x, z] = [column(0), column(1), column(2)];
   const [unitIds, packed, facing, state] = [column(3), column(4), column(5), column(6)];
+  const turret = column(7);
   const events = new Int32Array(
     buffer,
     (HEADER_WORDS + COLUMNS * count) * 4,
@@ -102,8 +110,10 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => kindIn(packed[i] ?? 0),
     ownerOf: (i) => ownerIn(packed[i] ?? 0),
-    facingXOf: (i) => (((facing[i] ?? 0) << 16) >> 16) / 16384,
-    facingZOf: (i) => ((facing[i] ?? 0) >> 16) / 16384,
+    facingXOf: (i) => eastOf(facing[i] ?? 0),
+    facingZOf: (i) => southOf(facing[i] ?? 0),
+    turretXOf: (i) => eastOf(turret[i] ?? 0),
+    turretZOf: (i) => southOf(turret[i] ?? 0),
   };
 }
 

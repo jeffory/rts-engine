@@ -88,14 +88,20 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
         suppression: suppressionIn(now?.state[i] ?? 0),
         pinned: isPinned(now?.packed[i] ?? 0),
         inside: isInside(now?.packed[i] ?? 0),
+        /** Which way it faces and which way its turret points, in degrees. */
+        facing: degrees(now?.facingXOf(i), now?.facingZOf(i)),
+        turret: degrees(now?.turretXOf(i), now?.turretZOf(i)),
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
-        /** What it is seen doing, if it is a soldier or a creature. */
+        /** What it is seen doing. */
         doing: view.units.doing(now?.ids[i] ?? -1),
       }));
       return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };
     },
   };
 }
+
+/** Clockwise from north, -180 to 180. */
+const degrees = (x = 0, z = 0): number => (Math.atan2(x, -z) * 180) / Math.PI;
 
 export type DebugApi = ReturnType<typeof createDebugApi>;
 

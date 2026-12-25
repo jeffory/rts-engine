@@ -16,6 +16,8 @@ export interface Frame {
   z: Float32Array;
   /** Radians clockwise from north (-z), seen from above. */
   heading: Float32Array;
+  /** The same for its turret. Equal to the heading for those without one. */
+  aim: Float32Array;
 }
 
 function emptyFrame(capacity: number): Frame {
@@ -28,6 +30,7 @@ function emptyFrame(capacity: number): Frame {
     x: new Float32Array(capacity),
     z: new Float32Array(capacity),
     heading: new Float32Array(capacity),
+    aim: new Float32Array(capacity),
   };
 }
 
@@ -134,10 +137,19 @@ export class Interpolator {
       const [fromX, fromZ] = known ? [previous.xOf(p), previous.zOf(p)] : [x, z];
       frame.x[i] = fromX + (x - fromX) * amount;
       frame.z[i] = fromZ + (z - fromZ) * amount;
-      const [toX, toZ] = [next.facingXOf(i), next.facingZOf(i)];
-      const [wasX, wasZ] = known ? [previous.facingXOf(p), previous.facingZOf(p)] : [toX, toZ];
-      const facingX = wasX + (toX - wasX) * amount;
-      frame.heading[i] = Math.atan2(facingX, -(wasZ + (toZ - wasZ) * amount));
+      const [facingX, facingZ] = [next.facingXOf(i), next.facingZOf(i)];
+      const [aimX, aimZ] = [next.turretXOf(i), next.turretZOf(i)];
+      frame.heading[i] = known
+        ? between(previous.facingXOf(p), previous.facingZOf(p), facingX, facingZ, amount)
+        : Math.atan2(facingX, -facingZ);
+      frame.aim[i] = known
+        ? between(previous.turretXOf(p), previous.turretZOf(p), aimX, aimZ, amount)
+        : Math.atan2(aimX, -aimZ);
     }
   }
+}
+
+/** The heading some way between two directions, the short way round. */
+function between(x: number, z: number, toX: number, toZ: number, amount: number): number {
+  return Math.atan2(x + (toX - x) * amount, -(z + (toZ - z) * amount));
 }

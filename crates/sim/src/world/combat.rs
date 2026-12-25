@@ -48,6 +48,9 @@ const MISS_CM: i32 = 250;
 /// which is this far in front of the target.
 const COVERED: i32 = 30;
 const BANK_CM: i32 = 200;
+/// A turret fires once it points this close to the target: the cosine of 8
+/// degrees, in percent.
+const TURRET_ON_TARGET: i32 = 99;
 
 /// A shell in the air.
 #[derive(Clone, Hash, Debug)]
@@ -115,11 +118,13 @@ struct Harm {
 impl World {
     pub(super) fn fight(&mut self) {
         if self.truce {
+            self.turn_turrets();
             return;
         }
         for i in 0..self.entities.len() {
             self.look_for_target(i);
         }
+        self.turn_turrets();
         let mut harm = Harm::default();
         self.land_shells(&mut harm);
         for i in 0..self.entities.len() {
@@ -301,6 +306,12 @@ impl World {
             if weapon.setup > 0 && me.set_up > 0 && !in_arc(weapon, me.aim, way) {
                 score /= 6;
             }
+            if let Some(turret) = me.turret {
+                // Half as good behind it as in front of it, because of the
+                // time it takes to turn.
+                let ahead = turret.dot(way.with_length(Fx::from_int(1))).to_cm();
+                score = score * (300 + ahead) / 400;
+            }
             if me.target == Some(them.id) {
                 score = score * 5 / 4;
             }
@@ -377,6 +388,32 @@ impl World {
             })
     }
 
+    fn on_the_move(&self, me: &Entity) -> bool {
+        me.berth.is_none()
+            && (me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2))
+    }
+
+    /// Turrets follow their target. Without one they look ahead on the way, and
+    /// stay as they are when parked, as that is where the last enemy was.
+    fn turn_turrets(&mut self) {
+        for i in 0..self.entities.len() {
+            let me = &self.entities[i];
+            let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
+            let (Some(turn), Some(turret)) = (kind.turret_per_tick, me.turret) else {
+                continue;
+            };
+            let target = me.target.filter(|_| !self.truce).map(|t| self.index_of(t));
+            let to = match target {
+                Some(t) => (self.entities[t].pos - me.pos).with_length(Fx::from_int(1)),
+                None if self.on_the_move(me) => me.facing,
+                None => continue,
+            };
+            if to != Vec2::ZERO {
+                self.entities[i].turret = Some(turn.apply(turret, to));
+            }
+        }
+    }
+
     /// One tick of aiming, setting up, reloading and firing.
     fn work_weapon(&mut self, i: usize, harm: &mut Harm) {
         let me = &self.entities[i];
@@ -389,8 +426,7 @@ impl World {
         let target = me.target.map(|t| self.index_of(t));
         let one = Fx::from_int(1);
         let way = target.map(|t| (self.entities[t].pos - pos).with_length(one));
-        let moving = me.berth.is_none()
-            && (me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2));
+        let moving = self.on_the_move(me);
 
         let me = &mut self.entities[i];
         me.reload = me.reload.saturating_sub(1);
@@ -412,7 +448,7 @@ impl World {
                 }
                 me.set_up = (me.set_up + 1).min(weapon.setup);
             }
-            if target.is_some() {
+            if target.is_some() && me.turret.is_none() {
                 me.facing = turn.apply(me.facing, way);
             }
             if me.set_up < weapon.setup {
@@ -432,8 +468,11 @@ impl World {
             self.entities[i].facing = way;
         }
         let me = &self.entities[i];
-        // Vehicles have a turret. Everyone else has to face the target.
-        let on_target = steers || moving || me.facing.dot(way) > Fx::from_cm(90);
+        // Those on foot can turn at the hips while they walk.
+        let on_target = match me.turret {
+            Some(turret) => turret.dot(way) > Fx::from_cm(TURRET_ON_TARGET),
+            None => moving && !steers || me.facing.dot(way) > Fx::from_cm(90),
+        };
         if me.reload > 0 || !on_target {
             return;
         }
@@ -950,6 +989,102 @@ mod tests {
         assert!(slow.iter().all(|(by, _)| *by != gunner));
         let then = shots(&mut w, 40);
         assert!(then.iter().any(|(by, _)| *by == gunner));
+    }
+
+    /// A tank or the like in the middle of a flat map, looking south, and
+    /// someone 40 m from it who neither dies nor shoots back at it.
+    fn duel(kind: &str, their_way: [i32; 2]) -> World {
+        let mut w = world(Terrain::flat(256));
+        spawn(&mut w, 0, kind, [12_700, 12_700]);
+        w.entities[0].facing = Vec2::from_cm([0, 100]);
+        w.entities[0].turret = w.entities[0].turret.map(|_| Vec2::from_cm([0, 100]));
+        let [x, z] = their_way;
+        spawn(&mut w, 1, "tank", [12_700 + x * 40, 12_700 + z * 40]);
+        w.entities[1].weapon = None;
+        // Loading takes longer than turning and would hide it.
+        w.entities[0].reload = 0;
+        w
+    }
+
+    /// Ticks until the first shot, and which way the hull and the gun were
+    /// facing then.
+    fn first_shot(w: &mut World) -> (u32, Vec2, Option<Vec2>) {
+        for tick in 1..400 {
+            w.entities[1].health = 900;
+            w.step();
+            if w.events().iter().any(|e| matches!(e, Event::Shot { .. })) {
+                return (tick, w.entities[0].facing, w.entities[0].turret);
+            }
+        }
+        panic!("it never fired");
+    }
+
+    #[test]
+    fn a_turret_turns_to_the_target_before_it_fires_and_the_hull_stays() {
+        let (ahead, ..) = first_shot(&mut duel("tank", [0, 100]));
+        let (aside, hull, turret) = first_shot(&mut duel("tank", [100, 0]));
+        let (behind, ..) = first_shot(&mut duel("tank", [0, -100]));
+        assert_eq!(hull, Vec2::from_cm([0, 100]));
+        assert!(turret.unwrap().x > Fx::from_cm(98), "{turret:?}");
+        // 60 degrees a second, so a quarter turn takes 30 ticks.
+        assert!((22..=32).contains(&(aside - ahead)), "{ahead}, {aside}");
+        assert!((50..=62).contains(&(behind - ahead)), "{ahead}, {behind}");
+    }
+
+    #[test]
+    fn a_vehicle_without_a_turret_turns_all_of_itself() {
+        let (_, hull, turret) = first_shot(&mut duel("assault_gun", [100, 0]));
+        assert!(hull.x > Fx::from_cm(90), "{hull:?}");
+        assert_eq!(turret, None);
+    }
+
+    #[test]
+    fn a_turret_keeps_its_aim_while_the_tank_drives_elsewhere() {
+        let mut w = duel("tank", [100, 0]);
+        first_shot(&mut w);
+        go(&mut w, 0, UnitId(0), [12_700, 9_700], false);
+        for _ in 0..80 {
+            w.entities[1].health = 900;
+            w.step();
+        }
+        let me = &w.entities[0];
+        let way = (w.entities[1].pos - me.pos).with_length(Fx::from_int(1));
+        assert!(me.facing.z < Fx::from_cm(-95), "{:?}", me.facing);
+        assert!(me.turret.unwrap().dot(way) > Fx::from_cm(99));
+    }
+
+    #[test]
+    fn a_turret_with_nobody_to_aim_at_looks_ahead_on_the_move_only() {
+        let mut w = duel("tank", [100, 0]);
+        first_shot(&mut w);
+        w.kill(UnitId(1));
+        run(&mut w, 60);
+        assert!(w.entities[0].turret.unwrap().x > Fx::from_cm(98));
+        go(&mut w, 0, UnitId(0), [12_700, 20_700], false);
+        run(&mut w, 60);
+        assert!(w.entities[0].turret.unwrap().z > Fx::from_cm(98));
+    }
+
+    #[test]
+    fn a_turret_follows_the_road_under_a_truce_too() {
+        let mut w = duel("tank", [100, 0]);
+        w.declare_truce();
+        go(&mut w, 0, UnitId(0), [4_700, 12_700], false);
+        run(&mut w, 100);
+        assert!(w.entities[0].turret.unwrap().x < Fx::from_cm(-98));
+    }
+
+    #[test]
+    fn of_two_equal_targets_a_turret_takes_the_one_it_points_at() {
+        for side in [-1, 1] {
+            let mut w = duel("tank", [100, 0]);
+            spawn(&mut w, 1, "tank", [12_700 - 4_000, 12_700]);
+            w.entities[2].weapon = None;
+            w.entities[0].turret = Some(Vec2::from_cm([side * 100, 0]));
+            run(&mut w, 11);
+            let expected = if side > 0 { 1 } else { 2 };
+            assert_eq!(w.entities[0].target, Some(EntityId(expected)));
+        }
     }
 
     #[test]

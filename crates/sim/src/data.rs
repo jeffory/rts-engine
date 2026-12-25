@@ -44,6 +44,9 @@ struct UnitDef {
     speed_cm_s: i32,
     accel_cm_s2: i32,
     turn_deg_s: i32,
+    /// How fast its turret turns. Without one it has to face what it shoots at.
+    #[serde(default)]
+    turret_deg_s: i32,
     /// Size of the space one member takes up.
     radius_cm: i32,
     spacing_cm: i32,
@@ -104,6 +107,8 @@ pub struct UnitKind {
     /// Most that the speed changes in one tick.
     pub accel_per_tick: Fx,
     pub turn_per_tick: Turn,
+    /// Nothing if it has no turret.
+    pub turret_per_tick: Option<Turn>,
     pub radius: Fx,
     /// Distance between neighbours in formation.
     pub spacing: Fx,
@@ -189,6 +194,9 @@ impl GameData {
                     fastest * 6 / 5
                 ));
             }
+            if !(0..=720).contains(&def.turret_deg_s) {
+                return Err(format!("unit data: {name}: turret_deg_s must be 0 to 720"));
+            }
             let movement = classes
                 .iter()
                 .position(|c| c.name == def.movement)
@@ -212,6 +220,8 @@ impl GameData {
                 speed_per_tick: Fx::from_cm(def.speed_cm_s) / Fx::from_int(TICK_RATE),
                 accel_per_tick: Fx::from_cm(def.accel_cm_s2) / Fx::from_int(TICK_RATE * TICK_RATE),
                 turn_per_tick: Turn::from_degrees(def.turn_deg_s, TICK_RATE),
+                turret_per_tick: (def.turret_deg_s > 0)
+                    .then(|| Turn::from_degrees(def.turret_deg_s, TICK_RATE)),
                 radius: Fx::from_cm(def.radius_cm),
                 spacing: Fx::from_cm(def.spacing_cm),
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
@@ -331,6 +341,16 @@ mod tests {
     fn weapons_must_exist_and_have_someone_to_carry_them() {
         let ghost = with_unit(r#""members":1,"movement":"foot","weapons":[["laser",1]]"#);
         assert!(ghost.unwrap_err().contains("laser"));
+    }
+
+    #[test]
+    fn a_turret_is_optional_and_cannot_turn_backwards() {
+        let turret = |fields: &str| with_unit(fields).map(|d| d.unit(0).turret_per_tick.is_some());
+        assert_eq!(turret(r#""members":1,"movement":"foot""#), Ok(false));
+        let slow = r#""members":1,"movement":"foot","turret_deg_s":40"#;
+        assert_eq!(turret(slow), Ok(true));
+        let bad = r#""members":1,"movement":"foot","turret_deg_s":-1"#;
+        assert!(turret(bad).unwrap_err().contains("turret_deg_s"));
     }
 
     #[test]

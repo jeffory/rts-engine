@@ -45,6 +45,9 @@ pub struct Entity {
     pub pos: Vec2,
     /// Always of length 1.
     pub facing: Vec2,
+    /// Which way its turret points, if it has one. It keeps to that by itself
+    /// when the hull turns. Always of length 1.
+    pub turret: Option<Vec2>,
     /// The place it is making its way to. Nobody else is given the same one.
     pub goal: Option<Vec2>,
     /// Distance covered per tick.
@@ -309,6 +312,7 @@ impl World {
                 unit: id,
                 pos,
                 facing,
+                turret: self.data.unit(kind).turret_per_tick.map(|_| facing),
                 goal: None,
                 velocity: Vec2::ZERO,
                 climbing: 0,
