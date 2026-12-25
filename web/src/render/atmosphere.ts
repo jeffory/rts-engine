@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 
-const SUN_DIRECTION = new THREE.Vector3(-58, 34, -34).normalize();
+export const SUN_DIRECTION = new THREE.Vector3(-58, 34, -34).normalize();
 const HAZE = 0xc2ad90;
 const HAZE_DENSITY = 0.0062;
 /** From here outwards the haze thins, so zooming out does not white the map out. */

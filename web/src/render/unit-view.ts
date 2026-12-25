@@ -3,8 +3,16 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Frame } from "../sim/interpolator.ts";
-import type { UnitKind } from "../sim/module.ts";
-import { isDigging, kindIn, ownerIn } from "../sim/snapshot.ts";
+import type { UnitKind, WeaponKind } from "../sim/module.ts";
+import {
+  type BattleEvent,
+  isDigging,
+  isPinned,
+  isSuppressed,
+  kindIn,
+  ownerIn,
+  weaponIn,
+} from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 
@@ -24,9 +32,21 @@ interface Look {
   brightness: number;
 }
 
+const soldier = (model: string, brightness: number): Look => {
+  return { model, footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
+};
+const RIFLEMAN = soldier("rifleman", 1.6);
+/** Those who carry one of these look the part, whatever squad they are in. */
+const CARRIERS: Record<string, Look> = {
+  machine_gun: soldier("gunner", 1.6),
+  mortar: soldier("mortar", 1.6),
+};
+/** Everyone else, by kind of unit. */
 const LOOKS: Record<string, Look> = {
-  engineer_squad: { model: "engineer", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness: 1.5 },
-  rifle_squad: { model: "rifleman", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness: 1.6 },
+  engineer_squad: soldier("engineer", 1.5),
+  rifle_squad: RIFLEMAN,
+  machine_gun_squad: RIFLEMAN,
+  mortar_squad: RIFLEMAN,
   light_vehicle: {
     model: "light_vehicle",
     footing: 1.4,
@@ -59,11 +79,40 @@ const CLIMB_RATE = 4;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
+/** How fast someone gets down or up again, in times per second. */
+const STANCE_RATE = 4.5;
+/** Ground this far below its old height gives enough shelter to kneel in. */
+const DUG_IN_M = 0.6;
+
+/** Those who lie down follow the slope, measured this far out. */
+const LYING_FOOTING = 0.8;
+
+const FALLING_SECONDS = 0.45;
+const LYING_SECONDS = 26;
+const SINKING_SECONDS = 4;
+/** More bodies than this and the oldest go early. */
+const MOST_FALLEN = 260;
+const BURNT = new THREE.Color(0x14110e);
+
 interface Walker {
   x: number;
   y: number;
   z: number;
+  /** From 0, upright, to 1, down. */
+  low: number;
   seen: number;
+}
+
+interface Fallen {
+  look: Look;
+  owner: number;
+  x: number;
+  z: number;
+  heading: number;
+  /** Which way the body falls, and how far round it ends up. */
+  tilt: number;
+  roll: number;
+  age: number;
 }
 
 export class UnitView {
@@ -72,22 +121,25 @@ export class UnitView {
   readonly ready: Promise<unknown>;
 
   readonly #kinds: () => readonly UnitKind[];
+  readonly #weapons: () => readonly WeaponKind[];
   readonly #meshes = new Map<string, THREE.InstancedMesh>();
   readonly #walkers = new Map<number, Walker>();
   readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
   readonly #frustum = new THREE.Frustum();
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
+  readonly #fallen: Fallen[] = [];
   #frame = 0;
   #seconds = 0;
 
-  constructor(kinds: () => readonly UnitKind[]) {
+  constructor(kinds: () => readonly UnitKind[], weapons: () => readonly WeaponKind[]) {
     this.#kinds = kinds;
+    this.#weapons = weapons;
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
     this.ready = Promise.all(
-      Object.values(LOOKS).map(async (look) => {
+      [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
         const { model } = look;
         const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
         const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
@@ -97,6 +149,37 @@ export class UnitView {
     );
   }
 
+  /** Those who died fall down where they stood. */
+  show(events: readonly BattleEvent[]): void {
+    for (const event of events) {
+      if (event.type !== "death") continue;
+      const { x, z, heading, owner, entity } = event;
+      const side = entity % 3;
+      this.#fallen.push({
+        look: this.#lookOf(event.kind, event.weapon),
+        owner,
+        x,
+        z,
+        heading: heading + (((entity * 37) % 100) / 100 - 0.5),
+        tilt: side === 0 ? -1.5 : 1.5,
+        roll: side === 2 ? 0.7 : -0.4,
+        age: 0,
+      });
+      if (this.#fallen.length > MOST_FALLEN) this.#fallen.shift();
+    }
+  }
+
+  /** Forgets the dead, for a new battle. */
+  clear(): void {
+    this.#fallen.length = 0;
+    this.#walkers.clear();
+  }
+
+  #lookOf(kind: number, weapon: number): Look {
+    const carrier = CARRIERS[this.#weapons()[weapon]?.name ?? ""];
+    return carrier ?? LOOKS[this.#kinds()[kind]?.name ?? ""] ?? UNKNOWN;
+  }
+
   update(frame: Frame, seconds: number, ground: TerrainField, lens: THREE.Camera): void {
     this.#frame++;
     this.#seconds += seconds;
@@ -104,45 +187,82 @@ export class UnitView {
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const mesh of this.#meshes.values()) mesh.count = 0;
 
-    const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const heading = frame.heading[i] ?? 0;
-      const drop = this.#ease(frame.ids[i] ?? 0, x, ground.heightAt(x, z), z, seconds);
-      const y = ground.heightAt(x, z) + drop;
-      this.#sphere.center.set(x, y, z);
-      this.#sphere.radius = SHADOW_REACH_M;
-      if (!this.#frustum.intersectsSphere(this.#sphere)) continue;
-
-      const look = LOOKS[kinds[kindIn(packed)]?.name ?? ""] ?? UNKNOWN;
-      const mesh = this.#meshes.get(look.model) ?? this.#meshes.get("");
-      if (!mesh || mesh.count === MAX_PER_MODEL) continue;
-      place(this.#matrix, ground, look.footing, heading, x, drop, z);
+      const look = this.#lookOf(kindIn(packed), weaponIn(frame.state[i] ?? 0));
+      const height = ground.heightAt(x, z);
+      const walker = this.#ease(frame.ids[i] ?? 0, x, height, z, seconds);
+      const down = look.footing > 0 ? 0 : isPinned(packed) ? 1 : isSuppressed(packed) ? 0.45 : 0;
+      const step = STANCE_RATE * seconds;
+      walker.low += Math.max(-step, Math.min(step, down - walker.low));
+      if (!this.#inView(x, walker.y, z)) continue;
+      const dugIn = ground.dugAt(x, z) > DUG_IN_M;
+      const footing = walker.low > 0 && !dugIn ? LYING_FOOTING : look.footing;
+      place(this.#matrix, ground, footing, heading, x, walker.y - height, z);
       if (isDigging(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
-      mesh.setMatrixAt(mesh.count, this.#matrix);
-      const colour = this.#colours[owner % this.#colours.length];
-      if (colour) mesh.setColorAt(mesh.count, colour);
-      mesh.count++;
+      if (walker.low > 0) crouch(this.#matrix, walker.low, dugIn);
+      this.#draw(look, this.#colours[owner % this.#colours.length]);
     }
+    this.#drawFallen(ground, seconds);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     for (const [id, walker] of this.#walkers) {
       if (walker.seen !== this.#frame) this.#walkers.delete(id);
     }
   }
 
-  /** How far above the ground to draw something so that it never jumps. */
-  #ease(id: number, x: number, ground: number, z: number, seconds: number): number {
+  #inView(x: number, y: number, z: number): boolean {
+    this.#sphere.center.set(x, y, z);
+    this.#sphere.radius = SHADOW_REACH_M;
+    return this.#frustum.intersectsSphere(this.#sphere);
+  }
+
+  /** Adds a copy of a model where `#matrix` says. */
+  #draw(look: Look, colour: THREE.Color | undefined): void {
+    const mesh = this.#meshes.get(look.model) ?? this.#meshes.get("");
+    if (!mesh || mesh.count === MAX_PER_MODEL) return;
+    mesh.setMatrixAt(mesh.count, this.#matrix);
+    if (colour) mesh.setColorAt(mesh.count, colour);
+    mesh.count++;
+  }
+
+  #drawFallen(ground: TerrainField, seconds: number): void {
+    for (const body of this.#fallen) {
+      body.age += seconds;
+      const { look, x, z, heading, age } = body;
+      const vehicle = look.footing > 0;
+      const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
+      if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
+      // In a trench there is no room to stretch out. They slump down instead.
+      const dugIn = ground.dugAt(x, z) > DUG_IN_M;
+      const footing = vehicle ? look.footing : dugIn ? 0 : LYING_FOOTING;
+      place(this.#matrix, ground, footing, heading, x, -sunk * (vehicle ? 2.6 : 0.6), z);
+      if (!vehicle) {
+        const fall = Math.min(1, age / FALLING_SECONDS) ** 2;
+        const [tilt, rise] = dugIn ? [0.62 * body.tilt, -0.5] : [body.tilt, 0.2];
+        bend.makeRotationX(tilt * fall).setPosition(0, rise * fall, 0);
+        turn.makeRotationY(body.roll * fall);
+        this.#matrix.multiply(turn).multiply(bend);
+      }
+      this.#draw(look, vehicle ? BURNT : this.#colours[body.owner % this.#colours.length]);
+    }
+    const gone = this.#fallen.findIndex(({ age }) => age > LYING_SECONDS + SINKING_SECONDS);
+    if (gone >= 0) this.#fallen.splice(gone, 1);
+  }
+
+  /** Brings someone to a new place without a jump in height. */
+  #ease(id: number, x: number, ground: number, z: number, seconds: number): Walker {
     let walker = this.#walkers.get(id);
     if (!walker) {
-      walker = { x, y: ground, z, seen: 0 };
+      walker = { x, y: ground, z, low: 0, seen: 0 };
       this.#walkers.set(id, walker);
     }
     const moved = Math.hypot(x - walker.x, z - walker.z);
     const most = moved * 1.2 + CLIMB_RATE * seconds;
     walker.y += Math.max(-most, Math.min(most, ground - walker.y));
     [walker.x, walker.z, walker.seen] = [x, z, this.#frame];
-    return walker.y - ground;
+    return walker;
   }
 
   #add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): void {
@@ -191,7 +311,16 @@ function swing(matrix: THREE.Matrix4, seconds: number, id: number): void {
   bend.makeRotationX(-0.2 - 0.24 * stroke).setPosition(0, -0.06 * stroke, 0);
   matrix.multiply(bend);
 }
+
+/** Gets someone down: flat on the ground, or only on their knees when dug in. */
+function crouch(matrix: THREE.Matrix4, low: number, dugIn: boolean): void {
+  if (dugIn) bend.makeRotationX(-0.3 * low).setPosition(0, -0.45 * low, 0.15 * low);
+  else bend.makeRotationX(-1.38 * low).setPosition(0, 0.22 * low, 0.9 * low);
+  matrix.multiply(bend);
+}
+
 const bend = new THREE.Matrix4();
+const turn = new THREE.Matrix4();
 
 /** The model's own texture, with team paint on upper surfaces. */
 function unitMaterial(

@@ -97,7 +97,6 @@ These are the plan. An entry is revised here if building it proves it wrong.
 Known limits:
 
 - Routes hug the corners of the gap, because the shortest ones do, so a big group queues at both corners while the middle is less full. Making cells near obstacles cost more was tried at four strengths. At best the crossing took 7% less time. With two armies passing, half of the units arrived later at every strength, and the slowest of 8 runs got slower. Routes that react to crowding would solve it.
-- Units pushed off their place after arriving do not walk back.
 
 ## Milestone 4: digging
 
@@ -129,6 +128,55 @@ Known limits:
 
 - A section is blocked if any of its cells is, so a trench ends up to a metre short of a wall.
 - A trench cannot be filled in again on purpose. Shelling collapses it.
+
+## Milestone 5: cover and combat
+
+**Cover is read from the height of the ground, in eight directions.** For each direction, a cell knows how far the ground rises within three metres. Fire from there is reduced by up to 75%, depending on how much of a standing person the rise hides. Trenches, craters, spoil heaps and ruins all protect in the same way, and nothing in the map or the code marks a place as cover. A trench attacked from its end offers nothing, because the ground does not rise in that direction. The map is brought up to date only around cells that changed.
+
+**Cover counts for nothing within three metres.** Someone standing on the edge of a trench otherwise met half the protection of someone far away.
+
+**Someone behind cover can look over it, up to 2.4 m.** Without this rule a person in a trench could neither see nor shoot. The line of sight is the same in both directions, so nobody can fire at someone who could not fire back, except with a mortar.
+
+**Hits are decided when the shot is fired.** The chance depends on distance, cover, movement and suppression. Bullets as moving objects would cost far more, and a player cannot see the difference. Only mortar shells take time to land. All hits of a tick are applied together, so the order in which soldiers are stored gives no side an advantage. Scenario `even-fight` checks this: the first player wins 19 of 40.
+
+**Suppression belongs to the squad and runs from 0 to 1000.** Every shot frightens those near where it goes, hit or miss. From 400 a squad moves and shoots worse. From 800 it is pinned, until it falls below 500. A pinned squad does not go closer to a known enemy, but it can crawl back or into cover.
+
+**Positions are chosen by protection minus distance.** Each soldier looks at the free cells within six metres of the place they would have in formation. Each metre costs as much as four percent of protection. Known enemies count, and before any are known, the enemy is expected ahead. A soldier who has settled moves only for a clear improvement, so squads do not shuffle about. A new order always overrides this.
+
+**The preview at the cursor and the real order share the same code.** The small random offsets that make squads look natural come from the battle's seed and the soldier's number, not from the running random generator. The preview would otherwise promise other places than the ones taken.
+
+**Weapons are data, and belong to members in order.** A squad lists its weapons with the most important first. When the machine gunner dies, the next soldier takes over the gun. Setting up, arcs, bursts, blasts and indirect fire are properties that any weapon can have.
+
+**A mortar needs someone on its side who sees the target.** It fires over hills, but not at what nobody sees.
+
+**Attack-move stops a squad as soon as it has a target, and it goes on two seconds after the last one.** An order to attack one enemy follows it until it is dead.
+
+**Things to see travel with the snapshot as events.** Shots, launches, blasts and deaths are kept from every tick, also from those that no snapshot was taken after. They are not part of the hashed state. Smoke, dirt, flashes and tracers move on the graphics card, so the page only writes a few numbers for each when it starts.
+
+**Soldiers have no skeleton, so they lie down and fall over as a whole.** Pinned squads lie flat. In a trench they duck.
+
+**Scenarios can ask for a share of seeds.** `pass_percent` gives the least and the most, because "wins 80% of the time" is a fact about many battles. `truce` stops all shooting in the scenarios about movement.
+
+**The gates for this milestone, each over 40 seeds:**
+
+| Scenario | What has to happen | Wanted | Measured |
+| --- | --- | --- | --- |
+| `entrenched` | A rifle squad in a trench beats an equal one from the front | at least 80% | 100% |
+| `enfiladed` | The same trench attacked along its length | 30 to 70% | 40% |
+| `frontal-assault` | A machine gun pins two rifle squads and keeps them 25 m away | at least 80% | 100% |
+| `flanked` | The same squads, one from the side, destroy it | at least 80% | 100% |
+| `crater-cover` | A squad sent beside a fresh crater gets into it | always | 100% |
+| `siege-rifles` | Two rifle squads fail to move one out of its trench | at least 80% | 97% |
+| `siege-mortar` | One rifle squad and a mortar succeed | at least 80% | 100% |
+
+**A detour is given up only with room to spare.** Combat changed where units stop, and that uncovered three faults in how they get round corners. A tank that could only just see past a corner kept changing its mind and turned on the spot. The next corner could be out of sight from a hand's breadth beside the last one. Stretches longer than 40 m were never accepted. Whoever makes no headway for two seconds now also stops dodging and pushes through friends who are parked in the way. `passing` now runs clean with 120 seeds.
+
+Known limits:
+
+- Vehicles give no cover to infantry, because cover comes from the ground.
+- Wrecks are only a picture. Nobody has to walk round them.
+- A squad fires at what its members see for themselves. There is no fog of war, so the player sees every enemy.
+- Soldiers do not throw grenades. Two rifle squads cannot clear a trench from the front.
 
 ## Things to remember
 

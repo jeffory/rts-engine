@@ -4,12 +4,14 @@
  */
 
 import { GAME_DATA, scenarioNames, scenarioText } from "./content.ts";
+import type { Overlay } from "./overlays.ts";
 import type { Player } from "./player.ts";
 import type { CameraPose } from "./render/camera.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
+import { healthIn, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
 
 export function createDebugApi(sim: SimClient, view: View, player: Player) {
   /** Resolves once the newest snapshot and terrain are on screen. */
@@ -42,11 +44,14 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
       return { ...view.rig.pose };
     },
     /** Shows or hides a debug overlay, or the haze. */
-    show(what: "rebuilt_chunks" | "routes" | "haze", on: boolean): void {
+    show(what: "rebuilt_chunks" | "routes" | "haze" | Overlay, on: boolean): void {
       if (what === "haze") view.atmosphere.clear = !on;
       else if (what === "routes") player.showAllRoutes = on;
-      else view.terrain.rebuilt.visible = on;
+      else if (what === "rebuilt_chunks") view.terrain.rebuilt.visible = on;
+      else player.overlays.set(what, on);
     },
+    /** Where the selected soldiers would go, as shown at the cursor now. */
+    coverPreview: () => player.cover.places,
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
     onPage: (x: number, z: number) => view.onPage(x, z),
@@ -79,6 +84,10 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
         owner: now?.ownerOf(i),
         x: now?.xOf(i),
         z: now?.zOf(i),
+        health: healthIn(now?.state[i] ?? 0),
+        suppression: suppressionIn(now?.state[i] ?? 0),
+        pinned: isPinned(now?.packed[i] ?? 0),
+        weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
       }));
       return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };
     },

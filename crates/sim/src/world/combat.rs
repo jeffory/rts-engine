@@ -1,0 +1,915 @@
+//! Shooting: who aims at whom, what is hit, and what that does to them.
+//!
+//! Everyone shoots at the state as it was at the start of the tick, and all
+//! hits are applied afterwards. Nobody gains from being listed first.
+
+use super::{Entity, EntityId, World};
+use crate::command::UnitId;
+use crate::cover::clear_line;
+use crate::fx::{Fx, Vec2};
+use crate::trench::TrenchPlan;
+use crate::weapon::{Blast, Weapon, WeaponId};
+use alloc::vec::Vec;
+
+/// How often everyone thinks again about whom to shoot at.
+const LOOK_TICKS: u32 = 10;
+/// How many targets someone checks the view to before giving up for now.
+const LOOKS: usize = 5;
+
+/// A squad is suppressed from here, and pinned from the next one up until it
+/// has calmed down to the one below.
+pub const SUPPRESSED: i32 = 400;
+pub const PINNED: i32 = 800;
+const UNPINNED: i32 = 500;
+const MOST_SUPPRESSION: i32 = 1_000;
+/// Per tick, while under fire and once it has stopped.
+const CALM_UNDER_FIRE: i32 = 3;
+const CALM: i32 = 9;
+/// Under fire means that the last shot was less than this long ago.
+const UNDER_FIRE_TICKS: u32 = 30;
+
+/// What is left of someone's accuracy, in percent.
+const SUPPRESSED_AIM: i32 = 50;
+const PINNED_AIM: i32 = 25;
+/// Someone hugging the ground is harder to hit.
+const PINNED_TARGET: i32 = 60;
+/// How much of the protection from bullets also helps the nerves.
+const COVER_CALMS: i32 = 60;
+/// What is left of a blast at its edge, in percent.
+const EDGE_OF_BLAST: i32 = 25;
+/// Where a direct shell lands if it misses.
+const MISS_CM: i32 = 250;
+
+/// A shell in the air.
+#[derive(Clone, Hash, Debug)]
+pub struct Shell {
+    weapon: WeaponId,
+    by: EntityId,
+    /// Which unit fired it, and from where.
+    unit: usize,
+    from: Vec2,
+    to: Vec2,
+    lands: u32,
+}
+
+/// Something to be seen and heard. Kept for one tick.
+#[derive(Clone, Hash, Debug)]
+pub enum Event {
+    Shot {
+        by: EntityId,
+        weapon: WeaponId,
+        from: Vec2,
+        to: Vec2,
+        hit: bool,
+    },
+    Launch {
+        by: EntityId,
+        weapon: WeaponId,
+        from: Vec2,
+        to: Vec2,
+        /// Until it lands.
+        ticks: u32,
+    },
+    Blast {
+        weapon: WeaponId,
+        at: Vec2,
+    },
+    Death {
+        entity: EntityId,
+        at: Vec2,
+        facing: Vec2,
+        kind: u16,
+        owner: u8,
+        weapon: Option<WeaponId>,
+    },
+}
+
+/// What one tick of shooting does, until it is applied.
+#[derive(Default)]
+struct Harm {
+    /// Entity, and health it loses.
+    wounds: Vec<(usize, i32)>,
+    /// Unit, and how much more frightened it gets.
+    frights: Vec<(usize, i32)>,
+    /// Unit shot at, and the unit that did it with where it was.
+    alarms: Vec<(usize, usize, Vec2)>,
+}
+
+impl World {
+    pub(super) fn fight(&mut self) {
+        if self.truce {
+            return;
+        }
+        for i in 0..self.entities.len() {
+            self.look_for_target(i);
+        }
+        let mut harm = Harm::default();
+        self.land_shells(&mut harm);
+        for i in 0..self.entities.len() {
+            self.work_weapon(i, &mut harm);
+        }
+        for (unit, amount) in harm.frights {
+            let unit = &mut self.units[unit];
+            if self.data.unit(unit.kind).suppressible {
+                unit.suppression = (unit.suppression + amount).min(MOST_SUPPRESSION);
+            }
+        }
+        for (unit, by, from) in harm.alarms {
+            self.units[unit].fired_on = self.tick;
+            self.notice(unit, by, from);
+        }
+        for (entity, damage) in harm.wounds {
+            self.entities[entity].health -= damage;
+        }
+        self.calm_down();
+        self.bury_the_dead();
+    }
+
+    pub(super) fn weapon_of(&self, e: &Entity) -> Option<&Weapon> {
+        e.weapon.map(|w| self.data.weapon(w))
+    }
+
+    fn owner(&self, e: &Entity) -> u8 {
+        self.units[usize::from(e.unit.0)].owner.0
+    }
+
+    /// Where someone looks and shoots from: the point and its height.
+    pub(super) fn eyes(&self, e: &Entity) -> (Vec2, i32) {
+        let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+        let up = if kind.uses_cover {
+            self.cover.lookout_cm(e.pos, kind.eyes_cm)
+        } else {
+            kind.eyes_cm
+        };
+        (e.pos, self.cover.ground_cm(&self.terrain, e.pos) + up)
+    }
+
+    /// How much of the fire from a point is kept off someone, in percent.
+    pub(super) fn protection_of(&self, e: &Entity, from: (Vec2, i32)) -> i32 {
+        let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+        if !kind.uses_cover {
+            return 0;
+        }
+        self.cover.protection(&self.terrain, e.pos, from.0, from.1)
+    }
+
+    /// Who aims at whom from where, on which side, and how much of the fire the
+    /// ground keeps off the target, in percent.
+    pub fn lines_of_fire(&self) -> impl Iterator<Item = (Vec2, Vec2, u8, i32)> {
+        self.entities.iter().filter_map(|e| {
+            let target = self.entities.binary_search_by_key(&e.target?, |t| t.id);
+            let target = &self.entities[target.ok()?];
+            let protection = self.protection_of(target, self.eyes(e));
+            Some((e.pos, target.pos, self.owner(e), protection))
+        })
+    }
+
+    /// How well the members of a unit are protected from someone standing at a
+    /// point, on average. Nothing if they are all dead.
+    pub fn protection_of_unit(&self, unit: UnitId, from: Vec2) -> Option<i32> {
+        let from = (from, self.cover.ground_cm(&self.terrain, from) + 150);
+        let mine = self.entities.iter().filter(|e| e.unit == unit);
+        let each: Vec<i32> = mine.map(|e| self.protection_of(e, from)).collect();
+        (!each.is_empty()).then(|| each.iter().sum::<i32>() / each.len() as i32)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn kill(&mut self, unit: UnitId) {
+        for e in self.entities.iter_mut().filter(|e| e.unit == unit) {
+            e.health = 0;
+        }
+        self.bury_the_dead();
+    }
+
+    fn look_for_target(&mut self, i: usize) {
+        let me = &self.entities[i];
+        let Some(weapon) = self.weapon_of(me).filter(|_| !me.is_digging()) else {
+            self.entities[i].target = None;
+            return;
+        };
+        let still_there = me.target.is_some_and(|t| {
+            let target = self.entities.binary_search_by_key(&t, |e| e.id);
+            target.is_ok_and(|t| self.in_range(weapon, me, &self.entities[t]))
+        });
+        if !still_there {
+            self.entities[i].target = None;
+        }
+        if !(self.tick + self.entities[i].id.0).is_multiple_of(LOOK_TICKS) {
+            return;
+        }
+        let target = self.choose_target(i);
+        self.entities[i].target = target.map(|t| self.entities[t].id);
+        if let Some(t) = target {
+            let them = &self.entities[t];
+            let (unit, by, from) = (self.entities[i].unit, them.unit, them.pos);
+            self.notice(usize::from(unit.0), usize::from(by.0), from);
+        }
+    }
+
+    fn in_range(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> bool {
+        let distance = (them.pos - me.pos).length();
+        distance <= weapon.range && distance >= weapon.min_range
+    }
+
+    /// The enemy it can do the most to.
+    fn choose_target(&self, i: usize) -> Option<usize> {
+        let me = &self.entities[i];
+        let weapon = self.weapon_of(me)?;
+        let (owner, eyes) = (self.owner(me), self.eyes(me));
+        let wanted = self.attack_target(usize::from(me.unit.0));
+        let mut best: Vec<(i32, usize)> = Vec::new();
+        for (t, them) in self.entities.iter().enumerate() {
+            let far = |a: Fx, b: Fx| a - b > weapon.range || b - a > weapon.range;
+            if far(them.pos.x, me.pos.x) || far(them.pos.z, me.pos.z) || self.owner(them) == owner {
+                continue;
+            }
+            let unit = &self.units[usize::from(them.unit.0)];
+            let effect = weapon.effect_on(self.data.unit(unit.kind).armour);
+            if effect == 0 || !self.in_range(weapon, me, them) {
+                continue;
+            }
+            let way = them.pos - me.pos;
+            let cover = self.protection_of(them, eyes) * weapon.cover_percent() / 100;
+            let mut score = weapon.chance_at(way.length()) * (100 - cover) * effect / 100;
+            if weapon.suppression * i32::from(weapon.burst) > 100 {
+                // Keep everyone's head down, not just one squad's.
+                score = score * (1_500 - unit.suppression) / 1_000;
+            }
+            if weapon.setup > 0 && me.set_up > 0 && !in_arc(weapon, me.aim, way) {
+                score /= 6;
+            }
+            if me.target == Some(them.id) {
+                score = score * 5 / 4;
+            }
+            if wanted == Some(them.unit) {
+                score *= 8;
+            }
+            let at = best.partition_point(|&(s, _)| s >= score);
+            if at < LOOKS {
+                best.truncate(LOOKS - 1);
+                best.insert(at, (score, t));
+            }
+        }
+        let can = |&(_, t): &(i32, usize)| self.can_fire_at(i, t);
+        best.iter().find(|b| can(b)).map(|&(_, t)| t)
+    }
+
+    /// Whether nothing is in the way. A weapon that fires over obstacles needs
+    /// somebody to see the target, and none of its own side near it.
+    fn can_fire_at(&self, i: usize, target: usize) -> bool {
+        let (me, them) = (&self.entities[i], &self.entities[target]);
+        let Some(weapon) = self.weapon_of(me) else {
+            return false;
+        };
+        let (owner, seen) = (self.owner(me), self.eyes(them));
+        if let Some(blast) = weapon.blast {
+            let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
+            let danger = blast.radius + margin;
+            let in_danger = |e: &Entity| (e.pos - them.pos).length() < danger;
+            let own = self.entities.iter().filter(|e| self.owner(e) == owner);
+            if own.into_iter().any(in_danger) {
+                return false;
+            }
+        }
+        if clear_line(&self.terrain, self.eyes(me), seen) {
+            return true;
+        }
+        // One pair of eyes for each squad is enough.
+        weapon.lob.is_some()
+            && self.units.iter().any(|u| {
+                let spotter = u.members.first().map(|&m| &self.entities[self.index_of(m)]);
+                u.owner.0 == owner
+                    && spotter.is_some_and(|s| {
+                        (s.pos - them.pos).length() <= weapon.range
+                            && clear_line(&self.terrain, self.eyes(s), seen)
+                    })
+            })
+    }
+
+    /// One tick of aiming, setting up, reloading and firing.
+    fn work_weapon(&mut self, i: usize, harm: &mut Harm) {
+        let me = &self.entities[i];
+        let Some(weapon) = self.weapon_of(me).cloned() else {
+            return;
+        };
+        let (id, pos) = (me.id, me.pos);
+        let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
+        let (steers, turn) = (kind.steers, kind.turn_per_tick);
+        let target = me.target.map(|t| self.index_of(t));
+        let one = Fx::from_int(1);
+        let way = target.map(|t| (self.entities[t].pos - pos).with_length(one));
+        let moving = me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2);
+
+        let me = &mut self.entities[i];
+        me.reload = me.reload.saturating_sub(1);
+        if moving {
+            (me.set_up, me.aim) = (0, Vec2::ZERO);
+            if weapon.moving_percent == 0 {
+                me.burst = 0;
+                return;
+            }
+        } else {
+            let way = way.unwrap_or(if me.aim == Vec2::ZERO {
+                me.facing
+            } else {
+                me.aim
+            });
+            if weapon.setup > 0 {
+                if me.aim == Vec2::ZERO || !in_arc(&weapon, me.aim, way) {
+                    (me.set_up, me.aim, me.burst) = (0, way, 0);
+                }
+                me.set_up = (me.set_up + 1).min(weapon.setup);
+            }
+            if target.is_some() {
+                me.facing = turn.apply(me.facing, way);
+            }
+            if me.set_up < weapon.setup {
+                return;
+            }
+        }
+        let (Some(target), Some(way)) = (target, way) else {
+            me.burst = 0;
+            return;
+        };
+        // Vehicles have a turret. Everyone else has to face the target.
+        let on_target = steers || moving || me.facing.dot(way) > Fx::from_cm(90);
+        if me.reload > 0 || !on_target {
+            return;
+        }
+        if me.burst == 0 {
+            // It may have got behind something since it was chosen.
+            if !self.can_fire_at(i, target) {
+                self.entities[i].target = None;
+                return;
+            }
+            self.entities[i].burst = weapon.burst;
+        }
+        self.fire(i, target, &weapon, moving, harm);
+        // Reloading takes a little longer or shorter each time, so that a
+        // squad does not fire like one man.
+        let uneven = self.rng.below(u32::from(weapon.reload) / 2 + 1) as u16;
+        let me = &mut self.entities[i];
+        debug_assert_eq!(me.id, id);
+        me.burst -= 1;
+        me.reload = if me.burst > 0 {
+            weapon.burst_gap
+        } else {
+            weapon.reload * 3 / 4 + uneven
+        };
+    }
+
+    fn fire(&mut self, i: usize, t: usize, weapon: &Weapon, moving: bool, harm: &mut Harm) {
+        let (me, them) = (&self.entities[i], &self.entities[t]);
+        let (by, from, target) = (me.id, me.pos, them.pos);
+        let (unit, their_unit) = (usize::from(me.unit.0), usize::from(them.unit.0));
+        let weapon_id = me.weapon.expect("it is firing one");
+        let distance = (target - from).length();
+        let protection = self.protection_of(them, self.eyes(me));
+        let mut chance =
+            weapon.chance_at(distance) * (100 - protection * weapon.cover_percent() / 100);
+        if moving {
+            chance = chance * weapon.moving_percent / 100;
+        }
+        chance = match self.units[unit].suppression {
+            _ if self.units[unit].pinned => chance * PINNED_AIM / 100,
+            SUPPRESSED.. => chance * SUPPRESSED_AIM / 100,
+            _ => chance,
+        };
+        if self.units[their_unit].pinned {
+            chance = chance * PINNED_TARGET / 100;
+        }
+        let hit = (self.rng.below(10_000) as i32) < chance;
+
+        if let Some(lob) = weapon.lob {
+            let off = lob.scatter * (distance / weapon.range);
+            let off = self.scatter(off);
+            let to = self.clamp_to_map(target + off);
+            let ticks = ((distance / lob.speed_per_tick).raw() >> 16) as u32 + 1;
+            self.shells.push(Shell {
+                weapon: weapon_id,
+                by,
+                unit,
+                from,
+                to,
+                lands: self.tick + ticks,
+            });
+            self.events.push(Event::Launch {
+                by,
+                weapon: weapon_id,
+                from,
+                to,
+                ticks,
+            });
+            return;
+        }
+        let to = if hit || weapon.blast.is_none() {
+            target
+        } else {
+            let off = self.scatter(Fx::from_cm(MISS_CM));
+            self.clamp_to_map(target + off)
+        };
+        self.events.push(Event::Shot {
+            by,
+            weapon: weapon_id,
+            from,
+            to,
+            hit,
+        });
+        if let Some(blast) = weapon.blast {
+            self.go_off(weapon_id, blast, unit, from, to, harm);
+            return;
+        }
+        if hit {
+            let armour = self.data.unit(self.units[their_unit].kind).armour;
+            harm.wounds
+                .push((t, weapon.damage * weapon.effect_on(armour) / 100));
+        }
+        harm.alarms.push((their_unit, unit, from));
+        self.frighten(weapon, from, to, their_unit, protection, harm);
+    }
+
+    fn scatter(&mut self, most: Fx) -> Vec2 {
+        Vec2::new(self.rng.spread(most), self.rng.spread(most))
+    }
+
+    /// A shot rattles the squad it was aimed at, and others near them by half.
+    fn frighten(
+        &self,
+        weapon: &Weapon,
+        from: Vec2,
+        to: Vec2,
+        aimed_at: usize,
+        protection: i32,
+        harm: &mut Harm,
+    ) {
+        if weapon.suppression == 0 {
+            return;
+        }
+        let calm = |protection: i32| 100 - protection * COVER_CALMS / 100;
+        harm.frights
+            .push((aimed_at, weapon.suppression * calm(protection) / 100));
+        let owner = self.units[aimed_at].owner;
+        let mut last = aimed_at;
+        for e in &self.entities {
+            let unit = usize::from(e.unit.0);
+            // Members of a unit are listed one after the other.
+            if unit == last || unit == aimed_at || self.units[unit].owner != owner {
+                continue;
+            }
+            if (e.pos - to).length() <= weapon.suppression_radius {
+                let calm = calm(
+                    self.protection_of(e, (from, self.cover.ground_cm(&self.terrain, from) + 150)),
+                );
+                harm.frights.push((unit, weapon.suppression * calm / 200));
+                last = unit;
+            }
+        }
+    }
+
+    fn land_shells(&mut self, harm: &mut Harm) {
+        let now = self.tick;
+        let landing = |s: &Shell| s.lands <= now;
+        let landed: Vec<Shell> = self.shells.iter().filter(|s| landing(s)).cloned().collect();
+        self.shells.retain(|s| !landing(s));
+        for shell in landed {
+            if let Some(blast) = self.data.weapon(shell.weapon).blast {
+                self.go_off(shell.weapon, blast, shell.unit, shell.from, shell.to, harm);
+            }
+        }
+    }
+
+    /// An explosion hurts everyone near it, whichever side they are on.
+    fn go_off(
+        &mut self,
+        id: WeaponId,
+        blast: Blast,
+        by: usize,
+        from: Vec2,
+        at: Vec2,
+        harm: &mut Harm,
+    ) {
+        let weapon = self.data.weapon(id);
+        let reach = blast.radius.max(weapon.suppression_radius);
+        let mut rattled: Vec<(usize, i32)> = Vec::new();
+        for (i, e) in self.entities.iter().enumerate() {
+            let distance = (e.pos - at).length();
+            if distance > reach {
+                continue;
+            }
+            let unit = usize::from(e.unit.0);
+            let kind = self.data.unit(self.units[unit].kind);
+            let shelter = if kind.uses_cover {
+                self.cover.shelter(&self.terrain, e.pos, at) * blast.cover_percent / 100
+            } else {
+                0
+            };
+            let left = |radius: Fx| {
+                let out = (distance * Fx::from_int(100) / radius.max(Fx::from_cm(1))).raw() >> 16;
+                (100 - out * (100 - EDGE_OF_BLAST) / 100) * (100 - shelter) / 100
+            };
+            if distance <= blast.radius {
+                let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
+                harm.wounds.push((i, damage * left(blast.radius) / 100));
+            }
+            let fright = weapon.suppression * left(reach) / 100;
+            match rattled.last_mut().filter(|(last, _)| *last == unit) {
+                Some((_, worst)) => *worst = (*worst).max(fright),
+                None => rattled.push((unit, fright)),
+            }
+        }
+        let owner = self.units[by].owner;
+        for (unit, fright) in rattled {
+            harm.frights.push((unit, fright));
+            if self.units[unit].owner != owner {
+                harm.alarms.push((unit, by, from));
+            }
+        }
+        self.terrain
+            .explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
+        let near = |p: &TrenchPlan| {
+            p.sections
+                .iter()
+                .any(|s| (s.at - at).length() < Fx::from_int(8))
+        };
+        // It may have undone somebody's work.
+        self.trench_changes += u32::from(self.trenches.iter().any(near));
+        self.events.push(Event::Blast { weapon: id, at });
+    }
+
+    fn calm_down(&mut self) {
+        for unit in &mut self.units {
+            let under_fire = unit.fired_on + UNDER_FIRE_TICKS > self.tick && unit.fired_on > 0;
+            let calmer = if under_fire { CALM_UNDER_FIRE } else { CALM };
+            unit.suppression = (unit.suppression - calmer).max(0);
+            unit.pinned = unit.suppression >= if unit.pinned { UNPINNED } else { PINNED };
+        }
+    }
+
+    /// Takes the dead off the map and hands their weapons on.
+    fn bury_the_dead(&mut self) {
+        let mut thinned: Vec<usize> = Vec::new();
+        for e in self.entities.iter().filter(|e| e.health <= 0) {
+            let unit = usize::from(e.unit.0);
+            thinned.push(unit);
+            self.events.push(Event::Death {
+                entity: e.id,
+                at: e.pos,
+                facing: e.facing,
+                kind: self.units[unit].kind,
+                owner: self.units[unit].owner.0,
+                weapon: e.weapon,
+            });
+        }
+        if thinned.is_empty() {
+            return;
+        }
+        self.entities.retain(|e| e.health > 0);
+        thinned.sort_unstable();
+        thinned.dedup();
+        for i in thinned {
+            let entities = &self.entities;
+            let alive = |m: &EntityId| entities.binary_search_by_key(m, |e| e.id).is_ok();
+            let unit = &mut self.units[i];
+            unit.members.retain(alive);
+            if unit.members.is_empty() {
+                unit.orders.clear();
+                (unit.route, unit.halted, unit.suppression) = (None, false, 0);
+                unit.pinned = false;
+            }
+            self.hand_out_weapons(i);
+        }
+    }
+
+    /// The first members carry the first weapons in the data.
+    pub(super) fn hand_out_weapons(&mut self, unit: usize) {
+        let kind = self.data.unit(self.units[unit].kind);
+        for m in 0..self.units[unit].members.len() {
+            let weapon = kind.weapons.get(m).copied();
+            let at = self
+                .entities
+                .binary_search_by_key(&self.units[unit].members[m], |e| e.id);
+            let e = &mut self.entities[at.expect("it is alive")];
+            if e.weapon != weapon {
+                (e.weapon, e.target, e.burst) = (weapon, None, 0);
+                (e.set_up, e.aim) = (0, Vec2::ZERO);
+                e.reload = weapon.map_or(0, |w| self.data.weapon(w).reload);
+            }
+        }
+    }
+}
+
+fn in_arc(weapon: &Weapon, aim: Vec2, way: Vec2) -> bool {
+    aim.dot(way.with_length(Fx::from_int(1))) >= weapon.arc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::{Action, PlayerId};
+    use crate::data::GameData;
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
+    use alloc::vec;
+
+    fn world(terrain: Terrain) -> World {
+        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+    }
+
+    fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
+        let kind = w.data().find_unit(kind).unwrap();
+        w.spawn_unit(PlayerId(player), kind, Vec2::from_cm(at))
+    }
+
+    fn go(w: &mut World, player: u8, unit: UnitId, to_cm: [i32; 2], attack: bool) {
+        let action = Action::Move {
+            units: vec![unit],
+            to_cm,
+            queue: false,
+            attack,
+        };
+        assert!(w.apply(PlayerId(player), &action));
+    }
+
+    fn run(w: &mut World, ticks: u32) {
+        for _ in 0..ticks {
+            w.step();
+        }
+    }
+
+    fn alive(w: &World, unit: UnitId) -> usize {
+        w.units()[usize::from(unit.0)].members.len()
+    }
+
+    fn unit(w: &World, unit: UnitId) -> &super::super::Unit {
+        &w.units()[usize::from(unit.0)]
+    }
+
+    /// How many shots are fired at a unit in some time, by whom.
+    fn shots(w: &mut World, ticks: u32) -> Vec<(EntityId, bool)> {
+        let mut shots = Vec::new();
+        for _ in 0..ticks {
+            w.step();
+            shots.extend(w.events().iter().filter_map(|e| match e {
+                Event::Shot { by, hit, .. } => Some((*by, *hit)),
+                _ => None,
+            }));
+        }
+        shots
+    }
+
+    #[test]
+    fn enemies_in_range_shoot_until_one_side_is_gone() {
+        let mut w = world(Terrain::flat(256));
+        let a = spawn(&mut w, 0, "squad", [10_000, 10_000]);
+        let b = spawn(&mut w, 1, "squad", [10_000, 12_500]);
+        run(&mut w, 1_200);
+        let left = (alive(&w, a), alive(&w, b));
+        assert!(left.0 == 0 || left.1 == 0, "{left:?}");
+        assert_ne!(left, (0, 0));
+        assert_eq!(w.entities().len(), left.0 + left.1);
+    }
+
+    #[test]
+    fn nobody_shoots_out_of_range_at_friends_or_under_a_truce() {
+        let mut w = world(Terrain::flat(256));
+        spawn(&mut w, 0, "squad", [10_000, 10_000]);
+        spawn(&mut w, 0, "squad", [10_000, 11_000]);
+        spawn(&mut w, 1, "squad", [10_000, 17_000]);
+        assert_eq!(shots(&mut w, 200), []);
+        spawn(&mut w, 1, "squad", [10_000, 12_000]);
+        w.declare_truce();
+        assert_eq!(shots(&mut w, 200), []);
+    }
+
+    #[test]
+    fn a_hill_in_between_stops_the_shooting_until_it_is_gone() {
+        let mut t = Terrain::flat(256);
+        for x in 80..120 {
+            t.build_wall(x, 112, 400);
+        }
+        let mut w = world(t);
+        spawn(&mut w, 0, "squad", [10_000, 10_000]);
+        spawn(&mut w, 1, "squad", [10_000, 12_500]);
+        assert_eq!(shots(&mut w, 100), []);
+        w.allow_sandbox();
+        for x in 0..5 {
+            let blast = Action::Explode {
+                at_cm: [9_200 + x * 400, 11_250],
+                radius_cm: 500,
+                depth_cm: 250,
+            };
+            for _ in 0..3 {
+                w.apply(PlayerId(0), &blast);
+            }
+        }
+        assert!(!shots(&mut w, 100).is_empty());
+    }
+
+    #[test]
+    fn rifles_do_nothing_to_a_tank_and_do_not_waste_shots_on_it() {
+        let mut w = world(Terrain::flat(256));
+        spawn(&mut w, 0, "squad", [10_000, 10_000]);
+        let tank = spawn(&mut w, 1, "tank", [10_000, 14_000]);
+        let tank_member = unit(&w, tank).members[0];
+        let shots = shots(&mut w, 300);
+        assert!(shots.iter().all(|(by, _)| *by == tank_member));
+        assert!(!shots.is_empty());
+        assert_eq!(alive(&w, tank), 1);
+        assert!(w.entities().last().unwrap().health == 900);
+    }
+
+    /// Hits per hundred shots by a squad at another that cannot die.
+    fn hits_on(terrain: Terrain, target: [i32; 2], shooters: [i32; 2]) -> usize {
+        let mut w = world(terrain);
+        let them = spawn(&mut w, 1, "squad", target);
+        let us = spawn(&mut w, 0, "squad", shooters);
+        let mine = unit(&w, us).members.clone();
+        let (mut fired, mut hit) = (0, 0);
+        for _ in 0..2_000 {
+            for e in &mut w.entities {
+                e.health = 100;
+            }
+            for u in &mut w.units {
+                u.suppression = 0;
+            }
+            w.step();
+            for e in w.events() {
+                if let Event::Shot { by, hit: h, .. } = e
+                    && mine.contains(by)
+                {
+                    fired += 1;
+                    hit += usize::from(*h);
+                }
+            }
+        }
+        assert!(alive(&w, them) == 4 && fired > 200, "{fired} shots");
+        hit * 100 / fired
+    }
+
+    #[test]
+    fn a_trench_protects_from_the_front_and_not_from_its_end() {
+        let trench = || {
+            let mut t = Terrain::flat(256);
+            t.dig_trench(&[[11_000, 12_800], [14_600, 12_800]]);
+            t
+        };
+        let open = hits_on(Terrain::flat(256), [12_800, 12_800], [12_800, 9_800]);
+        let front = hits_on(trench(), [12_800, 12_800], [12_800, 9_800]);
+        let end = hits_on(trench(), [12_800, 12_800], [9_800, 12_800]);
+        assert!(front * 3 < open, "{front} against {open} in the open");
+        assert!(end * 3 > open * 2, "{end} against {open} in the open");
+    }
+
+    #[test]
+    fn a_heavy_gun_is_set_up_first_and_again_to_fire_to_the_side() {
+        let mut w = world(Terrain::flat(256));
+        let guns = spawn(&mut w, 0, "gunners", [10_000, 10_000]);
+        let gunner = unit(&w, guns).members[0];
+        run(&mut w, 60);
+        spawn(&mut w, 1, "tank", [10_000, 30_000]);
+        // In front, so it opens fire at once.
+        let front = spawn(&mut w, 1, "squad", [10_000, 14_500]);
+        let quick = shots(&mut w, 25);
+        assert!(quick.iter().any(|(by, _)| *by == gunner));
+        for m in unit(&w, front).members.clone() {
+            let at = w.index_of(m);
+            w.entities[at].health = 0;
+        }
+        run(&mut w, 30);
+        // To the side, so it takes two seconds more.
+        spawn(&mut w, 1, "squad", [14_500, 10_000]);
+        let slow = shots(&mut w, 40);
+        assert!(slow.iter().all(|(by, _)| *by != gunner));
+        let then = shots(&mut w, 40);
+        assert!(then.iter().any(|(by, _)| *by == gunner));
+    }
+
+    #[test]
+    fn the_next_in_line_takes_over_a_dead_gunners_weapon() {
+        let mut w = world(Terrain::flat(256));
+        let guns = spawn(&mut w, 0, "gunners", [10_000, 10_000]);
+        let members = unit(&w, guns).members.clone();
+        let gun = w.entities[0].weapon;
+        assert_ne!(w.entities[1].weapon, gun);
+        w.entities[0].health = 0;
+        run(&mut w, 1);
+        assert_eq!(unit(&w, guns).members, members[1..]);
+        assert_eq!(w.entities[0].id, members[1]);
+        assert_eq!(w.entities[0].weapon, gun);
+    }
+
+    #[test]
+    fn heavy_fire_pins_a_squad_in_the_open_and_it_recovers() {
+        let mut w = world(Terrain::flat(256));
+        let guns = spawn(&mut w, 0, "gunners", [10_000, 10_000]);
+        run(&mut w, 60);
+        let squad = spawn(&mut w, 1, "squad", [10_000, 15_800]);
+        go(&mut w, 1, squad, [10_000, 10_000], false);
+        let mut pinned_at = None;
+        for tick in 0..400 {
+            for e in &mut w.entities {
+                e.health = 100;
+            }
+            w.step();
+            if unit(&w, squad).pinned && pinned_at.is_none() {
+                pinned_at = Some((tick, w.place_of(squad).unwrap()));
+            }
+        }
+        let (tick, at) = pinned_at.expect("it never got pinned");
+        assert!(tick < 200, "only after {tick} ticks");
+        let further = (w.place_of(squad).unwrap() - at).length().to_cm();
+        assert!(further < 1_000, "it went on for {further} cm");
+        for m in unit(&w, guns).members.clone() {
+            let at = w.index_of(m);
+            w.entities[at].health = 0;
+        }
+        run(&mut w, 150);
+        assert!(!unit(&w, squad).pinned && unit(&w, squad).suppression == 0);
+        run(&mut w, 400);
+        let left = w.place_of(squad).unwrap() - Vec2::from_cm([10_000, 10_000]);
+        assert!(left.length() < Fx::from_int(6), "it never went on");
+    }
+
+    #[test]
+    fn a_pinned_squad_can_still_fall_back() {
+        let mut w = world(Terrain::flat(256));
+        spawn(&mut w, 0, "gunners", [10_000, 10_000]);
+        let squad = spawn(&mut w, 1, "squad", [10_000, 15_000]);
+        for _ in 0..100 {
+            for e in &mut w.entities {
+                e.health = 100;
+            }
+            w.step();
+        }
+        w.units[1].suppression = 1_000;
+        w.units[1].pinned = true;
+        let from = w.place_of(squad).unwrap();
+        go(&mut w, 1, squad, [10_000, 22_000], false);
+        for _ in 0..60 {
+            w.units[1].suppression = 1_000;
+            for e in &mut w.entities {
+                e.health = 100;
+            }
+            w.step();
+        }
+        let back = (w.place_of(squad).unwrap() - from).to_cm()[1];
+        assert!((200..600).contains(&back), "{back} cm in three seconds");
+    }
+
+    #[test]
+    fn a_mortar_fires_over_a_hill_only_when_somebody_sees_the_target() {
+        let mut t = Terrain::flat(256);
+        for x in 60..140 {
+            t.build_wall(x, 120, 600);
+        }
+        let mut w = world(t);
+        w.allow_sandbox();
+        spawn(&mut w, 0, "mortars", [10_000, 10_000]);
+        spawn(&mut w, 1, "squad", [10_000, 15_000]);
+        let launches = |w: &mut World, ticks: u32| {
+            let mut count = 0;
+            for _ in 0..ticks {
+                w.step();
+                let launch = |e: &&Event| matches!(e, Event::Launch { .. });
+                count += w.events().iter().filter(launch).count();
+            }
+            count
+        };
+        assert_eq!(launches(&mut w, 300), 0);
+        // Out of rifle range, but it can see them.
+        spawn(&mut w, 0, "truck", [16_500, 15_000]);
+        assert!(launches(&mut w, 300) > 0);
+    }
+
+    #[test]
+    fn mortar_shells_make_craters_and_hurt_people_in_trenches() {
+        let mut t = Terrain::flat(256);
+        t.dig_trench(&[[9_000, 15_000], [11_000, 15_000]]);
+        let mut w = world(t);
+        let mortars = spawn(&mut w, 0, "mortars", [10_000, 9_000]);
+        let squad = spawn(&mut w, 1, "squad", [10_000, 15_000]);
+        let before = w.terrain.versions().to_vec();
+        run(&mut w, 1_200);
+        assert_ne!(before, w.terrain.versions());
+        assert!(alive(&w, squad) < 4);
+        assert_eq!(alive(&w, mortars), 2);
+    }
+
+    #[test]
+    fn a_dead_unit_has_no_orders_and_leaves_nothing_behind() {
+        let mut w = world(Terrain::flat(256));
+        let squad = spawn(&mut w, 0, "squad", [10_000, 10_000]);
+        go(&mut w, 0, squad, [20_000, 10_000], false);
+        run(&mut w, 5);
+        for e in &mut w.entities {
+            e.health = 0;
+        }
+        run(&mut w, 1);
+        let deaths = |e: &&Event| matches!(e, Event::Death { .. });
+        assert_eq!(w.events().iter().filter(deaths).count(), 4);
+        assert!(w.entities().is_empty() && w.unit_is_idle(squad));
+        run(&mut w, 50);
+        let again = Action::Stop { units: vec![squad] };
+        assert!(!w.apply(PlayerId(0), &again));
+    }
+}

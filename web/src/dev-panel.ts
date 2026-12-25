@@ -35,6 +35,10 @@ export class DevPanel {
       this.#overlay("Show rebuilt terrain chunks", (on) => {
         view.terrain.rebuilt.visible = on;
       }),
+      this.#overlay("Show cover values", (on) => player.overlays.set("cover", on)),
+      this.#overlay("Show claimed positions", (on) => player.overlays.set("claims", on)),
+      this.#overlay("Show lines of fire", (on) => player.overlays.set("lines_of_fire", on)),
+      this.#overlay("Show suppression", (on) => player.overlays.set("suppression", on)),
     );
     player.claimed = () => this.#armed;
     document.body.append(panel);

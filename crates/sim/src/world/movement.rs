@@ -3,12 +3,12 @@
 //! All decisions are made from the positions at the start of the tick and
 //! applied together, so nobody gains from being listed first.
 
-use super::{Entity, World};
+use super::{Entity, SUPPRESSED, Unit, World};
 use crate::TICK_RATE;
 use crate::crowd::{Circle, Crowd};
 use crate::flow::{FINENESS, View};
 use crate::fx::{Fx, Vec2};
-use crate::nav::{NavGrid, OPEN_COST};
+use crate::nav::{NavGrid, OPEN_COST, ROOM_CM};
 use alloc::vec::Vec;
 
 /// Close enough to a place to be there. Things that steer need more room.
@@ -27,10 +27,20 @@ const SEPARATION_ROUNDS: u32 = 3;
 /// Those this close to the end of their route look for a way round obstacles
 /// themselves when they cannot see their place.
 const DETOUR_METRES: i32 = 45;
+/// Someone this close to a corner of a detour goes on to the next one. Less
+/// than the room there is along the way between them.
+const NEAR_CORNER_CM: i32 = ROOM_CM - 5;
 const DETOUR_CELLS: usize = 1_500;
 /// Searches per tick, over everyone. The rest wait their turn.
 const DETOURS_PER_TICK: usize = 6;
 const DETOUR_RETRY_TICKS: u32 = 40;
+
+/// What is left of a squad's speed under fire, in percent.
+const SUPPRESSED_SPEED: i32 = 60;
+const PINNED_SPEED: i32 = 35;
+
+/// Checks without progress before someone stops dodging and pushes through.
+const PUSH_AFTER: u8 = 2;
 
 /// How often progress is checked.
 const CHECK_TICKS: u32 = TICK_RATE as u32;
@@ -58,6 +68,9 @@ struct Mover<'a> {
     steers: bool,
     /// Members of a squad further ahead than this slow down.
     hurry_limit: Option<u32>,
+    /// It is on its way somewhere, and has too much fire coming at it to go
+    /// any closer to where that comes from.
+    pinned: Option<&'a Unit>,
 }
 
 impl World {
@@ -71,13 +84,21 @@ impl World {
             let route = unit.route.and_then(|key| self.flows.view(key));
             let members: Vec<usize> = unit.members.iter().map(|&m| self.index_of(m)).collect();
             let hurry_limit = route.and_then(|r| self.pace(&members, grid, r));
+            let percent = match unit.suppression {
+                _ if unit.pinned => PINNED_SPEED,
+                SUPPRESSED.. => SUPPRESSED_SPEED,
+                _ => 100,
+            };
+            let speed = kind.speed_per_tick * Fx::from_cm(percent);
+            let staying = unit.orders.is_empty() || unit.halted;
             for &index in &members {
                 let mover = Mover {
                     index,
                     grid,
                     hub: unit.route.map_or(Vec2::ZERO, |(_, hub)| grid.centre(hub)),
                     route,
-                    speed: kind.speed_per_tick,
+                    speed,
+                    pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
                     steers: kind.steers,
@@ -149,18 +170,23 @@ impl World {
             let unit = &self.units[usize::from(e.unit.0)];
             let grid = self.grid(unit.kind);
             let cell = grid.cell_at(e.pos);
-            if grid.trapped(cell) || self.sees(grid, e.pos, goal) {
+            let mut detour = e.detour.clone();
+            // A corner is behind us as soon as what comes after it is in plain
+            // sight.
+            while let Some(&corner) = detour.last() {
+                let next = detour.len().checked_sub(2).map_or(goal, |n| detour[n]);
+                if !self.passed(grid, e.pos, corner, next) {
+                    break;
+                }
+                detour.pop();
+            }
+            if grid.trapped(cell) || detour.is_empty() && self.sees(grid, e.pos, goal) {
                 self.entities[i].detour.clear();
                 continue;
             }
-            let mut detour = e.detour.clone();
-            // A corner is behind us as soon as the one after it is in sight.
-            while detour.len() > 1 && self.sees(grid, e.pos, detour[detour.len() - 2]) {
-                detour.pop();
-            }
             let lost = !detour
                 .last()
-                .is_some_and(|&next| self.sees(grid, e.pos, next));
+                .is_some_and(|&next| self.clear(grid, e.pos, next));
             if lost {
                 detour.clear();
                 let route = unit.route.and_then(|key| self.flows.view(key));
@@ -182,9 +208,21 @@ impl World {
 
     /// Whether someone can simply walk to a point.
     fn sees(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
-        let distance = (to - from).length();
-        distance <= Fx::from_cm(STRAIGHT_CM)
-            && grid.straight(from, to, distance <= Fx::from_cm(STRAIGHT_CLIMB_CM))
+        (to - from).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear(grid, from, to)
+    }
+
+    /// The same at any distance, for the way between two corners.
+    fn clear(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
+        let may_climb = (to - from).length() <= Fx::from_cm(STRAIGHT_CLIMB_CM);
+        grid.straight(from, to, may_climb)
+    }
+
+    /// Whether someone can leave a corner out and go for what comes after it. A
+    /// glimpse is not enough: the next small step aside would bring the corner
+    /// back, and things that turn slowly would never get away.
+    fn passed(&self, grid: &NavGrid, from: Vec2, corner: Vec2, next: Vec2) -> bool {
+        let near = (corner - from).length() < Fx::from_cm(NEAR_CORNER_CM);
+        self.clear(grid, from, next) && (near || grid.roomy(from, next))
     }
 
     fn crowd(&self) -> Crowd {
@@ -258,7 +296,7 @@ impl World {
         // clear anyway, so that orders are obeyed at once.
         let straight = match way {
             None => mover.grid.straight(me.pos, goal, false),
-            Some(_) => self.sees(mover.grid, me.pos, goal),
+            Some(_) => me.detour.is_empty() && self.sees(mover.grid, me.pos, goal),
         };
         let (ahead, left) = if straight {
             (to_goal.with_length(one), distance)
@@ -283,6 +321,15 @@ impl World {
         } else {
             return Wish::default();
         };
+        if mover
+            .pinned
+            .is_some_and(|unit| unit.is_danger(me.pos, ahead))
+        {
+            return Wish {
+                ahead,
+                ..Wish::default()
+            };
+        }
         // Slow down over the last stretch instead of overshooting.
         let speed = speed.min(distance / Fx::from_int(3));
         let lean = self.make_room(mover, ahead, distance, crowd);
@@ -313,10 +360,13 @@ impl World {
                 lean += -offset.with_length(push * Fx::from_cm(60));
             }
             // Someone in the way who is not going the same way: step aside.
+            // Whoever gets nowhere like that presses on instead, because those
+            // standing about let others through only when they are pushed.
             let forward = offset.dot(ahead);
             let sideways = ahead.cross(offset);
             let clear = mover.radius + other.radius + Fx::from_cm(25);
-            let in_the_way = forward > Fx::ZERO
+            let in_the_way = me.stalled < PUSH_AFTER
+                && forward > Fx::ZERO
                 && forward < left
                 && sideways < clear
                 && -sideways < clear
@@ -463,8 +513,11 @@ mod tests {
     use alloc::vec;
     use alloc::vec::Vec;
 
+    /// Nobody shoots here. These tests are about getting somewhere.
     fn world(terrain: Terrain) -> World {
-        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), terrain, 1);
+        w.declare_truce();
+        w
     }
 
     fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
@@ -478,6 +531,7 @@ mod tests {
             units,
             to_cm,
             queue: false,
+            attack: false,
         };
         assert!(w.apply(PlayerId(player), &action));
     }
@@ -704,6 +758,49 @@ mod tests {
     }
 
     #[test]
+    fn a_vehicle_gets_past_a_corner_that_friends_are_parked_at() {
+        let mut slow = Vec::new();
+        for step in 0..40 {
+            let mut t = Terrain::flat(64);
+            for z in 15..23 {
+                t.build_wall(32, z, 200);
+            }
+            let mut w = world(t);
+            let at = [3_380 + (step % 10) * 2, 2_515 + (step / 10) * 5];
+            let tank = spawn(&mut w, 0, "tank", at);
+            // Two more are parked where it wants to pass, and make it lean.
+            for (i, parked) in [[3_573, 2_060], [3_779, 2_403]].into_iter().enumerate() {
+                spawn(&mut w, 0, "tank", parked);
+                w.entities[i + 1].pos = Vec2::from_cm(parked);
+                w.entities[i + 1].spot = Some(Vec2::from_cm(parked));
+            }
+            w.entities[0].pos = Vec2::from_cm(at);
+            go(&mut w, 0, &[tank], [3_550, 850]);
+            for _ in 0..400 {
+                w.step();
+            }
+            if !w.unit_is_idle(tank) {
+                slow.push((at, w.entities[0].pos.to_cm()));
+            }
+        }
+        assert_eq!(slow, []);
+    }
+
+    #[test]
+    fn a_long_way_past_the_last_corner_of_a_detour_is_no_obstacle() {
+        let mut t = Terrain::flat(64);
+        for z in 0..58 {
+            t.build_wall(32, z, 200);
+        }
+        let mut w = world(t);
+        let squad = spawn(&mut w, 0, "squad", [2_900, 5_500]);
+        go(&mut w, 0, &[squad], [3_500, 1_200]);
+        let ticks = settle(&mut w, 400);
+        assert!(ticks < 400, "{ticks} ticks");
+        assert!(furthest(&w, &[squad], [3_500, 1_200]) < 400);
+    }
+
+    #[test]
     fn a_crater_under_a_vehicle_does_not_trap_it() {
         let mut w = world(Terrain::flat(128));
         w.allow_sandbox();
@@ -744,6 +841,7 @@ mod tests {
             units: vec![],
             to_cm: [100, 100],
             queue: false,
+            attack: false,
         };
         assert!(!w.apply(PlayerId(0), &nobody));
         w.step();

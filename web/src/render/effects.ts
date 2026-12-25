@@ -1,0 +1,346 @@
+/** Turns what happens in the battle into tracers, dirt, smoke and flashes. */
+
+import * as THREE from "three";
+import type { Frame } from "../sim/interpolator.ts";
+import type { UnitKind, WeaponKind } from "../sim/module.ts";
+import { type BattleEvent, kindIn } from "../sim/snapshot.ts";
+import type { TerrainField } from "../terrain/field.ts";
+import { Particles } from "./particles.ts";
+import { Tracers } from "./tracers.ts";
+
+type Point = readonly [x: number, y: number, z: number];
+
+const colour = (hex: number, strength = 1) => new THREE.Color(hex).multiplyScalar(strength);
+const FLASH = colour(0xffc46b, 6);
+const FIRE = colour(0xff9a3c, 5);
+const EMBER = colour(0xffb25a, 3);
+const DUST = colour(0xa58c68);
+const DIRT = colour(0x5c4630);
+const SMOKE = colour(0x4d463d);
+const SOOT = colour(0x1d1a17);
+
+/** Events that happen in the same tick are spread over its length. */
+const TICK_SECONDS = 0.05;
+const WRECK_SMOKES_SECONDS = 14;
+/** Vehicles slower than this raise no dust, in metres per second. */
+const DUSTY_SPEED = 2.5;
+
+interface GunLook {
+  /** Height of the muzzle above the ground. */
+  muzzle: number;
+  /** Size of the flash in metres. */
+  flash: number;
+  tracer: { speed: number; width: number; colour: THREE.Color };
+  /** How much dirt a miss throws up. */
+  splash: number;
+}
+
+const RIFLE: GunLook = {
+  muzzle: 1.55,
+  flash: 0.7,
+  tracer: { speed: 260, width: 0.035, colour: colour(0xffd9a0, 1.6) },
+  splash: 0.55,
+};
+const GUNS: Record<string, GunLook> = {
+  machine_gun: {
+    muzzle: 1.45,
+    flash: 1,
+    tracer: { speed: 260, width: 0.06, colour: colour(0xffb255, 3.4) },
+    splash: 0.7,
+  },
+  autocannon: {
+    muzzle: 2.1,
+    flash: 1.5,
+    tracer: { speed: 230, width: 0.09, colour: colour(0xffa040, 4) },
+    splash: 1.1,
+  },
+  tank_gun: {
+    muzzle: 2.3,
+    flash: 3.4,
+    tracer: { speed: 300, width: 0.14, colour: colour(0xffc890, 4) },
+    splash: 0,
+  },
+  mortar: {
+    muzzle: 1.3,
+    flash: 1.4,
+    tracer: { speed: 0, width: 0, colour: FLASH },
+    splash: 0,
+  },
+};
+
+export class Effects {
+  readonly object = new THREE.Group();
+  readonly #particles: Particles;
+  readonly #tracers = new Tracers();
+  readonly #ground: TerrainField;
+  readonly #kinds: () => readonly UnitKind[];
+  readonly #weapons: () => readonly WeaponKind[];
+  readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
+  /** Where vehicles were last seen, and the distance since their last dust. */
+  readonly #tracks = new Map<number, { x: number; z: number; gone: number; seen: number }>();
+  #frame = 0;
+
+  constructor(
+    ground: TerrainField,
+    sun: THREE.Vector3,
+    kinds: () => readonly UnitKind[],
+    weapons: () => readonly WeaponKind[],
+  ) {
+    this.#ground = ground;
+    this.#kinds = kinds;
+    this.#weapons = weapons;
+    this.#particles = new Particles(sun);
+    this.object.add(this.#particles.object, this.#tracers.object);
+  }
+
+  clear(): void {
+    this.#particles.clear();
+    this.#tracers.clear();
+    this.#wrecks.length = 0;
+    this.#tracks.clear();
+  }
+
+  show(events: readonly BattleEvent[]): void {
+    for (const event of events) {
+      const weapon = this.#weapons()[event.weapon];
+      const look = GUNS[weapon?.name ?? ""] ?? RIFLE;
+      const delay = Math.random() * TICK_SECONDS;
+      if (event.type === "shot") this.#shot(event, look, delay);
+      else if (event.type === "launch") this.#launch(event, look, delay);
+      else if (event.type === "blast")
+        this.#blast(event.x, event.z, (weapon?.blast_cm ?? 300) / 100);
+      else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
+        this.#blast(event.x, event.z, 3.5, false);
+        this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
+      }
+    }
+  }
+
+  advance(frame: Frame, seconds: number, lens: THREE.Camera): void {
+    this.#particles.advance(seconds, lens);
+    this.#tracers.advance(seconds);
+    this.#smokeWrecks(seconds);
+    if (seconds > 0) this.#raiseDust(frame, seconds);
+  }
+
+  #shot(
+    event: BattleEvent & { type: "shot" },
+    { muzzle, flash, tracer, splash }: GunLook,
+    delay: number,
+  ): void {
+    const { x, z, toX, toZ, hit } = event;
+    const from = this.#muzzle(x, z, toX, toZ, muzzle);
+    const ground = this.#ground.heightAt(toX, toZ);
+    const to: Point = [toX, hit ? Math.max(ground + 1, this.#lip(toX, toZ, x, z)) : ground, toZ];
+    this.#tracers.add(from, to, tracer.speed, tracer.width, tracer.colour, delay);
+    this.#flash(from, flash, delay);
+    if (flash > 2) this.#puffs(from, 5, 1.2, DUST, 1.6, delay);
+    if (hit || splash === 0) return;
+    const later = delay + Math.hypot(toX - x, toZ - z) / tracer.speed;
+    this.#particles.add({
+      at: [toX, ground + 0.1, toZ],
+      speed: [around(0.5), 2.2 * splash + Math.random(), around(0.5)],
+      seconds: 0.55 + 0.5 * Math.random(),
+      colour: DUST,
+      opacity: 0.55,
+      size: 0.35 * splash,
+      grows: 1.8 * splash,
+      drag: 3,
+      delay: later,
+    });
+  }
+
+  #launch(event: BattleEvent & { type: "launch" }, look: GunLook, delay: number): void {
+    const { x, z, toX, toZ, seconds } = event;
+    const from = this.#muzzle(x, z, toX, toZ, look.muzzle);
+    this.#flash(from, look.flash, delay);
+    this.#puffs(from, 4, 1.4, DUST, 1.4, delay);
+    // Thrown so that it comes down on time from well above the battle.
+    const gravity = (8 * 22) / seconds ** 2;
+    const rise = this.#ground.heightAt(toX, toZ) - from[1];
+    this.#particles.add({
+      at: from,
+      speed: [(toX - x) / seconds, rise / seconds + (gravity * seconds) / 2, (toZ - z) / seconds],
+      seconds,
+      colour: SOOT,
+      opacity: 1,
+      size: 0.5,
+      gravity,
+    });
+  }
+
+  #blast(x: number, z: number, radius: number, dirt = true): void {
+    const y = this.#ground.heightAt(x, z);
+    const add = this.#particles.add.bind(this.#particles);
+    add({
+      at: [x, y + 0.6, z],
+      speed: [0, 0, 0],
+      seconds: 0.14,
+      colour: FIRE,
+      opacity: 1,
+      size: radius * 2.2,
+      grows: radius * 6,
+      glows: true,
+    });
+    const [thrown, colour] = dirt ? [DIRT, DUST] : [SOOT, SMOKE];
+    for (let i = 0; i < 22; i++) {
+      // Clods that fly out and fall back.
+      const [angle, out] = [Math.random() * 2 * Math.PI, radius * (0.3 + 1.3 * Math.random())];
+      add({
+        at: [x, y + 0.3, z],
+        speed: [Math.cos(angle) * out, 6 + Math.random() * 2.8 * radius, Math.sin(angle) * out],
+        seconds: 1 + Math.random() * 0.8,
+        colour: thrown,
+        opacity: 1,
+        size: 0.22 + 0.5 * Math.random() ** 2,
+        gravity: 14,
+      });
+    }
+    for (let i = 0; i < 14; i++) {
+      // The column that goes up first.
+      const up = radius * (0.6 + 4.2 * Math.random());
+      add({
+        at: [x + around(0.25 * radius), y + 0.4, z + around(0.25 * radius)],
+        speed: [around(0.7 * radius), up, around(0.7 * radius)],
+        seconds: 1.6 + 1.8 * Math.random(),
+        colour: i % 3 === 0 ? colour : thrown,
+        opacity: 0.92,
+        size: 0.42 * radius,
+        grows: 0.75 * radius,
+        gravity: 0.8,
+        drag: 2.4,
+      });
+    }
+    for (let i = 0; i < 12; i++) {
+      // Dust that rolls outwards and hangs about.
+      const angle = ((i + Math.random()) / 12) * 2 * Math.PI;
+      const out = radius * (1.1 + 0.9 * Math.random());
+      add({
+        at: [x, y + 0.5, z],
+        speed: [Math.cos(angle) * out * 1.8, 0.6 + Math.random(), Math.sin(angle) * out * 1.8],
+        seconds: 3 + 3.5 * Math.random(),
+        colour,
+        opacity: 0.5,
+        size: 0.55 * radius,
+        grows: 1.15 * radius,
+        gravity: -0.05,
+        drag: 2.4,
+      });
+    }
+  }
+
+  #flash(at: Point, size: number, delay: number): void {
+    this.#particles.add({
+      at,
+      speed: [0, 0, 0],
+      seconds: 0.06,
+      colour: FLASH,
+      opacity: 0.9,
+      size,
+      grows: size * 4,
+      glows: true,
+      delay,
+    });
+  }
+
+  #puffs(at: Point, count: number, size: number, dust: THREE.Color, seconds: number, delay = 0) {
+    for (let i = 0; i < count; i++) {
+      this.#particles.add({
+        at,
+        speed: [around(1.6), 0.5 + Math.random(), around(1.6)],
+        seconds: seconds * (0.6 + 0.8 * Math.random()),
+        colour: dust,
+        opacity: 0.32,
+        size: 0.5 * size,
+        grows: size,
+        gravity: -0.2,
+        drag: 2,
+        delay,
+      });
+    }
+  }
+
+  #smokeWrecks(seconds: number): void {
+    for (const wreck of this.#wrecks) {
+      wreck.left -= seconds;
+      wreck.next -= seconds;
+      if (wreck.next > 0) continue;
+      wreck.next = 0.16;
+      const y = this.#ground.heightAt(wreck.x, wreck.z) + 1.4;
+      const at: Point = [wreck.x + around(0.8), y, wreck.z + around(0.8)];
+      this.#particles.add({
+        at,
+        speed: [0.9 + around(0.4), 2.2 + Math.random(), 0.5 + around(0.4)],
+        seconds: 2.8 + 1.6 * Math.random(),
+        colour: SOOT,
+        opacity: 0.62,
+        size: 1.1,
+        grows: 1.1,
+        drag: 0.3,
+      });
+      this.#particles.add({
+        at,
+        speed: [0.3, 1.6, 0.2],
+        seconds: 0.4,
+        colour: EMBER,
+        opacity: 0.7,
+        size: 1.3,
+        grows: -1.6,
+        glows: true,
+      });
+    }
+    const out = this.#wrecks.findIndex(({ left }) => left <= 0);
+    if (out >= 0) this.#wrecks.splice(out, 1);
+  }
+
+  /** Behind vehicles on the move. */
+  #raiseDust(frame: Frame, seconds: number): void {
+    this.#frame++;
+    const kinds = this.#kinds();
+    for (let i = 0; i < frame.count; i++) {
+      if ((kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) <= 100) continue;
+      const [id, x, z] = [frame.ids[i] ?? 0, frame.x[i] ?? 0, frame.z[i] ?? 0];
+      const track = this.#tracks.get(id) ?? { x, z, gone: 0, seen: 0 };
+      const moved = Math.hypot(x - track.x, z - track.z);
+      track.gone += moved;
+      Object.assign(track, { x, z, seen: this.#frame });
+      this.#tracks.set(id, track);
+      if (moved / seconds < DUSTY_SPEED || track.gone < 0.9) continue;
+      track.gone = 0;
+      const heading = frame.heading[i] ?? 0;
+      const [backX, backZ] = [-Math.sin(heading), Math.cos(heading)];
+      const [atX, atZ] = [x + backX * 1.8 + around(0.8), z + backZ * 1.8 + around(0.8)];
+      this.#particles.add({
+        at: [atX, this.#ground.heightAt(atX, atZ) + 0.3, atZ],
+        speed: [backX + around(0.6), 0.6 + 0.4 * Math.random(), backZ + around(0.6)],
+        seconds: 1.4 + 1.2 * Math.random(),
+        colour: DUST,
+        opacity: 0.3,
+        size: 1,
+        grows: 1.3,
+        drag: 1,
+      });
+    }
+    for (const [id, { seen }] of this.#tracks) if (seen !== this.#frame) this.#tracks.delete(id);
+  }
+
+  /** In a trench the muzzle rests on the edge. */
+  #muzzle(x: number, z: number, toX: number, toZ: number, height: number): Point {
+    const [dx, dz] = [toX - x, toZ - z];
+    const length = Math.hypot(dx, dz) || 1;
+    const y = Math.max(this.#ground.heightAt(x, z) + height, this.#lip(x, z, toX, toZ));
+    return [x + (dx / length) * 0.7, y, z + (dz / length) * 0.7];
+  }
+
+  /** Just above the ground in front of someone. */
+  #lip(x: number, z: number, toX: number, toZ: number): number {
+    const [dx, dz] = [toX - x, toZ - z];
+    const length = Math.hypot(dx, dz) || 1;
+    return this.#ground.heightAt(x + (dx / length) * 1.3, z + (dz / length) * 1.3) + 0.25;
+  }
+}
+
+/** A random number between minus and plus `most`. */
+function around(most: number): number {
+  return (Math.random() * 2 - 1) * most;
+}

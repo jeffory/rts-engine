@@ -1,17 +1,29 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
+use crate::fx::Vec2;
 use crate::terrain::{CHUNK, Terrain};
-use crate::world::World;
+use crate::world::{Event, SUPPRESSED, World};
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 3;
-/// Version, tick, entity count, `World::trench_changes`.
-pub const HEADER_WORDS: usize = 4;
-/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing. The only
-/// flag so far is 1, for someone who is digging. Positions are raw
-/// 16.16. Facing is x | z << 16, each a signed 16-bit number where 1 is 16384.
-pub const COLUMNS: usize = 6;
+pub const SNAPSHOT_VERSION: i32 = 4;
+/// Version, tick, entity count, `World::trench_changes`, event count.
+pub const HEADER_WORDS: usize = 5;
+/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state.
+/// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
+/// where 1 is 16384. The flags are 1 for someone who is digging, 2 for being
+/// under heavy fire, 4 for being pinned down and 8 for having a target. State
+/// is health in percent, rounded up | suppression in percent << 8 | weapon
+/// << 16, where 255 is none.
+pub const COLUMNS: usize = 7;
+/// The events come after the columns: type | weapon << 8 | hit << 16, tick,
+/// entity, then x and z of where it began, x and z of where it ended, all raw
+/// 16.16, and a number.
+///
+/// Types: 1 a shot. 2 a launch, where the number is the ticks until it lands.
+/// 3 a blast, which begins and ends in the same place. 4 a death, where the end
+/// is the way the entity faced and the number is kind | owner << 16.
+pub const EVENT_WORDS: usize = 8;
 
 /// `web/src/terrain/field.ts` checks this one.
 pub const TERRAIN_VERSION: i32 = 1;
@@ -19,8 +31,9 @@ pub const TERRAIN_VERSION: i32 = 1;
 /// surface of each cell, four to a word. Heights are in centimetres.
 pub const TERRAIN_CHUNK_WORDS: usize = 1 + CHUNK * CHUNK + CHUNK * CHUNK / 4;
 
-/// Replaces the contents of `out`, reusing its memory.
-pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
+/// Replaces the contents of `out`, reusing its memory. `events` holds what
+/// happened since the last snapshot, each with its tick.
+pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>) {
     let entities = world.entities();
     out.clear();
     out.extend([
@@ -28,6 +41,7 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
         world.tick() as i32,
         entities.len() as i32,
         world.trench_changes() as i32,
+        events.len() as i32,
     ]);
     out.extend(entities.iter().map(|e| e.id.0 as i32));
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
@@ -35,7 +49,10 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
     out.extend(entities.iter().map(|e| i32::from(e.unit.0)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
-        let flags = i32::from(e.is_digging());
+        let flags = i32::from(e.is_digging())
+            | i32::from(unit.suppression >= SUPPRESSED) << 1
+            | i32::from(unit.pinned) << 2
+            | i32::from(e.target.is_some()) << 3;
         i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
     out.extend(
@@ -43,6 +60,64 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
             .iter()
             .map(|e| ((e.facing.x.raw() / 4) & 0xffff) | ((e.facing.z.raw() / 4) << 16)),
     );
+    out.extend(entities.iter().map(|e| {
+        let unit = &world.units()[usize::from(e.unit.0)];
+        let whole = world.data().unit(unit.kind).health;
+        let health = (e.health * 100 + whole - 1) / whole;
+        health | (unit.suppression / 10) << 8 | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16
+    }));
+    for (tick, event) in events {
+        out.extend(event_words(*tick, event));
+    }
+}
+
+const NO_WEAPON: u8 = 255;
+
+fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
+    let words = |kind: i32, weapon: u8, who: i32, from: Vec2, to: Vec2, number: i32| {
+        [
+            kind | i32::from(weapon) << 8,
+            tick as i32,
+            who,
+            from.x.raw(),
+            from.z.raw(),
+            to.x.raw(),
+            to.z.raw(),
+            number,
+        ]
+    };
+    match *event {
+        Event::Shot {
+            by,
+            weapon,
+            from,
+            to,
+            hit,
+        } => words(1 | i32::from(hit) << 16, weapon, by.0 as i32, from, to, 0),
+        Event::Launch {
+            by,
+            weapon,
+            from,
+            to,
+            ticks,
+        } => words(2, weapon, by.0 as i32, from, to, ticks as i32),
+        Event::Blast { weapon, at } => words(3, weapon, -1, at, at, 0),
+        Event::Death {
+            entity,
+            at,
+            facing,
+            kind,
+            owner,
+            weapon,
+        } => words(
+            4,
+            weapon.unwrap_or(NO_WEAPON),
+            entity.0 as i32,
+            at,
+            facing,
+            i32::from(kind) | i32::from(owner) << 16,
+        ),
+    }
 }
 
 /// Writes every chunk that changed since `seen` was last passed in, and brings
@@ -82,10 +157,11 @@ pub fn write_terrain(terrain: &Terrain, seen: &mut Vec<u32>, out: &mut Vec<i32>)
 
 #[cfg(test)]
 mod tests {
+    const TERRAIN_HEADER_WORDS: usize = 4;
+
     use super::*;
     use crate::command::PlayerId;
     use crate::data::GameData;
-    use crate::fx::Vec2;
     use crate::terrain::{CHUNK, Surface};
     use crate::world::World;
     use alloc::vec::Vec;
@@ -103,7 +179,7 @@ mod tests {
         world.step();
 
         let mut out = Vec::new();
-        write_snapshot(&world, &mut out);
+        write_snapshot(&world, &[], &mut out);
 
         let n = 5;
         assert_eq!(out.len(), HEADER_WORDS + n * COLUMNS);
@@ -126,6 +202,33 @@ mod tests {
             (north.z.raw() / 4) as i16,
             "facing, z"
         );
+        let rifle = i32::from(world.entities()[1].weapon.unwrap());
+        assert_eq!(column(6)[1], 100 | rifle << 16, "state");
+    }
+
+    #[test]
+    fn events_come_after_the_columns_with_their_ticks() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let squad = data.find_unit("squad").unwrap();
+        let mut world = World::new(data, Terrain::flat(128), 1);
+        world.spawn_unit(PlayerId(0), squad, Vec2::from_cm([5_000, 5_000]));
+        world.spawn_unit(PlayerId(1), squad, Vec2::from_cm([5_000, 7_000]));
+        while world.events().is_empty() {
+            world.step();
+        }
+        let events: Vec<_> = world.events().iter().map(|e| (7, e.clone())).collect();
+        let mut out = Vec::new();
+        write_snapshot(&world, &events, &mut out);
+
+        assert_eq!(out[4], events.len() as i32);
+        let first = &out[HEADER_WORDS + world.entities().len() * COLUMNS..];
+        assert_eq!(first.len(), events.len() * EVENT_WORDS);
+        let Event::Shot { by, from, hit, .. } = events[0].1 else {
+            panic!("{events:?}");
+        };
+        assert_eq!(first[0] & 0xff, 1);
+        assert_eq!(first[0] >> 16, i32::from(hit));
+        assert_eq!(first[1..4], [7, by.0 as i32, from.x.raw()]);
     }
 
     #[test]
@@ -136,12 +239,12 @@ mod tests {
 
         assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 9);
         assert_eq!(&out[..4], &[TERRAIN_VERSION, 96, CHUNK as i32, 9]);
-        assert_eq!(out.len(), HEADER_WORDS + 9 * TERRAIN_CHUNK_WORDS);
+        assert_eq!(out.len(), TERRAIN_HEADER_WORDS + 9 * TERRAIN_CHUNK_WORDS);
         assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 0);
 
         terrain.explode(Vec2::from_cm([4_800, 4_800]), 200, 100);
         assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 1);
-        assert_eq!(out[HEADER_WORDS], 4, "the middle chunk of nine");
+        assert_eq!(out[TERRAIN_HEADER_WORDS], 4, "the middle chunk of nine");
     }
 
     #[test]
@@ -152,7 +255,7 @@ mod tests {
         let (mut seen, mut out) = (Vec::new(), Vec::new());
         write_terrain(&terrain, &mut seen, &mut out);
 
-        let chunk = &out[HEADER_WORDS + TERRAIN_CHUNK_WORDS..][..TERRAIN_CHUNK_WORDS];
+        let chunk = &out[TERRAIN_HEADER_WORDS + TERRAIN_CHUNK_WORDS..][..TERRAIN_CHUNK_WORDS];
         assert_eq!(chunk[0], 1);
         let cell = CHUNK + 3;
         let heights = chunk[1 + cell];

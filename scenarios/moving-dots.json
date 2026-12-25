@@ -2,6 +2,7 @@
   "name": "moving-dots",
   "seed": 1,
   "ticks": 10000,
+  "truce": true,
   "map": { "size_m": 256 },
   "units": [
     { "player": 0, "kind": "rifle_squad", "at_cm": [6008, 1192] },

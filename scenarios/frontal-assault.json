@@ -1,0 +1,61 @@
+{
+  "name": "frontal-assault",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 700,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [12800, 12800]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 4500]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13600, 4500]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [1, 2],
+          "to_cm": [12800, 12800]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "stopped": {
+        "units": [1, 2]
+      }
+    },
+    {
+      "kept_away": {
+        "units": [1, 2],
+        "at_cm": [12800, 12800],
+        "radius_cm": 2500
+      }
+    },
+    {
+      "alive": {
+        "units": [
+          0
+        ],
+        "min": 1
+      }
+    }
+  ]
+}

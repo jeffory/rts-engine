@@ -149,7 +149,8 @@ test("units that cannot dig get no trench tool", async ({ page }) => {
     const rifles = window.rts?.state().entities.find((e) => e.kind === "rifle_squad");
     window.rts?.select([rifles?.unit ?? -1]);
   });
-  await expect(page.locator("#selection")).toHaveText("1 Rifle squad");
+  await expect(page.locator("#selection ul")).toHaveText("1 Rifle squad");
+  await expect(page.getByRole("button", { name: "Dig a trench" })).toBeHidden();
   await page.keyboard.press("KeyD");
   expect(await planning(page)).toBe(false);
 });

@@ -18,7 +18,7 @@ function element(id: string): HTMLElement {
 const status = element("status");
 const surface = element("view");
 const sim = new SimClient();
-const view = new View(surface, () => sim.info?.unit_kinds ?? []);
+const view = new View(surface, () => sim.info);
 const cameraInput = new CameraInput(surface, view.rig);
 const player = new Player(view, sim, surface);
 sim.onTerrain = (patch) => view.updateTerrain(patch);
@@ -40,9 +40,11 @@ let last = performance.now();
 function draw(now: number): void {
   const seconds = Math.min(LONGEST_FRAME_SECONDS, Math.max(0, (now - last) / 1000));
   last = now;
-  sim.playback.advance(seconds);
+  const elapsed = sim.playback.advance(seconds);
+  const events = sim.playback.takeEvents();
   player.frame(now);
-  view.render(sim.playback.frame, player.selection, seconds, cameraInput.drive());
+  const { frame } = sim.playback;
+  view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());
   panel?.frame(now);
   requestAnimationFrame(draw);
 }

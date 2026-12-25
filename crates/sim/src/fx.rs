@@ -173,6 +173,10 @@ pub struct Turn {
 }
 
 impl Turn {
+    pub fn cos(self) -> Fx {
+        self.cos
+    }
+
     /// A turning rate, shared out over the ticks in a second. Good to a tenth
     /// of a degree for up to 45 degrees per tick, which is where it stops.
     pub fn from_degrees(per_second: i32, ticks: i32) -> Turn {

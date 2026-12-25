@@ -1,0 +1,164 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+const step = (page: Page, ticks: number) =>
+  page.evaluate(async (ticks) => {
+    await window.rts?.step(ticks);
+    await window.rts?.rendered();
+  }, ticks);
+const entities = (page: Page) => page.evaluate(() => window.rts?.state().entities ?? []);
+
+/** Where a point on the ground is on the page. */
+async function onPage(page: Page, x: number, z: number): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate(([x, z]) => window.rts?.onPage(x, z), [x, z] as const);
+  if (!at) throw new Error(`${x}, ${z} is not in view`);
+  return at;
+}
+
+/** The orders given so far, oldest first. */
+async function orders(page: Page): Promise<unknown[]> {
+  await step(page, 1);
+  const replay = await page.evaluate(() => window.rts?.replay());
+  const { commands } = JSON.parse(replay ?? "{}") as { commands: { action: unknown }[] };
+  return commands.map(({ action }) => action);
+}
+
+test("a machine gun pins an assault, and the page shows it", async ({ page }, info) => {
+  const problems = await openAt(page, "frontal-assault", 200);
+  const shaders = await page.evaluate(() => window.rts?.cost().programs);
+  await page.evaluate(() => {
+    window.rts?.select([0, 1, 2]);
+    window.rts?.camera({ x: 128, z: 84, distance: 46 });
+  });
+  await step(page, 240);
+  const pinned = (await entities(page)).filter((e) => e.owner === 1 && e.pinned);
+  expect(pinned.length).toBeGreaterThan(4);
+  expect(pinned.every((e) => e.suppression >= 50)).toBe(true);
+  await expect(page.locator("#selection")).toContainText("pinned down");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath("pinned.png") });
+  // Tracers, flashes, dust and the dead were all ready before the first shot.
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("mortar shells break up a trench and those in it", async ({ page }, info) => {
+  const problems = await openAt(page, "siege-mortar", 279);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 126, distance: 40 }));
+  await page.waitForTimeout(700);
+  const before = await entities(page);
+  await step(page, 6);
+  await page.screenshot({ path: info.outputPath("blast.png") });
+  const after = await entities(page);
+  expect(after.filter((e) => e.owner === 0).length).toBeLessThan(
+    before.filter((e) => e.owner === 0).length,
+  );
+  await step(page, 40);
+  await page.screenshot({ path: info.outputPath("after.png") });
+  expect(problems).toEqual([]);
+});
+
+test("the cover preview shows the places that soldiers then take", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 0);
+  const squad = await page.evaluate(async () => {
+    const rts = window.rts;
+    if (!rts) throw new Error("no debug API");
+    const crater = { at_cm: [12000, 18000] as [number, number], radius_cm: 480, depth_cm: 190 };
+    await rts.command(0, { explode: crater });
+    await rts.step(2);
+    rts.camera({ x: 121, z: 180, distance: 36 });
+    await rts.rendered();
+    const own = rts.state().entities.filter((e) => e.kind === "rifle_squad" && e.owner === 0);
+    return Math.max(...own.map((e) => e.unit ?? 0));
+  });
+  await page.waitForTimeout(700);
+  const shown = () => page.evaluate(() => window.rts?.coverPreview() ?? []);
+  const crater = await onPage(page, 120, 181);
+  await page.mouse.move(crater.x, crater.y);
+  await page.waitForTimeout(200);
+  expect(await shown()).toEqual([]);
+
+  await page.evaluate((unit) => window.rts?.select([unit]), squad);
+  await expect.poll(async () => (await shown()).length).toBe(8);
+  const places = await shown();
+  expect(places.filter(({ value }) => value >= 30).length).toBeGreaterThan(5);
+  await page.screenshot({ path: info.outputPath("preview.png") });
+
+  await page.mouse.click(crater.x, crater.y, { button: "right" });
+  await step(page, 500);
+  const near = ({ x = 0, z = 0 }: { x: number | undefined; z: number | undefined }) =>
+    places.some((place) => Math.hypot(place.x - x, place.z - z) < 0.6);
+  const members = (await entities(page)).filter((e) => e.unit === squad);
+  expect(members).toHaveLength(8);
+  expect(members.filter(near).length).toBeGreaterThanOrEqual(7);
+  await page.screenshot({ path: info.outputPath("taken.png") });
+
+  // Tanks do not care, and nothing is shown while the cursor is on the panel.
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => window.rts?.select([]));
+  await expect.poll(async () => (await shown()).length).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test("A and a click attack, and so does a right-click on an enemy", async ({ page }) => {
+  const problems = await openAt(page, "frontal-assault", 1);
+  await page.evaluate(() => {
+    window.rts?.select([0]);
+    window.rts?.camera({ x: 128, z: 70, distance: 95 });
+  });
+  await page.waitForTimeout(700);
+  const before = (await orders(page)).length;
+  const field = page.locator("#view");
+  const goal = await onPage(page, 128, 80);
+
+  await page.keyboard.press("a");
+  await expect(field).toHaveClass(/aiming/);
+  await page.keyboard.press("Escape");
+  await expect(field).not.toHaveClass(/aiming/);
+  expect(await page.evaluate(() => window.rts?.selected())).toEqual([0]);
+  expect((await orders(page)).length).toBe(before);
+
+  await page.getByRole("button", { name: "Attack-move" }).click();
+  await page.mouse.click(goal.x, goal.y);
+  await expect(field).not.toHaveClass(/aiming/);
+  const [move] = (await orders(page)).slice(before) as { move: Record<string, unknown> }[];
+  expect(move?.move).toMatchObject({ units: [0], attack: true });
+  expect(await page.evaluate(() => window.rts?.selected())).toEqual([0]);
+
+  const enemy = (await entities(page)).find((e) => e.unit === 2);
+  const at = await onPage(page, enemy?.x ?? 0, enemy?.z ?? 0);
+  await page.mouse.click(at.x, at.y - 8, { button: "right" });
+  expect((await orders(page)).at(-1)).toMatchObject({ attack: { units: [0], target: 2 } });
+  expect(problems).toEqual([]);
+});
+
+test("overlays show cover, places, lines of fire and suppression", async ({ page }, info) => {
+  const problems = await openAt(page, "entrenched", 520);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 104, distance: 80 }));
+  for (const name of [
+    "Show cover values",
+    "Show claimed positions",
+    "Show lines of fire",
+    "Show suppression",
+  ]) {
+    await page.getByLabel(name).check();
+  }
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: info.outputPath("overlays.png") });
+  expect(problems).toEqual([]);
+});
+
+test("screenshots of a big battle", async ({ page }, info) => {
+  const problems = await openAt(page, "big-battle", 620);
+  for (const [name, pose] of [
+    ["line", { x: 128, z: 150, distance: 60, heading: 0 }],
+    ["pass", { x: 134, z: 118, distance: 90, heading: 25 }],
+  ] as const) {
+    await page.evaluate((pose) => window.rts?.camera(pose), pose);
+    await page.waitForTimeout(700);
+    await step(page, 1);
+    await step(page, 1);
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  }
+  expect(problems).toEqual([]);
+});

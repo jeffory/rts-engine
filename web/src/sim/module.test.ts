@@ -3,7 +3,15 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { TEST_DATA } from "../testing.ts";
 import { SimModule } from "./module.ts";
 import { decodeRoutes } from "./routes.ts";
-import { decodeSnapshot, isDigging } from "./snapshot.ts";
+import {
+  type BattleEvent,
+  decodeSnapshot,
+  healthIn,
+  isDigging,
+  suppressionIn,
+  weaponIn,
+} from "./snapshot.ts";
+import { decodeLinesOfFire, decodeWorth } from "./tactics.ts";
 import { decodeTrenches } from "./trenches.ts";
 
 const SCENARIO = JSON.stringify({
@@ -50,9 +58,13 @@ describe("SimModule", () => {
     expect((await loaded()).info()).toEqual({
       map_size_m: 128,
       unit_kinds: [
-        { name: "sappers", radius_cm: 35, digs: true },
-        { name: "squad", radius_cm: 35, digs: false },
-        { name: "truck", radius_cm: 150, digs: false },
+        { name: "sappers", radius_cm: 35, digs: true, uses_cover: true, members: 3 },
+        { name: "squad", radius_cm: 35, digs: false, uses_cover: true, members: 3 },
+        { name: "truck", radius_cm: 150, digs: false, uses_cover: false, members: 1 },
+      ],
+      weapons: [
+        { name: "mortar", range_cm: 9000, blast_cm: 400 },
+        { name: "rifle", range_cm: 5000, blast_cm: 0 },
       ],
       sandbox: true,
     });
@@ -134,6 +146,58 @@ describe("SimModule", () => {
     const [plan] = decodeTrenches(sim.query("trenches"));
     expect(plan).toMatchObject({ id: 0, owner: 0 });
     expect(plan?.sections[0]?.left).toBeLessThan(1.6);
+  });
+
+  test("a fight shows up as shots, wounds, fear and deaths", async () => {
+    const sim = await SimModule.create(wasm);
+    const units = [
+      { player: 0, kind: "squad", at_cm: [5000, 3000] },
+      { player: 1, kind: "squad", at_cm: [5000, 5500] },
+    ];
+    const fight = { name: "f", seed: 1, ticks: 1, map: { size_m: 96 }, units };
+    sim.load(TEST_DATA, JSON.stringify(fight));
+    sim.step(15);
+    const [line] = decodeLinesOfFire(sim.query("lines_of_fire"));
+    expect(line).toMatchObject({ owner: 0, protection: 0 });
+    expect((line?.to[1] ?? 0) - (line?.from[1] ?? 0)).toBeGreaterThan(20);
+
+    const events: BattleEvent[] = [];
+    let [weakest, most] = [100, 0];
+    for (let i = 0; i < 300; i++) {
+      sim.step(2);
+      const now = decodeSnapshot(sim.snapshot());
+      events.push(...now.events);
+      for (const state of now.state) {
+        weakest = Math.min(weakest, healthIn(state));
+        most = Math.max(most, suppressionIn(state));
+        expect(weaponIn(state)).toBe(1);
+      }
+    }
+    expect(weakest).toBeLessThan(100);
+    expect(most).toBeGreaterThan(0);
+    const shot = events.find((event) => event.type === "shot");
+    expect(shot).toMatchObject({ weapon: 1 });
+    expect(Math.abs((shot?.x ?? 0) - 50)).toBeLessThan(4);
+    // Every tick is there, not only those that a snapshot was taken after.
+    expect(new Set(events.map(({ tick }) => tick % 2)).size).toBe(2);
+    const dead = events.filter((event) => event.type === "death");
+    expect(dead.length).toBeGreaterThanOrEqual(3);
+    expect(dead[0]).toMatchObject({ kind: 1, weapon: 1 });
+  });
+
+  test("places tell where soldiers would stand, and how safe that is", async () => {
+    const sim = await loaded();
+    const ask = (player: number, units: number[]) =>
+      decodeWorth(sim.query({ places: { player, units, to_cm: [8000, 7000] } }));
+    const places = ask(1, [1]);
+    expect(places).toHaveLength(3);
+    for (const { x, z, value } of places) {
+      expect(Math.hypot(x - 80, z - 70)).toBeLessThan(4);
+      expect(value).toBe(0);
+    }
+    expect(ask(0, [0])).toMatchObject([{ value: -1 }]);
+    expect(ask(0, [1])).toEqual([]);
+    expect(decodeWorth(sim.query("claims"))).toHaveLength(4);
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

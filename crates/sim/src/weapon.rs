@@ -1,0 +1,252 @@
+//! What weapons do, loaded from `data/weapons.json`.
+
+use crate::TICK_RATE;
+use crate::fx::{Fx, Turn};
+use alloc::format;
+use alloc::string::String;
+use serde::Deserialize;
+
+/// Index into the weapon table. Weapons are numbered in name order.
+pub type WeaponId = u8;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeaponDef {
+    range_cm: i32,
+    /// Cannot hit anything closer than this.
+    #[serde(default)]
+    min_range_cm: i32,
+    /// Chance to hit someone without cover, close by and at full range.
+    near_percent: i32,
+    far_percent: i32,
+    /// Shots fired one after the other before it has to reload.
+    #[serde(default = "one")]
+    burst: u16,
+    #[serde(default)]
+    burst_gap_ms: i32,
+    reload_ms: i32,
+    /// Out of the health in the unit data.
+    damage: i32,
+    /// Compared with a unit's armour. See `Weapon::effect_on`.
+    penetration: i32,
+    /// How much one shot frightens those near where it goes. At 1000 a squad
+    /// has had all it can take.
+    #[serde(default)]
+    suppression: i32,
+    #[serde(default = "three_metres")]
+    suppression_radius_cm: i32,
+    /// How well it can be fired on the move. Zero means not at all.
+    #[serde(default)]
+    moving_percent: i32,
+    /// Has to be set up after every move, and again to fire outside its arc.
+    #[serde(default)]
+    setup_ms: i32,
+    #[serde(default = "all_round")]
+    arc_deg: i32,
+    #[serde(default)]
+    blast: Option<BlastDef>,
+    #[serde(default)]
+    lob: Option<LobDef>,
+}
+
+/// For shells that go off where they land.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BlastDef {
+    radius_cm: i32,
+    crater_radius_cm: i32,
+    crater_depth_cm: i32,
+    /// How much of the usual protection cover gives against it.
+    cover_percent: i32,
+}
+
+/// For weapons that fire over obstacles at what somebody else can see.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LobDef {
+    shell_cm_s: i32,
+    /// How far off it can land, at full range.
+    scatter_cm: i32,
+}
+
+fn one() -> u16 {
+    1
+}
+
+fn three_metres() -> i32 {
+    300
+}
+
+fn all_round() -> i32 {
+    360
+}
+
+#[derive(Clone, Hash, Debug)]
+pub struct Weapon {
+    pub name: String,
+    pub range: Fx,
+    pub min_range: Fx,
+    near_percent: i32,
+    far_percent: i32,
+    pub burst: u16,
+    pub burst_gap: u16,
+    pub reload: u16,
+    pub damage: i32,
+    penetration: i32,
+    pub suppression: i32,
+    pub suppression_radius: Fx,
+    pub moving_percent: i32,
+    /// In ticks.
+    pub setup: u16,
+    /// Cosine of half its arc.
+    pub arc: Fx,
+    pub blast: Option<Blast>,
+    pub lob: Option<Lob>,
+}
+
+#[derive(Clone, Copy, Hash, Debug)]
+pub struct Blast {
+    pub radius: Fx,
+    pub crater_radius_cm: i32,
+    pub crater_depth_cm: i32,
+    pub cover_percent: i32,
+}
+
+#[derive(Clone, Copy, Hash, Debug)]
+pub struct Lob {
+    pub speed_per_tick: Fx,
+    pub scatter: Fx,
+}
+
+impl Weapon {
+    pub fn new(name: String, def: WeaponDef) -> Result<Weapon, String> {
+        let percent = [
+            def.near_percent,
+            def.far_percent,
+            def.moving_percent,
+            def.blast.as_ref().map_or(0, |b| b.cover_percent),
+        ];
+        let sound = percent.iter().all(|p| (0..=100).contains(p))
+            && (100..=20_000).contains(&def.range_cm)
+            && (0..def.range_cm).contains(&def.min_range_cm)
+            && (1..=100).contains(&def.burst)
+            && (50..=60_000).contains(&def.reload_ms)
+            && (0..=60_000).contains(&def.burst_gap_ms)
+            && (0..=60_000).contains(&def.setup_ms)
+            // Half of it is worked out with `Turn`, which ends at 45 degrees.
+            && ((1..=90).contains(&def.arc_deg) || def.arc_deg == 360)
+            && (0..=100_000).contains(&def.damage)
+            && (0..=1_000).contains(&def.suppression)
+            && (0..=2_000).contains(&def.suppression_radius_cm)
+            && def.blast.as_ref().is_none_or(|b| {
+                (1..=1_500).contains(&b.radius_cm)
+                    && (0..=1_500).contains(&b.crater_radius_cm)
+                    && (0..=250).contains(&b.crater_depth_cm)
+            })
+            && def.lob.as_ref().is_none_or(|l| {
+                (100..=20_000).contains(&l.shell_cm_s) && (0..=2_000).contains(&l.scatter_cm)
+            });
+        if !sound {
+            return Err(format!("weapon data: {name}: out of range"));
+        }
+        let ticks = |ms: i32| (ms * TICK_RATE / 1_000) as u16;
+        Ok(Weapon {
+            name,
+            range: Fx::from_cm(def.range_cm),
+            min_range: Fx::from_cm(def.min_range_cm),
+            near_percent: def.near_percent,
+            far_percent: def.far_percent,
+            burst: def.burst,
+            burst_gap: ticks(def.burst_gap_ms).max(1),
+            reload: ticks(def.reload_ms).max(1),
+            damage: def.damage,
+            penetration: def.penetration,
+            suppression: def.suppression,
+            suppression_radius: Fx::from_cm(def.suppression_radius_cm),
+            moving_percent: def.moving_percent,
+            setup: ticks(def.setup_ms),
+            arc: if def.arc_deg == 360 {
+                Fx::from_int(-2)
+            } else {
+                Turn::from_degrees(def.arc_deg, 2).cos()
+            },
+            blast: def.blast.map(|b| Blast {
+                radius: Fx::from_cm(b.radius_cm),
+                crater_radius_cm: b.crater_radius_cm,
+                crater_depth_cm: b.crater_depth_cm,
+                cover_percent: b.cover_percent,
+            }),
+            lob: def.lob.map(|l| Lob {
+                speed_per_tick: Fx::from_cm(l.shell_cm_s) / Fx::from_int(TICK_RATE),
+                scatter: Fx::from_cm(l.scatter_cm),
+            }),
+        })
+    }
+
+    /// Chance to hit someone who has no cover, in percent.
+    pub fn chance_at(&self, distance: Fx) -> i32 {
+        let part = (distance * Fx::from_int(100) / self.range).raw() >> 16;
+        self.near_percent + (self.far_percent - self.near_percent) * part.clamp(0, 100) / 100
+    }
+
+    /// How much of its damage goes through armour, in percent: all of it if it
+    /// penetrates, and nothing if the armour is twice as strong.
+    pub fn effect_on(&self, armour: i32) -> i32 {
+        if self.penetration >= armour {
+            return 100;
+        }
+        ((2 * self.penetration - armour) * 100 / armour).max(0)
+    }
+
+    /// How much of the protection that cover gives counts against it.
+    pub fn cover_percent(&self) -> i32 {
+        self.blast.map_or(100, |b| b.cover_percent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::string::ToString;
+
+    fn weapon(fields: &str) -> Result<Weapon, String> {
+        let json = format!(
+            r#"{{"near_percent":60,"far_percent":20,"reload_ms":1000,"damage":30,"penetration":10,{fields}}}"#
+        );
+        let def = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        Weapon::new("gun".to_string(), def)
+    }
+
+    #[test]
+    fn accuracy_falls_off_with_distance() {
+        let gun = weapon(r#""range_cm":5000"#).unwrap();
+        let at = |m: i32| gun.chance_at(Fx::from_int(m));
+        assert_eq!((at(0), at(25), at(50), at(80)), (60, 40, 20, 20));
+    }
+
+    #[test]
+    fn armour_stops_what_does_not_go_through() {
+        let gun = weapon(r#""range_cm":5000"#).unwrap();
+        let through = [0, 10, 15, 20, 60].map(|armour| gun.effect_on(armour));
+        assert_eq!(through, [100, 100, 33, 0, 0]);
+    }
+
+    #[test]
+    fn times_are_whole_ticks_and_never_zero() {
+        let gun = weapon(r#""range_cm":5000,"burst":5,"burst_gap_ms":10,"setup_ms":1500"#).unwrap();
+        assert_eq!((gun.reload, gun.burst_gap, gun.setup), (20, 1, 30));
+    }
+
+    #[test]
+    fn nonsense_is_refused_by_name() {
+        for bad in [
+            r#""range_cm":0"#,
+            r#""range_cm":5000,"min_range_cm":6000"#,
+            r#""range_cm":5000,"arc_deg":0"#,
+            r#""range_cm":5000,"arc_deg":120"#,
+            r#""range_cm":5000,"moving_percent":120"#,
+        ] {
+            assert!(weapon(bad).unwrap_err().contains("gun"), "{bad}");
+        }
+    }
+}

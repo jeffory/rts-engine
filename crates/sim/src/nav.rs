@@ -48,6 +48,9 @@ pub const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
 pub const OPEN_COST: i32 = 16;
 /// Region of cells in a hole so small that whoever is in it has to be let out.
 const TRAP: u32 = u32::MAX;
+/// Room on both sides of the way from one corner of a detour to the next. Less
+/// than half a cell, so that it fits through a gap of one.
+pub const ROOM_CM: i32 = 40;
 const TRAP_CELLS: usize = 150;
 /// Someone climbs a wall only if the way they mean to go leads at least this
 /// far into it per metre. Being jostled along a trench is no reason to leave.
@@ -381,6 +384,15 @@ impl NavGrid {
         Some((next, self.cost(next) + climb))
     }
 
+    /// Whether the straight way between two points is clear, and still is for
+    /// someone who is a bit to one side of it.
+    pub fn roomy(&self, from: Vec2, to: Vec2) -> bool {
+        let aside = (to - from).right().with_length(Fx::from_cm(ROOM_CM));
+        self.straight(from, to, false)
+            && self.straight(from + aside, to + aside, false)
+            && self.straight(from - aside, to - aside, false)
+    }
+
     /// Keeps only the points of a path where it cannot go straight on.
     fn corners(&self, best: &BTreeMap<Cell, (i32, Cell)>, from: Vec2, to: Vec2) -> Vec<Vec2> {
         let mut corners = vec![to];
@@ -393,7 +405,7 @@ impl NavGrid {
             } else {
                 self.centre(cell)
             };
-            if !self.straight(here, anchor, false) {
+            if !self.roomy(here, anchor) {
                 if last != anchor {
                     corners.push(last);
                 }
@@ -459,6 +471,10 @@ impl NavGrid {
             }
         }
         (pos, climbed)
+    }
+
+    pub fn regions_outdated(&self) -> bool {
+        self.regions_for != self.changes
     }
 
     /// Numbers the regions again if the grid changed since the last time.
@@ -853,6 +869,29 @@ pub(crate) mod tests {
                 pos = next;
             }
             assert!(length < Fx::from_int(20), "{length:?}");
+        }
+    }
+
+    #[test]
+    fn the_next_corner_of_a_detour_is_in_sight_from_close_to_the_last_one() {
+        let mut terrain = Terrain::flat(64);
+        for x in 20..40 {
+            terrain.build_wall(x, 32, 300);
+        }
+        let grid = NavGrid::new(wheels(), &terrain);
+        let from = at(3_550, 2_850);
+        for step in 0..100 {
+            let to = at(3_050 + step % 10 * 190, 3_650 + step / 10 * 190);
+            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
+            let mut pos = way.pop().unwrap();
+            while let Some(next) = way.pop() {
+                for by in [[30, 0], [-30, 0], [0, 30], [0, -30]] {
+                    let near = pos + Vec2::from_cm(by);
+                    let seen = grid.straight(near, next, false);
+                    assert!(seen, "{:?} to {:?}", near.to_cm(), next.to_cm());
+                }
+                pos = next;
+            }
         }
     }
 

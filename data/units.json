@@ -1,4 +1,44 @@
 {
+  "rifle_squad": {
+    "members": 8,
+    "movement": "foot",
+    "speed_cm_s": 420,
+    "accel_cm_s2": 1600,
+    "turn_deg_s": 540,
+    "radius_cm": 35,
+    "spacing_cm": 160,
+    "health": 100,
+    "uses_cover": true,
+    "suppressible": true,
+    "weapons": [
+      [
+        "rifle",
+        8
+      ]
+    ]
+  },
+  "machine_gun_squad": {
+    "members": 4,
+    "movement": "foot",
+    "speed_cm_s": 380,
+    "accel_cm_s2": 1600,
+    "turn_deg_s": 540,
+    "radius_cm": 35,
+    "spacing_cm": 160,
+    "health": 100,
+    "uses_cover": true,
+    "suppressible": true,
+    "weapons": [
+      [
+        "machine_gun",
+        1
+      ],
+      [
+        "rifle",
+        3
+      ]
+    ]
+  },
   "engineer_squad": {
     "members": 4,
     "movement": "foot",
@@ -7,16 +47,38 @@
     "turn_deg_s": 540,
     "radius_cm": 35,
     "spacing_cm": 160,
-    "digs_cm_s": 30
+    "health": 100,
+    "uses_cover": true,
+    "suppressible": true,
+    "digs_cm_s": 30,
+    "weapons": [
+      [
+        "rifle",
+        4
+      ]
+    ]
   },
-  "rifle_squad": {
-    "members": 8,
+  "mortar_squad": {
+    "members": 3,
     "movement": "foot",
-    "speed_cm_s": 420,
+    "speed_cm_s": 380,
     "accel_cm_s2": 1600,
     "turn_deg_s": 540,
     "radius_cm": 35,
-    "spacing_cm": 160
+    "spacing_cm": 160,
+    "health": 100,
+    "uses_cover": true,
+    "suppressible": true,
+    "weapons": [
+      [
+        "mortar",
+        1
+      ],
+      [
+        "rifle",
+        2
+      ]
+    ]
   },
   "light_vehicle": {
     "members": 1,
@@ -26,7 +88,16 @@
     "accel_cm_s2": 700,
     "turn_deg_s": 150,
     "radius_cm": 150,
-    "spacing_cm": 400
+    "spacing_cm": 400,
+    "health": 320,
+    "armour": 12,
+    "eyes_cm": 190,
+    "weapons": [
+      [
+        "autocannon",
+        1
+      ]
+    ]
   },
   "heavy_vehicle": {
     "members": 1,
@@ -36,6 +107,15 @@
     "accel_cm_s2": 300,
     "turn_deg_s": 70,
     "radius_cm": 200,
-    "spacing_cm": 600
+    "spacing_cm": 600,
+    "health": 900,
+    "armour": 45,
+    "eyes_cm": 220,
+    "weapons": [
+      [
+        "tank_gun",
+        1
+      ]
+    ]
   }
 }

@@ -29,6 +29,16 @@ pub enum Action {
         /// Run after the orders the unit already has, instead of replacing them.
         #[serde(default)]
         queue: bool,
+        /// Stop to fight whoever they meet on the way.
+        #[serde(default, skip_serializing_if = "no")]
+        attack: bool,
+    },
+    /// Goes after one enemy unit until it is destroyed.
+    Attack {
+        units: Vec<UnitId>,
+        target: UnitId,
+        #[serde(default)]
+        queue: bool,
     },
     Stop {
         units: Vec<UnitId>,
@@ -59,6 +69,10 @@ pub enum Action {
     },
 }
 
+fn no(flag: &bool) -> bool {
+    !flag
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +87,7 @@ mod tests {
                 units: vec![UnitId(0), UnitId(3)],
                 to_cm: [100, -200],
                 queue: true,
+                attack: false,
             },
         };
         let json = r#"{"tick":12,"player":1,"action":{"move":{"units":[0,3],"to_cm":[100,-200],"queue":true}}}"#;

@@ -1,7 +1,8 @@
 /** Typed wrapper around the WASM exports. Used by the worker and by Node tools. */
 
 export type Action =
-  | { move: { units: number[]; to_cm: [number, number]; queue?: boolean } }
+  | { move: { units: number[]; to_cm: [number, number]; queue?: boolean; attack?: boolean } }
+  | { attack: { units: number[]; target: number; queue?: boolean } }
   | { stop: { units: number[] } }
   /** Units that cannot dig ignore these two. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
@@ -17,7 +18,15 @@ export type Query =
   /** All unfinished trenches, for `decodeTrenches`. */
   | "trenches"
   /** What a trench along this line would be, for `decodeTrenches`. */
-  | { trench_preview: { line_cm: [number, number][] } };
+  | { trench_preview: { line_cm: [number, number][] } }
+  /** Where units would take up position at a point, for `decodeWorth`. */
+  | { places: { player: number; units: number[]; to_cm: [number, number] } }
+  /** What the ground is worth as cover to a unit, for `decodeWorth`. */
+  | { cover: { unit: number | null; at_cm: [number, number]; reach: number } }
+  /** Everyone's place and whose it is, for `decodeWorth`. */
+  | "claims"
+  /** Who aims at whom, for `decodeLinesOfFire`. */
+  | "lines_of_fire";
 
 export interface UnitKind {
   name: string;
@@ -25,6 +34,17 @@ export interface UnitKind {
   radius_cm: number;
   /** Whether it can dig trenches. */
   digs: boolean;
+  /** Whether its members look for cover where they are sent. */
+  uses_cover: boolean;
+  /** How many there are at full strength. */
+  members: number;
+}
+
+export interface WeaponKind {
+  name: string;
+  range_cm: number;
+  /** Radius of its explosion, or 0. */
+  blast_cm: number;
 }
 
 export interface BattleInfo {
@@ -33,6 +53,8 @@ export interface BattleInfo {
   sandbox: boolean;
   /** Indexed by the kind number in a snapshot. */
   unit_kinds: UnitKind[];
+  /** Indexed by the weapon number in a snapshot. */
+  weapons: WeaponKind[];
 }
 
 export interface Report {

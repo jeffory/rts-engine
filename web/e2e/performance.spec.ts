@@ -122,6 +122,32 @@ test("400 units pushing through the gap drop no frames", async ({ page }) => {
   expect(moving.frames).toBeGreaterThan(290);
 });
 
+test("a battle of 400 drops no frames while shells tear up the ground", async ({ page }) => {
+  await expectQuietMachine(page);
+  await openAt(page, "big-battle", 420);
+  await page.evaluate(() => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.select([...new Set(units)]);
+    window.rts?.camera({ x: 130, z: 128, distance: 105 });
+  });
+  // The cover preview follows the cursor all the while.
+  await page.mouse.move(960, 700);
+  await page.waitForTimeout(1000);
+  const before = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+  await page.evaluate(() => window.rts?.resume());
+  const fighting = await frameGaps(page, 12_000);
+  const { after, tickMs, tick } = await page.evaluate(() => {
+    const state = window.rts?.state();
+    return { after: state?.entities.length ?? 0, tickMs: state?.tickMs, tick: state?.tick ?? 0 };
+  });
+  console.log("battle", JSON.stringify({ fighting, before, after, tick, tickMs }));
+  expect(before).toBeGreaterThan(330);
+  expect(before - after).toBeGreaterThan(10);
+  expect(tick).toBeGreaterThan(640);
+  expect(fighting.late).toBe(0);
+  expect(fighting.frames).toBeGreaterThan(696);
+});
+
 test("four squads digging drop no frames", async ({ page }) => {
   await expectQuietMachine(page);
   await openAt(page, "digging", 60);

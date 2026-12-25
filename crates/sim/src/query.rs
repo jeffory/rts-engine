@@ -1,6 +1,7 @@
 //! Questions the page can ask. Answering one never changes anything.
 
-use crate::command::UnitId;
+use crate::command::{PlayerId, UnitId};
+use crate::fx::Vec2;
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out};
 use crate::world::{Entity, World};
@@ -16,7 +17,30 @@ pub enum Query {
     Trenches,
     /// What a trench along this line would be, as if it were one of them.
     TrenchPreview { line_cm: Vec<[i32; 2]> },
+    /// Where units of a player would take up position if they were sent
+    /// somewhere: x and z in centimetres and the protection there in percent,
+    /// or -1 for those who do not use cover.
+    Places {
+        player: PlayerId,
+        units: Vec<UnitId>,
+        to_cm: [i32; 2],
+    },
+    /// What the ground around a point is worth to a unit, or to someone who
+    /// expects the enemy in the north. The same three numbers for each cell.
+    Cover {
+        unit: Option<UnitId>,
+        at_cm: [i32; 2],
+        reach: i32,
+    },
+    /// Every place that somebody keeps to or is making for: x, z and owner.
+    Claims,
+    /// Who aims at whom: x and z of both in centimetres, the owner of the first
+    /// and how much of the fire the ground keeps off the second, in percent.
+    LinesOfFire,
 }
+
+/// The largest reach of `Query::Cover`, in metres.
+const MOST_REACH: i32 = 40;
 
 pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
     out.clear();
@@ -36,6 +60,38 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
         Query::TrenchPreview { line_cm } => {
             let sections = lay_out(world.terrain(), line_cm);
             write_trench(world.terrain(), [-1, -1], &sections, out);
+        }
+        Query::Places {
+            player,
+            units,
+            to_cm,
+        } => {
+            for (at, protection) in world.preview_move(*player, units, Vec2::from_cm(*to_cm)) {
+                out.extend(at.to_cm());
+                out.push(protection.unwrap_or(-1));
+            }
+        }
+        Query::Cover { unit, at_cm, reach } => {
+            let reach = (*reach).clamp(0, MOST_REACH);
+            for (at, protection) in world.cover_around(*unit, Vec2::from_cm(*at_cm), reach) {
+                out.extend(at.to_cm());
+                out.push(protection);
+            }
+        }
+        Query::Claims => {
+            for e in world.entities() {
+                let owner = world.units()[usize::from(e.unit.0)].owner;
+                let at = e.place().unwrap_or(e.pos);
+                out.extend(at.to_cm());
+                out.push(i32::from(owner.0));
+            }
+        }
+        Query::LinesOfFire => {
+            for (from, to, owner, protection) in world.lines_of_fire() {
+                out.extend(from.to_cm());
+                out.extend(to.to_cm());
+                out.extend([i32::from(owner), protection]);
+            }
         }
     }
 }
@@ -86,9 +142,9 @@ fn write_trench(terrain: &Terrain, head: [i32; 2], sections: &[Section], out: &m
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::{Action, PlayerId};
+    use crate::command::Action;
     use crate::data::GameData;
-    use crate::fx::{Fx, Vec2};
+    use crate::fx::Fx;
     use crate::terrain::TRENCH_DEPTH_CM;
 
     #[test]
@@ -109,6 +165,7 @@ mod tests {
                     units,
                     to_cm,
                     queue,
+                    attack: false,
                 },
             );
         }
@@ -182,5 +239,66 @@ mod tests {
             changes = world.trench_changes();
         }
         assert!(out.is_empty());
+    }
+
+    fn numbers(world: &World, query: &str) -> Vec<i32> {
+        let mut out = Vec::new();
+        let before = crate::hash::state_hash(world);
+        answer(world, &serde_json::from_str(query).unwrap(), &mut out);
+        assert_eq!(before, crate::hash::state_hash(world));
+        out
+    }
+
+    #[test]
+    fn places_and_cover_agree_about_a_trench() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let (squad, tank) = (
+            data.find_unit("squad").unwrap(),
+            data.find_unit("tank").unwrap(),
+        );
+        let mut terrain = Terrain::flat(96);
+        terrain.dig_trench(&[[2_000, 4_050], [7_000, 4_050]]);
+        let mut world = World::new(data, terrain, 1);
+        world.spawn_unit(PlayerId(0), squad, Vec2::from_cm([4_500, 8_000]));
+        world.spawn_unit(PlayerId(0), tank, Vec2::from_cm([6_500, 8_000]));
+        world.step();
+
+        let ask = r#"{"places":{"player":0,"units":[0,1],"to_cm":[4500,4300]}}"#;
+        let places = numbers(&world, ask);
+        let protection: Vec<i32> = places.chunks(3).map(|p| p[2]).collect();
+        assert_eq!(places.len(), 5 * 3);
+        assert!(protection[..4].iter().all(|p| *p > 50), "{protection:?}");
+        assert_eq!(protection[4], -1, "tanks do not use cover");
+        let others = r#"{"places":{"player":1,"units":[0],"to_cm":[4500,4300]}}"#;
+        assert!(numbers(&world, others).is_empty());
+
+        let cover = numbers(
+            &world,
+            r#"{"cover":{"unit":null,"at_cm":[4500,4050],"reach":3}}"#,
+        );
+        assert_eq!(cover.len(), 7 * 7 * 3);
+        let worth = |z: i32| cover.chunks(3).find(|c| c[..2] == [4_550, z]).unwrap()[2];
+        assert!(worth(4_050) > 50 && worth(3_850) == 0, "{cover:?}");
+    }
+
+    #[test]
+    fn claims_and_lines_of_fire_name_both_sides() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let squad = data.find_unit("squad").unwrap();
+        let mut world = World::new(data, Terrain::flat(96), 1);
+        world.spawn_unit(PlayerId(0), squad, Vec2::from_cm([4_500, 3_000]));
+        world.spawn_unit(PlayerId(1), squad, Vec2::from_cm([4_500, 5_000]));
+        world.step();
+        let owners = |all: Vec<i32>, words: usize, at: usize| {
+            let mut owners: Vec<i32> = all.chunks(words).map(|c| c[at]).collect();
+            owners.sort_unstable();
+            owners
+        };
+        let both = [0, 0, 0, 0, 1, 1, 1, 1];
+        assert_eq!(owners(numbers(&world, r#""claims""#), 3, 2), both);
+        for _ in 0..15 {
+            world.step();
+        }
+        assert_eq!(owners(numbers(&world, r#""lines_of_fire""#), 6, 4), both);
     }
 }

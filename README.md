@@ -30,12 +30,16 @@ target/release/sim-cli replay saved.replay.json
 | Shift and 1 to 9 | Save the selection as a group |
 | 1 to 9 | Select a group. Twice in a row also moves the camera there |
 | Right-click | Move. With Shift, after the orders already given |
+| Right-click on an enemy | Attack that unit |
+| A, then click | Attack-move: stop to fight whoever they meet on the way |
 | S | Stop |
 | D, then drag | Plan a trench, with engineers selected. Red crosses mark what cannot be dug |
 | Enter | Dig the planned trench. With Shift, after the orders already given |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
-| Escape | Put the trench tool away, or clear the selection |
+| Escape | Put the current tool away, or clear the selection |
+
+With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover.
 
 Development builds have a panel at the bottom left with overlays and, in the default `sandbox` scenario, a choice of shells to drop with a click.
 

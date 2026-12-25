@@ -1,0 +1,356 @@
+//! What the ground protects from and who can see whom, worked out from its
+//! shape alone. Trenches, craters, banks and walls all count the same way.
+
+use crate::fx::Vec2;
+use crate::terrain::{CHUNK, Terrain};
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// Protection in percent behind something `FULL_CM` or higher.
+pub const BEST: i32 = 75;
+const FULL_CM: i32 = 160;
+/// Anything lower is a bump in the ground.
+const LEAST_CM: i32 = 25;
+/// The highest thing a soldier leaning on it can still fire over.
+const LOOK_OVER_CM: i32 = 240;
+/// How far a head sticks out over that.
+const HEAD_CM: i32 = 20;
+/// How far cover is from whoever is behind it, for fire from above.
+const BEHIND_CM: i64 = 150;
+/// How far away something can be and still give cover, in cells.
+const REACH: i32 = 3;
+/// Rises are kept in bytes, so in steps of 2 cm.
+const STEP_CM: i32 = 2;
+
+/// Clockwise from east, seen from above with north up.
+const WAYS: [(i32, i32); 8] = [
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (-1, 1),
+    (-1, 0),
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+];
+
+/// For every cell, how high the ground close by rises above it in each
+/// direction. Kept up to date with the terrain.
+#[derive(Clone, Hash, Debug)]
+pub struct CoverMap {
+    size: usize,
+    /// Terrain versions this was worked out from.
+    seen: Vec<u32>,
+    rises: Vec<[u8; 8]>,
+}
+
+impl CoverMap {
+    pub fn new(terrain: &Terrain) -> CoverMap {
+        let mut map = CoverMap {
+            size: terrain.size(),
+            seen: vec![0; terrain.versions().len()],
+            rises: vec![[0; 8]; terrain.size() * terrain.size()],
+        };
+        map.update(terrain);
+        map
+    }
+
+    /// Works out again what changes in the terrain have made out of date.
+    pub fn update(&mut self, terrain: &Terrain) {
+        let per_side = self.size / CHUNK;
+        for chunk in 0..self.seen.len() {
+            let version = terrain.versions()[chunk];
+            if self.seen[chunk] == version {
+                continue;
+            }
+            self.seen[chunk] = version;
+            // Cells just outside look at this chunk too.
+            let cells = |at: usize| {
+                let first = (at * CHUNK).saturating_sub(REACH as usize);
+                first..((at + 1) * CHUNK + REACH as usize).min(self.size)
+            };
+            for z in cells(chunk / per_side) {
+                for x in cells(chunk % per_side) {
+                    self.rises[z * self.size + x] = rises(terrain, x as i32, z as i32);
+                }
+            }
+        }
+    }
+
+    fn cell(&self, pos: Vec2) -> (usize, usize) {
+        let last = self.size as i32 - 1;
+        let cell = |raw: i32| (raw >> 16).clamp(0, last) as usize;
+        (cell(pos.x.raw()), cell(pos.z.raw()))
+    }
+
+    /// Height of the ground under a point.
+    pub fn ground_cm(&self, terrain: &Terrain, pos: Vec2) -> i32 {
+        let (x, z) = self.cell(pos);
+        terrain.height_cm(x, z)
+    }
+
+    /// How high above its feet a soldier has its eyes, and its rifle. Behind
+    /// cover it climbs up just far enough to look over.
+    pub fn lookout_cm(&self, pos: Vec2, standing_cm: i32) -> i32 {
+        let (x, z) = self.cell(pos);
+        let rises = self.rises[z * self.size + x].map(|r| i32::from(r) * STEP_CM);
+        let over = rises.into_iter().filter(|&r| r <= LOOK_OVER_CM);
+        let over = over.max().unwrap_or(0) + HEAD_CM;
+        over.max(standing_cm)
+    }
+
+    /// How high the ground close to a point rises in some direction.
+    fn rise_cm(&self, pos: Vec2, way: Vec2) -> i32 {
+        let (x, z) = self.cell(pos);
+        let rises = &self.rises[z * self.size + x];
+        let (dx, dz) = (i64::from(way.x.raw()), i64::from(way.z.raw()));
+        let (long, short) = (dx.abs().max(dz.abs()), dx.abs().min(dz.abs()));
+        if long == 0 {
+            return 0;
+        }
+        let straight = match (dx.abs() >= dz.abs(), dx >= 0, dz >= 0) {
+            (true, true, _) => 0,
+            (true, false, _) => 4,
+            (false, _, true) => 2,
+            (false, _, false) => 6,
+        };
+        let diagonal = match (dx >= 0, dz >= 0) {
+            (true, true) => 1,
+            (false, true) => 3,
+            (false, false) => 5,
+            (true, false) => 7,
+        };
+        let [a, b] = [straight, diagonal].map(|d: usize| i64::from(rises[d]));
+        ((a * (long - short) + b * short) / long) as i32 * STEP_CM
+    }
+
+    /// How much of an explosion the ground keeps off someone, in percent. In
+    /// the same trench or crater as the explosion that is nothing.
+    pub fn shelter(&self, terrain: &Terrain, at: Vec2, blast: Vec2) -> i32 {
+        let above = self.ground_cm(terrain, blast) - self.ground_cm(terrain, at);
+        let rise = self.rise_cm(at, blast - at);
+        if above < LEAST_CM || rise < LEAST_CM {
+            return 0;
+        }
+        rise.min(FULL_CM) * BEST / FULL_CM
+    }
+
+    /// How much of the fire from a point is kept off someone, in percent.
+    /// `from_cm` is the height that it comes from.
+    pub fn protection(&self, terrain: &Terrain, at: Vec2, from: Vec2, from_cm: i32) -> i32 {
+        let way = from - at;
+        let rise = self.rise_cm(at, way);
+        let distance = i64::from(way.length().to_cm());
+        // Whoever is this close is past the cover already.
+        if rise < LEAST_CM || distance <= i64::from(REACH) * 100 {
+            return 0;
+        }
+        // Fire from above comes in over the top.
+        let above = from_cm - self.ground_cm(terrain, at) - rise;
+        let gap = i64::from(above.max(0)) * BEHIND_CM / distance;
+        let covered = i64::from(rise) - gap;
+        if covered < i64::from(LEAST_CM) {
+            return 0;
+        }
+        covered.min(i64::from(FULL_CM)) as i32 * BEST / FULL_CM
+    }
+}
+
+fn rises(terrain: &Terrain, x: i32, z: i32) -> [u8; 8] {
+    let size = terrain.size() as i32;
+    let own = terrain.height_cm(x as usize, z as usize);
+    WAYS.map(|(dx, dz)| {
+        // Two steps along a diagonal are nearly as far as three across.
+        let steps = if dx * dz == 0 { REACH } else { REACH - 1 };
+        let heights = (1..=steps).filter_map(|i| {
+            let (x, z) = (x + dx * i, z + dz * i);
+            let inside = (0..size).contains(&x) && (0..size).contains(&z);
+            inside.then(|| terrain.height_cm(x as usize, z as usize))
+        });
+        let rise = heights.max().unwrap_or(own) - own;
+        (rise / STEP_CM).clamp(0, 255) as u8
+    })
+}
+
+/// Whether the ground leaves a clear line between two points at these heights.
+/// It is the same in both directions.
+pub fn clear_line(terrain: &Terrain, a: (Vec2, i32), b: (Vec2, i32)) -> bool {
+    // Always from the same end, so that rounding cannot make a difference.
+    let key = |p: &(Vec2, i32)| (p.0.x.raw(), p.0.z.raw(), p.1);
+    let (a, b) = if key(&a) <= key(&b) { (a, b) } else { (b, a) };
+    let start = [a.0.x.raw(), a.0.z.raw()].map(i64::from);
+    let end = [b.0.x.raw(), b.0.z.raw()].map(i64::from);
+    let way = [end[0] - start[0], end[1] - start[1]];
+    // Two looks per metre, so that thin walls are not missed.
+    let steps = (way[0].abs().max(way[1].abs()) >> 15) + 1;
+    let last = terrain.size() as i64 - 1;
+    let cell = |v: i64| (v >> 16).clamp(0, last) as usize;
+    let (first, final_cell) = (start.map(cell), end.map(cell));
+    let climb = i64::from(b.1 - a.1);
+    (1..steps).all(|i| {
+        let at = [0, 1].map(|k| cell(start[k] + way[k] * i / steps));
+        let line = i64::from(a.1) + climb * i / steps;
+        at == first || at == final_cell || i64::from(terrain.height_cm(at[0], at[1])) <= line
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Rng;
+    use crate::terrain::{PARAPET_CM, Surface, TRENCH_DEPTH_CM};
+
+    const EYES: i32 = 150;
+
+    /// A trench from west to east along z = 32 m.
+    fn trench() -> Terrain {
+        let mut t = Terrain::flat(64);
+        t.dig_trench(&[[1_000, 3_200], [5_400, 3_200]]);
+        t
+    }
+
+    /// Protection at one place against someone standing at another.
+    fn against(t: &Terrain, at: [i32; 2], from: [i32; 2]) -> i32 {
+        let map = CoverMap::new(t);
+        let from = Vec2::from_cm(from);
+        let eyes = map.ground_cm(t, from) + EYES;
+        map.protection(t, Vec2::from_cm(at), from, eyes)
+    }
+
+    fn sees(t: &Terrain, a: [i32; 2], b: [i32; 2]) -> bool {
+        let map = CoverMap::new(t);
+        let end = |p: [i32; 2]| {
+            let p = Vec2::from_cm(p);
+            (p, map.ground_cm(t, p) + map.lookout_cm(p, EYES))
+        };
+        let (one, other) = (clear_line(t, end(a), end(b)), clear_line(t, end(b), end(a)));
+        assert_eq!(one, other, "sight must work both ways");
+        one
+    }
+
+    #[test]
+    fn a_trench_covers_from_the_front_and_the_back_but_not_from_its_ends() {
+        let t = trench();
+        let soldier = [3_050, 3_150];
+        assert_eq!(against(&t, soldier, [3_050, 200]), BEST);
+        assert_eq!(against(&t, soldier, [3_050, 6_200]), BEST);
+        assert_eq!(against(&t, soldier, [1_200, 250]), BEST);
+        assert_eq!(against(&t, soldier, [6_300, 3_150]), 0);
+        assert_eq!(against(&t, soldier, [100, 3_150]), 0);
+        // Half round the corner, half the cover.
+        let slanting = against(&t, soldier, [6_050, 2_150]);
+        assert!((20..60).contains(&slanting), "{slanting}");
+    }
+
+    #[test]
+    fn open_ground_covers_nobody_and_a_half_dug_trench_covers_in_part() {
+        assert_eq!(against(&Terrain::flat(64), [3_050, 3_150], [3_050, 200]), 0);
+        let mut t = Terrain::flat(64);
+        for x in 10..54 {
+            t.shape(x, 31, -40, Surface::Spoil);
+            t.shape(x, 30, 17, Surface::Spoil);
+        }
+        let half = against(&t, [3_050, 3_150], [3_050, 200]);
+        assert!((20..50).contains(&half), "{half}");
+    }
+
+    #[test]
+    fn a_crater_covers_at_its_edge_from_beyond_it() {
+        let mut t = Terrain::flat(64);
+        t.explode(Vec2::from_cm([3_200, 3_200]), 400, 160);
+        // At the northern edge, looking north and south.
+        let edge = [3_250, 2_950];
+        assert!(against(&t, edge, [3_250, 200]) > 40);
+        assert_eq!(against(&t, edge, [3_250, 6_200]), 0);
+    }
+
+    #[test]
+    fn low_walls_cover_the_side_they_are_on() {
+        let mut t = Terrain::flat(64);
+        for x in 20..40 {
+            t.build_wall(x, 30, 120);
+        }
+        assert!(against(&t, [3_050, 3_150], [3_050, 200]) > BEST * 2 / 3);
+        assert_eq!(against(&t, [3_050, 3_150], [3_050, 6_200]), 0);
+    }
+
+    #[test]
+    fn height_and_closeness_defeat_cover() {
+        let mut t = trench();
+        let soldier = [3_050, 3_150];
+        // Standing on the bank and firing down.
+        assert_eq!(against(&t, soldier, [3_050, 2_980]), 0);
+        // From a tower 20 m away, 20 m up.
+        for z in 9..13 {
+            for x in 28..33 {
+                t.shape(x, z, 2_000, Surface::Rock);
+            }
+        }
+        let tower = against(&t, soldier, [3_050, 1_150]);
+        assert!(tower < BEST / 2, "{tower}");
+    }
+
+    #[test]
+    fn a_trench_shelters_from_shells_beside_it_but_not_from_one_inside() {
+        let t = trench();
+        let map = CoverMap::new(&t);
+        let shelter = |shell| map.shelter(&t, Vec2::from_cm([3_050, 3_150]), Vec2::from_cm(shell));
+        assert_eq!(shelter([3_050, 2_950]), BEST);
+        assert_eq!(shelter([3_250, 3_150]), 0);
+    }
+
+    #[test]
+    fn people_in_a_trench_look_over_its_bank() {
+        let t = trench();
+        assert!(sees(&t, [3_050, 3_150], [3_050, 200]));
+        assert!(sees(&t, [3_050, 3_150], [6_200, 3_150]));
+        let map = CoverMap::new(&t);
+        let eyes = map.lookout_cm(Vec2::from_cm([3_050, 3_150]), EYES);
+        assert_eq!(eyes, TRENCH_DEPTH_CM + PARAPET_CM + HEAD_CM);
+    }
+
+    #[test]
+    fn hills_and_high_walls_block_sight_and_low_walls_do_not() {
+        let across = |height: i32| {
+            let mut t = Terrain::flat(64);
+            for x in 0..64 {
+                t.build_wall(x, 30, height);
+            }
+            sees(&t, [3_050, 1_000], [3_150, 5_000])
+        };
+        assert!(across(120));
+        assert!(!across(300));
+        // Too high to look over even when right behind it.
+        let mut t = Terrain::flat(64);
+        for x in 0..64 {
+            t.build_wall(x, 30, 300);
+        }
+        assert!(!sees(&t, [3_050, 3_150], [3_050, 1_000]));
+    }
+
+    #[test]
+    fn a_wall_one_cell_thick_blocks_at_every_angle() {
+        let mut t = Terrain::flat(64);
+        for z in 0..64 {
+            t.build_wall(32, z, 300);
+        }
+        let mut rng = Rng::new(3);
+        for _ in 0..500 {
+            let mut z = || rng.below(6_400) as i32;
+            assert!(!sees(&t, [2_000, z()], [4_500, z()]));
+        }
+    }
+
+    #[test]
+    fn an_update_gives_the_same_as_starting_over() {
+        let mut t = trench();
+        let mut map = CoverMap::new(&t);
+        let mut rng = Rng::new(8);
+        for _ in 0..12 {
+            let at = [rng.below(6_400) as i32, rng.below(6_400) as i32];
+            t.explode(Vec2::from_cm(at), 300, 120);
+            map.update(&t);
+        }
+        assert!(map.rises == CoverMap::new(&t).rises);
+    }
+}

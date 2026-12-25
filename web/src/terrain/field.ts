@@ -159,6 +159,14 @@ export class TerrainField {
     return best;
   }
 
+  /** How far below its old height the ground is at a point, in metres. */
+  dugAt(x: number, z: number): number {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)];
+    if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) return 0;
+    const cell = this.index(cx, cz);
+    return ((this.original[cell] ?? 0) - (this.height[cell] ?? 0)) / 100;
+  }
+
   /** Height of the ground in metres. Points off the map use the nearest edge. */
   heightAt(x: number, z: number): number {
     if (this.size === 0) return 0;

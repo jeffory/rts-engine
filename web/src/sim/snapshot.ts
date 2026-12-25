@@ -1,8 +1,9 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 3;
-export const HEADER_WORDS = 4;
-export const COLUMNS = 6;
+export const SNAPSHOT_VERSION = 4;
+export const HEADER_WORDS = 5;
+export const COLUMNS = 7;
+export const EVENT_WORDS = 8;
 
 const METRES = 1 / 65536;
 
@@ -10,6 +11,36 @@ const METRES = 1 / 65536;
 export const kindIn = (packed: number): number => packed & 0xffff;
 export const ownerIn = (packed: number): number => (packed >>> 16) & 0xff;
 export const isDigging = (packed: number): boolean => (packed & (1 << 24)) !== 0;
+/** Under so much fire that it moves and shoots worse. */
+export const isSuppressed = (packed: number): boolean => (packed & (2 << 24)) !== 0;
+export const isPinned = (packed: number): boolean => (packed & (4 << 24)) !== 0;
+
+/** What one entry of the `state` column holds. Both are in percent. */
+export const healthIn = (state: number): number => state & 0xff;
+export const suppressionIn = (state: number): number => (state >>> 8) & 0xff;
+/** Index into `BattleInfo.weapons`, or 255 for nobody's. */
+export const weaponIn = (state: number): number => (state >>> 16) & 0xff;
+
+interface Happening {
+  tick: number;
+  /** Index into `BattleInfo.weapons`, or 255. */
+  weapon: number;
+  /** The entity that did it, or that died. */
+  entity: number;
+  /** Where it happened, in metres. */
+  x: number;
+  z: number;
+}
+
+/** Something to see that is over as soon as it has happened. */
+export type BattleEvent = Happening &
+  (
+    | { type: "shot"; toX: number; toZ: number; hit: boolean }
+    /** A shell on its way, which lands after a number of seconds. */
+    | { type: "launch"; toX: number; toZ: number; seconds: number }
+    | { type: "blast" }
+    | { type: "death"; kind: number; owner: number; heading: number }
+  );
 
 export interface Snapshot {
   readonly buffer: ArrayBuffer;
@@ -21,6 +52,9 @@ export interface Snapshot {
   readonly ids: Int32Array;
   readonly unitIds: Int32Array;
   readonly packed: Int32Array;
+  readonly state: Int32Array;
+  /** What happened since the snapshot before this one. */
+  readonly events: readonly BattleEvent[];
   xOf(index: number): number;
   zOf(index: number): number;
   kindOf(index: number): number;
@@ -32,14 +66,19 @@ export interface Snapshot {
 
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const header = new Int32Array(buffer, 0, HEADER_WORDS);
-  const [version, tick = 0, count = 0, trenchChanges = 0] = header;
+  const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0] = header;
   if (version !== SNAPSHOT_VERSION) {
     throw new Error(`snapshot version ${version}, expected ${SNAPSHOT_VERSION}: rebuild the WASM`);
   }
   const column = (index: number) =>
     new Int32Array(buffer, (HEADER_WORDS + index * count) * 4, count);
   const [ids, x, z] = [column(0), column(1), column(2)];
-  const [unitIds, packed, facing] = [column(3), column(4), column(5)];
+  const [unitIds, packed, facing, state] = [column(3), column(4), column(5), column(6)];
+  const events = new Int32Array(
+    buffer,
+    (HEADER_WORDS + COLUMNS * count) * 4,
+    happened * EVENT_WORDS,
+  );
   return {
     buffer,
     tick,
@@ -48,6 +87,8 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     ids,
     unitIds,
     packed,
+    state,
+    events: Array.from({ length: happened }, (_, i) => decodeEvent(events, i * EVENT_WORDS)),
     xOf: (i) => (x[i] ?? 0) * METRES,
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => kindIn(packed[i] ?? 0),
@@ -55,4 +96,25 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     facingXOf: (i) => (((facing[i] ?? 0) << 16) >> 16) / 16384,
     facingZOf: (i) => ((facing[i] ?? 0) >> 16) / 16384,
   };
+}
+
+function decodeEvent(words: Int32Array, at: number): BattleEvent {
+  const [head = 0, tick = 0, entity = 0, ...rest] = words.subarray(at, at + EVENT_WORDS);
+  const [x = 0, z = 0, toX = 0, toZ = 0] = rest.map((raw) => raw * METRES);
+  const number = rest[4] ?? 0;
+  const common = { tick, weapon: (head >>> 8) & 0xff, entity, x, z };
+  switch (head & 0xff) {
+    case 1:
+      return { ...common, type: "shot", toX, toZ, hit: head >>> 16 === 1 };
+    case 2:
+      return { ...common, type: "launch", toX, toZ, seconds: number / 20 };
+    case 3:
+      return { ...common, type: "blast" };
+    case 4: {
+      const heading = Math.atan2(toX, -toZ);
+      return { ...common, type: "death", kind: kindIn(number), owner: ownerIn(number), heading };
+    }
+    default:
+      throw new Error(`unknown event ${head & 0xff}`);
+  }
 }

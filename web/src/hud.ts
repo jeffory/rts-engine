@@ -2,55 +2,117 @@
 
 import type { Selection } from "./input/selection.ts";
 import type { UnitKind } from "./sim/module.ts";
-import type { Snapshot } from "./sim/snapshot.ts";
+import { healthIn, isPinned, isSuppressed, type Snapshot } from "./sim/snapshot.ts";
+
+interface Group {
+  units: Set<number>;
+  /** Added up over everyone, in percent of one. */
+  health: number;
+  suppressed: Set<number>;
+  pinned: Set<number>;
+}
+
+export interface HudActions {
+  attack(): void;
+  planTrench(): void;
+}
 
 export class Hud {
-  readonly #panel = document.createElement("ul");
+  readonly #panel = document.createElement("div");
+  readonly #list = document.createElement("ul");
   readonly #selection: Selection;
-  readonly #dig = document.createElement("button");
+  readonly #dig = button("Dig a trench", "D");
+  readonly #attack = button("Attack-move", "A");
   #shown = "";
 
-  constructor(selection: Selection, planTrench: () => void) {
+  constructor(selection: Selection, actions: HudActions) {
     this.#selection = selection;
     this.#panel.id = "selection";
     this.#panel.hidden = true;
-    this.#dig.type = "button";
-    this.#dig.textContent = "Dig a trench (D)";
-    this.#dig.addEventListener("click", planTrench);
+    this.#attack.addEventListener("click", actions.attack);
+    this.#dig.addEventListener("click", actions.planTrench);
+    this.#panel.append(this.#list, this.#attack, this.#dig);
     document.body.append(this.#panel);
   }
 
+  /** Whether the attack button looks pressed. */
+  set aiming(on: boolean) {
+    this.#attack.setAttribute("aria-pressed", String(on));
+  }
+
   update(snapshot: Snapshot | undefined, kinds: readonly UnitKind[]): void {
-    const units = new Map<number, Set<number>>();
+    const groups = new Map<number, Group>();
     for (let i = 0; i < (snapshot?.count ?? 0); i++) {
       const unit = snapshot?.unitIds[i] ?? -1;
       if (!this.#selection.has(unit)) continue;
       const kind = snapshot?.kindOf(i) ?? 0;
-      units.set(kind, (units.get(kind) ?? new Set()).add(unit));
+      const group = groups.get(kind) ?? {
+        units: new Set(),
+        health: 0,
+        suppressed: new Set(),
+        pinned: new Set(),
+      };
+      groups.set(kind, group);
+      group.units.add(unit);
+      group.health += healthIn(snapshot?.state[i] ?? 0);
+      const packed = snapshot?.packed[i] ?? 0;
+      if (isPinned(packed)) group.pinned.add(unit);
+      else if (isSuppressed(packed)) group.suppressed.add(unit);
     }
-    const entries = [...units].sort(([a], [b]) => a - b);
-    const name = (kind: number) => label(kinds[kind]?.name ?? "?");
-    const text = entries.map(([kind, set]) => `${set.size} ${name(kind)}`);
-    // Rebuilt only when it reads differently, because this runs every frame.
-    const key = text.join();
+    const rows = [...groups]
+      .sort(([a], [b]) => a - b)
+      .map(([kind, { units, health, suppressed, pinned }]) => {
+        const full = units.size * (kinds[kind]?.members ?? 1);
+        return {
+          count: units.size,
+          name: label(kinds[kind]?.name ?? "?", units.size),
+          strength: Math.max(1, Math.round(health / full)),
+          state: trouble(units.size, suppressed.size, pinned.size),
+          pinned: pinned.size > 0,
+        };
+      });
+    // Rebuilt only when it reads differently, because this runs all the time.
+    const key = JSON.stringify(rows);
     if (key === this.#shown) return;
     this.#shown = key;
-    this.#panel.hidden = text.length === 0;
-    this.#panel.replaceChildren(
-      ...entries.map(([kind, set]) => {
+    this.#panel.hidden = rows.length === 0;
+    this.#dig.hidden = ![...groups.keys()].some((kind) => kinds[kind]?.digs);
+    this.#list.replaceChildren(
+      ...rows.map(({ count, name, strength, state, pinned }) => {
         const item = document.createElement("li");
-        const count = document.createElement("b");
-        count.textContent = String(set.size);
-        item.append(count, ` ${name(kind)}`);
+        const title = document.createElement("span");
+        const number = document.createElement("b");
+        number.textContent = String(count);
+        title.append(number, ` ${name}`);
+        const bar = document.createElement("meter");
+        Object.assign(bar, { min: 0, max: 100, low: 35, high: 70, optimum: 100, value: strength });
+        bar.title = `Strength ${strength}%`;
+        const note = document.createElement("em");
+        note.textContent = state;
+        note.classList.toggle("pinned", pinned);
+        item.append(title, bar, note);
         return item;
       }),
-      ...(entries.some(([kind]) => kinds[kind]?.digs) ? [this.#dig] : []),
     );
   }
 }
 
-/** "rifle_squad" reads as "Rifle squad". */
-function label(name: string): string {
+function button(text: string, key: string): HTMLButtonElement {
+  const made = document.createElement("button");
+  made.type = "button";
+  made.textContent = `${text} (${key})`;
+  return made;
+}
+
+/** Says what is wrong with squads, or nothing. */
+function trouble(all: number, suppressed: number, pinned: number): string {
+  const some = (count: number) => (count === all ? "" : `${count} `);
+  if (pinned > 0) return `${some(pinned)}pinned down`;
+  return suppressed > 0 ? `${some(suppressed)}under heavy fire` : "";
+}
+
+/** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */
+function label(name: string, count: number): string {
   const words = name.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return words.charAt(0).toUpperCase() + words.slice(1) + (count === 1 ? "" : "s");
 }

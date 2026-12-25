@@ -141,7 +141,8 @@ pub extern "C" fn tick() -> u32 {
 pub extern "C" fn snapshot() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.snapshot);
-        write_snapshot(h.session().world(), &mut out);
+        let events = h.session().take_events();
+        write_snapshot(h.session().world(), &events, &mut out);
         h.snapshot = out;
         h.snapshot.len()
     })
@@ -231,9 +232,23 @@ pub extern "C" fn info() {
             .data()
             .units()
             .iter()
-            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO }))
+            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members }))
+            .collect();
+        let weapons: Vec<_> = session
+            .world()
+            .data()
+            .weapons()
+            .iter()
+            .map(|w| {
+                serde_json::json!({
+                    "name": w.name,
+                    "range_cm": w.range.to_cm(),
+                    "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
+                })
+            })
             .collect();
         h.text = serde_json::json!({
+            "weapons": weapons,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
             "sandbox": session.scenario().sandbox,

@@ -3,6 +3,7 @@
   "seed": 1,
   "seeds": 8,
   "ticks": 4000,
+  "truce": true,
   "sandbox": true,
   "map": {
     "base": "broken_ridge"

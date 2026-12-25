@@ -1,0 +1,50 @@
+{
+  "name": "entrenched",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 3000,
+  "map": {
+    "size_m": 256,
+    "trenches": [
+      [
+        [11000, 12800],
+        [14600, 12800]
+      ]
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 12800]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 4500]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [
+            1
+          ],
+          "to_cm": [12800, 12800],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

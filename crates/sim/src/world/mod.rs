@@ -1,10 +1,15 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod combat;
 mod digging;
 mod movement;
 mod orders;
+mod tactics;
+
+pub use combat::{Event, PINNED, SUPPRESSED};
 
 use crate::command::{Action, PlayerId, UnitId};
+use crate::cover::CoverMap;
 use crate::data::{GameData, UnitKindId};
 use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
@@ -12,8 +17,11 @@ use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
 use crate::trench::{TrenchId, TrenchPlan};
+use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
+use combat::Shell;
+use tactics::Threat;
 
 const MAX_CRATER_RADIUS_CM: i32 = 1_500;
 
@@ -47,6 +55,20 @@ pub struct Entity {
     stalled: u8,
     /// Where it digs, or is going to dig.
     task: Option<Task>,
+    /// The place it keeps to once it is there, so nobody else is sent to it.
+    spot: Option<Vec2>,
+    pub health: i32,
+    pub weapon: Option<WeaponId>,
+    /// Whom it is shooting at.
+    pub target: Option<EntityId>,
+    /// Ticks until it can fire again.
+    reload: u16,
+    /// Shots left before it has to reload.
+    burst: u16,
+    /// Ticks spent on setting its weapon up, and which way that points. Zero
+    /// when it is not set up.
+    set_up: u16,
+    aim: Vec2,
 }
 
 /// One of the two places on a section of trench.
@@ -60,6 +82,7 @@ impl Entity {
     /// Sends it somewhere, as if it had never been on the way anywhere else.
     fn head_for(&mut self, goal: Option<Vec2>) {
         self.goal = goal;
+        self.spot = goal;
         self.detour.clear();
         self.detour_from = 0;
         self.left = Fx::MAX;
@@ -69,6 +92,11 @@ impl Entity {
     fn start(&mut self, task: Task, spot: Vec2) {
         self.task = Some(task);
         self.head_for(Some(spot));
+    }
+
+    /// The place it keeps to or is making for.
+    pub fn place(&self) -> Option<Vec2> {
+        self.goal.or(self.spot)
     }
 
     pub fn is_digging(&self) -> bool {
@@ -83,6 +111,11 @@ pub enum Order {
         to: Vec2,
         /// This unit's place in the group, from there.
         offset: Vec2,
+        /// Stop to fight on the way.
+        attack: bool,
+    },
+    Attack {
+        target: UnitId,
     },
     Dig {
         trench: TrenchId,
@@ -102,16 +135,35 @@ pub struct Unit {
     route: Option<FieldKey>,
     /// The order's target cannot be reached, so the route ends near it.
     diverted: bool,
+    /// Where it was sent. Its members look for cover close to this.
+    post: Vec2,
+    /// How frightened it is, from 0 to 1000. See `SUPPRESSED` and `PINNED`.
+    pub suppression: i32,
+    pub pinned: bool,
+    /// The last tick it was shot at. Zero if never.
+    fired_on: u32,
+    threats: Vec<Threat>,
+    /// It has stopped on its way to fight.
+    halted: bool,
+    /// Ticks since it last had somebody to shoot at.
+    quiet: u16,
+    /// It has just got somewhere and has not looked for cover there yet.
+    arrived: bool,
+    /// Do not look for cover before this tick.
+    cover_from: u32,
 }
 
 /// `Hash` is derived all the way down. Adding a field adds it to the hash.
 #[derive(Clone, Hash, Debug)]
 pub struct World {
     tick: u32,
+    seed: u64,
     rng: Rng,
     data: GameData,
     terrain: Terrain,
+    cover: CoverMap,
     sandbox: bool,
+    truce: bool,
     /// One per movement class.
     grids: Vec<NavGrid>,
     flows: Flows,
@@ -122,6 +174,9 @@ pub struct World {
     trenches: Vec<TrenchPlan>,
     next_trench: u16,
     trench_changes: u32,
+    shells: Vec<Shell>,
+    /// What happened in the last tick.
+    events: Vec<Event>,
 }
 
 impl World {
@@ -129,18 +184,23 @@ impl World {
         let grid = |class: &crate::nav::MoveClass| NavGrid::new(class.def.clone(), &terrain);
         World {
             tick: 0,
+            seed,
             rng: Rng::new(seed),
+            cover: CoverMap::new(&terrain),
             grids: data.classes().iter().map(grid).collect(),
             flows: Flows::new(),
             data,
             terrain,
             sandbox: false,
+            truce: false,
             units: Vec::new(),
             entities: Vec::new(),
             next_entity: 0,
             trenches: Vec::new(),
             next_trench: 0,
             trench_changes: 0,
+            shells: Vec::new(),
+            events: Vec::new(),
         }
     }
 
@@ -159,6 +219,16 @@ impl World {
     /// Lets players use the commands that exist for testing.
     pub fn allow_sandbox(&mut self) {
         self.sandbox = true;
+    }
+
+    /// Nobody shoots from now on.
+    pub fn declare_truce(&mut self) {
+        self.truce = true;
+    }
+
+    /// What there was to see and hear in the last tick.
+    pub fn events(&self) -> &[Event] {
+        &self.events
     }
 
     pub fn units(&self) -> &[Unit] {
@@ -188,7 +258,10 @@ impl World {
         let south = at.z + at.z < Fx::from_int(self.terrain.size() as i32);
         let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
         let mut members = Vec::new();
-        for pos in self.places(kind, at, facing, None) {
+        let mut claims = self.claims(&[]);
+        let count = usize::from(self.data.unit(kind).members);
+        let health = self.data.unit(kind).health;
+        for pos in self.places(None, id, kind, count, (at, facing, at), &mut claims) {
             let member = EntityId(self.next_entity);
             self.next_entity += 1;
             members.push(member);
@@ -206,6 +279,14 @@ impl World {
                 left: Fx::MAX,
                 stalled: 0,
                 task: None,
+                spot: Some(pos),
+                health,
+                weapon: None,
+                target: None,
+                reload: 0,
+                burst: 0,
+                set_up: 0,
+                aim: Vec2::ZERO,
             });
         }
         self.units.push(Unit {
@@ -216,7 +297,17 @@ impl World {
             orders: VecDeque::new(),
             route: None,
             diverted: false,
+            post: at,
+            suppression: 0,
+            pinned: false,
+            fired_on: 0,
+            threats: Vec::new(),
+            halted: false,
+            quiet: 0,
+            arrived: false,
+            cover_from: 0,
         });
+        self.hand_out_weapons(usize::from(id.0));
         id
     }
 
@@ -228,11 +319,27 @@ impl World {
                 units,
                 to_cm,
                 queue,
+                attack,
             } => {
                 let units = self.obeying(player, units);
                 let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
-                self.order_move(&units, to, *queue);
+                self.order_move(&units, to, *queue, *attack);
                 !units.is_empty()
+            }
+            Action::Attack {
+                units,
+                target,
+                queue,
+            } => {
+                let units = self.obeying(player, units);
+                let enemy = self.units.get(usize::from(target.0));
+                if units.is_empty()
+                    || enemy.is_none_or(|e| e.owner == player || e.members.is_empty())
+                {
+                    return false;
+                }
+                self.give(&units, *queue, |_| Order::Attack { target: *target });
+                true
             }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
@@ -308,13 +415,17 @@ impl World {
     }
 
     pub fn step(&mut self) {
+        self.events.clear();
         for grid in &mut self.grids {
             grid.update(&self.terrain);
         }
+        self.cover.update(&self.terrain);
         let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
         self.check_routes(&finished);
+        self.think();
         self.move_everyone();
         self.dig_everyone();
+        self.fight();
         self.finish_orders();
         self.tick += 1;
     }
@@ -351,6 +462,7 @@ mod tests {
                 units: vec![unit],
                 to_cm,
                 queue,
+                attack: false,
             },
         )
     }

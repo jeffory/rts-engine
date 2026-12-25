@@ -122,11 +122,25 @@ fn check(path: &str) -> Result<bool, String> {
         }
     }
     failed.sort_by_key(|(seed, _)| *seed);
+    let passed = (seeds.len() - failed.len()) * 100;
+    let [least, most] = scenario.pass_percent.map(|p| p as usize * seeds.len());
+    // Failed runs are news only if all of them should have passed.
+    let failed = if scenario.pass_percent == [100, 100] {
+        json!(failed)
+    } else {
+        json!(failed.len())
+    };
     println!(
         "{}",
-        json!({ "scenario": scenario.name, "seeds": seeds.len(), "failed": failed })
+        json!({
+            "scenario": scenario.name,
+            "seeds": seeds.len(),
+            "passed_percent": passed / seeds.len().max(1),
+            "wanted_percent": scenario.pass_percent,
+            "failed": failed,
+        })
     );
-    Ok(failed.is_empty())
+    Ok((least..=most).contains(&passed))
 }
 
 fn timings(micros: &mut [f64]) -> serde_json::Value {

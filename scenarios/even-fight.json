@@ -1,0 +1,29 @@
+{
+  "name": "even-fight",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [35, 65],
+  "ticks": 2400,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 10800]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 14800]
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

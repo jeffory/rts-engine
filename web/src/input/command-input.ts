@@ -16,7 +16,9 @@ export interface CommandTarget {
   /** Everyone on the screen now. */
   bodies(): Body[];
   groundAt(x: number, y: number): { x: number; z: number } | undefined;
-  move(units: number[], at: { x: number; z: number }, queue: boolean): void;
+  /** With `attack` they stop to fight whoever they meet. */
+  move(units: number[], at: { x: number; z: number }, queue: boolean, attack: boolean): void;
+  attack(units: number[], target: number, queue: boolean): void;
   stop(units: number[]): void;
   /** Brings the selected units into view. */
   centre(units: number[]): void;
@@ -39,9 +41,14 @@ export class CommandInput {
   #start: { x: number; y: number } | undefined;
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
-  #pointer = { x: -1, y: -1 };
+  /** Where the mouse is over the battlefield, if it is. */
+  pointer: { x: number; y: number } | undefined;
+  /** Waiting for a click that says where to attack. */
+  #aiming = false;
+  readonly #surface: HTMLElement;
 
   constructor(view: HTMLElement, selection: Selection, target: CommandTarget, player: number) {
+    this.#surface = view;
     this.#selection = selection;
     this.#target = target;
     this.#player = player;
@@ -51,14 +58,23 @@ export class CommandInput {
 
     view.addEventListener("contextmenu", (event) => event.preventDefault());
     view.addEventListener("pointerdown", (event) => {
+      if (this.#aiming && event.button === 0) {
+        this.#send(event, true);
+        if (!event.shiftKey) this.aim(false);
+        return;
+      }
+      if (this.#aiming && event.button === 2) {
+        this.aim(false);
+        return;
+      }
       if (event.button === 0 && !target.claimed()) {
         view.setPointerCapture(event.pointerId);
         this.#start = { x: event.clientX, y: event.clientY };
       }
-      if (event.button === 2) this.#send(event);
+      if (event.button === 2) this.#send(event, false);
     });
     view.addEventListener("pointermove", (event) => {
-      this.#pointer = { x: event.clientX, y: event.clientY };
+      this.pointer = { x: event.clientX, y: event.clientY };
       if (this.#start) this.#draw(this.#dragged(event));
     });
     view.addEventListener("pointerup", (event) => {
@@ -69,11 +85,24 @@ export class CommandInput {
       if (box) this.#selectBox(box, event.shiftKey);
       else this.#click(event);
     });
+    view.addEventListener("pointerleave", () => {
+      this.pointer = undefined;
+    });
     view.addEventListener("pointercancel", () => {
       this.#start = undefined;
       this.#draw(undefined);
     });
     addEventListener("keydown", (event) => this.#key(event));
+  }
+
+  /** Starts or stops waiting for a click that says where to attack. */
+  aim(on: boolean): void {
+    this.#aiming = on && this.#selection.size > 0;
+    this.#surface.classList.toggle("aiming", this.#aiming);
+  }
+
+  get aiming(): boolean {
+    return this.#aiming;
   }
 
   #own(): Body[] {
@@ -127,10 +156,18 @@ export class CommandInput {
     }
   }
 
-  #send(event: PointerEvent): void {
+  /** Sends the selected units to a point, or after an enemy that is there. */
+  #send(event: PointerEvent, attack: boolean): void {
     if (this.#selection.size === 0) return;
+    const { units } = this.#selection;
+    const enemies = this.#target.bodies().filter((body) => body.owner !== this.#player);
+    const enemy = bodyAt(enemies, event.clientX, event.clientY);
+    if (enemy) {
+      this.#target.attack(units, enemy.unit, event.shiftKey);
+      return;
+    }
     const at = this.#target.groundAt(event.clientX, event.clientY);
-    if (at) this.#target.move(this.#selection.units, at, event.shiftKey);
+    if (at) this.#target.move(units, at, event.shiftKey, attack);
   }
 
   #key(event: KeyboardEvent): void {
@@ -144,12 +181,18 @@ export class CommandInput {
       return;
     } else if (event.code === "KeyS" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
+    } else if (event.code === "KeyA") {
+      this.#target.cancel();
+      this.aim(true);
     } else if (event.code === "KeyD") {
+      this.aim(false);
       this.#target.planTrench();
     } else if (event.code === "Enter") {
       this.#target.confirm(event.shiftKey);
     } else if (event.code === "Delete" || event.code === "Backspace") {
-      this.#target.abandon(this.#pointer.x, this.#pointer.y);
+      if (this.pointer) this.#target.abandon(this.pointer.x, this.pointer.y);
+    } else if (event.code === "Escape" && this.#aiming) {
+      this.aim(false);
     } else if (event.code === "Escape" && !this.#target.cancel()) {
       this.#selection.clear();
     }

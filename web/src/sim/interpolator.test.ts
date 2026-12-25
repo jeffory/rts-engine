@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { Interpolator } from "./interpolator.ts";
-import { COLUMNS, decodeSnapshot, HEADER_WORDS, SNAPSHOT_VERSION } from "./snapshot.ts";
+import {
+  COLUMNS,
+  decodeSnapshot,
+  EVENT_WORDS,
+  HEADER_WORDS,
+  SNAPSHOT_VERSION,
+} from "./snapshot.ts";
 
 /** entities: [id, x metres] */
 function snapshot(tick: number, entities: [number, number][]) {
@@ -18,6 +24,16 @@ function facing(tick: number, x: number, z: number) {
   const words = new Int32Array(HEADER_WORDS + COLUMNS);
   words.set([SNAPSHOT_VERSION, tick, 1, 0]);
   words[HEADER_WORDS + 5] = ((x * 16384) & 0xffff) | ((z * 16384) << 16);
+  return decodeSnapshot(words.buffer);
+}
+
+/** A snapshot of nobody, with one thing that happened per tick given. */
+function happenings(tick: number, events: { tick: number; type: number }[]) {
+  const words = new Int32Array(HEADER_WORDS + events.length * EVENT_WORDS);
+  words.set([SNAPSHOT_VERSION, tick, 0, 0, events.length]);
+  events.forEach(({ tick, type }, i) => {
+    words.set([type, tick], HEADER_WORDS + i * EVENT_WORDS);
+  });
   return decodeSnapshot(words.buffer);
 }
 
@@ -85,6 +101,45 @@ describe("Interpolator", () => {
     view.push(snapshot(500, [[1, 100]]));
     view.advance(TICK);
     expect(view.frame.x[0]).toBe(100);
+  });
+
+  test("shows events once, together with the snapshot they belong to", () => {
+    const view = new Interpolator();
+    const ticks = () => view.takeEvents().map(({ tick }) => tick);
+    view.push(happenings(0, []));
+    view.push(happenings(1, [{ tick: 1, type: 3 }]));
+    view.push(happenings(2, [{ tick: 2, type: 3 }]));
+    view.advance(TICK / 2);
+    expect(ticks()).toEqual([1]);
+    view.advance(TICK / 4);
+    expect(ticks()).toEqual([]);
+    view.advance(TICK);
+    expect(ticks()).toEqual([2]);
+  });
+
+  test("after a jump only the last events and the dead are shown", () => {
+    const view = new Interpolator();
+    view.push(happenings(0, []));
+    view.push(
+      happenings(500, [
+        { tick: 100, type: 3 },
+        { tick: 100, type: 4 },
+        { tick: 499, type: 3 },
+      ]),
+    );
+    view.advance(TICK);
+    expect(view.takeEvents().map(({ type }) => type)).toEqual(["death", "blast"]);
+  });
+
+  test("tells how much of the battle went by, jumps included", () => {
+    const view = new Interpolator();
+    view.push(snapshot(0, [[1, 0]]));
+    view.push(snapshot(1, [[1, 1]]));
+    expect(view.advance(TICK / 2)).toBeCloseTo(TICK / 2);
+    expect(view.advance(TICK * 3)).toBeCloseTo(TICK / 2);
+    expect(view.advance(TICK)).toBe(0);
+    view.push(snapshot(201, [[1, 2]]));
+    expect(view.advance(TICK)).toBeCloseTo(200 * TICK);
   });
 
   test("hands back buffers it no longer needs so they can be reused", () => {

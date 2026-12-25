@@ -4,7 +4,7 @@ use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
 use crate::map::MapDef;
-use crate::world::World;
+use crate::world::{Entity, World};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -18,12 +18,19 @@ pub struct Scenario {
     /// How many seeds `sim-cli check` tries, counting up from `seed`.
     #[serde(default = "one")]
     pub seeds: u32,
+    /// The least and the most of those runs, in percent, in which all
+    /// assertions have to hold.
+    #[serde(default = "always")]
+    pub pass_percent: [u32; 2],
     /// How long a headless run lasts.
     pub ticks: u32,
     pub map: MapDef,
     /// Allows commands that exist for testing, such as `explode`.
     #[serde(default)]
     pub sandbox: bool,
+    /// Nobody shoots. For tests that are about something else.
+    #[serde(default)]
+    pub truce: bool,
     /// Unit ids follow this order, starting at 0.
     pub units: Vec<UnitPlacement>,
     #[serde(default)]
@@ -34,6 +41,10 @@ pub struct Scenario {
 
 fn one() -> u32 {
     1
+}
+
+fn always() -> [u32; 2] {
+    [100, 100]
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -62,6 +73,27 @@ pub enum Assertion {
         min_cm: i32,
         max_cm: i32,
     },
+    /// This player has someone left and nobody else does.
+    Wins { player: PlayerId },
+    /// Every member of these units is dead.
+    Destroyed { units: Vec<UnitId> },
+    /// At least this many members of these units are alive, taken together.
+    Alive { units: Vec<UnitId>, min: u32 },
+    /// None of these units has a member within the radius.
+    KeptAway {
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        radius_cm: i32,
+    },
+    /// Each of these units is pinned down, or dead.
+    Stopped { units: Vec<UnitId> },
+    /// What the ground keeps off the members of a unit when someone standing at
+    /// a point fires at them, on average.
+    Protected {
+        unit: UnitId,
+        from_cm: [i32; 2],
+        min_percent: i32,
+    },
 }
 
 impl Scenario {
@@ -73,6 +105,9 @@ impl Scenario {
         let mut world = World::new(data.clone(), self.map.build(data.maps())?, seed);
         if self.sandbox {
             world.allow_sandbox();
+        }
+        if self.truce {
+            world.declare_truce();
         }
         for unit in &self.units {
             let kind = data
@@ -98,6 +133,38 @@ impl Assertion {
                     members.peek().is_some() && members.all(|e| (e.pos - centre).length() <= radius)
                 })
             }
+            Assertion::Wins { player } => {
+                let owner = |e: &Entity| world.units()[usize::from(e.unit.0)].owner;
+                let mut all = world.entities().iter().peekable();
+                all.peek().is_some() && all.all(|e| owner(e) == *player)
+            }
+            Assertion::Destroyed { units } => {
+                !world.entities().iter().any(|e| units.contains(&e.unit))
+            }
+            Assertion::Alive { units, min } => {
+                let alive = world.entities().iter().filter(|e| units.contains(&e.unit));
+                alive.count() >= *min as usize
+            }
+            Assertion::KeptAway {
+                units,
+                at_cm,
+                radius_cm,
+            } => {
+                let (centre, radius) = (Vec2::from_cm(*at_cm), Fx::from_cm(*radius_cm));
+                let mut mine = world.entities().iter().filter(|e| units.contains(&e.unit));
+                mine.all(|e| (e.pos - centre).length() > radius)
+            }
+            Assertion::Stopped { units } => units.iter().all(|id| {
+                let unit = world.units().get(usize::from(id.0));
+                unit.is_some_and(|u| u.pinned || u.members.is_empty())
+            }),
+            Assertion::Protected {
+                unit,
+                from_cm,
+                min_percent,
+            } => world
+                .protection_of_unit(*unit, Vec2::from_cm(*from_cm))
+                .is_some_and(|p| p >= *min_percent),
             Assertion::AllIdle => world.units().iter().all(|u| world.unit_is_idle(u.id)),
             Assertion::GroundDepth {
                 at_cm,
@@ -175,6 +242,31 @@ mod tests {
         );
         assert!(deep(50).holds(&world));
         assert!(!deep(150).holds(&world));
+    }
+
+    #[test]
+    fn battles_are_judged_by_who_is_left() {
+        let units = r#""units":[{"player":0,"kind":"squad","at_cm":[5000,5000]},
+            {"player":1,"kind":"truck","at_cm":[20000,20000]}]"#;
+        let mut world = scenario(units)
+            .unwrap()
+            .build(&GameData::from_json(DATA).unwrap(), 1)
+            .unwrap();
+        let holds =
+            |w: &World, json: &str| serde_json::from_str::<Assertion>(json).unwrap().holds(w);
+        let (wins, gone) = (r#"{"wins":{"player":0}}"#, r#"{"destroyed":{"units":[1]}}"#);
+        assert!(!holds(&world, wins) && !holds(&world, gone));
+        world.kill(UnitId(1));
+        assert!(holds(&world, wins) && holds(&world, gone));
+        assert!(holds(&world, r#"{"stopped":{"units":[1]}}"#));
+        assert!(!holds(&world, r#"{"stopped":{"units":[0]}}"#));
+        assert!(holds(&world, r#"{"alive":{"units":[0,1],"min":4}}"#));
+        assert!(!holds(&world, r#"{"alive":{"units":[0,1],"min":5}}"#));
+        let away = r#"{"kept_away":{"units":[0,1],"at_cm":[5000,9000],"radius_cm":3000}}"#;
+        assert!(holds(&world, away));
+        assert!(!holds(&world, &away.replace("3000", "5000")));
+        let open = r#"{"protected":{"unit":0,"from_cm":[5000,9000],"min_percent":1}}"#;
+        assert!(!holds(&world, open));
     }
 
     #[test]

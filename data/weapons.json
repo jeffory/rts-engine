@@ -1,0 +1,77 @@
+{
+  "rifle": {
+    "range_cm": 5000,
+    "near_percent": 60,
+    "far_percent": 18,
+    "reload_ms": 1500,
+    "damage": 30,
+    "penetration": 8,
+    "suppression": 20,
+    "moving_percent": 40
+  },
+  "machine_gun": {
+    "range_cm": 6500,
+    "near_percent": 35,
+    "far_percent": 10,
+    "burst": 12,
+    "burst_gap_ms": 100,
+    "reload_ms": 900,
+    "damage": 26,
+    "penetration": 14,
+    "suppression": 55,
+    "suppression_radius_cm": 700,
+    "setup_ms": 2200,
+    "arc_deg": 90
+  },
+  "autocannon": {
+    "range_cm": 5500,
+    "near_percent": 55,
+    "far_percent": 20,
+    "burst": 3,
+    "burst_gap_ms": 150,
+    "reload_ms": 1400,
+    "damage": 32,
+    "penetration": 30,
+    "suppression": 30,
+    "moving_percent": 60
+  },
+  "tank_gun": {
+    "range_cm": 6000,
+    "near_percent": 85,
+    "far_percent": 50,
+    "reload_ms": 4500,
+    "damage": 130,
+    "penetration": 80,
+    "suppression": 220,
+    "suppression_radius_cm": 500,
+    "moving_percent": 50,
+    "blast": {
+      "radius_cm": 320,
+      "crater_radius_cm": 180,
+      "crater_depth_cm": 55,
+      "cover_percent": 60
+    }
+  },
+  "mortar": {
+    "range_cm": 10000,
+    "min_range_cm": 2000,
+    "near_percent": 100,
+    "far_percent": 100,
+    "reload_ms": 4000,
+    "damage": 110,
+    "penetration": 25,
+    "suppression": 260,
+    "suppression_radius_cm": 700,
+    "setup_ms": 2500,
+    "blast": {
+      "radius_cm": 420,
+      "crater_radius_cm": 240,
+      "crater_depth_cm": 80,
+      "cover_percent": 50
+    },
+    "lob": {
+      "shell_cm_s": 3500,
+      "scatter_cm": 450
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import type { Snapshot } from "./snapshot.ts";
+import type { BattleEvent, Snapshot } from "./snapshot.ts";
 
 export const TICKS_PER_SECOND = 20;
 
@@ -11,6 +11,7 @@ export interface Frame {
   ids: Int32Array;
   unitIds: Int32Array;
   packed: Int32Array;
+  state: Int32Array;
   x: Float32Array;
   z: Float32Array;
   /** Radians clockwise from north (-z), seen from above. */
@@ -23,6 +24,7 @@ function emptyFrame(capacity: number): Frame {
     ids: new Int32Array(capacity),
     unitIds: new Int32Array(capacity),
     packed: new Int32Array(capacity),
+    state: new Int32Array(capacity),
     x: new Float32Array(capacity),
     z: new Float32Array(capacity),
     heading: new Float32Array(capacity),
@@ -41,6 +43,11 @@ export class Interpolator {
   /** Oldest first. */
   #snapshots: Snapshot[] = [];
   #clock = 0;
+  /** The clock at the last call of `advance`. */
+  #shown = 0;
+  /** Not on screen yet. Oldest first. */
+  #coming: BattleEvent[] = [];
+  #due: BattleEvent[] = [];
 
   get newest(): Snapshot | undefined {
     return this.#snapshots.at(-1);
@@ -53,14 +60,23 @@ export class Interpolator {
 
   reset(): void {
     this.#snapshots = [];
-    this.#clock = 0;
+    this.#clock = this.#shown = 0;
     this.frame.count = 0;
+    [this.#coming, this.#due] = [[], []];
+  }
+
+  /** What has happened on screen since the last time this was called. */
+  takeEvents(): BattleEvent[] {
+    const events = this.#due;
+    this.#due = [];
+    return events;
   }
 
   /** Adds a snapshot and returns the buffers that are no longer needed. */
   push(snapshot: Snapshot): ArrayBuffer[] {
-    if (this.#snapshots.length === 0) this.#clock = snapshot.tick;
+    if (this.#snapshots.length === 0) this.#clock = this.#shown = snapshot.tick;
     this.#snapshots.push(snapshot);
+    this.#coming.push(...snapshot.events);
     if (snapshot.tick - this.#clock > MAX_LAG_TICKS * Math.max(1, this.speed)) {
       this.#clock = snapshot.tick;
     }
@@ -72,9 +88,10 @@ export class Interpolator {
     return retired;
   }
 
-  advance(seconds: number): void {
+  /** Returns how many seconds of the battle went by. */
+  advance(seconds: number): number {
     const newest = this.newest;
-    if (!newest) return;
+    if (!newest) return 0;
     this.#clock = Math.min(
       newest.tick,
       this.#clock + seconds * TICKS_PER_SECOND * Math.max(1, this.speed),
@@ -82,7 +99,15 @@ export class Interpolator {
     const next = this.#snapshots.find((s) => s.tick >= this.#clock) ?? newest;
     const previous = this.#snapshots.findLast((s) => s.tick <= this.#clock) ?? next;
     const span = next.tick - previous.tick;
+    const later = this.#coming.findIndex((event) => event.tick > next.tick);
+    const due = this.#coming.splice(0, later < 0 ? this.#coming.length : later);
+    // After a jump only the last moments are shown, and who died on the way.
+    const recent = next.tick - MAX_LAG_TICKS * Math.max(1, this.speed);
+    this.#due.push(...due.filter(({ tick, type }) => tick > recent || type === "death"));
     this.#blend(previous, next, span === 0 ? 1 : (this.#clock - previous.tick) / span);
+    const elapsed = (this.#clock - this.#shown) / TICKS_PER_SECOND;
+    this.#shown = this.#clock;
+    return elapsed;
   }
 
   /** Both snapshots list entities by ascending id, so one pass pairs them up. */
@@ -93,6 +118,7 @@ export class Interpolator {
     frame.ids.set(next.ids);
     frame.unitIds.set(next.unitIds);
     frame.packed.set(next.packed);
+    frame.state.set(next.state);
     let p = 0;
     for (let i = 0; i < next.count; i++) {
       const id = next.ids[i] ?? 0;

@@ -5,7 +5,7 @@ use crate::command::{Command, PlayerId};
 use crate::data::GameData;
 use crate::hash::state_hash;
 use crate::scenario::{Assertion, Scenario};
-use crate::world::World;
+use crate::world::{Event, World};
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
@@ -26,7 +26,12 @@ pub struct Session {
     log: Vec<Command>,
     hashes: Vec<(u32, u64)>,
     started: BTreeMap<PlayerId, u32>,
+    /// What happened since `take_events`. Not part of the state.
+    events: Vec<(u32, Event)>,
 }
+
+/// More events than this are forgotten. Nobody is looking.
+const MOST_EVENTS: usize = 4_096;
 
 /// Initial state, seed and command log. The hashes let a replay be checked.
 #[derive(Serialize, Deserialize)]
@@ -82,6 +87,7 @@ impl Session {
             pending: BTreeMap::new(),
             submitted: 0,
             log: Vec::new(),
+            events: Vec::new(),
         };
         for command in session.scenario.commands.clone() {
             session.submit(command)?;
@@ -95,6 +101,11 @@ impl Session {
 
     pub fn hashes(&self) -> &[(u32, u64)] {
         &self.hashes
+    }
+
+    /// What happened since the last time this was asked, each with its tick.
+    pub fn take_events(&mut self) -> Vec<(u32, Event)> {
+        core::mem::take(&mut self.events)
     }
 
     pub fn hash(&self) -> u64 {
@@ -129,6 +140,12 @@ impl Session {
             self.log.push(command);
         }
         self.world.step();
+        if self.events.len() > MOST_EVENTS {
+            self.events.clear();
+        }
+        let tick = self.world.tick();
+        let events = self.world.events().iter().cloned();
+        self.events.extend(events.map(|e| (tick, e)));
         if self.world.tick().is_multiple_of(HASH_INTERVAL) {
             self.hashes.push((self.world.tick(), self.hash()));
         }
@@ -251,6 +268,7 @@ mod tests {
                 units: vec![UnitId(unit)],
                 to_cm,
                 queue: false,
+                attack: false,
             },
         }
     }

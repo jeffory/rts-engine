@@ -152,7 +152,7 @@ impl World {
                     let me = &mut self.entities[e];
                     if !section.is_open(&self.terrain) {
                         (me.task, me.goal) = (None, None);
-                    } else if me.goal.is_none() {
+                    } else if me.goal.is_none() && !self.units[i].pinned {
                         let spot = spot(section, task.left);
                         if (me.pos - spot).length() > Fx::from_cm(REACH_CM) {
                             me.start(task, spot);
@@ -232,6 +232,7 @@ mod tests {
             units: vec![unit],
             to_cm,
             queue: false,
+            attack: false,
         };
         assert!(w.apply(PlayerId(0), &action));
     }

@@ -4,6 +4,7 @@ use crate::TICK_RATE;
 use crate::fx::{Fx, Turn};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
+use crate::weapon::{Weapon, WeaponDef, WeaponId};
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -17,6 +18,8 @@ use serde::Deserialize;
 struct Files {
     units: BTreeMap<String, UnitDef>,
     movement: BTreeMap<String, ClassDef>,
+    #[serde(default)]
+    weapons: BTreeMap<String, WeaponDef>,
     #[serde(default)]
     maps: BTreeMap<String, MapDef>,
 }
@@ -45,6 +48,34 @@ struct UnitDef {
     /// without this cannot dig.
     #[serde(default)]
     digs_cm_s: i32,
+    /// Of one member.
+    #[serde(default = "a_hundred")]
+    health: i32,
+    /// See `Weapon::effect_on`.
+    #[serde(default)]
+    armour: i32,
+    /// How high it sees and shoots from.
+    #[serde(default = "eye_level")]
+    eyes_cm: i32,
+    /// Looks for protected places by itself, and leans on things to fire over
+    /// them.
+    #[serde(default)]
+    uses_cover: bool,
+    /// Can be kept down by fire.
+    #[serde(default)]
+    suppressible: bool,
+    /// Weapons with how many members carry each. The first ones are the most
+    /// important: when their carriers fall, others take them over.
+    #[serde(default)]
+    weapons: Vec<(String, u16)>,
+}
+
+fn a_hundred() -> i32 {
+    100
+}
+
+fn eye_level() -> i32 {
+    150
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -62,12 +93,20 @@ pub struct UnitKind {
     pub spacing: Fx,
     /// In metres. Zero if it cannot dig.
     pub digs_per_tick: Fx,
+    pub health: i32,
+    pub armour: i32,
+    pub eyes_cm: i32,
+    pub uses_cover: bool,
+    pub suppressible: bool,
+    /// One for each member that has one.
+    pub weapons: Vec<WeaponId>,
 }
 
 #[derive(Clone, Hash, Debug)]
 pub struct GameData {
     units: Vec<UnitKind>,
     classes: Vec<MoveClass>,
+    weapons: Vec<Weapon>,
     maps: BTreeMap<String, MapDef>,
 }
 
@@ -89,6 +128,13 @@ impl GameData {
                 return Err(format!("movement data: {}: out of range", class.name));
             }
         }
+        let weapons = files.weapons.into_iter();
+        let weapons: Vec<Weapon> = weapons
+            .map(|(name, def)| Weapon::new(name, def))
+            .collect::<Result<_, _>>()?;
+        if weapons.len() > usize::from(WeaponId::MAX) {
+            return Err(String::from("weapon data: too many weapons"));
+        }
         let mut units = Vec::new();
         for (name, def) in files.units {
             // Half a cell per tick, so that nothing jumps over a wall.
@@ -100,6 +146,8 @@ impl GameData {
                 def.turn_deg_s,
                 def.radius_cm,
                 def.spacing_cm,
+                def.health,
+                def.eyes_cm,
             ];
             if !(0..=400).contains(&def.digs_cm_s) {
                 return Err(format!("unit data: {name}: digs_cm_s must be 0 to 400"));
@@ -114,6 +162,18 @@ impl GameData {
                 .iter()
                 .position(|c| c.name == def.movement)
                 .ok_or_else(|| format!("unit data: {name}: no movement called {}", def.movement))?;
+            let mut carried = Vec::new();
+            for (weapon, count) in &def.weapons {
+                let id = weapons.iter().position(|w| w.name == *weapon);
+                let id =
+                    id.ok_or_else(|| format!("unit data: {name}: no weapon called {weapon}"))?;
+                carried.extend((0..*count).map(|_| id as WeaponId));
+            }
+            if carried.len() > usize::from(def.members) || !(0..=1_000).contains(&def.armour) {
+                return Err(format!(
+                    "unit data: {name}: more weapons than members, or armour out of range"
+                ));
+            }
             units.push(UnitKind {
                 members: def.members,
                 movement: movement as ClassId,
@@ -124,12 +184,19 @@ impl GameData {
                 radius: Fx::from_cm(def.radius_cm),
                 spacing: Fx::from_cm(def.spacing_cm),
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
+                health: def.health,
+                armour: def.armour,
+                eyes_cm: def.eyes_cm,
+                uses_cover: def.uses_cover,
+                suppressible: def.suppressible,
+                weapons: carried,
                 name: name.to_string(),
             });
         }
         Ok(GameData {
             units,
             classes,
+            weapons,
             maps: files.maps,
         })
     }
@@ -153,6 +220,14 @@ impl GameData {
         &self.classes
     }
 
+    pub fn weapons(&self) -> &[Weapon] {
+        &self.weapons
+    }
+
+    pub fn weapon(&self, id: WeaponId) -> &Weapon {
+        &self.weapons[usize::from(id)]
+    }
+
     pub fn units(&self) -> &[UnitKind] {
         &self.units
     }
@@ -170,6 +245,8 @@ mod tests {
             include_str!("../../../data/units.json"),
             r#","movement":"#,
             include_str!("../../../data/movement.json"),
+            r#","weapons":"#,
+            include_str!("../../../data/weapons.json"),
             r#","maps":"#,
             include_str!("../../../data/maps.json"),
             "}"
@@ -180,6 +257,9 @@ mod tests {
         assert_eq!(rifles.members, 8);
         assert_eq!(rifles.speed_per_tick, Fx::from_cm(21));
         assert!(data.find_unit("no_such_unit").is_none());
+        let team = data.unit(data.find_unit("machine_gun_squad").unwrap());
+        let names: Vec<_> = team.weapons.iter().map(|&w| &data.weapon(w).name).collect();
+        assert_eq!(names, ["machine_gun", "rifle", "rifle", "rifle"]);
     }
 
     fn with_unit(fields: &str) -> Result<GameData, String> {
@@ -194,6 +274,12 @@ mod tests {
         assert!(with_unit(r#""members":1,"movement":"foot""#).is_ok());
         let bad = with_unit(r#""members":1,"movement":"foot","sped":1"#);
         assert!(bad.unwrap_err().contains("sped"));
+    }
+
+    #[test]
+    fn weapons_must_exist_and_have_someone_to_carry_them() {
+        let ghost = with_unit(r#""members":1,"movement":"foot","weapons":[["laser",1]]"#);
+        assert!(ghost.unwrap_err().contains("laser"));
     }
 
     #[test]

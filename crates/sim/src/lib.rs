@@ -9,6 +9,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod command;
+pub mod cover;
 pub mod crowd;
 pub mod data;
 pub mod flow;
@@ -25,6 +26,7 @@ pub mod terrain;
 #[cfg(test)]
 mod testing;
 pub mod trench;
+pub mod weapon;
 pub mod world;
 
 /// Simulation ticks per second.

@@ -1,0 +1,507 @@
+{
+  "name": "big-battle",
+  "seed": 1,
+  "ticks": 1200,
+  "map": {
+    "base": "broken_ridge",
+    "trenches": [
+      [
+        [3000, 16600],
+        [6500, 16000],
+        [10000, 16600],
+        [13500, 16000],
+        [17000, 16600],
+        [21500, 16000]
+      ]
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [3400, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [5450, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [7500, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [9550, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [11600, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [13650, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [15700, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [17750, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [19800, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [21850, 16200]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [3400, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [5450, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [7500, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [9550, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [11600, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [13650, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [15700, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [17750, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [19800, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [21850, 17500]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [4500, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [7800, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [11100, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [14400, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [17700, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "machine_gun_squad",
+      "at_cm": [21000, 18700]
+    },
+    {
+      "player": 0,
+      "kind": "mortar_squad",
+      "at_cm": [5500, 20400]
+    },
+    {
+      "player": 0,
+      "kind": "mortar_squad",
+      "at_cm": [10300, 20400]
+    },
+    {
+      "player": 0,
+      "kind": "mortar_squad",
+      "at_cm": [15100, 20400]
+    },
+    {
+      "player": 0,
+      "kind": "mortar_squad",
+      "at_cm": [19900, 20400]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [9000, 19500]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [16000, 19500]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [6000, 19500]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [19000, 19500]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [3400, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [5450, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [7500, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [9550, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [11600, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13650, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [15700, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [17750, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [19800, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [21850, 9400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [3400, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [5450, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [7500, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [9550, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [11600, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13650, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [15700, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [17750, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [19800, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [21850, 8100]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [4500, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [7800, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [11100, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [14400, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [17700, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "machine_gun_squad",
+      "at_cm": [21000, 6900]
+    },
+    {
+      "player": 1,
+      "kind": "mortar_squad",
+      "at_cm": [5500, 5200]
+    },
+    {
+      "player": 1,
+      "kind": "mortar_squad",
+      "at_cm": [10300, 5200]
+    },
+    {
+      "player": 1,
+      "kind": "mortar_squad",
+      "at_cm": [15100, 5200]
+    },
+    {
+      "player": 1,
+      "kind": "mortar_squad",
+      "at_cm": [19900, 5200]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [9000, 6100]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [16000, 6100]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [6000, 6100]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [19000, 6100]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 10,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67
+          ],
+          "to_cm": [12800, 17000],
+          "attack": true
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "to_cm": [12800, 15800],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "alive": {
+        "units": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67
+        ],
+        "min": 1
+      }
+    }
+  ]
+}

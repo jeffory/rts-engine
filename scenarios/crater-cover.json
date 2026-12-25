@@ -1,0 +1,66 @@
+{
+  "name": "crater-cover",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [100, 100],
+  "ticks": 900,
+  "sandbox": true,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 18000]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12800, 5000]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12800, 12600],
+          "radius_cm": 480,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            0
+          ],
+          "to_cm": [12800, 12900]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "units_near": {
+        "units": [
+          0
+        ],
+        "at_cm": [12800, 12900],
+        "radius_cm": 900
+      }
+    },
+    {
+      "protected": {
+        "unit": 0,
+        "from_cm": [12800, 5000],
+        "min_percent": 45
+      }
+    }
+  ]
+}

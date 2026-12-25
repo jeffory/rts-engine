@@ -5,11 +5,16 @@ import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
 import type { Route } from "../sim/routes.ts";
-import { kindIn } from "../sim/snapshot.ts";
+import { isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
+import type { Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
 
 const SELECTED = 0xf2ead2;
+/** Rings of squads under heavy fire, and of those that are pinned down. */
+const SUPPRESSED = 0xf0b040;
+const PINNED = 0xe2583a;
+const ATTACK = 0xe2583a;
 const ROUTE = 0xe9d9a6;
 const PLACE = 0xf2ead2;
 /** Colours of the debug overlay, by player. */
@@ -22,6 +27,13 @@ interface Ping {
   x: number;
   z: number;
   age: number;
+  hex: number;
+}
+
+/** Colour of a place by how well it is protected, in percent. */
+export function coverColour(protection: number): number {
+  if (protection >= 45) return 0x8fd06a;
+  return protection >= 15 ? 0xf0b040 : 0xe2583a;
 }
 
 export class CommandView {
@@ -30,6 +42,8 @@ export class CommandView {
   readonly #dashes: GroundMarks;
   readonly #places: GroundMarks;
   readonly #pings: GroundMarks;
+  readonly #cover: GroundMarks;
+  readonly #coverRims: GroundMarks;
   readonly #kinds: () => readonly UnitKind[];
   #live: Ping[] = [];
 
@@ -39,14 +53,46 @@ export class CommandView {
     this.#dashes = new GroundMarks(dashShape(), ground, 8192, 0.6);
     this.#places = new GroundMarks(ringShape(0.45, 1), ground, 1024, 0.7);
     this.#pings = new GroundMarks(ringShape(0.78, 1), ground, 32, 0.95);
-    for (const marks of [this.#dashes, this.#places, this.#rings, this.#pings]) {
+    this.#cover = new GroundMarks(ringShape(0, 1), ground, 1024, 0.85);
+    this.#coverRims = new GroundMarks(ringShape(0.8, 1), ground, 1024, 0.85);
+    for (const marks of [
+      this.#dashes,
+      this.#places,
+      this.#cover,
+      this.#coverRims,
+      this.#rings,
+      this.#pings,
+    ]) {
       this.object.add(marks.object);
     }
   }
 
   /** Marks a point at once, before the simulation has seen the order. */
-  ping(x: number, z: number): void {
-    this.#live.push({ x, z, age: 0 });
+  ping(x: number, z: number, attack = false): void {
+    this.#live.push({ x, z, age: 0, hex: attack ? ATTACK : SELECTED });
+  }
+
+  /**
+   * Where the selected soldiers would take up position. The better protected,
+   * the greener and fuller the dot.
+   */
+  showCover(places: readonly Worth[]): void {
+    this.#cover.start();
+    this.#coverRims.start();
+    for (const { x, z, value } of places) {
+      if (value < 0) continue;
+      const hex = coverColour(value);
+      this.#coverRims.add(x, z, 0, 0.42, 0.42, hex);
+      const filled = 0.42 * Math.sqrt(value / 100);
+      if (value > 0) this.#cover.add(x, z, 0, filled, filled, hex);
+    }
+    this.#cover.finish();
+    this.#coverRims.finish();
+  }
+
+  /** Places in the cover preview now. */
+  get coverShown(): number {
+    return this.#coverRims.object.count;
   }
 
   get pings(): number {
@@ -60,7 +106,9 @@ export class CommandView {
       if (!selection.has(frame.unitIds[i] ?? -1)) continue;
       const kind = kinds[kindIn(frame.packed[i] ?? 0)];
       const radius = (kind?.radius_cm ?? 40) / 100 + 0.25;
-      this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, SELECTED);
+      const packed = frame.packed[i] ?? 0;
+      const hex = isPinned(packed) ? PINNED : isSuppressed(packed) ? SUPPRESSED : SELECTED;
+      this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, hex);
     }
     this.#rings.finish();
 
@@ -69,7 +117,7 @@ export class CommandView {
     for (const ping of this.#live) {
       const left = 1 - ping.age / PING_SECONDS;
       const radius = 0.4 + 1.5 * left ** 2;
-      this.#pings.add(ping.x, ping.z, 0, radius, radius, SELECTED);
+      this.#pings.add(ping.x, ping.z, 0, radius, radius, ping.hex);
       ping.age += seconds;
     }
     this.#pings.finish();

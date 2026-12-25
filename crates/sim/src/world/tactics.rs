@@ -1,0 +1,518 @@
+//! What squads do without being told: stopping to fight, and taking cover.
+
+use super::orders::heading;
+use super::{Order, Unit, World};
+use crate::command::UnitId;
+use crate::crowd::{Circle, Crowd};
+use crate::data::UnitKindId;
+use crate::fx::{Fx, Vec2};
+use crate::nav::NavGrid;
+use alloc::vec::Vec;
+
+/// Soldiers look for cover this far from where they were sent, in cells.
+pub(super) const POST_REACH: i32 = 6;
+/// What a metre further from the ideal place is worth, in percent of
+/// protection.
+const PER_METRE: i32 = 4;
+/// Nobody moves again for an improvement smaller than this.
+const WORTH_MOVING: i32 = 12;
+/// How often a squad looks for better places.
+const COVER_TICKS: u32 = 40;
+/// Under fire means that the last shot was less than this long ago.
+const UNDER_FIRE_TICKS: u32 = 60;
+/// How long a squad that stopped to fight waits after the last enemy.
+const QUIET_TICKS: u16 = 40;
+const MOST_THREATS: usize = 4;
+const FORGET_TICKS: u32 = 400;
+/// Where danger is expected when none is known: this far ahead.
+const AHEAD_CM: i32 = 4_000;
+/// Someone who was pushed this far away goes back.
+const PUSHED_CM: i32 = 80;
+
+/// An enemy squad that this one has seen or been shot at by.
+#[derive(Clone, Hash, Debug)]
+pub(super) struct Threat {
+    unit: UnitId,
+    at: Vec2,
+    seen: u32,
+}
+
+/// The protection each cell around a point gives from what is known.
+pub(super) struct Ground {
+    cells: Vec<(Vec2, i32)>,
+}
+
+impl Ground {
+    /// Protection in the cell that a point is in.
+    pub(super) fn at(&self, p: Vec2) -> i32 {
+        let same = |c: &&(Vec2, i32)| {
+            c.0.x.raw() >> 16 == p.x.raw() >> 16 && c.0.z.raw() >> 16 == p.z.raw() >> 16
+        };
+        self.cells.iter().find(same).map_or(0, |c| c.1)
+    }
+}
+
+impl Unit {
+    /// Whether going this way leads closer to a known enemy.
+    pub(super) fn is_danger(&self, from: Vec2, ahead: Vec2) -> bool {
+        let closer = |t: &Threat| (t.at - from).with_length(Fx::from_int(1)).dot(ahead) > Fx::ZERO;
+        self.threats.iter().any(closer)
+    }
+}
+
+impl World {
+    pub(super) fn notice(&mut self, unit: usize, enemy: usize, at: Vec2) {
+        let (threat, seen) = (UnitId(enemy as u16), self.tick);
+        let known = &mut self.units[unit].threats;
+        if let Some(t) = known.iter_mut().find(|t| t.unit == threat) {
+            (t.at, t.seen) = (at, seen);
+            return;
+        }
+        if known.len() == MOST_THREATS {
+            let oldest = (0..known.len()).min_by_key(|&i| (known[i].seen, i));
+            known.remove(oldest.unwrap_or(0));
+        }
+        known.push(Threat {
+            unit: threat,
+            at,
+            seen,
+        });
+    }
+
+    /// Where fire is to be expected from, with the height it comes from.
+    fn dangers(&self, unit: Option<usize>, centre: Vec2, ahead: Vec2) -> Vec<(Vec2, i32)> {
+        let eyes = |p: Vec2| (p, self.cover.ground_cm(&self.terrain, p) + 150);
+        let known = unit.map_or(&[][..], |u| &self.units[u].threats);
+        let known: Vec<_> = known.iter().map(|t| eyes(t.at)).collect();
+        if !known.is_empty() {
+            return known;
+        }
+        let far = Fx::from_cm(AHEAD_CM);
+        [ahead, ahead + ahead.right(), ahead - ahead.right()]
+            .into_iter()
+            .map(|way| eyes(self.clamp_to_map(centre + way.with_length(far))))
+            .collect()
+    }
+
+    pub(super) fn judge_ground(
+        &self,
+        unit: Option<usize>,
+        centre: Vec2,
+        ahead: Vec2,
+        reach: i32,
+    ) -> Ground {
+        let dangers = self.dangers(unit, centre, ahead);
+        let size = self.terrain.size() as i32;
+        let [x, z] = [centre.x, centre.z].map(|v| (v.raw() >> 16).clamp(0, size - 1));
+        let half = Fx::from_cm(50);
+        let mut cells = Vec::new();
+        for z in (z - reach).max(0)..=(z + reach).min(size - 1) {
+            for x in (x - reach).max(0)..=(x + reach).min(size - 1) {
+                let at = Vec2::new(Fx::from_int(x) + half, Fx::from_int(z) + half);
+                cells.push((at, self.protection_at(at, &dangers)));
+            }
+        }
+        Ground { cells }
+    }
+
+    /// Protection at a point from several directions, on average.
+    fn protection_at(&self, at: Vec2, dangers: &[(Vec2, i32)]) -> i32 {
+        let from = |&(p, cm): &(Vec2, i32)| self.cover.protection(&self.terrain, at, p, cm);
+        dangers.iter().map(from).sum::<i32>() / dangers.len().max(1) as i32
+    }
+
+    /// What the cells around a point are worth to a unit, or to someone who
+    /// expects the enemy in the north.
+    pub fn cover_around(&self, unit: Option<UnitId>, at: Vec2, reach: i32) -> Vec<(Vec2, i32)> {
+        let unit = unit
+            .map(|u| usize::from(u.0))
+            .filter(|&u| u < self.units.len());
+        let north = Vec2::new(Fx::ZERO, Fx::from_int(-1));
+        let ahead = unit.map_or(north, |u| heading(self.position(u, true), at));
+        self.judge_ground(unit, at, ahead, reach).cells
+    }
+
+    /// The best free place near an ideal one that can be walked to straight
+    /// from a point, and what it is worth. A claim of `me` is no obstacle.
+    pub(super) fn best_place(
+        &self,
+        ground: &Ground,
+        kind: UnitKindId,
+        ideal: Vec2,
+        from: Vec2,
+        claims: &Crowd,
+        me: Option<usize>,
+    ) -> Option<(Vec2, i32)> {
+        let grid = self.grid(kind);
+        let radius = self.data.unit(kind).radius;
+        let mut choice: Vec<(i32, usize)> = Vec::new();
+        for (k, &(at, protection)) in ground.cells.iter().enumerate() {
+            let away = (at - ideal).length();
+            if away <= Fx::from_int(POST_REACH) {
+                choice.push((worth(protection, away), k));
+            }
+        }
+        choice.sort_unstable_by_key(|&(worth, k)| (core::cmp::Reverse(worth), k));
+        choice.into_iter().find_map(|(worth, k)| {
+            // The ideal place itself need not be in the middle of its cell.
+            let centre = ground.cells[k].0;
+            let own = grid.cell_at(centre) == grid.cell_at(ideal);
+            let at = if own { ideal } else { centre };
+            let good = grid.fits(grid.cell_at(at))
+                && claims.near(at, radius).all(|c| Some(c.tag) == me)
+                && grid.straight(from, at, true);
+            good.then_some((at, worth))
+        })
+    }
+
+    /// Everything that squads decide for themselves each tick.
+    pub(super) fn think(&mut self) {
+        self.forget();
+        for i in 0..self.units.len() {
+            if self.units[i].members.is_empty() {
+                continue;
+            }
+            self.stop_or_go_on(i);
+            let unit = &self.units[i];
+            let staying = unit.orders.is_empty() || unit.halted;
+            if staying && self.tick >= unit.cover_from {
+                let under_fire = unit.fired_on > 0 && unit.fired_on + UNDER_FIRE_TICKS > self.tick;
+                if (under_fire || unit.arrived)
+                    && !unit.threats.is_empty()
+                    && self.data.unit(unit.kind).uses_cover
+                {
+                    self.take_cover(i);
+                }
+                self.go_back(i);
+                let unit = &mut self.units[i];
+                (unit.cover_from, unit.arrived) = (self.tick + COVER_TICKS, false);
+            }
+        }
+    }
+
+    fn forget(&mut self) {
+        let units = &self.units;
+        let gone: Vec<bool> = units.iter().map(|u| u.members.is_empty()).collect();
+        let now = self.tick;
+        for unit in &mut self.units {
+            unit.threats
+                .retain(|t| !gone[usize::from(t.unit.0)] && t.seen + FORGET_TICKS > now);
+        }
+    }
+
+    /// The unit that this one was told to attack.
+    pub(super) fn attack_target(&self, unit: usize) -> Option<UnitId> {
+        match self.units[unit].orders.front() {
+            Some(&Order::Attack { target }) => Some(target),
+            _ => None,
+        }
+    }
+
+    /// Whether a unit is to fight what it meets on its way, and whether it is
+    /// in a fight now.
+    fn stop_or_go_on(&mut self, i: usize) {
+        let wanted = self.attack_target(i);
+        let fights = matches!(
+            self.units[i].orders.front(),
+            Some(Order::Attack { .. } | Order::Move { attack: true, .. })
+        );
+        if !fights {
+            self.units[i].halted = false;
+            return;
+        }
+        let members = &self.units[i].members;
+        let engaged = members.iter().any(|&m| {
+            let target = self.entities[self.index_of(m)].target;
+            target.is_some_and(|t| match wanted {
+                Some(unit) => self.entities[self.index_of(t)].unit == unit,
+                None => true,
+            })
+        });
+        let unit = &mut self.units[i];
+        unit.quiet = if engaged {
+            0
+        } else {
+            unit.quiet.saturating_add(1)
+        };
+        if engaged && !unit.halted {
+            unit.halted = true;
+            self.halt(i);
+        } else if unit.halted && unit.quiet > QUIET_TICKS {
+            unit.halted = false;
+            self.begin_orders(&[i]);
+        } else if !unit.halted && unit.quiet.is_multiple_of(QUIET_TICKS) {
+            let post = unit.post;
+            let moved = |at: Vec2| (at - post).length() > Fx::from_int(POST_REACH);
+            if wanted.and_then(|t| self.place_of(t)).is_some_and(moved) {
+                self.begin_orders(&[i]);
+            }
+        }
+    }
+
+    /// Everyone stops where they are, or gets into cover close by.
+    fn halt(&mut self, i: usize) {
+        let mut middle = Vec2::ZERO;
+        let count = Fx::from_int(self.units[i].members.len() as i32);
+        for m in 0..self.units[i].members.len() {
+            let e = self.index_of(self.units[i].members[m]);
+            self.entities[e].head_for(None);
+            let pos = self.entities[e].pos;
+            middle += Vec2::new(pos.x / count, pos.z / count);
+        }
+        let unit = &mut self.units[i];
+        (unit.post, unit.arrived, unit.cover_from) = (middle, true, 0);
+    }
+
+    /// Sends each member that can do clearly better to a safer place.
+    fn take_cover(&mut self, i: usize) {
+        let unit = &self.units[i];
+        let (kind, post) = (unit.kind, unit.post);
+        let ahead = self.entities[self.index_of(unit.members[0])].facing;
+        let ground = self.judge_ground(Some(i), post, ahead, POST_REACH);
+        let dangers = self.dangers(Some(i), post, ahead);
+        let mut claims = self.claims(&[]);
+        let radius = self.data.unit(kind).radius;
+        for m in 0..self.units[i].members.len() {
+            let e = self.index_of(self.units[i].members[m]);
+            let me = &self.entities[e];
+            let now = me.goal.or(me.spot).unwrap_or(me.pos);
+            let here = self.protection_at(now, &dangers);
+            let better = self.best_place(&ground, kind, now, me.pos, &claims, Some(e));
+            if let Some((at, _)) = better.filter(|(_, worth)| *worth >= here + WORTH_MOVING) {
+                self.entities[e].head_for(Some(at));
+                claims.add(Circle {
+                    tag: e,
+                    pos: at,
+                    radius,
+                });
+            }
+        }
+    }
+
+    /// Those who were pushed off their place return to it.
+    fn go_back(&mut self, i: usize) {
+        for m in 0..self.units[i].members.len() {
+            let e = self.index_of(self.units[i].members[m]);
+            let me = &self.entities[e];
+            let Some(spot) = me.spot.filter(|_| me.goal.is_none()) else {
+                continue;
+            };
+            if (spot - me.pos).length() <= Fx::from_cm(PUSHED_CM) {
+                continue;
+            }
+            let grid: &NavGrid = self.grid(self.units[i].kind);
+            let open = grid.straight(me.pos, spot, true);
+            let me = &mut self.entities[e];
+            if open {
+                me.head_for(Some(spot));
+            } else {
+                me.spot = Some(me.pos);
+            }
+        }
+    }
+}
+
+fn worth(protection: i32, away: Fx) -> i32 {
+    protection - (away * Fx::from_int(PER_METRE)).to_cm() / 100
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::{Action, PlayerId};
+    use crate::data::GameData;
+    use crate::terrain::{Surface, Terrain};
+    use crate::testing::DATA;
+    use alloc::vec;
+
+    fn world(terrain: Terrain) -> World {
+        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+    }
+
+    fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
+        let kind = w.data().find_unit(kind).unwrap();
+        w.spawn_unit(PlayerId(player), kind, Vec2::from_cm(at))
+    }
+
+    fn go(w: &mut World, player: u8, unit: UnitId, to_cm: [i32; 2], attack: bool) {
+        let action = Action::Move {
+            units: vec![unit],
+            to_cm,
+            queue: false,
+            attack,
+        };
+        assert!(w.apply(PlayerId(player), &action));
+    }
+
+    /// Nobody dies in the meantime.
+    fn run(w: &mut World, ticks: u32) {
+        for _ in 0..ticks {
+            for e in &mut w.entities {
+                e.health = 10_000;
+            }
+            w.step();
+        }
+    }
+
+    fn places(w: &World, unit: UnitId) -> Vec<Vec2> {
+        let mine = w.entities().iter().filter(|e| e.unit == unit);
+        mine.map(|e| e.pos).collect()
+    }
+
+    fn in_trench(w: &World, unit: UnitId) -> usize {
+        let mine = places(w, unit).into_iter();
+        mine.filter(|p| {
+            let [x, z] = p.to_cm().map(|cm| (cm / 100) as usize);
+            w.terrain().surface(x, z) == Surface::Trench
+        })
+        .count()
+    }
+
+    /// A trench from west to east at z = 128 m.
+    fn trench() -> Terrain {
+        let mut t = Terrain::flat(256);
+        t.dig_trench(&[[11_000, 12_800], [14_600, 12_800]]);
+        t
+    }
+
+    #[test]
+    fn soldiers_sent_near_a_trench_get_into_it() {
+        let mut w = world(trench());
+        let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
+        go(&mut w, 0, squad, [12_800, 13_200], false);
+        run(&mut w, 600);
+        assert!(w.unit_is_idle(squad));
+        assert_eq!(in_trench(&w, squad), 4);
+        for (i, a) in places(&w, squad).iter().enumerate() {
+            for b in &places(&w, squad)[i + 1..] {
+                assert!((*a - *b).length() > Fx::from_cm(65), "two in one place");
+            }
+        }
+    }
+
+    #[test]
+    fn they_stay_close_to_where_they_were_sent() {
+        let mut w = world(trench());
+        let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
+        // The trench is 12 m away. That is not here.
+        go(&mut w, 0, squad, [12_800, 14_000], false);
+        run(&mut w, 600);
+        assert_eq!(in_trench(&w, squad), 0);
+        let post = Vec2::from_cm([12_800, 14_000]);
+        let far = places(&w, squad).into_iter().map(|p| (p - post).length());
+        assert!(far.max().unwrap() < Fx::from_int(4));
+    }
+
+    #[test]
+    fn a_squad_that_is_shot_at_moves_into_cover_nearby() {
+        let mut t = Terrain::flat(256);
+        t.explode(Vec2::from_cm([12_300, 13_600]), 450, 180);
+        let mut w = world(t);
+        // They expect the enemy in the north, and the crater is to the west.
+        let squad = spawn(&mut w, 0, "squad", [12_800, 13_600]);
+        run(&mut w, 100);
+        let protection = |w: &World| {
+            let from = (Vec2::from_cm([8_500, 13_600]), 150);
+            let mine = w.entities().iter().filter(|e| e.unit == squad);
+            mine.map(|e| w.protection_of(e, from)).sum::<i32>() / 4
+        };
+        let before = protection(&w);
+        spawn(&mut w, 1, "squad", [8_500, 13_600]);
+        run(&mut w, 200);
+        let after = protection(&w);
+        assert!(after > before + 25, "from {before} to {after}");
+        let post = Vec2::from_cm([12_800, 13_600]);
+        let far = places(&w, squad).into_iter().map(|p| (p - post).length());
+        assert!(far.max().unwrap() < Fx::from_int(10));
+    }
+
+    #[test]
+    fn a_move_order_always_breaks_them_out_of_cover() {
+        let mut w = world(trench());
+        let squad = spawn(&mut w, 0, "squad", [12_800, 12_800]);
+        spawn(&mut w, 1, "squad", [12_800, 9_000]);
+        run(&mut w, 100);
+        assert_eq!(in_trench(&w, squad), 4);
+        go(&mut w, 0, squad, [12_800, 20_000], false);
+        run(&mut w, 700);
+        let to = Vec2::from_cm([12_800, 20_000]);
+        let far = places(&w, squad).into_iter().map(|p| (p - to).length());
+        assert!(far.max().unwrap() < Fx::from_int(8));
+    }
+
+    #[test]
+    fn an_attack_move_stops_to_fight_and_then_goes_on() {
+        let mut w = world(Terrain::flat(256));
+        let squad = spawn(&mut w, 0, "squad", [12_800, 22_000]);
+        let enemy = spawn(&mut w, 1, "squad", [12_800, 12_800]);
+        go(&mut w, 0, squad, [12_800, 5_000], true);
+        run(&mut w, 400);
+        let gap = |w: &World| (places(w, squad)[0] - Vec2::from_cm([12_800, 12_800])).length();
+        assert!(gap(&w) > Fx::from_int(38), "{}", gap(&w).to_cm());
+        assert!(!w.unit_is_idle(squad));
+        for e in &mut w.entities {
+            if e.unit == enemy {
+                e.health = 0;
+            }
+        }
+        w.step();
+        run(&mut w, 1_000);
+        let to = Vec2::from_cm([12_800, 5_000]);
+        assert!((places(&w, squad)[0] - to).length() < Fx::from_int(6));
+        assert!(w.unit_is_idle(squad));
+    }
+
+    #[test]
+    fn an_attack_follows_its_target_and_ends_with_it() {
+        let mut w = world(Terrain::flat(256));
+        let tank = spawn(&mut w, 0, "tank", [12_800, 24_000]);
+        let truck = spawn(&mut w, 1, "truck", [12_800, 12_800]);
+        let attack = Action::Attack {
+            units: vec![tank],
+            target: truck,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &attack));
+        go(&mut w, 1, truck, [2_000, 12_800], false);
+        run(&mut w, 900);
+        let gap = (places(&w, tank)[0] - places(&w, truck)[0]).length();
+        assert!(gap < Fx::from_int(62), "{}", gap.to_cm());
+        w.entities[1].health = 0;
+        w.step();
+        assert!(w.unit_is_idle(tank));
+    }
+
+    #[test]
+    fn a_preview_is_what_they_then_do() {
+        let mut w = world(trench());
+        let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
+        let to = Vec2::from_cm([12_800, 13_100]);
+        let mut preview = w.preview_move(PlayerId(0), &[squad], to);
+        assert_eq!(preview.len(), 4);
+        assert!(
+            preview
+                .iter()
+                .all(|(_, protection)| protection.unwrap() > 60)
+        );
+        go(&mut w, 0, squad, [12_800, 13_100], false);
+        let mut goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
+        goals.sort_by_key(|p| p.to_cm());
+        preview.sort_by_key(|(p, _)| p.to_cm());
+        assert_eq!(goals, preview.iter().map(|p| p.0).collect::<Vec<_>>());
+        // In the open there is nothing to show.
+        let open = w.preview_move(PlayerId(0), &[squad], Vec2::from_cm([12_800, 18_000]));
+        assert!(open.iter().all(|(_, protection)| *protection == Some(0)));
+    }
+
+    #[test]
+    fn those_who_are_pushed_away_go_back() {
+        let mut w = world(Terrain::flat(256));
+        let squad = spawn(&mut w, 0, "squad", [12_800, 12_800]);
+        let before = places(&w, squad);
+        w.entities[2].pos += Vec2::from_cm([200, 0]);
+        run(&mut w, 100);
+        for (a, b) in before.iter().zip(places(&w, squad)) {
+            assert!((*a - b).length() < Fx::from_cm(PUSHED_CM));
+        }
+    }
+}

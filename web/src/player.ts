@@ -1,11 +1,13 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
+import { CoverPreview } from "./cover-preview.ts";
 import { Hud } from "./hud.ts";
 import { CommandInput } from "./input/command-input.ts";
 import { Selection } from "./input/selection.ts";
+import { Overlays } from "./overlays.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
-import type { Action } from "./sim/module.ts";
+import type { Action, UnitKind } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import type { Snapshot } from "./sim/snapshot.ts";
 import { Trenches } from "./trenches.ts";
@@ -22,10 +24,22 @@ export class Player {
   /** Set by a tool of the developer panel that wants the left button. */
   claimed: () => boolean = () => false;
   readonly trenches: Trenches;
+  readonly overlays: Overlays;
+  readonly cover: CoverPreview;
 
   readonly #view: View;
   readonly #sim: SimClient;
-  readonly #hud = new Hud(this.selection, () => this.#planTrench());
+  readonly #input: CommandInput;
+  readonly #hud = new Hud(this.selection, {
+    attack: () => {
+      this.trenches.tool.stop();
+      this.#input.aim(!this.#input.aiming);
+    },
+    planTrench: () => {
+      this.#input.aim(false);
+      this.#planTrench();
+    },
+  });
   #nextRoutes = 0;
   #asking = false;
   #checked: Snapshot | undefined;
@@ -38,23 +52,32 @@ export class Player {
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
       this.#order(action(this.selection.units));
     });
+    this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
+    this.cover = new CoverPreview(view, sim, PLAYER);
     const { tool } = this.trenches;
-    new CommandInput(
+    this.#input = new CommandInput(
       surface,
       this.selection,
       {
         bodies: () => view.bodies(sim.playback.frame),
         groundAt: (x, y) => view.groundAt(x, y),
-        move: (units, at, queue) => {
-          view.commands.ping(at.x, at.z);
+        move: (units, at, queue, attack) => {
+          view.commands.ping(at.x, at.z, attack);
           const to_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
           const trench = this.trenches.planAt(at.x, at.z);
           const digs = trench === undefined ? new Set<number>() : this.#diggers();
           const others = units.filter((unit) => !digs.has(unit));
-          if (others.length > 0) this.#order({ move: { units: others, to_cm, queue } });
+          if (others.length > 0) {
+            this.#order({ move: { units: others, to_cm, queue, attack } });
+          }
           if (trench !== undefined && digs.size > 0) {
             this.#order({ resume_digging: { units: [...digs], trench, queue } });
           }
+        },
+        attack: (units, target, queue) => {
+          const at = this.#place([target]);
+          if (at) view.commands.ping(at.x, at.z, true);
+          this.#order({ attack: { units, target, queue } });
         },
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
@@ -82,13 +105,18 @@ export class Player {
     if (newest && newest !== this.#checked) {
       this.#checked = newest;
       this.selection.keep(new Set(newest.unitIds));
+      this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
     }
     if (this.selection.version !== this.#listed) {
       this.#listed = this.selection.version;
       this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
       if (this.#diggers().size === 0) this.trenches.tool.stop();
+      if (this.selection.size === 0) this.#input.aim(false);
     }
+    this.#hud.aiming = this.#input.aiming;
     this.trenches.frame();
+    this.overlays.frame(now);
+    this.#previewCover(now);
     if (now >= this.#nextRoutes && !this.#asking) {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
@@ -101,11 +129,28 @@ export class Player {
 
   /** Selected units that can dig. */
   #diggers(): Set<number> {
+    return this.#selected(({ digs }) => digs);
+  }
+
+  /** Selected units of some kinds. */
+  #selected(wanted: (kind: UnitKind) => boolean): Set<number> {
     const { newest } = this.#sim.playback;
     const kinds = this.#sim.info?.unit_kinds ?? [];
-    const digs = (i: number) => kinds[newest?.kindOf(i) ?? -1]?.digs ?? false;
-    const units = Array.from(newest?.unitIds ?? []);
-    return new Set(units.filter((unit, i) => this.selection.has(unit) && digs(i)));
+    const units = new Set<number>();
+    newest?.unitIds.forEach((unit, i) => {
+      const kind = kinds[newest.kindOf(i)];
+      if (kind && this.selection.has(unit) && wanted(kind)) units.add(unit);
+    });
+    return units;
+  }
+
+  /** Soldiers show what they would find where the mouse is. */
+  #previewCover(now: number): void {
+    const { pointer } = this.#input;
+    const busy = this.trenches.tool.active || this.claimed() || this.selection.size === 0;
+    const at = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
+    const units = at ? [...this.#selected(({ uses_cover }) => uses_cover)] : [];
+    this.cover.frame(now, units, at);
   }
 
   #order(action: Action): void {
@@ -137,6 +182,12 @@ export class Player {
   }
 
   #centre(units: readonly number[]): void {
+    const at = this.#place(units);
+    if (at) this.#view.rig.glide(at.x, at.z);
+  }
+
+  /** The middle of some units, as they are on the screen. */
+  #place(units: readonly number[]): { x: number; z: number } | undefined {
     const { frame } = this.#sim.playback;
     let [x, z, count] = [0, 0, 0];
     for (let i = 0; i < frame.count; i++) {
@@ -145,6 +196,6 @@ export class Player {
       z += frame.z[i] ?? 0;
       count++;
     }
-    if (count > 0) this.#view.rig.glide(x / count, z / count);
+    return count > 0 ? { x: x / count, z: z / count } : undefined;
   }
 }

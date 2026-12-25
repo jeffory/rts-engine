@@ -4,13 +4,15 @@ import * as THREE from "three";
 import type { Body } from "../input/pick-units.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
-import type { UnitKind } from "../sim/module.ts";
-import { kindIn, ownerIn } from "../sim/snapshot.ts";
+import type { BattleInfo } from "../sim/module.ts";
+import { type BattleEvent, kindIn, ownerIn } from "../sim/snapshot.ts";
 import { TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
-import { Atmosphere } from "./atmosphere.ts";
+import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
+import { Effects } from "./effects.ts";
+import { OverlayView } from "./overlay-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
@@ -24,33 +26,41 @@ export class View {
   readonly units: UnitView;
   readonly commands: CommandView;
   readonly trenches: TrenchMarks;
+  readonly effects: Effects;
+  readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
   readonly ground = new TerrainField();
 
-  readonly #kinds: () => readonly UnitKind[];
+  readonly #info: () => BattleInfo | undefined;
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
   readonly #lens = new THREE.PerspectiveCamera(34, 1, 1, 900);
   readonly #target = new THREE.Vector3();
   readonly #ray = new THREE.Raycaster();
 
-  constructor(container: HTMLElement, unitKinds: () => readonly UnitKind[]) {
-    this.#kinds = unitKinds;
+  constructor(container: HTMLElement, info: () => BattleInfo | undefined) {
+    this.#info = info;
+    const kinds = () => info()?.unit_kinds ?? [];
+    const weapons = () => info()?.weapons ?? [];
     this.#renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
     });
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
-    this.units = new UnitView(unitKinds);
-    this.commands = new CommandView(this.ground, unitKinds);
+    this.units = new UnitView(kinds, weapons);
+    this.effects = new Effects(this.ground, SUN_DIRECTION, kinds, weapons);
+    this.overlays = new OverlayView(this.ground);
+    this.commands = new CommandView(this.ground, kinds);
     this.trenches = new TrenchMarks(this.ground);
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,
       this.units.object,
       this.trenches.object,
+      this.overlays.object,
       this.commands.object,
+      this.effects.object,
     );
     new ResizeObserver(() => this.#resize(container)).observe(container);
     this.#resize(container);
@@ -67,8 +77,11 @@ export class View {
     };
   }
 
+  /** For a new battle. */
   setMap(size: number): void {
     this.rig.setMap(size);
+    this.units.clear();
+    this.effects.clear();
   }
 
   /** Takes the buffer over. */
@@ -98,7 +111,7 @@ export class View {
   /** Everyone as they appear on the page now, for selecting. */
   bodies(frame: Frame): Body[] {
     const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
-    const kinds = this.#kinds();
+    const kinds = this.#info()?.unit_kinds ?? [];
     const point = new THREE.Vector3();
     const perMetre = height / (2 * Math.tan(THREE.MathUtils.degToRad(this.#lens.fov / 2)));
     const bodies: Body[] = [];
@@ -121,11 +134,26 @@ export class View {
     return bodies;
   }
 
-  render(frame: Frame, selection: Selection, seconds: number, drive: CameraDrive): void {
+  /**
+   * `events` have just happened. `seconds` is real time, for the camera, and
+   * `elapsed` that of the battle.
+   */
+  render(
+    frame: Frame,
+    events: readonly BattleEvent[],
+    selection: Selection,
+    seconds: number,
+    elapsed: number,
+    drive: CameraDrive,
+  ): void {
     this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
     this.terrain.advance(seconds);
     this.#aim();
-    this.units.update(frame, seconds, this.ground, this.#lens);
+    this.units.show(events);
+    this.units.update(frame, elapsed, this.ground, this.#lens);
+    // New smoke starts now, however long the last frame took.
+    this.effects.advance(frame, elapsed, this.#lens);
+    this.effects.show(events);
     this.commands.update(frame, selection, seconds);
     this.#renderer.render(this.#scene, this.#lens);
   }
