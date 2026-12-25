@@ -521,6 +521,34 @@ Known limits:
 - A tank that drives lengthwise over a trench floats on it as if on planks. It is about as wide as the trench, so that shows mostly from low down.
 - A tank that comes at a trench at a flat angle turns to cross it more directly, and slows down for that turn while it is on top of it.
 
+## Sound
+
+**The sounds are generated, by three models.** The project owner asked for Comfy Cloud. Four models made the same rifle shot, tank gun and explosion, and they were compared by measuring and by looking at their spectra. Pika SFX makes the cleanest single shots, impacts and cries. ElevenLabs v3 lets a sound die away naturally, and is best at spades, hammers and anything that goes on. Mirelo SFX 2.0 made one good tank gun and one good explosion. Stable Audio 3 cost least, but its shots were clipped or cut off, so none of it is used.
+
+**Nobody has listened while they were chosen.** They were judged by their beginning, length, loudness, clipping and spectrum. That finds a late or distorted shot, but not an ugly one. `sources.json` therefore names every recording, so that one sound can be exchanged alone.
+
+**A shot begins within 5 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
+
+**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 89 files have 1.7 MB in all, and are loaded once the battle is on the screen.
+
+**Loops hide their seam in the file.** MP3 adds silence at both ends. Each loop file therefore has 0.1 seconds more on either side than is played. Every loop runs twice, half a round apart, once for each ear, so it is wide without a second channel.
+
+**What is heard is decided apart from playing it.** `web/src/audio` has a part that knows nothing of Web Audio, and is tested: how loud something is from where the camera looks, on which side, and whether it gets one of the 32 voices. The nearest and most important come first. An explosion takes the place of a rifle, and never the other way round. `speaker.ts` only does what it is told.
+
+**Of each sound only a few are heard at once, and each further one is quieter.** 400 units fire about 50 times a second. At first that was an even roar, whose level stayed within 4.5 dB for most of the time. Now it is 7 dB, with fewer voices for small arms and with distance that counts for more than in reality. Everything below 45 Hz is cut from the files, because it only added up to a rumble.
+
+**A compressor and a limiter keep it from clipping.** 30 seconds of `big-battle` peak at -5.4 dBFS at full volume. Browsers turn up what goes through a compressor by a fixed amount, which made quiet moments louder than they should be. That is taken back.
+
+**Distant explosions have recordings of their own.** From 75 metres on, with the height of the camera, a dull boom is played. Muffling the near one sounds like a blanket, not like distance.
+
+**The page listens to the simulation, and the simulation knows nothing of it.** Shots, hits and explosions come from the events of the snapshots. Spades, hammers, engines and creatures follow from what the units on the screen are doing.
+
+**Digging and building sound by the strokes, not as a loop.** Each engineer has a stroke of its own, and a few of them together sound like people at work.
+
+**The sound card is let go while the page is hidden or muted.** The context is suspended then. While the battle is paused only the loops fall silent, because the page still answers clicks.
+
+**The volume is kept apart from what shows it.** `Volume` holds the setting, remembers it and tells whoever watches. The button at the top right is a plain one for now, and the new interface can replace it without touching the sound.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -536,6 +564,8 @@ Known limits:
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
+- A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
+- The `explode` command of the sandbox only changes the ground. It gives no event, so it makes no sound. For a test of an explosion use a battle with mortars.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
 

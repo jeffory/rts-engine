@@ -97,6 +97,11 @@ export class View {
     };
   }
 
+  /** How far the picture reaches to one side, per metre of depth. */
+  get spread(): number {
+    return Math.tan(THREE.MathUtils.degToRad(this.#lens.fov / 2)) * this.#lens.aspect;
+  }
+
   /** For a new battle. */
   setMap(size: number): void {
     this.rig.setMap(size);

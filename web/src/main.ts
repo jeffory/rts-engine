@@ -1,3 +1,5 @@
+import { Sound } from "./audio/sound.ts";
+import { showVolumeControl } from "./audio/volume-control.ts";
 import { Battle } from "./battle.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
@@ -30,6 +32,8 @@ document.body.append(minimap.element);
 cameraInput.zoomOver(minimap.element);
 cameraInput.resting = () => minimap.pointed;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
+const sound = new Sound(view, sim, player, battle);
+showVolumeControl(sound.volume);
 sim.onCrash = (message) => {
   status.textContent = message;
   status.hidden = false;
@@ -39,9 +43,10 @@ sim.onCrash = (message) => {
 const name = new URLSearchParams(location.search).get("scenario") || "hold-the-gap";
 await battle.start(name);
 status.hidden = true;
+sound.load();
 
 const panel = import.meta.env.DEV ? new DevPanel(view, sim, surface, player) : undefined;
-if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle);
+if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle, sound);
 
 let last = performance.now();
 function draw(now: number): void {
@@ -54,6 +59,7 @@ function draw(now: number): void {
   const { frame } = sim.playback;
   view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());
   minimap.frame(now);
+  sound.frame(now, events, elapsed);
   panel?.frame(now);
   requestAnimationFrame(draw);
 }

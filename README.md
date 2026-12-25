@@ -14,6 +14,7 @@ scripts/soak.sh             battles of 400 for 20 minutes, watching memory
 scripts/qa.sh               browser and frame-rate tests, with screenshots in
                             web/test-results
 scripts/prepare-model.sh    turn a generated GLB into a game model
+scripts/prepare-sounds.sh   cut generated recordings into the sounds of the game
 
 target/release/sim-cli run scenarios/crossing.json
 target/release/sim-cli check scenarios/crossing.json     (with several seeds)
@@ -68,6 +69,7 @@ Some things that help:
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
 | Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, or clear the selection |
+| M | Sound off, and on again. The speaker at the top right opens a slider for the volume |
 
 The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees, and units with a pale border are selected. Your units blink white while they are being shot at. A tool that you are using stays in use when you click there.
 
@@ -79,4 +81,10 @@ With infantry selected, dots at the cursor show where each soldier would take po
 
 Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
 
-In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera and reads state.
+In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state and what is being heard.
+
+## Sounds
+
+There is sound from the first click or key on, because browsers do not allow it earlier. The browser remembers the volume.
+
+All sounds were generated for this game on Comfy Cloud, with ElevenLabs Sound Effects v3, Pika SFX and Mirelo SFX 2.0. `web/src/audio/sounds/sources.json` says for each which model made it, from which words, and which part of the recording it is. `scripts/prepare-sounds.sh` cuts them from the recordings, which are not in the repository.

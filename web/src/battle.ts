@@ -50,6 +50,9 @@ export function newcomers(
 }
 
 export class Battle {
+  /** Told when a wave comes and how the battle ends. */
+  happened: (what: "wave" | "won" | "lost") => void = () => {};
+
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: Player;
@@ -70,6 +73,8 @@ export class Battle {
   #over = false;
   #ours: Set<number> | undefined;
   #noticeUntil = 0;
+  /** How many waves were still to come. */
+  #coming: number | undefined;
 
   constructor(view: View, sim: SimClient, player: Player) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
@@ -122,6 +127,8 @@ export class Battle {
       if (run === this.#run) this.#finish(status.outcome, status.overrun >= 100, report);
       return;
     }
+    if (status.coming < (this.#coming ?? 0)) this.happened("wave");
+    this.#coming = status.coming;
     const { title, detail } = describeBattle(status, this.#sim.info?.unit_kinds ?? []);
     this.#banner.hidden = false;
     this.#title.textContent = title;
@@ -187,10 +194,12 @@ export class Battle {
     this.#end.hidden = false;
     this.#banner.hidden = true;
     this.#view.commands.alarm = false;
+    this.happened(outcome);
   }
 
   #clear(): void {
     this.#over = false;
+    this.#coming = undefined;
     this.#ours = undefined;
     this.#noticeUntil = 0;
     for (const part of [this.#banner, this.#alarm, this.#notice, this.#end]) part.hidden = true;

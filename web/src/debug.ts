@@ -3,6 +3,7 @@
  * console use it. It goes through the same commands as normal play.
  */
 
+import type { Sound } from "./audio/sound.ts";
 import type { Battle } from "./battle.ts";
 import { scenarioNames } from "./content.ts";
 import type { Overlay } from "./overlays.ts";
@@ -14,7 +15,13 @@ import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { healthIn, isInside, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
 
-export function createDebugApi(sim: SimClient, view: View, player: Player, battle: Battle) {
+export function createDebugApi(
+  sim: SimClient,
+  view: View,
+  player: Player,
+  battle: Battle,
+  sound: Sound,
+) {
   /** Resolves once the newest snapshot and terrain are on screen. */
   async function rendered(): Promise<void> {
     await view.units.ready;
@@ -70,6 +77,8 @@ export function createDebugApi(sim: SimClient, view: View, player: Player, battl
     async routes(units: number[]) {
       return decodeRoutes(await sim.call("query", { routes: { units } }));
     },
+    /** What can be heard now, and how often each sound was in this battle. */
+    sounds: () => sound.state,
     /** What the last frame cost to draw. */
     cost: () => view.cost,
     rendered,

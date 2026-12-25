@@ -35,6 +35,10 @@ export class Player {
   showAllRoutes = false;
   /** Set by a tool of the developer panel that wants the left button. */
   claimed: () => boolean = () => false;
+  /** Told of every order the player gives. */
+  ordered: (action: Action) => void = () => {};
+  /** Told when the player asks for something that cannot be done. */
+  refused: () => void = () => {};
   readonly trenches: Trenches;
   readonly structures: Structures;
   readonly overlays: Overlays;
@@ -74,9 +78,13 @@ export class Player {
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
       this.#order(action(this.selection.units));
     });
-    this.structures = new Structures(view, sim, surface, (action) => {
-      this.#order(action([...this.#selected(({ can_build }) => can_build)]));
-    });
+    this.structures = new Structures(
+      view,
+      sim,
+      surface,
+      (action) => this.#order(action([...this.#selected(({ can_build }) => can_build)])),
+      () => this.refused(),
+    );
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
     const { tool } = this.trenches;
@@ -194,11 +202,13 @@ export class Player {
   #planTrench(): void {
     this.#putAway();
     if (this.#diggers().size > 0) this.trenches.tool.start();
+    else this.refused();
   }
 
   #planStructure(): void {
     this.#putAway();
     if (this.#canBuild()) this.structures.tool.start();
+    else this.refused();
   }
 
   /** Puts the tool in use away. Returns false if there is none. */
@@ -355,6 +365,7 @@ export class Player {
   }
 
   #order(action: Action): void {
+    this.ordered(action);
     void this.#sim.call("command", { player: PLAYER, action });
     this.#nextRoutes = 0;
   }

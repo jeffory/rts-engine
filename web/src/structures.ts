@@ -81,6 +81,7 @@ export class Structures {
     sim: SimClient,
     surface: HTMLElement,
     order: (action: (units: number[]) => Action) => void,
+    refused: () => void,
   ) {
     this.#view = view;
     this.#sim = sim;
@@ -101,6 +102,7 @@ export class Structures {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
         order((units) => ({ build: { units, kind: kind(), ...site, queue } }));
       },
+      refused,
     });
   }
 

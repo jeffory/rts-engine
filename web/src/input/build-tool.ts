@@ -22,6 +22,8 @@ export interface BuildTarget {
   ahead(): number;
   preview(site: SitePlan): Promise<SiteAnswer>;
   build(site: SitePlan, queue: boolean): void;
+  /** It does not fit there. */
+  refused(): void;
 }
 
 /** Closer to the middle than this, the mouse says nothing about a direction. */
@@ -128,7 +130,11 @@ export class BuildTool {
     const site = this.#site;
     if (!site) return;
     const { fits } = await this.#target.preview(site);
-    if (!fits || !this.#active) return;
+    if (!this.#active) return;
+    if (!fits) {
+      this.#target.refused();
+      return;
+    }
     this.#target.build(site, queue);
     // With Shift held, the next one can be placed right away.
     if (!queue) this.stop();

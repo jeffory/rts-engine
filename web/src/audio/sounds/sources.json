@@ -1,0 +1,831 @@
+{
+  "made": "With Comfy Cloud, 2026-12. Each sound is cut from a take by scripts/prepare-sounds.sh. `loud` is LUFS over the loudest 400 ms.",
+  "takes": {
+    "e-autocannon-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Light autocannon on a military vehicle firing five separate single rounds with clear gaps. Hard metallic bang, deep punch, recoil clank, dry, outdoors. No voices."
+    },
+    "e-collapse-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 5,
+      "influence": 0.5,
+      "prompt": "A bunker of timber and earth collapses. Beams crack and splinter, a heavy mass of earth and rubble falls, then trickling dirt. No voices, no explosion."
+    },
+    "e-dig-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 12,
+      "influence": 0.5,
+      "prompt": "Digging with a spade in dry gravelly soil, six slow separate strokes. The blade cuts into the earth, then the dirt is thrown aside. Close, dry, no voices, no footsteps."
+    },
+    "e-engine-heavy": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "loop": true,
+      "influence": 0.5,
+      "prompt": "A heavy battle tank drives at a constant speed. Deep diesel-electric rumble, steady clatter of steel tracks and road wheels. Even and continuous, no gear changes."
+    },
+    "e-engine-light": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "loop": true,
+      "influence": 0.5,
+      "prompt": "A light military vehicle drives at a constant speed. Electric motor hum with a small diesel generator, tyres on gravel. Steady and even, no gear changes, no horn."
+    },
+    "e-explosion-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 4,
+      "influence": 0.5,
+      "prompt": "A mortar shell explodes on dry ground close by. Sudden hard blast, deep boom, then clods of dirt and small stones raining down. One explosion only. No voices, no music."
+    },
+    "e-explosion-2": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 12,
+      "influence": 0.5,
+      "prompt": "Three separate shell explosions on dry earth, with long pauses. Sudden hard crack, deep boom, falling dirt and gravel. Outdoors in open desert, close. No voices."
+    },
+    "e-explosion-far-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "Three separate distant artillery explosions with long pauses. Dull muffled low booms rolling over open desert, no high frequencies. No voices."
+    },
+    "e-fall-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "A soldier in heavy armour drops to dry ground, five separate times with pauses. A dull body thud with a short rattle of plates and gear. No voice."
+    },
+    "e-hammer-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Seven slow separate hammer blows driving a big nail into a thick timber beam. Solid wooden knock with a bright metal strike, outdoors, dry. No voices."
+    },
+    "e-impact-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Seven bullets strike dry sandy ground one at a time, with clear gaps. Short dusty thuds with a spray of grit. Close. No gunshots."
+    },
+    "e-launcher-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 3,
+      "influence": 0.5,
+      "prompt": "A shoulder-fired anti-tank rocket is launched once. Loud sudden bang, then a short rushing whoosh going away. Dry, outdoors. No explosion at the end."
+    },
+    "e-mortar-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "An infantry mortar fires four times with long pauses. Each is a hollow metallic thump from the tube, short and dry, outdoors. No explosions, no voices."
+    },
+    "e-scuttle": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "loop": true,
+      "influence": 0.5,
+      "prompt": "Many giant insect-like creatures scuttle fast over dry stony ground. Dense even pattering of hard pointed legs clicking and scraping. Continuous. No voices, no calls."
+    },
+    "e-slash-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Six separate blows of a sharp bone blade. A fast swish through the air, then a wet cut into cloth and flesh. Clear gaps, close, dry. No voices."
+    },
+    "e-tank-gun-2": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "A heavy tank cannon fires three times with long pauses. Violent sharp blast, deep chest-shaking boom, short decay in open desert. No voices, no music."
+    },
+    "e-timber-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "Five heavy wooden beams are set down and knocked into place, one after another with gaps. Solid wooden thumps and a short creak. Dry, outdoors. No voices."
+    },
+    "e-ui-finished": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 5,
+      "influence": 0.5,
+      "prompt": "Three times a heavy steel latch locks shut with a solid double clack, with clear gaps. Dry, close, satisfying. No voices."
+    },
+    "e-ui-lost": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 5,
+      "influence": 0.5,
+      "prompt": "One deep dark low metallic groan that sinks in pitch and fades away over an empty plain. Defeat. No melody, no voices."
+    },
+    "e-ui-placed": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 5,
+      "influence": 0.5,
+      "prompt": "Four short firm taps of a wooden marker being set down on a map table, with clear gaps. Dry, close. No voices."
+    },
+    "e-ui-select": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 4,
+      "influence": 0.5,
+      "prompt": "Five very short soft clicks of a rugged military switch, with clear gaps. Dry, quiet, small, close. No tone, no beep."
+    },
+    "e-ui-won": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 5,
+      "influence": 0.5,
+      "prompt": "One long calm low signal horn over an open plain, fading slowly into quiet wind. Relief after a battle. No melody, no voices."
+    },
+    "e-wind": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 24,
+      "loop": true,
+      "influence": 0.5,
+      "prompt": "Quiet steady desert wind, soft low rush of air with fine sand blowing over the ground. Even, no gusts, no birds, no insects, no music."
+    },
+    "e-wreck-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 4,
+      "influence": 0.5,
+      "prompt": "An armoured vehicle is destroyed. A hard explosion with tearing metal, then pieces of steel plate clattering to the ground. Outdoors. No voices."
+    },
+    "m-explosion-1": {
+      "model": "Mirelo SFX 2.0",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "A mortar shell explodes on dry ground close by. Sudden hard blast, deep boom, then clods of dirt and small stones raining down. One explosion only. No voices, no music.",
+      "negative": "music, voices"
+    },
+    "m-tank-gun-1": {
+      "model": "Mirelo SFX 2.0",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "A tank fires its main gun once. Enormous sudden sharp blast with a deep low boom and a short rolling decay over open desert. Close. One shot only. No voices, no music.",
+      "negative": "music, voices"
+    },
+    "p-collapse-1": {
+      "model": "Pika SFX",
+      "seconds": 5,
+      "seed": 7001,
+      "prompt": "A bunker of timber and earth collapses. Beams crack and splinter, a heavy mass of earth and rubble falls, then trickling dirt. No voices, no explosion."
+    },
+    "p-creature-death-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 7001,
+      "prompt": "An alien insect-like creature dies, four separate times with pauses. A short choking rasp, then brittle shell cracking as it collapses. Close, dry, not human."
+    },
+    "p-explosion-1": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "A mortar shell explodes on dry ground close by. Sudden hard blast, deep boom, then clods of dirt and small stones raining down. One explosion only. No voices, no music."
+    },
+    "p-explosion-2": {
+      "model": "Pika SFX",
+      "seconds": 12,
+      "seed": 7001,
+      "prompt": "Three separate shell explosions on dry earth, with long pauses. Sudden hard crack, deep boom, falling dirt and gravel. Outdoors in open desert, close. No voices."
+    },
+    "p-impact-1": {
+      "model": "Pika SFX",
+      "seconds": 8,
+      "seed": 7001,
+      "prompt": "Seven bullets strike dry sandy ground one at a time, with clear gaps. Short dusty thuds with a spray of grit. Close. No gunshots."
+    },
+    "p-incoming-1": {
+      "model": "Pika SFX",
+      "seconds": 3,
+      "seed": 7001,
+      "prompt": "A mortar shell falls close by, a short airy whistling rush that gets louder and lower, then stops. No explosion."
+    },
+    "p-machine-gun-1": {
+      "model": "Pika SFX",
+      "seconds": 8,
+      "seed": 7001,
+      "prompt": "Heavy machine gun firing six separate single rounds, slow, with clear gaps. Deep heavy thump with a hard metallic clank, dry, very short tail, outdoors, close. No voices."
+    },
+    "p-rifle-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 7001,
+      "prompt": "Eight separate single shots from a heavy military battle rifle, one second of silence between them. Hard mechanical crack, tight low punch, very short dry tail. Outdoors in open desert, close microphone. No voices, no music."
+    },
+    "p-rifle-2": {
+      "model": "Pika SFX",
+      "seconds": 8,
+      "seed": 7001,
+      "prompt": "Slow semi-automatic fire from a large-calibre rifle, six single shots with clear gaps. Sharp supersonic crack, metallic bolt clack, dry open air, no echo. No voices, no music."
+    },
+    "p-shriek-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 7001,
+      "prompt": "An alien insect-like predator shrieks five separate times with pauses. Short harsh rasping screeches with a dry chitinous rattle. Close, dry, not human."
+    },
+    "p-tank-gun-1": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "A tank fires its main gun once. Enormous sudden sharp blast with a deep low boom and a short rolling decay over open desert. Close. One shot only. No voices, no music."
+    },
+    "p-ui-order": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "Four very short radio push-to-talk clicks with a tiny burst of static, with clear gaps. Dry, close. No voice, no beep."
+    },
+    "p-ui-refused": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "Three short dull low electric buzzes of a military device refusing an input, with clear gaps. Muted, dry. No voice, no melody."
+    },
+    "p-ui-wave": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "A short low military field alarm horn, two urgent blasts, slightly distant, over open ground. No voices, no music."
+    },
+    "p-wreck-1": {
+      "model": "Pika SFX",
+      "seconds": 4,
+      "seed": 7001,
+      "prompt": "An armoured vehicle is destroyed. A hard explosion with tearing metal, then pieces of steel plate clattering to the ground. Outdoors. No voices."
+    }
+  },
+  "sounds": {
+    "rifle-1": {
+      "take": "p-rifle-2",
+      "from": 0.0145,
+      "seconds": 0.42,
+      "loud": -20.5
+    },
+    "rifle-2": {
+      "take": "p-rifle-2",
+      "from": 2.1349,
+      "seconds": 0.42,
+      "loud": -20.5
+    },
+    "rifle-3": {
+      "take": "p-rifle-2",
+      "from": 4.6079,
+      "seconds": 0.42,
+      "loud": -20.5
+    },
+    "rifle-4": {
+      "take": "p-rifle-2",
+      "from": 6.9758,
+      "seconds": 0.42,
+      "loud": -20.5
+    },
+    "rifle-5": {
+      "take": "p-rifle-1",
+      "from": 0.011,
+      "seconds": 0.35,
+      "loud": -20.5,
+      "filter": "lowshelf=f=140:g=-4,highshelf=f=3000:g=3"
+    },
+    "rifle-6": {
+      "take": "p-rifle-1",
+      "from": 7.8909,
+      "seconds": 0.35,
+      "loud": -20.5,
+      "filter": "lowshelf=f=140:g=-4,highshelf=f=3000:g=3"
+    },
+    "machine-gun-1": {
+      "take": "p-machine-gun-1",
+      "from": 0.005,
+      "seconds": 0.4,
+      "loud": -18.5,
+      "filter": "lowshelf=f=100:g=-4,highshelf=f=2000:g=5"
+    },
+    "machine-gun-2": {
+      "take": "p-machine-gun-1",
+      "from": 2.0059,
+      "seconds": 0.4,
+      "loud": -18.5,
+      "filter": "lowshelf=f=100:g=-4,highshelf=f=2000:g=5"
+    },
+    "machine-gun-3": {
+      "take": "p-machine-gun-1",
+      "from": 4.0039,
+      "seconds": 0.4,
+      "loud": -18.5,
+      "filter": "lowshelf=f=100:g=-4,highshelf=f=2000:g=5"
+    },
+    "machine-gun-4": {
+      "take": "p-machine-gun-1",
+      "from": 6.0049,
+      "seconds": 0.4,
+      "loud": -18.5,
+      "filter": "lowshelf=f=100:g=-4,highshelf=f=2000:g=5"
+    },
+    "autocannon-1": {
+      "take": "e-autocannon-1",
+      "from": 0.1369,
+      "seconds": 0.9,
+      "loud": -16
+    },
+    "autocannon-2": {
+      "take": "e-autocannon-1",
+      "from": 3.2709,
+      "seconds": 0.9,
+      "loud": -16
+    },
+    "autocannon-3": {
+      "take": "e-autocannon-1",
+      "from": 5.6189,
+      "seconds": 0.9,
+      "loud": -16
+    },
+    "tank-gun-1": {
+      "take": "p-tank-gun-1",
+      "from": 0.021,
+      "seconds": 2.1,
+      "loud": -14,
+      "fade": 0.9
+    },
+    "tank-gun-2": {
+      "take": "e-tank-gun-2",
+      "from": 0,
+      "seconds": 2.2,
+      "loud": -14,
+      "fade": 0.9
+    },
+    "tank-gun-3": {
+      "take": "m-tank-gun-1",
+      "from": 0.0229,
+      "seconds": 2.4,
+      "loud": -14,
+      "fade": 1
+    },
+    "launcher-1": {
+      "take": "e-launcher-1",
+      "from": 0.2049,
+      "seconds": 2,
+      "loud": -15,
+      "fade": 0.8
+    },
+    "mortar-1": {
+      "take": "e-mortar-1",
+      "from": 0.0709,
+      "seconds": 0.9,
+      "loud": -18
+    },
+    "mortar-2": {
+      "take": "e-mortar-1",
+      "from": 2.2069,
+      "seconds": 0.9,
+      "loud": -18
+    },
+    "mortar-3": {
+      "take": "e-mortar-1",
+      "from": 4.4919,
+      "seconds": 0.9,
+      "loud": -18
+    },
+    "mortar-4": {
+      "take": "e-mortar-1",
+      "from": 6.9649,
+      "seconds": 0.9,
+      "loud": -18
+    },
+    "incoming-1": {
+      "take": "p-incoming-1",
+      "from": 0.05,
+      "seconds": 1.05,
+      "loud": -18,
+      "fade": 0.12,
+      "filter": "afade=t=in:d=0.75:curve=ipar"
+    },
+    "incoming-2": {
+      "take": "p-incoming-1",
+      "from": 0.35,
+      "seconds": 1.05,
+      "loud": -18,
+      "fade": 0.12,
+      "filter": "afade=t=in:d=0.75:curve=ipar"
+    },
+    "explosion-1": {
+      "take": "m-explosion-1",
+      "from": 0.0749,
+      "seconds": 2.6,
+      "loud": -15,
+      "fade": 1.2
+    },
+    "explosion-2": {
+      "take": "p-explosion-1",
+      "from": 0.0639,
+      "seconds": 1.2,
+      "loud": -15
+    },
+    "explosion-3": {
+      "take": "p-explosion-2",
+      "from": 0.0799,
+      "seconds": 1.8,
+      "loud": -15,
+      "fade": 0.7
+    },
+    "explosion-4": {
+      "take": "e-explosion-1",
+      "from": 0.3058,
+      "seconds": 2.4,
+      "loud": -15,
+      "fade": 1
+    },
+    "explosion-far-1": {
+      "take": "e-explosion-far-1",
+      "from": 1.9449,
+      "seconds": 2.6,
+      "loud": -17,
+      "fade": 1.2,
+      "filter": "highpass=f=35"
+    },
+    "explosion-far-2": {
+      "take": "e-explosion-2",
+      "from": 3.3199,
+      "seconds": 2.8,
+      "loud": -17,
+      "fade": 1.2,
+      "filter": "lowpass=f=500:p=1,lowpass=f=1400"
+    },
+    "explosion-far-3": {
+      "take": "p-explosion-2",
+      "from": 0.0799,
+      "seconds": 2,
+      "loud": -17,
+      "fade": 0.8,
+      "filter": "lowpass=f=500:p=1,lowpass=f=1400"
+    },
+    "wreck-1": {
+      "take": "e-wreck-1",
+      "from": 0.0915,
+      "seconds": 3,
+      "loud": -14.5,
+      "fade": 1.1
+    },
+    "wreck-2": {
+      "take": "p-wreck-1",
+      "from": 0.0909,
+      "seconds": 1.6,
+      "loud": -14.5,
+      "fade": 0.6
+    },
+    "collapse-1": {
+      "take": "e-collapse-1",
+      "from": 0,
+      "seconds": 3.8,
+      "loud": -14.5,
+      "fade": 1.2
+    },
+    "collapse-2": {
+      "take": "p-collapse-1",
+      "from": 0.1099,
+      "seconds": 3.2,
+      "loud": -14.5,
+      "fade": 0.8
+    },
+    "impact-1": {
+      "take": "p-impact-1",
+      "from": 0.01,
+      "seconds": 0.25,
+      "loud": -24.5
+    },
+    "impact-2": {
+      "take": "p-impact-1",
+      "from": 1.0729,
+      "seconds": 0.25,
+      "loud": -24.5
+    },
+    "impact-3": {
+      "take": "p-impact-1",
+      "from": 3.4939,
+      "seconds": 0.25,
+      "loud": -24.5
+    },
+    "impact-4": {
+      "take": "p-impact-1",
+      "from": 5.5009,
+      "seconds": 0.25,
+      "loud": -24.5
+    },
+    "impact-5": {
+      "take": "e-impact-1",
+      "from": 0.1358,
+      "seconds": 0.4,
+      "loud": -24.5
+    },
+    "impact-6": {
+      "take": "e-impact-1",
+      "from": 6.4779,
+      "seconds": 0.4,
+      "loud": -24.5
+    },
+    "dig-1": {
+      "take": "e-dig-1",
+      "from": 2.1179,
+      "seconds": 0.95,
+      "loud": -21
+    },
+    "dig-2": {
+      "take": "e-dig-1",
+      "from": 3.9339,
+      "seconds": 1.1,
+      "loud": -21
+    },
+    "dig-3": {
+      "take": "e-dig-1",
+      "from": 5.6209,
+      "seconds": 1,
+      "loud": -21
+    },
+    "dig-4": {
+      "take": "e-dig-1",
+      "from": 7.4199,
+      "seconds": 0.9,
+      "loud": -21
+    },
+    "dig-5": {
+      "take": "e-dig-1",
+      "from": 9.0309,
+      "seconds": 1.1,
+      "loud": -21
+    },
+    "hammer-1": {
+      "take": "e-hammer-1",
+      "from": 1.0765,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "hammer-2": {
+      "take": "e-hammer-1",
+      "from": 2.1219,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "hammer-3": {
+      "take": "e-hammer-1",
+      "from": 3.1705,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "hammer-4": {
+      "take": "e-hammer-1",
+      "from": 5.2158,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "hammer-5": {
+      "take": "e-hammer-1",
+      "from": 6.3045,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "timber-1": {
+      "take": "e-timber-1",
+      "from": 0.451,
+      "seconds": 0.9,
+      "loud": -19
+    },
+    "timber-2": {
+      "take": "e-timber-1",
+      "from": 3.6759,
+      "seconds": 1,
+      "loud": -19
+    },
+    "timber-3": {
+      "take": "e-timber-1",
+      "from": 7.7309,
+      "seconds": 0.9,
+      "loud": -19
+    },
+    "shriek-1": {
+      "take": "p-shriek-1",
+      "from": 0.0619,
+      "seconds": 0.8,
+      "loud": -17
+    },
+    "shriek-2": {
+      "take": "p-shriek-1",
+      "from": 1.8809,
+      "seconds": 0.95,
+      "loud": -17
+    },
+    "shriek-3": {
+      "take": "p-shriek-1",
+      "from": 3.9098,
+      "seconds": 0.65,
+      "loud": -17
+    },
+    "shriek-4": {
+      "take": "p-shriek-1",
+      "from": 5.5459,
+      "seconds": 1.05,
+      "loud": -17,
+      "fade": 0.2
+    },
+    "shriek-5": {
+      "take": "p-shriek-1",
+      "from": 7.8129,
+      "seconds": 1.2,
+      "loud": -17,
+      "fade": 0.35
+    },
+    "slash-1": {
+      "take": "e-slash-1",
+      "from": 0,
+      "seconds": 0.4,
+      "loud": -20.5
+    },
+    "slash-2": {
+      "take": "e-slash-1",
+      "from": 3.1859,
+      "seconds": 0.45,
+      "loud": -20.5
+    },
+    "slash-3": {
+      "take": "e-slash-1",
+      "from": 6.8589,
+      "seconds": 0.45,
+      "loud": -20.5
+    },
+    "creature-death-1": {
+      "take": "p-creature-death-1",
+      "from": 0.011,
+      "seconds": 0.85,
+      "loud": -20
+    },
+    "creature-death-2": {
+      "take": "p-creature-death-1",
+      "from": 1.91,
+      "seconds": 0.95,
+      "loud": -20
+    },
+    "creature-death-3": {
+      "take": "p-creature-death-1",
+      "from": 3.9629,
+      "seconds": 0.65,
+      "loud": -20
+    },
+    "creature-death-4": {
+      "take": "p-creature-death-1",
+      "from": 7.7768,
+      "seconds": 1.2,
+      "loud": -20,
+      "fade": 0.4
+    },
+    "fall-1": {
+      "take": "e-fall-1",
+      "from": 0.0579,
+      "seconds": 0.65,
+      "loud": -18
+    },
+    "fall-2": {
+      "take": "e-fall-1",
+      "from": 2.0589,
+      "seconds": 0.65,
+      "loud": -18
+    },
+    "fall-3": {
+      "take": "e-fall-1",
+      "from": 4.0659,
+      "seconds": 0.65,
+      "loud": -18
+    },
+    "fall-4": {
+      "take": "e-fall-1",
+      "from": 6.0669,
+      "seconds": 0.7,
+      "loud": -18
+    },
+    "fall-5": {
+      "take": "e-fall-1",
+      "from": 8.0709,
+      "seconds": 0.6,
+      "loud": -18
+    },
+    "ui-select-1": {
+      "take": "e-ui-select",
+      "from": 0.0769,
+      "seconds": 0.09,
+      "loud": -29
+    },
+    "ui-select-2": {
+      "take": "e-ui-select",
+      "from": 0.785,
+      "seconds": 0.09,
+      "loud": -29
+    },
+    "ui-select-3": {
+      "take": "e-ui-select",
+      "from": 1.6615,
+      "seconds": 0.09,
+      "loud": -29
+    },
+    "ui-select-4": {
+      "take": "e-ui-select",
+      "from": 2.4905,
+      "seconds": 0.09,
+      "loud": -29
+    },
+    "ui-order-1": {
+      "take": "p-ui-order",
+      "from": 0.9699,
+      "seconds": 0.14,
+      "loud": -24.5
+    },
+    "ui-order-2": {
+      "take": "p-ui-order",
+      "from": 1.6749,
+      "seconds": 0.14,
+      "loud": -24.5
+    },
+    "ui-order-3": {
+      "take": "p-ui-order",
+      "from": 3.1589,
+      "seconds": 0.16,
+      "loud": -24.5
+    },
+    "ui-refused-1": {
+      "take": "p-ui-refused",
+      "from": 0.0219,
+      "seconds": 0.3,
+      "loud": -20,
+      "fade": 0.08
+    },
+    "ui-placed-1": {
+      "take": "e-ui-placed",
+      "from": 0.1479,
+      "seconds": 0.3,
+      "loud": -26
+    },
+    "ui-placed-2": {
+      "take": "e-ui-placed",
+      "from": 2.623,
+      "seconds": 0.3,
+      "loud": -26
+    },
+    "ui-finished-1": {
+      "take": "e-ui-finished",
+      "from": 1.193,
+      "seconds": 0.3,
+      "loud": -22.5
+    },
+    "ui-finished-2": {
+      "take": "e-ui-finished",
+      "from": 3.7665,
+      "seconds": 0.3,
+      "loud": -22.5
+    },
+    "ui-wave-1": {
+      "take": "p-ui-wave",
+      "from": 0.0789,
+      "seconds": 1.15,
+      "loud": -17,
+      "fade": 0.2
+    },
+    "ui-won-1": {
+      "take": "e-ui-won",
+      "from": 0.3349,
+      "seconds": 4,
+      "loud": -19,
+      "fade": 1.8,
+      "filter": "afade=t=in:d=0.15"
+    },
+    "ui-lost-1": {
+      "take": "e-ui-lost",
+      "from": 0.139,
+      "seconds": 4,
+      "loud": -19,
+      "fade": 1.4,
+      "filter": "lowshelf=f=90:g=-6"
+    }
+  },
+  "loops": {
+    "engine-light": {
+      "take": "e-engine-light",
+      "from": [0],
+      "seconds": 8,
+      "loud": -23
+    },
+    "engine-heavy": {
+      "take": "e-engine-heavy",
+      "from": [0, 3.7],
+      "seconds": 8,
+      "loud": -23
+    },
+    "scuttle": {
+      "take": "e-scuttle",
+      "from": [0, 3.1, 6.4],
+      "seconds": 8,
+      "loud": -23
+    },
+    "wind": {
+      "take": "e-wind",
+      "from": [0],
+      "seconds": 16,
+      "loud": -23
+    }
+  }
+}

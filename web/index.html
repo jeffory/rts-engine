@@ -26,6 +26,64 @@
         font: 14px/1.4 system-ui, sans-serif;
         font-variant-numeric: tabular-nums;
       }
+      #sound {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #ece5d6;
+        font: 14px/1.4 system-ui, sans-serif;
+      }
+      #sound div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 5px 6px 5px 12px;
+        border-radius: 4px;
+        background: rgb(26 22 17 / 0.78);
+      }
+      #sound div[hidden] {
+        display: none;
+      }
+      #sound label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      #sound input {
+        width: 130px;
+        margin: 0;
+        accent-color: #f0c35a;
+      }
+      #sound [type="button"] {
+        display: grid;
+        place-items: center;
+        min-width: 36px;
+        height: 34px;
+        padding: 0;
+        border: 1px solid #8a785e;
+        border-radius: 3px;
+        background: #4a3f31;
+        color: #f7f1e2;
+        font: inherit;
+        cursor: pointer;
+      }
+      #sound div [type="button"] {
+        padding: 0 9px;
+      }
+      #sound [type="button"]:hover {
+        background: #63533f;
+      }
+      #sound [type="button"][aria-pressed="true"] {
+        background: #8a3a26;
+        border-color: #d98a70;
+      }
+      #sound svg {
+        width: 22px;
+        height: 22px;
+      }
       #dev {
         position: fixed;
         left: 12px;
