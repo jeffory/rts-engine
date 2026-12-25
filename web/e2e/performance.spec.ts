@@ -122,6 +122,32 @@ test("400 units pushing through the gap drop no frames", async ({ page }) => {
   expect(moving.frames).toBeGreaterThan(290);
 });
 
+test("four squads digging drop no frames", async ({ page }) => {
+  await expectQuietMachine(page);
+  await openAt(page, "digging", 60);
+  await page.evaluate(() => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.select([...new Set(units)]);
+    window.rts?.camera({ x: 80, z: 126, distance: 70 });
+  });
+  await page.waitForTimeout(1000);
+  /** Metres still to go down, over all sections of the trench. */
+  const left = () =>
+    page.evaluate(() => {
+      const sections = window.rts?.trenches().flatMap((plan) => plan.sections) ?? [];
+      return sections.reduce((sum, section) => sum + section.left, 0);
+    });
+  const before = await left();
+  await page.evaluate(() => window.rts?.resume());
+  const digging = await frameGaps(page, 8000);
+  const tickMs = await page.evaluate(() => window.rts?.state().tickMs);
+  const dug = Math.round(before - (await left()));
+  console.log("digging", JSON.stringify({ digging, tickMs, dug }));
+  expect(dug).toBeGreaterThan(20);
+  expect(digging.late).toBe(0);
+  expect(digging.frames).toBeGreaterThan(464);
+});
+
 test("a crater is on screen soon after the shell lands", async ({ page }) => {
   await openAt(page, "sandbox", 0);
   const delays = await page.evaluate(async () => {

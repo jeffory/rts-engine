@@ -5,6 +5,7 @@ import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
 import type { Route } from "../sim/routes.ts";
+import { kindIn } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
 
@@ -57,7 +58,7 @@ export class CommandView {
     this.#rings.start();
     for (let i = 0; i < frame.count; i++) {
       if (!selection.has(frame.unitIds[i] ?? -1)) continue;
-      const kind = kinds[(frame.packed[i] ?? 0) & 0xffff];
+      const kind = kinds[kindIn(frame.packed[i] ?? 0)];
       const radius = (kind?.radius_cm ?? 40) / 100 + 0.25;
       this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, SELECTED);
     }

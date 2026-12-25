@@ -121,7 +121,7 @@ impl World {
                         e.facing = kind.turn_per_tick.apply(e.facing, aim);
                     }
                 }
-                let (pos, climbed) = grid.slide(e.pos, e.velocity, margin(grid), true);
+                let (pos, climbed) = grid.slide(e.pos, e.velocity, margin(grid), e.ahead);
                 e.pos = pos;
                 if climbed {
                     let ticks = grid.climb_distance() / kind.speed_per_tick;
@@ -379,7 +379,7 @@ impl World {
             let kind = self.units[usize::from(self.entities[i].unit.0)].kind;
             let grid = self.grid(kind);
             let from = self.entities[i].pos;
-            let (pos, _) = grid.slide(from, push.at_most(most), margin(grid), false);
+            let (pos, _) = grid.slide(from, push.at_most(most), margin(grid), Vec2::ZERO);
             self.entities[i].pos = pos;
         }
     }
@@ -747,5 +747,28 @@ mod tests {
         };
         assert!(!w.apply(PlayerId(0), &nobody));
         w.step();
+    }
+
+    #[test]
+    fn walking_past_others_in_a_trench_nobody_climbs_out() {
+        let mut terrain = Terrain::flat(96);
+        terrain.dig_trench(&[[500, 5_050], [9_000, 5_050]]);
+        let mut w = world(terrain);
+        for x in [3_000, 4_500, 6_000] {
+            spawn(&mut w, 0, "squad", [x, 5_050]);
+        }
+        let squad = spawn(&mut w, 0, "squad", [1_500, 5_050]);
+        go(&mut w, 0, &[squad], [7_500, 5_050]);
+        for tick in 0.. {
+            w.step();
+            assert!(tick < 600, "still not there");
+            for e in w.entities().iter().filter(|e| e.unit == squad) {
+                let [x, z] = e.pos.to_cm().map(|cm| (cm / 100) as usize);
+                assert!(w.terrain().height_cm(x, z) < -100, "out at {x}, {z}");
+            }
+            if w.unit_is_idle(squad) {
+                break;
+            }
+        }
     }
 }

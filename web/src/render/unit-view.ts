@@ -4,7 +4,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
+import { isDigging, kindIn, ownerIn } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { prepareInstances, uploadInstances } from "./instances.ts";
 
 const MAX_PER_MODEL = 1024;
 const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
@@ -23,6 +25,7 @@ interface Look {
 }
 
 const LOOKS: Record<string, Look> = {
+  engineer_squad: { model: "engineer", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness: 1.5 },
   rifle_squad: { model: "rifleman", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness: 1.6 },
   light_vehicle: {
     model: "light_vehicle",
@@ -76,6 +79,7 @@ export class UnitView {
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
   #frame = 0;
+  #seconds = 0;
 
   constructor(kinds: () => readonly UnitKind[]) {
     this.#kinds = kinds;
@@ -95,6 +99,7 @@ export class UnitView {
 
   update(frame: Frame, seconds: number, ground: TerrainField, lens: THREE.Camera): void {
     this.#frame++;
+    this.#seconds += seconds;
     this.#matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const mesh of this.#meshes.values()) mesh.count = 0;
@@ -102,7 +107,7 @@ export class UnitView {
     const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
-      const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, packed >>> 16];
+      const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const heading = frame.heading[i] ?? 0;
       const drop = this.#ease(frame.ids[i] ?? 0, x, ground.heightAt(x, z), z, seconds);
       const y = ground.heightAt(x, z) + drop;
@@ -110,20 +115,17 @@ export class UnitView {
       this.#sphere.radius = SHADOW_REACH_M;
       if (!this.#frustum.intersectsSphere(this.#sphere)) continue;
 
-      const look = LOOKS[kinds[packed & 0xffff]?.name ?? ""] ?? UNKNOWN;
+      const look = LOOKS[kinds[kindIn(packed)]?.name ?? ""] ?? UNKNOWN;
       const mesh = this.#meshes.get(look.model) ?? this.#meshes.get("");
       if (!mesh || mesh.count === MAX_PER_MODEL) continue;
       place(this.#matrix, ground, look.footing, heading, x, drop, z);
+      if (isDigging(packed)) swing(this.#matrix, this.#seconds, frame.ids[i] ?? 0);
       mesh.setMatrixAt(mesh.count, this.#matrix);
       const colour = this.#colours[owner % this.#colours.length];
       if (colour) mesh.setColorAt(mesh.count, colour);
       mesh.count++;
     }
-    for (const mesh of this.#meshes.values()) {
-      mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     for (const [id, walker] of this.#walkers) {
       if (walker.seen !== this.#frame) this.#walkers.delete(id);
     }
@@ -145,11 +147,8 @@ export class UnitView {
 
   #add(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): void {
     const mesh = new THREE.InstancedMesh(geometry, material, MAX_PER_MODEL);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    // Each entity is checked against the view above, so the mesh is not.
-    mesh.frustumCulled = false;
+    prepareInstances(mesh);
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.count = 0;
     this.#meshes.set(name, mesh);
     this.object.add(mesh);
   }
@@ -185,6 +184,14 @@ function place(
   back.crossVectors(side, up);
   out.makeBasis(side, up, back).setPosition(x, y + above, z);
 }
+
+/** Bends a digger forward and back. The models have no joints to move. */
+function swing(matrix: THREE.Matrix4, seconds: number, id: number): void {
+  const stroke = Math.sin(seconds * 5 + id * 1.7);
+  bend.makeRotationX(-0.2 - 0.24 * stroke).setPosition(0, -0.06 * stroke, 0);
+  matrix.multiply(bend);
+}
+const bend = new THREE.Matrix4();
 
 /** The model's own texture, with team paint on upper surfaces. */
 function unitMaterial(

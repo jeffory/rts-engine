@@ -1,4 +1,14 @@
 {
+  "engineer_squad": {
+    "members": 4,
+    "movement": "foot",
+    "speed_cm_s": 420,
+    "accel_cm_s2": 1600,
+    "turn_deg_s": 540,
+    "radius_cm": 35,
+    "spacing_cm": 160,
+    "digs_cm_s": 30
+  },
   "rifle_squad": {
     "members": 8,
     "movement": "foot",

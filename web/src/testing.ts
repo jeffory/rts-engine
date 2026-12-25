@@ -4,6 +4,16 @@ import { joinData } from "./sim/module.ts";
 
 export const TEST_FILES = {
   units: JSON.stringify({
+    sappers: {
+      members: 3,
+      movement: "foot",
+      speed_cm_s: 400,
+      accel_cm_s2: 1600,
+      turn_deg_s: 540,
+      radius_cm: 35,
+      spacing_cm: 150,
+      digs_cm_s: 40,
+    },
     squad: {
       members: 3,
       movement: "foot",

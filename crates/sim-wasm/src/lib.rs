@@ -6,9 +6,10 @@
 //! consumes them. Results come back through one shared output buffer. The
 //! host must copy it before the next call.
 
-use sim::command::{Action, Command, PlayerId, UnitId};
+use sim::command::{Action, Command, PlayerId};
+use sim::query::{Query, answer};
 use sim::session::Session;
-use sim::snapshot::{write_routes, write_snapshot, write_terrain};
+use sim::snapshot::{write_snapshot, write_terrain};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -20,7 +21,7 @@ struct Host {
     terrain: Vec<i32>,
     /// Version of each terrain chunk the host already has.
     terrain_seen: Vec<u32>,
-    routes: Vec<i32>,
+    answer: Vec<i32>,
 }
 
 thread_local! {
@@ -171,25 +172,32 @@ pub extern "C" fn terrain_ptr() -> *const i32 {
     with(|h| h.terrain.as_ptr())
 }
 
-/// Input: a list of unit ids as JSON. Writes where they are going. Returns the
-/// length in 32-bit words.
+/// Input: a `Query` as JSON. Returns 1 if it was understood. The answer is then
+/// at `answer_ptr`.
 #[unsafe(no_mangle)]
-pub extern "C" fn routes(len: usize) -> usize {
+pub extern "C" fn query(len: usize) -> u32 {
     with(|h| {
-        let units = h.input_text(0, len).ok();
-        let units: Vec<UnitId> = units
-            .and_then(|text| serde_json::from_str(text).ok())
-            .unwrap_or_default();
-        let mut out = std::mem::take(&mut h.routes);
-        write_routes(h.session().world(), &units, &mut out);
-        h.routes = out;
-        h.routes.len()
+        let query = h
+            .input_text(0, len)
+            .and_then(|t| serde_json::from_str::<Query>(t).map_err(|e| e.to_string()));
+        let result = query.map(|query| {
+            let mut out = std::mem::take(&mut h.answer);
+            answer(h.session().world(), &query, &mut out);
+            h.answer = out;
+        });
+        h.finish(result)
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn routes_ptr() -> *const i32 {
-    with(|h| h.routes.as_ptr())
+pub extern "C" fn answer_ptr() -> *const i32 {
+    with(|h| h.answer.as_ptr())
+}
+
+/// In 32-bit words.
+#[unsafe(no_mangle)]
+pub extern "C" fn answer_len() -> usize {
+    with(|h| h.answer.len())
 }
 
 /// Puts the run report in the text buffer as JSON.
@@ -223,7 +231,7 @@ pub extern "C" fn info() {
             .data()
             .units()
             .iter()
-            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm() }))
+            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO }))
             .collect();
         h.text = serde_json::json!({
             "map_size_m": session.world().terrain().size(),

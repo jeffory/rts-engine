@@ -1,6 +1,6 @@
 /** Messages between the page and the simulation worker. */
 
-import type { Action, BattleInfo, Report } from "./module.ts";
+import type { Action, BattleInfo, Query, Report } from "./module.ts";
 
 /** Requests that get a reply. */
 export interface Calls {
@@ -8,8 +8,7 @@ export interface Calls {
   command: { args: { player: number; action: Action }; result: undefined };
   pace: { args: { paused: boolean; speed: number }; result: undefined };
   step: { args: { ticks: number }; result: number };
-  /** Where these units are going, for `decodeRoutes`. */
-  routes: { args: { units: number[] }; result: ArrayBuffer };
+  query: { args: Query; result: ArrayBuffer };
   report: { args: undefined; result: Report };
   replay: { args: undefined; result: string };
   hash: { args: undefined; result: string };

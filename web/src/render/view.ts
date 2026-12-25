@@ -5,12 +5,14 @@ import type { Body } from "../input/pick-units.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
+import { kindIn, ownerIn } from "../sim/snapshot.ts";
 import { TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Atmosphere } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { TerrainView } from "./terrain-view.ts";
+import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
 
 /** The camera never gets closer to the ground than this. */
@@ -21,6 +23,7 @@ export class View {
   readonly terrain = new TerrainView();
   readonly units: UnitView;
   readonly commands: CommandView;
+  readonly trenches: TrenchMarks;
   readonly atmosphere: Atmosphere;
   readonly ground = new TerrainField();
 
@@ -41,10 +44,12 @@ export class View {
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
     this.units = new UnitView(unitKinds);
     this.commands = new CommandView(this.ground, unitKinds);
+    this.trenches = new TrenchMarks(this.ground);
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,
       this.units.object,
+      this.trenches.object,
       this.commands.object,
     );
     new ResizeObserver(() => this.#resize(container)).observe(container);
@@ -52,9 +57,14 @@ export class View {
   }
 
   /** Triangles and draw calls of the last frame, shadows included. */
-  get cost(): { triangles: number; calls: number; geometries: number } {
-    const { render, memory } = this.#renderer.info;
-    return { triangles: render.triangles, calls: render.calls, geometries: memory.geometries };
+  get cost(): { triangles: number; calls: number; geometries: number; programs: number } {
+    const { render, memory, programs } = this.#renderer.info;
+    return {
+      triangles: render.triangles,
+      calls: render.calls,
+      geometries: memory.geometries,
+      programs: programs?.length ?? 0,
+    };
   }
 
   setMap(size: number): void {
@@ -77,6 +87,14 @@ export class View {
     return pickGround(this.ground, origin.toArray(), direction.toArray());
   }
 
+  /** Where a point on the ground is on the page, if it is in front of us. */
+  onPage(x: number, z: number): { x: number; y: number } | undefined {
+    const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
+    const point = new THREE.Vector3(x, this.ground.heightAt(x, z), z).project(this.#lens);
+    if (point.z > 1) return undefined;
+    return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
+  }
+
   /** Everyone as they appear on the page now, for selecting. */
   bodies(frame: Frame): Body[] {
     const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
@@ -86,7 +104,7 @@ export class View {
     const bodies: Body[] = [];
     for (let i = 0; i < frame.count; i++) {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
-      const kind = (frame.packed[i] ?? 0) & 0xffff;
+      const kind = kindIn(frame.packed[i] ?? 0);
       point.set(x, this.ground.heightAt(x, z) + 1, z);
       const distance = point.distanceTo(this.#lens.position);
       point.project(this.#lens);
@@ -94,7 +112,7 @@ export class View {
       bodies.push({
         unit: frame.unitIds[i] ?? 0,
         kind,
-        owner: (frame.packed[i] ?? 0) >>> 16,
+        owner: ownerIn(frame.packed[i] ?? 0),
         x: left + ((point.x + 1) / 2) * width,
         y: top + ((1 - point.y) / 2) * height,
         radius: (((kinds[kind]?.radius_cm ?? 40) / 100) * 1.3 * perMetre) / distance,

@@ -16,6 +16,7 @@ pub mod fx;
 pub mod hash;
 pub mod map;
 pub mod nav;
+pub mod query;
 pub mod rng;
 pub mod scenario;
 pub mod session;
@@ -23,6 +24,7 @@ pub mod snapshot;
 pub mod terrain;
 #[cfg(test)]
 mod testing;
+pub mod trench;
 pub mod world;
 
 /// Simulation ticks per second.

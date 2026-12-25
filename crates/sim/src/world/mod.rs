@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod digging;
 mod movement;
 mod orders;
 
@@ -10,6 +11,7 @@ use crate::fx::{Fx, Vec2};
 use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
+use crate::trench::{TrenchId, TrenchPlan};
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
@@ -43,6 +45,35 @@ pub struct Entity {
     left: Fx,
     /// How many checks in a row it had hardly got any nearer.
     stalled: u8,
+    /// Where it digs, or is going to dig.
+    task: Option<Task>,
+}
+
+/// One of the two places on a section of trench.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct Task {
+    section: u16,
+    left: bool,
+}
+
+impl Entity {
+    /// Sends it somewhere, as if it had never been on the way anywhere else.
+    fn head_for(&mut self, goal: Option<Vec2>) {
+        self.goal = goal;
+        self.detour.clear();
+        self.detour_from = 0;
+        self.left = Fx::MAX;
+        self.stalled = 0;
+    }
+
+    fn start(&mut self, task: Task, spot: Vec2) {
+        self.task = Some(task);
+        self.head_for(Some(spot));
+    }
+
+    pub fn is_digging(&self) -> bool {
+        self.task.is_some() && self.goal.is_none()
+    }
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -52,6 +83,9 @@ pub enum Order {
         to: Vec2,
         /// This unit's place in the group, from there.
         offset: Vec2,
+    },
+    Dig {
+        trench: TrenchId,
     },
 }
 
@@ -84,6 +118,10 @@ pub struct World {
     units: Vec<Unit>,
     entities: Vec<Entity>,
     next_entity: u32,
+    /// Trenches that somebody ordered and that are not finished.
+    trenches: Vec<TrenchPlan>,
+    next_trench: u16,
+    trench_changes: u32,
 }
 
 impl World {
@@ -100,6 +138,9 @@ impl World {
             units: Vec::new(),
             entities: Vec::new(),
             next_entity: 0,
+            trenches: Vec::new(),
+            next_trench: 0,
+            trench_changes: 0,
         }
     }
 
@@ -164,6 +205,7 @@ impl World {
                 detour_from: 0,
                 left: Fx::MAX,
                 stalled: 0,
+                task: None,
             });
         }
         self.units.push(Unit {
@@ -200,6 +242,34 @@ impl World {
                 self.begin_orders(&units);
                 !units.is_empty()
             }
+            Action::Dig {
+                units,
+                line_cm,
+                queue,
+            } => {
+                let units = self.diggers(player, units);
+                if units.is_empty() {
+                    return false;
+                }
+                let Some(trench) = self.plan_trench(player, line_cm) else {
+                    return false;
+                };
+                self.give(&units, *queue, |_| Order::Dig { trench });
+                true
+            }
+            Action::ResumeDigging {
+                units,
+                trench,
+                queue,
+            } => {
+                let units = self.diggers(player, units);
+                if units.is_empty() || self.plan(*trench).is_none_or(|p| p.owner != player) {
+                    return false;
+                }
+                self.give(&units, *queue, |_| Order::Dig { trench: *trench });
+                true
+            }
+            Action::AbandonTrench { trench } => self.abandon_trench(player, *trench),
             Action::Explode {
                 at_cm,
                 radius_cm,
@@ -211,6 +281,8 @@ impl World {
                         (*radius_cm).min(MAX_CRATER_RADIUS_CM),
                         (*depth_cm).min(MAX_DEPTH_CM),
                     );
+                    // It may have undone somebody's work.
+                    self.trench_changes += 1;
                 }
                 self.sandbox
             }
@@ -229,6 +301,12 @@ impl World {
         units
     }
 
+    fn diggers(&self, player: PlayerId, ids: &[UnitId]) -> Vec<usize> {
+        let mut units = self.obeying(player, ids);
+        units.retain(|&i| self.data.unit(self.units[i].kind).digs_per_tick > Fx::ZERO);
+        units
+    }
+
     pub fn step(&mut self) {
         for grid in &mut self.grids {
             grid.update(&self.terrain);
@@ -236,6 +314,7 @@ impl World {
         let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
         self.check_routes(&finished);
         self.move_everyone();
+        self.dig_everyone();
         self.finish_orders();
         self.tick += 1;
     }

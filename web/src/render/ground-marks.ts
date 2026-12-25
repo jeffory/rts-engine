@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import type { TerrainField } from "../terrain/field.ts";
+import { prepareInstances, uploadInstances } from "./instances.ts";
 
 /** Distance over which the slope under a mark is measured. */
 const REACH_M = 0.5;
@@ -25,13 +26,14 @@ export class GroundMarks {
       toneMapped: false,
       fog: false,
       side: THREE.DoubleSide,
+      // Or Three.js would draw the back and the front one after the other.
+      forceSinglePass: true,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
     });
     this.object = new THREE.InstancedMesh(shape, material, capacity);
-    this.object.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.object.frustumCulled = false;
+    prepareInstances(this.object);
     this.#ground = ground;
     this.start();
     this.finish();
@@ -61,9 +63,7 @@ export class GroundMarks {
   }
 
   finish(): void {
-    this.object.visible = this.object.count > 0;
-    this.object.instanceMatrix.needsUpdate = true;
-    if (this.object.instanceColor) this.object.instanceColor.needsUpdate = true;
+    uploadInstances(this.object);
   }
 }
 

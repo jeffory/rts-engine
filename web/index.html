@@ -65,6 +65,49 @@
         color: #f7f1e2;
         font-variant-numeric: tabular-nums;
       }
+      #selection button {
+        margin: -4px -6px -4px 0;
+      }
+      #selection button,
+      #trench button {
+        font: inherit;
+        color: #f7f1e2;
+        background: #4a3f31;
+        border: 1px solid #8a785e;
+        border-radius: 3px;
+        padding: 3px 10px;
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      #selection button:hover,
+      #trench button:hover {
+        background: #63533f;
+      }
+      #trench {
+        position: fixed;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 8px 7px 12px;
+        border-radius: 4px;
+        background: rgb(26 22 17 / 0.86);
+        color: #f2ead2;
+        font: 14px/1.4 system-ui, sans-serif;
+        white-space: nowrap;
+      }
+      /* Only the numbers while the line is still being drawn. */
+      #trench.dragging {
+        pointer-events: none;
+        padding-right: 12px;
+      }
+      #trench.dragging button,
+      #trench[hidden],
+      #trench button[hidden] {
+        display: none;
+      }
+      .planning {
+        cursor: crosshair;
+      }
       #selection[hidden] {
         display: none;
       }

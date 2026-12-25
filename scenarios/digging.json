@@ -1,0 +1,254 @@
+{
+  "name": "digging",
+  "seed": 1,
+  "seeds": 8,
+  "ticks": 2400,
+  "map": {
+    "size_m": 256,
+    "ridges": [
+      {
+        "line_cm": [
+          [
+            -3000,
+            12800
+          ],
+          [
+            5200,
+            12800
+          ]
+        ],
+        "height_cm": 900,
+        "width_cm": 2400,
+        "flank_cm": 300
+      },
+      {
+        "line_cm": [
+          [
+            10800,
+            12800
+          ],
+          [
+            17800,
+            12800
+          ]
+        ],
+        "height_cm": 900,
+        "width_cm": 2400,
+        "flank_cm": 300
+      },
+      {
+        "line_cm": [
+          [
+            22200,
+            12800
+          ],
+          [
+            29000,
+            12800
+          ]
+        ],
+        "height_cm": 900,
+        "width_cm": 2400,
+        "flank_cm": 300
+      }
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [
+        8000,
+        2000
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [
+        7000,
+        5500
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [
+        6000,
+        9000
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        6500,
+        11500
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        7500,
+        11500
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        8500,
+        11500
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        9500,
+        11500
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "dig": {
+          "units": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "line_cm": [
+            [
+              5600,
+              12800
+            ],
+            [
+              10400,
+              12800
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "tick": 120,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            0
+          ],
+          "to_cm": [
+            8000,
+            22000
+          ]
+        }
+      }
+    },
+    {
+      "tick": 900,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            1
+          ],
+          "to_cm": [
+            8000,
+            20000
+          ]
+        }
+      }
+    },
+    {
+      "tick": 900,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            2
+          ],
+          "to_cm": [
+            7000,
+            12800
+          ]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    "all_idle",
+    {
+      "ground_depth": {
+        "at_cm": [
+          6700,
+          12800
+        ],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [
+          8000,
+          12800
+        ],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [
+          9300,
+          12800
+        ],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          0
+        ],
+        "at_cm": [
+          8000,
+          22000
+        ],
+        "radius_cm": 300
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          1
+        ],
+        "at_cm": [
+          8000,
+          20000
+        ],
+        "radius_cm": 300
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          2
+        ],
+        "at_cm": [
+          7000,
+          12800
+        ],
+        "radius_cm": 500
+      }
+    }
+  ]
+}

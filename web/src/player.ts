@@ -8,6 +8,7 @@ import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import type { Snapshot } from "./sim/snapshot.ts";
+import { Trenches } from "./trenches.ts";
 
 export const PLAYER = 0;
 
@@ -18,12 +19,13 @@ export class Player {
   readonly selection = new Selection();
   /** Shows where everybody is going, not just the selected units. */
   showAllRoutes = false;
-  /** Set by a tool that wants the left button for itself. */
+  /** Set by a tool of the developer panel that wants the left button. */
   claimed: () => boolean = () => false;
+  readonly trenches: Trenches;
 
   readonly #view: View;
   readonly #sim: SimClient;
-  readonly #hud = new Hud(this.selection);
+  readonly #hud = new Hud(this.selection, () => this.#planTrench());
   #nextRoutes = 0;
   #asking = false;
   #checked: Snapshot | undefined;
@@ -33,6 +35,10 @@ export class Player {
   constructor(view: View, sim: SimClient, surface: HTMLElement) {
     this.#view = view;
     this.#sim = sim;
+    this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
+      this.#order(action(this.selection.units));
+    });
+    const { tool } = this.trenches;
     new CommandInput(
       surface,
       this.selection,
@@ -42,11 +48,29 @@ export class Player {
         move: (units, at, queue) => {
           view.commands.ping(at.x, at.z);
           const to_cm: [number, number] = [Math.round(at.x * 100), Math.round(at.z * 100)];
-          this.#order({ move: { units, to_cm, queue } });
+          const trench = this.trenches.planAt(at.x, at.z);
+          const digs = trench === undefined ? new Set<number>() : this.#diggers();
+          const others = units.filter((unit) => !digs.has(unit));
+          if (others.length > 0) this.#order({ move: { units: others, to_cm, queue } });
+          if (trench !== undefined && digs.size > 0) {
+            this.#order({ resume_digging: { units: [...digs], trench, queue } });
+          }
         },
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
+        planTrench: () => this.#planTrench(),
+        confirm: (queue) => tool.confirm(queue),
+        cancel: () => {
+          const { active } = tool;
+          if (active) tool.stop();
+          return active;
+        },
+        abandon: (x, y) => {
+          const at = view.groundAt(x, y);
+          const trench = at && this.trenches.planAt(at.x, at.z);
+          if (trench !== undefined) this.#order({ abandon_trench: { trench } });
+        },
       },
       PLAYER,
     );
@@ -61,12 +85,27 @@ export class Player {
     }
     if (this.selection.version !== this.#listed) {
       this.#listed = this.selection.version;
-      this.#hud.update(newest, this.#sim.info?.unit_kinds.map(({ name }) => name) ?? []);
+      this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
+      if (this.#diggers().size === 0) this.trenches.tool.stop();
     }
+    this.trenches.frame();
     if (now >= this.#nextRoutes && !this.#asking) {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
     }
+  }
+
+  #planTrench(): void {
+    if (this.#diggers().size > 0) this.trenches.tool.start();
+  }
+
+  /** Selected units that can dig. */
+  #diggers(): Set<number> {
+    const { newest } = this.#sim.playback;
+    const kinds = this.#sim.info?.unit_kinds ?? [];
+    const digs = (i: number) => kinds[newest?.kindOf(i) ?? -1]?.digs ?? false;
+    const units = Array.from(newest?.unitIds ?? []);
+    return new Set(units.filter((unit, i) => this.selection.has(unit) && digs(i)));
   }
 
   #order(action: Action): void {
@@ -90,7 +129,7 @@ export class Player {
     }
     this.#asking = true;
     try {
-      const routes = decodeRoutes(await this.#sim.call("routes", { units }));
+      const routes = decodeRoutes(await this.#sim.call("query", { routes: { units } }));
       this.#view.commands.showRoutes(routes, all ? (unit) => owners.get(unit) ?? 0 : undefined);
     } finally {
       this.#asking = false;

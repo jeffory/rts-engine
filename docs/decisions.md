@@ -99,10 +99,43 @@ Known limits:
 - Routes hug the corners of the gap, because the shortest ones do, so a big group queues at both corners while the middle is less full. Making cells near obstacles cost more was tried at four strengths. At best the crossing took 7% less time. With two armies passing, half of the units arrived later at every strength, and the slowest of 8 runs got slower. Routes that react to crowding would solve it.
 - Units pushed off their place after arriving do not walk back.
 
+## Milestone 4: digging
+
+**A trench plan is part of the simulation.** It outlives the order that made it, so digging can stop, start again, and be taken over by another squad. Had the plan been part of the squad's order, the work would be forgotten with the next order. Plans belong to a player, who can have 64 at a time.
+
+**A plan is a row of sections about one metre long, and progress is read from the ground.** A section is done when its cells are at trench depth. Nothing else records how far the work has come, so a shell that lands in a half-dug trench cannot leave the plan and the ground disagreeing. A finished trench is the same, cell for cell, as one placed by a map file.
+
+**Sections go down in steps of 20 cm.** Every change of the ground costs route repairs and a rebuilt terrain chunk. In steps of one tick's work there would be 20 changes a second for each digger. In steps of 20 cm there are one or two.
+
+**Two people can work on a section, and they spread out first.** Each one takes the nearest section where nobody digs yet, and doubles up only when none is left. More diggers finish sooner until the trench is full of them.
+
+**The rules for where digging is possible exist once, in the simulation.** While the line is dragged, the page asks the simulation what the trench would be, and draws the answer. The same function lays out the real plan, so the preview cannot promise something else. The alternative, a copy of the rules in TypeScript, would have to be kept in step by hand.
+
+**Sections that cannot be dug are skipped, and the rest is dug.** Refusing the whole line because it touches a ruin would mean drawing it again in pieces. The preview marks them with a red cross, so that they differ in shape as well as in colour.
+
+**All questions from the page go through one read-only call.** It answers with routes, plans and previews now, and can answer with cover quality in the next milestone. Each snapshot carries a count of changes to plans, and the page asks for the plans when that count moves.
+
+**Digging is a number in the unit data (`digs_cm_s`).** Any unit that has it can dig. No code asks whether a unit is an engineer.
+
+**Infantry climb out of a trench only when that is where they are going.** Before, people who stepped aside for each other in a trench were pushed up its wall and stood outside. Now a push along or against the wall slides along it.
+
+**Diggers rock back and forth.** The generated models have no skeleton, so there is no digging animation to play. The movement is applied to the whole model.
+
+**Every shader is compiled while the page loads.** Three.js compiles a shader when it first draws a mesh that needs it. The first timber wall on a map without trenches cost 16 ms in one frame, and that frame came late. Meshes for units and marks now stay in the scene while they are empty, and a speck of timber, grass and stone is always drawn. A browser test counts shaders and fails if one is added during a battle.
+
+**The scenario `digging` is the gate for this milestone.** A light vehicle drives towards the nearer of two gaps in a rock wall while four squads dig a trench across it. At tick 270, 35 m short of it, the strip not yet dug has become too narrow for the vehicle, and it turns off to the other gap, 120 m further east. A heavy vehicle then crosses the trench and a rifle squad is sent into it. It passed with 40 seeds, and `check.sh` runs 8. A browser test checks that the route goes through the near gap first and through the far one afterwards.
+
+Known limits:
+
+- A section is blocked if any of its cells is, so a trench ends up to a metre short of a wall.
+- A trench cannot be filled in again on purpose. Shelling collapses it.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
 - After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
+- In a browser test, choose the tick for a half-finished state with care. All four members of a squad finish their sections at almost the same moment, and then nothing is half dug.
+- Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice in one project. Stop `npm run dev` before running `qa.sh`.

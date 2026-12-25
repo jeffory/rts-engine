@@ -1,5 +1,6 @@
 //! Commands: the only way anything outside the simulation can change it.
 
+use crate::trench::TrenchId;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,24 @@ pub enum Action {
     },
     Stop {
         units: Vec<UnitId>,
+    },
+    /// Digs a trench along a line. Units that cannot dig ignore this.
+    Dig {
+        units: Vec<UnitId>,
+        line_cm: Vec<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
+    /// Goes to work on a trench that was begun earlier.
+    ResumeDigging {
+        units: Vec<UnitId>,
+        trench: TrenchId,
+        #[serde(default)]
+        queue: bool,
+    },
+    /// Drops the plan of an unfinished trench. What is dug stays.
+    AbandonTrench {
+        trench: TrenchId,
     },
     /// Blows a crater anywhere. Only obeyed in scenarios marked `sandbox`.
     Explode {

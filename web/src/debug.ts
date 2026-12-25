@@ -49,14 +49,19 @@ export function createDebugApi(sim: SimClient, view: View, player: Player) {
     },
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
+    onPage: (x: number, z: number) => view.onPage(x, z),
     select: (units: number[]) => player.selection.replace(units),
     selected: () => player.selection.units,
+    /** Our unfinished trenches, as the page knows them. */
+    trenches: () => player.trenches.plans,
+    /** Whether the trench tool is in use. */
+    planning: () => player.trenches.tool.active,
     /** Order markers on screen at this moment. */
     pings: () => view.commands.pings,
     /** Where units are on the page, in pixels. */
     bodies: () => view.bodies(sim.playback.frame),
     async routes(units: number[]) {
-      return decodeRoutes(await sim.call("routes", { units }));
+      return decodeRoutes(await sim.call("query", { routes: { units } }));
     },
     /** What the last frame cost to draw. */
     cost: () => view.cost,

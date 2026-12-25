@@ -1,15 +1,15 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
-use crate::command::UnitId;
 use crate::terrain::{CHUNK, Terrain};
-use crate::world::{Entity, World};
+use crate::world::World;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 2;
-/// Version, tick, entity count, reserved.
+pub const SNAPSHOT_VERSION: i32 = 3;
+/// Version, tick, entity count, `World::trench_changes`.
 pub const HEADER_WORDS: usize = 4;
-/// Entity id, x, z, unit id, kind | owner << 16, facing. Positions are raw
+/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing. The only
+/// flag so far is 1, for someone who is digging. Positions are raw
 /// 16.16. Facing is x | z << 16, each a signed 16-bit number where 1 is 16384.
 pub const COLUMNS: usize = 6;
 
@@ -27,7 +27,7 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
         SNAPSHOT_VERSION,
         world.tick() as i32,
         entities.len() as i32,
-        0,
+        world.trench_changes() as i32,
     ]);
     out.extend(entities.iter().map(|e| e.id.0 as i32));
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
@@ -35,7 +35,8 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
     out.extend(entities.iter().map(|e| i32::from(e.unit.0)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
-        i32::from(unit.kind) | i32::from(unit.owner.0) << 16
+        let flags = i32::from(e.is_digging());
+        i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
     out.extend(
         entities
@@ -79,37 +80,12 @@ pub fn write_terrain(terrain: &Terrain, seen: &mut Vec<u32>, out: &mut Vec<i32>)
     count
 }
 
-/// Where units are going, for overlays and order feedback. Per unit: its id,
-/// the number of points on its route, the number of places its members are
-/// making for, then x and z of each in centimetres.
-pub fn write_routes(world: &World, units: &[UnitId], out: &mut Vec<i32>) {
-    out.clear();
-    for &id in units {
-        let route = world.route_ahead(id);
-        let Some(unit) = world.units().get(usize::from(id.0)) else {
-            continue;
-        };
-        let member = |e: &&Entity| unit.members.binary_search(&e.id).is_ok();
-        let goals = world
-            .entities()
-            .iter()
-            .filter(member)
-            .filter_map(|e| e.goal);
-        let start = out.len();
-        out.extend([i32::from(id.0), route.len() as i32, 0]);
-        out.extend(route.iter().flat_map(|p| p.to_cm()));
-        let before = out.len();
-        out.extend(goals.flat_map(|p| p.to_cm()));
-        out[start + 2] = ((out.len() - before) / 2) as i32;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::{Action, PlayerId};
+    use crate::command::PlayerId;
     use crate::data::GameData;
-    use crate::fx::{Fx, Vec2};
+    use crate::fx::Vec2;
     use crate::terrain::{CHUNK, Surface};
     use crate::world::World;
     use alloc::vec::Vec;
@@ -183,48 +159,5 @@ mod tests {
         assert_eq!((heights as i16, (heights >> 16) as i16), (50, -250));
         let surfaces = chunk[1 + CHUNK * CHUNK + cell / 4];
         assert_eq!(surfaces.to_le_bytes()[cell % 4], Surface::Masonry as u8);
-    }
-
-    #[test]
-    fn routes_lead_round_obstacles_and_on_to_queued_orders() {
-        let mut terrain = Terrain::flat(64);
-        for x in 0..50 {
-            terrain.build_wall(x, 32, 300);
-        }
-        let data = GameData::from_json(crate::testing::DATA).unwrap();
-        let squad = data.find_unit("squad").unwrap();
-        let mut world = World::new(data, terrain, 1);
-        let id = world.spawn_unit(PlayerId(0), squad, Vec2::from_cm([1_000, 1_000]));
-        for (to_cm, queue) in [([1_000, 5_500], false), ([4_000, 5_500], true)] {
-            let units = alloc::vec![id];
-            world.apply(
-                PlayerId(0),
-                &Action::Move {
-                    units,
-                    to_cm,
-                    queue,
-                },
-            );
-        }
-        world.step();
-        let mut out = Vec::new();
-        write_routes(&world, &[id, UnitId(99)], &mut out);
-
-        let (points, places) = (out[1] as usize, out[2] as usize);
-        assert_eq!((out[0], places), (0, 4));
-        assert_eq!(out.len(), 3 + 2 * (points + places), "nothing for unit 99");
-        let route: Vec<&[i32]> = out[3..3 + 2 * points].chunks(2).collect();
-        assert!(
-            route.iter().any(|p| p[0] > 4_900),
-            "round the wall: {route:?}"
-        );
-        assert!(
-            (route[points - 1][0] - 4_000).abs() < 300,
-            "the queued order"
-        );
-        for pair in route.windows(2) {
-            let leg = Vec2::from_cm([pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]]);
-            assert!(leg.length() < Fx::from_int(50));
-        }
     }
 }

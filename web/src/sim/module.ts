@@ -3,13 +3,28 @@
 export type Action =
   | { move: { units: number[]; to_cm: [number, number]; queue?: boolean } }
   | { stop: { units: number[] } }
+  /** Units that cannot dig ignore these two. */
+  | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
+  | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
+  | { abandon_trench: { trench: number } }
   /** Obeyed only in scenarios marked `sandbox`. */
   | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } };
+
+/** Questions that change nothing. See `crates/sim/src/query.rs`. */
+export type Query =
+  /** Where units are going, for `decodeRoutes`. */
+  | { routes: { units: number[] } }
+  /** All unfinished trenches, for `decodeTrenches`. */
+  | "trenches"
+  /** What a trench along this line would be, for `decodeTrenches`. */
+  | { trench_preview: { line_cm: [number, number][] } };
 
 export interface UnitKind {
   name: string;
   /** Of one member's body. */
   radius_cm: number;
+  /** Whether it can dig trenches. */
+  digs: boolean;
 }
 
 export interface BattleInfo {
@@ -47,8 +62,9 @@ interface Exports {
   snapshot_ptr(): number;
   terrain(): number;
   terrain_ptr(): number;
-  routes(len: number): number;
-  routes_ptr(): number;
+  query(len: number): number;
+  answer_ptr(): number;
+  answer_len(): number;
   report(): void;
   replay(): void;
   hash(): void;
@@ -136,15 +152,14 @@ export class SimModule {
     });
   }
 
-  /** Where units are going. Read it with `decodeRoutes`. */
-  routes(units: readonly number[]): ArrayBuffer {
-    const bytes = this.#encoder.encode(JSON.stringify(units));
+  query(query: Query): ArrayBuffer {
+    const bytes = this.#encoder.encode(JSON.stringify(query));
     return this.#guard(() => {
       const address = this.#wasm.input(bytes.length);
       new Uint8Array(this.#wasm.memory.buffer, address, bytes.length).set(bytes);
-      const words = this.#wasm.routes(bytes.length);
-      const { memory, routes_ptr } = this.#wasm;
-      return new Int32Array(memory.buffer, routes_ptr(), words).slice().buffer;
+      this.#check(this.#wasm.query(bytes.length));
+      const { memory, answer_ptr, answer_len } = this.#wasm;
+      return new Int32Array(memory.buffer, answer_ptr(), answer_len()).slice().buffer;
     });
   }
 

@@ -31,7 +31,11 @@ target/release/sim-cli replay saved.replay.json
 | 1 to 9 | Select a group. Twice in a row also moves the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | S | Stop |
-| Escape | Clear the selection |
+| D, then drag | Plan a trench, with engineers selected. Red crosses mark what cannot be dug |
+| Enter | Dig the planned trench. With Shift, after the orders already given |
+| Right-click on an unfinished trench | Send the selected engineers to go on with it |
+| Delete, over an unfinished trench | Give the plan up. What has been dug stays |
+| Escape | Put the trench tool away, or clear the selection |
 
 Development builds have a panel at the bottom left with overlays and, in the default `sandbox` scenario, a choice of shells to drop with a click.
 

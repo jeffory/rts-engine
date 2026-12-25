@@ -22,6 +22,13 @@ export interface CommandTarget {
   centre(units: number[]): void;
   /** A click that selects nothing because a tool has claimed the left button. */
   claimed(): boolean;
+  planTrench(): void;
+  /** Goes ahead with what the current tool shows. */
+  confirm(queue: boolean): void;
+  /** Puts the current tool away. Returns false if there is none. */
+  cancel(): boolean;
+  /** Drops the trench plan at a point on the page. */
+  abandon(x: number, y: number): void;
 }
 
 export class CommandInput {
@@ -32,6 +39,7 @@ export class CommandInput {
   #start: { x: number; y: number } | undefined;
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
+  #pointer = { x: -1, y: -1 };
 
   constructor(view: HTMLElement, selection: Selection, target: CommandTarget, player: number) {
     this.#selection = selection;
@@ -50,6 +58,7 @@ export class CommandInput {
       if (event.button === 2) this.#send(event);
     });
     view.addEventListener("pointermove", (event) => {
+      this.#pointer = { x: event.clientX, y: event.clientY };
       if (this.#start) this.#draw(this.#dragged(event));
     });
     view.addEventListener("pointerup", (event) => {
@@ -135,7 +144,13 @@ export class CommandInput {
       return;
     } else if (event.code === "KeyS" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
-    } else if (event.code === "Escape") {
+    } else if (event.code === "KeyD") {
+      this.#target.planTrench();
+    } else if (event.code === "Enter") {
+      this.#target.confirm(event.shiftKey);
+    } else if (event.code === "Delete" || event.code === "Backspace") {
+      this.#target.abandon(this.#pointer.x, this.#pointer.y);
+    } else if (event.code === "Escape" && !this.#target.cancel()) {
       this.#selection.clear();
     }
   }

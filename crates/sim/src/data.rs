@@ -41,6 +41,10 @@ struct UnitDef {
     /// Size of the space one member takes up.
     radius_cm: i32,
     spacing_cm: i32,
+    /// How much deeper one member makes a metre of trench per second. Units
+    /// without this cannot dig.
+    #[serde(default)]
+    digs_cm_s: i32,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -56,6 +60,8 @@ pub struct UnitKind {
     pub radius: Fx,
     /// Distance between neighbours in formation.
     pub spacing: Fx,
+    /// In metres. Zero if it cannot dig.
+    pub digs_per_tick: Fx,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -95,6 +101,9 @@ impl GameData {
                 def.radius_cm,
                 def.spacing_cm,
             ];
+            if !(0..=400).contains(&def.digs_cm_s) {
+                return Err(format!("unit data: {name}: digs_cm_s must be 0 to 400"));
+            }
             if positive.iter().any(|&v| v <= 0) || def.speed_cm_s > fastest * 6 / 5 {
                 return Err(format!(
                     "unit data: {name}: members and sizes must be positive, and speed_cm_s at most {}",
@@ -114,6 +123,7 @@ impl GameData {
                 turn_per_tick: Turn::from_degrees(def.turn_deg_s, TICK_RATE),
                 radius: Fx::from_cm(def.radius_cm),
                 spacing: Fx::from_cm(def.spacing_cm),
+                digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
                 name: name.to_string(),
             });
         }

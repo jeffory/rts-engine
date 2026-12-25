@@ -287,8 +287,8 @@ mod tests {
                 break;
             }
             let way = flows.view(key).unwrap().direction(grid, grid.cell_at(pos));
-            let by = way.expect("on the field").with_length(step);
-            pos = grid.slide(pos, by, Fx::from_cm(20), true).0;
+            let way = way.expect("on the field");
+            pos = grid.slide(pos, way * step, Fx::from_cm(20), way).0;
             walked += step;
         }
         (pos, walked)
@@ -343,8 +343,8 @@ mod tests {
             for _ in 0..1_000 {
                 let cell = grids[0].cell_at(pos);
                 let way = flows.view(key).unwrap().direction(&grids[0], cell).unwrap();
-                let by = way.with_length(Fx::from_cm(20));
-                let (next, climbed) = grids[0].slide(pos, by, Fx::from_cm(20), true);
+                let step = Fx::from_cm(20);
+                let (next, climbed) = grids[0].slide(pos, way * step, step, way);
                 pos = next;
                 climbs += i32::from(climbed);
             }

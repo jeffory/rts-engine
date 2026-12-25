@@ -74,6 +74,16 @@
       "player": 1,
       "kind": "light_vehicle",
       "at_cm": [15000, 5200]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [10200, 18000]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [14600, 17800]
     }
   ]
 }

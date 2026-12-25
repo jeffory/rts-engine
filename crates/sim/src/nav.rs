@@ -49,8 +49,17 @@ pub const OPEN_COST: i32 = 16;
 /// Region of cells in a hole so small that whoever is in it has to be let out.
 const TRAP: u32 = u32::MAX;
 const TRAP_CELLS: usize = 150;
+/// Someone climbs a wall only if the way they mean to go leads at least this
+/// far into it per metre. Being jostled along a trench is no reason to leave.
+const CLIMB_ANGLE_CM: i32 = 50;
 /// Even the steepest ground is not slower than this.
 const SLOWEST_PERCENT: i32 = 40;
+
+/// How much of a direction points to one side of a cell.
+fn towards(way: Vec2, side: usize) -> Fx {
+    let (dx, dz) = SIDES[side];
+    way.x * Fx::from_int(dx) + way.z * Fx::from_int(dz)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -396,8 +405,10 @@ impl NavGrid {
     }
 
     /// Moves by less than a cell, sliding along anything in the way and
-    /// keeping `margin` from it. Also says whether that was a climb.
-    pub fn slide(&self, from: Vec2, by: Vec2, margin: Fx, may_climb: bool) -> (Vec2, bool) {
+    /// keeping `margin` from it. `ahead` is the way someone means to go, with
+    /// length 1. They climb only where that leads into a wall, and never if it
+    /// is zero. Also says whether that was a climb.
+    pub fn slide(&self, from: Vec2, by: Vec2, margin: Fx, ahead: Vec2) -> (Vec2, bool) {
         let mut pos = from;
         let mut climbed = false;
         let edge = Fx::from_raw(1);
@@ -413,7 +424,7 @@ impl NavGrid {
             let links = self.links(cell);
             let trapped = self.trapped(cell);
             let open = |side: usize| match (links & (1 << side) != 0, links & (0x10 << side) != 0) {
-                (true, climb) => may_climb || !climb,
+                (true, climb) => !climb || towards(ahead, side) > Fx::from_cm(CLIMB_ANGLE_CM),
                 (false, scramble) => scramble && trapped,
             };
             let (low, high) = (Fx::from_int(index), Fx::from_int(index + 1));
@@ -740,7 +751,7 @@ pub(crate) mod tests {
         let margin = Fx::from_cm(30);
         let mut pos = at(3_900, 1_000);
         for _ in 0..20 {
-            pos = grid.slide(pos, at(20, 20), margin, true).0;
+            pos = grid.slide(pos, at(20, 20), margin, Vec2::ZERO).0;
         }
         assert_eq!(pos.to_cm(), [3_970, 1_400]);
     }
@@ -751,13 +762,15 @@ pub(crate) mod tests {
         let floor = at(3_200, 3_200);
         let mut pushed = floor;
         for _ in 0..40 {
-            pushed = grid.slide(pushed, at(0, -20), Fx::ZERO, false).0;
+            pushed = grid.slide(pushed, at(0, -20), Fx::ZERO, Vec2::ZERO).0;
+            // Not even if it helps them on their way along the trench.
+            pushed = grid.slide(pushed, at(0, -20), Fx::ZERO, at(97, -20)).0;
         }
         assert!(pushed.z >= Fx::from_int(31), "{pushed:?}");
         let mut climbs = 0;
         let mut walked = floor;
         for _ in 0..40 {
-            let (pos, climbed) = grid.slide(walked, at(0, -20), Fx::ZERO, true);
+            let (pos, climbed) = grid.slide(walked, at(0, -20), Fx::ZERO, at(60, -80));
             walked = pos;
             climbs += u32::from(climbed);
         }
@@ -785,7 +798,7 @@ pub(crate) mod tests {
 
         let crawl = |mut pos: Vec2| {
             for _ in 0..60 {
-                pos = grid.slide(pos, at(20, 0), Fx::ZERO, true).0;
+                pos = grid.slide(pos, at(20, 0), Fx::ZERO, at(100, 0)).0;
             }
             pos.to_cm()[0]
         };

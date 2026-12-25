@@ -15,6 +15,7 @@ export class TerrainView {
   /** Outlines each chunk, brightest just after it was rebuilt. */
   readonly rebuilt = new THREE.Group();
 
+  readonly #chunkRoot = new THREE.Group();
   readonly #worker = new Worker(new URL("../terrain/mesh.worker.ts", import.meta.url), {
     type: "module",
   });
@@ -35,6 +36,7 @@ export class TerrainView {
 
   constructor() {
     this.rebuilt.visible = false;
+    this.object.add(this.#chunkRoot, this.#specks());
     this.#worker.onmessage = ({ data }: MessageEvent<MeshBatch>) => this.#show(data);
     this.#worker.onerror = (event) => console.error(`terrain worker: ${event.message}`);
   }
@@ -61,6 +63,26 @@ export class TerrainView {
     }
   }
 
+  /**
+   * One of each thing that only some chunks have, too small to see. They are
+   * always drawn, so that their shaders are compiled while the page loads and
+   * not when the first trench comes into view, where it would cost a frame.
+   */
+  #specks(): THREE.Group {
+    const wood = new THREE.BufferGeometry();
+    wood.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+    wood.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
+    wood.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+    const none = new Float32Array(16);
+    const specks = new THREE.Group();
+    const grass = instances(this.#tuft, this.#straw, none);
+    grass.receiveShadow = true;
+    specks.add(shadowed(new THREE.Mesh(wood, this.#wood)), grass);
+    specks.add(shadowed(instances(this.#pebble, this.#stone, none)));
+    for (const speck of specks.children) speck.frustumCulled = false;
+    return specks;
+  }
+
   #show({ size, patches, chunks }: MeshBatch): void {
     this.#shown += patches;
     if (size !== this.#size) this.#layOut(size);
@@ -75,7 +97,7 @@ export class TerrainView {
       (outline.material as THREE.Material).dispose();
     }
     this.#chunks.length = 0;
-    this.object.clear();
+    this.#chunkRoot.clear();
     this.rebuilt.clear();
     for (let i = 0; i < (size / CHUNK) ** 2; i++) {
       const box = new THREE.EdgesGeometry(new THREE.BoxGeometry(CHUNK - 0.6, 0.1, CHUNK - 0.6));
@@ -83,7 +105,7 @@ export class TerrainView {
       const outline = new THREE.LineSegments(box, material);
       const group = new THREE.Group();
       this.#chunks.push({ group, outline, age: REBUILT_SECONDS });
-      this.object.add(group);
+      this.#chunkRoot.add(group);
       this.rebuilt.add(outline);
     }
   }

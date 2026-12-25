@@ -30,6 +30,7 @@ impl World {
         let widest = units.iter().map(|&i| self.width(self.units[i].kind)).max();
         let gap = widest.unwrap_or(Fx::ZERO) + Fx::from_cm(UNIT_GAP_CM);
         let rows = units.len().div_ceil(columns);
+        let mut offsets = alloc::vec![Vec2::ZERO; self.units.len()];
         for (row, units) in sorted.chunks(columns).enumerate() {
             let mut units: Vec<(Fx, usize)> = units
                 .iter()
@@ -37,14 +38,24 @@ impl World {
                 .collect();
             units.sort();
             for (column, &(_, i)) in units.iter().enumerate() {
-                let offset =
+                offsets[i] =
                     side * centred(column, units.len(), gap) + -ahead * centred(row, rows, gap);
-                let unit = &mut self.units[i];
-                if !queue {
-                    unit.orders.clear();
-                }
-                unit.orders.push_back(Order::Move { to, offset });
             }
+        }
+        self.give(units, queue, |i| Order::Move {
+            to,
+            offset: offsets[i],
+        });
+    }
+
+    /// Gives each unit an order, after those it has or in their place.
+    pub(super) fn give(&mut self, units: &[usize], queue: bool, order: impl Fn(usize) -> Order) {
+        for &i in units {
+            let unit = &mut self.units[i];
+            if !queue {
+                unit.orders.clear();
+            }
+            unit.orders.push_back(order(i));
         }
         let starting: Vec<usize> = units
             .iter()
@@ -62,11 +73,8 @@ impl World {
             (unit.route, unit.diverted) = (None, false);
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
-                self.entities[e].goal = None;
-                self.entities[e].detour.clear();
-                self.entities[e].detour_from = 0;
-                self.entities[e].left = Fx::MAX;
-                self.entities[e].stalled = 0;
+                self.entities[e].head_for(None);
+                self.entities[e].task = None;
             }
         }
         if units.iter().all(|&i| self.units[i].orders.is_empty()) {
@@ -77,16 +85,26 @@ impl World {
         let mut hubs: Vec<(FieldKey, u32, Vec2)> = Vec::new();
         for &i in units {
             let kind = self.units[i].kind;
-            let Some(&Order::Move { to, offset }) = self.units[i].orders.front() else {
+            let Some(order) = self.units[i].orders.front().cloned() else {
                 continue;
             };
             let class = self.data.unit(kind).movement;
             let start = self.position(i, false);
-            let grid = &mut self.grids[usize::from(class)];
-            grid.refresh_regions();
-            let grid = &*grid;
+            self.grids[usize::from(class)].refresh_regions();
+            let grid = &self.grids[usize::from(class)];
             let Some(region) = grid.region_near(start) else {
                 continue;
+            };
+            let (to, offset) = match order {
+                Order::Move { to, offset } => (to, offset),
+                Order::Dig { trench } => {
+                    let reachable = |at| grid.region(grid.cell_at(at)) == region;
+                    let plan = self.plan(trench);
+                    match plan.and_then(|p| self.next_stretch(p, start, reachable)) {
+                        Some(at) => (at, Vec2::ZERO),
+                        None => continue,
+                    }
+                }
             };
             let known = hubs
                 .iter()
@@ -106,8 +124,12 @@ impl World {
             let middle = if diverted { grid.centre(hub) } else { to };
             let ahead = heading(start, middle);
             let route = (class, hub);
-            let places = self.places(kind, middle + offset, ahead, Some((route, &mut claims)));
-            self.assign(i, &places);
+            if let Order::Dig { trench } = order {
+                self.share_out_digging(i, trench, to);
+            } else {
+                let places = self.places(kind, middle + offset, ahead, Some((route, &mut claims)));
+                self.assign(i, &places);
+            }
             self.units[i].route = Some(route);
             self.units[i].diverted = diverted;
             self.flows.request(route);
@@ -238,7 +260,10 @@ impl World {
         let mut next = Vec::new();
         for i in 0..self.units.len() {
             let unit = &self.units[i];
-            let done = |m: &super::EntityId| self.entities[self.index_of(*m)].goal.is_none();
+            let done = |m: &super::EntityId| {
+                let e = &self.entities[self.index_of(*m)];
+                e.goal.is_none() && e.task.is_none()
+            };
             if !unit.orders.is_empty() && unit.members.iter().all(done) {
                 self.units[i].orders.pop_front();
                 next.push(i);
@@ -255,10 +280,17 @@ impl World {
     /// Where a unit is, or where its last order will take it.
     fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
         let unit = &self.units[unit];
-        if let (true, Some(Order::Move { to, offset })) = (after_orders, unit.orders.back()) {
-            return *to + *offset;
+        let last = unit.orders.back().filter(|_| after_orders);
+        last.and_then(|order| self.target(order))
+            .unwrap_or_else(|| self.entities[self.index_of(unit.members[0])].pos)
+    }
+
+    /// Where an order leads. For a trench that is its far end.
+    fn target(&self, order: &Order) -> Option<Vec2> {
+        match order {
+            Order::Move { to, offset } => Some(self.clamp_to_map(*to + *offset)),
+            Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
         }
-        self.entities[self.index_of(unit.members[0])].pos
     }
 
     fn middle_of(&self, units: &[usize], after_orders: bool) -> Vec2 {
@@ -302,7 +334,7 @@ impl World {
                 let Some(way) = way.filter(|&way| way != Vec2::ZERO) else {
                     break;
                 };
-                pos = grid.slide(pos, way * Fx::from_cm(50), Fx::ZERO, true).0;
+                pos = grid.slide(pos, way * Fx::from_cm(50), Fx::ZERO, way).0;
                 if step % 6 == 0 {
                     points.push(pos);
                 }
@@ -310,7 +342,7 @@ impl World {
         }
         points.extend(leader.goal);
         let queued = unit.orders.iter().skip(1);
-        points.extend(queued.map(|Order::Move { to, offset }| self.clamp_to_map(*to + *offset)));
+        points.extend(queued.filter_map(|order| self.target(order)));
         points
     }
 

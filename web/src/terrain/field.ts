@@ -144,6 +144,21 @@ export class TerrainField {
     return sum / count / 100;
   }
 
+  /** The middle of the nearest cell of finished trench, if one is that close. */
+  trenchNear(x: number, z: number, reach: number): [x: number, z: number] | undefined {
+    let best: [number, number] | undefined;
+    let nearest = reach;
+    for (let cz = Math.floor(z - reach); cz <= z + reach; cz++) {
+      for (let cx = Math.floor(x - reach); cx <= x + reach; cx++) {
+        if (cx < 0 || cz < 0 || cx >= this.size || cz >= this.size) continue;
+        if (this.surface[this.index(cx, cz)] !== Surface.Trench) continue;
+        const distance = Math.hypot(cx + 0.5 - x, cz + 0.5 - z);
+        if (distance <= nearest) [nearest, best] = [distance, [cx + 0.5, cz + 0.5]];
+      }
+    }
+    return best;
+  }
+
   /** Height of the ground in metres. Points off the map use the nearest edge. */
   heightAt(x: number, z: number): number {
     if (this.size === 0) return 0;

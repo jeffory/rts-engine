@@ -104,7 +104,7 @@ impl Terrain {
 
     /// `set` for loose earth, which has depth and spoil limits. Ground that is
     /// already higher, such as a wall, may stay but not grow.
-    fn move_earth(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
+    pub(crate) fn move_earth(&mut self, x: usize, z: usize, height_cm: i32, surface: Surface) {
         let original = self.original_cm(x, z);
         let top = self.height_cm(x, z).max(original + MAX_SPOIL_CM);
         self.set(x, z, height_cm.clamp(original - MAX_DEPTH_CM, top), surface);
@@ -220,9 +220,9 @@ impl Terrain {
     }
 }
 
-const TRENCH_HALF_WIDTH_CM: i32 = 110;
+pub(crate) const TRENCH_HALF_WIDTH_CM: i32 = 110;
 /// From the middle of the trench to the outer foot of its bank.
-const TRENCH_BANK_CM: i32 = 270;
+pub(crate) const TRENCH_BANK_CM: i32 = 270;
 /// The most that neighbouring cells of loose earth differ after settling.
 const STEEPEST_STEP_CM: i32 = 100;
 
@@ -231,36 +231,47 @@ fn centimetres(value: i32) -> i16 {
     value.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
 }
 
-fn cell_centre_cm(x: usize, z: usize) -> [i32; 2] {
+pub(crate) fn cell_centre_cm(x: usize, z: usize) -> [i32; 2] {
     [x as i32 * 100 + 50, z as i32 * 100 + 50]
 }
 
 /// Distance to the nearest part of a line through the points. A single point
 /// is a line of no length.
 pub(crate) fn distance_to_line_cm(p: [i32; 2], line_cm: &[[i32; 2]]) -> i32 {
+    nearest_on_line_cm(p, line_cm).0
+}
+
+/// How far it is to a line, and how far along the line the nearest part is.
+pub(crate) fn nearest_on_line_cm(p: [i32; 2], line_cm: &[[i32; 2]]) -> (i32, i32) {
     let square = |v: [i64; 2]| v[0] * v[0] + v[1] * v[1];
-    let sub = |a: [i32; 2], b: [i32; 2]| {
-        [
-            i64::from(a[0]) - i64::from(b[0]),
-            i64::from(a[1]) - i64::from(b[1]),
-        ]
+    let sub = |a: [i32; 2], b: [i32; 2]| [0, 1].map(|i| i64::from(a[i]) - i64::from(b[i]));
+    let narrow = |v: i64| i32::try_from(v).unwrap_or(i32::MAX);
+    if let [only] = line_cm {
+        return (narrow(square(sub(p, *only)).isqrt()), 0);
+    }
+    let mut best = (i64::MAX, 0);
+    let mut before = 0;
+    for pair in line_cm.windows(2) {
+        let (way, offset) = (sub(pair[1], pair[0]), sub(p, pair[0]));
+        let squared = square(way).max(1);
+        let length = square(way).isqrt();
+        let t = (offset[0] * way[0] + offset[1] * way[1]).clamp(0, squared);
+        let distance = square([0, 1].map(|i| offset[i] - way[i] * t / squared));
+        if distance < best.0 {
+            best = (distance, before + length * t / squared);
+        }
+        before += length;
+    }
+    (narrow(best.0.isqrt()), narrow(best.1))
+}
+
+pub(crate) fn line_length_cm(line_cm: &[[i32; 2]]) -> i32 {
+    let length = |pair: &[[i32; 2]]| {
+        let way = [0, 1].map(|i| i64::from(pair[1][i]) - i64::from(pair[0][i]));
+        (way[0] * way[0] + way[1] * way[1]).isqrt()
     };
-    let to_segment = |a: [i32; 2], b: [i32; 2]| {
-        let (along, offset) = (sub(b, a), sub(p, a));
-        let length = square(along).max(1);
-        let t = (offset[0] * along[0] + offset[1] * along[1]).clamp(0, length);
-        let nearest = |i: usize| offset[i] - along[i] * t / length;
-        square([nearest(0), nearest(1)])
-    };
-    let nearest = match line_cm {
-        [only] => square(sub(p, *only)),
-        _ => line_cm
-            .windows(2)
-            .map(|w| to_segment(w[0], w[1]))
-            .min()
-            .unwrap_or(i64::MAX),
-    };
-    i32::try_from(nearest.isqrt()).unwrap_or(i32::MAX)
+    let total: i64 = line_cm.windows(2).map(length).sum();
+    i32::try_from(total).unwrap_or(i32::MAX)
 }
 
 /// A rectangle of cells, row by row.

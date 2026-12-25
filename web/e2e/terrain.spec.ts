@@ -41,6 +41,30 @@ test("a battle that is not a sandbox ignores clicks", async ({ page }) => {
   expect(await hash()).toBe(untouched);
 });
 
+test("nothing that turns up during a battle needs a new shader", async ({ page }) => {
+  // Compiling one takes longer than a frame. This map starts without trenches.
+  await openAt(page, "digging", 1);
+  const look = async (x: number, z: number) => {
+    await page.evaluate(([x, z]) => window.rts?.camera({ x, z, distance: 70 }), [x, z] as const);
+    await page.waitForTimeout(500);
+    return page.evaluate(() => window.rts?.cost().programs);
+  };
+  // This overlay is for developers, and may compile its shader on first use.
+  await page.evaluate(() => window.rts?.show("rebuilt_chunks", true));
+  const before = await look(225, 225);
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(async () => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.select([...new Set(units)]);
+    window.rts?.show("routes", true);
+    await window.rts?.step(200);
+    await window.rts?.rendered();
+  });
+  // The half-dug trench with its outline, then the vehicles on their way.
+  expect(await look(80, 126)).toBe(before);
+  expect(await look(80, 60)).toBe(before);
+});
+
 test("keys and wheel move the camera", async ({ page }) => {
   await openAt(page, "sandbox", 0);
   const start = await pose(page);

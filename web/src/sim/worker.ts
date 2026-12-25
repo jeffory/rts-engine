@@ -54,8 +54,8 @@ async function handle(request: Request): Promise<unknown> {
     case "step":
       runTicks(sim, request.args.ticks);
       return sim.tick;
-    case "routes":
-      return sim.routes(request.args.units);
+    case "query":
+      return sim.query(request.args);
     case "report":
       return sim.report();
     case "replay":
