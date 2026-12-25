@@ -1,17 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, test } from "vitest";
-import { SimModule } from "./module.ts";
+import { joinData, SimModule } from "./module.ts";
 import { decodeSnapshot } from "./snapshot.ts";
 
-const UNITS = JSON.stringify({
-  squad: { members: 3, speed_cm_s: 400, spacing_cm: 150 },
-  truck: { members: 1, speed_cm_s: 1000, spacing_cm: 400 },
+const DATA = joinData({
+  "data/units.json": JSON.stringify({
+    squad: { members: 3, speed_cm_s: 400, spacing_cm: 150 },
+    truck: { members: 1, speed_cm_s: 1000, spacing_cm: 400 },
+  }),
 });
 const SCENARIO = JSON.stringify({
   name: "bindings",
   seed: 4,
   ticks: 100,
   map: { size_m: 128 },
+  sandbox: true,
   units: [
     { player: 0, kind: "truck", at_cm: [1000, 2000] },
     { player: 1, kind: "squad", at_cm: [6000, 7000] },
@@ -25,7 +28,7 @@ beforeAll(async () => {
 
 async function loaded(seed?: bigint): Promise<SimModule> {
   const sim = await SimModule.create(wasm);
-  sim.load(UNITS, SCENARIO, seed);
+  sim.load(DATA, SCENARIO, seed);
   return sim;
 }
 
@@ -47,7 +50,11 @@ describe("SimModule", () => {
   });
 
   test("describes the battle so the renderer can name unit kinds", async () => {
-    expect((await loaded()).info()).toEqual({ map_size_m: 128, unit_kinds: ["squad", "truck"] });
+    expect((await loaded()).info()).toEqual({
+      map_size_m: 128,
+      unit_kinds: ["squad", "truck"],
+      sandbox: true,
+    });
   });
 
   test("commands move units, and other players cannot give them", async () => {
@@ -68,7 +75,7 @@ describe("SimModule", () => {
 
   test("bad input is reported with the reason", async () => {
     const sim = await SimModule.create(wasm);
-    expect(() => sim.load(UNITS, '{"name": 5}')).toThrow(/scenario/);
+    expect(() => sim.load(DATA, '{"name": 5}')).toThrow(/scenario/);
   });
 
   test('a panic surfaces its message instead of a bare "unreachable"', async () => {

@@ -229,7 +229,7 @@ mod tests {
     use alloc::string::String;
     use alloc::vec;
 
-    const DATA: &str = r#"{"squad":{"members":4,"speed_cm_s":400,"spacing_cm":150}}"#;
+    const DATA: &str = r#"{"units":{"squad":{"members":4,"speed_cm_s":400,"spacing_cm":150}}}"#;
 
     fn json(extra: &str) -> String {
         format!(

@@ -32,6 +32,12 @@ pub enum Action {
     Stop {
         units: Vec<UnitId>,
     },
+    /// Blows a crater anywhere. Only obeyed in scenarios marked `sandbox`.
+    Explode {
+        at_cm: [i32; 2],
+        radius_cm: i32,
+        depth_cm: i32,
+    },
 }
 
 #[cfg(test)]

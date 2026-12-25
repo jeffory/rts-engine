@@ -12,10 +12,12 @@ pub mod command;
 pub mod data;
 pub mod fx;
 pub mod hash;
+pub mod map;
 pub mod rng;
 pub mod scenario;
 pub mod session;
 pub mod snapshot;
+pub mod terrain;
 pub mod world;
 
 /// Simulation ticks per second.

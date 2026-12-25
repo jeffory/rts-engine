@@ -2,10 +2,14 @@
 
 export type Action =
   | { move: { units: number[]; to_cm: [number, number]; queue?: boolean } }
-  | { stop: { units: number[] } };
+  | { stop: { units: number[] } }
+  /** Obeyed only in scenarios marked `sandbox`. */
+  | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } };
 
 export interface BattleInfo {
   map_size_m: number;
+  /** Whether test commands such as `explode` are obeyed. */
+  sandbox: boolean;
   /** Indexed by the kind number in a snapshot. */
   unit_kinds: string[];
 }
@@ -35,10 +39,21 @@ interface Exports {
   tick(): number;
   snapshot(): number;
   snapshot_ptr(): number;
+  terrain(): number;
+  terrain_ptr(): number;
   report(): void;
   replay(): void;
   hash(): void;
   info(): void;
+}
+
+/** Joins the files in `data/` the way the simulation expects, keyed by file name. */
+export function joinData(files: Record<string, string>): string {
+  const entries = Object.entries(files).map(([path, text]) => {
+    const name = path.replace(/^.*\/|\.json$/g, "");
+    return `${JSON.stringify(name)}:${text}`;
+  });
+  return `{${entries.join(",")}}`;
 }
 
 export class SimModule {
@@ -57,8 +72,9 @@ export class SimModule {
     return new SimModule(wasm);
   }
 
-  load(units: string, scenario: string, seed?: bigint): void {
-    const [a, b] = [this.#encoder.encode(units), this.#encoder.encode(scenario)];
+  /** `data` comes from `joinData`. */
+  load(data: string, scenario: string, seed?: bigint): void {
+    const [a, b] = [this.#encoder.encode(data), this.#encoder.encode(scenario)];
     const length = a.length + b.length;
     this.#guard(() => {
       const address = this.#wasm.input(length);
@@ -96,6 +112,19 @@ export class SimModule {
       const buffer = reuse && reuse.byteLength >= bytes ? reuse : new ArrayBuffer(bytes);
       new Int32Array(buffer, 0, words).set(source);
       return buffer;
+    });
+  }
+
+  /**
+   * Terrain chunks that changed since the last call, or everything on the
+   * first call after `load`. Read it with `TerrainField`.
+   */
+  terrain(): ArrayBuffer | undefined {
+    return this.#guard(() => {
+      const words = this.#wasm.terrain();
+      if (words === 0) return undefined;
+      const { memory, terrain_ptr } = this.#wasm;
+      return new Int32Array(memory.buffer, terrain_ptr(), words).slice().buffer;
     });
   }
 

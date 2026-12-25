@@ -3,6 +3,7 @@
 use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
+use crate::map::MapDef;
 use crate::world::World;
 use alloc::format;
 use alloc::string::String;
@@ -17,18 +18,15 @@ pub struct Scenario {
     /// How long a headless run lasts.
     pub ticks: u32,
     pub map: MapDef,
+    /// Allows commands that exist for testing, such as `explode`.
+    #[serde(default)]
+    pub sandbox: bool,
     /// Unit ids follow this order, starting at 0.
     pub units: Vec<UnitPlacement>,
     #[serde(default)]
     pub commands: Vec<Command>,
     #[serde(default)]
     pub assertions: Vec<Assertion>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MapDef {
-    pub size_m: u16,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,6 +49,12 @@ pub enum Assertion {
     },
     /// Every unit has finished its orders.
     AllIdle,
+    /// The ground here has been lowered by an amount in this range.
+    GroundDepth {
+        at_cm: [i32; 2],
+        min_cm: i32,
+        max_cm: i32,
+    },
 }
 
 impl Scenario {
@@ -59,10 +63,10 @@ impl Scenario {
     }
 
     pub fn build(&self, data: &GameData, seed: u64) -> Result<World, String> {
-        if self.map.size_m == 0 || self.map.size_m > 1024 {
-            return Err(format!("scenario: map size {} m", self.map.size_m));
+        let mut world = World::new(data.clone(), self.map.build(data.maps())?, seed);
+        if self.sandbox {
+            world.allow_sandbox();
         }
-        let mut world = World::new(data.clone(), self.map.size_m, seed);
         for unit in &self.units {
             let kind = data
                 .find_unit(&unit.kind)
@@ -88,6 +92,18 @@ impl Assertion {
                 })
             }
             Assertion::AllIdle => world.units().iter().all(|u| world.unit_is_idle(u.id)),
+            Assertion::GroundDepth {
+                at_cm,
+                min_cm,
+                max_cm,
+            } => {
+                let terrain = world.terrain();
+                let [x, z] = at_cm.map(|cm| (cm.max(0) / 100) as usize);
+                x < terrain.size()
+                    && z < terrain.size()
+                    && (*min_cm..=*max_cm)
+                        .contains(&(terrain.original_cm(x, z) - terrain.height_cm(x, z)))
+            }
         }
     }
 }
@@ -98,7 +114,7 @@ mod tests {
     use crate::data::GameData;
     use alloc::string::String;
 
-    const DATA: &str = r#"{"truck":{"members":1,"speed_cm_s":1000,"spacing_cm":400}}"#;
+    const DATA: &str = r#"{"units":{"truck":{"members":1,"speed_cm_s":1000,"spacing_cm":400}}}"#;
 
     fn scenario(body: &str) -> Result<Scenario, String> {
         Scenario::from_json(&alloc::format!(
@@ -130,5 +146,39 @@ mod tests {
                 .unwrap_err()
                 .contains("unitz")
         );
+    }
+
+    #[test]
+    fn ground_depth_is_measured_from_the_original_height() {
+        let s = scenario(r#""units":[],"sandbox":true"#).unwrap();
+        let data = GameData::from_json(DATA).unwrap();
+        let mut world = s.build(&data, 1).unwrap();
+        let deep = |min_cm| Assertion::GroundDepth {
+            at_cm: [5_050, 5_050],
+            min_cm,
+            max_cm: 200,
+        };
+        assert!(!deep(50).holds(&world));
+        world.apply(
+            PlayerId(0),
+            &crate::command::Action::Explode {
+                at_cm: [5_050, 5_050],
+                radius_cm: 300,
+                depth_cm: 100,
+            },
+        );
+        assert!(deep(50).holds(&world));
+        assert!(!deep(150).holds(&world));
+    }
+
+    #[test]
+    fn a_scenario_can_use_a_map_from_the_data_files() {
+        let json = r#"{"name":"t","seed":1,"ticks":1,"map":{"base":"field"},"units":[]}"#;
+        let data = r#"{"units":{},"maps":{"field":{"size_m":96}}}"#;
+        let world = Scenario::from_json(json)
+            .unwrap()
+            .build(&GameData::from_json(data).unwrap(), 1)
+            .unwrap();
+        assert_eq!(world.terrain().size(), 96);
     }
 }

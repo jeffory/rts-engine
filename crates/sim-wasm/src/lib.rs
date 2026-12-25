@@ -8,7 +8,7 @@
 
 use sim::command::{Action, Command, PlayerId};
 use sim::session::Session;
-use sim::snapshot::write_snapshot;
+use sim::snapshot::{write_snapshot, write_terrain};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -17,6 +17,9 @@ struct Host {
     input: Vec<u8>,
     text: String,
     snapshot: Vec<i32>,
+    terrain: Vec<i32>,
+    /// Version of each terrain chunk the host already has.
+    terrain_seen: Vec<u32>,
 }
 
 thread_local! {
@@ -85,7 +88,7 @@ pub extern "C" fn text_len() -> usize {
     with(|h| h.text.len())
 }
 
-/// Input: unit data JSON, then scenario JSON starting at `split`.
+/// Input: game data JSON, then scenario JSON starting at `split`.
 /// The scenario's own seed is used unless `override_seed` is 1.
 #[unsafe(no_mangle)]
 pub extern "C" fn load(split: usize, len: usize, override_seed: u32, seed: u64) -> u32 {
@@ -94,7 +97,10 @@ pub extern "C" fn load(split: usize, len: usize, override_seed: u32, seed: u64) 
             let (data, scenario) = (h.input_text(0, split)?, h.input_text(split, len)?);
             Session::from_json(data, scenario, (override_seed == 1).then_some(seed))
         })();
-        let result = result.map(|session| h.session = Some(session));
+        let result = result.map(|session| {
+            h.session = Some(session);
+            h.terrain_seen.clear();
+        });
         h.finish(result)
     })
 }
@@ -144,6 +150,26 @@ pub extern "C" fn snapshot_ptr() -> *const i32 {
     with(|h| h.snapshot.as_ptr())
 }
 
+/// Writes the terrain chunks that changed since the last call. The first call
+/// after `load` writes all of them. Returns the length in 32-bit words, or 0
+/// if nothing changed.
+#[unsafe(no_mangle)]
+pub extern "C" fn terrain() -> usize {
+    with(|h| {
+        let session = h.session.as_ref().expect("no scenario loaded");
+        let ground = session.world().terrain();
+        match write_terrain(ground, &mut h.terrain_seen, &mut h.terrain) {
+            0 => 0,
+            _ => h.terrain.len(),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn terrain_ptr() -> *const i32 {
+    with(|h| h.terrain.as_ptr())
+}
+
 /// Puts the run report in the text buffer as JSON.
 #[unsafe(no_mangle)]
 pub extern "C" fn report() {
@@ -178,8 +204,9 @@ pub extern "C" fn info() {
             .map(|u| u.name.as_str())
             .collect();
         h.text = serde_json::json!({
-            "map_size_m": session.scenario().map.size_m,
+            "map_size_m": session.world().terrain().size(),
             "unit_kinds": names,
+            "sandbox": session.scenario().sandbox,
         })
         .to_string();
     });

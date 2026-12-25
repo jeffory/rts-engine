@@ -1,0 +1,140 @@
+/**
+ * Frame timing at 1080p on the real GPU. Each result is compared with an empty
+ * page measured moments before, so a busy machine is reported as that and not
+ * as a fault in the game.
+ */
+
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+/** One and a half refreshes at 60 Hz. Later than this, a frame was dropped. */
+const LATE_MS = 25;
+const FIRST_SHELL = 40;
+const LAST_SHELL = 89;
+
+const EMPTY_PAGE = `<canvas style="position:fixed;inset:0;width:100%;height:100%"></canvas><script>
+  const gl = document.querySelector("canvas").getContext("webgl2");
+  let n = 0;
+  (function frame() {
+    gl.clearColor((n++ % 60) / 60, 0.3, 0.3, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    requestAnimationFrame(frame);
+  })();
+</script>`;
+
+interface Gaps {
+  frames: number;
+  late: number;
+  longest: number;
+}
+
+/**
+ * Gaps between frames by the clock. The time passed to the callback is no use
+ * here: it is when the frame was due, and hides stalls of up to two frames.
+ */
+function frameGaps(page: Page, ms: number): Promise<Gaps> {
+  return page.evaluate(
+    async ([ms, late]) => {
+      const gaps: number[] = [];
+      let last = 0;
+      const end = performance.now() + ms;
+      await new Promise<void>((done) => {
+        const frame = () => {
+          const now = performance.now();
+          if (last > 0) gaps.push(now - last);
+          last = now;
+          if (now < end) requestAnimationFrame(frame);
+          else done();
+        };
+        requestAnimationFrame(frame);
+      });
+      return {
+        frames: gaps.length,
+        late: gaps.filter((gap) => gap > late).length,
+        longest: Math.round(Math.max(...gaps)),
+      };
+    },
+    [ms, LATE_MS] as const,
+  );
+}
+
+async function expectQuietMachine(page: Page): Promise<void> {
+  await page.setContent(EMPTY_PAGE);
+  await page.waitForTimeout(500);
+  const gaps = await frameGaps(page, 2000);
+  if (gaps.late > 0 || gaps.frames < 110) {
+    throw new Error(`An empty page already drops frames, so nothing can be measured: \
+${JSON.stringify(gaps)}. Close whatever else is using the GPU and run this again.`);
+  }
+}
+
+test("the timing itself notices a 30 ms stall", async ({ page }) => {
+  await expectQuietMachine(page);
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const until = performance.now() + 30;
+      while (performance.now() < until);
+    }, 500);
+  });
+  expect((await frameGaps(page, 1000)).late).toBeGreaterThan(0);
+});
+
+test("50 craters in quick succession drop no frames", async ({ page }, info) => {
+  await expectQuietMachine(page);
+  await openAt(page, "shelling", 0);
+  await page.evaluate(() => window.rts?.camera({ x: 125, z: 165, distance: 70 }));
+  await page.waitForTimeout(1000);
+  const calm = await frameGaps(page, 2000);
+
+  await page.evaluate(() => window.rts?.resume());
+  const from = await page.evaluate(() => window.rts?.state().tick ?? 0);
+  const shelled = await frameGaps(page, 5000);
+  const to = await page.evaluate(() => window.rts?.state().tick ?? 0);
+  info.annotations.push({ type: "frames", description: JSON.stringify({ calm, shelled }) });
+  console.log("frames", JSON.stringify({ calm, shelled }));
+
+  expect(from).toBeLessThan(FIRST_SHELL);
+  expect(to).toBeGreaterThan(LAST_SHELL);
+  expect(calm.late).toBe(0);
+  expect(shelled.late).toBe(0);
+  expect(shelled.frames).toBeGreaterThan(290);
+});
+
+test("a crater is on screen soon after the shell lands", async ({ page }) => {
+  await openAt(page, "sandbox", 0);
+  const delays = await page.evaluate(async () => {
+    const rts = window.rts;
+    if (!rts) throw new Error("no debug API");
+    const delays: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const at_cm: [number, number] = [10000 + i * 400, 17500];
+      await rts.command(0, { explode: { at_cm, radius_cm: 520, depth_cm: 200 } });
+      const start = performance.now();
+      await rts.step(1);
+      await rts.rendered();
+      delays.push(Math.round(performance.now() - start));
+    }
+    return delays.sort((a, b) => a - b);
+  });
+  console.log("crater delays in ms", JSON.stringify(delays));
+  expect(delays.at(-1)).toBeLessThan(200);
+});
+
+test("shelling again and again does not pile up geometry", async ({ page }) => {
+  await openAt(page, "shelling", 0);
+  const counts = await page.evaluate(async () => {
+    const rts = window.rts;
+    if (!rts) throw new Error("no debug API");
+    const counts: number[] = [];
+    for (let round = 0; round < 4; round++) {
+      await rts.load("shelling");
+      rts.camera({ x: 125, z: 165, distance: 118 });
+      await rts.step(100);
+      await rts.rendered();
+      counts.push(rts.cost().geometries);
+    }
+    return counts;
+  });
+  console.log("geometries after each round", JSON.stringify(counts));
+  expect(counts[3]).toBeLessThanOrEqual(counts[1] ?? 0);
+});

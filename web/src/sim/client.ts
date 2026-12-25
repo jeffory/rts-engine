@@ -14,6 +14,8 @@ export class SimClient {
   info: BattleInfo | undefined;
   tickMs = 0;
   onCrash: (message: string) => void = (message) => console.error(message);
+  /** Gets every terrain change. The buffer is the receiver's to keep. */
+  onTerrain: (patch: ArrayBuffer) => void = () => {};
 
   readonly #worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   readonly #waiting = new Map<number, Waiting>();
@@ -25,10 +27,10 @@ export class SimClient {
     this.#worker.onerror = (event) => this.onCrash(event.message);
   }
 
-  async load(units: string, scenario: string, seed?: bigint): Promise<BattleInfo> {
+  async load(data: string, scenario: string, seed?: bigint): Promise<BattleInfo> {
     this.playback.reset();
     this.info = await this.call("load", {
-      units,
+      data,
       scenario,
       ...(seed === undefined ? {} : { seed }),
     });
@@ -65,6 +67,9 @@ export class SimClient {
         if (buffers.length > 0) this.#post({ type: "recycle", buffers }, buffers);
         return;
       }
+      case "terrain":
+        this.onTerrain(message.buffer);
+        return;
       case "crashed":
         this.onCrash(message.message);
         return;

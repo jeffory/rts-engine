@@ -1,100 +1,98 @@
-/**
- * Milestone 1 view: entities as plain markers on a flat plane. It exists to
- * prove the path from worker to screen. Milestone 2 replaces the ground.
- */
+/** Puts the scene together and draws one frame at a time. */
 
 import * as THREE from "three";
 import type { Frame } from "../sim/interpolator.ts";
+import { TerrainField } from "../terrain/field.ts";
+import { pickGround } from "../terrain/pick.ts";
+import { Atmosphere } from "./atmosphere.ts";
+import { type CameraDrive, CameraRig } from "./camera.ts";
+import { TerrainView } from "./terrain-view.ts";
+import { UnitView } from "./unit-view.ts";
 
-const MAX_ENTITIES = 1024;
-const TEAM_COLOURS = [0x4d8b9d, 0xb0452f] as const;
-
-export interface CameraPose {
-  /** Point on the ground the camera looks at, in metres. */
-  x: number;
-  z: number;
-  distance: number;
-  /** Degrees around the vertical axis. */
-  heading: number;
-  /** Degrees above the horizon. */
-  pitch: number;
-}
+/** The camera never gets closer to the ground than this. */
+const CLEARANCE_M = 2.5;
 
 export class View {
-  camera: CameraPose = { x: 128, z: 128, distance: 260, heading: 0, pitch: 55 };
+  readonly rig = new CameraRig();
+  readonly terrain = new TerrainView();
+  readonly units: UnitView;
+  readonly atmosphere: Atmosphere;
+  readonly ground = new TerrainField();
 
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
-  readonly #lens = new THREE.PerspectiveCamera(38, 1, 1, 1000);
-  readonly #markers: THREE.InstancedMesh;
-  readonly #matrix = new THREE.Matrix4();
-  readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
-  #ground: THREE.Object3D | undefined;
+  readonly #lens = new THREE.PerspectiveCamera(34, 1, 1, 900);
+  readonly #target = new THREE.Vector3();
+  readonly #ray = new THREE.Raycaster();
 
-  constructor(container: HTMLElement) {
-    this.#renderer = new THREE.WebGLRenderer({ antialias: true });
+  constructor(container: HTMLElement, unitKinds: () => readonly string[]) {
+    this.#renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+    });
     container.append(this.#renderer.domElement);
-    this.#scene.background = new THREE.Color(0x2a2721);
-    const sun = new THREE.DirectionalLight(0xffe2bd, 2.6);
-    sun.position.set(-60, 80, -40);
-    this.#scene.add(sun, new THREE.HemisphereLight(0xcfc6b4, 0x4a3f31, 1.4));
-
-    const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
-    const material = new THREE.MeshLambertMaterial();
-    this.#markers = new THREE.InstancedMesh(marker, material, MAX_ENTITIES);
-    this.#markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.#markers.frustumCulled = false;
-    this.#markers.count = 0;
-    this.#scene.add(this.#markers);
-
+    this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
+    this.units = new UnitView(unitKinds);
+    this.#scene.add(this.terrain.object, this.terrain.rebuilt, this.units.object);
     new ResizeObserver(() => this.#resize(container)).observe(container);
     this.#resize(container);
   }
 
-  setMap(size: number): void {
-    if (this.#ground) this.#scene.remove(this.#ground);
-    const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0x8d7e66 }),
-    );
-    const grid = new THREE.GridHelper(size, size / 32, 0x5f5444, 0x75684f);
-    grid.position.y = 0.02;
-    this.#ground = new THREE.Group().add(plane, grid);
-    this.#ground.position.set(size / 2, 0, size / 2);
-    this.#scene.add(this.#ground);
+  /** Triangles and draw calls of the last frame, shadows included. */
+  get cost(): { triangles: number; calls: number; geometries: number } {
+    const { render, memory } = this.#renderer.info;
+    return { triangles: render.triangles, calls: render.calls, geometries: memory.geometries };
   }
 
-  /** `sizes` is the marker scale for each unit kind number. */
-  render(frame: Frame, sizes: readonly number[]): void {
-    const count = Math.min(frame.count, MAX_ENTITIES);
-    for (let i = 0; i < count; i++) {
-      const packed = frame.packed[i] ?? 0;
-      const size = sizes[packed & 0xffff] ?? 1;
-      this.#matrix.makeScale(size, size, size);
-      this.#matrix.setPosition(frame.x[i] ?? 0, 0, frame.z[i] ?? 0);
-      this.#markers.setMatrixAt(i, this.#matrix);
-      const colour = this.#colours[(packed >>> 16) % this.#colours.length];
-      if (colour) this.#markers.setColorAt(i, colour);
-    }
-    this.#markers.count = count;
-    this.#markers.instanceMatrix.needsUpdate = true;
-    if (this.#markers.instanceColor) this.#markers.instanceColor.needsUpdate = true;
+  setMap(size: number): void {
+    this.rig.setMap(size);
+  }
+
+  /** Takes the buffer over. */
+  updateTerrain(patch: ArrayBuffer): void {
+    this.ground.apply(patch);
+    this.terrain.update(patch);
+  }
+
+  /** The point on the ground under a point on the page. */
+  groundAt(clientX: number, clientY: number): { x: number; z: number } | undefined {
+    const box = this.#renderer.domElement.getBoundingClientRect();
+    const x = ((clientX - box.left) / box.width) * 2 - 1;
+    const y = 1 - ((clientY - box.top) / box.height) * 2;
+    this.#ray.setFromCamera(new THREE.Vector2(x, y), this.#lens);
+    const { origin, direction } = this.#ray.ray;
+    return pickGround(this.ground, origin.toArray(), direction.toArray());
+  }
+
+  render(frame: Frame, seconds: number, drive: CameraDrive): void {
+    this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
+    this.terrain.advance(seconds);
     this.#aim();
+    this.units.update(frame, seconds, this.ground, this.#lens);
     this.#renderer.render(this.#scene, this.#lens);
   }
 
   #aim(): void {
-    const { x, z, distance, heading, pitch } = this.camera;
+    const { x, z, distance, heading, pitch } = this.rig.pose;
     const [h, p] = [THREE.MathUtils.degToRad(heading), THREE.MathUtils.degToRad(pitch)];
     const flat = Math.cos(p) * distance;
-    this.#lens.position.set(x + Math.sin(h) * flat, Math.sin(p) * distance, z + Math.cos(h) * flat);
-    this.#lens.lookAt(x, 0, z);
+    this.#target.set(x, this.rig.groundHeight, z);
+    this.#lens.position.set(
+      x + Math.sin(h) * flat,
+      this.rig.groundHeight + Math.sin(p) * distance,
+      z + Math.cos(h) * flat,
+    );
+    const floor = this.ground.heightAt(this.#lens.position.x, this.#lens.position.z);
+    this.#lens.position.y = Math.max(this.#lens.position.y, floor + CLEARANCE_M);
+    this.#lens.lookAt(this.#target);
+    this.#lens.updateMatrixWorld();
+    this.atmosphere.follow(this.#lens, this.#target);
   }
 
   #resize(container: HTMLElement): void {
     const { clientWidth: width, clientHeight: height } = container;
     if (width === 0 || height === 0) return;
-    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.#renderer.setSize(width, height);
     this.#lens.aspect = width / height;
     this.#lens.updateProjectionMatrix();

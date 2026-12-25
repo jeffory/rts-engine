@@ -1,0 +1,72 @@
+import { describe, expect, test } from "vitest";
+import { chunksNear, Surface } from "./field.ts";
+import { explode, simulate } from "./testing.ts";
+
+const TRENCH = {
+  size_m: 96,
+  trenches: [
+    [
+      [1000, 4800],
+      [8600, 4800],
+    ],
+  ],
+};
+
+describe("TerrainField", () => {
+  test("reads the terrain the simulation sends", async () => {
+    const { field } = await simulate(TRENCH);
+    expect(field.size).toBe(96);
+    const floor = field.index(50, 48);
+    expect(field.height[floor]).toBe(-160);
+    expect(field.original[floor]).toBe(0);
+    expect(field.surface[floor]).toBe(Surface.Trench);
+    expect(field.surface[field.index(50, 50)]).toBe(Surface.Spoil);
+    expect(field.surface[field.index(50, 60)]).toBe(Surface.Soil);
+  });
+
+  test("a patch reports just the cells that changed", async () => {
+    const { sim, field } = await simulate({ size_m: 96 });
+    explode(sim, 40, 45, 2, 1);
+    const [area, ...others] = field.apply(sim.terrain() ?? new ArrayBuffer(0));
+    expect(others).toEqual([]);
+    expect(area?.x0).toBeGreaterThanOrEqual(36);
+    expect(area?.x1).toBeLessThanOrEqual(44);
+    expect(area?.z0).toBeGreaterThanOrEqual(41);
+    expect(area?.z1).toBeLessThanOrEqual(49);
+    expect(field.height[field.index(40, 45)]).toBeLessThan(-80);
+  });
+
+  test("ground height is level across a trench floor right up to its wall", async () => {
+    const { field } = await simulate(TRENCH);
+    for (const z of [47.02, 47.5, 48, 48.5, 48.98]) {
+      expect(field.heightAt(50.3, z)).toBeCloseTo(-1.6, 5);
+    }
+    expect(field.heightAt(50.3, 49.05)).toBeGreaterThan(0.6);
+  });
+
+  test("ground height has no jumps where there is no wall", async () => {
+    const { sim, field } = await simulate({ base: "broken_ridge" });
+    explode(sim, 128, 170, 4, 1.4);
+    field.apply(sim.terrain() ?? new ArrayBuffer(0));
+    let previous = field.heightAt(120, 170.3);
+    for (let x = 120; x < 136; x += 0.05) {
+      const height = field.heightAt(x, 170.3);
+      expect(Math.abs(height - previous)).toBeLessThan(0.08);
+      previous = height;
+    }
+  });
+
+  test("ground height outside the map is that of the nearest edge", async () => {
+    const { field } = await simulate({ base: "broken_ridge" });
+    expect(field.heightAt(-50, 300)).toBeCloseTo(field.heightAt(0, 256), 5);
+  });
+});
+
+test("chunksNear finds every chunk within reach of a change", () => {
+  const cell = (x: number, z: number) => ({ x0: x, z0: z, x1: x + 1, z1: z + 1 });
+  expect(chunksNear([cell(16, 16)], 6, 96)).toEqual([0]);
+  expect(chunksNear([cell(30, 16)], 6, 96)).toEqual([0, 1]);
+  expect(chunksNear([cell(33, 33)], 6, 96)).toEqual([0, 1, 3, 4]);
+  expect(chunksNear([cell(16, 16), cell(17, 16)], 6, 96)).toEqual([0]);
+  expect(chunksNear([cell(95, 95)], 6, 96)).toEqual([8]);
+});

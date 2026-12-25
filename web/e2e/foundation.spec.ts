@@ -1,25 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { open } from "./battle.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-/** Headless Chrome says this about its own frame capture, not about the page. */
-const CAPTURE_NOISE = /GPU stall due to ReadPixels/;
-
-async function open(page: Page): Promise<string[]> {
-  const problems: string[] = [];
-  page.on("console", (m) => {
-    const relevant = m.type() === "error" || m.type() === "warning";
-    if (relevant && !CAPTURE_NOISE.test(m.text())) problems.push(m.text());
-  });
-  page.on("pageerror", (e) => problems.push(e.message));
-  await page.goto("/?scenario=moving-dots");
-  await page.waitForFunction(() => window.rts !== undefined);
-  return problems;
-}
-
 test("the browser reaches the same state hash as the native build", async ({ page }) => {
-  const problems = await open(page);
+  const problems = await open(page, "moving-dots");
   const args = ["run", "scenarios/moving-dots.json", "--seed", "42"];
   const native = JSON.parse(
     execFileSync("target/release/sim-cli", args, { cwd: ROOT, encoding: "utf8" }),
@@ -36,7 +22,7 @@ test("the browser reaches the same state hash as the native build", async ({ pag
 });
 
 test("the battle runs at 20 ticks per second and stops when paused", async ({ page }) => {
-  await open(page);
+  await open(page, "moving-dots");
   // Snapshots queue up while the first frames compile shaders, so start late.
   const rate = await page.evaluate(async () => {
     const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -58,7 +44,7 @@ test("the battle runs at 20 ticks per second and stops when paused", async ({ pa
 });
 
 test("a command from the page moves only the unit it names", async ({ page }) => {
-  await open(page);
+  await open(page, "moving-dots");
   const moved = await page.evaluate(async () => {
     const rts = window.rts;
     if (!rts) throw new Error("no debug API");
@@ -74,7 +60,7 @@ test("a command from the page moves only the unit it names", async ({ page }) =>
 });
 
 test("a replay saved in the browser verifies natively", async ({ page }, info) => {
-  await open(page);
+  await open(page, "moving-dots");
   const replay = await page.evaluate(async () => {
     const rts = window.rts;
     if (!rts) throw new Error("no debug API");
@@ -91,21 +77,4 @@ test("a replay saved in the browser verifies natively", async ({ page }, info) =
     encoding: "utf8",
   });
   expect(JSON.parse(result)).toMatchObject({ passed: true });
-});
-
-test("screenshots", async ({ page }, info) => {
-  await open(page);
-  await page.evaluate(async () => {
-    await window.rts?.pause();
-    await window.rts?.load("moving-dots");
-    await window.rts?.step(600);
-    await window.rts?.rendered();
-  });
-  await page.screenshot({ path: info.outputPath("overview.png") });
-  await page.evaluate(async () => {
-    const lead = window.rts?.state().entities[0];
-    window.rts?.camera({ x: lead?.x ?? 0, z: lead?.z ?? 0, distance: 45, pitch: 40 });
-    await window.rts?.rendered();
-  });
-  await page.screenshot({ path: info.outputPath("close.png") });
 });

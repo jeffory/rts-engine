@@ -1,9 +1,12 @@
-import { scenarioText, UNIT_DATA } from "./content.ts";
+import { GAME_DATA, scenarioText } from "./content.ts";
 import { createDebugApi } from "./debug.ts";
+import { DevPanel } from "./dev-panel.ts";
+import { CameraInput } from "./input/camera-input.ts";
 import { View } from "./render/view.ts";
 import { SimClient } from "./sim/client.ts";
 
-const MARKER_SIZES: Record<string, number> = { light_vehicle: 2.2, heavy_vehicle: 3.2 };
+/** A stall longer than this is skipped, not caught up on. */
+const LONGEST_FRAME_SECONDS = 0.1;
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -12,31 +15,32 @@ function element(id: string): HTMLElement {
 }
 
 const status = element("status");
-const view = new View(element("view"));
+const surface = element("view");
 const sim = new SimClient();
-let crashed = false;
+const view = new View(surface, () => sim.info?.unit_kinds ?? []);
+const cameraInput = new CameraInput(surface, view.rig);
+sim.onTerrain = (patch) => view.updateTerrain(patch);
 sim.onCrash = (message) => {
-  crashed = true;
   status.textContent = message;
+  status.hidden = false;
   console.error(message);
 };
 
-const name = new URLSearchParams(location.search).get("scenario") ?? "moving-dots";
-const info = await sim.load(UNIT_DATA, await scenarioText(name));
+const name = new URLSearchParams(location.search).get("scenario") ?? "sandbox";
+const info = await sim.load(GAME_DATA, await scenarioText(name));
 view.setMap(info.map_size_m);
+status.hidden = true;
+
+const panel = import.meta.env.DEV ? new DevPanel(view, sim, surface) : undefined;
+if (import.meta.env.DEV) window.rts = createDebugApi(sim, view);
 
 let last = performance.now();
 function draw(now: number): void {
-  sim.playback.advance((now - last) / 1000);
+  const seconds = Math.min(LONGEST_FRAME_SECONDS, Math.max(0, (now - last) / 1000));
   last = now;
-  const sizes = sim.info?.unit_kinds.map((kind) => MARKER_SIZES[kind] ?? 1) ?? [];
-  view.render(sim.playback.frame, sizes);
-  if (!crashed) {
-    const { newest } = sim.playback;
-    status.textContent = `Tick ${newest?.tick ?? 0}, ${newest?.count ?? 0} entities`;
-  }
+  sim.playback.advance(seconds);
+  view.render(sim.playback.frame, seconds, cameraInput.drive());
+  panel?.frame(now);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
-
-if (import.meta.env.DEV) window.rts = createDebugApi(sim, view);

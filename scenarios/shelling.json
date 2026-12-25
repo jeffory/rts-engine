@@ -1,0 +1,905 @@
+{
+  "name": "shelling",
+  "seed": 1,
+  "ticks": 200,
+  "sandbox": true,
+  "map": {
+    "base": "broken_ridge",
+    "trenches": [
+      [
+        [7200, 16800],
+        [8600, 16100],
+        [10200, 16900],
+        [11800, 16100],
+        [13400, 16900],
+        [15000, 16100],
+        [16600, 16900],
+        [18200, 16200]
+      ],
+      [[13400, 16900], [13100, 18200], [13900, 19600]]
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [6800, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [8100, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [9400, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [10700, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [13300, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [15900, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [17200, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [18500, 17800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [6800, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [8100, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [9400, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [10700, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [13300, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [15900, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [17200, 19300]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [18500, 19300]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [6800, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [8100, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [9400, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [10700, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13300, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [15900, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [17200, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [18500, 6600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [6800, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [8100, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [9400, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [10700, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13300, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [15900, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [17200, 5100]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [18500, 5100]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [7800, 16400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [20500, 3000]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [11000, 16400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [21900, 3000]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [14200, 16400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [20500, 4400]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [17400, 16400]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [21900, 4400]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [7000, 21000]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [8700, 3200]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [10400, 21000]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [12100, 3200]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [13800, 21000]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [15500, 3200]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [17200, 21000]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [18900, 3200]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [7800, 22300]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [9500, 2200]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [11200, 22300]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [12900, 2200]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [14600, 22300]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [16300, 2200]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [18000, 22300]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [19700, 2200]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 40,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [13693, 15736],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 41,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [16969, 16012],
+          "radius_cm": 358,
+          "depth_cm": 96
+        }
+      }
+    },
+    {
+      "tick": 42,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12949, 16514],
+          "radius_cm": 311,
+          "depth_cm": 101
+        }
+      }
+    },
+    {
+      "tick": 43,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10069, 16484],
+          "radius_cm": 337,
+          "depth_cm": 105
+        }
+      }
+    },
+    {
+      "tick": 44,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10973, 17728],
+          "radius_cm": 279,
+          "depth_cm": 94
+        }
+      }
+    },
+    {
+      "tick": 45,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [9517, 16820],
+          "radius_cm": 305,
+          "depth_cm": 93
+        }
+      }
+    },
+    {
+      "tick": 46,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8288, 18834],
+          "radius_cm": 315,
+          "depth_cm": 130
+        }
+      }
+    },
+    {
+      "tick": 47,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8491, 14950],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 48,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17033, 18549],
+          "radius_cm": 272,
+          "depth_cm": 119
+        }
+      }
+    },
+    {
+      "tick": 49,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [16549, 18394],
+          "radius_cm": 324,
+          "depth_cm": 128
+        }
+      }
+    },
+    {
+      "tick": 50,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15134, 15334],
+          "radius_cm": 297,
+          "depth_cm": 122
+        }
+      }
+    },
+    {
+      "tick": 51,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15693, 18449],
+          "radius_cm": 303,
+          "depth_cm": 108
+        }
+      }
+    },
+    {
+      "tick": 52,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15383, 17933],
+          "radius_cm": 323,
+          "depth_cm": 91
+        }
+      }
+    },
+    {
+      "tick": 53,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [9560, 17144],
+          "radius_cm": 292,
+          "depth_cm": 112
+        }
+      }
+    },
+    {
+      "tick": 54,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [14167, 17635],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 55,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15671, 17976],
+          "radius_cm": 365,
+          "depth_cm": 117
+        }
+      }
+    },
+    {
+      "tick": 56,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [14621, 17979],
+          "radius_cm": 320,
+          "depth_cm": 105
+        }
+      }
+    },
+    {
+      "tick": 57,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10561, 14961],
+          "radius_cm": 367,
+          "depth_cm": 126
+        }
+      }
+    },
+    {
+      "tick": 58,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10254, 16630],
+          "radius_cm": 325,
+          "depth_cm": 135
+        }
+      }
+    },
+    {
+      "tick": 59,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [13062, 17130],
+          "radius_cm": 368,
+          "depth_cm": 100
+        }
+      }
+    },
+    {
+      "tick": 60,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10200, 16900],
+          "radius_cm": 310,
+          "depth_cm": 132
+        }
+      }
+    },
+    {
+      "tick": 61,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12782, 16506],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 62,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17327, 14991],
+          "radius_cm": 283,
+          "depth_cm": 120
+        }
+      }
+    },
+    {
+      "tick": 63,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10759, 18130],
+          "radius_cm": 305,
+          "depth_cm": 136
+        }
+      }
+    },
+    {
+      "tick": 64,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15794, 18472],
+          "radius_cm": 302,
+          "depth_cm": 129
+        }
+      }
+    },
+    {
+      "tick": 65,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [11202, 17587],
+          "radius_cm": 315,
+          "depth_cm": 101
+        }
+      }
+    },
+    {
+      "tick": 66,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17481, 14665],
+          "radius_cm": 363,
+          "depth_cm": 136
+        }
+      }
+    },
+    {
+      "tick": 67,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10343, 15061],
+          "radius_cm": 285,
+          "depth_cm": 123
+        }
+      }
+    },
+    {
+      "tick": 68,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15518, 17304],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 69,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [14474, 14699],
+          "radius_cm": 344,
+          "depth_cm": 136
+        }
+      }
+    },
+    {
+      "tick": 70,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [9032, 16442],
+          "radius_cm": 366,
+          "depth_cm": 112
+        }
+      }
+    },
+    {
+      "tick": 71,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10947, 15699],
+          "radius_cm": 289,
+          "depth_cm": 90
+        }
+      }
+    },
+    {
+      "tick": 72,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8667, 15859],
+          "radius_cm": 341,
+          "depth_cm": 122
+        }
+      }
+    },
+    {
+      "tick": 73,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17803, 15921],
+          "radius_cm": 378,
+          "depth_cm": 103
+        }
+      }
+    },
+    {
+      "tick": 74,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [15045, 16869],
+          "radius_cm": 299,
+          "depth_cm": 133
+        }
+      }
+    },
+    {
+      "tick": 75,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8081, 18695],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 76,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [14330, 17391],
+          "radius_cm": 361,
+          "depth_cm": 133
+        }
+      }
+    },
+    {
+      "tick": 77,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12285, 14772],
+          "radius_cm": 377,
+          "depth_cm": 113
+        }
+      }
+    },
+    {
+      "tick": 78,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [9627, 18330],
+          "radius_cm": 341,
+          "depth_cm": 90
+        }
+      }
+    },
+    {
+      "tick": 79,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8001, 14964],
+          "radius_cm": 321,
+          "depth_cm": 104
+        }
+      }
+    },
+    {
+      "tick": 80,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12700, 16510],
+          "radius_cm": 373,
+          "depth_cm": 137
+        }
+      }
+    },
+    {
+      "tick": 81,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17364, 17487],
+          "radius_cm": 365,
+          "depth_cm": 140
+        }
+      }
+    },
+    {
+      "tick": 82,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [17631, 14935],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    },
+    {
+      "tick": 83,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8179, 17281],
+          "radius_cm": 281,
+          "depth_cm": 102
+        }
+      }
+    },
+    {
+      "tick": 84,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [11579, 17357],
+          "radius_cm": 284,
+          "depth_cm": 103
+        }
+      }
+    },
+    {
+      "tick": 85,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [16061, 17457],
+          "radius_cm": 371,
+          "depth_cm": 127
+        }
+      }
+    },
+    {
+      "tick": 86,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [14767, 16494],
+          "radius_cm": 273,
+          "depth_cm": 123
+        }
+      }
+    },
+    {
+      "tick": 87,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [8531, 16742],
+          "radius_cm": 284,
+          "depth_cm": 132
+        }
+      }
+    },
+    {
+      "tick": 88,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [12366, 14777],
+          "radius_cm": 341,
+          "depth_cm": 90
+        }
+      }
+    },
+    {
+      "tick": 89,
+      "player": 0,
+      "action": {
+        "explode": {
+          "at_cm": [10445, 18748],
+          "radius_cm": 500,
+          "depth_cm": 190
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "ground_depth": {
+        "at_cm": [10250, 16950],
+        "min_cm": 60,
+        "max_cm": 250
+      }
+    }
+  ]
+}

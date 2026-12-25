@@ -3,16 +3,18 @@
  * console use it. It goes through the same commands as normal play.
  */
 
-import { scenarioNames, scenarioText, UNIT_DATA } from "./content.ts";
-import type { CameraPose, View } from "./render/view.ts";
+import { GAME_DATA, scenarioNames, scenarioText } from "./content.ts";
+import type { CameraPose } from "./render/camera.ts";
+import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 
 export function createDebugApi(sim: SimClient, view: View) {
-  /** Resolves once the newest snapshot is on screen. */
+  /** Resolves once the newest snapshot and terrain are on screen. */
   async function rendered(): Promise<void> {
+    await view.units.ready;
     do await new Promise((done) => requestAnimationFrame(done));
-    while (!sim.playback.settled);
+    while (!sim.playback.settled || !view.terrain.settled);
     await new Promise((done) => requestAnimationFrame(done));
   }
 
@@ -20,7 +22,7 @@ export function createDebugApi(sim: SimClient, view: View) {
     scenarios: scenarioNames,
     async load(name: string, seed?: number | bigint): Promise<void> {
       const info = await sim.load(
-        UNIT_DATA,
+        GAME_DATA,
         await scenarioText(name),
         seed === undefined ? undefined : BigInt(seed),
       );
@@ -33,9 +35,18 @@ export function createDebugApi(sim: SimClient, view: View) {
     },
     command: (player: number, action: Action) => sim.call("command", { player, action }),
     camera(pose: Partial<CameraPose>): CameraPose {
-      Object.assign(view.camera, pose);
-      return { ...view.camera };
+      view.rig.jump(pose);
+      return { ...view.rig.pose };
     },
+    /** Shows or hides a debug overlay, or the haze. */
+    show(what: "rebuilt_chunks" | "haze", on: boolean): void {
+      if (what === "haze") view.atmosphere.clear = !on;
+      else view.terrain.rebuilt.visible = on;
+    },
+    heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
+    groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
+    /** What the last frame cost to draw. */
+    cost: () => view.cost,
     rendered,
     hash: () => sim.call("hash"),
     report: () => sim.call("report"),

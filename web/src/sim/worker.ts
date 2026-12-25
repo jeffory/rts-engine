@@ -28,6 +28,8 @@ function runTicks(target: SimModule, ticks: number): void {
 }
 
 function sendSnapshot(target: SimModule, tickMs: number): void {
+  const terrain = target.terrain();
+  if (terrain) send({ type: "terrain", buffer: terrain }, [terrain]);
   const buffer = target.snapshot(spare.pop());
   send({ type: "snapshot", buffer, tickMs }, [buffer]);
 }
@@ -35,8 +37,8 @@ function sendSnapshot(target: SimModule, tickMs: number): void {
 async function handle(request: Request): Promise<unknown> {
   if (request.type === "load") {
     const loaded = await module;
-    const { units, scenario, seed } = request.args;
-    loaded.load(units, scenario, seed);
+    const { data, scenario, seed } = request.args;
+    loaded.load(data, scenario, seed);
     sim = loaded;
     sendSnapshot(loaded, 0);
     return loaded.info();

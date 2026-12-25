@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+const TIMING = /performance\.spec\.ts/;
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -9,10 +11,23 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5199",
     channel: "chromium",
-    viewport: { width: 1600, height: 900 },
-    // Without these, headless Chrome renders in software and timings mean nothing.
-    launchOptions: { args: ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] },
+    // Without these, headless Chrome renders in software. With ANGLE's OpenGL
+    // backend instead of Vulkan it stops at 30 fps even on an empty page.
+    launchOptions: {
+      args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist"],
+    },
   },
+  projects: [
+    { name: "behaviour", testIgnore: TIMING, use: { viewport: { width: 1600, height: 900 } } },
+    {
+      // Runs after the others and one test at a time, so nothing shares the GPU.
+      name: "performance",
+      testMatch: TIMING,
+      dependencies: ["behaviour"],
+      fullyParallel: false,
+      use: { viewport: { width: 1920, height: 1080 } },
+    },
+  ],
   webServer: {
     command: "npx vite --port 5199 --strictPort",
     url: "http://localhost:5199",

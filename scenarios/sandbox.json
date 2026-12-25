@@ -1,0 +1,79 @@
+{
+  "name": "sandbox",
+  "seed": 1,
+  "ticks": 200,
+  "sandbox": true,
+  "map": {
+    "base": "broken_ridge",
+    "trenches": [
+      [
+        [7200, 16800],
+        [8600, 16100],
+        [10200, 16900],
+        [11800, 16100],
+        [13400, 16900],
+        [15000, 16100],
+        [16600, 16900],
+        [18200, 16200]
+      ],
+      [[13400, 16900], [13100, 18200], [13900, 19600]]
+    ]
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [8600, 16150]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [11800, 16150]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [15000, 16150]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [12600, 19000]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [11200, 18800]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [15600, 18600]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 7000]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13400, 6700]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 7200]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [13000, 4600]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [15000, 5200]
+    }
+  ]
+}

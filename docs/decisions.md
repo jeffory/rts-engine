@@ -40,9 +40,36 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Toolchain and package versions are pinned exactly.** A compiler update should be a deliberate commit with the hashes checked.
 
+## Milestone 2: terrain and camera
+
+**The look, chosen by the project owner from browser mockups:** low sun and dust, timber-lined trenches, and generated models for units. The last one replaces "simple shapes" in the brief. The models have no skeleton, so soldiers do not animate.
+
+**Ground is whole centimetres in 1 m cells, with a surface type per cell.** The surface decides colour, scattered stones and whether a step is drawn as a wall or a slope. Ruin walls are cells of tall masonry, not objects. Movement, line of sight and cover will then treat them like any other ground.
+
+**Each chunk has a version number, not a dirty flag.** The renderer, pathfinding and cover each remember the last number they saw. With one flag, the first to clear it would hide the change from the others.
+
+**A shell pulls the ground towards its own bowl shape.** It digs at once, and fills anything already deeper by a third. The first rule only subtracted height, so shelling a trench made it deeper. Now a mortar shell knocks a trench in. Steps over 100 cm then slump by a quarter of the excess.
+
+**Terrain meshes are built in their own worker.** A chunk takes about 3 ms to build, and one shell can touch four. All the chunks of a batch are swapped in together, or their borders would disagree for a frame. The cost is that a crater appears 50 to 85 ms after its tick, which explosion effects in milestone 5 will cover.
+
+**`explode` is an ordinary command that only sandbox scenarios obey.** A separate debug entry point would bypass replays and hashes.
+
+**All data files travel as one bundle, keyed by file name.** Adding a file needs no new plumbing in the WASM module, the runner or the page.
+
+**Arrow keys and screen edges move the camera, Q and E turn it.** WASD would take letters that orders need.
+
+**Generated models go through `scripts/prepare-model.sh`.** It cuts the triangles (soldier 5,000 to 1,200, heavy vehicle 12,000 to 3,900), adds normals, shrinks the texture and sets real size and facing. The usual command-line tool stopped at 6,400 triangles for the tank, because generated models are cut into many texture islands. Team colour is painted on upper surfaces in the shader, so one model serves every player. There is no separate distant version: the frame rate holds without one.
+
+**Frame timing is read from the clock, not from the animation callback.** The time Chrome passes to the callback is when the frame was due. A 30 ms stall on every crater did not show in it at all. One test checks that the timing notices a stall.
+
+**Browser tests use Vulkan.** The OpenGL flag used in milestone 1 holds headless Chrome at 30 fps even on an empty page, so frame rates measured with it say nothing.
+
 ## Things to remember
 
 - Entities are found by scanning in `begin_order`. This is fine for 400, and should change when squads get member lists in milestone 3.
 - There is no spacing between units yet. Whole armies sent to one point overlap until milestone 3.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.
+- The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
+- Vite refuses to start twice in one project. Stop `npm run dev` before running `qa.sh`.
+- The original generated models are not in the repository, only the prepared ones.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone.

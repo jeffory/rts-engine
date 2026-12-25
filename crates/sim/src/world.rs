@@ -4,8 +4,11 @@ use crate::command::{Action, PlayerId, UnitId};
 use crate::data::{GameData, UnitKind, UnitKindId};
 use crate::fx::{Fx, Vec2};
 use crate::rng::Rng;
+use crate::terrain::{MAX_DEPTH_CM, Terrain};
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
+
+const MAX_CRATER_RADIUS_CM: i32 = 1_500;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct EntityId(pub u32);
@@ -39,19 +42,21 @@ pub struct World {
     tick: u32,
     rng: Rng,
     data: GameData,
-    map_size: Fx,
+    terrain: Terrain,
+    sandbox: bool,
     units: Vec<Unit>,
     entities: Vec<Entity>,
     next_entity: u32,
 }
 
 impl World {
-    pub fn new(data: GameData, map_size_m: u16, seed: u64) -> World {
+    pub fn new(data: GameData, terrain: Terrain, seed: u64) -> World {
         World {
             tick: 0,
             rng: Rng::new(seed),
             data,
-            map_size: Fx::from_int(i32::from(map_size_m)),
+            terrain,
+            sandbox: false,
             units: Vec::new(),
             entities: Vec::new(),
             next_entity: 0,
@@ -64,6 +69,15 @@ impl World {
 
     pub fn data(&self) -> &GameData {
         &self.data
+    }
+
+    pub fn terrain(&self) -> &Terrain {
+        &self.terrain
+    }
+
+    /// Lets players use the commands that exist for testing.
+    pub fn allow_sandbox(&mut self) {
+        self.sandbox = true;
     }
 
     pub fn units(&self) -> &[Unit] {
@@ -113,6 +127,20 @@ impl World {
                 (units, Some(Order::Move(target)), *queue)
             }
             Action::Stop { units } => (units, None, false),
+            Action::Explode {
+                at_cm,
+                radius_cm,
+                depth_cm,
+            } => {
+                if self.sandbox {
+                    self.terrain.explode(
+                        Vec2::from_cm(*at_cm),
+                        (*radius_cm).min(MAX_CRATER_RADIUS_CM),
+                        (*depth_cm).min(MAX_DEPTH_CM),
+                    );
+                }
+                return self.sandbox;
+            }
         };
         let mut obeyed = false;
         for &id in ids {
@@ -203,10 +231,8 @@ impl World {
     }
 
     fn clamp_to_map(&self, p: Vec2) -> Vec2 {
-        Vec2::new(
-            p.x.clamp(Fx::ZERO, self.map_size),
-            p.z.clamp(Fx::ZERO, self.map_size),
-        )
+        let size = Fx::from_int(self.terrain.size() as i32);
+        Vec2::new(p.x.clamp(Fx::ZERO, size), p.z.clamp(Fx::ZERO, size))
     }
 }
 
@@ -216,15 +242,16 @@ mod tests {
     use crate::command::{Action, PlayerId, UnitId};
     use crate::data::GameData;
     use crate::hash::state_hash;
+    use crate::terrain::Terrain;
     use alloc::vec;
 
-    const DATA: &str = r#"{
+    const DATA: &str = r#"{"units": {
         "squad": {"members": 4, "speed_cm_s": 400, "spacing_cm": 150},
         "truck": {"members": 1, "speed_cm_s": 1000, "spacing_cm": 400}
-    }"#;
+    }}"#;
 
     fn world() -> World {
-        World::new(GameData::from_json(DATA).unwrap(), 256, 1)
+        World::new(GameData::from_json(DATA).unwrap(), Terrain::flat(256), 1)
     }
 
     fn spawn(world: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
@@ -326,6 +353,37 @@ mod tests {
         assert!(!go(&mut w, 0, theirs, [5_000, 5_000], false));
         assert!(!go(&mut w, 0, UnitId(99), [5_000, 5_000], false));
         assert_eq!(state_hash(&w), before);
+    }
+
+    #[test]
+    fn explosions_dent_the_ground_only_in_a_sandbox() {
+        let explode = Action::Explode {
+            at_cm: [5_050, 5_050],
+            radius_cm: 300,
+            depth_cm: 100,
+        };
+        let mut w = world();
+        let before = state_hash(&w);
+        assert!(!w.apply(PlayerId(0), &explode));
+        assert_eq!(state_hash(&w), before, "not a move a player can make");
+
+        w.allow_sandbox();
+        assert!(w.apply(PlayerId(0), &explode));
+        assert!(w.terrain().height_cm(50, 50) < -80);
+        assert_ne!(state_hash(&w), before);
+    }
+
+    #[test]
+    fn absurd_explosions_are_cut_down_to_size() {
+        let mut w = world();
+        w.allow_sandbox();
+        let explode = Action::Explode {
+            at_cm: [12_800, 12_800],
+            radius_cm: i32::MAX,
+            depth_cm: i32::MAX,
+        };
+        assert!(w.apply(PlayerId(0), &explode));
+        assert_eq!(w.terrain().height_cm(10, 10), 0);
     }
 
     #[test]

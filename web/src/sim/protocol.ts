@@ -4,7 +4,7 @@ import type { Action, BattleInfo, Report } from "./module.ts";
 
 /** Requests that get a reply. */
 export interface Calls {
-  load: { args: { units: string; scenario: string; seed?: bigint }; result: BattleInfo };
+  load: { args: { data: string; scenario: string; seed?: bigint }; result: BattleInfo };
   command: { args: { player: number; action: Action }; result: undefined };
   pace: { args: { paused: boolean; speed: number }; result: undefined };
   step: { args: { ticks: number }; result: number };
@@ -25,5 +25,7 @@ export type FromWorker =
   | { type: "reply"; id: number; value: unknown }
   | { type: "failed"; id: number; message: string }
   | { type: "crashed"; message: string }
+  /** Terrain that changed. Sent before the snapshot of the same tick. */
+  | { type: "terrain"; buffer: ArrayBuffer }
   /** `tickMs` is how long the newest tick took to simulate. */
   | { type: "snapshot"; buffer: ArrayBuffer; tickMs: number };

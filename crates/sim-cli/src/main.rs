@@ -34,9 +34,22 @@ fn read(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
 }
 
-fn unit_data() -> Result<String, String> {
+/// Joins the files in the data directory into one object, keyed by file name.
+fn game_data() -> Result<String, String> {
     let dir = std::env::var("RTS_DATA").unwrap_or_else(|_| "data".to_owned());
-    read(&format!("{dir}/units.json"))
+    let entries = fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|e| format!("{dir}: {e}"))?.path();
+        let (Some(path), Some(name)) = (path.to_str(), path.file_stem()) else {
+            continue;
+        };
+        if let Some(name) = name.to_str().filter(|_| path.ends_with(".json")) {
+            files.push(format!("{}:{}", json!(name), read(path)?));
+        }
+    }
+    files.sort();
+    Ok(format!("{{{}}}", files.join(",")))
 }
 
 fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
@@ -50,7 +63,7 @@ fn run(scenario: &str, options: &[&str]) -> Result<bool, String> {
             _ => return Err(USAGE.to_owned()),
         }
     }
-    let mut session = Session::from_json(&unit_data()?, &read(scenario)?, seed)?;
+    let mut session = Session::from_json(&game_data()?, &read(scenario)?, seed)?;
     let mut micros = Vec::new();
     for _ in 0..session.scenario().ticks {
         let start = Instant::now();
@@ -81,7 +94,7 @@ fn timings(micros: &mut [f64]) -> serde_json::Value {
 }
 
 fn verify(replay: &str) -> Result<bool, String> {
-    let (data, text) = (unit_data()?, read(replay)?);
+    let (data, text) = (game_data()?, read(replay)?);
     match Session::verify_replay(&data, &text) {
         Ok(ticks) => {
             println!("{}", json!({ "passed": true, "ticks": ticks }));

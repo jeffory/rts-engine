@@ -1,5 +1,6 @@
-//! Compact copy of what the renderer needs, as one block of 32-bit words.
+//! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
+use crate::terrain::{CHUNK, Terrain};
 use crate::world::World;
 use alloc::vec::Vec;
 
@@ -9,6 +10,12 @@ pub const SNAPSHOT_VERSION: i32 = 1;
 pub const HEADER_WORDS: usize = 4;
 /// Entity id, x, z, unit id, kind | owner << 16. Positions are raw 16.16.
 pub const COLUMNS: usize = 5;
+
+/// `web/src/terrain/field.ts` checks this one.
+pub const TERRAIN_VERSION: i32 = 1;
+/// Chunk number, then height | original height << 16 for each cell, then the
+/// surface of each cell, four to a word. Heights are in centimetres.
+pub const TERRAIN_CHUNK_WORDS: usize = 1 + CHUNK * CHUNK + CHUNK * CHUNK / 4;
 
 /// Replaces the contents of `out`, reusing its memory.
 pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
@@ -30,22 +37,58 @@ pub fn write_snapshot(world: &World, out: &mut Vec<i32>) {
     }));
 }
 
+/// Writes every chunk that changed since `seen` was last passed in, and brings
+/// `seen` up to date. An empty `seen` means nothing has been sent yet.
+/// The header is version, map size, chunk size, chunk count.
+pub fn write_terrain(terrain: &Terrain, seen: &mut Vec<u32>, out: &mut Vec<i32>) -> usize {
+    let versions = terrain.versions();
+    seen.resize(versions.len(), 0);
+    let size = terrain.size();
+    out.clear();
+    out.extend([TERRAIN_VERSION, size as i32, CHUNK as i32, 0]);
+    let mut count = 0;
+    for (chunk, (seen, &version)) in seen.iter_mut().zip(versions).enumerate() {
+        if *seen == version {
+            continue;
+        }
+        *seen = version;
+        count += 1;
+        let per_side = size / CHUNK;
+        let (left, top) = (chunk % per_side * CHUNK, chunk / per_side * CHUNK);
+        let cell = |i: usize| (left + i % CHUNK, top + i / CHUNK);
+        out.push(chunk as i32);
+        out.extend((0..CHUNK * CHUNK).map(|i| {
+            let (x, z) = cell(i);
+            (terrain.height_cm(x, z) & 0xffff) | (terrain.original_cm(x, z) << 16)
+        }));
+        out.extend((0..CHUNK * CHUNK / 4).map(|word| {
+            i32::from_le_bytes(core::array::from_fn(|byte| {
+                let (x, z) = cell(word * 4 + byte);
+                terrain.surface(x, z) as u8
+            }))
+        }));
+    }
+    out[3] = count as i32;
+    count
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::command::PlayerId;
     use crate::data::GameData;
     use crate::fx::Vec2;
+    use crate::terrain::{CHUNK, Surface};
     use crate::world::World;
     use alloc::vec::Vec;
 
     #[test]
     fn lays_out_a_header_then_one_column_per_field() {
         let data = GameData::from_json(
-            r#"{"a":{"members":1,"speed_cm_s":100,"spacing_cm":100},"b":{"members":2,"speed_cm_s":100,"spacing_cm":100}}"#,
+            r#"{"units":{"a":{"members":1,"speed_cm_s":100,"spacing_cm":100},"b":{"members":2,"speed_cm_s":100,"spacing_cm":100}}}"#,
         )
         .unwrap();
-        let mut world = World::new(data, 64, 1);
+        let mut world = World::new(data, Terrain::flat(64), 1);
         world.spawn_unit(PlayerId(0), 0, Vec2::from_cm([100, 200]));
         world.spawn_unit(PlayerId(3), 1, Vec2::from_cm([500, 600]));
         world.step();
@@ -62,5 +105,38 @@ mod tests {
         assert_eq!(column(2)[2], world.entities()[2].pos.z.raw(), "z");
         assert_eq!(column(3), &[0, 1, 1], "unit ids");
         assert_eq!(column(4), &[0, 1 | 3 << 16, 1 | 3 << 16], "kind and owner");
+    }
+
+    #[test]
+    fn terrain_is_sent_whole_once_and_then_only_where_it_changed() {
+        let mut terrain = Terrain::flat(96);
+        terrain.shape(33, 1, -250, Surface::Rock);
+        let (mut seen, mut out) = (Vec::new(), Vec::new());
+
+        assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 9);
+        assert_eq!(&out[..4], &[TERRAIN_VERSION, 96, CHUNK as i32, 9]);
+        assert_eq!(out.len(), HEADER_WORDS + 9 * TERRAIN_CHUNK_WORDS);
+        assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 0);
+
+        terrain.explode(Vec2::from_cm([4_800, 4_800]), 200, 100);
+        assert_eq!(write_terrain(&terrain, &mut seen, &mut out), 1);
+        assert_eq!(out[HEADER_WORDS], 4, "the middle chunk of nine");
+    }
+
+    #[test]
+    fn a_terrain_chunk_holds_both_heights_and_the_surface_of_each_cell() {
+        let mut terrain = Terrain::flat(64);
+        terrain.shape(35, 1, -250, Surface::Rock);
+        terrain.build_wall(35, 1, 300);
+        let (mut seen, mut out) = (Vec::new(), Vec::new());
+        write_terrain(&terrain, &mut seen, &mut out);
+
+        let chunk = &out[HEADER_WORDS + TERRAIN_CHUNK_WORDS..][..TERRAIN_CHUNK_WORDS];
+        assert_eq!(chunk[0], 1);
+        let cell = CHUNK + 3;
+        let heights = chunk[1 + cell];
+        assert_eq!((heights as i16, (heights >> 16) as i16), (50, -250));
+        let surfaces = chunk[1 + CHUNK * CHUNK + cell / 4];
+        assert_eq!(surfaces.to_le_bytes()[cell % 4], Surface::Masonry as u8);
     }
 }
