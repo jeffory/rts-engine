@@ -3,7 +3,7 @@ import type { Spot } from "../joints.ts";
 import * as moves from "./moves.ts";
 import type { Pose } from "./pose.ts";
 import { ARM, FRONT, HIND, type Limb, RIG } from "./rig.ts";
-import { Specimen } from "./testing.ts";
+import { PARTS, Specimen } from "./testing.ts";
 
 let body: Specimen;
 beforeAll(async () => {
@@ -94,8 +94,9 @@ test("nothing sinks into the ground", () => {
   ];
   for (const [name, poses] of all) {
     for (const [i, pose] of poses.entries()) {
-      for (const part of ["body", "legs", "feet", "arms", "blades"] as const) {
-        expect(body.low(part, pose), `${name} ${i}, ${part}`).toBeGreaterThan(-0.09);
+      const lows = body.lows(pose);
+      for (const part of PARTS) {
+        expect(lows[part], `${name} ${i}, ${part}`).toBeGreaterThan(-0.09);
       }
     }
   }

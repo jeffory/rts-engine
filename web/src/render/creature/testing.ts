@@ -6,7 +6,8 @@ import { bent, carry, loadGeometry } from "../testing.ts";
 import { BONE_NUMBERS, bend, type Ground, type Pose } from "./pose.ts";
 import { ARM, FRONT, giveJoints, HIND } from "./rig.ts";
 
-type Part = "body" | "legs" | "feet" | "arms" | "blades";
+export const PARTS = ["body", "legs", "feet", "arms", "blades"] as const;
+type Part = (typeof PARTS)[number];
 export interface Point {
   part: Part;
   x: number;
@@ -46,10 +47,22 @@ export class Specimen {
     });
   }
 
+  /** How low the points of every part are. Bending takes long, so this does it once. */
+  lows(pose: Pose, ground = LEVEL): Record<Part, number> {
+    const lows = {
+      body: Infinity,
+      legs: Infinity,
+      feet: Infinity,
+      arms: Infinity,
+      blades: Infinity,
+    };
+    for (const { part, y } of this.points(pose, ground)) lows[part] = Math.min(lows[part], y);
+    return lows;
+  }
+
   /** How low the points of some part are. */
   low(part: Part, pose: Pose, ground = LEVEL): number {
-    const points = this.points(pose, ground).filter((point) => point.part === part);
-    return Math.min(...points.map(({ y }) => y));
+    return this.lows(pose, ground)[part];
   }
 
   /** Where a bone takes a point of the model. */
