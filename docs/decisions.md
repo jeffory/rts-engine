@@ -2,6 +2,26 @@
 
 Newest milestone last. Each entry gives the choice, the alternatives and why.
 
+## From slice to full game
+
+Decided by the project owner on 25 December 2026, after the seven milestones of the slice.
+
+**We go on with this code and make the full game from it.** The brief says what is not built yet. The order of those parts is still open.
+
+**All unit models are made again, and the present ones are placeholders.** The style is grounded sci-fi, set around the year 2150, like Starship Troopers and The Expanse. That got lost in the prompts for the first concept pictures, so the present models look like the Second World War. New concept art therefore comes first, and the direction belongs in every prompt. The low sun, the dust and the timber-lined trenches stay as chosen.
+
+**Tripo 3D is the first choice for the models.** The project owner finds its models much better than those made locally, which is how the first set was made. Only the tank has been replaced by one from Tripo since, and that is a placeholder too.
+
+What the present models taught us to ask of the new ones:
+
+- **Soldiers:** the weapon is a piece of its own and the arms are clear of the body. Now they are one piece, so nobody can reload or throw, and an engineer aims with the shovel.
+- **Vehicles:** turret, gun and wheels are loose pieces, so that each can turn. The tank from Tripo has this for its turret and gun, the light vehicle not at all.
+- **Creature:** a jaw that opens, and hind legs well apart from the body, where the skin now stretches.
+- **All:** few triangles from the start. The present soldiers and the creature have 1,200 to 1,400, and the vehicles 3,000 to 3,400. The frame rate holds with those. Measure again if new ones have more.
+- **All:** keep the original files. Those of the first set are not in the repository.
+
+New models also need their joints measured, see "Things to remember".
+
 ## Design, before milestone 1
 
 These are the plan. An entry is revised here if building it proves it wrong.

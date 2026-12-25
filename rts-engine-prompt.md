@@ -1,8 +1,8 @@
-# Build the engine vertical slice for a browser RTS
+# A browser RTS
 
 ## What we're making
 
-A real-time strategy game that runs in the browser. It has the pace and readability of mid-2000s base-building RTS games, plus infantry that use cover, trenches dug into the actual terrain, and bunkers you garrison. The tone is gritty, grounded military sci-fi: worn hardware, ballistic weapons, mud, dust, no energy shields or magic. All names, units and art must be original.
+A real-time strategy game that runs in the browser. It has the pace and readability of mid-2000s base-building RTS games, plus infantry that use cover, trenches dug into the actual terrain, and bunkers you garrison. The style is grounded sci-fi, set around the year 2150: equipment that could have grown out of today's, like in Starship Troopers and The Expanse, and nothing that looks like the Second World War. The tone is gritty and military: worn hardware, ballistic weapons, mud, dust, no energy shields or magic. All names, units and art must be original.
 
 The finished game will have three asymmetric factions:
 
@@ -11,7 +11,7 @@ The finished game will have three asymmetric factions:
 
 The economy will be territory control: capture points generate income, with light base building.
 
-**This task is only the engine slice.** It has one map, one human test faction and placeholder art. It is done when a player can move squads, dig trenches, take cover, garrison a bunker and win or lose a firefight, and it feels good to do so.
+**Where it stands (25 December 2026).** This began as an engine slice with one map, one human test faction and placeholder art. All seven milestones of the slice are done, and we are going on to make the full game from it. What this document says about the slice now describes what exists. The decisions, architecture, determinism, testing and performance rules hold for everything that follows.
 
 ## Decisions already made
 
@@ -26,6 +26,7 @@ Do not revisit these without asking.
 | Terrain | Deformable at runtime: dug trenches and shell craters |
 | Infantry | Ordered as squads. Soldiers find their own cover near the destination |
 | Scripts | Bash. Do not add Python |
+| Models | All unit models are made again for the full game: new concept art first, then 3D models, with Tripo 3D as the first choice. The present ones are placeholders |
 
 Check current documentation for library versions and APIs instead of relying on memory.
 
@@ -106,11 +107,13 @@ Rules that hold everywhere:
 - **Swarm stand-in:** one fast melee creature that ignores cover. It exists to prove that a very different faction works through data and traits alone.
 - **Map:** open ground, a ridge, some ruins, and a chokepoint worth fortifying.
 - **Opponent:** a simple scripted attacker that sends waves. No strategic AI.
-- **Art:** simple shapes with distinct silhouettes, readable team colours and a muted, dusty palette. Put effort into terrain, lighting, tracers, dirt and impacts, because they carry the mood.
+- **Art:** simple shapes with distinct silhouettes, readable team colours and a muted, dusty palette. Put effort into terrain, lighting, tracers, dirt and impacts, because they carry the mood. The slice got generated models instead of simple shapes in the end. They are placeholders as well.
 
-## Do not build yet
+## Not built yet
 
-Economy, capture points, base building, tech trees, fog of war, tunnelling, multiplayer networking, campaign, audio, menus, and the other factions. Do not write speculative code for them. If a choice you make now would block one of them, note it in the decision log.
+Economy, capture points, base building, tech trees, fog of war, tunnelling, multiplayer networking, campaign, audio, menus, and the other factions.
+
+The slice left these out on purpose. They can now be planned, but their order is not decided, so agree on it before starting one. Do not write speculative code for the ones that come later. If a choice you make now would block one of them, note it in the decision log.
 
 ## Testing without a human
 
@@ -124,6 +127,8 @@ Build this first, because every later milestone depends on it.
 - `scripts/check.sh` runs formatting, lints, unit tests, scenarios and the native/WASM hash comparison.
 
 ## Milestones
+
+These are the milestones of the slice, and all seven are done. Their gates still hold, so later work must not break them. The milestones of the full game are not written yet.
 
 Work in order. Commit after each one, with `scripts/check.sh` passing.
 
@@ -161,6 +166,5 @@ If you can't measure one of these on the hardware you have, say so. Do not estim
 - Make reasonable calls on small details yourself and log them. Ask before changing a decision in this document, or if a gate looks unachievable.
 - Never weaken a test or a gate to make it pass.
 - Prefer simple code that can be replaced over general frameworks.
-- When the slice is finished, report how to run it, the results against each gate and budget, known problems, and what you would tackle next.
+- When a milestone is finished, report how to run it, the results against each gate and budget, known problems, and what you would tackle next.
 
-Start by giving me a short plan covering the terrain, pathfinding and cover designs and the main risks. Then begin milestone 1 without waiting.

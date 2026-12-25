@@ -1,4 +1,6 @@
-# RTS engine slice
+# Browser RTS
+
+A real-time strategy game for the browser, with trenches, cover and bunkers. It began as an engine slice, which is finished, and is now being made into the full game. The unit models are placeholders and will all be made again.
 
 The brief is in `rts-engine-prompt.md`. Design choices and reasons are in `docs/decisions.md`.
 
