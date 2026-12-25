@@ -4,16 +4,29 @@
  * facing north (-z).
  *
  * usage: prepare-model.ts <in.glb> <out.glb> --height METRES --triangles N
- *        [--turn DEGREES] [--texture PIXELS]
+ *        [--turn DEGREES] [--texture PIXELS] [--broad TIMES]
+ *        [--item <in.glb> --item-length METRES --item-triangles N
+ *         [--item-turn DEGREES]]
+ *
+ * `--broad` makes it wider and deeper, but no taller. Real proportions look thin
+ * from far above.
+ *
+ * An item is what a soldier carries, as a model of its own. It hangs in the air
+ * in front of the body, at `ITEM_AHEAD_M`, where the rig finds it.
  */
 
 import { parseArgs } from "node:util";
 import { Document, NodeIO, type vec3 } from "@gltf-transform/core";
-import { MeshoptSimplifier } from "meshoptimizer";
+import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
+import { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
 /** Faces that meet at more than this keep a hard edge between them. */
 const CREASE_DEGREES = 50;
+/** From the middle of the body to the back end of the item, which is at x = 0. */
+const ITEM_AHEAD_M = 1;
+/** The height of the middle of the item. */
+const ITEM_UP_M = 1;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -22,53 +35,108 @@ const { values, positionals } = parseArgs({
     triangles: { type: "string" },
     turn: { type: "string", default: "0" },
     texture: { type: "string", default: "512" },
+    broad: { type: "string", default: "1" },
+    item: { type: "string" },
+    "item-length": { type: "string" },
+    "item-triangles": { type: "string" },
+    "item-turn": { type: "string", default: "0" },
   },
 });
 const [source, target] = positionals;
 const [height, triangles] = [Number(values.height), Number(values.triangles)];
+const [length, itemTriangles] = [Number(values["item-length"]), Number(values["item-triangles"])];
 if (!source || !target || !(height > 0) || !(triangles > 0)) {
   throw new Error("usage: prepare-model.ts <in.glb> <out.glb> --height METRES --triangles N");
 }
-
-const io = new NodeIO();
-const input = (await io.read(source)).getRoot();
-const node = input.listNodes().find((n) => n.getMesh());
-const primitive = node?.getMesh()?.listPrimitives()[0];
-const picture = primitive?.getMaterial()?.getBaseColorTexture()?.getImage() ?? undefined;
-const points = primitive?.getAttribute("POSITION");
-const uvs = primitive?.getAttribute("TEXCOORD_0")?.getArray();
-const faces = primitive?.getIndices()?.getArray();
-if (!node || !points || !uvs || !faces || !picture) {
-  throw new Error(`${source}: expected one indexed mesh with a colour texture`);
+if (values.item && !(length > 0 && itemTriangles > 0)) {
+  throw new Error("an item needs --item-length METRES and --item-triangles N");
 }
 
-const position = placed(points.getCount(), (i) => points.getElement(i, [0, 0, 0]));
-await MeshoptSimplifier.ready;
-const [kept] = MeshoptSimplifier.simplifyWithAttributes(
-  Uint32Array.from(faces),
-  position,
-  3,
-  Float32Array.from(uvs),
-  2,
-  [0.5, 0.5],
-  null,
-  triangles * 3,
-  1,
-  // Generated models are cut into many texture islands. Without this their
-  // borders cannot be simplified and the count stops several times too high.
-  ["Permissive", "Prune"],
-);
-await write(kept);
-console.log(`${target}: ${kept.length / 3} triangles from ${faces.length / 3}`);
+interface Part {
+  /** World positions, three numbers each. */
+  position: Float32Array;
+  uvs: Float32Array;
+  index: Uint32Array;
+  picture: Uint8Array;
+}
 
-/** World positions, scaled, turned and centred with the lowest point at 0. */
-function placed(count: number, read: (i: number) => vec3): Float32Array<ArrayBuffer> {
-  const m = node?.getWorldMatrix() ?? [];
-  const turn = (Number(values.turn) * Math.PI) / 180;
+await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
+const io = new NodeIO()
+  .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization])
+  .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+const parts = [
+  await part(source, Number(values.turn), triangles, ([low, high]) => ({
+    scale: height / (high[1] - low[1]),
+    broad: Number(values.broad),
+    origin: [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2],
+    to: [0, 0, 0],
+  })),
+];
+if (values.item) {
+  parts.push(
+    await part(values.item, Number(values["item-turn"]), itemTriangles, ([low, high]) => ({
+      scale: length / (high[2] - low[2]),
+      broad: 1,
+      origin: [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, high[2]],
+      to: [0, ITEM_UP_M, -ITEM_AHEAD_M],
+    })),
+  );
+}
+await write(parts);
+
+type Box = readonly [low: vec3, high: vec3];
+type Place = (box: Box) => { scale: number; broad: number; origin: vec3; to: vec3 };
+
+/** Reads a model, turns it, puts it in its place and cuts its triangles. */
+async function part(file: string, degrees: number, most: number, place: Place): Promise<Part> {
+  const node = (await io.read(file))
+    .getRoot()
+    .listNodes()
+    .find((n) => n.getMesh());
+  const primitive = node?.getMesh()?.listPrimitives()[0];
+  const picture = primitive?.getMaterial()?.getBaseColorTexture()?.getImage() ?? undefined;
+  const points = primitive?.getAttribute("POSITION");
+  const spots = primitive?.getAttribute("TEXCOORD_0");
+  const faces = primitive?.getIndices()?.getArray();
+  if (!node || !points || !spots || !faces || !picture) {
+    throw new Error(`${file}: expected one indexed mesh with a colour texture`);
+  }
+  // By element, since both may be stored as small whole numbers.
+  const uvs = new Float32Array(spots.getCount() * 2);
+  for (let i = 0; i < spots.getCount(); i++) uvs.set(spots.getElement(i, [0, 0]), i * 2);
+  const position = placed(node.getWorldMatrix(), points.getCount(), degrees, place, (i) =>
+    points.getElement(i, [0, 0, 0]),
+  );
+  const [index] = MeshoptSimplifier.simplifyWithAttributes(
+    Uint32Array.from(faces),
+    position,
+    3,
+    uvs,
+    2,
+    [0.5, 0.5],
+    null,
+    most * 3,
+    1,
+    // Generated models are cut into many texture islands. Without this their
+    // borders cannot be simplified and the count stops several times too high.
+    ["Permissive", "Prune"],
+  );
+  console.log(`${file}: ${index.length / 3} triangles from ${faces.length / 3}`);
+  return { position, uvs, index, picture };
+}
+
+function placed(
+  m: readonly number[],
+  count: number,
+  degrees: number,
+  place: Place,
+  read: (i: number) => vec3,
+): Float32Array<ArrayBuffer> {
+  const turn = (degrees * Math.PI) / 180;
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   const out = new Float32Array(count * 3);
-  const low = [Infinity, Infinity, Infinity];
-  const high = [-Infinity, -Infinity, -Infinity];
+  const low: vec3 = [Infinity, Infinity, Infinity];
+  const high: vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count; i++) {
     const [x, y, z] = read(i);
     const world = [0, 1, 2].map(
@@ -82,40 +150,43 @@ function placed(count: number, read: (i: number) => vec3): Float32Array<ArrayBuf
       high[a] = Math.max(high[a] ?? 0, turned[a] ?? 0);
     }
   }
-  const scale = height / ((high[1] ?? 0) - (low[1] ?? 0));
-  const origin = [
-    ((low[0] ?? 0) + (high[0] ?? 0)) / 2,
-    low[1],
-    ((low[2] ?? 0) + (high[2] ?? 0)) / 2,
-  ];
-  for (let i = 0; i < out.length; i++) out[i] = ((out[i] ?? 0) - (origin[i % 3] ?? 0)) * scale;
+  const { scale, broad, origin, to } = place([low, high]);
+  for (let i = 0; i < out.length; i++) {
+    const axis = i % 3;
+    const times = axis === 1 ? scale : scale * broad;
+    out[i] = ((out[i] ?? 0) - (origin[axis] ?? 0)) * times + (to[axis] ?? 0);
+  }
   return out;
 }
 
-async function write(index: Uint32Array): Promise<void> {
-  const normals = cornerNormals(index);
+async function write(parts: readonly Part[]): Promise<void> {
+  const { image, spots } = await atlas(parts);
   const corners = new Map<string, number>();
   const out = { position: [] as number[], normal: [] as number[], uv: [] as number[] };
-  const order = Array.from(index, (vertex, corner) => {
-    const values = [
-      ...position.subarray(vertex * 3, vertex * 3 + 3),
-      ...normals.subarray(corner * 3, corner * 3 + 3),
-      uvs?.[vertex * 2] ?? 0,
-      uvs?.[vertex * 2 + 1] ?? 0,
-    ];
-    const key = values.map((v) => v.toFixed(4)).join();
-    const known = corners.get(key);
-    if (known !== undefined) return known;
-    const next = corners.size;
-    corners.set(key, next);
-    out.position.push(...values.slice(0, 3));
-    out.normal.push(...values.slice(3, 6));
-    out.uv.push(...values.slice(6));
-    return next;
+  const order: number[] = [];
+  parts.forEach(({ position, uvs, index }, which) => {
+    const normals = cornerNormals(position, index);
+    const { left, across, down } = spots[which] ?? { left: 0, across: 1, down: 1 };
+    index.forEach((vertex, corner) => {
+      const values = [
+        ...position.subarray(vertex * 3, vertex * 3 + 3),
+        ...normals.subarray(corner * 3, corner * 3 + 3),
+        left + (uvs[vertex * 2] ?? 0) * across,
+        (uvs[vertex * 2 + 1] ?? 0) * down,
+      ];
+      const key = values.map((v) => v.toFixed(4)).join();
+      let known = corners.get(key);
+      if (known === undefined) {
+        known = corners.size;
+        corners.set(key, known);
+        out.position.push(...values.slice(0, 3));
+        out.normal.push(...values.slice(3, 6));
+        out.uv.push(...values.slice(6));
+      }
+      order.push(known);
+    });
   });
 
-  const size = Number(values.texture);
-  const image = await sharp(picture).resize(size, size).jpeg({ quality: 88 }).toBuffer();
   const document = new Document();
   const buffer = document.createBuffer();
   const accessor = (type: "VEC2" | "VEC3" | "SCALAR", array: Float32Array | Uint16Array) =>
@@ -135,10 +206,35 @@ async function write(index: Uint32Array): Promise<void> {
   );
   document.createScene().addChild(document.createNode().setMesh(mesh));
   await io.write(target ?? "", document);
+  console.log(`${target}: ${order.length / 3} triangles, ${corners.size} points`);
+}
+
+/** One picture for all parts. The item gets half the size, right of the body. */
+async function atlas(parts: readonly Part[]) {
+  const size = Number(values.texture);
+  const small = size / 2;
+  const width = parts.length > 1 ? size + small : size;
+  const images = await Promise.all(
+    parts.map(({ picture }, i) => {
+      const side = i === 0 ? size : small;
+      return sharp(picture).resize(side, side).png().toBuffer();
+    }),
+  );
+  const image = await sharp({
+    create: { width, height: size, channels: 3, background: "#555" },
+  })
+    .composite(images.map((input, i) => ({ input, left: i * size, top: 0 })))
+    .jpeg({ quality: 88 })
+    .toBuffer();
+  const spots = parts.map((_, i) => {
+    const side = i === 0 ? size : small;
+    return { left: (i * size) / width, across: side / width, down: side / size };
+  });
+  return { image, spots };
 }
 
 /** One normal per triangle corner, averaged over faces that meet smoothly. */
-function cornerNormals(index: Uint32Array): Float32Array {
+function cornerNormals(position: Float32Array, index: Uint32Array): Float32Array {
   const face = (t: number) => {
     const [a = 0, b = 0, c = 0] = index.subarray(t * 3, t * 3 + 3);
     const p = (v: number, axis: number) => position[v * 3 + axis] ?? 0;

@@ -40,7 +40,12 @@ const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: V
 const soldier = (model: string, brightness: number): Look => {
   return { model, body: "soldier", footing: 0, paintFrom: 1.4, paintWidth: 1, brightness };
 };
-const RIFLEMAN = soldier("rifleman", 1.6);
+const RIFLEMAN: Look = {
+  ...soldier("rifleman", 1.6),
+  // The helmet, and the shoulders down to the elbows of the spread arms.
+  paintFrom: 1.62,
+  paintWidth: 0.5,
+};
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
   machine_gun: soldier("gunner", 1.6),

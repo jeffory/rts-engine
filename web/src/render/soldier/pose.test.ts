@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { mix, pose } from "./pose.ts";
-import { ARMS, HEAD, LEFT_LEG, PELVIS, RIGHT_LEG, TORSO } from "./rig.ts";
+import { HEAD, LEFT_LEG, PELVIS, RIGHT_LEG, TORSO, WEAPON } from "./rig.ts";
 import { Mannequin, MODELS } from "./testing.ts";
 
 const distance = (a: readonly number[], b: readonly number[]) =>
@@ -14,7 +14,6 @@ describe.each(MODELS)("the %s", (model) => {
       [PELVIS, rig.middle],
       [TORSO, rig.neck],
       [HEAD, [0, 2, 0]],
-      [ARMS, [0.3, 1, -0.6]],
       [LEFT_LEG, rig.left.hip],
       [LEFT_LEG + 2, [rig.left.ankle[0], 0, rig.left.ankle[2]]],
       [RIGHT_LEG + 2, [rig.right.ankle[0], 0, rig.right.ankle[2] - 0.2]],
@@ -22,6 +21,11 @@ describe.each(MODELS)("the %s", (model) => {
       expect(distance(body.joint(bone, joint, pose(rig)), joint), `bone ${bone}`).toBeLessThan(
         0.01,
       );
+    }
+    // Free arms are spread out in the model, and hold the weapon in every pose.
+    const [weapon, held] = [WEAPON, [0.3, 1, -0.6]] as const;
+    if (!rig.free) {
+      expect(distance(body.joint(weapon, held, pose(rig)), held)).toBeLessThan(0.01);
     }
     // The knees find their own place, close to where they were.
     expect(distance(body.joint(LEFT_LEG, rig.left.knee, pose(rig)), rig.left.knee)).toBeLessThan(
@@ -81,10 +85,11 @@ test("on its toes, a foot turns about them", async () => {
 test("raising the weapon brings its muzzle up, and pointing it right takes it there", async () => {
   const { rig, ...body } = await mannequin();
   const muzzle = rig.muzzle ?? [0, 0, 0];
-  const [, high] = body.joint(ARMS, muzzle, pose(rig, { raise: 0.5 }));
-  expect(high).toBeGreaterThan(muzzle[1] + 0.2);
-  const [right] = body.joint(ARMS, muzzle, pose(rig, { across: 0.5 }));
-  expect(right).toBeGreaterThan(muzzle[0] + 0.2);
+  const [x, y] = body.joint(WEAPON, muzzle, pose(rig));
+  const [, high] = body.joint(WEAPON, muzzle, pose(rig, { raise: 0.5 }));
+  expect(high).toBeGreaterThan(y + 0.2);
+  const [right] = body.joint(WEAPON, muzzle, pose(rig, { across: 0.5 }));
+  expect(right).toBeGreaterThan(x + 0.2);
 });
 
 test("poses mix evenly, and the originals stay as they are", async () => {

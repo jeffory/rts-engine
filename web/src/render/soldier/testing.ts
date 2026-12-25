@@ -3,12 +3,14 @@
 import type * as THREE from "three";
 import type { Spot } from "../joints.ts";
 import { bent, carry, loadGeometry } from "../testing.ts";
-import { BONE_NUMBERS, bend, type Pose } from "./pose.ts";
-import { ARMS, giveJoints, LEFT_LEG, type Rig } from "./rig.ts";
+import { bend, boneNumbers, type Pose } from "./pose.ts";
+import { giveJoints, LEFT_ARM, LEFT_LEG, type Rig, WEAPON } from "./rig.ts";
 
 export const MODELS = ["rifleman", "engineer", "gunner", "mortar"] as const;
 
-type Part = "legs" | "arms" | "body";
+/** In the older models the weapon includes the arms. */
+export const PARTS = ["legs", "weapon", "arms", "body"] as const;
+type Part = (typeof PARTS)[number];
 export interface Point {
   part: Part;
   x: number;
@@ -16,15 +18,21 @@ export interface Point {
   z: number;
 }
 
+function partOf(bone: number): Part {
+  if (bone === WEAPON) return "weapon";
+  return bone >= LEFT_ARM ? "arms" : bone >= LEFT_LEG ? "legs" : "body";
+}
+
 /** A model that can be bent into a pose. */
 export class Mannequin {
   readonly rig: Rig;
   readonly geometry: THREE.BufferGeometry;
-  readonly #bones = new Float32Array(BONE_NUMBERS);
+  readonly #bones: Float32Array;
 
   private constructor(model: string, geometry: THREE.BufferGeometry) {
     this.geometry = geometry;
     this.rig = giveJoints(model, geometry);
+    this.#bones = new Float32Array(boneNumbers(this.rig));
   }
 
   static async of(model: string): Promise<Mannequin> {
@@ -35,8 +43,7 @@ export class Mannequin {
   points(pose: Pose, ground: (right: number, ahead: number) => number = () => 0): Point[] {
     bend(this.#bones, 0, this.rig, pose, ground);
     return bent(this.geometry, this.#bones).map(({ bone, x, y, z }) => {
-      const part: Part = bone >= LEFT_LEG ? "legs" : bone === ARMS ? "arms" : "body";
-      return { part, x, y, z };
+      return { part: partOf(bone), x, y, z };
     });
   }
 

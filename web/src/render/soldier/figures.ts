@@ -7,7 +7,7 @@ import { place, underfoot, WALL_M } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
 import { bend, type Pose } from "./pose.ts";
-import { ARMS, BONES, giveJoints, type Rig } from "./rig.ts";
+import { bonesIn, giveJoints, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
 
 /** Those who lie down follow the slope, measured this far out. */
@@ -25,11 +25,12 @@ export class SoldierFigures extends Figures<Pose> {
     paint: Paint,
     most: number,
   ) {
-    super(geometry, map, paint, BONES, most);
     const manner = MANNERS[model];
     if (!manner) throw new Error(`nobody decided how a ${model} moves`);
+    const rig = giveJoints(model, geometry);
+    super(geometry, map, paint, bonesIn(rig), most);
     this.#manner = manner;
-    this.#rig = giveJoints(model, geometry);
+    this.#rig = rig;
   }
 
   cast(id: number): Soldier {
@@ -59,6 +60,6 @@ export class SoldierFigures extends Figures<Pose> {
   }
 
   override muzzle(copy: number): THREE.Vector3 | undefined {
-    return this.#rig.muzzle && this.carried(copy, ARMS, this.#rig.muzzle);
+    return this.#rig.muzzle && this.carried(copy, WEAPON, this.#rig.muzzle);
   }
 }
