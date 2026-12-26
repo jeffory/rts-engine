@@ -55,7 +55,8 @@ Some things that help:
 | Shift with a click or box | Add to the selection. A click on a selected unit removes it |
 | Double-click | Select all units of that type on screen |
 | Shift and 1 to 9 | Save the selection as a group |
-| 1 to 9 | Select a group. Twice in a row also moves the camera there |
+| 1 to 9, or a click on the group at the left | Select a group. Twice in a row also moves the camera there |
+| . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit |
@@ -76,6 +77,8 @@ Some things that help:
 The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
 
 Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
+
+Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
 

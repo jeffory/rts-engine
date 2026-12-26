@@ -34,6 +34,7 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
   {
     about: "Engineers",
     keys: [
+      ["Full stop", "Go to the next ones with nothing to do"],
       ["T, clicks", "Plan a trench"],
       ["Enter", "Dig it"],
       ["B, drag", "Build a bunker, facing the way of the drag"],

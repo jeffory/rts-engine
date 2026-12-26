@@ -62,6 +62,8 @@ export interface CommandTarget extends FacingTarget {
   claimed(): boolean;
   /** Whether the mouse is in use for something other than orders. */
   busy(): boolean;
+  /** Goes to the next unit that could work and has nothing to do. */
+  nextIdle(): void;
   planTrench(): void;
   planStructure(): void;
   /** Goes ahead with what the current tool shows. */
@@ -340,6 +342,8 @@ export class CommandInput {
       this.#giveUp();
       this.#target.cancel();
       this.aim(true);
+    } else if (event.code === "Period") {
+      this.#target.nextIdle();
     } else if (event.code === "KeyT") {
       this.#giveUp();
       this.aim(false);

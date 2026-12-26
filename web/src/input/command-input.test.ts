@@ -54,6 +54,7 @@ function player(selected: number[]) {
     centre: () => {},
     claimed: () => false,
     busy: () => state.busy,
+    nextIdle: () => {},
     planTrench: () => {},
     planStructure: () => {},
     confirm: () => {},

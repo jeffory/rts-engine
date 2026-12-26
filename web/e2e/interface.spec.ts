@@ -180,6 +180,87 @@ test("a unit says what it is doing and suffering", async ({ page }) => {
   await expect(page.locator('#selection [data-plight="pinned"]')).toBeVisible();
 });
 
+test("saved groups are on the scale at the left", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const ladder = page.getByRole("navigation", { name: "Groups" });
+  const rung = (group: number) => ladder.locator(".rungs > *").nth(group - 1);
+  await expect(ladder.locator(".rungs")).toBeHidden();
+  const squads = await own(page, "engineer_squad");
+  const tanks = await own(page, "heavy_vehicle");
+  await select(page, squads);
+  await page.keyboard.press("Shift+Digit2");
+  await select(page, tanks);
+  await page.keyboard.press("Shift+Digit5");
+  await expect(rung(2)).toContainText(`×${squads.length}`);
+  await expect(rung(5)).toContainText(`×${tanks.length}`);
+  await expect(rung(5)).toHaveAttribute("aria-pressed", "true");
+  await expect(rung(2)).toHaveAttribute("aria-pressed", "false");
+  await expect(rung(3)).toBeDisabled();
+
+  await page.evaluate(() => window.rts?.camera({ x: 30, z: 40 }));
+  await rung(2).click();
+  expect(await selected(page)).toEqual(squads);
+  await refreshed(page);
+  await expect(rung(2)).toHaveAttribute("aria-pressed", "true");
+  // One click does not move the camera.
+  const { x, z } = await camera(page);
+  expect(Math.hypot(x - 30, z - 40)).toBeLessThan(1);
+  await page.waitForTimeout(500);
+  await rung(5).dblclick();
+  expect(await selected(page)).toEqual(tanks);
+  await expectCameraAt(page, tanks);
+
+  // Its health goes down, and it stands out while it is being shot at.
+  await expect(rung(2)).not.toHaveClass(/hit/);
+  await wound(page, squads[0] ?? -1);
+  await expect(rung(2)).toHaveClass(/hit/);
+  const health = () =>
+    rung(2)
+      .locator(".health i")
+      .evaluate((bar: HTMLElement) => Number.parseInt(bar.style.getPropertyValue("--h"), 10));
+  await expect.poll(health).toBeLessThan(100);
+  expect(problems).toEqual([]);
+});
+
+test("engineers with nothing to do are counted, and visited one after the other", async ({
+  page,
+}) => {
+  const problems = await openAt(page, "hold-the-gap", 1);
+  const engineers = await own(page, "engineer_squad");
+  const [first = -1, second = -1] = engineers;
+  expect(engineers).toHaveLength(2);
+  const mark = page.locator(".rung.idle");
+  await expect(mark).toHaveText("2idle.");
+  await page.evaluate(() => window.rts?.camera({ x: 30, z: 40 }));
+  await page.keyboard.press("Period");
+  expect(await selected(page)).toEqual([first]);
+  await expectCameraAt(page, [first]);
+  await page.keyboard.press("Period");
+  expect(await selected(page)).toEqual([second]);
+  await mark.click();
+  expect(await selected(page)).toEqual([first]);
+
+  await page.evaluate(
+    (unit) => window.rts?.command(0, { move: { units: [unit], to_cm: [12_800, 20_000] } }),
+    first,
+  );
+  await step(page, 5);
+  await expect(mark).toHaveText("1idle.");
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("Period");
+    expect(await selected(page)).toEqual([second]);
+  }
+  await page.evaluate(
+    (unit) => window.rts?.command(0, { move: { units: [unit], to_cm: [12_000, 20_000] } }),
+    second,
+  );
+  await step(page, 5);
+  await expect(mark).toBeHidden();
+  await page.keyboard.press("Period");
+  expect(await selected(page)).toEqual([second]);
+  expect(problems).toEqual([]);
+});
+
 test("orders can be clicked, and the keyboard stays with the battle", async ({ page }) => {
   const problems = await openAt(page, "sandbox", 1);
   await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
@@ -254,6 +335,53 @@ test("the field is reached between the marks, and never through a button", async
   expect(problems).toEqual([]);
 });
 
+test("nothing covers anything else, on small and large screens", async ({ page }) => {
+  await openAt(page, "hold-the-gap", 1);
+  const all = await own(page);
+  await select(page, all);
+  for (const group of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${group}`);
+  // Not on the screen of a player.
+  await page.addStyleTag({ content: "#dev { display: none }" });
+  const wrong = () =>
+    page.evaluate(() => {
+      const found: string[] = [];
+      const parts = document.querySelectorAll<HTMLElement>(
+        "#sight button, #minimap, #built, .post, .facts",
+      );
+      const shown = [...parts].filter((part) => part.checkVisibility());
+      const boxes = shown.map((part) => ({ part, box: part.getBoundingClientRect() }));
+      const called = (part: HTMLElement) => part.id || part.textContent || part.className;
+      boxes.forEach(({ part, box }, i) => {
+        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
+          found.push(`${called(part)} is outside`);
+        }
+        for (const other of boxes.slice(i + 1)) {
+          const across = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
+          const down = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
+          if (across > 1 && down > 1) found.push(`${called(part)} is over ${called(other.part)}`);
+        }
+        const size = Number.parseFloat(getComputedStyle(part).fontSize);
+        if (size < 12) found.push(`${called(part)} is small`);
+      });
+      return found;
+    });
+  // The last ones are 1366x768 with the page at 125% and 150%.
+  for (const [width, height] of [
+    [2560, 1440],
+    [1920, 1080],
+    [1366, 768],
+    [1280, 720],
+    [1093, 614],
+    [911, 512],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const units of [all, all.slice(0, 1)]) {
+      await select(page, units);
+      await expect.poll(wrong, `${width}x${height}`).toEqual([]);
+    }
+  }
+});
+
 test("the menu lists the keys and starts the battle again", async ({ page }) => {
   const problems = await openAt(page, "skirmish", 200);
   const menu = page.locator("#menu");
@@ -261,7 +389,7 @@ test("the menu lists the keys and starts the battle again", async ({ page }) => 
   await expect(menu).toBeHidden();
   await page.keyboard.press("KeyK");
   await expect(menu).toBeVisible();
-  for (const key of ["W A S D", "Shift 1–9", "F, click", "T, clicks", "B, drag"]) {
+  for (const key of ["W A S D", "Shift 1–9", "F, click", "T, clicks", "B, drag", "Full stop"]) {
     await expect(menu.getByText(key, { exact: true }).first()).toBeVisible();
   }
   await page.keyboard.press("Escape");

@@ -8,8 +8,9 @@ import { Overlays } from "./overlays.ts";
 import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
+import { Ladder } from "./sight/ladder.ts";
 import type { OrderName } from "./sight/orders.ts";
-import { type Progress, Roster } from "./sight/roster.ts";
+import { nextIdle, type Progress, Roster } from "./sight/roster.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
@@ -64,6 +65,14 @@ export class Player {
     centre: (units) => this.#centre(units),
     order: (order) => this.#use(order),
   });
+  readonly #ladder = new Ladder({
+    recall: (group, go) => {
+      if (this.selection.recall(group) && go) this.#centre(this.selection.units);
+    },
+    nextIdle: () => this.#nextIdle(),
+  });
+  /** The unit that was looked for last because it had nothing to do. */
+  #visited: number | undefined;
   readonly #badges = new WorksiteBadges();
   #sites = worksites([], [], [], PLAYER);
   /** What the badges were last made from. */
@@ -87,7 +96,7 @@ export class Player {
     right: RightButton,
     page: HTMLElement,
   ) {
-    page.append(this.#bench.element);
+    page.append(this.#ladder.element, this.#bench.element);
     this.#view = view;
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
@@ -133,6 +142,7 @@ export class Player {
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
         busy: () => this.#busy(),
+        nextIdle: () => this.#nextIdle(),
         planTrench: () => this.#planTrench(),
         planStructure: () => this.#planStructure(),
         confirm: (queue) => tool.confirm(queue),
@@ -166,6 +176,7 @@ export class Player {
     this.structures.reset();
     this.roster.clear();
     this.#bench.reset();
+    this.#visited = undefined;
   }
 
   /**
@@ -225,6 +236,7 @@ export class Player {
     }
     const kinds = this.#sim.info?.unit_kinds ?? [];
     this.#bench.update(now, this.selection, this.roster, kinds, this.#work?.progress);
+    this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
 
   async #askAbout(unit: number): Promise<void> {
@@ -250,6 +262,17 @@ export class Player {
     if (used) return;
     if (order === "trench") this.#planTrench();
     if (order === "structure") this.#planStructure();
+  }
+
+  /** Selects the next engineers who have nothing to do, and goes there. */
+  #nextIdle(): void {
+    this.#visited = nextIdle(this.roster.idle(PLAYER), this.#visited);
+    if (this.#visited === undefined) {
+      this.refused();
+      return;
+    }
+    this.selection.replace([this.#visited]);
+    this.#centre([this.#visited]);
   }
 
   #planTrench(): void {
