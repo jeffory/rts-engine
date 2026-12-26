@@ -20,7 +20,7 @@ export interface Alert extends Place {
 /** These must not be missed. */
 const GRAVE: ReadonlySet<AlertKind> = new Set(["lost", "bunker", "fallen", "post"]);
 /** The units that these are about are still there, and the place goes along with them. */
-const FOLLOWS: ReadonlySet<AlertKind> = new Set(["attack", "help", "work"]);
+const FOLLOWS: ReadonlySet<AlertKind> = new Set(["attack", "help", "work", "better"]);
 /** How many seconds a line is there. */
 const [SHOWN, SHOWN_GRAVE] = [8, 16];
 /** Whoever has looked at the place for so long knows about it. */

@@ -9,6 +9,10 @@ const own = (unit: number, x: number, struck = false, kind = 0): Watched => ({
   z: 0,
   struck,
 });
+const learned = (unit: Watched, level: number): Watched => ({
+  ...unit,
+  learned: { level, percent: 0 },
+});
 const bunker = (health: number, holder?: number, finished = true) => ({
   id: 4,
   owner: 0,
@@ -28,7 +32,7 @@ beforeEach(() => {
 });
 
 function look(tick: number, scene: Partial<Scene>) {
-  const all = { units: [], structures: [], taken: undefined, through: [], ...scene };
+  const all = { units: [], structures: [], taken: undefined, through: [], highest: 2, ...scene };
   return lookout.look(tick, all, (x) => x < edge);
 }
 
@@ -148,6 +152,30 @@ describe("Lookout", () => {
       { kind: "work", x: 5, units: [{ unit: 1 }, { unit: 2 }] },
       { kind: "work", x: 300, units: [{ unit: 3 }] },
     ]);
+  });
+
+  test("a unit that has learned everything is told, unless somebody looks", () => {
+    const [first, near, far] = [own(1, 0), own(2, 10), own(3, 300)];
+    look(0, { units: [learned(first, 1), near, far] });
+    expect(look(10, { units: [learned(first, 1), learned(near, 1), far] })).toEqual([]);
+    expect(
+      look(20, { units: [learned(first, 2), learned(near, 2), learned(far, 1)] }),
+    ).toMatchObject([{ kind: "better", x: 5, units: [{ unit: 1 }, { unit: 2 }], joins: false }]);
+    edge = 1000;
+    expect(look(30, { units: [first, near, far].map((unit) => learned(unit, 2)) })).toEqual([]);
+    edge = -1000;
+    expect(look(40, { units: [first, near, far].map((unit) => learned(unit, 2)) })).toEqual([]);
+  });
+
+  test("whoever arrives like that is only help", () => {
+    look(0, { units: [own(1, 0)] });
+    const units = [own(1, 0), learned(own(2, 300), 2)];
+    expect(look(10, { units })).toMatchObject([{ kind: "help" }]);
+  });
+
+  test("nothing is told of it in a battle where nobody can learn", () => {
+    look(0, { units: [own(1, 0)], highest: 0 });
+    expect(look(10, { units: [own(1, 0)], highest: 0 })).toEqual([]);
   });
 
   test("a new battle has no past", () => {

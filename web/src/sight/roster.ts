@@ -14,6 +14,7 @@ import {
   isResting,
   isWorking,
   kindIn,
+  type Learned,
   Order,
   orderIn,
   ownerIn,
@@ -49,6 +50,8 @@ export interface UnitState {
   /** The last ticks at which it had someone to shoot at, and anything to do. */
   firedAt: number;
   busyAt: number;
+  /** What it got for its fights. Undefined for beginners. */
+  learned: Learned | undefined;
   /** The last look at which it was there. */
   seenAt: number;
 }
@@ -113,6 +116,7 @@ export class Roster {
       state.x /= people;
       state.z /= people;
       state.health.sort((a, b) => b - a);
+      state.learned = snapshot.learned.get(unit);
       state.firing = tick - state.firedAt < CALM_TICKS;
       if (state.order !== Order.None || state.inside || state.struck) state.busyAt = tick;
       state.idle = !state.firing && tick - state.busyAt >= CALM_TICKS;
@@ -181,6 +185,7 @@ export class Roster {
       idle: false,
       firedAt,
       busyAt,
+      learned: undefined,
       seenAt,
     };
     this.units.set(unit, made);
@@ -341,6 +346,20 @@ export interface Summary {
   struck: boolean;
   /** How many are pinned down. */
   pinned: number;
+  best: Best | undefined;
+}
+
+/** The highest level that some units have reached, and how many of them have. */
+export interface Best {
+  level: number;
+  count: number;
+}
+
+/** Undefined if all of them are beginners. */
+export function bestOf(states: readonly Pick<UnitState, "learned">[]): Best | undefined {
+  const levels = states.map(({ learned }) => learned?.level ?? 0);
+  const level = Math.max(...levels);
+  return level > 0 ? { level, count: levels.filter((some) => some === level).length } : undefined;
 }
 
 /** Undefined if none of them is there any more. */
@@ -365,5 +384,6 @@ export function summarise(
     strength: Math.max(1, Math.round(strength / known.length)),
     struck: known.some(({ struck }) => struck),
     pinned,
+    best: bestOf(known),
   };
 }

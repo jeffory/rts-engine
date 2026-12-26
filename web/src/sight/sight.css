@@ -1088,6 +1088,104 @@ input[type="range"]:focus-visible {
   white-space: nowrap;
 }
 
+/* What units got for their fights */
+.rank,
+.stripes {
+  display: inline-flex;
+  align-items: center;
+}
+.rank {
+  gap: 0.25rem;
+}
+.stripes {
+  flex-direction: column;
+}
+.stripes i {
+  position: relative;
+  display: block;
+  height: 0.5rem;
+}
+.stripes .icon {
+  height: 1.25rem;
+  margin-top: -0.4rem;
+}
+/* The one that is still to come fills up from below. */
+.stripes .next .icon {
+  opacity: 0.3;
+}
+.stripes .next .icon + .icon {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  clip-path: inset(calc(100% - var(--h)) 0 0 0);
+}
+.rank .bearers {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.rank-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.5rem;
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.gains {
+  margin-top: 0.15rem;
+}
+.line .rank {
+  position: absolute;
+  z-index: 1;
+  right: 0.45rem;
+  bottom: 3.1rem;
+  padding: 0.1rem 0.25rem;
+  border-radius: 0.5rem;
+  background: rgb(var(--glass) / 0.6);
+}
+.rung .rank {
+  position: absolute;
+  left: calc(100% - 0.3rem);
+}
+#level-words {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.level-word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.level-word > span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.7rem 0.2rem;
+  translate: -50% -100%;
+  background: rgb(var(--glass) / 0.72);
+  text-shadow: var(--cut);
+  font-size: 1.2rem;
+  font-weight: 700;
+  animation: level-word 4s ease-out both;
+}
+@keyframes level-word {
+  from {
+    opacity: 0;
+    scale: 1.15;
+  }
+  6%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 /* What happens elsewhere, above the map with the last of it at the bottom */
 #alerts {
   position: absolute;
@@ -1578,6 +1676,9 @@ input[type="range"]:focus-visible {
   }
   :is(.post p, .order .name, .line .name) {
     display: none;
+  }
+  .line .rank {
+    bottom: 1.8rem;
   }
   .time {
     width: 21rem;

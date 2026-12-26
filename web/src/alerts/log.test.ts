@@ -59,9 +59,10 @@ describe("AlertLog", () => {
 
   test("the place goes along with those it is about", () => {
     log.add(news("help", 0, 1, 2));
+    log.add(news("better", 0, 4));
     there.set(1, 400);
     pass(0.1);
-    expect(shown()).toEqual(["help 300"]);
+    expect(shown()).toEqual(["help 300", "better 400"]);
     there.delete(2);
     pass(0.1);
     expect(log.shown[0]).toMatchObject({ x: 400, units: [{ unit: 1 }] });

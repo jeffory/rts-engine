@@ -46,6 +46,22 @@ export async function openAt(
 }
 
 /**
+ * From now on everybody in this scenario begins with so many seconds in fights
+ * behind them. Nobody has that in the game, and waiting for it takes minutes.
+ */
+export async function season(page: Page, scenario: string, seconds: number): Promise<void> {
+  await page.route(`**/scenarios/${scenario}.json*`, async (route) => {
+    const response = await route.fetch();
+    // It comes as a line of code that holds the text.
+    const body = (await response.text()).replaceAll(
+      '\\"kind\\":',
+      `\\"fought_s\\":${seconds},\\"kind\\":`,
+    );
+    await route.fulfill({ response, body });
+  });
+}
+
+/**
  * The camera glides to the height of the ground below it. Until it is there,
  * the same place on the page is somewhere else in the world each time. This
  * follows one place: what the middle of the page shows may be a wall, and that

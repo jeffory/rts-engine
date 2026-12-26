@@ -3,10 +3,12 @@
  * screen. Knows nothing about the page. All times are those of the battle.
  */
 
+import type { Learned } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { Place } from "../works.ts";
 
-export type AlertKind = "attack" | "lost" | "bunker" | "fallen" | "post" | "help" | "work";
+export type AlertKind =
+  "attack" | "lost" | "bunker" | "fallen" | "post" | "help" | "work" | "better";
 
 export interface Member {
   unit: number;
@@ -29,6 +31,8 @@ export interface Watched extends Member, Place {
   owner: number;
   /** It is being shot at. */
   struck: boolean;
+  /** Undefined for beginners. */
+  learned?: Learned | undefined;
 }
 
 export interface Scene {
@@ -41,6 +45,8 @@ export interface Scene {
   taken: Place | undefined;
   /** Units that have just finished all their work. */
   through: readonly number[];
+  /** The last level that there is, or 0. */
+  highest: number;
 }
 
 /** What happens no further apart than this happens in one place. */
@@ -62,7 +68,7 @@ const apart = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.z - b.z);
 export class Lookout {
   readonly #player: number;
   /** Our units at the last look. Undefined before the first one. */
-  #units: Map<number, Member & Place> | undefined;
+  #units: Map<number, Watched> | undefined;
   #fights: Fight[] = [];
   /** The fight that a unit is in, and when it was last hit. */
   readonly #fighting = new Map<number, { fight: Fight; at: number }>();
@@ -90,15 +96,22 @@ export class Lookout {
     const hidden = ({ x, z }: Place) => !sees(x, z);
     const ours = [...scene.units].filter(({ owner }) => owner === this.#player);
     const known = this.#units;
-    this.#units = new Map(ours.map(({ unit, kind, x, z }) => [unit, { unit, kind, x, z }]));
+    // The roster changes its own ones.
+    this.#units = new Map(ours.map((one) => [one.unit, { ...one }]));
     const now = this.#units;
     const gone = [...(known?.values() ?? [])].filter(({ unit }) => !now.has(unit));
     const fresh = known ? ours.filter(({ unit }) => !known.has(unit)) : [];
     const through = scene.through.flatMap((unit) => now.get(unit) ?? []);
+    const tops = ({ learned }: Watched) => learned !== undefined && learned.level >= scene.highest;
+    const better = ours.filter((one) => {
+      const before = known?.get(one.unit);
+      return before && tops(one) && !tops(before);
+    });
     for (const { unit } of gone) this.#fighting.delete(unit);
     return [
       ...gather("help", fresh.filter(hidden)),
       ...gather("work", through.filter(hidden)),
+      ...gather("better", better.filter(hidden)),
       ...this.#hits(tick, ours, hidden),
       ...this.#damage(scene.structures, hidden),
       ...gather("lost", gone.filter(hidden)),

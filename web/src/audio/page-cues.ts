@@ -9,6 +9,7 @@ export const ALERT_SOUNDS: Readonly<Record<AlertKind, PageSound>> = {
   attack: "ui-order",
   help: "ui-placed",
   work: "ui-finished",
+  better: "ui-finished",
   lost: "ui-refused",
   bunker: "ui-refused",
   fallen: "ui-refused",

@@ -70,7 +70,8 @@ export class Alerts {
       (unit) => units.get(unit),
     );
     this.#calls.pass(seconds);
-    this.#lines.update(seconds, this.log.shown, this.log.next, this.#sim.info?.unit_kinds ?? []);
+    const { unit_kinds = [], levels = [] } = this.#sim.info ?? {};
+    this.#lines.update(seconds, this.log.shown, this.log.next, { unit_kinds, levels });
   }
 
   #look(): void {
@@ -88,6 +89,7 @@ export class Alerts {
         structures: structures.all,
         taken: this.#battle.taken ? this.#view.commands.post : undefined,
         through: works.through(roster.units.values(), tick),
+        highest: this.#sim.info?.levels.length ?? 0,
       },
       (x, z) => this.#view.sees(x, z),
     );

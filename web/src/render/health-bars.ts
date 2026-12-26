@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { outline } from "../icons.ts";
+import { RANK_SIGNS, signOf } from "../sight/rank.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind, UnitKind } from "../sim/module.ts";
 import { healthIn, isCompanion, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
@@ -65,6 +66,8 @@ export interface Bar {
   kind: number;
   /** The structure whose bar it is above, because it is inside. */
   within: number | undefined;
+  /** What it got for its fights, or 0. */
+  level: number;
 }
 
 /** The bar of a structure. */
@@ -130,7 +133,10 @@ function paintFor(strength: number, enemy: boolean): Paint {
 export class HealthBars {
   readonly object = new THREE.Group();
   readonly #bars: THREE.InstancedMesh;
-  readonly #words = new Glyphs(() => this.#vocabulary(), { [BUILDING]: outline("bunker") });
+  readonly #words = new Glyphs(() => this.#vocabulary(), {
+    [BUILDING]: outline("bunker"),
+    ...Object.fromEntries(RANK_SIGNS.map((name) => [name, outline(name)])),
+  });
   /** What is on the screen now. */
   bars: Bar[] = [];
   roofs: Roof[] = [];
@@ -211,7 +217,7 @@ export class HealthBars {
       this.#write([BUILDING], left - border - px(APART), top + height / 2);
     }
     for (const bar of this.bars) {
-      const { owner, x, y, groups, kind, within } = bar;
+      const { owner, x, y, groups, kind, within, level } = bar;
       const left = Math.round(x * ratio - width / 2);
       const up = within === undefined ? 0 : height + 2 * border + px(STACKED);
       const top = Math.round(y * ratio) - height - border - up;
@@ -223,6 +229,9 @@ export class HealthBars {
         this.#add(left + part.left, top, part.filled, height, paint.full);
       }
       this.#write(groups.map(String), left - border - px(APART), top + height / 2);
+      const sign = signOf(level);
+      const right = left + width + border + px(APART);
+      if (sign) this.#write([sign], right + this.#words.width(sign), top + height / 2);
     }
     uploadInstances(this.#bars);
     this.#words.finish();
@@ -233,7 +242,7 @@ export class HealthBars {
     const kinds = this.#kinds();
     if (this.#known?.kinds !== kinds) {
       const names = kinds.map(({ name }) => label(name, 1));
-      this.#known = { kinds, words: [...DIGITS, BUILDING, ...names] };
+      this.#known = { kinds, words: [...DIGITS, BUILDING, ...RANK_SIGNS, ...names] };
     }
     return this.#known.words;
   }
@@ -305,6 +314,7 @@ export class HealthBars {
           groups: shown.groupsOf(unit),
           kind: kindIn(packed),
           within: undefined,
+          level: frame.learned.get(unit)?.level ?? 0,
           sum: new THREE.Vector3(),
           radius: (kind?.radius_cm ?? 40) / 100,
           inside: isInside(packed),

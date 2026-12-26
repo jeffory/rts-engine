@@ -7,15 +7,17 @@ import { type Clicks, cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
-import type { UnitKind } from "../sim/module.ts";
+import type { BattleInfo, UnitKind } from "../sim/module.ts";
 import type { Wait } from "../sim/smoke.ts";
 import { label, short } from "../words.ts";
 import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
 import { HealthScale } from "./health-scale.ts";
 import { type OrderName, Orders } from "./orders.ts";
 import { portrait } from "./pictures.ts";
+import { gainsOf, RankLine, RankMark } from "./rank.ts";
 import {
   arrange,
+  bestOf,
   type Companion,
   companionOf,
   doing,
@@ -60,7 +62,7 @@ export interface BenchActions {
   order(order: OrderName): void;
 }
 
-type Kinds = readonly UnitKind[];
+type Known = Pick<BattleInfo, "unit_kinds" | "levels">;
 
 /** What a unit suffers or does as a picture, changed only when it is another. */
 class PlightMark {
@@ -117,6 +119,7 @@ class Single {
   readonly #scale = new HealthScale();
   readonly #count = make("p", "count");
   readonly #slow = make("p", "slow");
+  readonly #rank = new RankLine();
   readonly element = make(
     "div",
     "single",
@@ -125,9 +128,11 @@ class Single {
       "div",
       "facts",
       this.#name,
+      this.#rank.element,
       make("p", "doing", this.#plight.element, this.#doing),
       this.#scale.element,
       this.#count,
+      this.#rank.gains,
       this.#slow,
     ),
   );
@@ -140,10 +145,11 @@ class Single {
 
   update(
     state: UnitState,
-    kind: UnitKind | undefined,
+    { unit_kinds, levels }: Known,
     progress: Partial<Progress> | undefined,
-    companion: Companion | undefined,
   ): void {
+    const kind = unit_kinds[state.kind];
+    const companion = companionOf(state, unit_kinds);
     if (state.kind !== this.#kind) {
       this.#kind = state.kind;
       const name = kind?.name ?? "?";
@@ -157,6 +163,7 @@ class Single {
     write(this.#count, describeHealth(state, kind, companion));
     write(this.#slow, without(companion));
     show(this.#slow, companion?.health === 0);
+    this.#rank.update(state.learned, levels);
   }
 }
 
@@ -170,10 +177,12 @@ class Card {
   readonly #body = make("span", "body");
   readonly #scale = new HealthScale();
   readonly #name = make("span", "name");
+  readonly #rank = new RankMark();
   readonly #button = makeButton(
     "",
     make("span", "above", this.#count, this.#plight.element, this.#afflicted),
     this.#body,
+    this.#rank.element,
     this.#scale.element,
     this.#name,
   );
@@ -199,7 +208,7 @@ class Card {
     });
   }
 
-  update(roster: Roster, kinds: Kinds, selection: Selection): void {
+  update(roster: Roster, { unit_kinds: kinds, levels }: Known, selection: Selection): void {
     const states = this.units.flatMap((unit) => roster.units.get(unit) ?? []);
     const [first] = states;
     if (!first) return;
@@ -217,6 +226,10 @@ class Card {
     const gone = !this.units.some((unit) => selection.has(unit));
     this.#button.classList.toggle("left-out", gone || (picked ?? first.kind) !== first.kind);
     this.#button.classList.toggle("in-use", picked === first.kind);
+    const best = bestOf(states);
+    const some = best && best.count < states.length ? best.count : 0;
+    this.#rank.update(best && { level: best.level, percent: 0 }, some);
+    const level = levels[(best?.level ?? 0) - 1];
     if (states.length === 1) {
       const companion = companionOf(first, kinds);
       this.#scale.update(first.health, kind?.members ?? 1, companion);
@@ -224,7 +237,8 @@ class Card {
       write(this.#count, "");
       write(this.#afflicted, "");
       const does = doing(first);
-      const facts = [describeHealth(first, kind, companion), without(companion)];
+      const gains = level && `${level.name}: ${gainsOf(level).toLowerCase()}`;
+      const facts = [describeHealth(first, kind, companion), without(companion), gains];
       const health = facts.filter((words) => words).join(". ");
       this.#now = `${does}, ${health.charAt(0).toLowerCase()}${health.slice(1)}`;
       nameIt(this.#button, `${label(name, 1)}: ${does.toLowerCase()}, ${health}`);
@@ -240,7 +254,8 @@ class Card {
     const trouble = worst ? `, ${afflicted} ${STATES[worst]}` : "";
     const lost = states.filter((state) => companionOf(state, kinds)?.health === 0).length;
     const slow = lost > 0 ? `, ${lost} slow to reload` : "";
-    const rest = `${mean}%${trouble}${slow}`;
+    const better = level && best ? `. ${level.name}: ${some ? best.count : "all"}` : "";
+    const rest = `${mean}%${trouble}${slow}${better}`;
     this.#now = `${states.length} of them, ${rest}`;
     const all = `${states.length} ${label(name, states.length).toLowerCase()}`;
     nameIt(this.#button, `${all}, ${rest}`);
@@ -312,21 +327,20 @@ export class Bench {
     now: number,
     selection: Selection,
     roster: Roster,
-    kinds: Kinds,
+    known: Known,
     progress: Partial<Progress> | undefined,
   ): void {
+    const { unit_kinds: kinds } = known;
     if (now >= this.#holdUntil || selection.size === 0) this.#arrange(selection, roster, kinds);
     const alone = this.#alone === undefined ? undefined : roster.units.get(this.#alone);
-    if (alone) {
-      this.#single.update(alone, kinds[alone.kind], progress, companionOf(alone, kinds));
-    }
-    for (const card of this.#row) card.update(roster, kinds, selection);
+    if (alone) this.#single.update(alone, known, progress);
+    for (const card of this.#row) card.update(roster, known, selection);
     const only = kinds[selection.picked ?? -1];
     write(this.#says, only ? `${label(only.name, 2)}. Tab: the next` : this.note);
   }
 
   /** Puts others in their places, if others are selected than before. */
-  #arrange(selection: Selection, roster: Roster, kinds: Kinds): void {
+  #arrange(selection: Selection, roster: Roster, kinds: Known["unit_kinds"]): void {
     const { units, picked } = selection;
     const arranged = `${this.#most} ${picked} ${units.join()}`;
     if (arranged === this.#arranged) return;
@@ -343,7 +357,7 @@ export class Bench {
     this.#orders.allow(present.flatMap((kind) => kinds[kind] ?? []));
   }
 
-  #card(units: number[], roster: Roster, kinds: Kinds): Card {
+  #card(units: number[], roster: Roster, kinds: Known["unit_kinds"]): Card {
     const kind = roster.units.get(units[0] ?? -1)?.kind ?? -1;
     const key = units.length === 1 ? `unit ${units[0]}` : `kind ${kind}`;
     let card = this.#cards.get(key);

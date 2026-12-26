@@ -4,6 +4,7 @@ import { Gun, Order, type Snapshot } from "../sim/snapshot.ts";
 import {
   aboutHolding,
   arrange,
+  bestOf,
   companionOf,
   doing,
   nextArmy,
@@ -59,10 +60,15 @@ interface Member {
 
 const FLAG = { working: 1, pinned: 4, target: 8, inside: 16 };
 
-function snapshot(members: readonly Member[], tick = 1): Snapshot {
+function snapshot(
+  members: readonly Member[],
+  tick = 1,
+  learned: Snapshot["learned"] = new Map(),
+): Snapshot {
   const column = (of: (m: Member) => number) => Int32Array.from(members, of);
   return {
     tick,
+    learned,
     count: members.length,
     ids: column(({ id }) => id),
     unitIds: column(({ unit }) => unit),
@@ -146,6 +152,16 @@ describe("the roster", () => {
     expect(of(person, drone)).toEqual({ name: "ammo_drone", health: 70 });
     expect(of(person)).toEqual({ name: "ammo_drone", health: 0 });
     expect(of({ id: 0, unit: 3 })).toBeUndefined();
+  });
+
+  test("knows what a unit has learned", () => {
+    const [members, trained] = [[{ id: 0, unit: 3 }], { level: 1, percent: 40 }];
+    const roster = seen(snapshot(members));
+    expect(roster.units.get(3)?.learned).toBeUndefined();
+    roster.update(snapshot(members, 2, new Map([[3, trained]])), KINDS, 100);
+    expect(roster.units.get(3)?.learned).toEqual(trained);
+    roster.update(snapshot(members, 3), KINDS, 200);
+    expect(roster.units.get(3)?.learned).toBeUndefined();
   });
 
   test("forgets those who are gone", () => {
@@ -378,9 +394,22 @@ test("a group is known by its commonest kind and by what is left of it", () => {
     strength: 70,
     struck: true,
     pinned: 0,
+    best: undefined,
   });
   expect(summarise([1], roster, KINDS)).toMatchObject({ size: 1, strength: 100, struck: false });
   expect(summarise([99], roster, KINDS)).toBeUndefined();
+});
+
+test("of several units, those that have learned the most are counted", () => {
+  const members = [0, 1, 2, 3].map((unit) => ({ id: unit, unit }));
+  const learned = new Map([1, 2, 1].map((level, unit) => [unit, { level, percent: 0 }]));
+  const roster = seen(snapshot(members, 1, learned));
+  const best = (...units: number[]) =>
+    bestOf(units.flatMap((unit) => roster.units.get(unit) ?? []));
+  expect(best(0, 1, 2, 3)).toEqual({ level: 2, count: 1 });
+  expect(best(0, 2, 3)).toEqual({ level: 1, count: 2 });
+  expect(best(3)).toBeUndefined();
+  expect(summarise([0, 1], roster, KINDS)?.best).toEqual({ level: 2, count: 1 });
 });
 
 describe("the whole army", () => {

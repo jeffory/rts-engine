@@ -9,7 +9,10 @@ import type { BattleInfo, Catch, Target, UnitKind } from "../sim/module.ts";
 import type { Harm } from "../sim/outlook.ts";
 import { label } from "../words.ts";
 
-export type Known = Pick<BattleInfo, "unit_kinds" | "weapons" | "structures" | "targets">;
+export type Known = Pick<
+  BattleInfo,
+  "unit_kinds" | "weapons" | "structures" | "targets" | "levels"
+>;
 
 /** The silhouette of a kind, or one that stands for many. */
 export type Picture = { kind: string } | "soldier" | "structure";

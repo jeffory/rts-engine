@@ -21,6 +21,7 @@ import type { SandboxPanel } from "./sandbox.ts";
 import { make } from "./sight/dom.ts";
 import { followKeys } from "./sight/key-hint.ts";
 import { LastSeen } from "./sight/last-seen.ts";
+import { LevelWords } from "./sight/level-words.ts";
 import { teachManners } from "./sight/manners.ts";
 import { loadPortraits } from "./sight/pictures.ts";
 import { volumeMark } from "./sight/volume-mark.ts";
@@ -67,6 +68,7 @@ async function openSandbox(): Promise<void> {
 battle.began = () => {
   alerts.clear();
   places.clear();
+  levelWords.clear();
   if (sim.info?.sandbox && !sandbox) void openSandbox();
 };
 const ctrl = new CtrlKey();
@@ -84,12 +86,13 @@ cameraInput.resting = () => minimap.pointed || keys.resting;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
 sim.onSight = ({ picture, foggy, first }) => view.terrain.seen.take(picture, foggy, first);
 const lastSeen = new LastSeen();
+const levelWords = new LevelWords(PLAYER);
 const sound = new Sound(view, sim, player, battle, alerts);
 const pace = new Pace(sim);
 const { volume } = sound;
 const pages = new Pages({ view, sim, player, battle, volume, camera, sight: page });
 const corner = make("div", "corner", pace.mark.speed, volumeMark(volume), pages.mark);
-page.prepend(lastSeen.element, pace.mark.pause);
+page.prepend(lastSeen.element, levelWords.element, pace.mark.pause);
 const cards = new Cards({
   surface,
   info: () => sim.info,
@@ -131,6 +134,8 @@ function draw(now: number): void {
   const { newest } = sim.playback;
   const kinds = sim.info?.unit_kinds ?? [];
   lastSeen.update(newest?.marks ?? [], newest?.tick ?? 0, kinds, (...at) => view.onPage(...at));
+  levelWords.look(newest, player.roster.units, sim.info?.levels ?? [], view);
+  levelWords.frame(seconds, frame, view);
   minimap.frame(now);
   sound.frame(now, events, elapsed);
   sandbox?.frame();

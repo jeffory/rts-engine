@@ -5,7 +5,7 @@
  */
 
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { openAt, season } from "./battle.ts";
 
 /** One and a half refreshes at 60 Hz. Later than this, a frame was dropped. */
 const LATE_MS = 25;
@@ -237,11 +237,14 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
 for (const [scenario, met, how] of [
   ["big-battle-seen", 330, "without fog"],
   ["big-battle", 280, "in fog"],
+  // Beside each bar there are stripes then.
+  ["big-battle-seen", 330, "where all are veterans"],
 ] as const) {
   test(`a battle of 400 drops no frames while shells tear up the ground, ${how}`, async ({
     page,
   }) => {
     await expectQuietMachine(page);
+    if (how === "where all are veterans") await season(page, "big-battle", 130);
     await openAt(page, scenario, 420);
     await page.evaluate(() => {
       const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
@@ -252,6 +255,9 @@ for (const [scenario, met, how] of [
     await page.mouse.move(960, 700);
     await page.waitForTimeout(1000);
     const before = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+    const striped = await page.evaluate(
+      () => window.rts?.bars().filter(({ level }) => level > 1).length ?? 0,
+    );
     await page.evaluate(() => window.rts?.resume());
     const fighting = await frameGaps(page, 12_000);
     const { after, tickMs, lookMs, tick } = await page.evaluate(() => {
@@ -260,8 +266,10 @@ for (const [scenario, met, how] of [
     });
     console.log("battle", how, JSON.stringify({ fighting, before, after, tick, tickMs, lookMs }));
     expect(before).toBeGreaterThan(met);
+    if (how === "where all are veterans") expect(striped).toBeGreaterThan(60);
+    else expect(striped).toBe(0);
     // In the fog others come into sight meanwhile.
-    if (how === "without fog") expect(before - after).toBeGreaterThan(10);
+    if (how !== "in fog") expect(before - after).toBeGreaterThan(10);
     expect(tick).toBeGreaterThan(640);
     expect(fighting.late).toBe(0);
     expect(fighting.frames).toBeGreaterThan(696);

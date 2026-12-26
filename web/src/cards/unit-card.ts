@@ -3,6 +3,7 @@
 import { icon } from "../icons.ts";
 import { make } from "../sight/dom.ts";
 import { mark } from "../sight/pictures.ts";
+import { lessonOf } from "../sight/rank.ts";
 import { label } from "../words.ts";
 import { answersTo, factsOf, type Known, type Picture, type Row, rowsOf } from "./knowledge.ts";
 import { scaleOf } from "./scale.ts";
@@ -50,8 +51,10 @@ export function unitCard(
   }
   const rows = comes ? answersTo(kind, mine, known) : rowsOf(kind, known);
   text.append(make("p", "about", facts.about), make("dl", "standings", ...rows.map(rowOf)));
-  if (facts.notes.length > 0) {
-    text.append(make("div", "notes", ...facts.notes.map((note) => make("p", "", note))));
+  const learns = !comes && known.unit_kinds[kind]?.learns;
+  const notes = [...facts.notes, learns ? lessonOf(known.levels) : ""].filter((note) => note);
+  if (notes.length > 0) {
+    text.append(make("div", "notes", ...notes.map((note) => make("p", "", note))));
   }
   if (!comes && subject.clicks) text.append(clicksOf(subject.clicks));
   return make("div", `card scale-card ${comes ? "coming" : "own"}`, scaleOf(facts), text);

@@ -415,14 +415,15 @@ export class Player {
       void this.#askAbout(unit);
     }
     const holds = this.#firings.find((firing) => firing.unit === unit && !firing.queued);
-    const kinds = this.#sim.info?.unit_kinds ?? [];
+    const { unit_kinds: kinds = [], levels = [] } = this.#sim.info ?? {};
     const waits = holds && { waits: whyNot(holds, kinds) };
     const ward = this.roster.units.get(this.#wards.get(unit ?? -1) ?? -1);
     const guards = ward && { guards: one(kinds[ward.kind]) };
     this.#bench.note = this.#note.version === this.selection.version ? this.#note.words : "";
     const progress =
       order === Order.Hold ? waits : order === Order.Guard ? guards : this.#work?.progress;
-    this.#bench.update(now, this.selection, this.roster, kinds, progress);
+    const known = { unit_kinds: kinds, levels };
+    this.#bench.update(now, this.selection, this.roster, known, progress);
     this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
 

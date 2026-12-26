@@ -56,6 +56,11 @@ const SHAPES = {
   cloud:
     '<path d="M6.200 20.500a5 5 0 0 1-1.700-9.700 4.300 4.300 0 0 1 5-5.300 5.600 5.600 0 0 1 9.700 2.900 4.600 4.600 0 0 1 .4 9.100c-.6 1.700-2.300 3-4.300 3Z"/>' +
     '<path d="M3 22h18v1.500H3Z"/>',
+  // Experience. The points are below, as two of them the other way up are help that arrives.
+  stripes1: '<path d="M2 7.500 12 13.500 22 7.500V12L12 18 2 12Z"/>',
+  stripes2:
+    '<path d="M2 3.500 12 9.500 22 3.500V8L12 14 2 8Z"/>' +
+    '<path d="M2 11 12 17 22 11V15.500L12 21.500 2 15.500Z"/>',
   flag: '<path d="M4 2h2v20H4Z"/>' + '<path d="M7 3.5c4-2 7 2 13.5 0v9c-6.5 2-9.5-2-13.5 0Z"/>',
   pause: '<path d="M5 3h5v18H5Zm9 0h5v18h-5Z"/>',
   menu: '<path d="M3 5h18v2.6H3Zm0 5.7h18v2.6H3Zm0 5.7h18V19H3Z"/>',

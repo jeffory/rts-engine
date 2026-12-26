@@ -57,6 +57,7 @@ Some things that help:
 - Machine guns and mortars have to be set up before they fire, and packed up before their team can leave. A ring over the gun shows how far that is. Under heavy fire, or with an enemy close by, packing goes three times as fast. Hold V to see the arc that a selected machine gun covers.
 - A machine gun team is two people and a drone with the ammunition. The second person has a rifle, and takes over the gun if the first one falls. Without the drone the gun takes one and a half times as long to reload. Without its people the drone shuts down.
 - Send machine guns to the edge of a trench, a ruin or a wreck. They rest on it, are ready sooner and hit more often. The preview marks that edge with a short bar.
+- Units that fight get better. After 45 seconds in fights a unit is experienced and hits a fifth more often, and after two minutes it is a veteran and hits two fifths more often. One or two stripes beside its health, on its portrait and at its group show that. It belongs to the unit, so a veteran squad of two people is still one. The enemy's units learn as well, and creatures do not. Hold H to see it of everybody in sight.
 
 `?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.
 
@@ -83,7 +84,7 @@ Some things that help:
 | Tap Ctrl, or rest the mouse on the numbers at the left | Show the groups in full. After a tap that lasts for four seconds, and a second tap ends it |
 | G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches or at guns that are set up |
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
-| Hold H | Show the health and the group numbers of everybody |
+| Hold H | Show the health, the stripes and the group numbers of everybody |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. Several units go together, as fast as the slowest of them. With Shift, after the orders already given |
 | Right-click twice on the same place | Each goes there as fast as it can. The same after F with two clicks of the left button, and on the minimap |

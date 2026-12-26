@@ -3,8 +3,8 @@
 import { type IconName, icon } from "../icons.ts";
 import { explain, make, makeButton, show, write } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
-import type { UnitKind } from "../sim/module.ts";
-import { counted, listed } from "../words.ts";
+import type { BattleInfo } from "../sim/module.ts";
+import { counted, label, listed } from "../words.ts";
 import { type Alert, isGrave } from "./log.ts";
 import type { AlertKind } from "./lookout.ts";
 
@@ -16,11 +16,12 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   post: { picture: "flag", words: "Enemy on the post" },
   help: { picture: "arrive", words: "Reinforcements" },
   work: { picture: "hammer", words: "Work finished" },
+  better: { picture: "stripes2", words: "Better now" },
 };
 /** For how many seconds an answer of the page can be read. */
 const SAID = 4;
 
-type Kinds = readonly Pick<UnitKind, "name">[];
+type Known = Pick<BattleInfo, "unit_kinds" | "levels">;
 
 class Line {
   readonly #words = make("b");
@@ -42,8 +43,11 @@ class Line {
     this.element.addEventListener("click", go);
   }
 
-  update({ units, percent }: Alert, kinds: Kinds, next: boolean): void {
-    write(this.#about, percent === undefined ? listed(counted(units), kinds) : `${percent}% left`);
+  update({ kind, units, percent }: Alert, { unit_kinds, levels }: Known, next: boolean): void {
+    const top = levels.at(-1);
+    if (kind === "better" && top) write(this.#words, `${label(top.name, 2)} now`);
+    const who = listed(counted(units), unit_kinds);
+    write(this.#about, percent === undefined ? who : `${percent}% left`);
     show(this.#key, next);
   }
 }
@@ -73,7 +77,7 @@ export class AlertLines {
   }
 
   /** `next` is where the key leads. */
-  update(seconds: number, shown: readonly Alert[], next: Alert | undefined, kinds: Kinds): void {
+  update(seconds: number, shown: readonly Alert[], next: Alert | undefined, known: Known): void {
     this.#left -= seconds;
     show(this.#said, this.#left > 0);
     const ids = new Set(shown.map(({ id }) => id));
@@ -89,7 +93,7 @@ export class AlertLines {
         this.#lines.set(alert.id, line);
         this.#list.insertBefore(line.element, this.#list.children[i] ?? null);
       }
-      line.update(alert, kinds, alert === next);
+      line.update(alert, known, alert === next);
     });
   }
 }

@@ -13,6 +13,7 @@ import { levelOf } from "./health-scale.ts";
 import { hint } from "./key-hint.ts";
 import { mark } from "./pictures.ts";
 import { Quiet } from "./quiet.ts";
+import { RankMark } from "./rank.ts";
 import { type Roster, type Summary, summarise } from "./roster.ts";
 
 export interface LadderActions {
@@ -35,6 +36,7 @@ class Rung {
   readonly #kind = make("span", "kind");
   readonly #size = make("span", "size");
   readonly #left = make("i");
+  readonly #rank = new RankMark();
   readonly element: HTMLButtonElement;
   #shown = -1;
   /** Until when it shows as one that was just saved. */
@@ -51,6 +53,7 @@ class Rung {
       this.#size,
       make("span", "health", this.#left),
       make("span", "burst", icon("fire")),
+      this.#rank.element,
     );
     this.element.addEventListener("click", ({ detail }) => recall(group, detail === 2));
   }
@@ -71,13 +74,15 @@ class Rung {
     this.element.classList.toggle("hit", summary?.struck === true);
     press(this.element, selected);
     if (!summary) return;
-    const { kind, size, strength, struck, pinned } = summary;
+    const { kind, size, strength, struck, pinned, best } = summary;
     const name = kinds[kind]?.name ?? "?";
     if (kind !== this.#shown) {
       this.#shown = kind;
       this.#kind.replaceChildren(mark(name));
     }
     write(this.#size, `×${size}`);
+    const some = best && best.count < size ? best.count : 0;
+    this.#rank.update(best && { level: best.level, percent: 0 }, some);
     measure(this.#left, strength);
     const level = levelOf(strength);
     if (this.#left.className !== level) this.#left.className = level;
