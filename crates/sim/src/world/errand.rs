@@ -256,7 +256,8 @@ impl World {
     }
 
     /// The unfinished or the damaged things that are close to where a unit was
-    /// sent, but not those of the enemy.
+    /// sent, but not those of the enemy. Damage to a trench only counts where
+    /// their side can see it.
     fn work_nearby(&self, i: usize) -> Vec<Order> {
         let unit = &self.units[i];
         let kind = self.data.unit(unit.kind);
@@ -277,12 +278,15 @@ impl World {
             Order::Build { structure, mends }
         });
         let digs = kind.digs_per_tick > Fx::ZERO;
+        let eyes = (digs && mends && self.has_fog()).then(|| self.lookouts(unit.owner));
+        let is_seen = |at| eyes.as_ref().is_none_or(|eyes| self.is_looked_at(eyes, at));
         let trenches = self.trenches.iter().filter(|plan| {
             let mut sections = plan.sections.iter();
             digs && plan.finished == mends
                 && plan.owner.is_none_or(|owner| owner == unit.owner)
                 && !errand.given_up.contains(&plan.id)
-                && sections.any(|s| errand.is_near(s.at) && s.is_open(&self.terrain))
+                && sections
+                    .any(|s| errand.is_near(s.at) && s.is_open(&self.terrain) && is_seen(s.at))
         });
         let trenches = trenches.map(|plan| Order::Dig { trench: plan.id });
         structures.chain(trenches).collect()
@@ -538,6 +542,31 @@ mod tests {
         assert_eq!(damaged(&w), [false; 3]);
         assert!(!w.needs_work(hut), "a bunker is mended by the same people");
         assert_eq!(w.terrain.height_cm(55, 70), height);
+    }
+
+    #[test]
+    fn menders_go_on_only_to_damage_that_their_side_can_see() {
+        let mut w = field();
+        let [near, hidden] = [5_050, 3_050].map(|z| old_trench(&mut w, z));
+        for x in 25..85 {
+            w.terrain.build_wall(x, 41, 500);
+        }
+        for z in [5_050, 3_050] {
+            w.terrain.explode(Vec2::from_cm([5_500, z]), 180, 55);
+        }
+        w.raise_fog();
+        let menders = spawn(&mut w, 0, "sappers", [5_500, 6_000]);
+        let resume = Action::ResumeDigging {
+            units: vec![menders],
+            trench: near,
+            queue: false,
+        };
+        tell(&mut w, resume);
+        settle(&mut w, &[menders], 2_000);
+        assert!(w.plan(near).is_none(), "that one is mended");
+        assert!(w.plan(hidden).is_some(), "nobody knows of that one");
+        spawn(&mut w, 0, "squad", [5_500, 1_500]);
+        until(&mut w, 2_000, |w| w.plan(hidden).is_none());
     }
 
     #[test]

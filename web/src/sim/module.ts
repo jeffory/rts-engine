@@ -39,7 +39,9 @@ export type Action =
   /** Obeyed only in scenarios marked `sandbox`. */
   | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } }
   /** So is this. Creatures set off for the nearest enemy. */
-  | { spawn: { kind: string; at_cm: [number, number] } };
+  | { spawn: { kind: string; at_cm: [number, number] } }
+  /** And this. Without fog everybody knows everything. */
+  | { fog: { on: boolean } };
 
 /** Questions that change nothing. See `crates/sim/src/query.rs`. */
 export type Query =
@@ -195,6 +197,16 @@ interface Exports {
   snapshot_ptr(): number;
   terrain(): number;
   terrain_ptr(): number;
+  watch_as(player: number): void;
+  map(): number;
+  eyes(): number;
+  eyes_ptr(): number;
+  begin_ground(): number;
+  change_ground(): number;
+  look(): number;
+  known_terrain(): number;
+  picture(): number;
+  picture_ptr(): number;
   query(len: number): number;
   answer_ptr(): number;
   answer_len(): number;
@@ -226,33 +238,97 @@ export function joinData(files: Record<string, string>): string {
   return `{${entries.join(",")}}`;
 }
 
-export class SimModule {
-  readonly #wasm: Exports;
+/** Texts and numbers on their way into the module and out of it. */
+class Instance {
+  readonly wasm: Exports;
   readonly #encoder = new TextEncoder();
   readonly #decoder = new TextDecoder();
 
-  private constructor(wasm: Exports) {
-    this.#wasm = wasm;
+  constructor(wasm: Exports) {
+    this.wasm = wasm;
   }
 
-  static async create(source: BufferSource): Promise<SimModule> {
+  static async create(source: BufferSource): Promise<Instance> {
     const { instance } = await WebAssembly.instantiate(source, {});
     const wasm = instance.exports as unknown as Exports;
     wasm.init();
-    return new SimModule(wasm);
+    return new Instance(wasm);
+  }
+
+  /** Returns the length of each in bytes. */
+  putText(...texts: string[]): number[] {
+    const parts = texts.map((text) => this.#encoder.encode(text));
+    this.put(...parts);
+    return parts.map(({ length }) => length);
+  }
+
+  /** Puts these into the input, one after the other. */
+  put(...parts: Uint8Array[]): void {
+    const length = parts.reduce((sum, part) => sum + part.length, 0);
+    const address = this.wasm.input(length);
+    const target = new Uint8Array(this.wasm.memory.buffer, address, length);
+    let at = 0;
+    for (const part of parts) {
+      target.set(part, at);
+      at += part.length;
+    }
+  }
+
+  /** A copy of what the module has written, in `reuse` if that is large enough. */
+  copy(address: number, bytes: number, reuse?: ArrayBuffer): ArrayBuffer {
+    const buffer = reuse && reuse.byteLength >= bytes ? reuse : new ArrayBuffer(bytes);
+    new Uint8Array(buffer).set(new Uint8Array(this.wasm.memory.buffer, address, bytes));
+    return buffer;
+  }
+
+  text(): string {
+    const { memory, text_ptr, text_len } = this.wasm;
+    return this.#decoder.decode(new Uint8Array(memory.buffer, text_ptr(), text_len()));
+  }
+
+  check(ok: number): void {
+    if (ok !== 1) throw new Error(this.text());
+  }
+
+  /** A Rust panic arrives as a bare trap. Attach the message it left behind. */
+  guard<T>(call: () => T): T {
+    try {
+      return call();
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+      const { memory, panic_ptr, panic_len } = this.wasm;
+      const message = new Uint8Array(memory.buffer, panic_ptr(), panic_len());
+      throw new Error(`simulation crashed: ${this.#decoder.decode(message)}`, { cause: error });
+    }
+  }
+}
+
+export class SimModule {
+  readonly #module: Instance;
+
+  private constructor(module: Instance) {
+    this.#module = module;
+  }
+
+  static async create(source: BufferSource): Promise<SimModule> {
+    return new SimModule(await Instance.create(source));
   }
 
   /** `data` comes from `joinData`. */
   load(data: string, scenario: string, seed?: bigint): void {
-    const [a, b] = [this.#encoder.encode(data), this.#encoder.encode(scenario)];
-    const length = a.length + b.length;
-    this.#guard(() => {
-      const address = this.#wasm.input(length);
-      const target = new Uint8Array(this.#wasm.memory.buffer, address, length);
-      target.set(a);
-      target.set(b, a.length);
-      this.#check(this.#wasm.load(a.length, length, seed === undefined ? 0 : 1, seed ?? 0n));
+    this.#module.guard(() => {
+      const [split = 0, rest = 0] = this.#module.putText(data, scenario);
+      const { load } = this.#module.wasm;
+      this.#module.check(load(split, split + rest, seed === undefined ? 0 : 1, seed ?? 0n));
     });
+  }
+
+  /**
+   * From now on snapshots and answers contain only what this player can know.
+   * Call it right after `load`. Without it they contain everything.
+   */
+  watchAs(player: number): void {
+    this.#module.guard(() => this.#module.wasm.watch_as(player));
   }
 
   /**
@@ -260,60 +336,66 @@ export class SimModule {
    * was ordered for the next tick. The battle itself does not.
    */
   standStill(on: boolean): void {
-    this.#guard(() => this.#wasm.stand_still(on ? 1 : 0));
+    this.#module.guard(() => this.#module.wasm.stand_still(on ? 1 : 0));
   }
 
   /** Takes effect on the next tick to run. */
   command(player: number, action: Action): void {
-    const bytes = this.#encoder.encode(JSON.stringify(action));
-    this.#guard(() => {
-      const address = this.#wasm.input(bytes.length);
-      new Uint8Array(this.#wasm.memory.buffer, address, bytes.length).set(bytes);
-      this.#check(this.#wasm.command(bytes.length, player));
+    this.#module.guard(() => {
+      const [length = 0] = this.#module.putText(JSON.stringify(action));
+      this.#module.check(this.#module.wasm.command(length, player));
     });
   }
 
   step(ticks: number): void {
-    this.#guard(() => this.#wasm.step(ticks));
+    this.#module.guard(() => this.#module.wasm.step(ticks));
   }
 
   get tick(): number {
-    return this.#guard(() => this.#wasm.tick());
+    return this.#module.guard(() => this.#module.wasm.tick());
   }
 
   /** Copies the snapshot out, into `reuse` when it is large enough. */
   snapshot(reuse?: ArrayBuffer): ArrayBuffer {
-    return this.#guard(() => {
-      const words = this.#wasm.snapshot();
-      const source = new Int32Array(this.#wasm.memory.buffer, this.#wasm.snapshot_ptr(), words);
-      const bytes = source.byteLength;
-      const buffer = reuse && reuse.byteLength >= bytes ? reuse : new ArrayBuffer(bytes);
-      new Int32Array(buffer, 0, words).set(source);
-      return buffer;
+    return this.#module.guard(() => {
+      const words = this.#module.wasm.snapshot();
+      return this.#module.copy(this.#module.wasm.snapshot_ptr(), words * 4, reuse);
     });
   }
 
   /**
    * Terrain chunks that changed since the last call, or everything on the
-   * first call after `load`. Read it with `TerrainField`.
+   * first call after `load`. This is how the ground is, whoever knows of it.
+   * Read it with `TerrainField`, or let a `GroundModule` find out who does.
    */
   terrain(): ArrayBuffer | undefined {
-    return this.#guard(() => {
-      const words = this.#wasm.terrain();
-      if (words === 0) return undefined;
-      const { memory, terrain_ptr } = this.#wasm;
-      return new Int32Array(memory.buffer, terrain_ptr(), words).slice().buffer;
+    return this.#module.guard(() => this.#terrain(this.#module.wasm.terrain()));
+  }
+
+  /** The ground as it is on the map, before anybody dug or built. */
+  map(): ArrayBuffer {
+    return this.#module.guard(() => this.#terrain(this.#module.wasm.map())) as ArrayBuffer;
+  }
+
+  #terrain(words: number): ArrayBuffer | undefined {
+    if (words === 0) return undefined;
+    return this.#module.copy(this.#module.wasm.terrain_ptr(), words * 4);
+  }
+
+  /** What `GroundModule.look` needs to know of the player of `watchAs`. */
+  eyes(): ArrayBuffer {
+    return this.#module.guard(() => {
+      const words = this.#module.wasm.eyes();
+      return this.#module.copy(this.#module.wasm.eyes_ptr(), words * 4);
     });
   }
 
   query(query: Query): ArrayBuffer {
-    const bytes = this.#encoder.encode(JSON.stringify(query));
-    return this.#guard(() => {
-      const address = this.#wasm.input(bytes.length);
-      new Uint8Array(this.#wasm.memory.buffer, address, bytes.length).set(bytes);
-      this.#check(this.#wasm.query(bytes.length));
-      const { memory, answer_ptr, answer_len } = this.#wasm;
-      return new Int32Array(memory.buffer, answer_ptr(), answer_len()).slice().buffer;
+    return this.#module.guard(() => {
+      const [length = 0] = this.#module.putText(JSON.stringify(query));
+      this.#module.check(this.#module.wasm.query(length));
+      const { answer_ptr, answer_len } = this.#module.wasm;
+      return this.#module.copy(answer_ptr(), answer_len() * 4);
     });
   }
 
@@ -334,30 +416,65 @@ export class SimModule {
   }
 
   #text(call: "report" | "info" | "replay" | "hash"): string {
-    return this.#guard(() => {
-      this.#wasm[call]();
-      return this.#readText();
+    return this.#module.guard(() => {
+      this.#module.wasm[call]();
+      return this.#module.text();
+    });
+  }
+}
+
+/**
+ * Finds out which ground a player sees, and how they know the rest. That takes
+ * too long to be done between two ticks, so it is another instance of the
+ * module, for a thread of its own.
+ */
+export class GroundModule {
+  readonly #module: Instance;
+
+  private constructor(module: Instance) {
+    this.#module = module;
+  }
+
+  static async create(source: BufferSource): Promise<GroundModule> {
+    return new GroundModule(await Instance.create(source));
+  }
+
+  /** Begins another battle. Takes `SimModule.map`. */
+  begin(map: ArrayBuffer): void {
+    this.#give("begin_ground", map);
+  }
+
+  /** Takes `SimModule.terrain`. */
+  change(terrain: ArrayBuffer): void {
+    this.#give("change_ground", terrain);
+  }
+
+  /** Takes `SimModule.eyes`. */
+  look(eyes: ArrayBuffer): void {
+    this.#give("look", eyes);
+  }
+
+  #give(to: "begin_ground" | "change_ground" | "look", what: ArrayBuffer): void {
+    this.#module.guard(() => {
+      this.#module.put(new Uint8Array(what));
+      this.#module.check(this.#module.wasm[to]());
     });
   }
 
-  #readText(): string {
-    const { memory, text_ptr, text_len } = this.#wasm;
-    return this.#decoder.decode(new Uint8Array(memory.buffer, text_ptr(), text_len()));
+  /** Like `SimModule.terrain`, but as the player knows it. */
+  terrain(): ArrayBuffer | undefined {
+    return this.#module.guard(() => {
+      const words = this.#module.wasm.known_terrain();
+      if (words === 0) return undefined;
+      return this.#module.copy(this.#module.wasm.terrain_ptr(), words * 4);
+    });
   }
 
-  #check(ok: number): void {
-    if (ok !== 1) throw new Error(this.#readText());
-  }
-
-  /** A Rust panic arrives as a bare trap. Attach the message it left behind. */
-  #guard<T>(call: () => T): T {
-    try {
-      return call();
-    } catch (error) {
-      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
-      const { memory, panic_ptr, panic_len } = this.#wasm;
-      const message = new Uint8Array(memory.buffer, panic_ptr(), panic_len());
-      throw new Error(`simulation crashed: ${this.#decoder.decode(message)}`, { cause: error });
-    }
+  /** Two bytes for each cell: how well it is seen, and the ground around it. */
+  picture(reuse?: ArrayBuffer): ArrayBuffer {
+    return this.#module.guard(() => {
+      const bytes = this.#module.wasm.picture();
+      return this.#module.copy(this.#module.wasm.picture_ptr(), bytes, reuse);
+    });
   }
 }

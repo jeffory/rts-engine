@@ -98,14 +98,14 @@ export class BattleCues {
           this.#wait("impact", event.toX, event.toZ, delay + flight);
         }
       } else if (type === "launch") {
-        this.#say("mortar", x, z, delay, 1);
+        if (entity >= 0) this.#say("mortar", x, z, delay, 1);
         this.#wait("incoming", event.toX, event.toZ, event.seconds - WHISTLE_SECONDS);
       } else if (type === "blast") {
         const size = (weapon?.blast_cm || 500) / 500;
         this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
       } else if (type === "collapse") {
         this.#say("collapse", x, z, 0, 1);
-      } else {
+      } else if (type === "death") {
         this.#say(this.#lastSound(event.kind), x, z, delay, 1);
       }
     }

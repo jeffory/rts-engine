@@ -421,7 +421,7 @@ mod tests {
                 queue,
             };
             let mut shown = Vec::new();
-            crate::query::answer(&w, &query, &mut shown);
+            crate::query::answer(&w, None, &query, &mut shown);
             let order = Action::Move {
                 units: [unit].to_vec(),
                 to_cm,

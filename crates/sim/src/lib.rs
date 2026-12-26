@@ -18,6 +18,7 @@ pub mod effect;
 pub mod flow;
 pub mod fx;
 pub mod hash;
+pub mod known;
 pub mod map;
 pub mod nav;
 pub mod query;
@@ -31,6 +32,7 @@ pub mod terrain;
 #[cfg(test)]
 mod testing;
 pub mod trench;
+pub mod view;
 pub mod weapon;
 pub mod world;
 

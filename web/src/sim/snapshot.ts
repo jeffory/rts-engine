@@ -1,9 +1,10 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 8;
-export const HEADER_WORDS = 6;
+export const SNAPSHOT_VERSION = 9;
+export const HEADER_WORDS = 7;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
+export const MARK_WORDS = 5;
 
 const METRES = 1 / 65536;
 
@@ -52,7 +53,7 @@ interface Happening {
   tick: number;
   /** Index into `BattleInfo.weapons`, or 255. */
   weapon: number;
-  /** The entity that did it, or that died. */
+  /** The entity that did it, or that died. -1 for a shot of somebody out of sight. */
   entity: number;
   /** Where it happened, in metres. */
   x: number;
@@ -80,13 +81,26 @@ export type BattleEvent = Happening &
     | { type: "death"; kind: number; owner: number; heading: number }
     /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
     | { type: "collapse"; kind: number; heading: number }
+    /** One of our units is shot at by somebody out of sight. The heading is roughly where from. */
+    | { type: "alarm"; unit: number; heading: number }
   );
+
+/** Where an enemy unit was when we lost sight of it. */
+export interface Mark {
+  unit: number;
+  /** Index into `BattleInfo.unit_kinds`. */
+  kind: number;
+  x: number;
+  z: number;
+  /** When it was seen last. */
+  tick: number;
+}
 
 export interface Snapshot {
   readonly buffer: ArrayBuffer;
   readonly tick: number;
   readonly count: number;
-  /** Differs from the last one whenever a trench plan changed in any way. */
+  /** Differs from the last one whenever something that we know of a trench plan changed. */
   readonly trenchChanges: number;
   /** The same for structures, planned or built. */
   readonly structureChanges: number;
@@ -97,6 +111,7 @@ export interface Snapshot {
   readonly state: Int32Array;
   /** What happened since the snapshot before this one. */
   readonly events: readonly BattleEvent[];
+  readonly marks: readonly Mark[];
   xOf(index: number): number;
   zOf(index: number): number;
   kindOf(index: number): number;
@@ -118,8 +133,8 @@ const southOf = (packed: number): number => (packed >> 16) / 16384;
 
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const header = new Int32Array(buffer, 0, HEADER_WORDS);
-  const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0, structureChanges = 0] =
-    header;
+  const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0] = header;
+  const [structureChanges = 0, marked = 0] = header.subarray(5);
   if (version !== SNAPSHOT_VERSION) {
     throw new Error(`snapshot version ${version}, expected ${SNAPSHOT_VERSION}: rebuild the WASM`);
   }
@@ -128,11 +143,9 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const [ids, x, z] = [column(0), column(1), column(2)];
   const [unitIds, packed, facing, state] = [column(3), column(4), column(5), column(6)];
   const turret = column(7);
-  const events = new Int32Array(
-    buffer,
-    (HEADER_WORDS + COLUMNS * count) * 4,
-    happened * EVENT_WORDS,
-  );
+  const after = HEADER_WORDS + COLUMNS * count;
+  const events = new Int32Array(buffer, after * 4, happened * EVENT_WORDS);
+  const marks = new Int32Array(buffer, (after + happened * EVENT_WORDS) * 4, marked * MARK_WORDS);
   return {
     buffer,
     tick,
@@ -144,6 +157,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     packed,
     state,
     events: Array.from({ length: happened }, (_, i) => decodeEvent(events, i * EVENT_WORDS)),
+    marks: Array.from({ length: marked }, (_, i) => decodeMark(marks, i * MARK_WORDS)),
     xOf: (i) => (x[i] ?? 0) * METRES,
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => kindIn(packed[i] ?? 0),
@@ -153,6 +167,11 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     turretXOf: (i) => eastOf(turret[i] ?? 0),
     turretZOf: (i) => southOf(turret[i] ?? 0),
   };
+}
+
+function decodeMark(words: Int32Array, at: number): Mark {
+  const [unit = 0, kind = 0, x = 0, z = 0, tick = 0] = words.subarray(at, at + MARK_WORDS);
+  return { unit, kind, x: x * METRES, z: z * METRES, tick };
 }
 
 function decodeEvent(words: Int32Array, at: number): BattleEvent {
@@ -173,6 +192,8 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
       const heading = Math.atan2(toX, -toZ);
       return { ...common, type: "death", kind: kindIn(number), owner: ownerIn(number), heading };
     }
+    case 6:
+      return { ...common, type: "alarm", unit: entity, heading: Math.atan2(toX, -toZ) };
     default:
       throw new Error(`unknown event ${head & 0xff}`);
   }

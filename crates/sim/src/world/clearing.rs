@@ -271,11 +271,13 @@ impl World {
 
     /// What keeps people from building something that is not finished.
     pub(super) fn obstacle_at(&self, s: &Structure) -> Option<Obstacle> {
-        self.obstacle_on(s.kind, s.site, |e| self.judge_obstacle(s.owner, e))
+        self.obstacle_on(s.owner, s.kind, s.site, |e| self.judge_obstacle(s.owner, e))
     }
 
+    /// Nobody knows of those in the way whom they do not see.
     fn obstacle_on(
         &self,
+        owner: PlayerId,
         kind: StructureKindId,
         site: Site,
         judge: impl Fn(usize) -> Obstacle,
@@ -286,6 +288,7 @@ impl World {
             return Some(Obstacle::Wreck);
         }
         let here = self.who_is_on(Ground::Site(kind, site));
+        let here = here.filter(|&e| self.is_seen(owner, &self.entities[e]));
         here.fold(None, |worst, e| self.worse(judge(e), worst))
     }
 
@@ -305,7 +308,7 @@ impl World {
 
     /// What keeps people from digging each section of a trench.
     fn look_along(&self, plan: &TrenchPlan) -> Vec<Option<Obstacle>> {
-        self.obstacles_along(&plan.sections, |e| {
+        self.obstacles_along(plan.owner, &plan.sections, |e| {
             let theirs = self.units[usize::from(self.entities[e].unit.0)].owner;
             self.judge_obstacle(plan.owner.unwrap_or(theirs), e)
         })
@@ -313,12 +316,16 @@ impl World {
 
     fn obstacles_along(
         &self,
+        owner: Option<PlayerId>,
         sections: &[Section],
         judge: impl Fn(usize) -> Obstacle,
     ) -> Vec<Option<Obstacle>> {
         let mut obstacles = alloc::vec![None; sections.len()];
         for e in self.who_is_on(Ground::Trench(sections)) {
             let me = &self.entities[e];
+            if owner.is_some_and(|owner| !self.is_seen(owner, me)) {
+                continue;
+            }
             let kind = self.units[usize::from(me.unit.0)].kind;
             let grid = self.grid(kind);
             let room = self.data.unit(kind).radius.max(grid.clear_of());
@@ -544,14 +551,14 @@ impl World {
         let floor = self.floor_for(kind, site);
         let obstacle = floor.and_then(|_| {
             let judge = |e| self.foresee(player, Ground::Site(kind, site), e);
-            self.obstacle_on(kind, site, judge)
+            self.obstacle_on(player, kind, site, judge)
         });
         (floor, obstacle)
     }
 
     /// The same for each section of a trench.
     pub fn look_at_line(&self, player: PlayerId, sections: &[Section]) -> Vec<Option<Obstacle>> {
-        self.obstacles_along(sections, |e| {
+        self.obstacles_along(Some(player), sections, |e| {
             self.foresee(player, Ground::Trench(sections), e)
         })
     }

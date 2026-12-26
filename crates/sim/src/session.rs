@@ -5,7 +5,10 @@ use crate::attacker::THINK_TICKS;
 use crate::command::{Command, PlayerId};
 use crate::data::GameData;
 use crate::hash::state_hash;
+use crate::map::MapDef;
 use crate::scenario::{Assertion, Scenario};
+use crate::terrain::Terrain;
+use crate::view::View;
 use crate::world::{Event, Outcome, World};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -28,6 +31,8 @@ pub struct Session {
     hashes: Vec<(u32, u64)>,
     /// What happened since `take_events`. Not part of the state.
     events: Vec<(u32, Event)>,
+    /// Whose battle is shown. Without one everything is. Not part of the state.
+    view: Option<View>,
     /// See `foresee`, with the tick and the number of commands it was made for.
     foreseen: Option<((u32, u32), World)>,
 }
@@ -92,6 +97,7 @@ impl Session {
             submitted: 0,
             log: Vec::new(),
             events: Vec::new(),
+            view: None,
             foreseen: None,
         };
         for command in session.scenario.commands.clone() {
@@ -106,6 +112,26 @@ impl Session {
 
     pub fn hashes(&self) -> &[(u32, u64)] {
         &self.hashes
+    }
+
+    /// From now on events are only those that this player gets to know of.
+    pub fn watch_as(&mut self, player: PlayerId) {
+        self.view = Some(View::new(player, &self.world));
+    }
+
+    pub fn view(&self) -> Option<&View> {
+        self.view.as_ref()
+    }
+
+    /// The ground as it was before anybody dug or built, which is what all sides
+    /// know when the battle begins.
+    pub fn map(&self) -> Terrain {
+        let map = MapDef {
+            trenches: Vec::new(),
+            ..self.scenario.map.clone()
+        };
+        let map = map.build(self.world.data().maps());
+        map.expect("it was built before, with trenches")
     }
 
     /// What happened since the last time this was asked, each with its tick.
@@ -144,6 +170,16 @@ impl Session {
             .map_or(&self.world, |(_, world)| world)
     }
 
+    /// What to show, and to whom: `foresee` while the battle stands still.
+    pub fn shown(&mut self, still: bool) -> (&World, Option<&View>) {
+        if still {
+            self.foresee();
+        }
+        let ahead = self.foreseen.as_ref().filter(|_| still);
+        let world = ahead.map_or(&self.world, |(_, world)| world);
+        (world, self.view.as_ref())
+    }
+
     /// Queues a command for its tick. Fails if that tick has already run.
     pub fn submit(&mut self, command: Command) -> Result<(), String> {
         let now = self.world.tick();
@@ -178,8 +214,14 @@ impl Session {
             self.events.clear();
         }
         let tick = self.world.tick();
-        let events = self.world.events().iter().cloned();
-        self.events.extend(events.map(|e| (tick, e)));
+        let events = self.world.events().iter();
+        if let Some(view) = &mut self.view {
+            view.look(&self.world);
+            let told = events.filter_map(|e| view.tell(&self.world, e));
+            self.events.extend(told.map(|e| (tick, e)));
+        } else {
+            self.events.extend(events.map(|e| (tick, e.clone())));
+        }
         if self.world.tick().is_multiple_of(HASH_INTERVAL) {
             self.hashes.push((self.world.tick(), self.hash()));
         }
@@ -304,6 +346,7 @@ mod tests {
     use super::*;
     use crate::command::{Action, UnitId};
     use crate::fx::{Fx, Vec2};
+    use crate::query::STRUCTURE_WORDS;
     use crate::testing::DATA;
     use alloc::format;
     use alloc::string::String;
@@ -508,5 +551,68 @@ mod tests {
         assert_eq!(report.tick, 300);
         assert_eq!(report.players.len(), 2);
         assert_eq!((report.players[1].started, report.players[1].lost), (4, 0));
+    }
+
+    #[test]
+    fn to_watch_a_battle_changes_nothing_about_it() {
+        let gap = r#"{"name":"t","seed":5,"ticks":900,"map":{"size_m":128},
+            "units":[{"player":0,"kind":"squad","at_cm":[6000,9000]},
+                     {"player":1,"kind":"squad","at_cm":[6000,1000]}],
+            "commands":[{"tick":10,"player":1,"action":{"move":{"units":[1],"to_cm":[6000,8000]}}}]}"#;
+        let run = |player: Option<u8>| {
+            let mut s = Session::from_json(DATA, gap, None).unwrap();
+            if let Some(player) = player {
+                s.watch_as(PlayerId(player));
+            }
+            s.run(900);
+            (s.hashes().to_vec(), s.replay_json(), s.take_events().len())
+        };
+        let (all, mine) = (run(None), run(Some(0)));
+        assert_eq!((&all.0, &all.1), (&mine.0, &mine.1));
+        assert!(all.2 > 20);
+        // Somebody who has nobody there hears of nothing.
+        assert_eq!(run(Some(5)).2, 0);
+        assert_eq!(Session::verify_replay(DATA, &mine.1), Ok(900));
+    }
+
+    #[test]
+    fn a_plan_made_while_the_battle_stands_still_is_shown_at_once() {
+        let json = json("").replace("squad", "sappers");
+        let mut s = Session::from_json(DATA, &json, None).unwrap();
+        s.watch_as(PlayerId(0));
+        s.run(5);
+        let plans = |s: &mut Session, still: bool| {
+            let (world, view) = s.shown(still);
+            let mut out = Vec::new();
+            view.unwrap().write_structures(world, &mut out);
+            out.len() / STRUCTURE_WORDS
+        };
+        let build = Action::Build {
+            units: vec![UnitId(0)],
+            kind: "hut".into(),
+            at_cm: [3_000, 3_000],
+            towards_cm: [6_000, 3_000],
+            queue: false,
+        };
+        let command = Command {
+            tick: 5,
+            player: PlayerId(0),
+            action: build,
+        };
+        s.submit(command).unwrap();
+        assert_eq!([plans(&mut s, false), plans(&mut s, true)], [0, 1]);
+        s.step();
+        assert_eq!(plans(&mut s, false), 1);
+    }
+
+    #[test]
+    fn the_map_does_not_tell_of_trenches_that_were_dug_before_the_battle() {
+        let map = r#""map":{"size_m":128,"trenches":[[[2000,9000],[8000,9000]]]}"#;
+        let json = json("").replace(r#""map":{"size_m":256}"#, map);
+        let s = Session::from_json(DATA, &json, None).unwrap();
+        let depth = |t: &Terrain| t.height_cm(50, 90) - t.original_cm(50, 90);
+        assert!(depth(s.world().terrain()) < -50);
+        assert_eq!(depth(&s.map()), 0);
+        assert_eq!(s.map().size(), 128);
     }
 }

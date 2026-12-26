@@ -107,13 +107,16 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
 /// How much of what can be dug has been dug, in percent. This is 100 only if
 /// nothing is left to do.
 pub fn percent_dug(terrain: &Terrain, sections: &[Section]) -> i32 {
+    percent(sections.iter().filter_map(|s| s.to_dig_cm(terrain)))
+}
+
+/// The same from how far each section still has to go down.
+pub fn percent(to_dig_cm: impl Iterator<Item = i32>) -> i32 {
     let mut count = 0;
     let mut left = 0;
-    for section in sections.iter().filter(|s| s.valid) {
+    for to_dig in to_dig_cm {
         count += 1;
-        if !section.is_done(terrain) {
-            left += section.left_cm(terrain).clamp(1, TRENCH_DEPTH_CM);
-        }
+        left += to_dig.min(TRENCH_DEPTH_CM);
     }
     let all = count * TRENCH_DEPTH_CM;
     if all == 0 {
@@ -249,6 +252,14 @@ impl Section {
             terrain.height_cm(x, z) - (terrain.original_cm(x, z) - TRENCH_DEPTH_CM)
         });
         above.max().unwrap_or(0).max(0)
+    }
+
+    /// The same, but 0 once it is done and at least 1 before that. Nothing where
+    /// nobody can dig.
+    pub fn to_dig_cm(&self, terrain: &Terrain) -> Option<i32> {
+        let left = || self.left_cm(terrain).max(1);
+        let to_dig = |done: bool| if done { 0 } else { left() };
+        self.valid.then(|| to_dig(self.is_done(terrain)))
     }
 
     /// Whether it is trench everywhere, and nowhere much too shallow. Shells

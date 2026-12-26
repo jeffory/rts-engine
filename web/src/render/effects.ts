@@ -129,6 +129,7 @@ export class Effects {
       else if (event.type === "blast")
         this.#blast(event.x, event.z, (weapon?.blast_cm ?? 300) / 100);
       else if (event.type === "collapse") this.#fall(event.x, event.z);
+      else if (event.type === "alarm") continue;
       else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
@@ -151,13 +152,14 @@ export class Effects {
   ): void {
     const { x, z, toX, toZ, hit } = event;
     const from = this.#muzzle(event, muzzle);
+    const seen = event.entity >= 0;
     const ground = this.#ground.heightAt(toX, toZ);
     const slit = this.#slitAt(toX, toZ);
     const body = slit ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
     const to: Point = [toX, hit || slit !== undefined ? body : ground, toZ];
     this.#tracers.add(from, to, tracer.speed, tracer.width, tracer.colour, delay);
-    this.#flash(from, flash, delay);
-    if (flash > 2) this.#puffs(from, 5, 1.2, DUST, 1.6, delay);
+    if (seen) this.#flash(from, flash, delay);
+    if (seen && flash > 2) this.#puffs(from, 5, 1.2, DUST, 1.6, delay);
     if (hit || splash === 0) return;
     const later = delay + Math.hypot(toX - x, toZ - z) / tracer.speed;
     this.#particles.add({
@@ -233,6 +235,8 @@ export class Effects {
 
   #launch(event: BattleEvent & { type: "launch" }, look: GunLook, delay: number): void {
     const { x, z, toX, toZ, seconds } = event;
+    // It can only be heard.
+    if (event.entity < 0) return;
     const from = this.#muzzle(event, look.muzzle);
     this.#flash(from, look.flash, delay);
     this.#puffs(from, 4, 1.4, DUST, 1.4, delay);

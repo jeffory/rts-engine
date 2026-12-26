@@ -1,6 +1,6 @@
 //! Who sees whom, and what each side remembers of enemies it has lost sight of.
 
-use super::{Entity, EntityId, World};
+use super::{Entity, EntityId, Event, World};
 use crate::TICK_RATE;
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
@@ -15,6 +15,32 @@ const LOOK_TICKS: u32 = 4;
 const LINGER_TICKS: u32 = 8;
 /// How long a side remembers where an enemy was.
 pub const MEMORY_TICKS: u32 = 30 * TICK_RATE as u32;
+/// Whoever is shot at by somebody out of sight can tell the way it comes from
+/// as one of these, going round from the east. Of length 1.
+const WAYS: [(i32, i32); 16] = {
+    const A: i32 = 25_080;
+    const B: i32 = 46_341;
+    const C: i32 = 60_547;
+    const D: i32 = 65_536;
+    [
+        (D, 0),
+        (C, A),
+        (B, B),
+        (A, C),
+        (0, D),
+        (-A, C),
+        (-B, B),
+        (-C, A),
+        (-D, 0),
+        (-C, -A),
+        (-B, -B),
+        (-A, -C),
+        (0, -D),
+        (A, -C),
+        (B, -B),
+        (C, -A),
+    ]
+};
 /// Of members who are this close together, one looks out for all.
 const TOGETHER: Fx = Fx::from_int(BESIDE);
 
@@ -103,6 +129,48 @@ impl World {
         let known = &fog.side(by)?.known;
         let known = &known[known.binary_search_by_key(&unit, |k| k.unit).ok()?];
         (!self.saw_the_last_of(known)).then_some(known.at)
+    }
+
+    /// The same for someone who may have died in the last tick.
+    pub(crate) fn is_known(&self, by: PlayerId, id: EntityId) -> bool {
+        if let Ok(at) = self.entities.binary_search_by_key(&id, |e| e.id) {
+            return self.is_seen(by, &self.entities[at]);
+        }
+        let Some(fog) = &self.fog.0 else { return true };
+        let own = |event: &Event| matches!(event, Event::Death { entity, owner, .. } if *entity == id && *owner == by.0);
+        let side = fog.side(by);
+        side.is_some_and(|side| side.seen.binary_search_by_key(&id, |s| s.entity).is_ok())
+            || self.events.iter().any(own)
+    }
+
+    /// The cells of all enemies that a player sees.
+    pub(crate) fn met(&self, by: PlayerId) -> impl Iterator<Item = [i32; 2]> {
+        let met = self.entities.iter().filter(move |e| {
+            e.berth.is_none()
+                && self.units[usize::from(e.unit.0)].owner != by
+                && self.is_seen(by, e)
+        });
+        met.map(|e| self.cell_of(e.pos))
+    }
+
+    /// Whether any of these see the ground at a place.
+    pub(crate) fn is_looked_at(&self, eyes: &[Eyes], at: Vec2) -> bool {
+        let (lay, [x, z]) = (self.lay(), self.cell_of(at));
+        let head = lay.head_cm(x, z);
+        eyes.iter().any(|eyes| lay.sees(eyes, x, z, head))
+    }
+
+    /// Tells a unit that it was shot at, if its side does not see by whom.
+    pub(super) fn raise_alarm(&mut self, unit: usize, by: usize, from: Vec2) {
+        let unit = &self.units[unit];
+        let (Some(&first), Some(_)) = (unit.members.first(), &self.fog.0) else {
+            return;
+        };
+        if !self.sees_unit(unit.owner, self.units[by].id) {
+            let (unit, at) = (unit.id, self.entities[self.index_of(first)].pos);
+            let way = roughly(from - at);
+            self.events.push(Event::Alarm { unit, at, way });
+        }
     }
 
     /// Where a player sees enemies, and where they saw those they have lost sight
@@ -240,22 +308,23 @@ impl World {
                 Err(at) => known.insert(at, now),
             }
         }
-        let lay = self.lay();
         known.retain(|k| {
             if k.last == now {
                 return true;
             }
-            let [x, z] = self.cell_of(k.at);
-            let looked = || {
-                let head = lay.head_cm(x, z);
-                lookouts.iter().any(|eyes| lay.sees(eyes, x, z, head))
-            };
             now - k.last < MEMORY_TICKS
                 && !self.saw_the_last_of(k)
-                && !(is_due(k.unit.0.into()) && looked())
+                && !(is_due(k.unit.0.into()) && self.is_looked_at(&lookouts, k.at))
         });
         side.seen = seen;
     }
+}
+
+/// The nearest of the `WAYS`.
+pub(crate) fn roughly(way: Vec2) -> Vec2 {
+    let ways = WAYS.map(|(x, z)| Vec2::new(Fx::from_raw(x), Fx::from_raw(z)));
+    let along = |w: &Vec2| w.dot(way);
+    ways.into_iter().max_by_key(along).unwrap_or_default()
 }
 
 #[cfg(test)]

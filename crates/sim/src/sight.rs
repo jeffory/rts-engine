@@ -1,12 +1,11 @@
 //! What somebody sees of the ground. A cell is seen if a person who stood there
 //! would be, so one answer goes for the ground and for whoever is on it.
 //!
-//! It can be asked for one cell or for all of them at once. Both follow the same
-//! rays, so they always agree.
+//! It can be asked for one cell or, with `KnownGround`, for all of them at once.
+//! Both follow the same rays, so they always agree.
 
 use crate::cover::CoverMap;
 use crate::terrain::{Surface, Terrain};
-use alloc::vec::Vec;
 
 /// What is this close is seen whatever is in between, in cells.
 pub const BESIDE: i32 = 3;
@@ -16,10 +15,10 @@ const STANDING_CM: i32 = 150;
 const TOP_CM: i32 = 30;
 /// Over so many cells beyond how far someone sees, and so many centimetres that
 /// a head is below the line of sight, the edge of what is seen gets soft.
-const FADE: i32 = 5;
+pub(crate) const FADE: i32 = 5;
 const SOFT_CM: i32 = 110;
-const SOFT: i32 = 127;
-/// From here on a cell counts as seen in what `Lay::look` writes.
+pub(crate) const SOFT: i32 = 127;
+/// From here on a cell counts as seen in `KnownGround::now`.
 pub const SEEN: u8 = 128;
 
 /// Somebody who looks, in the middle of a cell.
@@ -34,8 +33,8 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    /// Half the side of the square of cells that `Lay::look` writes to.
-    pub fn reach(&self) -> i32 {
+    /// Half the side of the square of cells that somebody looks at.
+    pub(crate) fn reach(&self) -> i32 {
         (self.far + FADE + 7) / 8 * 8
     }
 }
@@ -107,82 +106,33 @@ impl Lay<'_> {
             }
         }
     }
-
-    /// The same for all cells around somebody, row by row, starting `reach` cells
-    /// to the north-west of them. What they see is `SEEN` or more, and the
-    /// numbers fall and rise with the distance to the edge of that. `heads` holds
-    /// `head_cm` for the whole map.
-    pub fn look(&self, eyes: &Eyes, heads: &[i16], out: &mut Vec<u8>) {
-        let side = (2 * eyes.reach() + 1) as usize;
-        out.clear();
-        out.resize(side * side, 0);
-        let size = self.terrain.size() as i32;
-        let reach = eyes.reach();
-        let inside = self.is_structure(eyes.x, eyes.z);
-        let clear = (eyes.far - FADE).pow(2);
-        for mut ray in Ray::all(reach) {
-            let mut line = Line::from(inside);
-            for _ in 0..reach {
-                let Step { corner, at, own } = ray.step();
-                let (x, z) = (eyes.x + at.0, eyes.z + at.1);
-                if x < 0 || z < 0 || x >= size || z >= size {
-                    break;
-                }
-                if let Some(corner) = corner {
-                    self.pass(&mut line, eyes, corner, ray.out);
-                }
-                if own {
-                    let up_to = line.up_to(self.is_structure(x, z));
-                    let rise = i32::from(heads[(z * size + x) as usize]) - eyes.cm;
-                    let square = at.0 * at.0 + at.1 * at.1;
-                    let seen = square <= eyes.far * eyes.far && !up_to.hides(rise, ray.out);
-                    let mut share = up_to.share(rise, ray.out);
-                    if square > clear {
-                        let left = eyes.far * 100 - (square * 10_000).isqrt();
-                        share = share.min(left * SOFT / (FADE * 100));
-                    }
-                    let value = if seen {
-                        i32::from(SEEN) + share.clamp(0, SOFT)
-                    } else {
-                        i32::from(SEEN) - 1 + share.clamp(-SOFT, 0)
-                    };
-                    out[((at.1 + reach) * (2 * reach + 1) + at.0 + reach) as usize] = value as u8;
-                }
-                self.pass(&mut line, eyes, at, ray.out);
-            }
-        }
-        for z in reach - BESIDE..=reach + BESIDE {
-            for x in reach - BESIDE..=reach + BESIDE {
-                out[(z * (2 * reach + 1) + x) as usize] = u8::MAX;
-            }
-        }
-    }
 }
 
 /// The line of sight along a ray: the steepest slope that anything so far has.
-struct Line {
+pub(crate) struct Line {
     slope: Slope,
-    /// The same before the structure that it is crossing now. Whoever sees the
-    /// near wall of one sees all of it.
-    before: Option<Slope>,
+    /// It is crossing a structure, and this is how it came there. Whoever sees
+    /// the near wall of one sees all of it.
+    crossing: bool,
+    before: Slope,
     /// It has not left the structure yet that somebody looks out of.
     leaving: bool,
 }
 
 /// How much higher than the eyes, so many steps away.
 #[derive(Clone, Copy)]
-struct Slope {
+pub(crate) struct Slope {
     rise: i32,
     out: i32,
 }
 
 impl Slope {
-    fn hides(self, rise: i32, out: i32) -> bool {
+    pub(crate) fn hides(self, rise: i32, out: i32) -> bool {
         self.rise * out > rise * self.out
     }
 
     /// How far something is above it, from -`SOFT` to `SOFT`.
-    fn share(self, rise: i32, out: i32) -> i32 {
+    pub(crate) fn share(self, rise: i32, out: i32) -> i32 {
         // Most are far above or below. Dividing takes long.
         let over = rise * self.out - self.rise * out;
         let most = SOFT_CM * self.out;
@@ -197,36 +147,45 @@ impl Slope {
 }
 
 impl Line {
-    fn from(inside: bool) -> Line {
+    pub(crate) fn from(inside: bool) -> Line {
+        let down = Slope {
+            rise: -100_000,
+            out: 1,
+        };
         Line {
-            slope: Slope {
-                rise: -100_000,
-                out: 1,
-            },
-            before: None,
+            slope: down,
+            crossing: false,
+            before: down,
             leaving: inside,
         }
     }
 
-    fn pass(&mut self, rise: i32, out: i32, structure: bool) {
+    pub(crate) fn pass(&mut self, rise: i32, out: i32, structure: bool) {
         self.leaving &= structure;
         if self.leaving {
             return;
         }
-        self.before = structure.then(|| self.before.unwrap_or(self.slope));
+        if structure && !self.crossing {
+            self.before = self.slope;
+        }
+        self.crossing = structure;
         if !self.slope.hides(rise, out) {
             self.slope = Slope { rise, out };
         }
     }
 
-    fn up_to(&self, structure: bool) -> Slope {
-        self.before.filter(|_| structure).unwrap_or(self.slope)
+    pub(crate) fn up_to(&self, structure: bool) -> Slope {
+        if structure && self.crossing {
+            self.before
+        } else {
+            self.slope
+        }
     }
 }
 
 /// One of the rays from the middle of a square to its edge, going from cell to
 /// cell. Every cell of the square belongs to exactly one of them.
-struct Ray {
+pub(crate) struct Ray {
     /// Half the side of the square, and how far to the side the ray ends.
     reach: i32,
     aside: i32,
@@ -240,12 +199,12 @@ struct Ray {
     rest: i32,
 }
 
-struct Step {
+pub(crate) struct Step {
     /// The other cell that it touches on its way from one to the next, so that
     /// it does not slip through between two that meet at a corner.
-    corner: Option<(i32, i32)>,
-    at: (i32, i32),
-    own: bool,
+    pub corner: Option<(i32, i32)>,
+    pub at: (i32, i32),
+    pub own: bool,
 }
 
 impl Ray {
@@ -273,7 +232,7 @@ impl Ray {
         }
     }
 
-    fn all(reach: i32) -> impl Iterator<Item = Ray> {
+    pub(crate) fn all(reach: i32) -> impl Iterator<Item = Ray> {
         let ways = [1, -1].into_iter().flat_map(|a| [(a, 1), (a, -1)]);
         ways.flat_map(move |(a, b)| {
             // The one straight ahead has no side, and corners are not in twice.
@@ -291,7 +250,7 @@ impl Ray {
         )
     }
 
-    fn step(&mut self) -> Step {
+    pub(crate) fn step(&mut self) -> Step {
         self.out += 1;
         self.rest += 2 * self.aside;
         let mut corner = None;
@@ -317,9 +276,6 @@ impl Ray {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fx::Vec2;
-    use crate::rng::Rng;
-    use alloc::vec;
 
     /// Someone who stands in a cell and sees 40 m.
     fn standing(terrain: &Terrain, x: i32, z: i32) -> Eyes {
@@ -459,81 +415,5 @@ mod tests {
             assert!(sees(&t, me, x, z), "{x} {z}");
         }
         assert!(!sees(&t, me, 60, 30), "that is another wall");
-    }
-
-    #[test]
-    fn all_cells_at_once_give_the_same_answers_as_one_by_one() {
-        let mut dice = Rng::new(7);
-        let mut t = hut();
-        for x in 0..128 {
-            for z in 0..128 {
-                // Slopes, with a cliff.
-                let hill = (x as i32 - 90).pow(2) + (z as i32 - 30).pow(2);
-                let height = (700 - hill).max(0) + if x < 20 { 500 } else { 0 };
-                if t.surface(x, z) == Surface::Soil {
-                    t.shape(x, z, height, Surface::Grass);
-                }
-            }
-        }
-        t.dig_trench(&[[3_000, 8_000], [6_000, 9_500], [9_000, 9_000]]);
-        for i in 40..60 {
-            t.build_wall(i, i / 2 + 60, 60 + 9 * (i as i32 - 40));
-        }
-        for _ in 0..12 {
-            let at = [0, 1].map(|_| dice.below(12_800) as i32);
-            t.explode(Vec2::from_cm(at), 350, 120);
-        }
-        let cover = CoverMap::new(&t);
-        let lay = Lay {
-            terrain: &t,
-            cover: &cover,
-        };
-        let cells = (0..128).flat_map(|z| (0..128).map(move |x| (x, z)));
-        let heads: Vec<i16> = cells.map(|(x, z)| lay.head_cm(x, z) as i16).collect();
-        let mut out = vec![9];
-        let (mut seen, mut hidden) = (0, 0);
-        let mut places = vec![(60, 60, 330), (0, 0, 150), (127, 64, 220), (90, 30, 850)];
-        for _ in 0..20 {
-            let [x, z] = [0, 1].map(|_| dice.below(128) as i32);
-            places.push((x, z, lay.head_cm(x, z)));
-        }
-        for (k, (x, z, cm)) in places.into_iter().enumerate() {
-            let far = [50, 65, 90][k % 3];
-            let eyes = Eyes { x, z, cm, far };
-            lay.look(&eyes, &heads, &mut out);
-            let (reach, side) = (eyes.reach(), 2 * eyes.reach() + 1);
-            assert_eq!(out.len(), (side * side) as usize);
-            for cz in 0..128 {
-                for cx in 0..128 {
-                    let (dx, dz) = (cx - x + reach, cz - z + reach);
-                    let within = (0..side).contains(&dx) && (0..side).contains(&dz);
-                    let all = within && out[(dz * side + dx) as usize] >= SEEN;
-                    let one = lay.sees(&eyes, cx, cz, lay.head_cm(cx, cz));
-                    assert_eq!(all, one, "{eyes:?} looks at {cx} {cz}");
-                    *(if one { &mut seen } else { &mut hidden }) += 1;
-                }
-            }
-        }
-        assert!(seen > 50_000 && hidden > 50_000, "{seen} and {hidden}");
-    }
-
-    #[test]
-    fn the_numbers_fall_towards_the_edge_of_what_is_seen() {
-        let t = Terrain::flat(128);
-        let cover = CoverMap::new(&t);
-        let lay = Lay {
-            terrain: &t,
-            cover: &cover,
-        };
-        let heads = vec![STANDING_CM as i16; 128 * 128];
-        let (eyes, mut out) = (standing(&t, 60, 60), Vec::new());
-        lay.look(&eyes, &heads, &mut out);
-        let (reach, side) = (eyes.reach(), 2 * eyes.reach() + 1);
-        let along: Vec<u8> = (0..=reach)
-            .map(|d| out[(reach * side + reach + d) as usize])
-            .collect();
-        assert!(along.is_sorted_by(|a, b| a >= b), "{along:?}");
-        assert_eq!((along[30], along[45]), (255, 0));
-        assert!(along[40] >= SEEN && along[41] < SEEN);
     }
 }

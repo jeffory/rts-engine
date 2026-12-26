@@ -67,7 +67,7 @@ pub struct Shell {
 }
 
 /// Something to be seen and heard. Kept for one tick.
-#[derive(Clone, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Event {
     Shot {
         by: EntityId,
@@ -103,6 +103,13 @@ pub enum Event {
         kind: u16,
         owner: u8,
         weapon: Option<WeaponId>,
+    },
+    /// Someone was shot at whose side does not see by whom.
+    Alarm {
+        unit: UnitId,
+        at: Vec2,
+        /// Roughly where from. Always of length 1.
+        way: Vec2,
     },
 }
 
@@ -142,6 +149,7 @@ impl World {
         }
         for (unit, by, from) in harm.alarms {
             self.units[unit].fired_on = self.tick;
+            self.raise_alarm(unit, by, from);
             self.notice(unit, by, from);
         }
         for (entity, damage) in harm.wounds {
@@ -190,14 +198,14 @@ impl World {
         self.cover.protection(&self.terrain, e.pos, from.0, from.1)
     }
 
-    /// Who aims at whom from where, on which side, and how much of the fire the
-    /// ground keeps off the target, in percent.
-    pub fn lines_of_fire(&self) -> impl Iterator<Item = (Vec2, Vec2, u8, i32)> {
+    /// Who aims at whom, and how much of the fire the ground keeps off the
+    /// target, in percent.
+    pub fn lines_of_fire(&self) -> impl Iterator<Item = (&Entity, &Entity, i32)> {
         self.entities.iter().filter_map(|e| {
             let target = self.entities.binary_search_by_key(&e.target?, |t| t.id);
             let target = &self.entities[target.ok()?];
             let protection = self.protection_of(target, self.eyes(e));
-            Some((e.pos, target.pos, self.owner(e), protection))
+            Some((e, target, protection))
         })
     }
 

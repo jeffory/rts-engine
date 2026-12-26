@@ -18,7 +18,7 @@ const HEAD_CM: i32 = 20;
 /// How far cover is from whoever is behind it, for fire from above.
 const BEHIND_CM: i64 = 150;
 /// How far away something can be and still give cover, in cells.
-const REACH: i32 = 3;
+pub(crate) const REACH: i32 = 3;
 /// Every so many steps along a line of sight are looked at first.
 const STRIDE: i64 = 8;
 /// Rises are kept in bytes, so in steps of 2 cm.

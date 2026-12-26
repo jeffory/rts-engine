@@ -46,6 +46,14 @@ impl Surface {
         self == Surface::Masonry || self.is_solid()
     }
 
+    pub(crate) fn from_number(number: u8) -> Option<Surface> {
+        use Surface::*;
+        let all = [
+            Soil, Grass, Rock, Spoil, Trench, Masonry, Scorched, Structure, Wreck,
+        ];
+        all.get(usize::from(number)).copied()
+    }
+
     /// Nobody can get onto it, dig it up or blow it away.
     pub fn is_solid(self) -> bool {
         matches!(self, Surface::Structure | Surface::Wreck)
@@ -131,6 +139,22 @@ impl Terrain {
         if self.surface(x, z) == Surface::Wreck {
             self.set(x, z, self.height_cm(x, z) - WRECK_CM, Surface::Scorched);
         }
+    }
+
+    /// Makes a cell like that of another ground of the same size.
+    pub(crate) fn copy(&mut self, from: &Terrain, x: usize, z: usize) {
+        self.set(x, z, from.height_cm(x, z), from.surface(x, z));
+    }
+
+    /// For copying the ground of somebody else.
+    pub(crate) fn put(&mut self, x: usize, z: usize, original_cm: i32, cm: i32, surface: Surface) {
+        self.original[z * self.size + x] = centimetres(original_cm);
+        self.set(x, z, cm, surface);
+    }
+
+    pub(crate) fn is_like(&self, other: &Terrain, x: usize, z: usize) -> bool {
+        let i = z * self.size + x;
+        self.height[i] == other.height[i] && self.surface[i] == other.surface[i]
     }
 
     /// The only place a cell changes, so no change can miss its chunk.

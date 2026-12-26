@@ -477,7 +477,8 @@ describe("SimModule", () => {
       { player: 0, kind: "sappers", at_cm: [5000, 5500] },
       { player: 0, kind: "squad", at_cm: [6000, 5500] },
     ];
-    const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, units };
+    // The others have nobody here who could see the squad.
+    const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, fog: false, units };
     sim.load(TEST_DATA, JSON.stringify(scenario));
     const site = { kind: "hut", at_cm: [5000, 4500], towards_cm: [9000, 4500] } as const;
     const preview = (at_cm: [number, number], player = 0) =>

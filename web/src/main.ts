@@ -32,7 +32,7 @@ const surface = element("view");
 const page = element("sight");
 const portraits = loadPortraits();
 teachManners(document);
-const sim = new SimClient();
+const sim = new SimClient(PLAYER);
 const view = new View(surface, () => sim.info, PLAYER);
 const rightButton = new RightButton(surface);
 const cameraInput = new CameraInput(surface, view, rightButton);

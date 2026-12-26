@@ -1,16 +1,23 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
 use crate::armour::Side;
+use crate::command::PlayerId;
 use crate::fx::Vec2;
-use crate::terrain::{CHUNK, Terrain};
-use crate::world::{Event, Order, SUPPRESSED, World};
+use crate::hash::state_hash;
+use crate::query::{write_structures, write_trenches};
+use crate::sight::Eyes;
+use crate::terrain::{CHUNK, Surface, Terrain};
+use crate::view::View;
+use crate::world::{Entity, Event, Order, SUPPRESSED, World};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 8;
-/// Version, tick, entity count, `World::trench_changes`, event count,
-/// `World::structure_changes`.
-pub const HEADER_WORDS: usize = 6;
+pub const SNAPSHOT_VERSION: i32 = 9;
+/// Version, tick, entity count, a number that is another one whenever something
+/// about a trench plan has changed, event count, the same for structures, and
+/// the number of marks.
+pub const HEADER_WORDS: usize = 7;
 /// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state,
 /// turret.
 /// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
@@ -35,8 +42,15 @@ pub const COLUMNS: usize = 8;
 /// number is the ticks until it lands. 3 a blast, which begins and ends in the
 /// same place. 4 a death, where the end is the way the entity faced and the
 /// number is kind | owner << 16. 5 the collapse of a structure, where the end is
-/// the way it faced and the number is its kind.
+/// the way it faced and the number is its kind. 6 is that a unit is shot at by
+/// somebody out of sight. The entity is then the unit, and the end is roughly the
+/// way the shot came from. In a shot from there the entity is -1. So it is in a
+/// launch, which then begins where it ends.
 pub const EVENT_WORDS: usize = 8;
+/// The marks come last. Each is where a player saw an enemy unit before losing
+/// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
+/// was.
+pub const MARK_WORDS: usize = 5;
 
 /// `web/src/terrain/field.ts` checks this one.
 pub const TERRAIN_VERSION: i32 = 1;
@@ -45,17 +59,35 @@ pub const TERRAIN_VERSION: i32 = 1;
 pub const TERRAIN_CHUNK_WORDS: usize = 1 + CHUNK * CHUNK + CHUNK * CHUNK / 4;
 
 /// Replaces the contents of `out`, reusing its memory. `events` holds what
-/// happened since the last snapshot, each with its tick.
-pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>) {
-    let entities = world.entities();
+/// happened since the last snapshot, each with its tick. With a `view` it
+/// contains only what that player can know. The events have to be theirs already.
+pub fn write_snapshot(
+    world: &World,
+    view: Option<&View>,
+    events: &[(u32, Event)],
+    out: &mut Vec<i32>,
+) {
+    let seen = |e: &&Entity| view.is_none_or(|v| v.sees(world, e));
+    let entities: Vec<&Entity> = world.entities().iter().filter(seen).collect();
+    let [mut trenches, mut structures] = [world.trench_changes(), world.structure_changes()];
+    if view.is_some() {
+        // What was not told may not show in a counter either.
+        let mut words = Vec::new();
+        write_trenches(world, view, &mut words);
+        trenches = state_hash(&words) as u32;
+        words.clear();
+        write_structures(world, view, &mut words);
+        structures = state_hash(&words) as u32;
+    }
     out.clear();
     out.extend([
         SNAPSHOT_VERSION,
         world.tick() as i32,
         entities.len() as i32,
-        world.trench_changes() as i32,
+        trenches as i32,
         events.len() as i32,
-        world.structure_changes() as i32,
+        structures as i32,
+        view.map_or(0, |v| world.lost(v.player()).count()) as i32,
     ]);
     out.extend(entities.iter().map(|e| e.id.0 as i32));
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
@@ -63,12 +95,16 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
     out.extend(entities.iter().map(|e| i32::from(e.unit.0)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
+        let told = unit.orders.front().filter(|_| {
+            // Nobody can tell that of an enemy.
+            view.is_none_or(|v| v.player() == unit.owner)
+        });
         let flags = i32::from(e.is_working())
             | i32::from(unit.suppression >= SUPPRESSED) << 1
             | i32::from(unit.pinned) << 2
             | i32::from(e.target.is_some()) << 3
             | i32::from(e.berth.is_some()) << 4
-            | order_number(unit.orders.front()) << 5;
+            | order_number(told) << 5;
         i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
     out.extend(entities.iter().map(|e| packed_way(e.facing)));
@@ -90,6 +126,15 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
     }));
     for (tick, event) in events {
         out.extend(event_words(*tick, event));
+    }
+    for known in view.iter().flat_map(|v| world.lost(v.player())) {
+        out.extend([
+            i32::from(known.unit.0),
+            i32::from(world.units()[usize::from(known.unit.0)].kind),
+            known.at.x.raw(),
+            known.at.z.raw(),
+            known.last as i32,
+        ]);
     }
 }
 
@@ -169,7 +214,37 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             facing,
             i32::from(kind) | i32::from(owner) << 16,
         ),
+        Event::Alarm { unit, at, way } => words(6, NO_WEAPON, unit.0.into(), at, way, 0),
     }
+}
+
+/// What a player's side needs to look at the ground: whether there is fog, how
+/// many eyes there are, x, z, height and range of each, and then x and z of
+/// every cell with an enemy in sight.
+pub fn write_eyes(world: &World, player: PlayerId, out: &mut Vec<i32>) {
+    out.clear();
+    out.push(world.has_fog().into());
+    if !world.has_fog() {
+        return;
+    }
+    let eyes = world.lookouts(player);
+    out.push(eyes.len() as i32);
+    out.extend(eyes.iter().flat_map(|e| [e.x, e.z, e.cm, e.far]));
+    out.extend(world.met(player).flatten());
+}
+
+/// The other way round: the eyes, or nothing if there is no fog, and the cells.
+#[allow(clippy::type_complexity)]
+pub fn read_eyes(words: &[i32]) -> Option<(Option<Vec<Eyes>>, Vec<[i32; 2]>)> {
+    let (&foggy, rest) = words.split_first()?;
+    if foggy == 0 {
+        return Some((None, Vec::new()));
+    }
+    let (&count, rest) = rest.split_first()?;
+    let (eyes, met) = rest.split_at_checked(usize::try_from(count).ok()? * 4)?;
+    let (eyes, _) = eyes.as_chunks();
+    let eyes = eyes.iter().map(|&[x, z, cm, far]| Eyes { x, z, cm, far });
+    Some((Some(eyes.collect()), met.as_chunks().0.to_vec()))
 }
 
 /// Writes every chunk that changed since `seen` was last passed in, and brings
@@ -207,6 +282,35 @@ pub fn write_terrain(terrain: &Terrain, seen: &mut Vec<u32>, out: &mut Vec<i32>)
     count
 }
 
+/// Does to a ground what was written by `write_terrain`. One of another size is
+/// replaced, which takes all chunks.
+pub fn read_terrain(words: &[i32], terrain: &mut Terrain) -> Result<(), String> {
+    let (&[version, size, chunk_size, count], chunks) =
+        words.split_first_chunk().ok_or("no terrain header")?;
+    if (version, chunk_size) != (TERRAIN_VERSION, CHUNK as i32) {
+        return Err("another version of terrain".into());
+    }
+    if size as usize != terrain.size() {
+        *terrain = Terrain::flat(size as usize);
+    }
+    let per_side = terrain.size() / CHUNK;
+    if chunks.len() != count as usize * TERRAIN_CHUNK_WORDS {
+        return Err("terrain is cut off".into());
+    }
+    for words in chunks.as_chunks::<TERRAIN_CHUNK_WORDS>().0 {
+        let (heights, surfaces) = words[1..].split_at(CHUNK * CHUNK);
+        let chunk = words[0] as usize;
+        let (left, top) = (chunk % per_side * CHUNK, chunk / per_side * CHUNK);
+        for (i, &height) in heights.iter().enumerate() {
+            let surface = surfaces[i / 4].to_le_bytes()[i % 4];
+            let surface = Surface::from_number(surface).ok_or("no such surface")?;
+            let (x, z) = (left + i % CHUNK, top + i / CHUNK);
+            terrain.put(x, z, height >> 16, (height as i16).into(), surface);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     const TERRAIN_HEADER_WORDS: usize = 4;
@@ -231,7 +335,7 @@ mod tests {
         world.step();
 
         let mut out = Vec::new();
-        write_snapshot(&world, &[], &mut out);
+        write_snapshot(&world, None, &[], &mut out);
 
         let n = 5;
         assert_eq!(out.len(), HEADER_WORDS + n * COLUMNS);
@@ -295,7 +399,7 @@ mod tests {
         assert!(w.apply(PlayerId(0), &dig) && w.apply(PlayerId(0), &build));
         run(&mut w, 2);
         let mut out = Vec::new();
-        write_snapshot(&w, &[], &mut out);
+        write_snapshot(&w, None, &[], &mut out);
         let n = w.entities().len();
         let packed = &out[HEADER_WORDS + 4 * n..][..n];
         let mut told: Vec<u32> = packed.iter().map(|&p| p as u32 >> 29).collect();
@@ -314,7 +418,7 @@ mod tests {
             world.step();
         }
         let mut out = Vec::new();
-        write_snapshot(&world, &[], &mut out);
+        write_snapshot(&world, None, &[], &mut out);
         let column = |c: usize| &out[HEADER_WORDS + c * 2..HEADER_WORDS + (c + 1) * 2];
         assert_eq!(column(5)[0], 16_384 << 16, "the hull still faces south");
         let turret = column(7)[0];
@@ -334,7 +438,7 @@ mod tests {
                 world.step();
             }
             let mut out = Vec::new();
-            write_snapshot(world, &[], &mut out);
+            write_snapshot(world, None, &[], &mut out);
             let n = world.entities().len();
             let column = |c: usize| &out[HEADER_WORDS + c * n..HEADER_WORDS + (c + 1) * n];
             let state = column(6)[0] as u32;
@@ -365,7 +469,7 @@ mod tests {
             for _ in 0..5 {
                 world.step();
             }
-            write_snapshot(&world, &[], &mut out);
+            write_snapshot(&world, None, &[], &mut out);
             let n = world.entities().len();
             let state = &out[HEADER_WORDS + 6 * n..][..n];
             let flags: Vec<bool> = state.iter().map(|s| s & 1 << 15 != 0).collect();
@@ -385,7 +489,7 @@ mod tests {
         }
         let events: Vec<_> = world.events().iter().map(|e| (7, e.clone())).collect();
         let mut out = Vec::new();
-        write_snapshot(&world, &events, &mut out);
+        write_snapshot(&world, None, &events, &mut out);
 
         assert_eq!(out[4], events.len() as i32);
         let first = &out[HEADER_WORDS + world.entities().len() * COLUMNS..];
@@ -429,5 +533,61 @@ mod tests {
         assert_eq!((heights as i16, (heights >> 16) as i16), (50, -250));
         let surfaces = chunk[1 + CHUNK * CHUNK + cell / 4];
         assert_eq!(surfaces.to_le_bytes()[cell % 4], Surface::Masonry as u8);
+    }
+
+    #[test]
+    fn what_was_written_of_the_ground_can_be_read_again() {
+        let mut ground = Terrain::flat(2 * CHUNK);
+        ground.shape(40, 3, 250, Surface::Rock);
+        ground.explode(Vec2::from_cm([1_500, 1_500]), 200, 80);
+        ground.dig_trench(&[[4_000, 4_000], [5_500, 5_500]]);
+        let (mut seen, mut words) = (Vec::new(), Vec::new());
+        let mut copy = Terrain::flat(CHUNK);
+        let same = |a: &Terrain, b: &Terrain| {
+            let size = a.size();
+            let cells = (0..size).flat_map(|z| (0..size).map(move |x| (x, z)));
+            cells.clone().count() == size * size
+                && cells.into_iter().all(|(x, z)| {
+                    a.height_cm(x, z) == b.height_cm(x, z)
+                        && a.original_cm(x, z) == b.original_cm(x, z)
+                        && a.surface(x, z) == b.surface(x, z)
+                })
+        };
+        for more in 0..2 {
+            write_terrain(&ground, &mut seen, &mut words);
+            read_terrain(&words, &mut copy).unwrap();
+            assert!(
+                copy.size() == ground.size() && same(&ground, &copy),
+                "{more}"
+            );
+            ground.explode(Vec2::from_cm([4_500, 1_500]), 200, 80);
+            assert!(!same(&ground, &copy));
+        }
+        assert!(read_terrain(&words[..words.len() - 1], &mut copy).is_err());
+        assert!(read_terrain(&[], &mut copy).is_err());
+    }
+
+    #[test]
+    fn eyes_are_read_as_they_were_written() {
+        use crate::testing::battle::*;
+        let mut w = field();
+        spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        spawn(&mut w, 0, "truck", [6_000, 3_000]);
+        spawn(&mut w, 1, "tank", [6_000, 6_000]);
+        w.raise_fog();
+        let mut words = Vec::new();
+        write_eyes(&w, PlayerId(0), &mut words);
+        let (eyes, met) = read_eyes(&words).unwrap();
+        let eyes = eyes.unwrap();
+        // One of the squad looks out for those beside them.
+        assert_eq!(eyes.len(), 2);
+        assert_eq!([eyes[1].x, eyes[1].z], [60, 30]);
+        assert!(eyes[1].far > eyes[0].far, "{eyes:?}");
+        assert_eq!(met, [[60, 60]]);
+        assert!(read_eyes(&words[..4]).is_none());
+        w.lift_fog();
+        write_eyes(&w, PlayerId(0), &mut words);
+        assert_eq!(read_eyes(&words), Some((None, Vec::new())));
+        assert_eq!(read_eyes(&[]), None);
     }
 }

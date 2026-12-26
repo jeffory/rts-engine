@@ -4,7 +4,11 @@ import type { Action, BattleInfo, Query, Report } from "./module.ts";
 
 /** Requests that get a reply. */
 export interface Calls {
-  load: { args: { data: string; scenario: string; seed?: bigint }; result: BattleInfo };
+  /** `battle` is a number that the page gives it, and `player` whose it is. */
+  load: {
+    args: { data: string; scenario: string; seed?: bigint; player: number; battle: number };
+    result: BattleInfo;
+  };
   command: { args: { player: number; action: Action }; result: undefined };
   pace: { args: { paused: boolean; speed: number }; result: undefined };
   step: { args: { ticks: number }; result: number };
@@ -20,13 +24,41 @@ export type Request = {
   [K in CallName]: { type: K; id: number; args: Calls[K]["args"] };
 }[CallName];
 
-export type ToWorker = Request | { type: "recycle"; buffers: ArrayBuffer[] };
+export type ToWorker =
+  | Request
+  | { type: "recycle"; buffers: ArrayBuffer[] }
+  /** Leads to the ground worker. */
+  | { type: "ground"; port: MessagePort };
+
+interface Look {
+  battle: number;
+  tick: number;
+  /** `SimModule.eyes`. */
+  eyes: ArrayBuffer;
+  /** `SimModule.terrain`, if any has changed. */
+  terrain: ArrayBuffer | undefined;
+}
+
+/** From the simulation to the ground worker. */
+export type ToGround = (Look & { type: "begin"; map: ArrayBuffer }) | (Look & { type: "look" });
+
+/** From the ground worker to the page. */
+export interface GroundNews {
+  battle: number;
+  tick: number;
+  /** Without fog everything is seen. */
+  foggy: boolean;
+  /** `GroundModule.picture`. */
+  picture: ArrayBuffer;
+  /** What has changed of the ground as the player knows it. */
+  terrain: ArrayBuffer | undefined;
+  /** How long it took. */
+  ms: number;
+}
 
 export type FromWorker =
   | { type: "reply"; id: number; value: unknown }
   | { type: "failed"; id: number; message: string }
   | { type: "crashed"; message: string }
-  /** Terrain that changed. Sent before the snapshot of the same tick. */
-  | { type: "terrain"; buffer: ArrayBuffer }
   /** `tickMs` is how long the newest tick took to simulate. */
   | { type: "snapshot"; buffer: ArrayBuffer; tickMs: number };

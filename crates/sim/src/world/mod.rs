@@ -33,6 +33,7 @@ pub use orders::Offer;
 pub use outlook::Catch;
 pub use route::Route;
 pub use watch::Known;
+pub(crate) use watch::roughly;
 
 use crate::command::{Action, PlayerId, UnitId};
 use crate::cover::CoverMap;
@@ -62,6 +63,11 @@ const MAX_CRATER_RADIUS_CM: i32 = 1_500;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct EntityId(pub u32);
+
+impl EntityId {
+    /// Stands for somebody of whom nothing is known.
+    pub const NOBODY: EntityId = EntityId(u32::MAX);
+}
 
 /// One soldier or one vehicle.
 #[derive(Clone, Hash, Debug)]

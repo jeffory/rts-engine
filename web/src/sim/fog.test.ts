@@ -1,0 +1,145 @@
+import { readFile } from "node:fs/promises";
+import { beforeAll, describe, expect, test } from "vitest";
+import { Surface, TerrainField } from "../terrain/field.ts";
+import { TEST_DATA } from "../testing.ts";
+import { GroundModule, SimModule } from "./module.ts";
+import { type BattleEvent, decodeSnapshot } from "./snapshot.ts";
+import { decodeStructures } from "./structures.ts";
+
+const SIZE = 128;
+/** Mine in the west, theirs in the east, 100 metres apart. */
+const SCENARIO = {
+  name: "fog",
+  seed: 4,
+  ticks: 100,
+  map: { size_m: SIZE },
+  sandbox: true,
+  units: [
+    { player: 0, kind: "squad", at_cm: [1000, 6400] },
+    { player: 1, kind: "squad", at_cm: [11000, 6400] },
+  ],
+  structures: [{ player: 1, kind: "hut", at_cm: [11000, 9000], towards_cm: [0, 9000] }],
+};
+
+let wasm: Uint8Array<ArrayBuffer>;
+beforeAll(async () => {
+  wasm = new Uint8Array(await readFile(new URL("../../generated/sim.wasm", import.meta.url)));
+});
+
+async function begun(more: object = {}): Promise<{ sim: SimModule; ground: GroundModule }> {
+  const [sim, ground] = await Promise.all([SimModule.create(wasm), GroundModule.create(wasm)]);
+  sim.load(TEST_DATA, JSON.stringify({ ...SCENARIO, ...more }));
+  sim.watchAs(0);
+  ground.begin(sim.map());
+  return { sim, ground };
+}
+
+/** What the page has after each look. */
+function look({ sim, ground }: { sim: SimModule; ground: GroundModule }, field: TerrainField) {
+  const changed = sim.terrain();
+  if (changed) ground.change(changed);
+  ground.look(sim.eyes());
+  const known = ground.terrain();
+  if (known) field.apply(known);
+  const picture = new Uint8Array(ground.picture());
+  return (x: number, z: number) => (picture[2 * (z * SIZE + x)] ?? 0) / 255;
+}
+
+const go = (units: number[], x: number, z: number) => ({
+  move: { units, to_cm: [x, z] as [number, number], queue: false },
+});
+
+describe("what a player can know", () => {
+  test("an enemy is only there while somebody sees them, and leaves a mark", async () => {
+    const { sim } = await begun({
+      units: [SCENARIO.units[0], { player: 1, kind: "truck", at_cm: [6600, 6400] }],
+    });
+    const now = () => decodeSnapshot(sim.snapshot());
+    expect(new Set(now().unitIds)).toEqual(new Set([0, 1]));
+    expect(now().marks).toEqual([]);
+    sim.command(1, go([1], 12000, 6400));
+    sim.step(150);
+    const { unitIds, marks, tick } = now();
+    expect(new Set(unitIds)).toEqual(new Set([0]));
+    expect(marks).toMatchObject([{ unit: 1, kind: 2 }]);
+    const [mark] = marks;
+    expect(mark?.x).toBeGreaterThan(70);
+    expect(mark?.x).toBeLessThan(90);
+    expect(tick - (mark?.tick ?? 0)).toBeGreaterThan(20);
+  });
+
+  test("in the sandbox the fog can be lifted", async () => {
+    const { sim } = await begun();
+    const units = () => new Set(decodeSnapshot(sim.snapshot()).unitIds);
+    expect(units()).toEqual(new Set([0]));
+    sim.command(0, { fog: { on: false } });
+    sim.step(1);
+    expect(units()).toEqual(new Set([0, 1]));
+    sim.command(0, { fog: { on: true } });
+    sim.step(1);
+    expect(units()).toEqual(new Set([0]));
+  });
+
+  test("the picture of the ground says how far one sees", async () => {
+    const battle = await begun();
+    const field = new TerrainField();
+    let seen = look(battle, field);
+    expect(field.size).toBe(SIZE);
+    expect([seen(12, 64), seen(60, 64), seen(100, 64)]).toEqual([1, 1, 0]);
+    battle.sim.command(0, { fog: { on: false } });
+    battle.sim.step(1);
+    seen = look(battle, field);
+    expect(seen(100, 64)).toBe(1);
+  });
+
+  test("ground and structures stay as they were seen last", async () => {
+    const battle = await begun();
+    const { sim } = battle;
+    const field = new TerrainField();
+    const huts = () => decodeStructures(sim.query("structures"));
+    const at = () => field.surface[field.index(110, 90)];
+    look(battle, field);
+    expect([huts().length, at()]).toEqual([0, Surface.Soil]);
+    sim.command(0, go([0], 7000, 8500));
+    sim.step(400);
+    look(battle, field);
+    expect([huts().length, at()]).toEqual([1, Surface.Structure]);
+    sim.command(0, go([0], 1000, 6400));
+    sim.step(500);
+    look(battle, field);
+    expect([huts().length, at()]).toEqual([1, Surface.Structure]);
+  });
+
+  test("whoever is shot at from the dark cries out", async () => {
+    const units = [
+      { player: 0, kind: "truck", at_cm: [2000, 6400] },
+      { player: 1, kind: "squad", at_cm: [6800, 6400] },
+    ];
+    const data = JSON.parse(TEST_DATA) as { units: Record<string, object> };
+    data.units.truck = { ...data.units.truck, sees_cm: 2000 };
+    const { sim } = await begun();
+    sim.load(JSON.stringify(data), JSON.stringify({ ...SCENARIO, units }));
+    sim.watchAs(0);
+    const events: BattleEvent[] = [];
+    for (let i = 0; i < 100; i++) {
+      sim.step(1);
+      events.push(...decodeSnapshot(sim.snapshot()).events);
+    }
+    const alarm = events.find(({ type }) => type === "alarm");
+    expect(alarm).toMatchObject({ unit: 0, x: expect.closeTo(20, 0) });
+    // From the east.
+    expect(alarm?.type === "alarm" && alarm.heading).toBeCloseTo(Math.PI / 2);
+    const shots = events.filter(({ type }) => type === "shot");
+    expect(shots.length).toBeGreaterThan(0);
+    for (const { entity, x } of shots) {
+      expect(entity).toBe(-1);
+      expect(x).toBeLessThan(50);
+    }
+  });
+
+  test("nonsense for the ground is reported with the reason", async () => {
+    const { ground } = await begun();
+    expect(() => ground.change(new ArrayBuffer(16))).toThrow(/terrain/);
+    expect(() => ground.look(new ArrayBuffer(0))).toThrow(/eyes/);
+  });
+});

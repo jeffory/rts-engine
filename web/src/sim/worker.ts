@@ -3,7 +3,7 @@
 import wasmUrl from "../../generated/sim.wasm?url";
 import { SimModule } from "./module.ts";
 import { Pacer } from "./pacer.ts";
-import type { FromWorker, Request, ToWorker } from "./protocol.ts";
+import type { FromWorker, Request, ToGround, ToWorker } from "./protocol.ts";
 
 const POLL_MS = 4;
 
@@ -17,6 +17,14 @@ let sim: SimModule | undefined;
 /** Orders were given while the battle is paused, and the page does not show them yet. */
 let stale = false;
 let tickMs = 0;
+let battle = 0;
+let wasClear = false;
+/** Resolves to the way to the ground worker. */
+let connect: (port: MessagePort) => void = () => {};
+const ground = new Promise<MessagePort>((resolve) => {
+  connect = resolve;
+});
+let toGround: MessagePort | undefined;
 
 function send(message: FromWorker, transfer: Transferable[] = []): void {
   self.postMessage(message, { transfer });
@@ -35,18 +43,36 @@ function runTicks(target: SimModule, ticks: number): void {
 
 function sendSnapshot(target: SimModule): void {
   stale = false;
-  const terrain = target.terrain();
-  if (terrain) send({ type: "terrain", buffer: terrain }, [terrain]);
+  lookAround(target);
   const buffer = target.snapshot(spare.pop());
   send({ type: "snapshot", buffer, tickMs }, [buffer]);
+}
+
+/** Lets the ground worker find out what of the ground is seen now. */
+function lookAround(target: SimModule, map?: ArrayBuffer): void {
+  const look = { battle, tick: target.tick, eyes: target.eyes(), terrain: target.terrain() };
+  const clear = new Int32Array(look.eyes)[0] === 0;
+  // Without fog everything is seen, and goes on being seen.
+  if (clear && wasClear && !look.terrain && !map) return;
+  wasClear = clear;
+  const message: ToGround = map ? { type: "begin", map, ...look } : { type: "look", ...look };
+  const all = [look.eyes, look.terrain, map];
+  toGround?.postMessage(
+    message,
+    all.filter((buffer) => buffer !== undefined),
+  );
 }
 
 async function handle(request: Request): Promise<unknown> {
   if (request.type === "load") {
     const loaded = await module;
-    const { data, scenario, seed } = request.args;
+    toGround = await ground;
+    const { data, scenario, seed, player } = request.args;
     loaded.load(data, scenario, seed);
+    loaded.watchAs(player);
     loaded.standStill(pacer.paused);
+    battle = request.args.battle;
+    lookAround(loaded, loaded.map());
     sim = loaded;
     tickMs = 0;
     sendSnapshot(loaded);
@@ -78,6 +104,10 @@ async function handle(request: Request): Promise<unknown> {
 }
 
 self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
+  if (data.type === "ground") {
+    connect(data.port);
+    return;
+  }
   if (data.type === "recycle") {
     spare.push(...data.buffers);
     return;

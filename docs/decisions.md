@@ -1255,6 +1255,20 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **The computer opponent goes by what its people see, too.** Around the place that it wants, it goes for enemies in sight and for the marks of those who were, and has no other source. Before, it went through walls straight at whoever was nearest. It has no memory of its own: the marks are the same that a player gets, and its orders are in the replay like those of any player.
 
+**What the page gets is made for one player.** The simulation leaves out enemies who are not seen, what they do, what is done to them, and what they were told to do. This way there is nothing to find for somebody who looks into the memory of the page, which will matter once people play against each other. To send everything and let the page hide it would have been less work.
+
+**The ground, trenches and structures stay as they were seen last.** For structures the player's view keeps a copy of each and replaces it whenever somebody looks there. A side always knows its own plans, and its enemies see them once something of them stands there. Trenches that a map has from the beginning are unknown until somebody looks, also for those who dug them. To tell whose they are would need owners for the ground of a map, and whoever stands in one sees it anyway. Damage to a finished trench is offered for mending only where somebody has seen it, section by section. Engineers who look for more work by themselves go only to damage that their side can see at that moment.
+
+**Whoever sees the ground when it changes knows how it is afterwards,** even if nobody can see it any more then. The floor of a deep crater is hidden from everybody further away as soon as it is there. Without this rule the player saw a crater with a plug of old ground in the middle.
+
+**Whoever is shot at from the dark calls out.** The page gets an alarm with the unit and the way to the shooter, rounded to one of 16 directions. It comes at most every half second for each unit. The shot itself is told as well if it ends on ground in sight, but it begins 25 metres before its end, in that same rounded direction, and nobody's number is in it. So there are tracers coming out of the dark, and nobody can follow them back to a place. A shell can be heard coming in, but is not seen before it lands.
+
+**Which ground is seen is worked out in a second worker, by the same Rust code.** To look at all of it takes one or two milliseconds, and no tick should wait for that. The simulation sends it the eyes of the player and what has changed of the ground. It answers the page with a picture of what is seen, ten times a second, and with the ground as the player knows it. The page never gets the real ground. A copy of the rule in TypeScript or in a shader would have been the other way. Then there would be two of them to keep the same. A test lets both sides of the rule run through a battle with hills, ruins and craters, and compares them every tick for everybody.
+
+**Some light falls around enemies in sight.** A tank sticks out behind a wall that hides the ground it is on. Without that light it would stand in the dark and be seen.
+
+**What still gives something away:** paths avoid trenches, craters and structures that the player has not seen yet, and so do the places shown for soldiers and the line of a planned trench. Enemies who are not seen do not show in any of them. To look for ways on the ground as each player knows it would need a second set of maps for ways, and orders that fail when they meet the real ground.
+
 **`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them.
 
 ## Things to remember

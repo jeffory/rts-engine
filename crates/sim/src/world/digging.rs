@@ -61,6 +61,11 @@ struct Offer {
 }
 
 impl World {
+    /// Everything that was ordered, or dug before the battle.
+    pub fn all_trenches(&self) -> &[TrenchPlan] {
+        &self.trenches
+    }
+
     /// Those that somebody ordered and that are not finished.
     pub fn trenches(&self) -> Vec<&TrenchPlan> {
         self.trenches.iter().filter(|p| !p.finished).collect()

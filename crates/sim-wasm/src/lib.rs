@@ -7,9 +7,12 @@
 //! host must copy it before the next call.
 
 use sim::command::{Action, Command, PlayerId};
+use sim::known::KnownGround;
 use sim::query::{Query, answer};
 use sim::session::Session;
-use sim::snapshot::{write_snapshot, write_terrain};
+use sim::snapshot::{read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
+use sim::terrain::Terrain;
+use sim::view::View;
 use sim::world::World;
 use std::cell::RefCell;
 
@@ -25,6 +28,10 @@ struct Host {
     /// Version of each terrain chunk the host already has.
     terrain_seen: Vec<u32>,
     answer: Vec<i32>,
+    /// See `ground`.
+    ground: Option<KnownGround>,
+    eyes: Vec<i32>,
+    picture: Vec<u8>,
 }
 
 thread_local! {
@@ -49,14 +56,19 @@ impl Host {
     }
 
     /// The world to show, which is not always the one that goes on.
-    fn shown(&mut self) -> &World {
+    fn shown(&mut self) -> (&World, Option<&View>) {
         let still = self.still;
-        let session = self.session();
-        if still {
-            session.foresee()
-        } else {
-            session.world()
-        }
+        self.session().shown(still)
+    }
+
+    /// The input as numbers.
+    fn input_words(&self) -> Vec<i32> {
+        let (words, _) = self.input.as_chunks();
+        words.iter().map(|&word| i32::from_le_bytes(word)).collect()
+    }
+
+    fn ground(&mut self) -> &mut KnownGround {
+        self.ground.as_mut().expect("no ground")
     }
 
     /// Stores an error for the host to read. Returns 1 for success, 0 for failure.
@@ -121,6 +133,13 @@ pub extern "C" fn load(split: usize, len: usize, override_seed: u32, seed: u64) 
     })
 }
 
+/// From now on snapshots, events and answers contain only what this player can
+/// know. Call it right after `load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn watch_as(player: u8) {
+    with(|h| h.session().watch_as(PlayerId(player)));
+}
+
 /// Input: one action as JSON. It is stamped with the next tick to run.
 #[unsafe(no_mangle)]
 pub extern "C" fn command(len: usize, player: u8) -> u32 {
@@ -163,7 +182,8 @@ pub extern "C" fn snapshot() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.snapshot);
         let events = h.session().take_events();
-        write_snapshot(h.shown(), &events, &mut out);
+        let (world, view) = h.shown();
+        write_snapshot(world, view, &events, &mut out);
         h.snapshot = out;
         h.snapshot.len()
     })
@@ -194,6 +214,102 @@ pub extern "C" fn terrain_ptr() -> *const i32 {
     with(|h| h.terrain.as_ptr())
 }
 
+/// Writes the ground as it is on the map, in the format of `terrain`. That is
+/// what everybody knows of it when the battle begins.
+#[unsafe(no_mangle)]
+pub extern "C" fn map() -> usize {
+    with(|h| {
+        let map = h.session().map();
+        write_terrain(&map, &mut Vec::new(), &mut h.terrain);
+        h.terrain.len()
+    })
+}
+
+/// Writes what `look` needs for the player of `watch_as`. Returns its length in
+/// 32-bit words.
+#[unsafe(no_mangle)]
+pub extern "C" fn eyes() -> usize {
+    with(|h| {
+        let mut out = std::mem::take(&mut h.eyes);
+        let session = h.session();
+        let player = session.view().expect("nobody watches").player();
+        write_eyes(session.world(), player, &mut out);
+        h.eyes = out;
+        h.eyes.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn eyes_ptr() -> *const i32 {
+    with(|h| h.eyes.as_ptr())
+}
+
+/// To look at the ground takes longer than a tick should. So another instance of
+/// this module does it, on another thread. It knows no battle, but gets from the
+/// first one what `map`, `terrain` and `eyes` have written.
+///
+/// Input: the map. This begins another battle.
+#[unsafe(no_mangle)]
+pub extern "C" fn begin_ground() -> u32 {
+    with(|h| {
+        let mut map = Terrain::flat(sim::terrain::CHUNK);
+        let result = read_terrain(&h.input_words(), &mut map);
+        h.ground = Some(KnownGround::new(map));
+        h.terrain_seen.clear();
+        h.finish(result)
+    })
+}
+
+/// Input: what `terrain` has written.
+#[unsafe(no_mangle)]
+pub extern "C" fn change_ground() -> u32 {
+    with(|h| {
+        let words = h.input_words();
+        let result = read_terrain(&words, h.ground().terrain_mut());
+        h.ground().update();
+        h.finish(result)
+    })
+}
+
+/// Input: what `eyes` has written.
+#[unsafe(no_mangle)]
+pub extern "C" fn look() -> u32 {
+    with(|h| {
+        let eyes = read_eyes(&h.input_words()).ok_or_else(|| String::from("no eyes"));
+        let result = eyes.map(|(eyes, met)| h.ground().look(eyes.as_deref(), &met));
+        h.finish(result)
+    })
+}
+
+/// The same as `terrain`, but for the ground as the player knows it.
+#[unsafe(no_mangle)]
+pub extern "C" fn known_terrain() -> usize {
+    with(|h| {
+        let ground = h.ground.as_ref().expect("no ground");
+        match write_terrain(ground.known(), &mut h.terrain_seen, &mut h.terrain) {
+            0 => 0,
+            _ => h.terrain.len(),
+        }
+    })
+}
+
+/// Writes how well each cell is seen. See `KnownGround::picture`. Returns the
+/// length in bytes.
+#[unsafe(no_mangle)]
+pub extern "C" fn picture() -> usize {
+    with(|h| {
+        let mut out = std::mem::take(&mut h.picture);
+        h.ground().picture(&mut out);
+        h.picture = out;
+        h.picture.len()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn picture_ptr() -> *const u8 {
+    with(|h| h.picture.as_ptr())
+}
+
 /// Input: a `Query` as JSON. Returns 1 if it was understood. The answer is then
 /// at `answer_ptr`.
 #[unsafe(no_mangle)]
@@ -204,7 +320,8 @@ pub extern "C" fn query(len: usize) -> u32 {
             .and_then(|t| serde_json::from_str::<Query>(t).map_err(|e| e.to_string()));
         let result = query.map(|query| {
             let mut out = std::mem::take(&mut h.answer);
-            answer(h.shown(), &query, &mut out);
+            let (world, view) = h.shown();
+            answer(world, view, &query, &mut out);
             h.answer = out;
         });
         h.finish(result)
