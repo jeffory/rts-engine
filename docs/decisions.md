@@ -1488,7 +1488,9 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 
 **The chute ends beside the gun.** A hose all the way to the drone would have to follow two things that move, and would go through whoever stands between them.
 
-**A page for looking at both is in `web/mock/`.** It uses the real view and real ground, and moves everybody by hand, so models can be judged before the simulation knows of them. It is not part of the game. Start it with `npx vite --config mock/vite.config.ts` in `web/`, and open `/mock/gun-team.html`.
+**A crowd of them costs about 2 ms more per frame than riflemen do.** That is for 400 on the move in the picture, a third of them drones and a third with the new gun: 14 instead of 12 ms, over four runs each by turns, waiting for the graphics card every time. Single runs differ by up to 2 ms as well. No frame came late with either. A battle will have far fewer drones.
+
+**A page for looking at both is in `web/mock/`.** It uses the real view and real ground, and moves everybody by hand, so models can be judged before the simulation knows of them. It is not part of the game. Start it with `npx vite --config mock/vite.config.ts` in `web/`, and open `/mock/gun-team.html`. With `?crowd=133` there are 400 more of them, and with `?crowd=133&rifles` as many riflemen.
 
 ## Things to remember
 

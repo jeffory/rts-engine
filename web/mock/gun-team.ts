@@ -35,6 +35,7 @@ const team = (way: (speed: number, behind: number) => Puppet["play"], speed: num
     { kind: "ammo_drone", play: way(speed, 2 * step) },
   ] satisfies Puppet[];
 
+const RIFLEMAN = { kind: "rifle_squad", weapon: "rifle" };
 const lost: Puppet = { kind: "ammo_drone", play: dies(67, 76, SOUTH, 5) };
 const CAST: Puppet[] = [
   // At the speed of the squad, and at a walk.
@@ -78,9 +79,9 @@ const SPOTS: Spot[] = [
   },
   {
     name: "Side by side",
-    x: 63.5,
+    x: 63.9,
     z: 75.5,
-    close: 15,
+    close: 17,
     note: "Rifleman, gunner, and three drones: one stands, one is shut down after 5 seconds, one is destroyed. A creature on the right.",
   },
   {
@@ -111,7 +112,7 @@ const SPOTS: Spot[] = [
     x: 76,
     z: 63,
     close: 14,
-    heading: 35,
+    heading: 140,
     note: "Sets the gun up, fires five times, and packs it up.",
   },
   {
@@ -153,9 +154,16 @@ const ground = sim.terrain();
 if (ground) view.updateTerrain(ground);
 await view.units.ready;
 
+const wish = new URLSearchParams(location.search);
+// For measuring: so many teams on the move, or as many riflemen instead.
+for (let i = 0; i < Number(wish.get("crowd") ?? 0); i++) {
+  const way = Way.round([32 + 6 * (i % 12), 66 + 3 * Math.floor(i / 12)], 2.4, 1.2);
+  const members = team((speed, behind) => way.round(speed, behind), SPEED, 3.6);
+  CAST.push(...(wish.has("rifles") ? members.map((who) => ({ ...who, ...RIFLEMAN })) : members));
+}
+
 const stage = new Stage(CAST, { kinds: info.unit_kinds, weapons: info.weapons });
 const nobody = new Selection();
-const wish = new URLSearchParams(location.search);
 let [spot, close, rate] = [SPOTS[0] as Spot, false, Number(wish.get("rate") ?? 1)];
 
 function look(): void {
