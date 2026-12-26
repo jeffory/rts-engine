@@ -20,6 +20,7 @@ pub mod fx;
 pub mod hash;
 pub mod known;
 pub mod map;
+pub mod merit;
 pub mod nav;
 pub mod query;
 pub mod rng;

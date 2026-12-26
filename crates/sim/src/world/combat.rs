@@ -11,7 +11,7 @@ use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
 use crate::structure::{StructureId, StructureKindId};
 use crate::trench::TrenchPlan;
-use crate::weapon::{Blast, Lob, Weapon, WeaponId};
+use crate::weapon::{Blast, Lob, Weapon, WeaponId, left_of_blast};
 use alloc::vec::Vec;
 
 /// How often everyone thinks again about whom to shoot at.
@@ -38,8 +38,6 @@ const PINNED_AIM: i32 = 25;
 const PINNED_TARGET: i32 = 60;
 /// How much of the protection from bullets also helps the nerves.
 const COVER_CALMS: i32 = 60;
-/// What is left of a blast at its edge, in percent.
-const EDGE_OF_BLAST: i32 = 25;
 /// Those inside a structure see little of who is right outside the wall.
 const BLIND_AIM: i32 = 40;
 /// Shells for a wall go off this far in front of it. See `PORT_CM`.
@@ -771,10 +769,7 @@ impl World {
             } else {
                 0
             };
-            let left = |radius: Fx| {
-                let out = (distance * Fx::from_int(100) / radius.max(Fx::from_cm(1))).raw() >> 16;
-                (100 - out * (100 - EDGE_OF_BLAST) / 100) * (100 - shelter) / 100
-            };
+            let left = |radius: Fx| left_of_blast(distance, radius) * (100 - shelter) / 100;
             if distance <= blast.radius && e.berth.is_none() {
                 // Not from where it lands: a shell that goes over a tank does
                 // not hit it from behind.
@@ -791,8 +786,7 @@ impl World {
             let kind = self.data.structure(s.kind);
             let distance = s.site.distance(kind, at);
             if distance <= blast.radius {
-                let out = (distance * Fx::from_int(100) / blast.radius).raw() >> 16;
-                let left = 100 - out * (100 - EDGE_OF_BLAST) / 100;
+                let left = left_of_blast(distance, blast.radius);
                 let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
                 harm.blows.push((s.id, damage * left / 100));
             }

@@ -23,7 +23,7 @@ impl<T: Hash> Hash for Added<T> {
     }
 }
 
-/// A number in the data that replays from before know nothing of. It is never
+/// Something in the data that replays from before know nothing of. It is never
 /// hashed itself, so whoever uses it puts it into the state as well.
 #[derive(Clone, Copy, Debug)]
 pub struct Unhashed<T>(pub T);

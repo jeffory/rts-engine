@@ -201,6 +201,43 @@ for (const [scenario, met, how] of [
   });
 }
 
+test("cards that open and change drop no frames, with 400 in battle", async ({ page }) => {
+  await expectQuietMachine(page);
+  await openAt(page, "big-battle", 300);
+  await page.evaluate(() => {
+    const own = window.rts?.state().entities.filter(({ owner }) => owner === 0) ?? [];
+    window.rts?.select([...new Set(own.map(({ unit }) => unit ?? 0))]);
+    window.rts?.camera({ x: 128, z: 128, distance: 90 });
+    const counted = { cards: 0 };
+    Object.assign(window, { counted });
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) counted.cards += addedNodes.length;
+    }).observe(document.querySelector(".cards") as Node, { childList: true });
+  });
+  await page.waitForTimeout(1000);
+  const places = await page
+    .locator("#selection .line button")
+    .evaluateAll((all) =>
+      all.map((one) => one.getBoundingClientRect()).map(({ x, y }) => [x + 30, y + 40] as const),
+    );
+  expect(places.length).toBeGreaterThan(3);
+  await page.evaluate(() => window.rts?.resume());
+  const shown = frameGaps(page, 6000);
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = places[i % places.length] ?? [0, 0];
+    await page.mouse.move(x, y, { steps: 3 });
+    await page.waitForTimeout(500);
+  }
+  const gaps = await shown;
+  const cards = await page.evaluate(
+    () => (window as unknown as { counted: { cards: number } }).counted.cards,
+  );
+  console.log("cards", JSON.stringify({ gaps, cards }));
+  expect(cards).toBeGreaterThan(8);
+  expect(gaps.late).toBe(0);
+  expect(gaps.frames).toBeGreaterThan(348);
+});
+
 test("the fog drops no frames when it comes, and when enemies are lost in it", async ({ page }) => {
   await expectQuietMachine(page);
   await openAt(page, "scouting", 160);

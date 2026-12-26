@@ -1,0 +1,436 @@
+//! What each kind of unit is good for, for a player who does not know the
+//! numbers. How well a weapon does against armour is up to `Effect`, as for the
+//! signs beside the mouse. Here it is put together for whole units.
+
+use crate::armour::{Armour, Side};
+use crate::data::{GameData, UnitKind, UnitKindId};
+use crate::effect::Effect;
+use crate::fx::{Fx, Vec2};
+use crate::structure::{StructureKind, StructureKindId};
+use crate::weapon::{Weapon, left_of_blast};
+use alloc::vec::Vec;
+
+/// A unit does well only if it needs at most this long, in percent of what the
+/// quickest one that shoots needs. The limit lies in the widest gap near two.
+/// See `docs/decisions.md`.
+const QUICK_ENOUGH: i64 = 180;
+
+/// Something to shoot at, and how good every kind of unit is at it, the
+/// quickest first.
+#[derive(Debug)]
+pub struct Target {
+    pub what: What,
+    pub by: Vec<Merit>,
+}
+
+#[derive(PartialEq, Eq, Debug)]
+pub enum What {
+    /// Those who take cover are one target if they can take the same.
+    Units(Vec<UnitKindId>),
+    Structure(StructureKindId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Merit {
+    pub kind: UnitKindId,
+    pub effect: Effect,
+    pub catch: Option<Catch>,
+    /// How long it takes from the front in the open, if it ever ends.
+    ticks: Option<i64>,
+}
+
+/// What it takes to do that much.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Catch {
+    /// Nothing gets through in front, but something does here.
+    Only(Side),
+    /// It does a little in front, and well here.
+    Better(Side),
+    /// Through the ports and the door, right at the walls.
+    UpClose,
+}
+
+/// What there is to know about a target to hit it.
+struct Body {
+    armour: Armour,
+    health: i32,
+    members: usize,
+    spacing: Fx,
+    /// For those who run all the time.
+    speed: Fx,
+    is_wall: bool,
+}
+
+/// Everything that can be shot at. Soldiers come first, then other units by
+/// their armour, and structures last.
+pub fn targets(data: &GameData) -> Vec<Target> {
+    let mut alike: Vec<Vec<UnitKindId>> = Vec::new();
+    for (id, kind) in (0..).zip(data.units()) {
+        let same = |other: &UnitKind| {
+            let covers = kind.uses_cover && other.uses_cover;
+            covers && (kind.armour, kind.health) == (other.armour, other.health)
+        };
+        match alike.iter_mut().find(|known| same(data.unit(known[0]))) {
+            Some(known) => known.push(id),
+            None => alike.push(Vec::from([id])),
+        }
+    }
+    alike.sort_by_key(|kinds| {
+        let kind = data.unit(kinds[0]);
+        (!kind.uses_cover, kind.armour.at(Side::Front))
+    });
+    let units = alike.into_iter().map(|kinds| {
+        // The largest of these squads stands for all of them.
+        let largest = kinds.iter().max_by_key(|&&id| data.unit(id).members);
+        let body = Body::of_unit(data.unit(*largest.unwrap_or(&kinds[0])));
+        (What::Units(kinds), body)
+    });
+    let structures = (0..).zip(data.structures());
+    let structures = structures.map(|(id, kind)| (What::Structure(id), Body::of_structure(kind)));
+    let all = units.chain(structures).map(|(what, body)| Target {
+        what,
+        by: rank(data, &body),
+    });
+    all.collect()
+}
+
+fn rank(data: &GameData, body: &Body) -> Vec<Merit> {
+    let mut all: Vec<Merit> = (0..)
+        .zip(data.units())
+        .map(|(id, kind)| Merit::of(data, id, kind, body))
+        .collect();
+    // Whoever has to get there first would make all who shoot look slow.
+    let shooting = all.iter().filter(|m| m.is_shooting(data));
+    let quickest = shooting.filter_map(|m| m.ticks).min();
+    for merit in &mut all {
+        let too_long = |quickest| {
+            let ticks = merit.ticks;
+            ticks.is_none_or(|ticks| ticks * 100 > quickest * QUICK_ENOUGH)
+        };
+        if quickest.is_some_and(too_long) {
+            merit.effect = merit.effect.min(Effect::Little);
+        }
+    }
+    all.sort_by_key(|m| m.ticks.unwrap_or(i64::MAX));
+    all
+}
+
+impl Merit {
+    /// What armour and walls have to say about it. It does not know yet
+    /// whether somebody else is much quicker.
+    fn of(data: &GameData, id: UnitKindId, kind: &UnitKind, body: &Body) -> Merit {
+        let weapons = || kind.weapons.iter().map(|&w| data.weapon(w));
+        let best = |side| {
+            let effects = weapons().map(|w| Effect::of(w, body.armour, side));
+            effects.max().unwrap_or(Effect::Nothing)
+        };
+        let front = best(Side::Front);
+        let thin = |least| {
+            [Side::Flank, Side::Back]
+                .into_iter()
+                .find(|&s| best(s) >= least)
+        };
+        let direct = |w: &Weapon| w.lob.is_none() && w.blast.is_none();
+        let (effect, catch) = match front {
+            Effect::Nothing if body.is_wall => match weapons().any(direct) {
+                true => (Effect::Little, Some(Catch::UpClose)),
+                false => (Effect::Nothing, None),
+            },
+            Effect::Nothing => match thin(Effect::Little) {
+                Some(side) => (Effect::Little, Some(Catch::Only(side))),
+                None => (Effect::Nothing, None),
+            },
+            Effect::Little => (front, thin(Effect::Well).map(Catch::Better)),
+            Effect::Well => (front, None),
+        };
+        Merit {
+            kind: id,
+            effect,
+            catch,
+            ticks: body.ticks(weapons()),
+        }
+    }
+
+    fn is_shooting(&self, data: &GameData) -> bool {
+        let weapons = &data.unit(self.kind).weapons;
+        weapons.iter().all(|&w| !data.weapon(w).melee)
+    }
+}
+
+impl Body {
+    fn of_unit(kind: &UnitKind) -> Body {
+        Body {
+            armour: kind.armour,
+            health: kind.health,
+            members: usize::from(kind.members),
+            spacing: kind.spacing,
+            speed: match kind.charge {
+                Fx::ZERO => Fx::ZERO,
+                _ => kind.speed_per_tick,
+            },
+            is_wall: false,
+        }
+    }
+
+    fn of_structure(kind: &StructureKind) -> Body {
+        Body {
+            armour: Armour::even(kind.armour),
+            health: kind.health.raw() >> 16,
+            members: 1,
+            spacing: Fx::ZERO,
+            speed: Fx::ZERO,
+            is_wall: true,
+        }
+    }
+
+    /// How long these weapons need for all of it, with setting up. Everybody
+    /// stands in the open, half as far away as each weapon reaches.
+    fn ticks<'a>(&self, mut weapons: impl Iterator<Item = &'a Weapon> + Clone) -> Option<i64> {
+        let rate: i64 = weapons.clone().map(|w| self.rate(w)).sum();
+        let setup = weapons.next().map_or(0, |w| i64::from(w.setup));
+        let health = i64::from(self.health) * self.members as i64;
+        (rate > 0).then(|| setup + health * 1_000_000 / rate)
+    }
+
+    /// The health that one weapon takes from it in a million ticks.
+    fn rate(&self, weapon: &Weapon) -> i64 {
+        // Nobody misses a wall.
+        let chance = match self.is_wall {
+            true => 100,
+            false => weapon.chance_at(weapon.range / Fx::from_int(2)),
+        };
+        let cycle =
+            i64::from(weapon.reload) + i64::from(weapon.burst - 1) * i64::from(weapon.burst_gap);
+        let shots = i64::from(weapon.burst) * i64::from(chance);
+        self.health_per_hit(weapon) * shots * 100 / cycle
+    }
+
+    /// In hundredths, from the front and on average.
+    fn health_per_hit(&self, weapon: &Weapon) -> i64 {
+        let harm = weapon.damage * self.armour.harm(weapon, Side::Front) / 100;
+        let Some(blast) = weapon.blast else {
+            return i64::from(harm.min(self.health)) * 100;
+        };
+        // A shell from above rarely lands right on somebody, and never on those
+        // who have run on while it was in the air.
+        let off = weapon.lob.map_or(Fx::ZERO, |lob| {
+            let flight = weapon.range / Fx::from_int(2) / lob.speed_per_tick;
+            lob.scatter / Fx::from_int(3) + self.speed * flight
+        });
+        let off = if self.is_wall { Fx::ZERO } else { off };
+        let columns = (self.members - 1).isqrt() + 1;
+        let place = |i: usize| {
+            let [x, z] = [i % columns, i / columns].map(|n| self.spacing * Fx::from_int(n as i32));
+            Vec2::new(x, z)
+        };
+        let mut sum = 0;
+        for aimed_at in 0..self.members {
+            for hit in 0..self.members {
+                let distance = (place(hit) - place(aimed_at)).length() + off;
+                if distance <= blast.radius {
+                    let harm = harm * left_of_blast(distance, blast.radius) / 100;
+                    sum += i64::from(harm.min(self.health));
+                }
+            }
+        }
+        sum * 100 / self.members as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{DATA, SHIPPED};
+    use Effect::{Little, Nothing, Well};
+    use alloc::format;
+    use alloc::string::String;
+
+    fn data() -> GameData {
+        GameData::from_json(DATA).unwrap()
+    }
+
+    fn told(data: &GameData, kind: &str, target: &str) -> (Effect, Option<Catch>) {
+        let merit = merit(data, kind, target);
+        (merit.effect, merit.catch)
+    }
+
+    fn merit(data: &GameData, kind: &str, target: &str) -> Merit {
+        let kind = data.find_unit(kind).unwrap();
+        let is_it = |t: &&Target| names(data, &t.what).iter().any(|name| name == target);
+        let all = targets(data);
+        let target = all.iter().find(is_it).unwrap();
+        *target.by.iter().find(|m| m.kind == kind).unwrap()
+    }
+
+    #[test]
+    fn a_whole_unit_must_get_through_and_be_quick_to_be_strong() {
+        let data = data();
+        assert_eq!(told(&data, "squad", "squad"), (Well, None));
+        assert_eq!(told(&data, "tank", "tank"), (Well, None));
+        assert_eq!(told(&data, "squad", "tank"), (Nothing, None));
+        assert_eq!(told(&data, "truck", "squad"), (Nothing, None), "unarmed");
+        // The same rifle, but only one of them has it.
+        let alone = DATA.replacen(r#"[["rifle", 4]]"#, r#"[["rifle", 1]]"#, 1);
+        let alone = GameData::from_json(&alone).unwrap();
+        assert_eq!(told(&alone, "sappers", "squad"), (Well, None));
+        assert_eq!(told(&alone, "squad", "squad"), (Little, None));
+    }
+
+    #[test]
+    fn claws_are_quick_once_they_are_there_but_guns_are_not_measured_by_them() {
+        let data = data();
+        let ticks = |kind| merit(&data, kind, "squad").ticks.unwrap();
+        assert!(ticks("beasts") * 2 < ticks("squad"));
+        assert_eq!(told(&data, "beasts", "squad"), (Well, None));
+        assert_eq!(told(&data, "squad", "squad"), (Well, None));
+    }
+
+    #[test]
+    fn thin_sides_are_only_told_of_where_they_change_something() {
+        let data = data();
+        // It breaks 25, and the sides have 45, 40 and 30.
+        let better = Some(Catch::Better(Side::Back));
+        assert_eq!(told(&data, "mortars", "tank"), (Little, better));
+        assert_eq!(told(&data, "mortars", "assault_gun"), (Little, None));
+        // With 18 the claws get through nothing but the back.
+        let blunt = DATA.replace(
+            r#""penetration": 25, "moving"#,
+            r#""penetration": 18, "moving"#,
+        );
+        let blunt = GameData::from_json(&blunt).unwrap();
+        let only = Some(Catch::Only(Side::Back));
+        assert_eq!(told(&blunt, "beasts", "tank"), (Little, only));
+        assert_eq!(told(&blunt, "beasts", "assault_gun"), (Nothing, None));
+    }
+
+    #[test]
+    fn walls_are_broken_or_have_to_be_gone_up_to() {
+        let data = data();
+        assert_eq!(told(&data, "tank", "hut"), (Well, None));
+        for kind in ["squad", "gunners", "beasts"] {
+            assert_eq!(told(&data, kind, "hut"), (Little, Some(Catch::UpClose)));
+        }
+        // Nobody throws shells at a wall that they lean on.
+        assert_eq!(told(&data, "mortars", "hut"), (Nothing, None));
+    }
+
+    fn names(data: &GameData, what: &What) -> Vec<String> {
+        match what {
+            What::Units(kinds) => kinds.iter().map(|&k| data.unit(k).name.clone()).collect(),
+            What::Structure(id) => Vec::from([data.structure(*id).name.clone()]),
+        }
+    }
+
+    #[test]
+    fn soldiers_who_can_take_the_same_are_one_target_and_come_first() {
+        let data = data();
+        let all: Vec<_> = targets(&data)
+            .iter()
+            .map(|t| names(&data, &t.what))
+            .collect();
+        assert_eq!(all[0], ["gunners", "mortars", "sappers", "squad"]);
+        let others = ["beasts", "moles", "truck", "assault_gun", "tank", "hut"];
+        assert_eq!(all[1..].concat(), others);
+        assert_eq!(all.len(), 7, "each of the others is one of its own");
+        // Those with a helmet of their own are not like the rest.
+        let tough = DATA.replacen(
+            r#""uses_cover": true"#,
+            r#""uses_cover": true, "armour": 5"#,
+            1,
+        );
+        let tough = GameData::from_json(&tough).unwrap();
+        assert_eq!(names(&tough, &targets(&tough)[1].what), ["squad"]);
+    }
+
+    #[test]
+    fn all_kinds_are_ranked_and_the_quickest_come_first() {
+        let data = data();
+        for target in targets(&data) {
+            assert_eq!(target.by.len(), data.units().len());
+            let ticks = |merit: &Merit| merit.ticks.unwrap_or(i64::MAX);
+            assert!(target.by.is_sorted_by_key(ticks));
+        }
+    }
+
+    #[test]
+    fn shells_that_take_long_miss_those_who_run_all_the_time() {
+        let data = data();
+        let calm = DATA.replace(r#""charges_cm": 2200, "#, "");
+        let calm = GameData::from_json(&calm).unwrap();
+        assert_eq!(told(&calm, "mortars", "beasts"), (Well, None));
+        assert_eq!(told(&data, "mortars", "beasts"), (Little, None));
+    }
+
+    /// How good all are at each target. The number is how long it takes them, in
+    /// percent of what the quickest one who shoots needs.
+    fn list(data: &GameData) -> String {
+        let mut said = String::new();
+        for target in targets(data) {
+            let shooting = target.by.iter().filter(|m| m.is_shooting(data));
+            let quickest = shooting.filter_map(|m| m.ticks).min().unwrap();
+            said += &format!("{}:\n", names(data, &target.what).join(", "));
+            for merit in &target.by {
+                let name = &data.unit(merit.kind).name;
+                said += &format!("  {name}: {:?}", merit.effect);
+                if let Some(catch) = merit.catch {
+                    said += &format!(", {catch:?}");
+                }
+                if let Some(ticks) = merit.ticks {
+                    said += &format!(", {}", ticks * 100 / quickest);
+                }
+                said.push('\n');
+            }
+        }
+        said
+    }
+
+    /// Whoever changes `data/` finds out here what that does to the cards. If
+    /// the new list is what they want, it goes in here.
+    #[test]
+    fn who_is_good_at_whom_with_the_shipped_data() {
+        let list = list(&GameData::from_json(SHIPPED).unwrap());
+        let known = "\
+engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
+  carver_pack: Well, 15
+  heavy_vehicle: Well, 100
+  rifle_squad: Well, 108
+  mortar_squad: Well, 115
+  machine_gun_squad: Well, 140
+  engineer_squad: Little, 210
+  light_vehicle: Little, 317
+carver_pack:
+  carver_pack: Well, 14
+  rifle_squad: Well, 100
+  heavy_vehicle: Well, 128
+  machine_gun_squad: Well, 133
+  engineer_squad: Little, 220
+  light_vehicle: Little, 291
+  mortar_squad: Little, 438
+light_vehicle:
+  carver_pack: Well, 6
+  machine_gun_squad: Well, 100
+  engineer_squad: Well, 111
+  light_vehicle: Well, 142
+  heavy_vehicle: Well, 155
+  mortar_squad: Well, 160
+  rifle_squad: Little, Better(Back), 163
+heavy_vehicle:
+  engineer_squad: Well, 100
+  heavy_vehicle: Well, 104
+  light_vehicle: Little, Better(Flank), 306
+  mortar_squad: Little, Better(Back), 1035
+  carver_pack: Little, Only(Back)
+  machine_gun_squad: Nothing
+  rifle_squad: Nothing
+bunker:
+  engineer_squad: Well, 100
+  heavy_vehicle: Well, 122
+  light_vehicle: Little, 334
+  carver_pack: Little, UpClose
+  machine_gun_squad: Little, UpClose
+  mortar_squad: Little, UpClose
+  rifle_squad: Little, UpClose
+";
+        assert_eq!(list, known, "The list is now:\n{list}");
+    }
+}

@@ -1,8 +1,10 @@
 /** What the selected units can be told, as buttons with their keys. */
 
+import { cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Wish } from "../keys.ts";
-import { explain, make, makeButton, press } from "./dom.ts";
+import type { UnitKind } from "../sim/module.ts";
+import { make, makeButton, press } from "./dom.ts";
 import { hint } from "./key-hint.ts";
 
 export type OrderName = "move" | "attack" | "stop" | "trench" | "structure" | "fire";
@@ -13,32 +15,28 @@ interface Order {
   picture: IconName;
   /** Missing if it is given with the right mouse button. */
   key?: Wish;
-  about: string;
+  /** Who can do it, unless everybody can. */
+  able?: (kind: UnitKind) => boolean;
 }
 
-const ORDERS: readonly Order[] = [
-  { name: "move", words: "Move", picture: "move", about: "Right-click, or click here first" },
-  {
-    name: "attack",
-    words: "Attack-move",
-    picture: "attack",
-    key: "attack",
-    about: "They stop to fight whoever they meet on the way",
-  },
-  { name: "stop", words: "Stop", picture: "stop", key: "stop", about: "Forget all orders" },
+/** What each does is said on its card, in `cards/order-card.ts`. */
+export const ORDERS: readonly Order[] = [
+  { name: "move", words: "Move", picture: "move" },
+  { name: "attack", words: "Attack-move", picture: "attack", key: "attack" },
+  { name: "stop", words: "Stop", picture: "stop", key: "stop" },
   {
     name: "trench",
     words: "Dig a trench",
     picture: "spade",
     key: "trench",
-    about: "Click where it starts, turns and ends",
+    able: ({ digs }) => digs,
   },
   {
     name: "structure",
     words: "Build a bunker",
     picture: "bunker",
     key: "bunker",
-    about: "Press where it should stand, and drag towards what it should face",
+    able: ({ can_build }) => can_build,
   },
   // The last one, as it is hidden from most. Its room stays, or the others would move.
   {
@@ -46,11 +44,9 @@ const ORDERS: readonly Order[] = [
     words: "Fire at a place",
     picture: "shell",
     key: "fire",
-    about: "Until they get another order, whether they see anybody there or not",
+    able: ({ fires_at_places }) => fires_at_places,
   },
 ];
-
-const NOT_THEM = "Only engineers can do this";
 
 export class Orders {
   readonly element = make("div", "orders");
@@ -67,6 +63,7 @@ export class Orders {
         make("span", "name", words),
       );
       button.addEventListener("click", () => give(name));
+      cardFor(button, () => ({ about: "order", order: name, able: !button.disabled }));
       this.#buttons.set(name, button);
       this.element.append(button);
     }
@@ -77,15 +74,14 @@ export class Orders {
     for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
   }
 
-  /** Whether anybody selected can do what not everybody can. */
-  allow(can: Partial<Record<OrderName, boolean>>): void {
-    for (const { name, about } of ORDERS) {
-      const able = can[name] ?? true;
+  /** Offers what any of these can do. */
+  allow(kinds: readonly UnitKind[]): void {
+    for (const { name, able } of ORDERS) {
+      const allowed = !able || kinds.some(able);
       const button = this.#buttons.get(name);
       if (!button) continue;
-      if (button.disabled === able) button.disabled = !able;
-      if (name === "fire") button.classList.toggle("away", !able);
-      explain(button, able ? about : NOT_THEM);
+      if (button.disabled === allowed) button.disabled = !allowed;
+      if (name === "fire") button.classList.toggle("away", !allowed);
     }
   }
 }

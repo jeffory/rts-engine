@@ -47,15 +47,25 @@ impl Armour {
         })
     }
 
+    /// The same on all sides.
+    pub fn even(armour: i32) -> Armour {
+        let [front, flank, back] = [armour; 3];
+        Armour { front, flank, back }
+    }
+
+    pub fn at(self, side: Side) -> i32 {
+        match side {
+            Side::Front => self.front,
+            Side::Flank => self.flank,
+            Side::Back => self.back,
+        }
+    }
+
     /// How much of its damage a weapon does on one side, in percent. What gets
     /// through a thinner side does more harm behind it, in proportion. Without
     /// that, a gun that breaks the front would gain nothing by going round it.
     pub fn harm(self, weapon: &Weapon, side: Side) -> i32 {
-        let there = match side {
-            Side::Front => self.front,
-            Side::Flank => self.flank,
-            Side::Back => self.back,
-        };
+        let there = self.at(side);
         weapon.effect_on(there) * self.front.max(1) / there.max(1)
     }
 

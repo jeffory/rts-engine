@@ -69,6 +69,7 @@ describe("SimModule", () => {
       unit_kinds: [
         {
           name: "sappers",
+          about: "Digs and builds.",
           radius_cm: 35,
           digs: true,
           can_build: true,
@@ -76,9 +77,14 @@ describe("SimModule", () => {
           uses_cover: true,
           fires_at_places: false,
           members: 3,
+          sees_m: 65,
+          charges_cm: 0,
+          armour: [0, 0, 0],
+          weapons: [[1, 3]],
         },
         {
           name: "squad",
+          about: "",
           radius_cm: 35,
           digs: false,
           can_build: false,
@@ -86,9 +92,14 @@ describe("SimModule", () => {
           uses_cover: true,
           fires_at_places: false,
           members: 3,
+          sees_m: 65,
+          charges_cm: 0,
+          armour: [0, 0, 0],
+          weapons: [[1, 3]],
         },
         {
           name: "truck",
+          about: "",
           radius_cm: 150,
           digs: false,
           can_build: false,
@@ -96,6 +107,10 @@ describe("SimModule", () => {
           uses_cover: false,
           fires_at_places: false,
           members: 1,
+          sees_m: 65,
+          charges_cm: 0,
+          armour: [5, 5, 5],
+          weapons: [],
         },
       ],
       weapons: [
@@ -107,6 +122,8 @@ describe("SimModule", () => {
           blast_cm: 400,
           at_places: true,
           melee: false,
+          lobs: true,
+          setup_ms: 0,
         },
         {
           name: "rifle",
@@ -116,6 +133,8 @@ describe("SimModule", () => {
           blast_cm: 0,
           at_places: false,
           melee: false,
+          lobs: false,
+          setup_ms: 0,
         },
         {
           name: "support_gun",
@@ -125,6 +144,8 @@ describe("SimModule", () => {
           blast_cm: 0,
           at_places: false,
           melee: false,
+          lobs: false,
+          setup_ms: 2000,
         },
       ],
       structures: [
@@ -139,6 +160,35 @@ describe("SimModule", () => {
             [0, 275, 0, 1],
             [-275, 50, -1, 0],
             [275, 0, 1, 0],
+          ],
+        },
+      ],
+      targets: [
+        {
+          kinds: [0, 1],
+          structure: null,
+          by: [
+            { kind: 0, effect: "well", catch: null },
+            { kind: 1, effect: "well", catch: null },
+            { kind: 2, effect: "nothing", catch: null },
+          ],
+        },
+        {
+          kinds: [2],
+          structure: null,
+          by: [
+            { kind: 0, effect: "well", catch: null },
+            { kind: 1, effect: "well", catch: null },
+            { kind: 2, effect: "nothing", catch: null },
+          ],
+        },
+        {
+          kinds: [],
+          structure: 0,
+          by: [
+            { kind: 0, effect: "little", catch: "up_close" },
+            { kind: 1, effect: "little", catch: "up_close" },
+            { kind: 2, effect: "nothing", catch: null },
           ],
         },
       ],

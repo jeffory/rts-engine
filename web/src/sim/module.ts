@@ -1,5 +1,7 @@
 /** Typed wrapper around the WASM exports. Used by the worker and by Node tools. */
 
+import type { Harm } from "./outlook.ts";
+
 export type Action =
   | {
       move: {
@@ -93,6 +95,8 @@ export type Query =
 
 export interface UnitKind {
   name: string;
+  /** What it is for, in one sentence. */
+  about: string;
   /** Of one member's body. */
   radius_cm: number;
   /** Whether it can dig trenches. */
@@ -107,6 +111,13 @@ export interface UnitKind {
   fires_at_places: boolean;
   /** How many there are at full strength. */
   members: number;
+  /** How far it sees. */
+  sees_m: number;
+  /** It goes after enemies this close by itself, or 0. */
+  charges_cm: number;
+  armour: [front: number, side: number, back: number];
+  /** Indices into the weapons, with how many of them it has. The first is the most important. */
+  weapons: [weapon: number, count: number][];
 }
 
 export interface WeaponKind {
@@ -122,6 +133,22 @@ export interface WeaponKind {
   at_places: boolean;
   /** Only reaches those who are right next to it. */
   melee: boolean;
+  /** Whether it fires over obstacles, at what others see. */
+  lobs: boolean;
+  /** How long it takes to set up after a move, or 0. */
+  setup_ms: number;
+}
+
+/** What it takes to do that much, if it is not the same from the front in the open. */
+export type Catch = "only_side" | "only_back" | "better_side" | "better_back" | "up_close";
+
+/** Something to shoot at, and how good every kind of unit is at it. */
+export interface Target {
+  /** Those with cover, armour and health alike are one target. Empty if it is a structure. */
+  kinds: number[];
+  structure: number | null;
+  /** The quickest first. */
+  by: { kind: number; effect: Harm; catch: Catch | null }[];
 }
 
 export interface StructureKind {
@@ -164,6 +191,8 @@ export interface BattleInfo {
   weapons: WeaponKind[];
   /** Indexed by the kind number in a `Structure`. */
   structures: StructureKind[];
+  /** Soldiers first, then other units by their armour, then structures. */
+  targets: Target[];
 }
 
 export interface Report {

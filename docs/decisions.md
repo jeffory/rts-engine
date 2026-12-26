@@ -1373,6 +1373,58 @@ Known limits:
 
 Things that can still change: the name, the two battles, how far down the camera is on the start screen, and the speed of its glide. Settings for the size of the interface and for the colours of the sides may follow.
 
+## Cards for units, waves and orders
+
+Whoever rests the mouse on a portrait, on a kind in the coming wave or on a button for an order gets a card that says what it is good for. The project owner chose the looks from a mockup in the real game (issue #29): the scale for units and waves, and the drawing for orders.
+
+**The simulation works out who is good against whom, and the page only puts it into words** (`crates/sim/src/merit.rs`). The signs beside the mouse and the cards both go by `Effect`, so they cannot tell different things about armour. A test compares them for every kind against every other one and against walls.
+
+- "Useless": no weapon of the unit gets through on any side, and it cannot storm it either.
+- "Strong": a weapon does well from the front, and the whole unit needs at most 1.8 times as long as the quickest kind that shoots.
+- "Weak": everything in between. It says so if a thinner side or going right up to the walls makes the difference.
+
+**Time has to count, or nearly everybody would be strong against nearly everybody.** A single launcher does well against soldiers, but it needs six and a half seconds to reload. The time is that of a whole unit against a whole unit in the open, half as far away as each weapon shoots. It includes setting up, bursts, how much of a squad one shell hits, and that shells that take long to land miss those who run all the time. Cover, distance and what is left of a unit stay out, because they change all the time.
+
+**The limit of 1.8 lies in a gap.** The slowest who is still strong takes 1.60 times as long as the quickest (mortars at scout cars), and the quickest who is not takes 2.10 times as long (engineers at soldiers). So a small change of balance moves nobody across it. A larger one is meant to be noticed: a test has the whole list with the shipped data in it, and whoever changes `data/` sees there what that does to the cards. Trial battles of one unit against another in the open agree. In a minute, mortars took 98% of the health of a scout car, and 30% of that of carvers, against whom they are weak (the average of eight battles each).
+
+| | Strong against | Weak against | Useless against |
+|---|---|---|---|
+| Rifle squad | soldiers, carvers | scout cars (better from behind), bunkers (up close) | tanks |
+| Machine gun squad | soldiers, carvers, scout cars | bunkers (up close) | tanks |
+| Mortar squad | soldiers, scout cars | carvers, tanks (better from behind), bunkers (up close) | |
+| Engineer squad | scout cars, tanks, bunkers | soldiers, carvers | |
+| Scout car | scout cars | soldiers, carvers, tanks (better from the side), bunkers | |
+| Tank | everybody | | |
+| Carver pack | soldiers, carvers, scout cars | tanks (only from behind), bunkers (up close) | |
+
+**Strong means that it does much harm, not that it wins.** A machine gun squad alone takes more than half of a carver pack with it, and dies. To say who wins would need cover, numbers and distance.
+
+**Bunkers are never "useless", only "weak, up close".** The mockup crossed them out for rifles. But any squad can storm a bunker through its ports, and the sign beside the mouse says so. The two must not contradict each other.
+
+**All soldiers who can take the same are one target.** They are called "Soldiers" on a card, as long as nobody who takes cover is different. If a kind gets better armour or more health, the simulation makes two targets of them, and the cards name the kinds one by one.
+
+**Nothing on a card names a kind in code.** What a kind is for is one sentence in `data/units.json` (`about`), left out of the hash because it changes no battle. Everything else follows from its numbers. So a new kind has a card as soon as it has data, a portrait and a mark. Even "Only engineer squads can do this" is made from who can.
+
+**How far it sees stands on the same scale as how far it shoots.** Then nobody has to compare two numbers. If the first weapon of a unit reaches further than its eyes, a line says that others have to spot for it.
+
+**The card of a wave says who of your own units stops it.** Only kinds that the player has on the map are named, the quickest first, and in red that none is good at it if that is so. All who are strong against it are there, five at a scout car. With only the quickest three, that card left out the tank, whose own card says that it is strong against scout cars. "Beware of" stays at three, because it is a warning and not a choice. It knows of nothing but what the scale at the top announces and the player's own units, so there is no way that it could tell of enemies whom nobody has seen.
+
+**A card opens after 0.4 seconds of rest, or at once while the key for ranges is held.** The mouse passes over portraits all the time on its way to a click, and nothing should open then. Once one is open, the next portrait shows its own at once. A click, leaving and any other key close it, but not the keys for time and sound: whoever pauses may do so to read. After a click the mouse has to go 40 pixels away first, or the card would cover the battle that the player has just given an order for. The same key as for the ranges was taken because it asks the same question about the same units, and because nobody has to learn another one.
+
+**No card opens while the mouse does something else:** while a box or an order is drawn, while the camera is pulled, and while a tool waits for a click on the battlefield. Not even the key for ranges opens one then. The same goes for the start screen, the menu and the settings, where the buttons for orders can still be seen.
+
+**The keyboard alone is enough.** The focus counts like a mouse that rests. The large portrait of a single unit has become a button for that. The mouse still goes through it to the battlefield, and with the keyboard it brings the unit into view.
+
+**The browser's own tooltips are gone from everything that has a card.** Both at once would cover each other. What they said about a click and Shift is the last line of the card, and what the unit does and its health the second one. Other buttons keep them.
+
+**A card stands where there is room, and the words give way before the scale moves.** They become narrower, and then change sides, if the minimap, the alerts, the whole list of groups, the choice in the sandbox or the edge of the window are in the way. A browser test opens every card at six sizes of the window and looks whether it covers any of those or the panel.
+
+**A card and the list of groups never open over each other.** A card keeps clear of the place of the whole list, also while only its numbers are left. Otherwise it would have to jump aside when a tap of Ctrl opens the list. The glass of a card is behind the list and behind the line that says that the battle is paused, so it dims neither.
+
+**In the short form of the interface, a card is lower, and the coming wave has only pictures and numbers.** At 911 by 512 pixels there are 260 between that line and the heads of the portraits, and the longest card had 265. The names of four kinds ended outside of the screen. They are on the cards, as those of the orders are.
+
+**A card costs next to nothing while none is open.** What is below the mouse is looked up when the mouse moves, and otherwise about seven times a second. A card is made when it opens, and not ahead. In a battle of 400, twelve cards in six seconds made no frame late, and the longest took 25 ms. A timing test repeats that.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

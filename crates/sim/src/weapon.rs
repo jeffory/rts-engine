@@ -266,6 +266,15 @@ impl Weapon {
     }
 }
 
+/// At the edge of a blast this much of the damage is left, in percent.
+const EDGE_OF_BLAST: i32 = 25;
+
+/// How much of it is left this far out, in percent.
+pub fn left_of_blast(distance: Fx, radius: Fx) -> i32 {
+    let out = (distance * Fx::from_int(100) / radius.max(Fx::from_cm(1))).raw() >> 16;
+    100 - out * (100 - EDGE_OF_BLAST) / 100
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

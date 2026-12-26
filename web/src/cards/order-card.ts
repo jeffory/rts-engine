@@ -1,0 +1,38 @@
+/** What an order does and how it is given, for whoever points at its button. */
+
+import { icon } from "../icons.ts";
+import { keys } from "../keys.ts";
+import { make } from "../sight/dom.ts";
+import { hint } from "../sight/key-hint.ts";
+import { ORDERS, type OrderName } from "../sight/orders.ts";
+import { type Known, whoCan } from "./knowledge.ts";
+import { SKETCHES } from "./sketches.ts";
+
+const ABOUT: Readonly<Record<OrderName, () => string>> = {
+  move: () =>
+    "A right-click does this at once. They go together. Click twice, and each goes as fast as it can. Drag to choose which way they look there.",
+  attack: () =>
+    "They stop to fight whoever they meet on the way. Drag to choose which way they look there.",
+  stop: () => "They forget all their orders and stay where they are.",
+  trench: () =>
+    `Click where it starts, at every corner and where it ends. ${keys.label("dig")} digs it.`,
+  structure: () => "Press where it should stand, and drag towards what it should face.",
+  fire: () =>
+    "They fire there until they get another order, whether they see anybody there or not.",
+};
+
+export function orderCard(name: OrderName, able: boolean, { unit_kinds }: Known): HTMLElement {
+  const order = ORDERS.find((one) => one.name === name);
+  const sketch = make("div", "sketch");
+  sketch.innerHTML = `<svg viewBox="0 0 224 100" aria-hidden="true">${SKETCHES[name]()}</svg>`;
+  const key = order?.key ? hint(order.key) : make("kbd", "", icon("mouse"));
+  const card = make(
+    "div",
+    "card order-card",
+    sketch,
+    make("h3", "", key, order?.words ?? ""),
+    make("p", "about", ABOUT[name]()),
+  );
+  if (!able) card.append(make("p", "unable", whoCan(unit_kinds.filter(order?.able ?? Boolean))));
+  return card;
+}

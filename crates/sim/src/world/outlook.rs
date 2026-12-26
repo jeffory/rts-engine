@@ -153,6 +153,7 @@ mod tests {
     use crate::command::{Action, PlayerId};
     use crate::data::GameData;
     use crate::fx::Vec2;
+    use crate::merit::{self, Merit, What};
     use crate::terrain::Terrain;
     use crate::testing::DATA;
     use crate::testing::battle::{enter, field, hut, run, spawn, until};
@@ -336,6 +337,50 @@ mod tests {
                 health(&w) < before
             });
             assert_eq!(said > Effect::Nothing, hurt, "{kind}");
+        }
+    }
+
+    /// What the cards say about a kind that is to fight another one, or a hut.
+    fn on_the_card(data: &GameData, kind: &str, target: &str) -> Merit {
+        let unit = |name| data.find_unit(name);
+        let is_it = |what: &What| match what {
+            What::Units(kinds) => unit(target).is_some_and(|unit| kinds.contains(&unit)),
+            What::Structure(id) => data.structure(*id).name == target,
+        };
+        let targets = merit::targets(data);
+        let by = &targets.iter().find(|t| is_it(&t.what)).unwrap().by;
+        *by.iter().find(|m| Some(m.kind) == unit(kind)).unwrap()
+    }
+
+    #[test]
+    fn the_cards_never_contradict_the_signs() {
+        let w = field();
+        let kinds = || w.data().units().iter().map(|kind| kind.name.as_str());
+        for (kind, enemy) in kinds().flat_map(|k| kinds().map(move |e| (k, e))) {
+            let front = harm(kind, enemy, TOWARDS);
+            let sides = [ASIDE, AWAY].map(|way| harm(kind, enemy, way));
+            let best = front.max(sides[0]).max(sides[1]);
+            let said = on_the_card(w.data(), kind, enemy).effect;
+            let useless = said == Effect::Nothing;
+            assert_eq!(useless, best == Effect::Nothing, "{kind} at {enemy}");
+            assert!(said != Well || front == Well, "{kind} at {enemy}");
+        }
+    }
+
+    #[test]
+    fn nor_do_they_about_those_behind_walls() {
+        let data = GameData::from_json(DATA).unwrap();
+        for kind in data.units() {
+            let (mut w, them) = manned(1);
+            let who = &kind.name;
+            let me = spawn(&mut w, 0, who, [6_000, 1_500]);
+            let (sign, catch) = w.harm_ahead(&[me], them).unwrap();
+            let said = on_the_card(&data, who, "hut");
+            let useless = said.effect == Effect::Nothing;
+            assert_eq!(useless, sign == Effect::Nothing, "{who}");
+            assert!(said.effect != Well || sign == Well, "{who}");
+            let storms = !useless && catch == AtTheWalls;
+            assert_eq!(said.catch == Some(merit::Catch::UpClose), storms, "{who}");
         }
     }
 

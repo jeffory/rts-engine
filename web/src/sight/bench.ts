@@ -3,12 +3,13 @@
  * large, or several in a row, and what they can be told beside them.
  */
 
+import { type Clicks, cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { label, short } from "../words.ts";
-import { explain, make, makeButton, name as nameIt, show, write } from "./dom.ts";
+import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
 import { HealthScale } from "./health-scale.ts";
 import { type OrderName, Orders } from "./orders.ts";
 import { portrait } from "./pictures.ts";
@@ -90,9 +91,13 @@ function describeHealth(state: UnitState, kind: UnitKind | undefined): string {
   return `${state.health.length} of ${members} ${who}, ${strength}%`;
 }
 
+const ONE: Clicks = { click: "only this one", shift: "leave it out" };
+const SOME: Clicks = { click: "only these", shift: "leave them out" };
+
 /** The only selected unit. */
 class Single {
-  readonly #stand = make("div", "stand");
+  /** The battlefield behind it can be clicked, so it is only for the keyboard. */
+  readonly #stand = makeButton("stand");
   readonly #name = make("h2");
   readonly #plight = new PlightMark("plight");
   readonly #doing = make("span");
@@ -113,6 +118,11 @@ class Single {
   );
   #kind = -1;
 
+  constructor(centre: () => void) {
+    this.#stand.addEventListener("click", centre);
+    cardFor(this.#stand, () => ({ about: "unit", kind: this.#kind, alone: true }), "through");
+  }
+
   update(
     state: UnitState,
     kind: UnitKind | undefined,
@@ -122,6 +132,7 @@ class Single {
       this.#kind = state.kind;
       const name = kind?.name ?? "?";
       write(this.#name, label(name, 1));
+      nameIt(this.#stand, `${label(name, 1)}: go there`);
       this.#stand.replaceChildren(portrait(name));
     }
     this.#plight.set(plightOf(state, worksIn(kind)));
@@ -149,9 +160,19 @@ class Card {
     this.#name,
   );
   readonly element = make("li", "", this.#button);
+  #kind = -1;
+  /** What they do and how they are. */
+  #now = "";
 
   constructor(kind: string, actions: BenchActions) {
     this.#body.append(portrait(kind));
+    cardFor(this.#button, () => ({
+      about: "unit",
+      kind: this.#kind,
+      alone: false,
+      now: this.#now,
+      clicks: this.units.length === 1 ? ONE : SOME,
+    }));
     this.#button.addEventListener("click", (event) => {
       const units = [...this.units];
       if (event.shiftKey) actions.remove(units);
@@ -164,6 +185,7 @@ class Card {
     const states = this.units.flatMap((unit) => roster.units.get(unit) ?? []);
     const [first] = states;
     if (!first) return;
+    this.#kind = first.kind;
     const kind = kinds[first.kind];
     const name = kind?.name ?? "?";
     const plights = states.map((state) => plightOf(state, worksIn(kind)));
@@ -182,9 +204,10 @@ class Card {
       write(this.#name, short(name));
       write(this.#count, "");
       write(this.#afflicted, "");
-      const now = `${label(name, 1)}: ${doing(first).toLowerCase()}, ${describeHealth(first, kind)}`;
-      nameIt(this.#button, now);
-      explain(this.#button, `${now}. Click for only this one, Shift and click to leave it out`);
+      const does = doing(first);
+      const health = describeHealth(first, kind);
+      this.#now = `${does}, ${health.toLowerCase()}`;
+      nameIt(this.#button, `${label(name, 1)}: ${does.toLowerCase()}, ${health}`);
       return;
     }
     const strength = states.reduce((sum, state) => sum + strengthIn(state, kind), 0);
@@ -195,9 +218,10 @@ class Card {
     const afflicted = plights.filter((plight) => plight === worst).length;
     write(this.#afflicted, worst ? String(afflicted) : "");
     const trouble = worst ? `, ${afflicted} ${STATES[worst]}` : "";
-    const all = `${states.length} ${label(name, states.length).toLowerCase()}, ${mean}%${trouble}`;
-    nameIt(this.#button, all);
-    explain(this.#button, `${all}. Click for only these, Shift and click to leave them out`);
+    const rest = `${mean}%${trouble}`;
+    this.#now = `${states.length} of them, ${rest}`;
+    const all = `${states.length} ${label(name, states.length).toLowerCase()}`;
+    nameIt(this.#button, `${all}, ${rest}`);
   }
 }
 
@@ -205,7 +229,9 @@ export class Bench {
   /** The room that there is. What stands in it is hidden if nothing is selected. */
   readonly element = make("div", "bench");
   readonly #panel = make("section");
-  readonly #single = new Single();
+  readonly #single = new Single(() => {
+    if (this.#alone !== undefined) this.#actions.centre([this.#alone]);
+  });
   readonly #line = make("ol", "line");
   readonly #orders: Orders;
   readonly #says = make("p", "says");
@@ -285,11 +311,7 @@ export class Bench {
     show(this.#line, this.#row.length > 0);
     show(this.#panel, places.length > 0);
     const present = roster.kindsOf(units).filter((kind) => (picked ?? kind) === kind);
-    this.#orders.allow({
-      trench: present.some((kind) => kinds[kind]?.digs),
-      structure: present.some((kind) => kinds[kind]?.can_build),
-      fire: present.some((kind) => kinds[kind]?.fires_at_places),
-    });
+    this.#orders.allow(present.flatMap((kind) => kinds[kind] ?? []));
   }
 
   #card(units: number[], roster: Roster, kinds: Kinds): Card {

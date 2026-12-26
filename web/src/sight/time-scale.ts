@@ -1,21 +1,26 @@
 /** The waves to come on a scale of time. They move along it towards now. */
 
+import { cardFor } from "../cards/subjects.ts";
 import type { BattleStatus } from "../sim/battle.ts";
 import type { UnitKind } from "../sim/module.ts";
-import { clock, listed } from "../words.ts";
-import { make, show, write } from "./dom.ts";
+import { clock, count } from "../words.ts";
+import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
+import { mark } from "./pictures.ts";
+
+type Named = Pick<UnitKind, "name">;
 
 export function describeWave(
   { waves, coming, until, units }: BattleStatus,
-  kinds: readonly Pick<UnitKind, "name">[],
-): { name: string; time: string; detail: string } {
+  kinds: readonly Named[],
+): { name: string; time: string; brings: string[]; todo: string } {
   if (coming === 0) {
-    return { name: "No more waves", time: "", detail: "Destroy everyone who is left" };
+    return { name: "No more waves", time: "", brings: [], todo: "Destroy everyone who is left" };
   }
   const number = waves - coming + 1;
   const first = number === 1 ? "First wave" : `Wave ${number}`;
   const name = coming === 1 ? "Last wave" : `${first} of ${waves}`;
-  return { name, time: clock(until[0] ?? 0), detail: listed(units, kinds) };
+  const brings = units.map((some) => count(some.count, kinds[some.kind]?.name ?? "?"));
+  return { name, time: clock(until[0] ?? 0), brings, todo: "" };
 }
 
 /** How many seconds the scale needs for all of them: whole minutes. */
@@ -38,8 +43,16 @@ export class TimeScale {
   readonly #waves = make("div");
   readonly #countdown = make("b");
   readonly #name = make("strong");
-  readonly #detail = make("span");
-  readonly #next = make("div", "soon", this.#countdown, make("p", "", this.#name, this.#detail));
+  readonly #todo = make("span");
+  /** Who comes, to be pointed at one by one. */
+  readonly #brings = make("span", "brings");
+  readonly #next = make(
+    "div",
+    "soon",
+    this.#countdown,
+    make("p", "", this.#name, this.#todo, this.#brings),
+  );
+  #brought = "";
   readonly #lastTime = make("b");
   readonly #last = make("div", "until", "last wave, ", this.#lastTime);
   /** In seconds. It stays the same for a whole battle. */
@@ -54,15 +67,16 @@ export class TimeScale {
     this.#span = 0;
   }
 
-  update(status: BattleStatus, kinds: readonly Pick<UnitKind, "name">[]): void {
+  update(status: BattleStatus, kinds: readonly Named[]): void {
     if (this.#span === 0) {
       this.#span = spanOf(status.until);
       this.#scale.style.setProperty("--minutes", String(this.#span / 60));
     }
-    const { name, time, detail } = describeWave(status, kinds);
+    const { name, time, brings, todo } = describeWave(status, kinds);
     write(this.#countdown, time);
     write(this.#name, name);
-    write(this.#detail, detail);
+    write(this.#todo, todo);
+    this.#bring(status.units, brings, kinds);
     this.element.classList.toggle("over", status.coming === 0);
 
     const marks = marksOn(status, this.#span);
@@ -77,6 +91,23 @@ export class TimeScale {
     show(this.#last, marks.length > 1);
     put(this.#last, last?.percent ?? 0);
     write(this.#lastTime, clock(status.until.at(-1) ?? 0));
+  }
+
+  /** They stay the same parts of the page until others come, or a card would close. */
+  #bring(units: BattleStatus["units"], words: readonly string[], kinds: readonly Named[]): void {
+    const brought = words.join();
+    if (brought === this.#brought) return;
+    this.#brought = brought;
+    const all = units.map(({ kind, count }, i) => {
+      // With the space before it, as the text of the page has to read well too.
+      const [size, rest] = [String(count), (words[i] ?? "").replace(/^\d+/, "")];
+      const picture = mark(kinds[kind]?.name ?? "?");
+      const one = makeButton("", picture, make("span", "", size), make("span", "name", rest));
+      nameIt(one, words[i] ?? "");
+      cardFor(one, () => ({ about: "wave", kind, count }));
+      return one;
+    });
+    this.#brings.replaceChildren(...all);
   }
 
   #add(): HTMLElement {

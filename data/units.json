@@ -1,5 +1,6 @@
 {
   "rifle_squad": {
+    "about": "Holds ground, best from a trench or a bunker.",
     "members": 8,
     "movement": "foot",
     "speed_cm_s": 420,
@@ -20,6 +21,7 @@
     "can_garrison": true
   },
   "machine_gun_squad": {
+    "about": "Guards one direction and forces whole squads to the ground.",
     "members": 4,
     "movement": "foot",
     "speed_cm_s": 380,
@@ -44,6 +46,7 @@
     "can_garrison": true
   },
   "engineer_squad": {
+    "about": "Digs trenches, builds bunkers and carries a launcher against tanks.",
     "members": 4,
     "movement": "foot",
     "speed_cm_s": 420,
@@ -71,6 +74,7 @@
     "goes_on_cm": 4000
   },
   "mortar_squad": {
+    "about": "Shells enemies behind walls and in trenches from far back.",
     "members": 3,
     "movement": "foot",
     "speed_cm_s": 380,
@@ -94,6 +98,7 @@
     ]
   },
   "light_vehicle": {
+    "about": "Rushes to wherever help is needed, but cannot take much.",
     "wreck_cm": [450, 280],
     "members": 1,
     "movement": "wheels",
@@ -119,6 +124,7 @@
     ]
   },
   "heavy_vehicle": {
+    "about": "Leads an attack and breaks tanks and bunkers.",
     "wreck_cm": [560, 280],
     "members": 1,
     "movement": "tracks",
@@ -144,6 +150,7 @@
     ]
   },
   "carver_pack": {
+    "about": "Runs at the nearest enemy and cuts down whoever it reaches.",
     "members": 12,
     "movement": "scuttle",
     "speed_cm_s": 780,

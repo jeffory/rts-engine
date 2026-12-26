@@ -1,0 +1,428 @@
+/*
+ * The cards that say what units and orders are for. They keep to `sight.css`: no
+ * boxes, pale marks, and dark glass right behind them. In the drawings amber is
+ * what the hand does.
+ */
+
+/* biome-ignore-all lint/style/noDescendingSpecificity: it compares parts of the cards that share no elements */
+
+.cards {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+}
+.card {
+  /* The glass has no edges. It fades over these lengths outside of the words. */
+  --l: 6rem;
+  --r: 6rem;
+  --t: 3.4rem;
+  --b: 1.8rem;
+  /* The labels stick out of the card on one side. */
+  --out-l: 0rem;
+  --out-r: 0rem;
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  line-height: 1.25;
+}
+/* In small windows a card comes close to them, and its glass must not dim them. */
+.paused,
+.ladder {
+  z-index: 1;
+}
+.card.fresh {
+  animation: appear 110ms ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--t)) calc(-1 * (var(--r) + var(--out-r))) calc(-1 * var(--b))
+    calc(-1 * (var(--l) + var(--out-l)));
+  background: rgb(var(--glass) / 0.86);
+  mask:
+    linear-gradient(
+      90deg,
+      transparent,
+      #0003 calc(0.22 * var(--l)),
+      #000a calc(0.57 * var(--l)),
+      #000 var(--l)
+    ),
+    linear-gradient(
+      -90deg,
+      transparent,
+      #0003 calc(0.22 * var(--r)),
+      #000a calc(0.57 * var(--r)),
+      #000 var(--r)
+    ),
+    linear-gradient(
+      transparent,
+      #0003 calc(0.22 * var(--t)),
+      #000a calc(0.57 * var(--t)),
+      #000 var(--t)
+    ),
+    linear-gradient(
+      to top,
+      transparent,
+      #0003 calc(0.22 * var(--b)),
+      #000a calc(0.57 * var(--b)),
+      #000 var(--b)
+    );
+  mask-composite: intersect;
+  mask-repeat: no-repeat;
+  /* Otherwise a thin line shows where it ends between two pixels. */
+  clip-path: inset(2px);
+}
+.card h3 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.card .about {
+  text-wrap: balance;
+}
+.card :is(dl, dt, dd) {
+  margin: 0;
+}
+
+/* A scale that rises from the portrait, with the words beside it */
+.scale-card {
+  --m: 0.16rem;
+  --out-l: 9rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.3rem;
+  width: max-content;
+  translate: 0 -100%;
+}
+.scale-card.flip {
+  --out-l: 0rem;
+  --out-r: 9rem;
+  flex-direction: row-reverse;
+  translate: -100% -100%;
+}
+/* What is right above the wave has to stay as clear as it was. */
+.scale-card.coming {
+  --t: 0.9rem;
+  --b: 3.4rem;
+  align-items: flex-start;
+  translate: 0;
+}
+.scale-card.coming.flip {
+  translate: -100% 0;
+}
+.scale-card .text {
+  width: max-content;
+  max-width: 37rem;
+}
+.scale-card .text > * + * {
+  margin-top: 0.55rem;
+}
+/* On one line, so that the card stays low. */
+.scale-card .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.9rem;
+}
+.scale-card .title + * {
+  margin-top: 0.25rem;
+}
+.scale-card .about {
+  max-width: 25rem;
+}
+.scale-card .notes p {
+  padding-left: 0.8rem;
+  text-indent: -0.8rem;
+}
+.scale-card .notes p::before {
+  content: "";
+  display: inline-block;
+  width: 0.35rem;
+  height: 0.35rem;
+  margin-right: 0.45rem;
+  background: currentColor;
+  vertical-align: 0.15em;
+}
+.scale-card .clicks kbd + kbd {
+  margin-left: 1.1rem;
+}
+
+/* Whom it is good against */
+.standings {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+}
+.standings > div {
+  display: grid;
+  grid-template-columns: 6.9rem 1fr;
+  gap: 0.8rem;
+}
+.standings dt {
+  padding-top: 0.12rem;
+  white-space: nowrap;
+}
+.standings .well {
+  font-weight: 700;
+}
+.standings dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+}
+.standings .seen {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.standings .seen .icon {
+  height: 1.6rem;
+}
+.standings .seen i {
+  font-style: normal;
+}
+.standings .nothing .seen {
+  color: #b9b4a3;
+}
+/* Crossed out, as an order is that nobody can carry out. */
+.standings .nothing .seen::before {
+  content: "";
+  position: absolute;
+  left: -0.2rem;
+  top: 50%;
+  width: 2.1rem;
+  height: 2px;
+  rotate: -38deg;
+  background: currentColor;
+}
+.standings .beware dt,
+.standings .alarm {
+  color: var(--red);
+}
+.standings .alarm {
+  font-weight: 700;
+}
+
+/* Distances, with a mark every ten metres */
+.metres {
+  position: relative;
+  flex: none;
+  width: 0;
+  height: calc(var(--far) * var(--m));
+}
+.metres::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0.55rem;
+  height: 100%;
+  border-left: 1.5px solid;
+  background: repeating-linear-gradient(
+    to top,
+    var(--line) 0 1.5px,
+    transparent 1.5px calc(10 * var(--m))
+  );
+}
+.metres .reach {
+  position: absolute;
+  right: calc(var(--n) * 0.55rem);
+  bottom: calc(var(--from) * var(--m));
+  width: 0.35rem;
+  height: max(0.3rem, calc((var(--to) - var(--from)) * var(--m)));
+  background: var(--line);
+  box-shadow: 0 0 5px #0009;
+}
+.metres .sees {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--to) * var(--m));
+  width: 1.3rem;
+  border-top: 2px dashed;
+}
+.metres p {
+  position: absolute;
+  right: 1.5rem;
+  bottom: calc(var(--at) * var(--m));
+  translate: 0 50%;
+  white-space: nowrap;
+}
+.metres .sight {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.metres .sight .icon {
+  height: 1.05rem;
+}
+.metres p b {
+  font-size: 1.12rem;
+}
+.flip .metres::before {
+  left: auto;
+  right: 0;
+  border-left: 0;
+  border-right: 1.5px solid;
+}
+.flip .metres :is(.reach, .sees) {
+  right: auto;
+  left: calc(var(--n, 0) * 0.55rem);
+}
+.flip .metres p {
+  right: auto;
+  left: 1.5rem;
+}
+/* It hangs from the wave, so far away is further down. */
+.coming .metres::before {
+  background: repeating-linear-gradient(var(--line) 0 1.5px, transparent 1.5px calc(10 * var(--m)));
+}
+.coming .metres .reach {
+  bottom: auto;
+  top: calc(var(--from) * var(--m));
+}
+.coming .metres .sees {
+  bottom: auto;
+  top: calc(var(--to) * var(--m));
+}
+.coming .metres p {
+  bottom: auto;
+  top: calc(var(--at) * var(--m));
+  translate: 0 -50%;
+}
+
+/* What the hand does for an order */
+.order-card {
+  --b: 1rem;
+  width: 20rem;
+  translate: -50% -100%;
+}
+.order-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.order-card h3 .icon {
+  height: 1.3rem;
+}
+.order-card .unable {
+  margin-top: 0.15rem;
+  color: var(--red);
+}
+.sketch svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.6;
+}
+.sketch text {
+  fill: var(--amber);
+  stroke: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sketch :is(.solid, .foe) {
+  fill: var(--line);
+  stroke: none;
+}
+.sketch .foe {
+  fill: var(--red);
+}
+.sketch .way {
+  stroke-dasharray: 5 4;
+}
+.sketch .far {
+  opacity: 0.55;
+}
+.sketch :is(.hand, .drag) {
+  stroke: var(--amber);
+  stroke-width: 2;
+}
+.sketch .dot {
+  fill: var(--amber);
+  stroke: none;
+}
+.sketch .cross {
+  stroke-width: 2.5;
+}
+.sketch .ditch {
+  stroke-width: 9;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+.sketch .wall {
+  fill: rgb(246 241 226 / 0.25);
+}
+.sketch .arc {
+  fill: rgb(246 241 226 / 0.14);
+  stroke-dasharray: 3 3;
+}
+
+/* What the next wave brings, to be pointed at */
+.brings {
+  display: flex;
+  gap: 1.1rem;
+}
+.brings button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0 0.3rem;
+  white-space: nowrap;
+}
+.brings .icon {
+  height: 1.25rem;
+}
+.brings button:hover {
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+
+/* The mouse goes through the large portrait, to the battlefield behind it. */
+.stand {
+  display: block;
+  pointer-events: none;
+}
+
+/* Four kinds with their names would end outside of a small screen. */
+@media (max-width: 1150px) {
+  .brings {
+    gap: 0.9rem;
+  }
+  .brings .name {
+    display: none;
+  }
+}
+/* The short form of the interface has only just room for a card above the heads. */
+@media (max-width: 1150px), (max-height: 560px) {
+  .scale-card {
+    --m: 0.135rem;
+    font-size: 0.93rem;
+  }
+  .scale-card h3 {
+    font-size: 1.25rem;
+  }
+  .scale-card .about {
+    max-width: none;
+  }
+  .scale-card .text > * + * {
+    margin-top: 0.3rem;
+  }
+  .scale-card .title + * {
+    margin-top: 0.1rem;
+  }
+  .scale-card .standings {
+    gap: 0.1rem;
+  }
+  .scale-card .standings .seen .icon {
+    height: 1.35rem;
+  }
+}

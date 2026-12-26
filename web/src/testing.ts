@@ -5,6 +5,7 @@ import { joinData } from "./sim/module.ts";
 export const TEST_FILES = {
   units: JSON.stringify({
     sappers: {
+      about: "Digs and builds.",
       members: 3,
       movement: "foot",
       speed_cm_s: 400,

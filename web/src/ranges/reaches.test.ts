@@ -20,6 +20,8 @@ const weapon = (name: string, range: number, more: Partial<WeaponKind> = {}): We
   blast_cm: 0,
   at_places: false,
   melee: false,
+  lobs: false,
+  setup_ms: 0,
   ...more,
 });
 const [RIFLE, GUN, MORTAR, BLADES] = [0, 1, 2, 3];

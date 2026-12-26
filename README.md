@@ -29,7 +29,7 @@ GitHub Actions runs `scripts/check.sh` and builds the page for every pull reques
 
 The page opens on a start screen with two battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
 
-In the first one, `hold-the-gap`, eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Help arrives from the south with most waves and walks to the post by itself.
+In the first one, `hold-the-gap`, eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Point at a kind there to see which of your units stop it. Help arrives from the south with most waves and walks to the post by itself.
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
@@ -43,6 +43,7 @@ You see only what your own people see. The sun falls on that ground, and a thin 
 
 Some things that help:
 
+- Rest the mouse on a portrait, on a kind in the next wave or on an order. After 0.4 seconds a card says what it is good for: how far it shoots and sees, whom it is strong, weak and useless against, and what to beware of.
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
 - Vehicles have thinner armour at the sides and the thinnest at the back, and a hit there does more. An arc on the ground shows it: amber at the side, red at the back. So keep the front of your tanks to the enemy, and send something round to the back of theirs.
 - Vehicles sent a short way back reverse, which is slower than driving ahead. To make one back off further, drag with the right button and point back at the enemy.
@@ -87,7 +88,7 @@ Some things that help:
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | Z, then click | Fire at a place, whether anybody is seen there or not, until the next order. For mortars, tanks and engineers, who have a launcher. The inner ring is where the shells land, and the dashed one is how far they do harm. With Shift, after the orders already given |
 | X | Stop |
-| V, held | Show on the ground how far the selected units can shoot |
+| V, held | Show on the ground how far the selected units can shoot. Over a portrait, a kind in the next wave or an order, open its card at once |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug, or not yet |
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
 | Right-click on an unfinished or damaged trench | Send the selected engineers to go on with it, or to dig it out again |

@@ -22,7 +22,8 @@ describe("the next wave", () => {
     expect(describeWave(calm, KINDS)).toEqual({
       name: "First wave of 4",
       time: "1:15",
-      detail: "2 rifle squads, 1 tank",
+      brings: ["2 rifle squads", "1 tank"],
+      todo: "",
     });
     const names = [[9, 80, 140], [9, 70], [9]].map((until) => describeWave(later(until), KINDS));
     expect(names.map(({ name }) => name)).toEqual(["Wave 2 of 4", "Wave 3 of 4", "Last wave"]);
@@ -33,7 +34,8 @@ describe("the next wave", () => {
     expect(describeWave({ ...later([]), units: [] }, KINDS)).toEqual({
       name: "No more waves",
       time: "",
-      detail: "Destroy everyone who is left",
+      brings: [],
+      todo: "Destroy everyone who is left",
     });
   });
 });

@@ -16,7 +16,12 @@ import {
 
 const kind = (name: string, members: number, works = false): UnitKind => ({
   name,
+  about: "",
   members,
+  sees_m: 65,
+  charges_cm: 0,
+  armour: [0, 0, 0],
+  weapons: [],
   radius_cm: 40,
   digs: works,
   can_build: works,

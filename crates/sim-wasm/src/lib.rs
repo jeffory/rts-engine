@@ -6,8 +6,15 @@
 //! consumes them. Results come back through one shared output buffer. The
 //! host must copy it before the next call.
 
+use serde_json::{Value, json};
+use sim::TICK_RATE;
+use sim::armour::Side;
 use sim::command::{Action, Command, PlayerId};
+use sim::data::{GameData, UnitKind};
+use sim::effect::Effect;
+use sim::fx::Fx;
 use sim::known::KnownGround;
+use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
 use sim::session::Session;
 use sim::snapshot::{read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
@@ -359,22 +366,62 @@ pub extern "C" fn hash() {
     with(|h| h.text = format!("{:016x}", h.session().hash()));
 }
 
+fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
+    let carried = unit.weapons.chunk_by(|a, b| a == b);
+    let carried: Vec<_> = carried.map(|some| (some[0], some.len())).collect();
+    let armour = [Side::Front, Side::Flank, Side::Back].map(|side| unit.armour.at(side));
+    json!({
+        "name": unit.name,
+        "about": unit.about.0,
+        "radius_cm": unit.radius.to_cm(),
+        "digs": unit.digs_per_tick > Fx::ZERO,
+        "uses_cover": unit.uses_cover,
+        "members": unit.members,
+        "can_build": unit.can_build,
+        "can_garrison": unit.can_garrison,
+        "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),
+        "sees_m": unit.sees.0,
+        "charges_cm": unit.charge.to_cm(),
+        "armour": armour,
+        "weapons": carried,
+    })
+}
+
+fn about_target(target: &Target) -> Value {
+    let by: Vec<_> = target
+        .by
+        .iter()
+        .map(|merit| {
+            let effect = match merit.effect {
+                Effect::Nothing => "nothing",
+                Effect::Little => "little",
+                Effect::Well => "well",
+            };
+            let catch = merit.catch.map(|catch| match catch {
+                Catch::Only(Side::Back) => "only_back",
+                Catch::Only(_) => "only_side",
+                Catch::Better(Side::Back) => "better_back",
+                Catch::Better(_) => "better_side",
+                Catch::UpClose => "up_close",
+            });
+            json!({ "kind": merit.kind, "effect": effect, "catch": catch })
+        })
+        .collect();
+    let (kinds, structure) = match &target.what {
+        What::Units(kinds) => (kinds.as_slice(), None),
+        What::Structure(id) => (&[][..], Some(id)),
+    };
+    json!({ "kinds": kinds, "structure": structure, "by": by })
+}
+
 /// Puts what the renderer needs to know once per battle in the text buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn info() {
     with(|h| {
         let session = h.session();
-        let fires_at_places = |weapons: &[u8]| {
-            let data = session.world().data();
-            weapons.iter().any(|&w| data.weapon(w).at_places.0)
-        };
-        let kinds: Vec<_> = session
-            .world()
-            .data()
-            .units()
-            .iter()
-            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members, "can_build": u.can_build, "can_garrison": u.can_garrison, "fires_at_places": fires_at_places(&u.weapons) }))
-            .collect();
+        let data = session.world().data();
+        let kinds: Vec<_> = data.units().iter().map(|u| about_unit(data, u)).collect();
+        let targets: Vec<_> = merit::targets(data).iter().map(about_target).collect();
         let weapons: Vec<_> = session
             .world()
             .data()
@@ -389,6 +436,8 @@ pub extern "C" fn info() {
                     "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
                     "melee": w.melee,
                     "at_places": w.at_places.0,
+                    "lobs": w.lob.is_some(),
+                    "setup_ms": i32::from(w.setup) * 1_000 / TICK_RATE,
                 })
             })
             .collect();
@@ -420,6 +469,7 @@ pub extern "C" fn info() {
             "structures": structures,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
+            "targets": targets,
             "sandbox": session.scenario().sandbox,
             "hold": session.scenario().hold,
             "briefing": session.scenario().briefing,

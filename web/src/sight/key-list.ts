@@ -54,7 +54,10 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
         "Fire at a place, seen or not. For weapons whose shells burst",
       ),
       row(key("stop"), "Stop"),
-      row([word("Hold"), ...key("range")], "How far the selected units can shoot"),
+      row(
+        [word("Hold"), ...key("range")],
+        "How far the selected units can shoot. Over a picture or a button: what it is for",
+      ),
     ],
   },
   {

@@ -1,5 +1,20 @@
 //! Unit data for tests, so that balancing the real units breaks none of them.
 
+/// What the game really has.
+pub const SHIPPED: &str = concat!(
+    r#"{"units":"#,
+    include_str!("../../../data/units.json"),
+    r#","movement":"#,
+    include_str!("../../../data/movement.json"),
+    r#","weapons":"#,
+    include_str!("../../../data/weapons.json"),
+    r#","structures":"#,
+    include_str!("../../../data/structures.json"),
+    r#","maps":"#,
+    include_str!("../../../data/maps.json"),
+    "}"
+);
+
 pub const DATA: &str = r#"{
     "units": {
         "squad": {

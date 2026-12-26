@@ -133,7 +133,7 @@ export class Player {
       if (this.selection.recall(group) && go) this.#centre(this.selection.units);
     },
     nextIdle: () => this.#nextIdle(),
-    busy: () => this.#busy() || this.#input.aiming,
+    busy: () => this.usesTool,
   });
   /** The unit that was looked for last because it had nothing to do. */
   #visited: number | undefined;
@@ -383,6 +383,17 @@ export class Player {
     const answer = await this.#sim.call("query", { work: { unit } });
     const progress = decodeWork(answer, this.#sim.info?.unit_kinds ?? []);
     this.#work = { unit, progress };
+  }
+
+  /** The kinds of units that the player has. */
+  get kinds(): Set<number> {
+    const own = [...this.roster.units.values()].filter(({ owner }) => owner === PLAYER);
+    return new Set(own.map(({ kind }) => kind));
+  }
+
+  /** Whether the next click is about a place on the battlefield. */
+  get usesTool(): boolean {
+    return this.#busy() || this.#input.aiming;
   }
 
   get #tool(): OrderName | undefined {

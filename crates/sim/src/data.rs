@@ -37,6 +37,9 @@ pub type UnitKindId = u16;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UnitDef {
+    /// What it is for, in one sentence for the player.
+    #[serde(default)]
+    about: String,
     members: u16,
     /// Name of a movement class.
     movement: String,
@@ -120,6 +123,7 @@ fn as_far_as_a_soldier() -> i32 {
 #[derive(Clone, Hash, Debug)]
 pub struct UnitKind {
     pub name: String,
+    pub about: Unhashed<String>,
     pub members: u16,
     pub movement: ClassId,
     pub steers: bool,
@@ -260,6 +264,7 @@ impl GameData {
                 ));
             }
             units.push(UnitKind {
+                about: Unhashed(def.about),
                 members: def.members,
                 movement: movement as ClassId,
                 steers: def.steers,
@@ -347,21 +352,12 @@ impl GameData {
 mod tests {
     use super::*;
     use crate::fx::Fx;
+    use crate::hash::state_hash;
+    use crate::testing::SHIPPED;
 
     #[test]
     fn shipped_unit_data_loads() {
-        let data = GameData::from_json(concat!(
-            r#"{"units":"#,
-            include_str!("../../../data/units.json"),
-            r#","movement":"#,
-            include_str!("../../../data/movement.json"),
-            r#","weapons":"#,
-            include_str!("../../../data/weapons.json"),
-            r#","maps":"#,
-            include_str!("../../../data/maps.json"),
-            "}"
-        ))
-        .unwrap();
+        let data = GameData::from_json(SHIPPED).unwrap();
         assert!(data.maps().contains_key("broken_ridge"));
         let rifles = data.unit(data.find_unit("rifle_squad").unwrap());
         assert_eq!(rifles.members, 8);
@@ -454,6 +450,26 @@ mod tests {
         assert_eq!(sees(&far(9_000)), Ok(90));
         for bad in [400, 12_100, 6_550] {
             assert!(sees(&far(bad)).unwrap_err().contains("sees_cm"));
+        }
+    }
+
+    #[test]
+    fn what_a_kind_is_for_makes_no_difference_to_a_battle() {
+        let silent = with_unit(r#""members":1,"movement":"foot""#).unwrap();
+        let said = r#""members":1,"movement":"foot","about":"Holds ground.""#;
+        let said = with_unit(said).unwrap();
+        assert_eq!(silent.unit(0).about.0, "");
+        assert_eq!(said.unit(0).about.0, "Holds ground.");
+        assert_eq!(state_hash(silent.unit(0)), state_hash(said.unit(0)));
+    }
+
+    #[test]
+    fn every_shipped_kind_says_in_one_sentence_what_it_is_for() {
+        for kind in GameData::from_json(SHIPPED).unwrap().units() {
+            let (name, about) = (&kind.name, &kind.about.0);
+            assert!(about.starts_with(char::is_uppercase), "{name}: {about}");
+            assert_eq!(about.find('.'), Some(about.len() - 1), "{name}: {about}");
+            assert!((20..90).contains(&about.len()), "{name}: {about}");
         }
     }
 

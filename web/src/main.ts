@@ -2,6 +2,7 @@ import { Alerts } from "./alerts.ts";
 import { Sound } from "./audio/sound.ts";
 import { Battle } from "./battle.ts";
 import { showBuildStamp } from "./build-stamp.ts";
+import { Cards } from "./cards/cards.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
@@ -89,7 +90,14 @@ const { volume } = sound;
 const pages = new Pages({ view, sim, player, battle, volume, camera, sight: page });
 const corner = make("div", "corner", pace.mark.speed, volumeMark(volume), pages.mark);
 page.prepend(lastSeen.element, pace.mark.pause);
-page.append(minimap.element, corner);
+const cards = new Cards({
+  surface,
+  info: () => sim.info,
+  mine: () => player.kinds,
+  // Behind the menu, the settings and the start screen nothing opens either.
+  busy: () => player.usesTool || keys.resting,
+});
+page.append(minimap.element, corner, cards.element);
 showBuildStamp();
 sim.onCrash = (message) => {
   status.textContent = message;
@@ -127,6 +135,7 @@ function draw(now: number): void {
   sound.frame(now, events, elapsed);
   sandbox?.frame();
   panel?.frame(now);
+  cards.frame(now);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
