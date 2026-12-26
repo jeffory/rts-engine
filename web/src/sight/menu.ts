@@ -20,7 +20,7 @@ export class Menu {
     const { panel } = this.#flap;
     panel.id = "menu";
     const deeds = make("div", "deeds", start, ...buttons);
-    panel.append(deeds, ...KEYS.map(({ about, keys }) => list(about, keys)));
+    panel.append(deeds, make("div", "list", ...KEYS.map(({ about, keys }) => list(about, keys))));
     // Before anybody else, as these keys may mean something else while it is closed.
     addEventListener("keydown", (event) => this.#key(event), { capture: true });
   }

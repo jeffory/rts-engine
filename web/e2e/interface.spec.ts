@@ -455,6 +455,11 @@ test("the menu lists the keys and starts the battle again", async ({ page }) => 
   for (const text of ["Over unfinished work: give it up", "Plan a trench"]) {
     await menu.getByText(text, { exact: true }).click({ trial: true, timeout: 2000 });
   }
+  // Nor does it end below the smallest one.
+  await page.setViewportSize({ width: 911, height: 512 });
+  const box = await menu.boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(512);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   expect(await selected(page), "Escape was for the menu").toEqual([0]);

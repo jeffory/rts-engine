@@ -7,10 +7,10 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
   {
     about: "Camera",
     keys: [
-      ["W A S D", "Move. The arrow keys and the edges of the screen do so too"],
-      ["Q E", "Turn. So does dragging with the middle button"],
+      ["W A S D", "Move. So do arrow keys and screen edges"],
+      ["Q E", "Turn. So does dragging the wheel"],
       ["Wheel", "Zoom"],
-      ["Right drag", "With nobody selected: pull the ground along"],
+      ["Right drag", "With nobody selected: pull the ground"],
     ],
   },
   {
@@ -22,8 +22,8 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Shift 1–9", "Save them as a group"],
       ["1–9", "Select a group. Twice goes there"],
       ["Hold H", "Health and group numbers of everybody"],
-      ["G", "Everybody who fights. Again: without those in trenches"],
-      ["Tab", "One kind of those selected, then the next. Shift: back"],
+      ["G", "All who fight. Again: not those in trenches"],
+      ["Tab", "One kind of those selected. Shift: back"],
       ["Esc", "Put a tool away, or select nobody"],
     ],
   },

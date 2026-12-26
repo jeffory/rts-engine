@@ -920,15 +920,24 @@ input[type="range"]:focus-visible {
 
 /* Opened from the corner */
 #menu {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 1rem 2.2rem;
+  --column: 26rem;
   padding: 1rem 1.4rem 1.3rem;
 }
 #menu .deeds {
-  grid-column: 1 / -1;
   display: flex;
   gap: 2.2rem;
+  margin-bottom: 1rem;
+}
+#menu .list {
+  columns: 2;
+  column-gap: 2.2rem;
+  width: calc(2 * var(--column) + 2.2rem);
+}
+#menu section {
+  break-inside: avoid;
+}
+#menu section:nth-child(even) {
+  margin-top: 0.8rem;
 }
 #menu .deeds button {
   display: flex;
@@ -958,7 +967,7 @@ input[type="range"]:focus-visible {
 }
 #menu dl div {
   display: grid;
-  grid-template-columns: 7rem 17rem;
+  grid-template-columns: 6.4rem 1fr;
   gap: 0.8rem;
   padding: 0.12rem 0;
   line-height: 1.2;
