@@ -38,7 +38,7 @@ You see only what your own people see. The sun falls on that ground, and a thin 
 - Soldiers see 65 metres, scout cars 90 and tanks 50. A tank shoots 60 metres, so it needs others who spot for it.
 - Everybody shoots at whatever one of you sees, as long as they have a clear shot themselves.
 - An enemy who goes out of sight leaves a mark with what it is and how long ago that was. It runs out after half a minute, and goes at once when somebody looks at the place again.
-- Ground, trenches and bunkers out of sight are shown the way you saw them last.
+- Ground, trenches and bunkers out of sight are shown the way you saw them last. If you send people into a bunker that has fallen since, or to mend something that needs no mending any more, they go there and find out.
 - A red arc beside your units, with an arrowhead, means that they are shot at from out of sight, from about there.
 
 Some things that help:

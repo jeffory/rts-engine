@@ -45,18 +45,39 @@ impl World {
     pub(super) fn floor_on(
         &self,
         land: &Landscape,
+        owner: PlayerId,
         kind: StructureKindId,
         site: Site,
     ) -> Option<i32> {
-        let def = self.data.structure(kind);
-        let floor = site.floor_cm(def, land.terrain)?;
-        let ring = site.around(def, Fx::ZERO, Fx::from_int(1));
-        let crowded = land.structures.iter().any(|other| {
-            let other_def = self.data.structure(other.kind);
-            let close = |p: Vec2| other.site.distance(other_def, p) < Fx::from_cm(GAP_CM);
-            close(site.at) || ring.iter().any(|&p| close(p))
-        });
-        (!crowded).then_some(floor)
+        let floor = site.floor_cm(self.data.structure(kind), land.terrain)?;
+        // What somebody else only plans is nowhere to be seen.
+        let there = |other: &&Structure| {
+            other.owner == owner || !self.has_fog() || other.finished || other.health > Fx::ZERO
+        };
+        let mut others = land.structures.iter().filter(there);
+        let free = others.all(|other| !self.is_crowded(kind, site, other));
+        free.then_some(floor)
+    }
+
+    /// Whether a structure would be too close to another one.
+    fn is_crowded(&self, kind: StructureKindId, site: Site, other: &Structure) -> bool {
+        let ring = site.around(self.data.structure(kind), Fx::ZERO, Fx::from_int(1));
+        let def = self.data.structure(other.kind);
+        let close = |p: Vec2| other.site.distance(def, p) < Fx::from_cm(GAP_CM);
+        close(site.at) || ring.iter().any(|&p| close(p))
+    }
+
+    /// Somebody else may have planned to build where work has just begun. Now
+    /// they cannot, which they find out once they see it.
+    fn crowd_out(&mut self, begun: usize) {
+        let begun = self.structures[begun].clone();
+        for at in 0..self.structures.len() {
+            let s = &self.structures[at];
+            let planned = s.owner != begun.owner && !s.finished && s.health == Fx::ZERO;
+            if planned && self.is_crowded(s.kind, s.site, &begun) {
+                self.structures[at].unseen = Added(Some(true));
+            }
+        }
     }
 
     fn found(
@@ -109,7 +130,7 @@ impl World {
         kind: StructureKindId,
         site: Site,
     ) -> Option<StructureId> {
-        let floor = self.floor_on(&self.landscape(), kind, site)?;
+        let floor = self.floor_on(&self.landscape(), owner, kind, site)?;
         let at = self.found(owner, kind, site, floor)?;
         self.complete(at);
         self.step_out_of(at);
@@ -155,7 +176,9 @@ impl World {
 
     /// Gives every member of a unit a place at the walls, near where they are.
     pub(super) fn surround(&mut self, unit: usize, id: StructureId) {
-        let Some(s) = self.structure(id) else { return };
+        let Some(s) = self.structure_or_ruin(id) else {
+            return;
+        };
         let kind: UnitKindId = self.units[unit].kind;
         let places: Vec<Vec2> = self.places_around(s, kind).collect();
         let mut claims = self.claims(self.units[unit].owner, &[unit]);
@@ -216,6 +239,9 @@ impl World {
             let def = self.data.structure(self.structures[s].kind);
             let most = def.health;
             let more = def.built_per_tick * Fx::from_int(working);
+            if working > 0 && self.structures[s].health == Fx::ZERO {
+                self.crowd_out(s);
+            }
             self.set_health(s, (self.structures[s].health + more).min(most));
             if self.structures[s].health == most && !self.structures[s].finished && !blocked {
                 self.complete(s);
@@ -261,6 +287,7 @@ impl World {
 
     fn collapse(&mut self, at: usize) {
         let s = self.structures.remove(at);
+        self.remember_fallen(&s);
         self.structure_changes += 1;
         let [least, most] = RUBBLE_CM;
         for (x, z) in s.site.cells(self.data.structure(s.kind), &self.terrain) {

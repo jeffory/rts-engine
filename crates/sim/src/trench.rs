@@ -63,6 +63,9 @@ pub struct Section {
     /// There was nothing to do here when it was planned, but whoever did that had
     /// not seen it. It counts as open until one of them does. False from then on.
     unseen: Added<bool>,
+    /// Those who have not seen that it was mended, or that it fell if it is a low
+    /// wall and theirs.
+    missed: Added<Vec<PlayerId>>,
 }
 
 /// Cuts a line into sections. The first ones are at the start of the line.
@@ -106,6 +109,7 @@ fn lay_out_line(
                 valid: is_on_map(terrain, at),
                 begun: false,
                 unseen: Added(None),
+                missed: Added(None),
                 floor: Vec::new(),
                 bank: Vec::new(),
                 work: Fx::ZERO,
@@ -338,6 +342,21 @@ impl Section {
         if self.is_open(terrain) {
             self.unseen = Added(None);
         }
+    }
+
+    pub fn missed_by(&self) -> &[PlayerId] {
+        self.missed.0.as_deref().unwrap_or_default()
+    }
+
+    pub fn be_missed_by(&mut self, sides: Vec<PlayerId>) {
+        self.missed = Added((!sides.is_empty()).then_some(sides));
+    }
+
+    /// Now a side has seen it.
+    pub fn be_seen_by(&mut self, player: PlayerId) {
+        let mut sides = self.missed.0.take().unwrap_or_default();
+        sides.retain(|&side| side != player);
+        self.be_missed_by(sides);
     }
 
     /// Whether there never was anything to do here for those who planned it.

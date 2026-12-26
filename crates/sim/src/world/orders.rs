@@ -2,7 +2,7 @@
 
 use super::rests::Edge;
 use super::tactics::{POST_REACH, Seeker};
-use super::{EntityId, Front, Order, UnitId, World};
+use super::{EntityId, Front, Landscape, Order, UnitId, World};
 use crate::command::PlayerId;
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
@@ -11,7 +11,6 @@ use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::nav::{Cell, NavGrid};
 use crate::rng::Rng;
-use crate::terrain::Terrain;
 use crate::trench::percent_dug;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -312,7 +311,7 @@ impl World {
                 _ => self.position(i, false),
             };
             let grid = self.grid(self.units[i].kind);
-            let mut waits = false;
+            let (mut waits, mut looks) = (false, false);
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
                 Order::FireAt { .. } | Order::Guard { .. } | Order::Smoke { .. } => continue,
@@ -327,8 +326,8 @@ impl World {
                     let wall = seen.then(|| self.way_in(target, start)).flatten();
                     (wall.unwrap_or(at), Vec2::ZERO)
                 }
-                Order::Build { structure, .. } | Order::Enter { structure } => {
-                    let Some(s) = self.structure(structure) else {
+                Order::Build { structure, .. } | Order::Enter { structure, .. } => {
+                    let Some(s) = self.structure_or_ruin(structure) else {
                         continue;
                     };
                     let kind = self.data.structure(s.kind);
@@ -342,13 +341,15 @@ impl World {
                 Order::Dig { trench } => {
                     let region = grid.region_near(start);
                     let reachable = |at| Some(grid.region(grid.cell_at(at))) == region;
-                    let Some(plan) = self.plan(trench) else {
-                        continue;
+                    let to = if let Some(plan) = self.plan(trench) {
+                        let next = self.next_stretch(i, plan, start, reachable);
+                        waits = next.is_none();
+                        next.or_else(|| Some(self.blocked_stretch(plan, start, reachable)?.0))
+                    } else {
+                        (waits, looks) = (true, true);
+                        self.mended_unseen(i, trench, start, reachable)
                     };
-                    let next = self.next_stretch(i, plan, start, reachable);
-                    waits = next.is_none();
-                    let later = || Some(self.blocked_stretch(plan, start, reachable)?.0);
-                    match next.or_else(later) {
+                    match to {
                         Some(at) => (at, Vec2::ZERO),
                         None => continue,
                     }
@@ -382,7 +383,7 @@ impl World {
                 self.surround(i, structure);
             } else if let Some(structure) = stormed {
                 self.surround(i, structure);
-            } else if !waits || !self.stands_by(i, to) {
+            } else if !waits || looks || !self.stands_by(i, to) {
                 let facing = self.units[i].front.0.map(|front| front.way);
                 let spot = Spot {
                     centre: middle + offset,
@@ -607,16 +608,18 @@ impl World {
 
     /// How much of what a unit was told to dig or to build is done, in percent,
     /// and whether it was finished before. Whoever asks may not know the ground
-    /// as it is, so the walls on it are as in `known`.
-    pub fn work_done(&self, unit: UnitId, known: &Terrain) -> Option<(i32, bool)> {
-        match *self.units.get(usize::from(unit.0))?.orders.front()? {
+    /// as it is, so it goes by what is `known`.
+    pub fn work_done(&self, unit: UnitId, known: Landscape) -> Option<(i32, bool)> {
+        let unit = self.units.get(usize::from(unit.0))?;
+        match *unit.orders.front()? {
             Order::Dig { trench } => {
-                let plan = self.plan(trench)?;
-                let percent = percent_dug(known, &plan.sections);
+                let plan = self.plan_known_to(unit.owner, trench)?;
+                let percent = percent_dug(known.terrain, &plan.sections);
                 Some((percent, plan.finished))
             }
             Order::Build { structure, .. } => {
-                let structure = self.structure(structure)?;
+                let mut structures = known.structures.iter();
+                let structure = structures.find(|s| s.id == structure)?;
                 let kind = self.data.structure(structure.kind);
                 Some((kind.percent(structure.health), structure.finished))
             }
@@ -636,12 +639,15 @@ impl World {
             let done = match unit.orders.front() {
                 None => false,
                 Some(&Order::Attack { target }) => self.known_place(unit.owner, target).is_none(),
-                Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
+                Some(&Order::Build {
+                    structure, over, ..
+                }) => !self.needs_work(structure) && self.is_over_at(i, structure, over),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
                 Some(&Order::Smoke { over, .. }) => over,
-                Some(&Order::Enter { structure }) => {
-                    !self.can_enter(i, structure) || self.is_all_inside(i, structure)
+                Some(&Order::Enter { structure, over }) => {
+                    self.is_all_inside(i, structure)
+                        || !self.can_enter(i, structure) && self.is_over_at(i, structure, over)
                 }
                 Some(order) => {
                     // Nobody stays at one end because a companion is stuck.
@@ -702,9 +708,12 @@ impl World {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.known_place(owner, *target),
             Order::Guard { ward } => self.place_of(*ward),
-            Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
-            Order::Build { structure, .. } | Order::Enter { structure } => {
-                let s = self.structure(*structure)?;
+            Order::Dig { trench } => {
+                let plan = self.plan_known_to(owner, *trench)?;
+                Some(plan.sections.last()?.at)
+            }
+            Order::Build { structure, .. } | Order::Enter { structure, .. } => {
+                let s = self.structure_or_ruin(*structure)?;
                 Some(s.site.door(self.data.structure(s.kind)))
             }
             // It is carried out from where they are.

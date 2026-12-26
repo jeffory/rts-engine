@@ -248,3 +248,86 @@ pub mod battle {
         panic!("it did not happen within {ticks} ticks");
     }
 }
+
+/// Battles in which a player does not see the ground where they want to work.
+pub mod dark {
+    use super::DATA;
+    use super::battle::*;
+    use crate::command::PlayerId;
+    use crate::data::GameData;
+    use crate::fx::Vec2;
+    use crate::query::answer;
+    use crate::structure::Site;
+    use crate::terrain::Terrain;
+    use crate::view::View;
+    use crate::world::World;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    pub const ME: PlayerId = PlayerId(0);
+    pub const THEM: PlayerId = PlayerId(1);
+    /// Where the player wants to dig and to build.
+    pub const LINE: [[i32; 2]; 2] = [[5_000, 3_050], [7_000, 3_050]];
+    pub const SITE: [i32; 2] = [6_000, 3_050];
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub enum Thing {
+        Nothing,
+        Trench,
+        Bunker,
+        Wreck,
+        LowWall,
+        Rubble,
+    }
+    use Thing::{Bunker, LowWall, Nothing, Rubble, Trench, Wreck};
+
+    /// Engineers in the south. A wall hides the north from them, which can be
+    /// reached by a way round it in the east. Something is there on the line, or
+    /// on all of it.
+    pub fn dark(thing: Thing, all: bool) -> (World, View) {
+        let mut map = Terrain::flat(128);
+        for x in 0..108 {
+            map.build_wall(x, 62, 500);
+        }
+        let mut t = map.clone();
+        let (from, to) = if all { (48, 73) } else { (58, 63) };
+        let line = [[from as i32 * 100, 3_050], [to as i32 * 100, 3_050]];
+        let cells = (from..to).flat_map(|x| (28..34).map(move |z| (x, z)));
+        match thing {
+            Trench => t.dig_trench(&line),
+            LowWall => t.lay_wall(&line),
+            Wreck => cells.for_each(|(x, z)| {
+                t.leave_wreck(x, z);
+            }),
+            Rubble => cells.for_each(|(x, z)| t.ruin(x, z, 60)),
+            Nothing | Bunker => {}
+        }
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), t, 1);
+        w.raise_fog();
+        spawn(&mut w, 0, "sappers", [6_000, 9_000]);
+        if thing == Bunker {
+            let kind = w.data().find_structure("hut").unwrap();
+            for x in if all { vec![51, 60, 69] } else { vec![60] } {
+                let at = Vec2::from_cm([x * 100, 3_050]);
+                let site = Site::new(at, Vec2::from_cm([x * 100, 0]));
+                w.place_structure(THEM, kind, site).unwrap();
+            }
+        }
+        run(&mut w, 1);
+        let view = View::new(ME, &w).starting_with(&w, &map);
+        (w, view)
+    }
+
+    pub fn step(w: &mut World, view: &mut View, ticks: u32) {
+        for _ in 0..ticks {
+            w.step();
+            view.look(w);
+        }
+    }
+
+    pub fn asked(w: &World, view: &View, query: &str) -> Vec<i32> {
+        let (mut out, query) = (Vec::new(), serde_json::from_str(query).unwrap());
+        answer(w, Some(view), &query, &mut out);
+        out
+    }
+}

@@ -19,6 +19,7 @@ mod left_behind;
 mod low_walls;
 mod marching;
 mod meeting;
+mod missed;
 mod movement;
 mod orders;
 mod outlook;
@@ -216,9 +217,14 @@ pub enum Order {
         structure: StructureId,
         /// They were sent to mend it. It was finished before.
         mends: bool,
+        /// Other orders came first, and meanwhile their side saw that there was
+        /// nothing to do any more.
+        over: Added<bool>,
     },
     Enter {
         structure: StructureId,
+        /// The same.
+        over: Added<bool>,
     },
     FireAt {
         at: Vec2,
@@ -319,6 +325,8 @@ pub struct World {
     structures: Vec<Structure>,
     next_structure: u16,
     structure_changes: u32,
+    /// Structures that not every side saw fall.
+    fallen: Added<Vec<Structure>>,
     clearing: Added<Clearing>,
     /// By the number of whom they guard.
     escorts: Added<Vec<Escort>>,
@@ -359,6 +367,7 @@ impl World {
             structures: Vec::new(),
             next_structure: 0,
             structure_changes: 0,
+            fallen: Added(None),
             clearing: Added(None),
             escorts: Added(None),
             fog: Added(None),
@@ -575,7 +584,8 @@ impl World {
                 queue,
             } => {
                 let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
-                let units = self.able_to_fire(self.obeying(player, units), at, *queue);
+                let units = self.obeying(player, units);
+                let units = self.able_to_fire(player, units, at, *queue);
                 self.give(&units, *queue, |_| Order::FireAt {
                     at,
                     fired: 0,
@@ -664,8 +674,11 @@ impl World {
                 let Some(structure) = self.plan_structure(player, kind, site) else {
                     return false;
                 };
-                let mends = false;
-                self.give(&units, *queue, |_| Order::Build { structure, mends });
+                self.give(&units, *queue, |_| Order::Build {
+                    structure,
+                    mends: false,
+                    over: Added(None),
+                });
                 true
             }
             Action::ResumeBuilding {
@@ -675,11 +688,16 @@ impl World {
             } => {
                 let units = self.builders(player, units);
                 let structure = *structure;
-                if units.is_empty() || !self.needs_work(structure) {
+                if units.is_empty() || !self.may_need_work(player, structure) {
                     return false;
                 }
-                let mends = self.structure(structure).is_some_and(|s| s.finished);
-                self.give(&units, *queue, |_| Order::Build { structure, mends });
+                let there = self.structure_or_ruin(structure);
+                let mends = there.is_some_and(|s| s.finished);
+                self.give(&units, *queue, |_| Order::Build {
+                    structure,
+                    mends,
+                    over: Added(None),
+                });
                 true
             }
             Action::AbandonStructure { structure } => self.abandon_structure(player, *structure),
@@ -689,9 +707,9 @@ impl World {
                 queue,
             } => {
                 let mut units = self.obeying(player, units);
-                units.retain(|&i| self.can_enter(i, *structure));
+                units.retain(|&i| self.may_enter(i, *structure));
                 let Some(door) = self
-                    .structure(*structure)
+                    .structure_or_ruin(*structure)
                     .map(|s| s.site.door(self.data.structure(s.kind)))
                 else {
                     return false;
@@ -702,6 +720,7 @@ impl World {
                 let Some(unit) = nearest else { return false };
                 self.give(&[unit], *queue, |_| Order::Enter {
                     structure: *structure,
+                    over: Added(None),
                 });
                 true
             }
@@ -711,11 +730,10 @@ impl World {
                 depth_cm,
             } => {
                 if self.sandbox {
-                    self.terrain.explode(
-                        Vec2::from_cm(*at_cm),
-                        (*radius_cm).min(MAX_CRATER_RADIUS_CM),
-                        (*depth_cm).min(MAX_DEPTH_CM),
-                    );
+                    let radius_cm = (*radius_cm).min(MAX_CRATER_RADIUS_CM);
+                    let depth_cm = (*depth_cm).min(MAX_DEPTH_CM);
+                    let at = Vec2::from_cm(*at_cm);
+                    self.break_walls(|ground| ground.explode(at, radius_cm, depth_cm));
                     // It may have undone somebody's work.
                     self.trench_changes += 1;
                 }
@@ -800,6 +818,7 @@ impl World {
         self.handle_guns();
         self.use_doors();
         self.look_at_unseen();
+        self.note_what_is_over();
         self.make_way();
         self.move_everyone();
         self.flatten_walls();

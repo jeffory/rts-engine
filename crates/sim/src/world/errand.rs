@@ -49,14 +49,16 @@ impl World {
         // What others have finished in the meantime sends it nowhere.
         let (mends, around) = match self.units[unit].orders.front() {
             Some(&Order::Dig { trench }) => {
-                let Some(plan) = self.plan(trench) else {
+                let Some(plan) = self.plan_known_to(self.units[unit].owner, trench) else {
                     return;
                 };
                 let sections = plan.sections.iter().step_by(EACH_SECTION);
                 (plan.finished, sections.map(|s| s.at).collect())
             }
-            Some(&Order::Build { structure, mends }) => {
-                let Some(s) = self.structure(structure) else {
+            Some(&Order::Build {
+                structure, mends, ..
+            }) => {
+                let Some(s) = self.structure_or_ruin(structure) else {
                     return;
                 };
                 (mends, Vec::from([s.site.at]))
@@ -154,7 +156,7 @@ impl World {
     fn work_place(&self, unit: &Unit) -> Vec2 {
         match unit.orders.front() {
             Some(&Order::Build { structure, .. }) => {
-                let structure = self.structure(structure);
+                let structure = self.structure_or_ruin(structure);
                 structure.map_or(unit.post, |s| s.site.at)
             }
             _ => unit.post,
@@ -272,8 +274,12 @@ impl World {
                 && errand.is_near(s.site.at)
         });
         let structures = structures.map(|s| {
-            let structure = s.id;
-            Order::Build { structure, mends }
+            let (structure, over) = (s.id, Added(None));
+            Order::Build {
+                structure,
+                mends,
+                over,
+            }
         });
         let digs = kind.digs_per_tick > Fx::ZERO;
         let eyes = (digs && mends && self.has_fog()).then(|| self.lookouts(unit.owner));

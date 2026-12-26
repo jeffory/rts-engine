@@ -9,15 +9,30 @@ use crate::command::PlayerId;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::sight::Eyes;
-use crate::structure::{Site, Structure, StructureKindId};
+use crate::structure::{Site, StructureId, StructureKindId};
 use crate::terrain::cell_centre_cm;
-use crate::trench::{Section, TrenchId};
+use crate::trench::{Section, TrenchId, TrenchPlan};
 use alloc::vec::Vec;
 
 /// How often somebody looks whether work can be done as it was planned.
 const LOOK_TICKS: u32 = 5;
+/// At most so many places are looked at in one tick. That takes long if a ridge
+/// hides them from many people, so if there are more it takes some ticks longer
+/// until all have had their turn.
+const MOST_LOOKS: usize = 24;
 /// Whoever is this close to it cannot miss what is there.
-const THERE_CM: i32 = 300;
+pub(super) const THERE_CM: i32 = 300;
+
+/// What somebody looks at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// A section of a trench that they planned.
+    Planned(TrenchId, usize),
+    /// Where they want to build.
+    Site(StructureId),
+    /// A section that has changed without them seeing it, see `missed`.
+    Changed(TrenchId, usize),
+}
 
 impl World {
     /// Marks the sections where nothing can be done, if the player cannot see
@@ -43,7 +58,7 @@ impl World {
     }
 
     /// Whether these see all of the ground that would be dug, or stand there.
-    fn see_section(&self, eyes: &[Eyes], section: &Section) -> bool {
+    pub(super) fn see_section(&self, eyes: &[Eyes], section: &Section) -> bool {
         let cells = section.cells(false).iter();
         let mut cells = cells.map(|&(x, z)| (x.into(), z.into()));
         cells.all(|cell| self.see_cell(eyes, cell))
@@ -55,66 +70,108 @@ impl World {
     }
 
     fn see_cell(&self, eyes: &[Eyes], (x, z): (usize, usize)) -> bool {
-        self.is_looked_at(eyes, Vec2::from_cm(cell_centre_cm(x, z)))
+        !self.has_fog() || self.is_looked_at(eyes, Vec2::from_cm(cell_centre_cm(x, z)))
     }
 
-    /// Lets everybody look at the places where they are to work and which they
-    /// had not seen before.
+    /// Lets everybody look at the places where they are to work and which they had
+    /// not seen before, and at what has changed since they saw it.
     pub(super) fn look_at_unseen(&mut self) {
-        // It takes long if a ridge hides a long line from many people.
-        let now = self.tick;
-        let its_turn = |id: u16| (now + u32::from(id)).is_multiple_of(LOOK_TICKS);
-        let trenches = self.trenches.iter().filter(|p| its_turn(p.id.0));
-        let trenches = trenches.filter(|p| p.sections.iter().any(Section::is_unseen));
-        let trenches: Vec<TrenchId> = trenches.map(|p| p.id).collect();
-        trenches
-            .into_iter()
-            .for_each(|id| self.look_at_line_now(id));
-        let sites = self.structures.iter().filter(|s| its_turn(s.id.0));
-        let sites = sites.filter(|s| s.unseen.0.is_some());
-        let sites: Vec<Structure> = sites.cloned().collect();
-        sites.iter().for_each(|s| self.look_at_site_now(s));
+        let all = self.places_to_look_at();
+        let turns = LOOK_TICKS.max(all.len().div_ceil(MOST_LOOKS) as u32);
+        let now = all.into_iter().filter(|(_, look)| {
+            let (Look::Planned(TrenchId(id), k) | Look::Changed(TrenchId(id), k)) = *look else {
+                return self.tick.is_multiple_of(turns);
+            };
+            (self.tick + u32::from(id) + k as u32).is_multiple_of(turns)
+        });
+        let mut eyes: Vec<(PlayerId, Vec<Eyes>)> = Vec::new();
+        let mut seen: Vec<(PlayerId, Look)> = Vec::new();
+        for (player, look) in now {
+            let known = eyes.iter().position(|(owner, _)| *owner == player);
+            let known = known.unwrap_or_else(|| {
+                eyes.push((player, self.lookouts(player)));
+                eyes.len() - 1
+            });
+            if self.finds_out(player, &eyes[known].1, look) {
+                seen.push((player, look));
+            }
+        }
+        for &(player, look) in &seen {
+            match look {
+                Look::Planned(id, k) | Look::Changed(id, k) => {
+                    let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
+                        continue;
+                    };
+                    match look {
+                        Look::Planned(..) => plan.sections[k].find_out(&self.terrain),
+                        _ => plan.sections[k].be_seen_by(player),
+                    }
+                    self.trench_changes += 1;
+                }
+                Look::Site(id) => self.look_at_site_now(id),
+            }
+        }
+        // Where there never was anything to do, the plan goes too.
+        for (_, look) in seen {
+            if let Look::Planned(id, _) = look {
+                let nothing = |p: &TrenchPlan| p.sections.iter().all(Section::is_left_out);
+                self.trenches.retain(|p| p.id != id || !nothing(p));
+            }
+        }
     }
 
-    fn look_at_line_now(&mut self, id: TrenchId) {
-        let Some(at) = self.trenches.iter().position(|p| p.id == id) else {
+    fn places_to_look_at(&self) -> Vec<(PlayerId, Look)> {
+        let mut all = Vec::new();
+        for plan in self.trenches.iter() {
+            for (k, section) in plan.sections.iter().enumerate() {
+                if let Some(owner) = plan.owner.filter(|_| section.is_unseen()) {
+                    all.push((owner, Look::Planned(plan.id, k)));
+                }
+                let missed = section.missed_by().iter();
+                all.extend(missed.map(|&side| (side, Look::Changed(plan.id, k))));
+            }
+        }
+        let sites = self.structures.iter().filter(|s| s.unseen.0.is_some());
+        all.extend(sites.map(|s| (s.owner, Look::Site(s.id))));
+        all
+    }
+
+    /// Whether a player sees such a place now, or has somebody there.
+    fn finds_out(&self, player: PlayerId, eyes: &[Eyes], look: Look) -> bool {
+        let there = Fx::from_cm(THERE_CM);
+        match look {
+            Look::Planned(id, k) | Look::Changed(id, k) => {
+                let plan = self.trenches.iter().find(|p| p.id == id);
+                plan.is_some_and(|plan| {
+                    let section = &plan.sections[k];
+                    let stands = |p: Vec2| (p - section.at).length() <= there;
+                    let seen = match look {
+                        Look::Changed(..) => self.see_change(eyes, section),
+                        _ => self.see_section(eyes, section),
+                    };
+                    seen || self.anybody(player, stands)
+                })
+            }
+            Look::Site(id) => self.structure(id).is_some_and(|s| {
+                let def = self.data.structure(s.kind);
+                let stands = |p: Vec2| s.site.distance(def, p) <= there;
+                self.see_site(eyes, s.kind, s.site) || self.anybody(player, stands)
+            }),
+        }
+    }
+
+    /// Whether a structure can be where it was planned, now that its owner sees it.
+    fn look_at_site_now(&mut self, id: StructureId) {
+        let Some(s) = self.structure(id).cloned() else {
             return;
         };
-        let plan = &self.trenches[at];
-        let Some(owner) = plan.owner else { return };
-        let eyes = self.lookouts(owner);
-        let seen = plan.sections.iter().enumerate().filter(|(_, s)| {
-            let stands = |p: Vec2| (p - s.at).length() <= Fx::from_cm(THERE_CM);
-            s.is_unseen() && (self.see_section(&eyes, s) || self.anybody(owner, stands))
-        });
-        let seen: Vec<usize> = seen.map(|(k, _)| k).collect();
-        if seen.is_empty() {
-            return;
-        }
-        let plan = &mut self.trenches[at];
-        for k in seen {
-            plan.sections[k].find_out(&self.terrain);
-        }
-        if plan.sections.iter().all(Section::is_left_out) {
-            self.trenches.remove(at);
-        }
-        self.trench_changes += 1;
-    }
-
-    fn look_at_site_now(&mut self, s: &Structure) {
-        let def = self.data.structure(s.kind);
-        let stands = |p: Vec2| s.site.distance(def, p) <= Fx::from_cm(THERE_CM);
-        let seen = self.see_site(&self.lookouts(s.owner), s.kind, s.site);
-        if !seen && !self.anybody(s.owner, stands) {
-            return;
-        }
         let mut others = self.structures.clone();
         others.retain(|other| other.id != s.id);
         let land = super::Landscape {
             structures: &others,
             ..self.landscape()
         };
-        let Some(floor_cm) = self.floor_on(&land, s.kind, s.site) else {
+        let Some(floor_cm) = self.floor_on(&land, s.owner, s.kind, s.site) else {
             self.abandon_structure(s.owner, s.id);
             return;
         };
@@ -124,7 +181,7 @@ impl World {
     }
 
     /// Whether anybody of a player is at such a place.
-    fn anybody(&self, player: PlayerId, at: impl Fn(Vec2) -> bool) -> bool {
+    pub(super) fn anybody(&self, player: PlayerId, at: impl Fn(Vec2) -> bool) -> bool {
         let units = self.units.iter().filter(|u| u.owner == player);
         let mut members = units.flat_map(|u| &u.members);
         members.any(|&m| at(self.entities[self.index_of(m)].pos))
@@ -133,14 +190,12 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use crate::command::{Action, PlayerId, UnitId};
-    use crate::data::GameData;
+    use crate::command::{Action, UnitId};
     use crate::fx::Vec2;
-    use crate::query::answer;
-    use crate::structure::Site;
-    use crate::terrain::{Surface, Terrain};
-    use crate::testing::DATA;
+    use crate::terrain::Surface;
     use crate::testing::battle::*;
+    use crate::testing::dark::Thing::{Bunker, LowWall, Nothing, Rubble, Trench, Wreck};
+    use crate::testing::dark::*;
     use crate::view::View;
     use crate::world::World;
     use alloc::format;
@@ -148,73 +203,7 @@ mod tests {
     use alloc::vec;
     use alloc::vec::Vec;
 
-    const ME: PlayerId = PlayerId(0);
-    const THEM: PlayerId = PlayerId(1);
-    /// Where the player wants to dig and to build.
-    const LINE: [[i32; 2]; 2] = [[5_000, 3_050], [7_000, 3_050]];
-    const SITE: [i32; 2] = [6_000, 3_050];
-
-    #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Thing {
-        Nothing,
-        Trench,
-        Bunker,
-        Wreck,
-        LowWall,
-        Rubble,
-    }
-    use Thing::{Bunker, LowWall, Nothing, Rubble, Trench, Wreck};
     const ALL: [Thing; 5] = [Trench, Bunker, Wreck, LowWall, Rubble];
-
-    /// Engineers in the south. A wall hides the north from them, which can be
-    /// reached by a way round it in the east. Something is there on the line, or
-    /// on all of it.
-    fn dark(thing: Thing, all: bool) -> (World, View) {
-        let mut map = Terrain::flat(128);
-        for x in 0..108 {
-            map.build_wall(x, 62, 500);
-        }
-        let mut t = map.clone();
-        let (from, to) = if all { (48, 73) } else { (58, 63) };
-        let line = [[from as i32 * 100, 3_050], [to as i32 * 100, 3_050]];
-        let cells = (from..to).flat_map(|x| (28..34).map(move |z| (x, z)));
-        match thing {
-            Trench => t.dig_trench(&line),
-            LowWall => t.lay_wall(&line),
-            Wreck => cells.for_each(|(x, z)| {
-                t.leave_wreck(x, z);
-            }),
-            Rubble => cells.for_each(|(x, z)| t.ruin(x, z, 60)),
-            Nothing | Bunker => {}
-        }
-        let mut w = World::new(GameData::from_json(DATA).unwrap(), t, 1);
-        w.raise_fog();
-        spawn(&mut w, 0, "sappers", [6_000, 9_000]);
-        if thing == Bunker {
-            let kind = w.data().find_structure("hut").unwrap();
-            for x in if all { vec![51, 60, 69] } else { vec![60] } {
-                let at = Vec2::from_cm([x * 100, 3_050]);
-                let site = Site::new(at, Vec2::from_cm([x * 100, 0]));
-                w.place_structure(THEM, kind, site).unwrap();
-            }
-        }
-        run(&mut w, 1);
-        let view = View::new(ME, &w).starting_with(&w, &map);
-        (w, view)
-    }
-
-    fn step(w: &mut World, view: &mut View, ticks: u32) {
-        for _ in 0..ticks {
-            w.step();
-            view.look(w);
-        }
-    }
-
-    fn asked(w: &World, view: &View, query: &str) -> Vec<i32> {
-        let (mut out, query) = (Vec::new(), serde_json::from_str(query).unwrap());
-        answer(w, Some(view), &query, &mut out);
-        out
-    }
 
     /// Everything that the page can ask about work before it is ordered.
     fn previews() -> [String; 3] {
@@ -443,6 +432,30 @@ mod tests {
         assert!(w.apply(ME, &Action::AbandonTrench { trench }));
         assert!(w.all_trenches().is_empty());
         assert!(asked(&w, &view, "\"trenches\"").is_empty());
+    }
+
+    #[test]
+    fn a_long_line_is_looked_at_bit_by_bit() {
+        let (mut w, _) = dark(Trench, true);
+        assert!(w.apply(ME, &dig(vec![UnitId(0)])));
+        let hidden = |w: &World| {
+            let plans = w.trenches().into_iter().filter(|p| p.owner == Some(ME));
+            plans
+                .flat_map(|p| &p.sections)
+                .filter(|s| s.is_unseen())
+                .count()
+        };
+        let all = hidden(&w);
+        assert_eq!(all, 20);
+        // Now all of it is in sight.
+        spawn(&mut w, 0, "squad", [6_000, 2_000]);
+        let mut before = all;
+        for tick in 0..super::LOOK_TICKS {
+            w.step();
+            let left = hidden(&w);
+            assert_eq!(before - left, 4, "in tick {tick}");
+            before = left;
+        }
     }
 
     #[test]

@@ -167,6 +167,7 @@ impl World {
         self.strike_structures(&harm.blows);
         self.calm_down();
         self.bury_the_dead();
+        self.forget_fallen_in_sight();
     }
 
     pub(super) fn weapon_of(&self, e: &Entity) -> Option<&Weapon> {
@@ -813,8 +814,9 @@ impl World {
                 harm.alarms.push((unit, by, from));
             }
         }
-        self.terrain
-            .explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
+        self.break_walls(|ground| {
+            ground.explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
+        });
         let near = |p: &TrenchPlan| {
             p.sections
                 .iter()

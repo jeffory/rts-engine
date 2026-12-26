@@ -570,7 +570,7 @@ impl World {
         site: Site,
     ) -> (Option<i32>, Option<Obstacle>) {
         // Wrecks are no good ground.
-        let floor = self.floor_on(land, kind, site);
+        let floor = self.floor_on(land, player, kind, site);
         let obstacle = floor.and_then(|_| {
             let judge = |e| self.foresee(player, Ground::Site(kind, site), e);
             self.who_blocks(player, kind, site, judge)

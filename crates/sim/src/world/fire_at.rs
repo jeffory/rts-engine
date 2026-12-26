@@ -175,11 +175,28 @@ impl World {
             .collect()
     }
 
-    /// The units among some that can carry out the order.
-    pub(super) fn able_to_fire(&self, mut units: Vec<usize>, at: Vec2, queue: bool) -> Vec<usize> {
-        units.retain(|&i| {
-            let firing = self.fire_ahead(self.landscape(), i, at, queue);
+    /// The units among some that can carry out the order, as far as the player can
+    /// know.
+    pub(super) fn able_to_fire(
+        &self,
+        player: PlayerId,
+        mut units: Vec<usize>,
+        at: Vec2,
+        queue: bool,
+    ) -> Vec<usize> {
+        let able = |i: usize, land: Landscape| {
+            let firing = self.fire_ahead(land, i, at, queue);
             firing.is_some_and(|firing| firing.verdict.allows())
+        };
+        units.retain(|&i| {
+            able(i, self.landscape())
+                || self.guesses_at(player, at).iter().any(|structures| {
+                    let land = Landscape {
+                        structures,
+                        ..self.landscape()
+                    };
+                    able(i, land)
+                })
         });
         units
     }

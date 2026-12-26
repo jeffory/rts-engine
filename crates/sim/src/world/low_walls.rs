@@ -50,8 +50,11 @@ impl World {
         let walls = self.trenches.iter().filter(|p| p.is_wall());
         let sections = walls.filter(|p| p.owner == Some(player)).flat_map(|p| {
             let all = !p.finished || self.is_worked_on(p.id);
-            let counts =
-                move |s: &&Section| s.stands(ground) || all && s.to_dig_cm(ground).is_some();
+            // One that came down unseen still counts for those who had it.
+            let stood = move |s: &Section| self.has_missed(player, s) && !s.stands(&self.terrain);
+            let counts = move |s: &&Section| {
+                s.stands(ground) || stood(s) || all && s.to_dig_cm(ground).is_some()
+            };
             p.sections.iter().filter(counts)
         });
         // Two of them can overlap.
@@ -153,7 +156,7 @@ impl World {
     /// Whatever is heavy enough flattens the walls that it drives over, those of
     /// its own side as well.
     pub(super) fn flatten_walls(&mut self) {
-        let mut flat = false;
+        let mut below: Vec<(usize, usize)> = Vec::new();
         for e in self.entities.iter().filter(|e| e.velocity != Vec2::ZERO) {
             let kind = self.data.unit(self.kind_of(e));
             let class = &self.data.classes()[usize::from(kind.movement)];
@@ -167,12 +170,21 @@ impl World {
             };
             for (x, z) in cells(e.pos.x).flat_map(|x| cells(e.pos.z).map(move |z| (x, z))) {
                 let centre = Vec2::from_cm(cell_centre_cm(x, z));
-                if (centre - e.pos).length() <= kind.radius {
-                    flat |= self.terrain.flatten(x, z);
+                let wall = self.terrain.surface(x, z).low_wall();
+                let stands = wall.is_some_and(|wall| wall.layers > 0);
+                if stands && (centre - e.pos).length() <= kind.radius {
+                    below.push((x, z));
                 }
             }
         }
-        self.trench_changes += u32::from(flat);
+        if !below.is_empty() {
+            self.trench_changes += 1;
+            self.break_walls(|ground| {
+                for (x, z) in below {
+                    ground.flatten(x, z);
+                }
+            });
+        }
     }
 }
 
@@ -761,7 +773,7 @@ mod tests {
             queue: false,
         };
         assert!(w.apply(PlayerId(0), &resume));
-        let (_, mends) = w.work_done(sappers, w.terrain()).unwrap();
+        let (_, mends) = w.work_done(sappers, w.landscape()).unwrap();
         assert!(mends);
         finish(&mut w, &[sappers], 2_000);
         assert_eq!(whole(&w, 50..70), 20);

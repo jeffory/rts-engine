@@ -132,8 +132,9 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         Query::Structures => write_structures(world, view, out),
         Query::Battle => write_battle(world, out),
         Query::Work { unit } => {
-            let ground = known.map_or(world.terrain(), View::terrain);
-            let work = world.work_done(*unit, ground).filter(|_| owns(*unit));
+            let walls = known.map(|v| v.structures_in(world)).unwrap_or_default();
+            let land = known.map_or(world.landscape(), |v| v.landscape(world, &walls));
+            let work = world.work_done(*unit, land).filter(|_| owns(*unit));
             if let Some((percent, mending)) = work {
                 let found = i32::from(world.has_gone_on(*unit));
                 let waits = pack_obstacle(world.waits_for(*unit));

@@ -175,7 +175,7 @@ impl World {
     /// Whether a player can send people to dig there. Anybody can mend one that
     /// is finished.
     pub(super) fn may_dig(&self, player: PlayerId, id: TrenchId) -> bool {
-        self.plan(id)
+        self.plan_known_to(player, id)
             .is_some_and(|p| p.finished || p.owner == Some(player))
     }
 
@@ -565,8 +565,10 @@ impl World {
             let terrain = &self.terrain;
             let mut plans = self.trenches.iter();
             let Some(plan) = plans.position(|p| p.id == trench && p.needs_work(terrain)) else {
-                self.units[i].waiting = false;
-                done_here.push(i);
+                if !self.looks_for_damage(i, trench) {
+                    self.units[i].waiting = false;
+                    done_here.push(i);
+                }
                 continue;
             };
             let members = self.units[i].members.iter();
@@ -654,6 +656,7 @@ impl World {
             let (terrain, section) = (&mut self.terrain, usize::from(task.section));
             if trench::dig(&mut self.trenches, plan, section, terrain, amount) {
                 self.trench_changes += 1;
+                self.note_mended(plan, section);
             }
         }
     }
@@ -1267,7 +1270,7 @@ mod tests {
         assert_eq!(damaged, [(trench, true)]);
 
         assert!(mend(&mut w, 0, &[sappers], trench));
-        let (percent, mending) = w.work_done(sappers, w.terrain()).unwrap();
+        let (percent, mending) = w.work_done(sappers, w.landscape()).unwrap();
         assert!(mending && (80..100).contains(&percent), "{percent}");
         finish(&mut w, &[sappers], 1_000);
         assert_whole(&w);

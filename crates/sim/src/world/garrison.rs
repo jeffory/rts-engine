@@ -47,13 +47,17 @@ impl World {
 
     /// Whether a unit can go into a structure now.
     pub(super) fn can_enter(&self, unit: usize, id: StructureId) -> bool {
+        let own = self.units[unit].id;
+        self.structure(id).is_some_and(|s| {
+            s.finished && s.garrison.is_none_or(|g| g == own) && self.fits_into(unit, s)
+        })
+    }
+
+    /// Whether a unit is of a kind that goes into structures, and small enough.
+    pub(super) fn fits_into(&self, unit: usize, s: &Structure) -> bool {
         let unit = &self.units[unit];
         self.data.unit(unit.kind).can_garrison
-            && self.structure(id).is_some_and(|s| {
-                s.finished
-                    && s.garrison.is_none_or(|g| g == unit.id)
-                    && self.people(unit).len() <= self.data.structure(s.kind).room()
-            })
+            && self.people(unit).len() <= self.data.structure(s.kind).room()
     }
 
     /// Whether everybody is inside who can get there.
@@ -120,7 +124,7 @@ impl World {
                         | Order::Build { .. }
                         | Order::Guard { .. },
                     ) => true,
-                    Some(&Order::Enter { structure }) => structure != id,
+                    Some(&Order::Enter { structure, .. }) => structure != id,
                     Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Smoke { .. })
                     | None => false,
                 };
@@ -134,7 +138,7 @@ impl World {
             }
             for unit in 0..self.units.len() {
                 let entering = match self.units[unit].orders.front() {
-                    Some(&Order::Enter { structure }) => structure == id,
+                    Some(&Order::Enter { structure, .. }) => structure == id,
                     None => self.comes_in_later(at, unit),
                     _ => false,
                 };
