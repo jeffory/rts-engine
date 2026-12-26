@@ -1236,7 +1236,7 @@ A mortar squad that shells a trench 84 m away, behind a ridge, kills the squad i
 
 A side sees only what its own people see. The project owner chose how that looks, what stays of enemies who go out of sight, and how far everybody sees, from a mockup in the real game (issue #18).
 
-**Soldiers see 65 metres, scout cars 90 and tanks 50.** These are numbers in `data/units.json` (`sees_cm`). A tank shoots 60 metres, so it needs others who spot for it. Seeing as far as each one shoots was the first idea. Then nobody would ever need anybody else, and a scout car would be good for nothing.
+**Soldiers see 65 metres, scout cars 90 and tanks 50.** These are numbers in `data/units.json` (`sees_cm`). A tank shoots 60 metres, so it needs others who spot for it. Seeing as far as each one shoots was the first idea. Then nobody would ever need anybody else, and a scout car would be good for nothing. The owner was asked again about tanks once this was live, and 50 metres stay. With 60, a player who digs in at `gap-held` wins 35 % instead of 77, and one who does nothing at `hold-the-gap` loses 98 % (120 seeds), so the waves would have to be weaker.
 
 **A side fires at whatever anybody on it sees.** The shooter still needs a free line of fire of their own, and only mortars do not, as before. So it is one question that is asked once for each enemy and side, and not once for each shooter.
 
