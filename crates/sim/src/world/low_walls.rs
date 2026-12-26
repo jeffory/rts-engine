@@ -67,6 +67,12 @@ impl World {
         first.any(|order| matches!(order, Order::Dig { trench } if *trench == id))
     }
 
+    /// Whether an order is about a low wall and not about a trench.
+    pub(crate) fn lays_wall(&self, order: &Order) -> bool {
+        let walls = || self.trenches.iter().filter(|p| p.is_wall());
+        matches!(order, Order::Dig { trench } if walls().any(|p| p.id == *trench))
+    }
+
     /// Whoever begins to mend a wall must not end up with more than their side
     /// may have. Gaps that would be too much stay as they are for good.
     pub(super) fn leave_gaps(&mut self, player: PlayerId, id: TrenchId) {
@@ -179,7 +185,7 @@ mod tests {
     use crate::terrain::{LOW_WALL_CM, LowWall, Surface, Terrain, WHOLE};
     use crate::testing::DATA;
     use crate::testing::battle::*;
-    use crate::world::{Entity, Stage, World};
+    use crate::world::{Entity, Event, Stage, World};
     use alloc::string::String;
     use alloc::vec;
     use alloc::vec::Vec;
@@ -491,6 +497,51 @@ mod tests {
             assert!(e.pos.z < Fx::from_int(56) && !w.is_on_a_wall(e.pos));
         }
         assert!((15..=17).contains(&whole(&w, 50..70)));
+    }
+
+    #[test]
+    fn those_behind_it_stay_there_when_smoke_comes_and_goes_in_front_of_it() {
+        let mut w = walled();
+        w.raise_fog();
+        let unit = spawn(&mut w, 0, "squad", [6_000, 6_200]);
+        let enemy = spawn(&mut w, 1, "squad", [6_000, 3_500]);
+        let fires = |w: &mut World, ticks: u32| {
+            let mut fired = [0, 0];
+            for _ in 0..ticks {
+                for e in &mut w.entities {
+                    e.health = 10_000;
+                }
+                w.step();
+                for event in w.events() {
+                    if let Event::Shot { by, .. } = event {
+                        let by = w.entities().iter().find(|e| e.id == *by).unwrap();
+                        fired[usize::from(by.unit == enemy)] += 1;
+                    }
+                }
+            }
+            fired
+        };
+        let at = |w: &World| -> Vec<Vec2> {
+            let all = w.entities().iter().filter(|e| e.unit == unit);
+            all.map(|e| e.pos).collect()
+        };
+        let clear = fires(&mut w, 300);
+        assert!(clear[0] > 20 && clear[1] > 20, "{clear:?}");
+        let before = at(&w);
+        assert!(before.iter().all(|&at| cell(at).1 == 61), "{before:?}");
+        assert!(smoke(&mut w, &[unit], [6_000, 5_300], false));
+        // Until it has spread.
+        fires(&mut w, 100);
+        let hidden = fires(&mut w, 300);
+        assert!(hidden[0] + hidden[1] < 5, "{hidden:?}");
+        // It lasts 22 seconds.
+        fires(&mut w, 100);
+        let again = fires(&mut w, 300);
+        assert!(again[0] > 20 && again[1] > 20, "{again:?}");
+        for (now, before) in at(&w).into_iter().zip(before) {
+            assert!((now - before).length() < Fx::from_cm(150), "{now:?}");
+            assert_eq!(cell(now).1, 61, "still behind it");
+        }
     }
 
     #[test]

@@ -30,6 +30,14 @@ describe("Works", () => {
     expect(works.structures(all)).toEqual([]);
   });
 
+  test("those who only lay a low wall are through as well", () => {
+    const works = new Works(0);
+    works.trenches([plan(1)]);
+    expect(works.through([worker(Order.LayWall)], 10)).toEqual([]);
+    works.trenches([]);
+    expect(works.through([worker(Order.None, true)], 20)).toEqual([1]);
+  });
+
   test("so is one that was damaged", () => {
     const works = new Works(0);
     works.structures([bunker(1, true, 0, 60)]);
@@ -51,8 +59,9 @@ describe("Works", () => {
     works.structures([bunker(1, false)]);
     expect(works.through([worker(Order.Build)], 10)).toEqual([]);
     works.structures([bunker(1, true)]);
-    // They have gone on to a trench by themselves.
+    // They have gone on to a trench and to a low wall by themselves.
     expect(works.through([worker(Order.Dig)], 20)).toEqual([]);
+    expect(works.through([worker(Order.LayWall)], 25)).toEqual([]);
     expect(works.through([worker(Order.None)], 30)).toEqual([]);
     expect(works.through([worker(Order.None, true)], 70)).toEqual([1]);
     expect(works.through([worker(Order.None, true)], 80)).toEqual([]);

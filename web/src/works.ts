@@ -1,7 +1,7 @@
 /** What our engineers have finished: each piece of it, and when they are through with all. */
 
 import type { Action } from "./sim/module.ts";
-import { Order } from "./sim/snapshot.ts";
+import { isWork, type Order } from "./sim/snapshot.ts";
 import type { Structure } from "./sim/structures.ts";
 
 export interface Place {
@@ -89,7 +89,7 @@ export class Works {
     const through: number[] = [];
     for (const { unit, x, z, order, idle } of workers) {
       const job = this.#jobs.get(unit);
-      if (order === Order.Dig || order === Order.Build) {
+      if (isWork(order)) {
         this.#jobs.set(unit, { x, z, done: job?.done ?? false, idleAt: undefined });
       } else if (idle && job) {
         if (job.done) through.push(unit);

@@ -264,7 +264,8 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (state.pinned) return "pinned";
   if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
-  if (state.order === Order.Dig) return "dig";
+  // The spade stands for a low wall too, until that has a sign of its own.
+  if (state.order === Order.Dig || state.order === Order.LayWall) return "dig";
   if (state.order === Order.Build) return "build";
   return works && state.idle ? "idle" : undefined;
 }
@@ -285,6 +286,10 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     case Order.Dig:
       if (progress?.waits) return progress.waits;
       return `${progress?.mending ? "Mending" : "Digging"} ${which} trench${share}`;
+    case Order.LayWall:
+      if (progress?.waits) return progress.waits;
+      if (progress?.mending) return `Mending ${which} low wall${share}`;
+      return `Laying ${progress?.another ? "more " : ""}sandbags${share}`;
     case Order.Build:
       if (progress?.waits) return progress.waits;
       return `${progress?.mending ? "Mending" : "Building"} ${which} bunker${share}`;

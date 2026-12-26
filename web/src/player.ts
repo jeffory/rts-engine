@@ -41,7 +41,7 @@ import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
-import { Order, type Snapshot } from "./sim/snapshot.ts";
+import { isWork, Order, type Snapshot } from "./sim/snapshot.ts";
 import { decodeWork } from "./sim/work.ts";
 import { Structures } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
@@ -392,7 +392,7 @@ export class Player {
   #refresh(now: number): void {
     const [unit, ...others] = this.selection.units;
     const order = others.length > 0 ? undefined : this.roster.units.get(unit ?? -1)?.order;
-    const works = order === Order.Dig || order === Order.Build;
+    const works = isWork(order);
     if (!works || this.#work?.unit !== unit) this.#work = undefined;
     if (works && unit !== undefined && now >= this.#nextWork) {
       this.#nextWork = now + PROGRESS_MS;

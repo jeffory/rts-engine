@@ -13,7 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 12;
+pub const SNAPSHOT_VERSION: i32 = 13;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, and
 /// the number of marks.
@@ -101,7 +101,10 @@ pub fn write_snapshot(
             // Nobody can tell that of an enemy.
             view.is_none_or(|v| v.player() == unit.owner)
         });
-        let order = order_number(told);
+        let order = match told {
+            Some(order) if world.lays_wall(order) => LAYS_WALL,
+            _ => order_number(told),
+        };
         let flags = i32::from(e.is_working())
             | i32::from(unit.suppression >= SUPPRESSED) << 1
             | i32::from(unit.pinned) << 2
@@ -147,6 +150,9 @@ pub fn write_snapshot(
 }
 
 const NO_WEAPON: u8 = 255;
+
+/// To the simulation a wall is a trench. The player reads what it is.
+const LAYS_WALL: i32 = 11;
 
 fn order_number(order: Option<&Order>) -> i32 {
     match order {
@@ -484,6 +490,39 @@ mod tests {
             over: false,
         };
         assert_eq!(order_number(Some(&smoke)), 10);
+    }
+
+    #[test]
+    fn laying_a_wall_is_told_from_digging_and_only_to_its_owner() {
+        use crate::testing::battle::{field, spawn};
+        let mut w = field();
+        let units = [3_000, 6_000].map(|x| spawn(&mut w, 1, "sappers", [x, 3_000]));
+        let lay = Action::LayWall {
+            units: alloc::vec![units[0]],
+            line_cm: alloc::vec![[2_000, 3_550], [3_000, 3_550]],
+            queue: false,
+        };
+        let dig = Action::Dig {
+            units: alloc::vec![units[1]],
+            line_cm: alloc::vec![[5_000, 3_550], [6_000, 3_550]],
+            queue: false,
+        };
+        for action in [lay, dig] {
+            assert!(w.apply(PlayerId(1), &action));
+        }
+        let orders = |view: Option<&View>| {
+            let mut out = Vec::new();
+            write_snapshot(&w, view, &[], &mut out);
+            let n = w.entities().len();
+            let packed = out[HEADER_WORDS + 4 * n..][..n].iter().map(|&p| p as u32);
+            let packed: Vec<u32> = packed.collect();
+            assert!(packed.iter().all(|p| p >> 16 & 127 == 1), "the owner");
+            packed.iter().map(|p| p >> 29 | p >> 20 & 8).collect()
+        };
+        let all: Vec<u32> = orders(None);
+        assert_eq!(all, [11, 11, 11, 11, 3, 3, 3, 3]);
+        assert_eq!(orders(Some(&View::new(PlayerId(1), &w))), all);
+        assert_eq!(orders(Some(&View::new(PlayerId(0), &w))), [0; 8]);
     }
 
     #[test]

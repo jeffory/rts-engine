@@ -1649,6 +1649,10 @@ So far they exist only in the simulation: there is a command, but no button and 
 
 **A machine gun rests on it,** and the ammunition drone leaves such places to the others. Those who guard a tank beside a wall stand behind it. Nothing had to be done for either.
 
+**Whoever stands behind a wall stays there when smoke comes in front of it.** Neither side fires then, and they go on when it clears. This too came by itself.
+
+**The snapshot has a number of its own for it, 11.** To the simulation it is an order to dig, and the number is only made for the page. So the line beside the portrait says "Laying sandbags" and not "Digging a trench". Until it has its look, the sign is still the spade.
+
 **It costs next to nothing while it stands.** A tick of `big-battle` takes 0.89 ms on average, with 300 m of it and without. With eight more squads who lay 240 m at the same time it is 1.7 ms, and 2.3 ms if they dig trenches instead. The slowest single tick took less than 8 ms each time, and it may take 50.
 
 ## Things to remember

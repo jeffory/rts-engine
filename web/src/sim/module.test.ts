@@ -517,6 +517,7 @@ describe("SimModule", () => {
     sim.command(0, { lay_wall: { units: [0], line_cm } });
     sim.step(100);
     expect(ask()).toMatchObject({ left: 30 });
+    expect(orderIn(decodeSnapshot(sim.snapshot()).packed[0] ?? 0)).toBe(Order.LayWall);
     const [plan] = decodeTrenches(sim.query("trenches"));
     expect(plan).toMatchObject({ id: 0, owner: 0, finished: false, wall: true });
     expect(plan?.percent).toBeGreaterThan(0);
