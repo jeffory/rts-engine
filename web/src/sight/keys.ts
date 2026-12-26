@@ -11,6 +11,7 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Q E", "Turn. So does dragging the wheel"],
       ["Wheel", "Zoom"],
       ["Right drag", "With nobody selected: pull the ground"],
+      ["C", "To the last alert. Again: the one before"],
     ],
   },
   {

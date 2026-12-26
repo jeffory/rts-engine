@@ -53,6 +53,7 @@ Some things that help:
 | Wheel | Zoom |
 | Click on the minimap, or drag over it | Move the camera there |
 | Right-click on the minimap | Send the selected units there. With Shift, after the orders already given |
+| C, or a click on the line of an alert | Move the camera to where the last alert came from. C again goes to the one before |
 | Click, or drag a box | Select your units |
 | Click on a portrait | Select only that unit, or all units of that kind if they are put together. With Shift, leave it out. A double click also moves the camera there |
 | Shift with a click or box | Add to the selection. A click on a selected unit removes it |
@@ -87,6 +88,8 @@ The minimap at the bottom right shows the ground, everybody on it, bunkers and t
 
 While V is held or an order is aimed, a pale outline on the ground goes round everything that the selected units can shoot at. An order is aimed after F or a click on Move, or while the right button is held. Then an amber outline shows how far they could shoot from where the mouse is. Beside the mouse is how far away that is from the nearest of them, and whether they can shoot that far. Units in a bunker shoot only where it has openings, and a machine gun only in its arc. A fainter ring round a mortar is where the enemy is too close for it. The minimap has the same outlines for as long as units are selected.
 
+Lines above the minimap say what happens outside the screen: units under attack or lost, a bunker in danger, the enemy on the post, reinforcements, and engineers who have finished all their work. Each has a mark on the minimap, and four pale corners there are an ordinary alert. The important ones are red plates, and red diamonds with an exclamation mark on the minimap. A fight is reported once, and not again until it was quiet for half a minute. A line goes when you have looked at the place, and none goes during a pause.
+
 Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
 
 Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
@@ -103,7 +106,7 @@ With infantry selected, dots at the cursor show where each soldier would take po
 
 Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
 
-In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state and what is being heard.
+In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state, the alerts and what is being heard.
 
 ## Sounds
 

@@ -1,7 +1,8 @@
 /** The sound of the game: listens to the battle and to the page, and plays it. */
 
+import type { Alerts } from "../alerts.ts";
 import type { Battle } from "../battle.ts";
-import { PLAYER, type Player } from "../player.ts";
+import type { Player } from "../player.ts";
 import type { View } from "../render/view.ts";
 import type { SimClient } from "../sim/client.ts";
 import type { BattleEvent } from "../sim/snapshot.ts";
@@ -10,7 +11,7 @@ import { LOOPS, type LoopName, type PageSound, type SoundName } from "./catalogu
 import { Ear } from "./hearing.ts";
 import { LoopLevels } from "./loop-levels.ts";
 import { type Heard, Mixer } from "./mixer.ts";
-import { PageCues } from "./page-cues.ts";
+import { ALERT_SOUNDS, PageCues } from "./page-cues.ts";
 import { Recordings } from "./recordings.ts";
 import { type Bus, Speaker, VOICES } from "./speaker.ts";
 import { Volume } from "./volume.ts";
@@ -37,7 +38,7 @@ export class Sound {
   readonly #ear = new Ear();
   readonly #loops = new LoopLevels();
   readonly #cues: BattleCues;
-  readonly #answers = new PageCues(PLAYER, (sound) => this.#answer(sound));
+  readonly #answers = new PageCues((sound) => this.#answer(sound));
   readonly #mixers: Record<Bus, Mixer>;
   /** How often each sound was heard in this battle. */
   readonly #heard = new Map<SoundName, number>();
@@ -53,10 +54,8 @@ export class Sound {
   #counting = false;
   #still = true;
   #selection = -1;
-  #plans: unknown;
-  #structures: unknown;
 
-  constructor(view: View, sim: SimClient, player: Player, battle: Battle) {
+  constructor(view: View, sim: SimClient, player: Player, battle: Battle, alerts: Alerts) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
     const { seconds } = this.#recordings;
     this.#mixers = {
@@ -73,6 +72,7 @@ export class Sound {
     player.ordered = (action) => this.#answers.ordered(action);
     player.refused = () => this.#answer("ui-refused");
     battle.happened = (what) => this.#answer(`ui-${what}`);
+    alerts.raised = (kind) => this.#answer(ALERT_SOUNDS[kind]);
 
     // Any of these may be the first thing the browser accepts.
     for (const type of ["pointerdown", "pointerup", "keydown"]) {
@@ -146,19 +146,13 @@ export class Sound {
   }
 
   #listenToPage(): void {
-    const { selection, structures, trenches } = this.#player;
+    const { finished, selection } = this.#player;
     if (selection.version !== this.#selection) {
       this.#selection = selection.version;
       this.#answers.selected(selection.units);
     }
-    if (trenches.plans !== this.#plans) {
-      this.#plans = trenches.plans;
-      this.#answers.trenches(trenches.plans);
-    }
-    if (structures.all !== this.#structures) {
-      this.#structures = structures.all;
-      this.#answers.structures(structures.all);
-    }
+    // Elsewhere there is an alert once they are through with everything.
+    if (finished.some(({ x, z }) => this.#view.sees(x, z))) this.#answer("ui-finished");
   }
 
   #say(sound: SoundName, x: number, z: number, delay: number, level: number): void {

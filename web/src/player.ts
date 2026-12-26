@@ -22,6 +22,7 @@ import { decodeWork } from "./sim/work.ts";
 import { type Caller, Structures, type Visit, visit } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
 import { inTheWay } from "./words.ts";
+import { type Place, Works } from "./works.ts";
 import { type Hint, offerOf, type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
 export const PLAYER = 0;
@@ -56,6 +57,9 @@ function aboutTrenches(count: number, left: boolean): string {
 export class Player {
   readonly selection = new Selection();
   readonly roster = new Roster();
+  readonly works = new Works(PLAYER);
+  /** Where our engineers have finished something since the last frame. */
+  finished: readonly Place[] = [];
   /** Shows where everybody is going, not just the selected units. */
   showAllRoutes = false;
   /** Set by a tool of the developer panel that wants the left button. */
@@ -201,6 +205,7 @@ export class Player {
     this.trenches.reset();
     this.structures.reset();
     this.roster.clear();
+    this.works.clear();
     this.#bench.reset();
     this.#visited = undefined;
   }
@@ -444,8 +449,10 @@ export class Player {
   /** Shows how far everything unfinished has come. */
   #updateSites(): void {
     const [structures, trenches] = [this.structures.all, this.trenches.plans];
+    this.finished = [];
     if (structures !== this.#built[0] || trenches !== this.#built[1]) {
       this.#built = [structures, trenches];
+      this.finished = [...this.works.trenches(trenches), ...this.works.structures(structures)];
       this.#sites = worksites(structures, this.#sim.info?.structures ?? [], trenches, PLAYER);
       this.#badges.update(this.#sites);
     }
@@ -562,6 +569,7 @@ export class Player {
 
   #order(action: Action): void {
     this.ordered(action);
+    this.works.ordered(action);
     void this.#sim.call("command", { player: PLAYER, action });
     this.#nextRoutes = 0;
   }

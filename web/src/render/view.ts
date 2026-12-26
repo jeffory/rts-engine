@@ -172,6 +172,14 @@ export class View {
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
   }
 
+  /** Whether the player can see a place now. A strip along the edges does not count. */
+  sees(x: number, z: number): boolean {
+    const at = this.onPage(x, z);
+    if (!at) return false;
+    const [across, down] = [at.x / innerWidth, at.y / innerHeight];
+    return across > 0.02 && across < 0.98 && down > 0.02 && down < 0.94;
+  }
+
   /** Everyone as they appear on the page now, for selecting. */
   bodies(frame: Frame): Body[] {
     const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();

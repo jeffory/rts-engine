@@ -909,6 +909,36 @@ Known limits:
 - A tank that stands still does not turn its front to an enemy who comes from the side. Only its turret does. The player has to do that.
 - Shells of a mortar do more from behind as well, but show no arc.
 
+## Alerts
+
+**What happens elsewhere is a line above the minimap, a mark on it, and a sound.** The eye goes to the minimap anyway to see where it is, so the words stand next to it. The newest line is at the bottom, and there are three at most. The line about reinforcements used to be at the top in the middle. It is one of them now, because it is the same kind of news, and it can be clicked there.
+
+**Nothing is said about what is on the screen.** A line also goes once its place has been in view for a second, however the player got there. A narrow strip along the edges of the screen does not count as seen, because half a squad at the edge is easy to miss.
+
+**There are two levels, and they differ in shape, size, sound and time.** Attacks, reinforcements and finished work are pale words on glass, four corners on the minimap, and are there for 8 seconds. A lost unit, a bunker in danger and the enemy on the post are filled plates with a cut corner and larger words, a filled mark with an exclamation mark, and stay for 16 seconds. The plate is the one that a post in danger has already. An important line never makes way for an ordinary one.
+
+**A fight is told once, and it is over when nobody was hit for 30 seconds.** It is a place with 40 metres around it, and it stays where it began. If it moved along with everybody who joins, a whole front would be one fight, and nobody would hear of its other end. Whoever comes under fire nearby is added to the line that is there, without a sound. A squad that runs away under fire takes its fight along. One that began before the player's eyes is known, and is not told when he looks away. The alternative was a time for each unit in which it says nothing more. Then five squads in one trench would say it five times.
+
+**That is quiet enough.** `gap-held` lasts eleven minutes. With the camera at the post there are 6 alerts in it, all for reinforcements. From a corner where nothing of the battle can be seen there are 14: the same 6, another 6 for fights in eight waves, one for finished work and one for the only loss.
+
+**A bunker is in danger when it is hit with less than half of it left.** That is also when it begins to smoke. It is told again only after it was mended to three quarters. When it falls, that takes the place of the warning. It is ours if we are inside, or if nobody is and we built it.
+
+**Finished work is told when the engineers have nothing left to do, not for each piece.** They go on to nearby work by themselves, and a line for every bunker on the way would say what they do and not what the player has to do. Whoever is told to stop or to go elsewhere has nothing to report, and neither has a squad that finished nothing. The latch that is heard for each piece is now only heard when it is on the screen. It also closes for a repair.
+
+**The post is told once each time it is taken.** The red plate at the upper left says so already, for as long as it lasts, but it cannot be clicked. The line leads there.
+
+**C goes to the last alert, and again to the one before.** The letter stands on the line where it leads next. Whatever happened in the same place is one stop, so each press leads somewhere else. After the last of them it begins again, and a new alert is always first. The ten last ones are kept, also when their line is gone. Those about units who are still there go along with them. Space is what many games use for this, but it pauses here.
+
+**The lines go by the clock and the fights by the battle.** At four times the speed a line can be read for as long as ever. During a pause no line goes away, except one that the player looks at. Orders during a pause show at once what will be done, and that is no news.
+
+**It uses the sounds that are there.** An attack has the click of a radio, reinforcements the wooden marker, finished work the latch, a loss or a bunker in danger the dull buzz, and the post the horn. New ones would cost money, and these have to be judged by ear first. Of several alerts at once the most pressing one is heard. For 3 seconds after that only something more pressing is.
+
+**It costs next to nothing.** In `big-battle` at 1920x1080 the page works 0.14 to 0.19 ms on it in a frame, and 0.6 ms at the 95th percentile. Four runs of 12 seconds each way, in turns, had 2 late frames of 2,884 with alerts and none of 2,884 without.
+
+**A mark near the edge of the minimap is moved in until all of it shows.** Reinforcements arrive right at the edge of the map.
+
+Things that can still change: the times, whether an attack needs a sound at all, and sounds of their own. The buzz also means that an order cannot be carried out, and the horn that a wave comes.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

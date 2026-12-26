@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Obstacle } from "./sim/obstacle.ts";
-import { clock, count, inTheWay, label, listed, short, waitsFor } from "./words.ts";
+import { clock, count, counted, inTheWay, label, listed, short, waitsFor } from "./words.ts";
 
 test("kinds of units have names that can be read", () => {
   expect(label("rifle_squad", 1)).toBe("Rifle squad");
@@ -39,6 +39,13 @@ test("whoever is in the way is named, with what will come of it", () => {
   expect(said("stuck")).toEqual(Array(2).fill("A tank in the way cannot get out"));
   expect(said("enemy")).toEqual(Array(2).fill("An enemy tank is in the way"));
   expect(said("wreck", -1)).toEqual(Array(2).fill("A wreck is in the way"));
+});
+
+test("single units are counted by their kind", () => {
+  expect(counted([{ kind: 1 }, { kind: 0 }, { kind: 1 }])).toEqual([
+    { kind: 1, count: 2 },
+    { kind: 0, count: 1 },
+  ]);
 });
 
 test("times are written as minutes and seconds", () => {

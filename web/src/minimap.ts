@@ -4,6 +4,7 @@
  * page and its frame are in `sight.css`, and it fills whatever size it has there.
  */
 
+import { type AlertLog, isGrave } from "./alerts/log.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { outline } from "./minimap/outline.ts";
@@ -31,10 +32,23 @@ const BORDER = 2.2;
 const BUNKER = { width: 9, height: 7 };
 /** A ring around whoever is under fire. */
 const STRUCK = 7.5;
+/** Half of an alert, how thick its corners are, and how long those are. A ring fits inside. */
+const ALERT = { half: 12, line: 2, corner: 6 };
+/** An important one is a filled square on its point. */
+const GRAVE = 8.5;
+/** A new one draws the eye to it with a ring that opens, for so many seconds. */
+const OPENING = { seconds: 1.2, radius: 30 };
 /** Kept, as this is needed for every frame. */
 const NO_DASHES: number[] = [];
 /** An order is marked by a ring that closes in on the place. */
 const [PING, PING_AT_FIRST] = [2, 9];
+
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
 
 function layer(): CanvasRenderingContext2D {
   const context = document.createElement("canvas").getContext("2d");
@@ -47,6 +61,7 @@ export class Minimap {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: Player;
+  readonly #alerts: AlertLog;
   /** One pixel for each cell. Not on the page, as it is scaled. */
   readonly #ground = layer();
   #pixels = new ImageData(1, 1);
@@ -67,8 +82,9 @@ export class Minimap {
   #pinged = false;
   #pointed = false;
 
-  constructor(view: View, sim: SimClient, player: Player) {
+  constructor(view: View, sim: SimClient, player: Player, alerts: AlertLog) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
+    this.#alerts = alerts;
     const { element } = this;
     element.id = "minimap";
     element.setAttribute("role", "img");
@@ -168,6 +184,59 @@ export class Minimap {
     this.#drawUnits(context, LINE, true, false);
     this.#drawUnits(context, AMBER, true, true);
     if (bright) this.#ringStruck(context);
+    this.#drawAlerts(context);
+  }
+
+  /** Where to draw a mark for a place, so that all of it is on the map. */
+  #within({ x, z }: { x: number; z: number }, half: number): [x: number, z: number] {
+    const edge = (half + 1) * this.#ratio;
+    const { width, height } = this.#field.canvas;
+    const keep = (at: number, size: number) => Math.min(size - edge, Math.max(edge, at));
+    return [keep(x * this.#scale, width), keep(z * this.#scale, height)];
+  }
+
+  /** Four corners around the place, or a sign that nobody can miss. */
+  #drawAlerts(context: CanvasRenderingContext2D): void {
+    const px = this.#ratio;
+    for (const alert of this.#alerts.shown) {
+      const { kind, age } = alert;
+      const [x, z] = this.#within(alert, ALERT.half);
+      const grave = isGrave(kind);
+      if (age < OPENING.seconds) {
+        const share = age / OPENING.seconds;
+        context.beginPath();
+        context.arc(x, z, OPENING.radius * share * px, 0, 2 * Math.PI);
+        context.lineWidth = 3 * (1 - share) * px;
+        context.strokeStyle = grave ? RED : LINE;
+        context.stroke();
+      }
+      context.beginPath();
+      if (grave) {
+        const half = GRAVE * px;
+        context.moveTo(x, z - half);
+        context.lineTo(x + half, z);
+        context.lineTo(x, z + half);
+        context.lineTo(x - half, z);
+        context.closePath();
+        this.#cut(context, RED);
+        context.fillStyle = DARK;
+        context.fillRect(x - px, z - 4.5 * px, 2 * px, 5.5 * px);
+        context.fillRect(x - px, z + 2.2 * px, 2 * px, 2 * px);
+        continue;
+      }
+      const [half, corner] = [ALERT.half * px, ALERT.corner * px];
+      for (const [right, down] of CORNERS) {
+        context.moveTo(x + right * half, z + down * (half - corner));
+        context.lineTo(x + right * half, z + down * half);
+        context.lineTo(x + right * (half - corner), z + down * half);
+      }
+      context.lineWidth = (ALERT.line + 2) * px;
+      context.strokeStyle = DARK;
+      context.stroke();
+      context.lineWidth = ALERT.line * px;
+      context.strokeStyle = LINE;
+      context.stroke();
+    }
   }
 
   /** How far the selected units can shoot, and how far after an order. */

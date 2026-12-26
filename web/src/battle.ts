@@ -1,46 +1,29 @@
 /** Starts battles, says how they stand, and shows how they ended. */
 
 import { GAME_DATA, scenarioText } from "./content.ts";
-import { PLAYER, type Player } from "./player.ts";
+import type { Player } from "./player.ts";
 import type { View } from "./render/view.ts";
-import { make, show, write } from "./sight/dom.ts";
+import { make, show } from "./sight/dom.ts";
 import { EndPanel } from "./sight/end.ts";
 import { PostMark } from "./sight/post.ts";
 import { TimeScale } from "./sight/time-scale.ts";
 import { decodeBattle } from "./sim/battle.ts";
 import type { SimClient } from "./sim/client.ts";
-import { listed } from "./words.ts";
 
 const REFRESH_MS = 200;
-/** How long it says who has just joined us. */
-const NOTICE_MS = 9_000;
-
-/** Units of a player that were not there before, counted by kind. */
-export function newcomers(
-  known: ReadonlySet<number>,
-  members: readonly { unit: number; owner: number; kind: number }[],
-  player: number,
-): { kind: number; count: number }[] {
-  const fresh = new Map<number, number>();
-  for (const { unit, owner, kind } of members) {
-    if (owner === player && !known.has(unit)) fresh.set(unit, kind);
-  }
-  const counts = new Map<number, number>();
-  for (const kind of fresh.values()) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  return [...counts].map(([kind, count]) => ({ kind, count }));
-}
 
 export class Battle {
   /** Told when a wave comes and how the battle ends. */
   happened: (what: "wave" | "won" | "lost") => void = () => {};
+  /** Told as soon as another battle has begun. */
+  began: () => void = () => {};
 
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: Player;
   readonly #post = new PostMark();
   readonly #time = new TimeScale();
-  readonly #notice = make("p", "notice");
-  readonly #banner = make("section", "", this.#post.element, this.#time.element, this.#notice);
+  readonly #banner = make("section", "", this.#post.element, this.#time.element);
   readonly #end = new EndPanel(() => this.again());
   #name = "";
   /** Counts battles, so that late answers about the last one are ignored. */
@@ -49,8 +32,7 @@ export class Battle {
   #loaded = 0;
   #next = 0;
   #over = false;
-  #ours: Set<number> | undefined;
-  #noticeUntil = 0;
+  #taken = false;
   /** How many waves were still to come. */
   #coming: number | undefined;
 
@@ -58,10 +40,19 @@ export class Battle {
   constructor(view: View, sim: SimClient, player: Player, page: HTMLElement) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
     this.#banner.id = "battle";
-    this.#notice.setAttribute("role", "status");
     page.append(this.#banner);
     document.body.append(this.#end.element);
     this.#clear();
+  }
+
+  /** Whether it is won or lost. */
+  get over(): boolean {
+    return this.#over;
+  }
+
+  /** Whether the enemy has the post to themselves. */
+  get taken(): boolean {
+    return this.#taken;
   }
 
   /** The same battle once more, but not the same luck. A pause ends with the last one. */
@@ -87,6 +78,7 @@ export class Battle {
     };
     this.#view.commands.post = post ?? undefined;
     if (post) this.#view.rig.jump({ x: post.x, z: post.z, distance: 74 });
+    this.began();
   }
 
   /** Call once per drawn frame. */
@@ -94,7 +86,6 @@ export class Battle {
     if (this.#loaded !== this.#run || this.#over) return;
     if (now < this.#next || !this.#sim.info?.hold) return;
     this.#next = now + REFRESH_MS;
-    this.#greet(now);
     void this.#refresh(this.#run);
   }
 
@@ -113,6 +104,7 @@ export class Battle {
     }
     if (status.coming < (this.#coming ?? 0)) this.happened("wave");
     this.#coming = status.coming;
+    this.#taken = status.post === "taken";
     const { info } = this.#sim;
     this.#post.update(status, info?.hold?.seconds ?? 0, info?.briefing ?? "");
     this.#time.update(status, info?.unit_kinds ?? []);
@@ -120,32 +112,10 @@ export class Battle {
     this.#view.commands.alarm = status.overrun > 0;
   }
 
-  /** Says who has just arrived to help. */
-  #greet(now: number): void {
-    const { newest } = this.#sim.playback;
-    if (!newest) return;
-    const members = Array.from({ length: newest.count }, (_, i) => ({
-      unit: newest.unitIds[i] ?? 0,
-      owner: newest.ownerOf(i),
-      kind: newest.kindOf(i),
-    }));
-    const fresh = this.#ours ? newcomers(this.#ours, members, PLAYER) : [];
-    this.#ours ??= new Set();
-    for (const { unit, owner } of members) if (owner === PLAYER) this.#ours.add(unit);
-    if (fresh.length > 0) {
-      this.#noticeUntil = now + NOTICE_MS;
-      const who = listed(fresh, this.#sim.info?.unit_kinds ?? []);
-      write(this.#notice, `Reinforcements have arrived: ${who}`);
-    }
-    show(this.#notice, now < this.#noticeUntil);
-  }
-
   #clear(): void {
-    this.#over = false;
+    this.#over = this.#taken = false;
     this.#coming = undefined;
-    this.#ours = undefined;
-    this.#noticeUntil = 0;
-    this.#banner.hidden = this.#notice.hidden = true;
+    this.#banner.hidden = true;
     this.#time.reset();
     this.#end.hide();
     this.#view.commands.alarm = false;

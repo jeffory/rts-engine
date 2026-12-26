@@ -1,0 +1,102 @@
+/**
+ * Tells the player what happens elsewhere: with a line above the minimap, a mark
+ * on it and a sound. C and a click lead there.
+ */
+
+import { Calls } from "./alerts/calls.ts";
+import { AlertLines } from "./alerts/lines.ts";
+import { type Alert, AlertLog } from "./alerts/log.ts";
+import { type AlertKind, Lookout } from "./alerts/lookout.ts";
+import type { Battle } from "./battle.ts";
+import { PLAYER, type Player } from "./player.ts";
+import type { View } from "./render/view.ts";
+import type { SimClient } from "./sim/client.ts";
+
+const KEY = "KeyC";
+
+export class Alerts {
+  readonly log = new AlertLog();
+  /** Told what an alert is about when it has to be heard. */
+  raised: (kind: AlertKind) => void = () => {};
+
+  readonly #view: View;
+  readonly #sim: SimClient;
+  readonly #player: Player;
+  readonly #battle: Battle;
+  readonly #lookout = new Lookout(PLAYER);
+  readonly #calls = new Calls();
+  readonly #lines = new AlertLines((alert) => this.#go(alert));
+  /** What was looked at last. Some of it arrives a little after the units. */
+  #seen: readonly unknown[] = [];
+
+  /** The lines go into `page`. */
+  constructor(view: View, sim: SimClient, player: Player, battle: Battle, page: HTMLElement) {
+    [this.#view, this.#sim, this.#player, this.#battle] = [view, sim, player, battle];
+    page.append(this.#lines.element);
+    addEventListener("keydown", (event) => {
+      const { target } = event;
+      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      if (event.code !== KEY) return;
+      const { next } = this.log;
+      if (next) this.#go(next);
+      else player.refused();
+    });
+  }
+
+  /** For a new battle. */
+  clear(): void {
+    this.log.clear();
+    this.#lookout.clear();
+    this.#seen = [];
+  }
+
+  /** Call once per drawn frame, with the real time that has passed. */
+  frame(seconds: number): void {
+    if (this.#battle.over) this.log.clear();
+    else this.#look();
+    const { units } = this.#player.roster;
+    const structures = this.#player.structures.all;
+    for (const alert of this.log.shown) {
+      const { structure } = alert;
+      if (structure === undefined || alert.kind !== "bunker") continue;
+      alert.percent = structures.find(({ id }) => id === structure)?.health ?? alert.percent;
+    }
+    this.log.pass(
+      seconds,
+      this.#sim.pace.paused,
+      (x, z) => this.#view.sees(x, z),
+      (unit) => units.get(unit),
+    );
+    this.#calls.pass(seconds);
+    this.#lines.update(this.log.shown, this.log.next, this.#sim.info?.unit_kinds ?? []);
+  }
+
+  #look(): void {
+    const { newest } = this.#sim.playback;
+    const { finished, roster, structures, works } = this.#player;
+    if (!newest) return;
+    const now = [newest, structures.all, this.#battle.taken];
+    if (finished.length === 0 && now.every((part, i) => part === this.#seen[i])) return;
+    this.#seen = now;
+    const { tick } = newest;
+    const news = this.#lookout.look(
+      tick,
+      {
+        units: roster.units.values(),
+        structures: structures.all,
+        taken: this.#battle.taken ? this.#view.commands.post : undefined,
+        through: works.through(roster.units.values(), tick),
+      },
+      (x, z) => this.#view.sees(x, z),
+    );
+    const raised = news.filter((some) => this.log.add(some));
+    const heard = this.#calls.next(raised.map(({ kind }) => kind));
+    if (heard) this.raised(heard);
+  }
+
+  #go(alert: Alert): void {
+    this.log.visit(alert);
+    this.#view.rig.glide(alert.x, alert.z);
+  }
+}

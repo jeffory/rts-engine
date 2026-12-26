@@ -23,6 +23,9 @@ export interface UnitState {
   unit: number;
   owner: number;
   kind: number;
+  /** The middle of its members. */
+  x: number;
+  z: number;
   /** Of everyone alive, in percent, best first. */
   health: number[];
   pinned: boolean;
@@ -73,6 +76,8 @@ export class Roster {
       const state = this.#stateOf(snapshot.unitIds[i] ?? -1, packed);
       if (state.seenAt !== look) begin(state, packed, look);
       state.health.push(healthIn(snapshot.state[i] ?? 0));
+      state.x += snapshot.xOf(i);
+      state.z += snapshot.zOf(i);
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
       if (isInside(packed)) state.inside = true;
       if (hasTarget(packed)) state.firedAt = tick;
@@ -83,6 +88,8 @@ export class Roster {
         this.units.delete(unit);
         continue;
       }
+      state.x /= state.health.length;
+      state.z /= state.health.length;
       state.health.sort((a, b) => b - a);
       state.firing = tick - state.firedAt < CALM_TICKS;
       if (state.order !== Order.None || state.inside || state.struck) state.busyAt = tick;
@@ -130,6 +137,8 @@ export class Roster {
       unit,
       owner: ownerIn(packed),
       kind: kindIn(packed),
+      x: 0,
+      z: 0,
       health: [],
       pinned: false,
       struck: false,
@@ -148,7 +157,7 @@ export class Roster {
 
 function begin(state: UnitState, packed: number, look: number): void {
   state.seenAt = look;
-  state.health.length = 0;
+  state.health.length = state.x = state.z = 0;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
   state.struck = state.inside = false;

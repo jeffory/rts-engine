@@ -59,5 +59,12 @@ export function waitsFor(obstacle: Obstacle, kinds: readonly Named[]): string {
   return `Waiting for ${one(kinds[obstacle.kind])} to move`;
 }
 
+/** How many there are of each kind. */
+export function counted(units: readonly { kind: number }[]): { kind: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const { kind } of units) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => ({ kind, count }));
+}
+
 export const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

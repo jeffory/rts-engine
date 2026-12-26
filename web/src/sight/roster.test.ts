@@ -27,6 +27,7 @@ interface Member {
   id: number;
   unit: number;
   kind?: number;
+  at?: [x: number, z: number];
   health?: number;
   fear?: number;
   flags?: number;
@@ -46,6 +47,8 @@ function snapshot(members: readonly Member[], tick = 1): Snapshot {
       ({ kind = 0, flags = 0, order = Order.None }) => kind | (flags << 24) | (order << 29),
     ),
     state: column(({ health = 100, fear = 0 }) => health | (fear << 8)),
+    xOf: (i: number) => members[i]?.at?.[0] ?? 0,
+    zOf: (i: number) => members[i]?.at?.[1] ?? 0,
   } as Snapshot;
 }
 
@@ -59,6 +62,17 @@ function seen(...snapshots: Snapshot[]): Roster {
 }
 
 describe("the roster", () => {
+  test("a unit is in the middle of its members", () => {
+    const roster = seen(
+      snapshot([{ id: 1, unit: 3, at: [90, 90] }]),
+      snapshot([
+        { id: 1, unit: 3, at: [10, 40] },
+        { id: 2, unit: 3, at: [20, 60] },
+      ]),
+    );
+    expect(roster.units.get(3)).toMatchObject({ x: 15, z: 50 });
+  });
+
   test("lists the health of everyone alive, best first", () => {
     const roster = seen(
       snapshot([

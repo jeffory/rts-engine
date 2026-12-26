@@ -1,3 +1,4 @@
+import { Alerts } from "./alerts.ts";
 import { Sound } from "./audio/sound.ts";
 import { Battle } from "./battle.ts";
 import { showBuildStamp } from "./build-stamp.ts";
@@ -36,11 +37,13 @@ const rightButton = new RightButton(surface);
 const cameraInput = new CameraInput(surface, view, rightButton);
 const player = new Player(view, sim, surface, rightButton, page);
 const battle = new Battle(view, sim, player, page);
-const minimap = new Minimap(view, sim, player);
+const alerts = new Alerts(view, sim, player, battle, page);
+battle.began = () => alerts.clear();
+const minimap = new Minimap(view, sim, player, alerts.log);
 cameraInput.zoomOver(page);
 cameraInput.resting = () => minimap.pointed;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
-const sound = new Sound(view, sim, player, battle);
+const sound = new Sound(view, sim, player, battle, alerts);
 const pace = new Pace(sim);
 const menu = new Menu(() => battle.again(), pace.mark.buttons);
 const corner = make("div", "corner", pace.mark.speed, volumeMark(sound.volume), menu.element);
@@ -60,7 +63,7 @@ status.hidden = true;
 sound.load();
 
 const panel = import.meta.env.DEV ? new DevPanel(view, sim, surface, player) : undefined;
-if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle, sound);
+if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle, alerts, sound);
 
 let last = performance.now();
 function draw(now: number): void {
@@ -70,6 +73,7 @@ function draw(now: number): void {
   const events = sim.playback.takeEvents();
   player.frame(now);
   battle.frame(now);
+  alerts.frame(seconds);
   pace.frame();
   const { frame } = sim.playback;
   view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());

@@ -3,6 +3,7 @@
  * console use it. It goes through the same commands as normal play.
  */
 
+import type { Alerts } from "./alerts.ts";
 import type { Sound } from "./audio/sound.ts";
 import type { Battle } from "./battle.ts";
 import { scenarioNames } from "./content.ts";
@@ -20,6 +21,7 @@ export function createDebugApi(
   view: View,
   player: Player,
   battle: Battle,
+  alerts: Alerts,
   sound: Sound,
 ) {
   /** Resolves once the newest snapshot and terrain are on screen. */
@@ -98,6 +100,8 @@ export function createDebugApi(
     async routes(units: number[]) {
       return decodeRoutes(await sim.call("query", { routes: { units } }));
     },
+    /** What the player was told, the last one first. */
+    alerts: () => alerts.log.all,
     /** What can be heard now, and how often each sound was in this battle. */
     sounds: () => sound.state,
     /** Where the dead lie. */

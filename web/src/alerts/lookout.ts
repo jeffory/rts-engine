@@ -1,0 +1,182 @@
+/**
+ * Finds what the player should be told, because it matters and is not on the
+ * screen. Knows nothing about the page. All times are those of the battle.
+ */
+
+import type { Held } from "../render/structure-view.ts";
+import type { Place } from "../works.ts";
+
+export type AlertKind = "attack" | "lost" | "bunker" | "fallen" | "post" | "help" | "work";
+
+export interface Member {
+  unit: number;
+  kind: number;
+}
+
+export interface News extends Place {
+  kind: AlertKind;
+  /** Whom it is about, if it is about units. */
+  units: readonly Member[];
+  /** It adds these units to a fight that was told already. */
+  joins: boolean;
+  /** Which bunker it is about, and what is left of it. */
+  structure?: number;
+  percent?: number;
+}
+
+/** What has to be known about a unit. */
+export interface Watched extends Member, Place {
+  owner: number;
+  /** It is being shot at. */
+  struck: boolean;
+}
+
+export interface Scene {
+  units: Iterable<Watched>;
+  structures: readonly Pick<Held, "id" | "owner" | "holder" | "finished" | "health" | "x" | "z">[];
+  /** The post, while the enemy has it to themselves. */
+  taken: Place | undefined;
+  /** Units that have just finished all their work. */
+  through: readonly number[];
+}
+
+/** What happens no further apart than this happens in one place. */
+export const NEAR_M = 40;
+/** A fight is over when nobody was hit for this long. The next shot begins another one. */
+const CALM_TICKS = 600;
+/** A bunker is in danger from here on, which is also when it begins to smoke. */
+const DANGER = 50;
+/** It has to be mended this far before it can be in danger again. */
+const SAFE = 75;
+
+interface Fight extends Place {
+  last: number;
+  told: boolean;
+}
+
+const apart = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+export class Lookout {
+  readonly #player: number;
+  /** Our units at the last look. Undefined before the first one. */
+  #units: Map<number, Member & Place> | undefined;
+  #fights: Fight[] = [];
+  /** The fight that a unit is in, and when it was last hit. */
+  readonly #fighting = new Map<number, { fight: Fight; at: number }>();
+  /** What is left of our bunkers. */
+  #bunkers = new Map<number, Place & { health: number }>();
+  readonly #warned = new Set<number>();
+  #post = { told: false, taken: Number.NEGATIVE_INFINITY };
+
+  constructor(player: number) {
+    this.#player = player;
+  }
+
+  /** For a new battle. */
+  clear(): void {
+    this.#units = undefined;
+    this.#fights = [];
+    this.#fighting.clear();
+    this.#bunkers.clear();
+    this.#warned.clear();
+    this.#post = { told: false, taken: Number.NEGATIVE_INFINITY };
+  }
+
+  /** What is new since the last look and cannot be seen. */
+  look(tick: number, scene: Scene, sees: (x: number, z: number) => boolean): News[] {
+    const hidden = ({ x, z }: Place) => !sees(x, z);
+    const ours = [...scene.units].filter(({ owner }) => owner === this.#player);
+    const known = this.#units;
+    this.#units = new Map(ours.map(({ unit, kind, x, z }) => [unit, { unit, kind, x, z }]));
+    const now = this.#units;
+    const gone = [...(known?.values() ?? [])].filter(({ unit }) => !now.has(unit));
+    const fresh = known ? ours.filter(({ unit }) => !known.has(unit)) : [];
+    const through = scene.through.flatMap((unit) => now.get(unit) ?? []);
+    for (const { unit } of gone) this.#fighting.delete(unit);
+    return [
+      ...gather("help", fresh.filter(hidden)),
+      ...gather("work", through.filter(hidden)),
+      ...this.#hits(tick, ours, hidden),
+      ...this.#damage(scene.structures, hidden),
+      ...gather("lost", gone.filter(hidden)),
+      ...this.#standing(tick, scene.taken, hidden),
+    ];
+  }
+
+  /**
+   * A fight stays where it began. If it went along with everybody who joins, a
+   * whole front would be one, and nobody would hear of its other end.
+   */
+  #hits(tick: number, ours: readonly Watched[], hidden: (at: Place) => boolean): News[] {
+    const news: News[] = [];
+    this.#fights = this.#fights.filter(({ last }) => tick - last <= CALM_TICKS);
+    for (const { unit, kind, x, z, struck } of ours) {
+      if (!struck) continue;
+      const before = this.#fighting.get(unit);
+      let fight = before && tick - before.at <= CALM_TICKS ? before.fight : undefined;
+      if (!fight) {
+        const at = { x, z };
+        fight = this.#fights.find((other) => apart(other, at) <= NEAR_M);
+        const joins = fight !== undefined;
+        if (!fight) {
+          fight = { x, z, last: tick, told: hidden(at) };
+          this.#fights.push(fight);
+        }
+        if (fight.told && hidden(at)) {
+          news.push({ kind: "attack", x, z, units: [{ unit, kind }], joins });
+        }
+      }
+      fight.last = tick;
+      this.#fighting.set(unit, { fight, at: tick });
+    }
+    return news;
+  }
+
+  #damage(structures: Scene["structures"], hidden: (at: Place) => boolean): News[] {
+    const news: News[] = [];
+    const now = new Map<number, Place & { health: number }>();
+    for (const { id, owner, holder, finished, health, x, z } of structures) {
+      if (!finished || (holder ?? owner) !== this.#player) continue;
+      now.set(id, { x, z, health });
+      if (health >= SAFE) this.#warned.delete(id);
+      const hit = health < (this.#bunkers.get(id)?.health ?? 0);
+      if (!hit || health >= DANGER || this.#warned.has(id) || !hidden({ x, z })) continue;
+      this.#warned.add(id);
+      news.push({ kind: "bunker", x, z, units: [], joins: false, structure: id, percent: health });
+    }
+    const all = new Set(structures.map(({ id }) => id));
+    for (const [id, { x, z }] of this.#bunkers) {
+      if (all.has(id) || !hidden({ x, z })) continue;
+      news.push({ kind: "fallen", x, z, units: [], joins: false, structure: id });
+    }
+    this.#bunkers = now;
+    return news;
+  }
+
+  #standing(tick: number, taken: Place | undefined, hidden: (at: Place) => boolean): News[] {
+    if (!taken) return [];
+    const post = this.#post;
+    if (tick - post.taken > CALM_TICKS) post.told = false;
+    post.taken = tick;
+    if (post.told || !hidden(taken)) return [];
+    post.told = true;
+    return [{ kind: "post", x: taken.x, z: taken.z, units: [], joins: false }];
+  }
+}
+
+/** One piece of news for each place where some of these are, in the middle of them. */
+function gather(kind: AlertKind, units: readonly (Member & Place)[]): News[] {
+  const groups: (Member & Place)[][] = [];
+  for (const one of units) {
+    const group = groups.find(([first]) => first && apart(first, one) <= NEAR_M);
+    if (group) group.push(one);
+    else groups.push([one]);
+  }
+  return groups.map((group) => ({
+    kind,
+    x: group.reduce((sum, { x }) => sum + x, 0) / group.length,
+    z: group.reduce((sum, { z }) => sum + z, 0) / group.length,
+    units: group.map(({ unit, kind }) => ({ unit, kind })),
+    joins: false,
+  }));
+}

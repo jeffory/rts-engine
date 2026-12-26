@@ -30,7 +30,9 @@ test("waves count down, help is announced, and the battle can be won", async ({ 
   await expect(countdown).toHaveText(/^0:\d\d$/);
   await page.evaluate(() => window.rts?.step(200));
   await expect(banner).toContainText("No more waves");
-  await expect(banner).toContainText("Reinforcements have arrived: 1 engineer squad");
+  // They arrive outside the view.
+  const help = page.locator("#alerts button").filter({ hasText: "Reinforcements" });
+  await expect(help).toContainText("1 engineer squad");
 
   await page.evaluate(() => window.rts?.step(1200));
   const outcome = page.getByRole("dialog", { name: "You held the post" });
