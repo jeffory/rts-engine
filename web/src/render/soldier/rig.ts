@@ -14,6 +14,8 @@ export const [PELVIS, TORSO, HEAD, WEAPON, LEFT_LEG, RIGHT_LEG] = [0, 1, 2, 3, 4
  * is the tool of those who have one, or the legs of the gun.
  */
 export const [LEFT_ARM, RIGHT_ARM, TOOL] = [10, 13, 16];
+/** Of a gun with legs, if they turn. */
+export const BARRELS = 17;
 
 /** `prepare-model.ts` hangs the weapon and the tool this far ahead. */
 const [WEAPON_AHEAD_M, TOOL_AHEAD_M] = [0.9, 2.4];
@@ -95,11 +97,13 @@ export interface Rig {
   };
   /** For a gun with legs: what they turn about, and the middle between their feet. */
   bipod?: { hinge: Spot; feet: Spot };
+  /** For one with barrels that turn: the middle between them, at their back end. */
+  barrels?: Spot;
 }
 
 /** How many bones it has. */
-export const bonesIn = ({ tool, bipod }: Pick<Rig, "tool" | "bipod">): number =>
-  tool || bipod ? TOOL + 1 : TOOL;
+export const bonesIn = ({ tool, bipod, barrels }: Rig): number =>
+  barrels ? BARRELS + 1 : tool || bipod ? TOOL + 1 : TOOL;
 
 /** Where a hand holds an item, in the coordinates of the model. */
 interface Grip {
@@ -145,6 +149,8 @@ interface Measured {
   tool?: Carried & { hold: Place };
   stands?: { base: Spot; ahead: number; aside: number; right: Grip };
   bipod?: { hinge: Spot; feet: Spot };
+  /** What is ahead of this turns about it. */
+  barrels?: Spot;
 }
 
 /** All of them are built alike. Those with a pack stand `back` in the model by so much. */
@@ -191,20 +197,27 @@ const ENGINEER = {
   },
 } satisfies Partial<Measured>;
 
+const RIFLEMAN = {
+  ...body(0),
+  arm: {
+    shoulder: [0.235, 1.65, 0.04],
+    elbow: [0.56, 1.63, 0.06],
+    wrist: [0.885, 1.615, -0.085],
+    fingertips: [1.07, 1.585, -0.112],
+  },
+  // Nothing is.
+  packFrom: 1,
+} satisfies Partial<Measured>;
+
+/** The middle of the minigun. The chute on its right side moves it off the middle of the item. */
+const MINIGUN_X = -0.0855;
+
 /** Measured on the models, in their own coordinates: metres, facing -z. */
 const MEASURED: Record<string, Measured> = {
   rifleman: {
-    ...body(0),
+    ...RIFLEMAN,
     shoulder: [0.19, 1.56, -0.08],
     muzzle: RIFLE_MUZZLE,
-    arm: {
-      shoulder: [0.235, 1.65, 0.04],
-      elbow: [0.56, 1.63, 0.06],
-      wrist: [0.885, 1.615, -0.085],
-      fingertips: [1.07, 1.585, -0.112],
-    },
-    // Nothing is.
-    packFrom: 1,
     aiming: FROM_THE_SHOULDER,
     weapon: RIFLE,
   },
@@ -231,25 +244,20 @@ const MEASURED: Record<string, Measured> = {
       stow: { at: [-0.36, 1.86, 0.1], pitch: Math.PI / 2, yaw: 0, roll: 0 },
     },
   },
-  gunner: {
-    ...body(-0.125),
+  /** The body of the rifleman, as whoever takes the gun over looks the same. */
+  minigunner: {
+    ...RIFLEMAN,
     // From the hip, as it is heavy.
-    shoulder: [0.21, 1.36, -0.22],
-    muzzle: [0, 1.12, -2.13],
-    arm: {
-      shoulder: [0.235, 1.63, -0.095],
-      elbow: [0.56, 1.605, -0.065],
-      wrist: [0.885, 1.61, -0.2],
-      fingertips: [1.07, 1.58, -0.21],
-    },
-    packFrom: 0.1,
+    shoulder: [0.21, 1.44, -0.095],
+    muzzle: [MINIGUN_X, 1.089, -2.46],
     aiming: { bend: 0.14, twist: 0.45, raise: 0.3, across: 0.3 },
     weapon: {
-      end: [0, 1.1, -1.05],
-      left: { wrist: [-0.05, 0.99, -1.58], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
-      right: { wrist: [0.05, 0.97, -1.17], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
+      end: [MINIGUN_X, 1.04, -1],
+      left: { wrist: [-0.13, 0.94, -1.53], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
+      right: { wrist: [-0.045, 0.9, -1.32], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
     },
-    bipod: { hinge: [0, 1.03, -1.83], feet: [0, 0.75, -1.83] },
+    bipod: { hinge: [MINIGUN_X, 0.975, -1.914], feet: [MINIGUN_X, 0.737, -1.934] },
+    barrels: [MINIGUN_X, 1.089, -1.92],
   },
   mortar: {
     ...body(-0.12),
@@ -294,6 +302,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   const legs = legOf(rig, at, faces);
   const packed = packOf(rig, at, faces);
   const unfolds = bipodOf(rig, at, faces);
+  const turns = barrelsOf(rig, at, faces);
   const { hip, knee, ankle } = rig.leg;
   const { shoulder, elbow, wrist } = rig.arm;
 
@@ -301,7 +310,8 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
     const add = (to: number, amount: number) => carriers.add(to, amount);
     if (z < -WEAPON_AHEAD_M) {
-      add(z < -TOOL_AHEAD_M || unfolds[i] ? TOOL : WEAPON, 1);
+      const tool = unfolds[i] || (rig.tool && z < -TOOL_AHEAD_M);
+      add(tool ? TOOL : turns[i] ? BARRELS : WEAPON, 1);
       carriers.finish(i);
       continue;
     }
@@ -385,12 +395,29 @@ function bipodOf(
   faces: readonly number[],
 ): boolean[] {
   if (!bipod) return [];
-  const pieces = piecesOf(at, faces);
-  const others = new Set<number>();
-  pieces.forEach((piece, i) => {
-    const near = Math.abs(at.getZ(i) - bipod.hinge[2]) < 0.04 && at.getY(i) < bipod.hinge[1];
-    if (!near) others.add(piece);
+  const { hinge } = bipod;
+  return wholePieces(at, faces, (i) => {
+    return Math.abs(at.getZ(i) - hinge[2]) < 0.055 && at.getY(i) < hinge[1] + 0.01;
   });
+}
+
+/** The same for barrels that turn, with the discs that hold them. */
+function barrelsOf(
+  { barrels }: Measured,
+  at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  faces: readonly number[],
+): boolean[] {
+  return barrels ? wholePieces(at, faces, (i) => at.getZ(i) < barrels[2]) : [];
+}
+
+/** Whether each point is on a piece with nothing but points like that. */
+function wholePieces(
+  at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  faces: readonly number[],
+  like: (point: number) => boolean,
+): boolean[] {
+  const pieces = piecesOf(at, faces);
+  const others = new Set(pieces.filter((_, i) => !like(i)));
   return pieces.map((piece) => !others.has(piece));
 }
 
@@ -524,7 +551,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
   const [right, left] = [shift(rig.arm), shift(mirror(rig.arm))];
 
   const shoulder = move(rig.shoulder);
-  const { aiming, weapon, tool, stands, bipod } = rig;
+  const { aiming, weapon, tool, stands, bipod, barrels } = rig;
   const grip = (reach: Reach, { wrist, fingers, palm }: Grip) =>
     grasp(reach, { wrist: move(wrist), fingers, palm });
   const item = ({ end, stow, ...grips }: Carried, hold: THREE.Matrix4): Item => {
@@ -558,6 +585,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
       },
     }),
     ...(bipod && { bipod: { hinge: move(bipod.hinge), feet: move(bipod.feet) } }),
+    ...(barrels && { barrels: move(barrels) }),
   };
 }
 

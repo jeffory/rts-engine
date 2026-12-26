@@ -29,6 +29,8 @@ export interface Situation {
   rests: boolean;
   /** How much higher the ground is to the right and ahead. */
   ground: (right: number, ahead: number) => number;
+  /** How far it was moved in the picture since the last frame, in metres. */
+  went?: { x: number; z: number };
 }
 
 export interface Ledge {
@@ -61,8 +63,11 @@ export interface Actor<P> {
   advance(moved: number, around: Situation, seconds: number): void;
   /** How it holds itself now. Only needed while it is in view. */
   pose(): P;
-  /** How it falls, by the seconds since then. */
-  die(around: Situation): (age: number) => P;
+  /**
+   * How it falls, by the seconds since then. `off` if nothing hit it, but it was
+   * shut down.
+   */
+  die(around: Situation, off?: boolean): (age: number) => P;
 }
 
 export interface Standing {

@@ -77,18 +77,17 @@ export const MANNERS: Record<string, Manner> = {
     sits: [0.75, 0.2],
     reloads: [1, 0.8, 5.2],
   },
-  gunner: {
+  // Nothing is on the back, as the drone carries it.
+  minigunner: {
     ...RIFLE,
     aim: [0.3, 0.3, 0.45],
     carry: [0.1, 0.05, 0],
     prone: [1.445, 0.75, 0.05, 0],
     dropped: [1.76, 0.85],
-    // The box with the belt.
     thick: 0.12,
     kick: 0.5,
     low: 0.14,
     over: 0.8,
-    pack: 0.18,
     // The belt lasts.
     reloads: [Number.POSITIVE_INFINITY, 0, 0],
     setsUp: true,

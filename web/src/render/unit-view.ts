@@ -22,7 +22,6 @@ import {
 import type { TerrainField } from "../terrain/field.ts";
 import { CreatureFigures } from "./creature/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
-import { drawDrone } from "./drone/model.ts";
 import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
@@ -44,8 +43,6 @@ interface Look extends Paint {
   model: string;
   /** The joints it has. */
   body: "soldier" | "creature" | "vehicle" | "drone";
-  /** Stands in for a file that is not there yet. */
-  draw?: () => { geometry: THREE.BufferGeometry; map: THREE.Texture };
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
@@ -60,8 +57,8 @@ const JOINTED = {
   vehicle: VehicleFigures,
   drone: DroneFigures,
 };
-/** How deep the dead sink into the ground at the end, in metres. */
-const SINKS_M = { soldier: 0.6, creature: 0.6, vehicle: 2.6, drone: 0.9 };
+/** How deep each has to sink into the ground until nothing of it is left, in metres. */
+const SINKS_M = { soldier: 0.6, creature: 0.6, vehicle: 2.6, drone: 1.3 };
 
 const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
@@ -70,7 +67,7 @@ const soldier = (model: string, paintBack?: number): Look => {
 };
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
-  machine_gun: soldier("gunner"),
+  machine_gun: soldier("minigunner"),
   mortar: { ...soldier("mortar", 0.2), staysDown: true },
   launcher: soldier("launcher", 0.2),
 };
@@ -80,16 +77,6 @@ const LOOKS: Record<string, Look> = {
   rifle_squad: soldier("rifleman"),
   machine_gun_squad: soldier("rifleman"),
   mortar_squad: soldier("rifleman"),
-  // Its lid is painted.
-  ammo_drone: {
-    model: "ammo_drone",
-    body: "drone",
-    draw: drawDrone,
-    footing: 0,
-    paintFrom: 0.88,
-    paintWidth: 0.5,
-    brightness: 1,
-  },
   carver_pack: {
     model: "creature",
     body: "creature",
@@ -100,6 +87,16 @@ const LOOKS: Record<string, Look> = {
     brightness: 1,
     // From above, the hood looks much the same at both ends.
     snout: { above: 1.28, from: 0.25, to: 0.68 },
+  },
+  // It goes along with a gun and carries the ammunition. Its lid is painted.
+  ammo_drone: {
+    model: "ammo_drone",
+    body: "drone",
+    footing: 0,
+    paintFrom: 0.88,
+    paintWidth: 0.45,
+    brightness: 1.5,
+    staysDown: true,
   },
   // Of both, the roof of the turret is painted, and not the gun.
   light_vehicle: {
@@ -173,6 +170,8 @@ const SINKING_SECONDS = 4;
 /** More bodies than this and the oldest go early. */
 const MOST_FALLEN = 260;
 const BURNT = new THREE.Color(0x14110e);
+/** How much is left of the colour of what is shut down. */
+const FADED = 0.3;
 
 interface Walker {
   x: number;
@@ -185,6 +184,9 @@ interface Walker {
   copy: number | undefined;
   /** How it lies on its tracks. Forgotten while it is out of the picture. */
   rest: Ride | undefined;
+  /** Where it was drawn last, in or out of the picture. */
+  drawnX: number;
+  drawnZ: number;
   /** How it was drawn last, if it was in the picture. */
   last: { standing: Standing; colour: THREE.Color } | undefined;
   /** How much of it is there, from 0 to 1. */
@@ -211,6 +213,11 @@ interface Fallen {
   rest: Rest | undefined;
   /** For those who fell in a trench with a ledge. */
   fall: Fall | undefined;
+  /** The same for a drone, which stays on the floor. */
+  ledge: Ledge | undefined;
+  floor: number;
+  /** Nothing hit it. */
+  shutDown: boolean;
 }
 
 export class UnitView {
@@ -227,6 +234,7 @@ export class UnitView {
   readonly #frustum = new THREE.Frustum();
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
+  readonly #faded = new THREE.Color();
   readonly #steps: FiringSteps;
   readonly #fallen: Fallen[] = [];
   readonly #ledges: Ledges;
@@ -254,18 +262,13 @@ export class UnitView {
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
-    const load = async (url: string) => {
-      const file = await loader.loadAsync(url);
-      const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
-      const { map } = mesh.material as THREE.MeshStandardMaterial;
-      return { geometry: mesh.geometry, map };
-    };
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
-        const { model, draw } = look;
-        const url = FILES[`../models/${model}.glb`];
-        const { geometry, map } = draw && !url ? draw() : await load(url ?? model);
-        const figures = new JOINTED[look.body](model, geometry, map, look, MAX_PER_MODEL);
+        const { model } = look;
+        const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
+        const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
+        const { map } = mesh.material as THREE.MeshStandardMaterial;
+        const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(model, figures);
         this.object.add(figures.mesh);
@@ -300,13 +303,16 @@ export class UnitView {
         place?.between && look.body === "soldier"
           ? fallFrom(place, place.floor, heading, this.#ledges, luck)
           : undefined;
+      const { body } = look;
+      const drops = place?.between && body === "drone";
+      const shutDown = event.type === "death" && event.shutDown === true;
       this.#fallen.push({
         look,
         owner,
         x,
         z,
         heading,
-        turn: fall?.turn ?? (look.body === "vehicle" ? 0 : luck - 0.5),
+        turn: fall?.turn ?? (body === "vehicle" || body === "drone" ? 0 : luck - 0.5),
         age: found ? FOUND_SECONDS : 0,
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
@@ -314,6 +320,9 @@ export class UnitView {
         still: undefined,
         rest: walker?.rest,
         fall,
+        ledge: drops ? this.#ledgeOf(place) : undefined,
+        floor: place?.floor ?? 0,
+        shutDown,
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
@@ -385,6 +394,9 @@ export class UnitView {
             );
       const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
       const { actor, figures } = this.#cast(id, walker, look);
+      const drawn = stay?.between ? stay : { x, z };
+      const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
+      [walker.drawnX, walker.drawnZ] = [drawn.x, drawn.z];
       const whole = owner === this.#player || this.#frame === this.#first;
       walker.part = whole ? 1 : Math.min(1, walker.part + real / FADE_SECONDS);
       walker.last = undefined;
@@ -392,6 +404,7 @@ export class UnitView {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
         const now = situation(ground, x, z, heading, aim, packed, state, stay, walker.y);
         if (stay?.between) now.ledge = this.#ledgeOf(stay);
+        now.went = went;
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
@@ -497,11 +510,13 @@ export class UnitView {
     return copy === undefined ? undefined : figures?.muzzle(copy);
   }
 
-  /** Where the dead are drawn, for tests. */
-  fallen(ground: TerrainField): { x: number; y: number; z: number; age: number }[] {
-    return this.#fallen.map(({ fall, age, ...body }) => {
+  /** Who is dead and where they are drawn, for tests. */
+  fallen(
+    ground: TerrainField,
+  ): { model: string; shutDown: boolean; x: number; y: number; z: number; age: number }[] {
+    return this.#fallen.map(({ look: { model }, shutDown, fall, age, ...body }) => {
       const { x, z, above } = fall ? during(fall, age) : { ...body, above: 0 };
-      return { x, y: ground.heightAt(x, z) + above, z, age };
+      return { model, shutDown, x, y: ground.heightAt(x, z) + above, z, age };
     });
   }
 
@@ -550,19 +565,24 @@ export class UnitView {
 
   /** Someone with joints, who falls and then lies there. */
   #drawBody(ground: TerrainField, body: Fallen, above: number): void {
-    const { figures, actor, age, turn, still, look, fall } = body;
+    const { figures, actor, age, turn, still, look, fall, ledge, shutDown } = body;
     if (!figures || !actor) return;
     if (look.tracks) body.rest ??= lie(ground, look.tracks, body.heading, body.x, body.z);
     const lies = body.heading + turn;
-    body.death ??= actor.die(situation(ground, body.x, body.z, lies, lies));
+    body.death ??= actor.die({ ...situation(ground, body.x, body.z, lies, lies), ledge }, shutDown);
     const pose = still?.pose ?? body.death(age);
     const down = fall && during(fall, age);
     const { x, z } = down ?? body;
     const heading = body.heading + (down?.turned ?? turn * Math.min(1, age / FALLING_SECONDS) ** 2);
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
-    const colour = look.body === "vehicle" ? BURNT : own;
+    const colour = shutDown
+      ? this.#faded.copy(own).multiplyScalar(1 - (1 - FADED) * Math.min(1, age))
+      : look.body === "vehicle" || look.body === "drone"
+        ? BURNT
+        : own;
     const { rest } = body;
-    const standing = { x, z, above: above + (down?.above ?? 0), heading, rest };
+    const over = ledge ? body.floor - ground.heightAt(x, z) : (down?.above ?? 0);
+    const standing = { x, z, above: above + over, heading, rest, level: ledge !== undefined };
     const copy = figures.show(standing, pose, ground, colour, { ready: still?.bones });
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
@@ -581,6 +601,8 @@ export class UnitView {
         figures: undefined,
         copy: undefined,
         rest: undefined,
+        drawnX: x,
+        drawnZ: z,
         last: undefined,
         part: 0,
         seen: 0,

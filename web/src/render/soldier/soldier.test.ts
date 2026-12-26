@@ -6,6 +6,7 @@ import { MANNERS, strideAt } from "./moves.ts";
 import { bend, boneNumbers, type Pose } from "./pose.ts";
 import { giveJoints, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
+import { MODELS } from "./testing.ts";
 
 const FRAME = 1 / 60;
 const CALM: Situation = {
@@ -22,7 +23,7 @@ const CALM: Situation = {
 };
 const rigs = new Map<string, Rig>();
 beforeAll(async () => {
-  for (const model of ["rifleman", "engineer", "launcher", "gunner", "mortar"]) {
+  for (const model of MODELS) {
     rigs.set(model, giveJoints(model, await loadGeometry(model)));
   }
 });
@@ -84,7 +85,7 @@ describe("what a soldier does", () => {
   });
 });
 
-describe.each(["gunner", "mortar"])("the %s", (model) => {
+describe.each(["minigunner", "mortar"])("the %s", (model) => {
   const [half, ready, packing] = [
     { gun: Gun.settingUp, gunUp: 0.5 },
     { gun: Gun.ready, gunUp: 1 },
@@ -155,7 +156,8 @@ describe.each(["gunner", "mortar"])("the %s", (model) => {
   });
 });
 
-describe("a gunner at an edge", () => {
+describe("a minigunner at an edge", () => {
+  const model = "minigunner";
   const wall = { rests: true, ground: (_: number, ahead: number) => (ahead > 0.5 ? 1.3 : 0) };
   const [half, ready] = [
     { gun: Gun.settingUp, gunUp: 0.5, ...wall },
@@ -167,33 +169,33 @@ describe("a gunner at an edge", () => {
       [half, "mount"],
       [ready, "ready"],
     ] as const) {
-      const actor = new Actor("gunner").live(1, 0, gun);
+      const actor = new Actor(model).live(1, 0, gun);
       expect(actor.doing).toBe(doing);
       expect(Math.max(...actor.seen.map(({ pitch }) => pitch))).toBeLessThan(1);
     }
-    const { rest, restHigh } = new Actor("gunner").live(1, 0, ready).soldier.pose();
+    const { rest, restHigh } = new Actor(model).live(1, 0, ready).soldier.pose();
     expect([rest, restHigh]).toEqual([1, 1.3]);
   });
 
   test("stands on a step if it is high, which is there only as long as the gun is up", () => {
     // A trench that is too narrow for a ledge.
     const deep = (_: number, ahead: number) => (ahead > 0.5 ? 2.3 : 0);
-    const actor = new Actor("gunner").live(1, 0, { ...ready, dugIn: true, ground: deep });
+    const actor = new Actor(model).live(1, 0, { ...ready, dugIn: true, ground: deep });
     const { high = 0, ahead = 0, right } = actor.soldier.step ?? {};
     expect(high).toBeCloseTo(1);
     expect([right, ahead.toFixed(1)]).toEqual([0, "0.5"]);
     expect(actor.live(1).soldier.step).toBeUndefined();
-    expect(new Actor("gunner").live(1, 0, ready).soldier.step).toBeUndefined();
+    expect(new Actor(model).live(1, 0, ready).soldier.step).toBeUndefined();
   });
 
   test("ducks behind it when pinned, and leaves the gun up there", () => {
-    const actor = new Actor("gunner").live(1, 0, { ...ready, suppressed: true, pinned: true });
+    const actor = new Actor(model).live(1, 0, { ...ready, suppressed: true, pinned: true });
     expect(actor.doing).toBe("huddle");
     expect(actor.soldier.pose().rest).toBe(1);
   });
 
   test("lies down after all once the edge is gone", () => {
-    const actor = new Actor("gunner").live(1, 0, ready);
+    const actor = new Actor(model).live(1, 0, ready);
     actor.live(1, 0, { ...ready, ground: () => 0 });
     expect(actor.soldier.pose().pitch).toBeGreaterThan(1);
   });
@@ -445,7 +447,8 @@ describe("on the ledge in a trench, a soldier", () => {
     }
   });
 
-  describe("with a machine gun", () => {
+  describe("with the gun of a minigunner", () => {
+    const model = "minigunner";
     const [half, ready] = [
       { ...on, gun: Gun.settingUp, gunUp: 0.5 },
       { ...on, gun: Gun.ready, gunUp: 1 },
@@ -453,7 +456,7 @@ describe("on the ledge in a trench, a soldier", () => {
 
     test("sets it up only once it is up there", () => {
       const ledge = (climbed: number) => ({ ...UP, climbed, up: climbed });
-      const actor = new Actor("gunner");
+      const actor = new Actor(model);
       const begun = { ...half, gunUp: 0.1 };
       expect(actor.live(0.3, 0, { ...begun, ledge: ledge(0) }).doing).toBe("stand");
       expect(actor.live(0.3, 0, { ...begun, ledge: ledge(0.5) }).doing).toBe("climb");
@@ -466,7 +469,7 @@ describe("on the ledge in a trench, a soldier", () => {
     });
 
     test("stays on its feet with it", () => {
-      const seen = new Actor("gunner").live(1, 0, half).live(1, 0, ready).seen;
+      const seen = new Actor(model).live(1, 0, half).live(1, 0, ready).seen;
       for (const { up, pitch } of seen) {
         expect(up).toBeGreaterThan(-0.2);
         expect(pitch).toBeLessThan(0.3);
@@ -476,18 +479,19 @@ describe("on the ledge in a trench, a soldier", () => {
 
     test("goes below the edge like everybody else, with the legs still folded out", () => {
       for (const around of [pinned, { ...on, ledge: { ...UP, below: true } }]) {
-        const actor = new Actor("gunner").live(1, 0, { ...ready, ...around });
+        const actor = new Actor(model).live(1, 0, { ...ready, ...around });
         expect(actor.doing).toBe("hide");
         expect(actor.soldier.pose().bipod).toBe(1);
         expect(actor.live(1, 0, { ...half, ...around }).doing).toBe("hide");
       }
-      const actor = new Actor("gunner").live(1, 0, { ...ready, ...pinned });
+      const actor = new Actor(model).live(1, 0, { ...ready, ...pinned });
       actor.soldier.fire(0);
       expect(actor.live(0.3, 0, { ...ready, ...pinned }).doing).toBe("blind");
     });
   });
 
-  describe("whose gun rests on the edge", () => {
+  describe("whose minigunner has the gun on the edge", () => {
+    const model = "minigunner";
     const [LEDGE_M, WALL_M] = [1, 0.36];
     // The bank is 1.3 m above the ledge, and the floor of the trench is below it.
     const bank = (_: number, ahead: number) => (ahead > WALL_M ? 1.3 : -LEDGE_M);
@@ -507,7 +511,7 @@ describe("on the ledge in a trench, a soldier", () => {
     };
 
     test("puts it on the bank without a step or a way back", () => {
-      const actor = new Actor("gunner").live(1, 0, ready);
+      const actor = new Actor(model).live(1, 0, ready);
       expect(actor.doing).toBe("ready");
       expect(gunOf(actor)).toMatchObject({ rest: 1, restHigh: 1.3 });
       expect(actor.soldier.step).toBeUndefined();
@@ -518,7 +522,7 @@ describe("on the ledge in a trench, a soldier", () => {
     });
 
     test("leaves it there while ducking, pointing where it did", () => {
-      const actor = new Actor("gunner").live(1, 0, ready);
+      const actor = new Actor(model).live(1, 0, ready);
       const before = gunOf(actor);
       actor.live(1, 0, { ...ready, suppressed: true, pinned: true });
       expect(actor.doing).toBe("hide");
@@ -537,7 +541,7 @@ describe("on the ledge in a trench, a soldier", () => {
 
     test("brings it up there by and by", () => {
       const at = (gunUp: number) =>
-        gunOf(new Actor("gunner").live(1, 0, { ...rests, gun: Gun.settingUp, gunUp })).rest;
+        gunOf(new Actor(model).live(1, 0, { ...rests, gun: Gun.settingUp, gunUp })).rest;
       expect(at(0.1)).toBe(0);
       expect(at(0.75)).toBeGreaterThan(0.1);
       expect(at(0.75)).toBeLessThan(1);
@@ -545,7 +549,7 @@ describe("on the ledge in a trench, a soldier", () => {
     });
 
     test("holds it over the edge if the bank is gone", () => {
-      const actor = new Actor("gunner").live(1, 0, { ...ready, ground: () => -LEDGE_M });
+      const actor = new Actor(model).live(1, 0, { ...ready, ground: () => -LEDGE_M });
       expect([actor.doing, gunOf(actor).rest]).toEqual(["ready", 0]);
     });
   });
@@ -565,5 +569,65 @@ describe("on the ledge in a trench, a soldier", () => {
       const points = Math.atan2(front[0] - back[0], back[2] - front[2]);
       expect(soldier.turned + points).toBeCloseTo(target, 0);
     }
+  });
+});
+
+describe("the barrels of a minigun", () => {
+  const ready = { gun: Gun.ready, gunUp: 1 };
+  /** What they turn in each frame. */
+  const turns = ({ seen }: Actor) =>
+    seen.slice(1).map(({ spun }, i) => {
+      const by = spun - (seen[i]?.spun ?? 0);
+      return by < -Math.PI ? by + 2 * Math.PI : by;
+    });
+  /** Shoots like the game does: so many shots, a tenth of a second apart. */
+  const burst = (actor: Actor, shots: number) => {
+    for (let i = 0; i < shots; i++) {
+      actor.soldier.fire(0);
+      actor.live(0.1, 0, ready);
+    }
+    return actor;
+  };
+
+  test("stand still until it fires, and get up to speed at once", () => {
+    const actor = new Actor("minigunner").live(1, 0, ready);
+    expect(Math.max(...turns(actor))).toBe(0);
+    actor.seen.length = 0;
+    const all = turns(burst(actor, 12));
+    expect(all[3]).toBeLessThan((all[30] ?? 0) * 0.5);
+    expect(all[20]).toBeCloseTo(all[60] ?? 0, 5);
+    // More than two turns per second.
+    expect((all[60] ?? 0) / FRAME).toBeGreaterThan(2 * 2 * Math.PI);
+  });
+
+  test("run down after the last shot, and then stand still", () => {
+    const actor = burst(new Actor("minigunner").live(1, 0, ready), 12);
+    actor.seen.length = 0;
+    const all = turns(actor.live(2, 0, ready));
+    for (let i = 1; i < all.length; i++) {
+      expect(all[i]).toBeLessThanOrEqual((all[i - 1] ?? 0) + 1e-9);
+    }
+    expect(all[30]).toBeGreaterThan(0.02);
+    expect(all.at(-1)).toBe(0);
+  });
+
+  test("never turn so far in a frame that they seem to stand still or go backwards", () => {
+    const all = turns(burst(new Actor("minigunner").live(1, 0, ready), 20));
+    const apart = (2 * Math.PI) / 5;
+    expect(Math.max(...all)).toBeLessThan(apart / 3);
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(0);
+  });
+
+  test("turn on while the gunner goes from one pose to another, and stop when he dies", () => {
+    const actor = burst(new Actor("minigunner").live(1, 0, ready), 5);
+    actor.seen.length = 0;
+    expect(Math.min(...turns(actor.live(0.3, 0, { ...ready, pinned: true })))).toBeGreaterThan(0.1);
+    const { spun } = actor.soldier.pose();
+    const fall = actor.soldier.die(CALM);
+    for (const age of [0, 0.3, 5]) expect(fall(age).spun).toBe(spun);
+  });
+
+  test("are not there on other guns", () => {
+    expect(Math.max(...turns(burst(new Actor("launcher").live(1, 0, ready), 5)))).toBe(0);
   });
 });

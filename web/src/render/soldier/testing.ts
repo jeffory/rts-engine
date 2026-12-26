@@ -4,9 +4,9 @@ import type * as THREE from "three";
 import type { Spot } from "../joints.ts";
 import { bent, carry, loadGeometry } from "../testing.ts";
 import { bend, boneNumbers, type Pose } from "./pose.ts";
-import { giveJoints, LEFT_ARM, LEFT_LEG, type Rig, TOOL, WEAPON } from "./rig.ts";
+import { BARRELS, giveJoints, LEFT_ARM, LEFT_LEG, type Rig, TOOL, WEAPON } from "./rig.ts";
 
-export const MODELS = ["rifleman", "engineer", "launcher", "gunner", "mortar"] as const;
+export const MODELS = ["rifleman", "engineer", "launcher", "minigunner", "mortar"] as const;
 
 export const PARTS = ["legs", "weapon", "tool", "arms", "body"] as const;
 type Part = (typeof PARTS)[number];
@@ -18,7 +18,7 @@ export interface Point {
 }
 
 function partOf(bone: number): Part {
-  if (bone === WEAPON) return "weapon";
+  if (bone === WEAPON || bone === BARRELS) return "weapon";
   if (bone === TOOL) return "tool";
   return bone >= LEFT_ARM ? "arms" : bone >= LEFT_LEG ? "legs" : "body";
 }

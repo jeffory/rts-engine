@@ -565,9 +565,9 @@ Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab wit
 
 **The mortar stands on the ground.** It is carried while its squad walks, and is set down beside the front knee of its carrier when they stop. The tube turns towards the target on its plate. After a shot the carrier covers both ears. When the carrier dies it stays standing.
 
-**Planks and shells are not painted in the team colour.** They are as high as the helmet, so they would get it (`paintBack` in `web/src/render/unit-view.ts`). The drum of the gunner keeps it, because it tells from above whose gun that is.
+**Planks and shells are not painted in the team colour.** They are as high as the helmet, so they would get it (`paintBack` in `web/src/render/unit-view.ts`). The drum that the gunner had at first kept it, because it told from above whose gun that was.
 
-**Everything on the back goes with the chest.** The planks and shells are as high as the head, so going by height alone they would bend as it turns. Loose pieces behind the body are told apart by that, and the drum of the gunner, which is one with the body, by how far back it is.
+**Everything on the back goes with the chest.** The planks and shells are as high as the head, so going by height alone they would bend as it turns. Loose pieces behind the body are told apart by that, and the shells of the mortar, which are one with the body, by how far back they are.
 
 **The new army costs the graphics card no more than the old one.** With 400 units on the move it takes 7.5 to 7.6 ms per frame, and it took 7.3 to 7.6 ms before, at the same clock of about 1,750 MHz. Under shellfire it is 6.4 ms instead of 6.5 ms. A frame has 16.7 ms.
 
@@ -1466,7 +1466,29 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 
 **It is called a machine gun team now.** Two people are no squad. In the data it is still `machine_gun_squad`, because scenarios and replays name it so.
 
-**Until its model is ready the drone is drawn as boxes** (`web/src/render/drone/model.ts`): a chest on four short legs with a lid in the colour of its army. The file `ammo_drone.glb` takes its place as soon as it is there.
+## The ammunition drone and the minigun
+
+**The drone is a chest on four short legs, and the gun has long bare barrels.** The project owner chose both from concept pictures. The lid of the drone has the colour of its army, so it can be told from above whose it is.
+
+**Nothing on the drone bends.** Tripo made it of loose pieces, and each belongs to one bone: the chest, one half of the lid, and for each leg a drum at the hip, a shin and a foot. The hip points at the foot, and the shin slides out of it like a piston, because legs this short would not reach the next step otherwise. The drums and the pistons were made anew. With few triangles those of Tripo did not stay round.
+
+**A foot that is down stays where it is in the world.** For soldiers and creatures the pose follows from the distance gone, and that is only right for those who walk straight ahead. The drone turns on the spot, goes sideways and backwards, and is pushed by others. So each foot remembers where it stands (`web/src/render/drone/gait.ts`), and is lifted when its turn comes. Slowly it has one foot in the air, and from about 2 m/s two across from each other.
+
+**Its steps are quick, because it has to keep up.** At the 3.8 m/s of the machine gun squad each leg takes more than four steps a second. Its legs are 34 cm long, so longer steps are not possible. The chest stays level meanwhile, and that is what makes it look heavy. At 1 to 1.5 m/s it walks as slowly as a tortoise should. How fast it goes is up to the simulation.
+
+**In a trench it stays on the floor, lengthwise.** It is 1.15 m long and the floor between the ledges is only about 0.75 m wide. It goes backwards rather than turn round there. The ledges hide the outer parts of its chest and its legs.
+
+**Shut down and destroyed look different.** Without its people it lies down on its belly, pushes its feet out to the front and to the back, and its colour fades. When it is destroyed it is black, lies on one corner, and half of its lid stands open. The page takes a death for the second, unless the event says `shutDown`.
+
+**The barrels of the minigun are a new model on the gun from Tripo.** Tripo made only one of five barrels whole. The bundle is 25 cm across, much thicker than in the picture, with gaps through which the ground shows, as single barrels cannot be told apart from the normal height of the camera. The chute was made anew as well, because it had more triangles than the rest of the gun now has.
+
+**The barrels turn two and a half times a second.** A real minigun turns ten times as fast or more, but a screen shows 60 pictures a second, and the five barrels would seem to stand still or go backwards. They get up to speed in a quarter of a second at the first shot, and run down in one second after the last. Between two bursts they slow down and do not stop.
+
+**The gunner has the body of the rifleman.** The second person of the team has a rifle and takes the gun over when the gunner falls, and would otherwise turn into somebody else. The drum on the back of the gunner before is gone, because the drone carries the ammunition.
+
+**The chute ends beside the gun.** A hose all the way to the drone would have to follow two things that move, and would go through whoever stands between them.
+
+**A page for looking at both is in `web/mock/`.** It uses the real view and real ground, and moves everybody by hand, so models can be judged before the simulation knows of them. It is not part of the game. Start it with `npx vite --config mock/vite.config.ts` in `web/`, and open `/mock/gun-team.html`.
 
 ## Things to remember
 
@@ -1484,6 +1506,7 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
+- The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
 - The `explode` command of the sandbox only changes the ground. It gives no event, so it makes no sound. For a test of an explosion use a battle with mortars.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.

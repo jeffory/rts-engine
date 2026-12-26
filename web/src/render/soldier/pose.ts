@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { along, hinge, NUMBERS_PER_BONE, type Spot, writeBones } from "../joints.ts";
 import {
   type Arm,
+  BARRELS,
   bonesIn,
   HEAD,
   LEFT_ARM,
@@ -77,6 +78,11 @@ export interface Pose {
   /** Whether the hands let go and hang down, or cover the head. */
   loose: number;
   cover: number;
+  /**
+   * How far the barrels are turned, for those that do. They turn on by
+   * themselves, so `mix` leaves this alone.
+   */
+  spun: number;
   left: Foot;
   right: Foot;
 }
@@ -123,6 +129,7 @@ const STRAIGHT = {
 export function pose(rig: Rig, changes: Changes = {}): Pose {
   return {
     ...STRAIGHT,
+    spun: 0,
     ...changes,
     left: { ...atRest(rig.leftLeg), ...changes.left },
     right: { ...atRest(rig.rightLeg), ...changes.right },
@@ -151,11 +158,12 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
   return out;
 }
 
-const bones = Array.from({ length: TOOL + 1 }, () => new THREE.Matrix4());
-const withoutLast = bones.slice(0, TOOL);
+const bones = Array.from({ length: BARRELS + 1 }, () => new THREE.Matrix4());
+/** By how many of them there are. */
+const some = bones.map((_, last) => bones.slice(0, last + 1));
 const boneAt = (index: number): THREE.Matrix4 => bones[index] as THREE.Matrix4;
 const [pelvis, torso, head] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD)];
-const [weapon, tool] = [boneAt(WEAPON), boneAt(TOOL)];
+const [weapon, tool, barrels] = [boneAt(WEAPON), boneAt(TOOL), boneAt(BARRELS)];
 const euler = new THREE.Euler();
 const [shift, turn] = [new THREE.Matrix4(), new THREE.Matrix4()];
 const [carried, standing, hanging, grip] = [
@@ -235,7 +243,8 @@ export function bend(
   }
   bendArm(LEFT_ARM, rig.leftArm, held, item.left, left, p.cover);
   bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover);
-  writeBones(out, offset, rig.tool || rig.bipod ? bones : withoutLast);
+  if (rig.barrels) hinge(barrels.copy(weapon), rig.barrels, 0, 0, p.spun);
+  writeBones(out, offset, some[bonesIn(rig) - 1] ?? bones);
 }
 
 /** Folded, the legs of a gun lie along the barrel, closer together. */
@@ -260,7 +269,7 @@ function standOnLegs(
   tool.scale(closing.set(CLOSED + (1 - CLOSED) * bipod, 1, 1));
 }
 
-const nowhere = new Float32Array((TOOL + 1) * NUMBERS_PER_BONE);
+const nowhere = new Float32Array((BARRELS + 1) * NUMBERS_PER_BONE);
 
 /** Where the legs of a gun would stand that is held like this. */
 export function legsUnder(rig: Rig, held: Pose): { right: number; ahead: number; high: number } {

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { bonesOf, loadGeometry } from "../testing.ts";
 import {
+  BARRELS,
   giveJoints,
   LEFT_ARM,
   LEFT_LEG,
@@ -12,6 +13,9 @@ import {
   WEAPON,
 } from "./rig.ts";
 import { MODELS } from "./testing.ts";
+
+/** Its gun has more moving parts. */
+const PLAIN = MODELS.filter((model) => model !== "minigunner");
 
 describe.each(MODELS)("the joints of the %s", (model) => {
   test("carry every point of the surface completely", async () => {
@@ -82,7 +86,9 @@ describe.each(MODELS)("the joints of the %s", (model) => {
       for (const carriers of hand) expect([...carriers]).toEqual([bone + 2]);
     }
   });
+});
 
+describe.each(PLAIN)("the joints of the %s", (model) => {
   test("keep what is carried in one piece", async () => {
     const geometry = await loadGeometry(model);
     const at = geometry.clone().getAttribute("position");
@@ -105,9 +111,41 @@ test("the muzzle is at the front end of the weapon", async () => {
     const geometry = await loadGeometry(model);
     const { muzzle } = giveJoints(model, geometry);
     const at = geometry.getAttribute("position");
-    const fronts = bonesOf(geometry, 0.5).map(([bone], i) => (bone === WEAPON ? at.getZ(i) : 0));
+    const fronts = bonesOf(geometry, 0.5).map(([bone], i) =>
+      bone === WEAPON || bone === BARRELS ? at.getZ(i) : 0,
+    );
     expect(Math.abs(muzzle[2] - Math.min(...fronts)), model).toBeLessThan(0.08);
   }
+});
+
+test("a minigun has barrels that turn, legs that fold, and nothing else that moves", async () => {
+  const geometry = await loadGeometry("minigunner");
+  const { barrels, bipod } = giveJoints("minigunner", geometry);
+  if (!barrels || !bipod) throw new Error("something is missing");
+  const at = geometry.getAttribute("position");
+  const carriers = bonesOf(geometry, 0.01);
+  const boxOf = (bone: number) => {
+    const box = new THREE.Box3();
+    carriers.forEach((bones, i) => {
+      if (at.getZ(i) > -0.9 || !bones.has(bone)) return;
+      expect([...bones]).toEqual([bone]);
+      box.expandByPoint(new THREE.Vector3().fromBufferAttribute(at, i));
+    });
+    return box;
+  };
+  const [turning, legs, gun] = [BARRELS, TOOL, WEAPON].map(boxOf);
+  if (!turning || !legs || !gun) throw new Error("something is missing");
+  // A thick bundle around the point about which it turns.
+  const [middle, size] = [turning.getCenter(new THREE.Vector3()), new THREE.Vector3()];
+  expect(middle.x).toBeCloseTo(barrels[0], 1);
+  expect(middle.y).toBeCloseTo(barrels[1], 1);
+  expect(turning.getSize(size).x).toBeGreaterThan(0.22);
+  expect(size.z).toBeGreaterThan(0.5);
+  expect(legs.min.y).toBeCloseTo(bipod.feet[1], 2);
+  expect(legs.max.y).toBeCloseTo(bipod.hinge[1], 1);
+  // The box, the stock and the chute, behind the barrels.
+  expect(gun.min.z).toBeGreaterThan(turning.min.z + 0.4);
+  expect(gun.getSize(size).z).toBeGreaterThan(0.9);
 });
 
 test("planks and shells go along with the chest, and not with the head", async () => {

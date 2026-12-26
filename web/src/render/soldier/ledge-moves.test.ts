@@ -8,7 +8,7 @@ import { Mannequin } from "./testing.ts";
 
 const { EDGE_M } = ledgeMoves;
 /** Everybody but the mortar carrier, who stays on the floor. */
-const MODELS = ["rifleman", "engineer", "launcher", "gunner"] as const;
+const MODELS = ["rifleman", "engineer", "launcher", "minigunner"] as const;
 const AIMS = { shot: { ago: 0.6, side: 0 }, seconds: 1 };
 const bodies = new Map<string, Mannequin>();
 beforeAll(async () => {

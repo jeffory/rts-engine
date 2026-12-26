@@ -2,6 +2,7 @@
 
 import { Gun } from "../../sim/snapshot.ts";
 import type { Actor, Ledge, Situation, Step } from "../figures.ts";
+import * as barrels from "./barrels.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
@@ -86,6 +87,7 @@ export class Soldier implements Actor<Pose> {
   #seconds: number;
   readonly #shot = { ...moves.NO_SHOT };
   #wasAiming = false;
+  readonly #spin: barrels.Spin = { angle: 0, rate: 0 };
   /** How far the gun is set up. */
   #gunUp = 0;
   #stance: moves.Stance = "down";
@@ -158,6 +160,7 @@ export class Soldier implements Actor<Pose> {
     else shot.side += limit(SWING_RATE * seconds, side - shot.side);
     this.#wasAiming = aimed;
     shot.ago += seconds;
+    if (this.#rig.barrels) barrels.advance(this.#spin, shot.ago, seconds);
 
     this.#rises = (around.ledge?.climbed ?? 0) > (this.#ledge?.climbed ?? 0);
     this.#ledge = around.ledge;
@@ -286,8 +289,12 @@ export class Soldier implements Actor<Pose> {
   }
 
   pose(): Pose {
-    this.#now ??= this.#blend(this.#goal());
+    this.#now ??= this.#turnBarrels(this.#blend(this.#goal()));
     return this.#now;
+  }
+
+  #turnBarrels(p: Pose): Pose {
+    return this.#rig.barrels ? { ...p, spun: this.#spin.angle } : p;
   }
 
   #goal(): Pose {
@@ -356,7 +363,7 @@ export class Soldier implements Actor<Pose> {
     const from = this.pose();
     // In a trench there is no room to stretch out. They slump down instead.
     const way = dugIn ? "slump" : (WAYS[this.#id % WAYS.length] ?? "back");
-    return (age) => moves.fall(this.#rig, this.#manner, from, way, age);
+    return (age) => this.#turnBarrels(moves.fall(this.#rig, this.#manner, from, way, age));
   }
 
   /** Part of the way from what it did before. */

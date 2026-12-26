@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>The ammunition drone and the minigun</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #11130f; }
+      body { font: 14px/1.4 system-ui, sans-serif; color: #e9e4d4; }
+      #view { position: fixed; inset: 0; }
+      #view canvas { display: block; cursor: grab; }
+      #bar {
+        position: fixed; left: 50%; bottom: 18px; translate: -50% 0; display: flex;
+        flex-wrap: wrap; gap: 18px; padding: 10px 14px; background: #171912e0;
+        border: 1px solid #4a4a38;
+      }
+      #bar div { display: flex; gap: 4px; align-items: center; }
+      #bar button {
+        font: inherit; color: inherit; background: #2a2d20; border: 1px solid #55563f;
+        padding: 5px 10px; cursor: pointer;
+      }
+      #bar button:hover { background: #3a3e2c; }
+      #bar button[aria-pressed="true"] { background: #d0a040; color: #17180f; border-color: #d0a040; }
+      #bar button:focus-visible { outline: 2px solid #f0c35a; outline-offset: 2px; }
+      #note { position: fixed; left: 18px; top: 14px; margin: 0; max-width: 34em; text-shadow: 0 1px 3px #000; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <p id="note">Loading</p>
+    <div id="bar"></div>
+    <script type="module" src="./gun-team.ts"></script>
+  </body>
+</html>

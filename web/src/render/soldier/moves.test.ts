@@ -208,7 +208,8 @@ describe.each(CREWS)("the gun of the %s", (model) => {
   });
 });
 
-describe("a gun on an edge", () => {
+describe("the gun of a minigunner on an edge", () => {
+  const model = "minigunner";
   /** Of a hole in the ground, a low wall, a wreck, and a trench from inside. */
   const HEIGHTS = [0.5, 0.7, 0.9, 1.05, 1.3, 1.8, 2.3];
   const WALL_AHEAD = 0.5;
@@ -220,12 +221,12 @@ describe("a gun on an edge", () => {
     return edge;
   };
   const feet = (pose: Pose) => {
-    const { body, rig } = cast("gunner");
+    const { body, rig } = cast(model);
     if (!rig.bipod) throw new Error("no legs");
     const [x, y, z] = body.joint(TOOL, rig.bipod.feet, pose);
     return { x, y, ahead: -z };
   };
-  const gunner = () => cast("gunner");
+  const gunner = () => cast(model);
 
   test("is found where the ground rises, and only there", () => {
     const edge = { right: 0, ahead: 0, high: 0 };

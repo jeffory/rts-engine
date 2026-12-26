@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { mix, type Pose, pose } from "./pose.ts";
 import {
+  BARRELS,
   HEAD,
   LEFT_ARM,
   LEFT_LEG,
@@ -157,3 +158,17 @@ async function mannequin() {
   const body = await Mannequin.of("rifleman");
   return { rig: body.rig, joint: body.joint.bind(body) };
 }
+
+test("the barrels of a minigun turn about their own middle", async () => {
+  const body = await Mannequin.of("minigunner");
+  const [x, y, z] = body.rig.barrels ?? [0, 0, 0];
+  /** How far a point so high above the middle is from where the gun would have it. */
+  const off = (spun: number, up: number) => {
+    const held = { ...pose(body.rig), spun };
+    const [turned, still] = [BARRELS, WEAPON].map((b) => body.joint(b, [x, y + up, z], held));
+    return distance(turned ?? [], still ?? []);
+  };
+  expect(off(0, 0.1)).toBeCloseTo(0, 5);
+  expect(off(1.7, 0)).toBeCloseTo(0, 5);
+  expect(off(Math.PI, 0.1)).toBeCloseTo(0.2, 5);
+});

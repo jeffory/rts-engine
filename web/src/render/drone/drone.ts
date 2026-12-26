@@ -1,88 +1,160 @@
-/**
- * What the drone is seen doing that carries the ammunition: it stands on four
- * short legs, walks, and sinks onto its belly when it shuts down.
- */
+/** How the ammunition drone holds itself, and what it is seen doing. */
 
 import * as THREE from "three";
 import type { Actor, Situation } from "../figures.ts";
-import { Carriers, hinge, type Spot, step, writeBones } from "../joints.ts";
-import { incline, type Slope } from "../place.ts";
+import { hinge, type Spot, step, writeBones } from "../joints.ts";
+import { incline, tilt } from "../place.ts";
+import { type Foot, Gait } from "./gait.ts";
+import {
+  ANKLE_M,
+  AXLE_M,
+  BELLY_M,
+  BODY,
+  BONES,
+  FOOT,
+  HIP,
+  HOMES,
+  LEG_M,
+  LEGS,
+  LID,
+  LID_HINGE,
+  SHIN,
+} from "./rig.ts";
 
-export const BODY = 0;
-/** Front left, front right, back left and back right. */
-const LEGS = [1, 2, 3, 4] as const;
-export const FEET = [5, 6, 7, 8] as const;
-export const BONES = 9;
-
-/** Where the legs turn, in the model: metres, facing -z. */
-const HIPS: readonly Spot[] = [
-  [-0.47, 0.4, -0.36],
-  [0.47, 0.4, -0.36],
-  [-0.47, 0.4, 0.36],
-  [0.47, 0.4, 0.36],
-];
-const [, HIP_M] = HIPS[0] as Spot;
-/** Lower than the first and further out than the second there are only legs. */
-const [HIGHEST_LEG_M, BELLY_WIDE_M] = [0.53, 0.345];
-/** What is lower than this stays level with the ground. */
-const FOOT_M = 0.105;
-
-export interface Pose extends Slope {
-  /** Rounds of its legs. */
-  phase: number;
-  /** How far its feet reach, from 0 for one that stands to 1. */
-  reach: number;
-  /** How far it has shut down, from 0 to 1. */
-  down: number;
-  /** To the right, in radians. */
+export interface Pose {
+  /** Of the chest, from where it is in the model. */
+  up: number;
+  side: number;
+  /** Leaning forward and to the right. */
+  pitch: number;
   roll: number;
+  /** Of the ground: metres up for each metre ahead and to the right. */
+  climb: number;
+  bank: number;
+  /** How far the loose half of the lid is open, in radians. */
+  lid: number;
+  /** Front left, front right, hind left, hind right. */
+  feet: readonly Foot[];
 }
 
-/** Metres that it goes in one round of its legs. */
-const STRIDE_M = 1.15;
-const LIFT_M = 0.1;
-/** A round is shorter if it is slower than this, in metres per second. */
-const FULL_SPEED = 2.4;
-const [SETS_OFF, SHORTEST] = [0.25, 0.4];
-/** Nothing is this fast. It was put somewhere else. */
-const MOST_SPEED = 25;
-/** How fast its feet come to rest below it, and how fast it tilts, per second. */
-const [REACH_RATE, TILT_RATE] = [11, 11];
-/** How far ahead and behind it feels the ground, in metres. */
+export type Ground = (right: number, ahead: number) => number;
+
+const bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
+const boneAt = (index: number) => bones[index] as THREE.Matrix4;
+const [body, lid] = [boneAt(BODY), boneAt(LID)];
+const [inBody, slide] = [new THREE.Matrix4(), new THREE.Matrix4()];
+const [ankle, axle] = [new THREE.Vector3(), new THREE.Vector3()];
+/** It stands on so much of a foot to each side, and tilts it no further than this. */
+const [SOLE_M, MOST_TILT] = [0.09, 0.9];
+const limit = (most: number, x: number): number => Math.min(most, Math.max(-most, x));
+
+/** Writes the bones into an array, from some index on. `ground` is its height around the middle. */
+export function bend(out: Float32Array, offset: number, p: Pose, ground: Ground): void {
+  // The hips stay above the feet, so the chest tilts about a point between them.
+  tilt(body, p, 0, p.side, AXLE_M + p.up, 0);
+  hinge(body, [0, 0, 0], p.pitch, 0, p.roll);
+  body.multiply(slide.makeTranslation(0, -AXLE_M, 0));
+  hinge(lid.copy(body), LID_HINGE, 0, 0, p.lid);
+  inBody.copy(body).invert();
+  p.feet.forEach((foot, leg) => {
+    bendLeg(leg, foot, ground);
+  });
+  writeBones(out, offset, bones);
+}
+
+/** The hip turns until it points at the ankle, and the shin slides as far out as it takes. */
+function bendLeg(leg: number, { right, ahead, lift, turn }: Foot, ground: Ground): void {
+  const home = HOMES[leg] ?? { right: 0, ahead: 0 };
+  const [hip, shin, foot] = [HIP, SHIN, FOOT].map((part) => boneAt(LEGS + 3 * leg + part)) as [
+    THREE.Matrix4,
+    THREE.Matrix4,
+    THREE.Matrix4,
+  ];
+  const slope = {
+    climb: limit(MOST_TILT, ground(right, ahead + SOLE_M) - ground(right, ahead - SOLE_M)),
+    bank: limit(MOST_TILT, ground(right + SOLE_M, ahead) - ground(right - SOLE_M, ahead)),
+  };
+  slope.climb /= 2 * SOLE_M;
+  slope.bank /= 2 * SOLE_M;
+  tilt(foot, slope, turn, right, ground(right, ahead) + lift, -ahead);
+  foot.multiply(slide.makeTranslation(-home.right, 0, home.ahead));
+
+  ankle.set(home.right, ANKLE_M, -home.ahead).applyMatrix4(foot).applyMatrix4(inBody);
+  axle.set(home.right, AXLE_M, -home.ahead);
+  ankle.sub(axle);
+  const far = ankle.length();
+  const [pitch, roll] = [Math.atan2(-ankle.z, -ankle.y), Math.asin(ankle.x / far)];
+  const at: Spot = [axle.x, axle.y, axle.z];
+  hinge(hip.copy(body), at, -pitch, 0, -roll, [0, 0, 0], "XYZ");
+  shin.copy(hip).multiply(slide.makeTranslation(0, LEG_M - far, 0));
+}
+
+/** It feels the ground this far ahead and behind, in metres. */
 const REACH_M = 0.45;
-/** How far its feet slide from below it as it sinks. */
-const SPLAY_M = 0.37;
-const DOWN_SECONDS = 0.55;
+/** How fast it tilts with the ground, per second. It is heavy. */
+const TILT_RATE = 7;
+/** How fast it turns lengthwise: at most, and for each radian left. */
+const [TURN_RATE, TURN_SHARE] = [2.2, 5];
+/** It leans away from a foot in the air, and sinks on the others a little. */
+const [SINKS_M, LEANS_M, LEANS] = [0.013, 0.012, 0.014];
+/** Speeding up or slowing down by this much tips it by a radian. */
+const TIPS = 60;
+
+/** How long it takes to lie down, and to be blown over. */
+const [OFF_SECONDS, BLOWN_SECONDS] = [1.1, 0.6];
+/** The dead no longer move after this many seconds. */
+export const DEATH_SECONDS = Math.max(OFF_SECONDS, BLOWN_SECONDS);
+/** Room below the belly of one that lies there. */
+const LIES_M = 0.05;
+/** How far it pushes its feet out as it goes down. */
+const SPREAD_M = 0.28;
+
+const TURN = 2 * Math.PI;
+const wrap = (angle: number): number => angle - TURN * Math.round(angle / TURN);
 
 export class Drone implements Actor<Pose> {
   readonly #id: number;
-  #phase: number;
+  readonly #gait: Gait;
+  #heading: number | undefined;
+  #turned = 0;
+  #slope: { climb: number; bank: number } | undefined;
+  /** Metres per second, and the same a little later. */
   #speed = 0;
-  #reach = 0;
-  #slope: Slope | undefined;
+  #behind = 0;
 
   constructor(id: number) {
     this.#id = id;
-    this.#phase = id * 0.37;
+    this.#gait = new Gait(id);
   }
 
-  get doing(): string {
-    return this.#speed > SETS_OFF ? "walks" : "stands by";
+  get doing(): "walk" | "stand" {
+    return this.#gait.walks ? "walk" : "stand";
+  }
+
+  get turned(): number {
+    return this.#turned;
   }
 
   /** It has nothing to fire. */
   fire(): void {}
 
-  advance(moved: number, { ground }: Situation, seconds: number): void {
+  advance(moved: number, around: Situation, seconds: number): void {
     if (seconds <= 0) return;
-    const speed = Math.abs(moved) / seconds;
-    const known = speed < MOST_SPEED;
-    this.#speed += ((known ? speed : 0) - this.#speed) * Math.min(1, seconds * 14);
-    const goal = this.#speed > SETS_OFF ? Math.max(SHORTEST, this.#speed / FULL_SPEED) : 0;
-    this.#reach += (Math.min(1, goal) - this.#reach) * Math.min(1, seconds * REACH_RATE);
-    if (known) this.#phase += moved / (STRIDE_M * Math.max(SHORTEST, this.#reach));
+    const { heading, ledge, went } = around;
+    const before = (this.#heading ?? heading) + this.#turned;
+    this.#turn(heading, ledge?.wall, seconds);
+    const [sin, cos] = [Math.sin(before), Math.cos(before)];
+    const [x, z] = went ? [went.x, went.z] : [moved * sin, -moved * cos];
+    const turned = wrap(heading + this.#turned - before);
+    const ahead = x * sin - z * cos;
+    this.#gait.advance({ right: x * cos + z * sin, ahead, turned }, seconds);
 
-    const slope = incline(ground, REACH_M);
+    this.#speed += (ahead / seconds - this.#speed) * Math.min(1, 10 * seconds);
+    this.#behind += (this.#speed - this.#behind) * Math.min(1, 6 * seconds);
+    // The ground is as seen by the heading that the simulation has.
+    const [s, c] = [Math.sin(this.#turned), Math.cos(this.#turned)];
+    const ground: Ground = (r, a) => around.ground(r * c + a * s, a * c - r * s);
+    const slope = ledge ? { climb: 0, bank: 0 } : incline(ground, REACH_M);
     const now = this.#slope ?? slope;
     const part = Math.min(1, seconds * TILT_RATE);
     this.#slope = {
@@ -91,80 +163,99 @@ export class Drone implements Actor<Pose> {
     };
   }
 
-  pose(): Pose {
-    const { climb, bank } = this.#slope ?? { climb: 0, bank: 0 };
-    return { phase: this.#phase, reach: this.#reach, down: 0, roll: 0, climb, bank };
+  /** Between two ledges there is only room for it along the trench. */
+  #turn(heading: number, wall: number | undefined, seconds: number): void {
+    // What stands there does not turn with the way that the simulation has it look.
+    if (wall !== undefined)
+      this.#turned = wrap(this.#turned - heading + (this.#heading ?? heading));
+    this.#heading = heading;
+    let wanted = 0;
+    if (wall !== undefined) {
+      const ways = [wall + TURN / 4, wall - TURN / 4].map((way) => wrap(way - heading));
+      // It goes backwards rather than turn round where it does not fit.
+      const cost = (way: number) => Math.abs(way) + 1.5 * Math.abs(wrap(way - this.#turned));
+      wanted = ways.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    }
+    const left = wrap(wanted - this.#turned);
+    const most = TURN_RATE * seconds;
+    this.#turned = wrap(this.#turned + limit(most, left * Math.min(1, TURN_SHARE * seconds)));
+    if (Math.abs(left) < 0.003) this.#turned = wanted;
   }
 
-  /** Nobody tells it what to do any more, or it was shot. */
-  die({ ground }: Situation): (age: number) => Pose {
+  pose(): Pose {
+    const { climb, bank } = this.#slope ?? { climb: 0, bank: 0 };
+    const pose = { up: 0, side: 0, pitch: 0, roll: 0, climb, bank, lid: 0 };
+    const feet = this.#gait.feet.map(({ right, ahead, lift, turn }, leg) => {
+      const home = HOMES[leg] ?? { right: 0, ahead: 0 };
+      const share = Math.min(1, lift / 0.075);
+      pose.up -= SINKS_M * share;
+      pose.side -= LEANS_M * share * Math.sign(home.right);
+      pose.roll += LEANS * share * Math.sign(home.right);
+      pose.pitch += LEANS * share * Math.sign(home.ahead);
+      return { right, ahead, lift, turn };
+    });
+    pose.pitch += limit(0.03, (this.#behind - this.#speed) / TIPS);
+    return { ...pose, feet };
+  }
+
+  /** `off` if it was not hit, but shut down with the last of its people. */
+  die({ ground, ledge }: Situation, off = false): (age: number) => Pose {
     const from = this.pose();
-    // What is dead does not hang over an edge.
-    const { climb, bank } = incline(ground, REACH_M, false);
-    const roll = this.#id % 2 === 0 ? 0.07 : -0.07;
+    const slope = ledge ? { climb: 0, bank: 0 } : incline(ground, REACH_M, false);
+    const goal = off ? shutDown() : destroyed(this.#id);
+    const seconds = off ? OFF_SECONDS : BLOWN_SECONDS;
     return (age) => {
-      const down = Math.min(1, age / DOWN_SECONDS) ** 2;
+      const t = Math.min(1, age / seconds);
+      // It goes down slowly at first when the power is gone, and at once when hit.
+      const down = off ? step(0, 1, t ** 1.4) : 1 - (1 - t) ** 3;
+      const lie = (a: number, b: number) => a + (b - a) * down;
       return {
-        phase: from.phase,
-        reach: from.reach * (1 - down),
-        down,
-        roll: roll * step(0.7, 1, down),
-        climb: from.climb + (climb - from.climb) * down,
-        bank: from.bank + (bank - from.bank) * down,
+        up: lie(from.up, goal.up) + (off ? 0 : 0.14 * Math.sin(Math.PI * t)),
+        side: lie(from.side, 0),
+        pitch: lie(from.pitch, goal.pitch),
+        roll: lie(from.roll, goal.roll),
+        climb: lie(from.climb, slope.climb),
+        bank: lie(from.bank, slope.bank),
+        lid: lie(from.lid, goal.lid),
+        feet: from.feet.map((foot, leg) => {
+          const to = goal.feet[leg] ?? foot;
+          return {
+            right: lie(foot.right, to.right),
+            ahead: lie(foot.ahead, to.ahead),
+            lift: lie(foot.lift, to.lift),
+            turn: lie(foot.turn, to.turn),
+          };
+        }),
       };
     };
   }
 }
 
-export const STILL_AFTER = DOWN_SECONDS;
+const DOWN_M = LIES_M - BELLY_M;
 
-/** Lets the legs carry what belongs to them. */
-export function giveJoints(geometry: THREE.BufferGeometry): void {
-  const at = geometry.getAttribute("position");
-  const carriers = new Carriers(at.count);
-  for (let i = 0; i < at.count; i++) {
-    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-    const leg = (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0);
-    const isLeg = y < HIGHEST_LEG_M && Math.abs(x) > BELLY_WIDE_M;
-    const bone = y < FOOT_M ? FEET[leg] : LEGS[leg];
-    carriers.add(isLeg ? (bone ?? BODY) : BODY, 1);
-    carriers.finish(i);
-  }
-  carriers.attach(geometry);
-}
-
-/** Where a foot is, ahead of its place at rest and above the ground. */
-function foot(leg: number, { phase, reach }: Pose): { ahead: number; up: number } {
-  // Those across from each other go together.
-  const own = phase + (leg === 0 || leg === 3 ? 0 : 0.5);
-  const t = 2 * (own - Math.floor(own));
-  const far = (reach * STRIDE_M) / 4;
-  if (t < 1) return { ahead: far * (1 - 2 * t), up: 0 };
-  return { ahead: far * (2 * (t - 1) - 1), up: reach * LIFT_M * Math.sin(Math.PI * (t - 1)) };
-}
-
-const bones = Array.from({ length: BONES }, () => new THREE.Matrix4());
-
-/** Writes the bones for a pose. The feet stay level, and the legs reach for them. */
-export function bend(out: Float32Array, offset: number, pose: Pose): void {
-  const { down, roll } = pose;
-  // On its belly the legs lie flat, with the hips just above the ground.
-  const sinks = down * (HIP_M - Math.sqrt(HIP_M ** 2 - SPLAY_M ** 2));
-  const body = (bones[BODY] as THREE.Matrix4).makeTranslation(0, -sinks, 0);
-  hinge(body, [0, HIP_M, 0], 0, 0, roll);
-  HIPS.forEach((hip, leg) => {
-    const [x, , z] = hip;
-    const { ahead, up } = foot(leg, pose);
-    const far = ahead + (z < 0 ? 1 : -1) * SPLAY_M * down;
-    const high = HIP_M - sinks - up;
-    const turn = Math.atan2(far, high);
-    const longer = Math.hypot(far, high) - HIP_M;
-    const upper = (bones[LEGS[leg] ?? BODY] as THREE.Matrix4).makeTranslation(0, -sinks, 0);
-    hinge(upper, [x, HIP_M, z], turn, 0, 0);
-    upper.multiply(shift.makeTranslation(0, -longer, 0));
-    (bones[FEET[leg] ?? BODY] as THREE.Matrix4).makeTranslation(0, up, -far);
+/** On its belly, with its feet out to the front and to the back. */
+function shutDown(): Pose {
+  const feet = HOMES.map(({ right, ahead }) => {
+    return { right, ahead: ahead + SPREAD_M * Math.sign(ahead), lift: 0, turn: 0 };
   });
-  writeBones(out, offset, bones);
+  return { up: DOWN_M, side: 0, pitch: 0, roll: 0, climb: 0, bank: 0, lid: 0, feet };
 }
 
-const shift = new THREE.Matrix4();
+/** Fallen on one corner, with its legs every which way and the lid open. */
+function destroyed(id: number): Pose {
+  const corner = id % HOMES.length;
+  const [side, end] = [corner % 2 === 0 ? -1 : 1, corner < 2 ? 1 : -1];
+  const feet = HOMES.map(({ right, ahead }, leg) => {
+    const [out, away] = [Math.sign(right), Math.sign(ahead)];
+    // The leg of that corner is folded under it, and the one across sticks out.
+    const spread = leg === corner ? 0.2 : 0.12 + 0.05 * ((id * 7 + leg * 3) % 4);
+    return {
+      right: right + out * (leg === corner ? 0.16 : 0.07),
+      ahead: ahead + away * spread,
+      lift: 0,
+      turn: out * away * 0.5,
+    };
+  });
+  const [pitch, roll] = [0.1 * end, 0.15 * side];
+  return { up: DOWN_M + 0.075, side: 0, pitch, roll, climb: 0, bank: 0, lid: 1.9, feet };
+}

@@ -18,5 +18,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tools", "e2e", "*.ts"]
+  "include": ["src", "tools", "e2e", "mock", "*.ts"]
 }
