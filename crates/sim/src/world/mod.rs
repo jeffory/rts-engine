@@ -19,6 +19,7 @@ mod meeting;
 mod movement;
 mod orders;
 mod outlook;
+mod patrol;
 mod rests;
 mod route;
 mod tactics;
@@ -59,6 +60,7 @@ use errand::Errand;
 use front::Front;
 use meeting::LetsPast;
 use orders::Spot;
+use patrol::Patrol;
 use tactics::Threat;
 use watch::Fog;
 use wrecks::Wreck;
@@ -192,6 +194,8 @@ pub enum Order {
         facing: Added<Vec2>,
         /// The number of those who were sent there to go together.
         group: Added<u32>,
+        /// After that it goes on to the next one of several points.
+        patrol: Added<Patrol>,
     },
     Attack {
         target: UnitId,
@@ -494,6 +498,17 @@ impl World {
                 let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
                 let facing = way_towards(*to_cm, *towards_cm);
                 self.order_move(&units, to, facing, *queue, *attack, *together);
+                !units.is_empty()
+            }
+            Action::Patrol {
+                units,
+                to_cm,
+                queue,
+                together,
+            } => {
+                let units = self.obeying(player, units);
+                let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
+                self.order_patrol(&units, to, *queue, *together);
                 !units.is_empty()
             }
             Action::Attack {

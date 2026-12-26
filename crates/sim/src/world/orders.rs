@@ -75,13 +75,14 @@ impl World {
             units.retain(|&i| !self.goes_alone(i, to, attack));
         }
         let group = self.new_group(&units, together);
-        let offsets = self.formation(&units, to, facing, queue);
+        let offsets = self.formation(&units, to, facing, |i| self.position(i, queue));
         self.give(&units, queue, |i| Order::Move {
             to,
             offset: offsets[i],
             attack,
             facing: Added(facing),
             group,
+            patrol: Added(None),
         });
     }
 
@@ -91,7 +92,11 @@ impl World {
     fn goes_alone(&mut self, unit: usize, there: Vec2, fights: bool) -> bool {
         match self.units[unit].orders.back_mut() {
             Some(Order::Move {
-                to, attack, group, ..
+                to,
+                attack,
+                group,
+                patrol: Added(None),
+                ..
             }) if *to == there && *attack == fights && group.0.is_some() => {
                 *group = Added(None);
                 true
@@ -100,14 +105,21 @@ impl World {
         }
     }
 
-    /// Each unit's place in a group that is sent somewhere, by unit index.
-    fn formation(&self, units: &[usize], to: Vec2, facing: Option<Vec2>, queue: bool) -> Vec<Vec2> {
-        let from = self.middle_of(units, queue);
+    /// Each unit's place in a group that is sent somewhere, by unit index. `at`
+    /// says where each of them comes from.
+    pub(super) fn formation(
+        &self,
+        units: &[usize],
+        to: Vec2,
+        facing: Option<Vec2>,
+        at: impl Fn(usize) -> Vec2 + Copy,
+    ) -> Vec<Vec2> {
+        let from = self.middle_of(units, at);
         let ahead = facing.unwrap_or_else(|| heading(from, to));
         let side = ahead.right();
         let mut sorted: Vec<(Fx, usize)> = units
             .iter()
-            .map(|&i| ((self.position(i, queue) - from).dot(ahead), i))
+            .map(|&i| ((at(i) - from).dot(ahead), i))
             .collect();
         sorted.sort_by_key(|&(forward, i)| (core::cmp::Reverse(forward), i));
 
@@ -123,7 +135,7 @@ impl World {
         for (row, units) in sorted.chunks(columns).enumerate() {
             let mut units: Vec<(Fx, usize)> = units
                 .iter()
-                .map(|&(_, i)| ((self.position(i, queue) - from).dot(side), i))
+                .map(|&(_, i)| ((at(i) - from).dot(side), i))
                 .collect();
             units.sort();
             for (column, &(_, i)) in units.iter().enumerate() {
@@ -146,7 +158,7 @@ impl World {
     ) -> Vec<Offer> {
         let units = self.obeying(player, ids);
         let to = self.clamp_to_map(to);
-        let offsets = self.formation(&units, to, facing, queue);
+        let offsets = self.formation(&units, to, facing, |i| self.position(i, queue));
         let mut claims = self.claims(player, &units);
         let mut hubs = Vec::new();
         let mut preview = Vec::new();
@@ -596,6 +608,7 @@ impl World {
 
     pub(super) fn finish_orders(&mut self) {
         let mut next = Vec::new();
+        let mut patrols = Vec::new();
         for i in 0..self.units.len() {
             let unit = &self.units[i];
             let there = |m: &super::EntityId| {
@@ -612,7 +625,9 @@ impl World {
                 }
                 Some(_) => !unit.halted && !unit.waiting && unit.members.iter().all(there),
             };
-            if done {
+            if done && self.is_on_patrol(i) {
+                patrols.push(i);
+            } else if done {
                 let unit = &mut self.units[i];
                 let over = unit.orders.pop_front();
                 unit.forget_dig();
@@ -623,6 +638,7 @@ impl World {
                 }
             }
         }
+        next.extend(self.turn_patrols(&patrols));
         if !next.is_empty() {
             self.begin_orders(&next);
         }
@@ -668,11 +684,11 @@ impl World {
         }
     }
 
-    fn middle_of(&self, units: &[usize], after_orders: bool) -> Vec2 {
+    pub(super) fn middle_of(&self, units: &[usize], at: impl Fn(usize) -> Vec2) -> Vec2 {
         let mut middle = Vec2::ZERO;
         let share = Fx::from_int(units.len().max(1) as i32);
         for &i in units {
-            let pos = self.position(i, after_orders);
+            let pos = at(i);
             middle += Vec2::new(pos.x / share, pos.z / share);
         }
         middle

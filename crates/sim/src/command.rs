@@ -42,6 +42,19 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "no")]
         together: bool,
     },
+    /// Goes back and forth between where it is and a point, and stops to fight
+    /// whoever it meets on the way, until there is another order.
+    Patrol {
+        units: Vec<UnitId>,
+        to_cm: [i32; 2],
+        /// Those who patrol already get one more point: they go on to that and
+        /// come back the same way.
+        #[serde(default)]
+        queue: bool,
+        /// They stay together, and wait for each other before they turn.
+        #[serde(default, skip_serializing_if = "no")]
+        together: bool,
+    },
     /// Goes after one enemy unit until it is destroyed.
     Attack {
         units: Vec<UnitId>,
@@ -191,6 +204,24 @@ mod tests {
         let plain = json.replace(r#","queue":true"#, "");
         let action: Action = serde_json::from_str(&plain).unwrap();
         assert!(matches!(action, Action::FireAt { queue: false, .. }));
+    }
+
+    #[test]
+    fn an_order_to_patrol_is_written_down_like_the_others() {
+        let json = r#"{"patrol":{"units":[2],"to_cm":[100,-200],"queue":true,"together":true}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = r#"{"patrol":{"units":[2],"to_cm":[100,-200]}}"#;
+        let action: Action = serde_json::from_str(plain).unwrap();
+        let (queue, together) = (false, false);
+        let (units, to_cm) = (vec![UnitId(2)], [100, -200]);
+        let same = Action::Patrol {
+            units,
+            to_cm,
+            queue,
+            together,
+        };
+        assert_eq!(action, same);
     }
 
     #[test]

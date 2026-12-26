@@ -133,7 +133,7 @@ impl World {
 
     /// Whether a unit is not on its way, or cannot keep up now. Nobody waits
     /// for it then, and it is on its own until it can go on.
-    fn falls_out(&self, unit: &Unit) -> bool {
+    pub(super) fn falls_out(&self, unit: &Unit) -> bool {
         let on_its_way = matches!(unit.orders.front(), Some(Order::Move { .. }));
         if !on_its_way || unit.members.is_empty() || unit.halted || unit.pinned {
             return true;
