@@ -1,0 +1,650 @@
+//! Low walls: how much of them a side may have, where people stand to lay them,
+//! and what flattens them. The rest is as with trenches, see `digging`.
+
+use super::digging::cell_at;
+use super::{Order, Task, World};
+use crate::command::PlayerId;
+use crate::fx::{Fx, Vec2};
+use crate::terrain::{Terrain, cell_centre_cm};
+use crate::trench::{LONGEST_CM, Section, TrenchId, TrenchPlan, lay_out_wall};
+use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
+
+/// Whoever lays a wall stands this far from the middle of it.
+const BESIDE_CM: i32 = 150;
+/// Where that is not possible, or somebody is there, this far along it, one way
+/// or the other.
+const ALONG_CM: i32 = 100;
+/// Two of them leave this much room between each other.
+const APART_CM: i32 = 80;
+
+impl World {
+    /// Makes a plan, as far as the player may have more of it.
+    pub(super) fn plan_wall(&mut self, owner: PlayerId, line_cm: &[[i32; 2]]) -> Option<TrenchId> {
+        let sections = lay_out_wall(
+            &self.terrain,
+            line_cm,
+            self.wall_left_m(owner, &self.terrain),
+        );
+        self.plan_sections(owner, sections)
+    }
+
+    /// Remembers one that is there from the beginning.
+    pub(crate) fn note_wall(&mut self, line_cm: &[[i32; 2]]) {
+        self.note_sections(lay_out_wall(&self.terrain, line_cm, LONGEST_CM / 100));
+    }
+
+    /// How many metres a player can still plan, if the ground is like this.
+    pub fn wall_left_m(&self, player: PlayerId, ground: &Terrain) -> i32 {
+        (self.most_wall_m() - self.wall_of(player, ground)).max(0)
+    }
+
+    pub fn most_wall_m(&self) -> i32 {
+        self.data.low_wall().map_or(0, |work| work.most_m)
+    }
+
+    /// Metres that a player has, or is going to have. Of a finished wall only
+    /// what stands counts, unless somebody is mending it.
+    fn wall_of(&self, player: PlayerId, ground: &Terrain) -> i32 {
+        let mut counted = BTreeSet::new();
+        let walls = self.trenches.iter().filter(|p| p.is_wall());
+        let sections = walls.filter(|p| p.owner == Some(player)).flat_map(|p| {
+            let all = !p.finished || self.is_worked_on(p.id);
+            let counts =
+                move |s: &&Section| s.stands(ground) || all && s.to_dig_cm(ground).is_some();
+            p.sections.iter().filter(counts)
+        });
+        // Two of them can overlap.
+        let new = |s: &&Section| {
+            let cells = s.cells(false).iter();
+            cells.filter(|&&cell| counted.insert(cell)).count() > 0
+        };
+        sections.filter(new).count() as i32
+    }
+
+    fn is_worked_on(&self, id: TrenchId) -> bool {
+        let mut first = self.units.iter().filter_map(|u| u.orders.front());
+        first.any(|order| matches!(order, Order::Dig { trench } if *trench == id))
+    }
+
+    /// Whoever begins to mend a wall must not end up with more than their side
+    /// may have. Gaps that would be too much stay as they are for good.
+    pub(super) fn leave_gaps(&mut self, player: PlayerId, id: TrenchId) {
+        let excess = self.wall_of(player, &self.terrain) - self.most_wall_m();
+        let terrain = &self.terrain;
+        let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
+            return;
+        };
+        let gaps = plan.sections.iter_mut().rev();
+        let gaps = gaps.filter(|s| s.valid && !s.stands(terrain));
+        gaps.take(excess.max(0) as usize)
+            .for_each(|s| s.valid = false);
+    }
+
+    /// What someone does in a tick, in metres, if they dig that fast.
+    pub(super) fn work_per_tick(&self, digs: Fx, plan: &TrenchPlan) -> Fx {
+        let effort = self.data.low_wall().map_or(100, |work| work.effort_percent);
+        if plan.is_wall() {
+            digs * Fx::from_int(100) / Fx::from_int(effort)
+        } else {
+            digs
+        }
+    }
+
+    /// Where one of a unit can stand to lay a section: on the side where the unit
+    /// is, or on the other one if that is no good.
+    pub(super) fn spot_beside(
+        &self,
+        unit: usize,
+        plan: &TrenchPlan,
+        section: usize,
+        taken: &[Task],
+        reachable: impl Fn(Vec2) -> bool,
+    ) -> Option<Vec2> {
+        let Section { at, along, .. } = plan.sections[section];
+        let (right, grid) = (along.right(), self.grid(self.units[unit].kind));
+        let here = (self.position(unit, false) - at).dot(right) >= Fx::ZERO;
+        let near = if here { right } else { -right };
+        let good = |&at: &Vec2| {
+            let cell = cell_at(at);
+            let mut cells = plan.sections.iter().flat_map(|s| s.cells(false));
+            grid.fits(grid.cell_at(at))
+                && !self.is_on_a_wall(at)
+                && !cells.any(|&other| other == cell)
+                && reachable(at)
+        };
+        let spots = [near, -near].map(|side| {
+            let beside = at + side * Fx::from_cm(BESIDE_CM);
+            let spots = [0, ALONG_CM, -ALONG_CM].map(|far| beside + along * Fx::from_cm(far));
+            spots.into_iter().filter(good).collect::<Vec<Vec2>>()
+        });
+        let spots = spots.into_iter().find(|spots| !spots.is_empty())?;
+        let apart = Fx::from_cm(APART_CM);
+        let free = |at: &Vec2| taken.iter().all(|t| (t.at - *at).length() >= apart);
+        spots.into_iter().find(free)
+    }
+
+    /// Whether a point is on top of a wall, where nobody stays.
+    pub(super) fn is_on_a_wall(&self, at: Vec2) -> bool {
+        let (x, z) = cell_at(at);
+        let last = self.terrain.size() - 1;
+        let (x, z) = (usize::from(x).min(last), usize::from(z).min(last));
+        let wall = self.terrain.surface(x, z).low_wall();
+        wall.is_some_and(|wall| wall.layers > 0)
+    }
+
+    /// Those who have come to a stop on top of a wall, on their way somewhere
+    /// else or because somebody pushed them.
+    pub(super) fn left_on_walls(&self) -> Vec<usize> {
+        let all = self.entities.iter().enumerate();
+        let left = all.filter(|(_, e)| {
+            let stands = e.goal.is_none() && e.task.is_none() && e.berth.is_none();
+            stands && e.target.is_none() && self.is_on_a_wall(e.pos)
+        });
+        left.map(|(e, _)| e).collect()
+    }
+
+    /// Whatever is heavy enough flattens the walls that it drives over, those of
+    /// its own side as well.
+    pub(super) fn flatten_walls(&mut self) {
+        let mut flat = false;
+        for e in self.entities.iter().filter(|e| e.velocity != Vec2::ZERO) {
+            let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+            let class = &self.data.classes()[usize::from(kind.movement)];
+            if !class.def.flattens_walls.0 {
+                continue;
+            }
+            let last = self.terrain.size() as i32 - 1;
+            let cells = |v: Fx| {
+                let [from, to] = [v - kind.radius, v + kind.radius].map(|v| v.to_cm() / 100);
+                from.max(0) as usize..=to.min(last).max(0) as usize
+            };
+            for (x, z) in cells(e.pos.x).flat_map(|x| cells(e.pos.z).map(move |z| (x, z))) {
+                let centre = Vec2::from_cm(cell_centre_cm(x, z));
+                if (centre - e.pos).length() <= kind.radius {
+                    flat |= self.terrain.flatten(x, z);
+                }
+            }
+        }
+        self.trench_changes += u32::from(flat);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::command::{Action, PlayerId, UnitId};
+    use crate::data::GameData;
+    use crate::fx::{Fx, Vec2};
+    use crate::rng::Rng;
+    use crate::terrain::{LOW_WALL_CM, LowWall, Surface, Terrain, WHOLE};
+    use crate::testing::DATA;
+    use crate::testing::battle::*;
+    use crate::world::{Entity, World};
+    use alloc::string::String;
+    use alloc::vec;
+    use alloc::vec::Vec;
+
+    /// From west to east, in the middle of the row of cells at 60.
+    const LINE: [[i32; 2]; 2] = [[5_000, 6_050], [7_000, 6_050]];
+    const WALL: LowWall = LowWall {
+        layers: WHOLE,
+        broken: false,
+    };
+
+    fn lay(w: &mut World, player: u8, units: &[UnitId], line_cm: &[[i32; 2]]) -> bool {
+        let action = Action::LayWall {
+            units: units.to_vec(),
+            line_cm: line_cm.to_vec(),
+            queue: false,
+        };
+        w.apply(PlayerId(player), &action)
+    }
+
+    fn left_m(w: &World, player: u8) -> i32 {
+        w.wall_left_m(PlayerId(player), w.terrain())
+    }
+
+    fn wall_at(w: &World, x: usize, z: usize) -> Option<LowWall> {
+        w.terrain().surface(x, z).low_wall()
+    }
+
+    fn whole(w: &World, xs: core::ops::Range<usize>) -> usize {
+        xs.filter(|&x| wall_at(w, x, 60) == Some(WALL)).count()
+    }
+
+    /// Ticks until these have nothing to do any more.
+    fn finish(w: &mut World, units: &[UnitId], ticks: u32) -> u32 {
+        until(w, ticks, |w| units.iter().all(|&u| w.unit_is_idle(u)))
+    }
+
+    /// A field with a finished wall along `LINE`.
+    fn walled() -> World {
+        let mut terrain = Terrain::flat(128);
+        terrain.lay_wall(&LINE);
+        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+    }
+
+    fn cell(at: Vec2) -> (usize, usize) {
+        let [x, z] = at.to_cm().map(|cm| (cm / 100) as usize);
+        (x, z)
+    }
+
+    fn shell(w: &mut World, at_cm: [i32; 2]) {
+        w.allow_sandbox();
+        let action = Action::Explode {
+            at_cm,
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        assert!(w.apply(PlayerId(0), &action));
+    }
+
+    #[test]
+    fn sappers_lay_it_bit_by_bit_and_stand_beside_it() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [3_000, 7_000]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        assert_eq!(w.trenches()[0].sections.len(), 20);
+        let (mut at_once, mut worked, mut looked) = (0, 0, 0);
+        for tick in 0..2_000 {
+            w.step();
+            let begun = (50..70).filter(|&x| wall_at(&w, x, 60).is_some_and(|l| l != WALL));
+            at_once = at_once.max(begun.count());
+            for e in w.entities().iter().filter(|e| e.is_working()) {
+                let (x, z) = cell(e.pos);
+                assert!(wall_at(&w, x, z).is_none(), "tick {tick}: on top of it");
+                assert!(
+                    (58..=62).contains(&z),
+                    "tick {tick}: {x}, {z} is too far away"
+                );
+                let way = Vec2::new(Fx::ZERO, Fx::from_cm(6_050) - e.pos.z);
+                worked += 1;
+                looked += u32::from(e.facing.dot(way) > Fx::ZERO);
+            }
+            if w.unit_is_idle(sappers) {
+                break;
+            }
+        }
+        assert!(looked * 10 > worked * 9, "{looked} of {worked} ticks");
+        assert_eq!(whole(&w, 50..70), 20);
+        assert_eq!(w.terrain().height_cm(60, 60), LOW_WALL_CM);
+        assert_eq!(
+            w.terrain().height_cm(60, 61),
+            0,
+            "the ground beside it is as it was"
+        );
+        assert!(w.trenches().is_empty(), "it is finished");
+        assert!((2..=5).contains(&at_once), "{at_once}");
+    }
+
+    #[test]
+    fn two_squads_are_much_faster_than_one() {
+        let time = |squads: usize| {
+            let mut w = field();
+            let units = [[4_000, 6_600], [8_000, 6_600]].into_iter().take(squads);
+            let units: Vec<UnitId> = units.map(|at| spawn(&mut w, 0, "sappers", at)).collect();
+            assert!(lay(&mut w, 0, &units, &[[4_000, 6_050], [8_000, 6_050]]));
+            finish(&mut w, &units, 3_000)
+        };
+        let (one, two) = (time(1), time(2));
+        assert!(two * 3 < one * 2, "{one} ticks alone, {two} together");
+    }
+
+    #[test]
+    fn how_long_it_takes_is_in_the_data() {
+        let time = |percent: &str| {
+            let data = DATA.replace(r#""effort_percent": 100"#, percent);
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = World::new(data, Terrain::flat(128), 1);
+            let sappers = spawn(&mut w, 0, "sappers", [6_000, 6_300]);
+            assert!(lay(&mut w, 0, &[sappers], &LINE));
+            finish(&mut w, &[sappers], 4_000)
+        };
+        let (one, three) = (
+            time(r#""effort_percent": 100"#),
+            time(r#""effort_percent": 300"#),
+        );
+        assert!(three > one * 2 && three < one * 4, "{one} ticks, {three}");
+    }
+
+    #[test]
+    fn only_diggers_lay_one_and_only_where_there_is_something_to_do() {
+        let mut w = walled();
+        let squad = spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        let sappers = spawn(&mut w, 0, "sappers", [4_000, 3_000]);
+        let free = [[5_000, 8_050], [7_000, 8_050]];
+        assert!(!lay(&mut w, 0, &[squad], &free));
+        assert!(!lay(&mut w, 1, &[sappers], &free));
+        assert!(!lay(&mut w, 0, &[sappers], &[]));
+        assert!(!lay(&mut w, 0, &[sappers], &LINE), "it is there already");
+        assert!(w.trenches().is_empty());
+        assert!(lay(&mut w, 0, &[squad, sappers], &free));
+        run(&mut w, 1);
+        assert!(w.unit_is_idle(squad) && !w.unit_is_idle(sappers));
+    }
+
+    #[test]
+    fn one_that_was_given_up_stays_as_it_is_and_others_go_on_with_it() {
+        let mut w = field();
+        let first = spawn(&mut w, 0, "sappers", [5_200, 6_400]);
+        let second = spawn(&mut w, 0, "sappers", [9_000, 9_000]);
+        assert!(lay(&mut w, 0, &[first], &LINE));
+        until(&mut w, 1_000, |w| whole(w, 50..70) > 4);
+        go(&mut w, 0, first, [2_000, 2_000], false);
+        run(&mut w, 5);
+        let (half, plan) = (w.terrain().clone(), w.trenches()[0].id);
+        run(&mut w, 200);
+        assert_eq!(w.terrain().versions(), half.versions(), "nobody works");
+        let resume = Action::ResumeDigging {
+            units: vec![second],
+            trench: plan,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &resume));
+        finish(&mut w, &[second], 2_000);
+        assert_eq!(whole(&w, 50..70), 20);
+    }
+
+    #[test]
+    fn whatever_was_laid_before_a_plan_was_dropped_can_be_completed() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [5_200, 6_400]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        let begun = |w: &World| (50..70).filter(|&x| wall_at(w, x, 60).is_some()).count();
+        until(&mut w, 1_000, |w| {
+            whole(w, 50..70) > 4 && begun(w) > whole(w, 50..70)
+        });
+        let (trench, laid) = (w.trenches()[0].id, begun(&w));
+        assert!(w.apply(PlayerId(0), &Action::AbandonTrench { trench }));
+        run(&mut w, 100);
+        assert_eq!(begun(&w), laid);
+        let left = w.trenches_to_dig().next().unwrap().id;
+        let resume = Action::ResumeDigging {
+            units: vec![sappers],
+            trench: left,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &resume));
+        finish(&mut w, &[sappers], 1_000);
+        assert_eq!(
+            (begun(&w), whole(&w, 50..70)),
+            (laid, laid),
+            "and no more than that"
+        );
+    }
+
+    #[test]
+    fn it_protects_those_on_either_side_from_the_other() {
+        let mut w = walled();
+        let [north, south] = [5_950, 6_150].map(|z| {
+            let squad = spawn(&mut w, 0, "squad", [6_000, z]);
+            for (k, e) in w
+                .entities
+                .iter_mut()
+                .filter(|e| e.unit == squad)
+                .enumerate()
+            {
+                e.pos = Vec2::from_cm([5_850 + 100 * k as i32, z]);
+            }
+            squad
+        });
+        let from = |z| Vec2::from_cm([6_000, z]);
+        let shelter = |unit, z| w.protection_of_unit(unit, from(z)).unwrap();
+        assert!(shelter(north, 11_000) > 35 && shelter(south, 1_000) > 35);
+        assert_eq!((shelter(north, 1_000), shelter(south, 11_000)), (0, 0));
+        assert!(shelter(north, 11_000) < 60, "less than a trench");
+    }
+
+    #[test]
+    fn soldiers_step_off_the_line_and_nobody_is_sent_to_the_top_of_a_wall() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_050]);
+        let sappers = spawn(&mut w, 0, "sappers", [5_500, 7_000]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        finish(&mut w, &[sappers], 2_000);
+        assert_eq!(whole(&w, 50..70), 20);
+        let on_top = |w: &World| {
+            let cells = w.entities().iter().map(|e| cell(e.pos));
+            cells.filter(|&(x, z)| wall_at(w, x, z).is_some()).count()
+        };
+        run(&mut w, 50);
+        assert_eq!(on_top(&w), 0);
+        go(&mut w, 0, squad, [6_300, 6_050], false);
+        finish(&mut w, &[squad], 1_000);
+        assert_eq!(on_top(&w), 0);
+    }
+
+    #[test]
+    fn vehicles_on_the_line_leave_and_an_enemy_there_leaves_a_gap_until_he_goes() {
+        let mut w = field();
+        w.declare_truce();
+        let tank = spawn(&mut w, 0, "tank", [5_300, 6_050]);
+        let theirs = spawn(&mut w, 1, "truck", [6_500, 6_050]);
+        let sappers = spawn(&mut w, 0, "sappers", [5_800, 7_000]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        run(&mut w, 1_500);
+        assert_eq!(whole(&w, 50..63), 13, "their own tank has made way");
+        assert_eq!(wall_at(&w, 65, 60), None);
+        assert!(!w.unit_is_idle(sappers), "they wait");
+        assert!(w.unit_is_idle(tank));
+        go(&mut w, 1, theirs, [6_500, 2_000], false);
+        finish(&mut w, &[sappers], 1_500);
+        assert_eq!(whole(&w, 50..70), 20);
+    }
+
+    #[test]
+    fn a_tank_flattens_it_and_a_truck_goes_round_it() {
+        let mut w = walled();
+        let truck = spawn(&mut w, 0, "truck", [6_000, 7_500]);
+        go(&mut w, 0, truck, [6_000, 4_500], false);
+        finish(&mut w, &[truck], 2_000);
+        assert_eq!(whole(&w, 50..70), 20, "it was not touched");
+        assert!(w.entities()[0].pos.z < Fx::from_int(47));
+
+        let tank = spawn(&mut w, 0, "tank", [6_000, 8_000]);
+        go(&mut w, 0, tank, [6_000, 3_000], false);
+        let ticks = finish(&mut w, &[tank], 2_000);
+        let flat = (50..70).filter(|&x| wall_at(&w, x, 60).is_some_and(|l| l.layers == 0));
+        let flat: Vec<usize> = flat.collect();
+        assert!((3..=5).contains(&flat.len()), "{flat:?}");
+        assert_eq!(whole(&w, 50..70), 20 - flat.len());
+        assert_eq!(w.terrain().height_cm(60, 60), 0);
+        // It hardly notices.
+        let mut open = field();
+        let tank = spawn(&mut open, 0, "tank", [6_000, 8_000]);
+        go(&mut open, 0, tank, [6_000, 3_000], false);
+        let before = finish(&mut open, &[tank], 2_000);
+        assert!(
+            ticks <= before + 20,
+            "{before} ticks without, {ticks} with it"
+        );
+    }
+
+    #[test]
+    fn people_and_beasts_climb_over_it_and_that_takes_them_longer() {
+        for kind in ["squad", "beasts"] {
+            let time = |mut w: World| {
+                let unit = spawn(&mut w, 0, kind, [6_000, 6_600]);
+                for (k, e) in w.entities.iter_mut().enumerate() {
+                    e.pos = Vec2::from_cm([5_750 + 100 * k as i32, 6_600]);
+                }
+                go(&mut w, 0, unit, [6_000, 5_000], false);
+                let past = |e: &Entity| e.pos.z < Fx::from_int(59);
+                let ticks = until(&mut w, 300, |w| w.entities().iter().all(past));
+                let xs = w.entities().iter().map(|e| cell(e.pos).0);
+                assert!(xs.min() > Some(52), "{kind} went round");
+                ticks
+            };
+            let (open, over) = (time(field()), time(walled()));
+            assert!(over > open, "{kind}: {open} ticks, {over} over the wall");
+        }
+    }
+
+    #[test]
+    fn each_side_may_have_only_so_much_of_it() {
+        let mut w = field();
+        w.declare_truce();
+        let mine = spawn(&mut w, 0, "sappers", [2_000, 2_600]);
+        let theirs = spawn(&mut w, 1, "sappers", [11_000, 11_000]);
+        let long = |z: i32| [[2_000, z], [6_000, z]];
+        assert_eq!(left_m(&w, 0), 60);
+        assert!(lay(&mut w, 0, &[mine], &long(3_050)));
+        assert_eq!(left_m(&w, 0), 20, "a plan counts too");
+        assert_eq!(left_m(&w, 1), 60);
+        // The next one ends where nothing is left.
+        assert!(lay(&mut w, 0, &[mine], &long(3_550)));
+        assert_eq!(w.trenches()[1].sections.len(), 20);
+        assert!(!lay(&mut w, 0, &[mine], &long(4_050)));
+        assert!(lay(&mut w, 1, &[theirs], &long(9_050)));
+        // Giving one up gives it back.
+        let trench = w.trenches()[0].id;
+        assert!(w.apply(PlayerId(0), &Action::AbandonTrench { trench }));
+        assert_eq!(left_m(&w, 0), 40);
+        finish(&mut w, &[mine], 3_000);
+        assert_eq!(left_m(&w, 0), 40);
+        // So does whoever knocks it down.
+        let tank = spawn(&mut w, 1, "tank", [2_900, 2_800]);
+        go(&mut w, 1, tank, [2_900, 5_000], false);
+        finish(&mut w, &[tank], 1_000);
+        let left = left_m(&w, 0);
+        assert!((43..=45).contains(&left), "{left}");
+    }
+
+    /// Otherwise they could have it flattened, build it elsewhere and mend it.
+    #[test]
+    fn mending_gives_nobody_more_than_they_may_have() {
+        let mut w = field();
+        w.allow_sandbox();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 6_600]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        finish(&mut w, &[sappers], 2_000);
+        for x in 60..=70 {
+            assert!(w.terrain.flatten(x, 60));
+        }
+        assert_eq!(left_m(&w, 0), 50);
+        assert!(lay(
+            &mut w,
+            0,
+            &[sappers],
+            &[[4_000, 7_050], [8_700, 7_050]]
+        ));
+        finish(&mut w, &[sappers], 4_000);
+        assert_eq!(left_m(&w, 0), 3);
+        let trench = w.trenches_to_dig().next().unwrap().id;
+        let resume = Action::ResumeDigging {
+            units: vec![sappers],
+            trench,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &resume));
+        assert_eq!(left_m(&w, 0), 0, "nobody else can use them up now");
+        finish(&mut w, &[sappers], 2_000);
+        assert_eq!((whole(&w, 50..70), left_m(&w, 0)), (13, 0));
+        assert_eq!(w.trenches_to_dig().count(), 0, "the gap is no damage");
+    }
+
+    #[test]
+    fn it_leaves_out_a_trench_and_a_hut_and_both_can_be_put_where_it_is() {
+        let mut terrain = Terrain::flat(128);
+        terrain.dig_trench(&[[5_550, 5_000], [5_550, 7_000]]);
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), terrain, 1);
+        hut(&mut w, [6_550, 6_050]);
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
+        assert!(lay(
+            &mut w,
+            0,
+            &[sappers],
+            &[[5_000, 6_050], [8_000, 6_050]]
+        ));
+        finish(&mut w, &[sappers], 3_000);
+        let of = |w: &World, x: usize| w.terrain().surface(x, 60);
+        assert_eq!(
+            (of(&w, 55), of(&w, 65)),
+            (Surface::Trench, Surface::Structure)
+        );
+        let left_out =
+            (50..80).filter(|&x| matches!(of(&w, x), Surface::Trench | Surface::Structure));
+        assert_eq!(whole(&w, 50..80) + left_out.count(), 30);
+
+        let build = Action::Build {
+            units: vec![sappers],
+            kind: String::from("hut"),
+            at_cm: [7_500, 6_050],
+            towards_cm: [7_500, 0],
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &build));
+        finish(&mut w, &[sappers], 2_000);
+        assert_eq!(of(&w, 75), Surface::Structure);
+        assert_eq!(
+            w.structures()[1].floor_cm,
+            0,
+            "it does not stand on the wall"
+        );
+        let dig = Action::Dig {
+            units: vec![sappers],
+            line_cm: vec![[6_050, 5_800], [6_050, 6_800]],
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &dig));
+        finish(&mut w, &[sappers], 3_000);
+        assert_eq!(of(&w, 60), Surface::Trench);
+        assert_eq!(wall_at(&w, 58, 60), Some(WALL), "the rest stands as before");
+    }
+
+    #[test]
+    fn damage_can_be_mended_and_sappers_nearby_do_that_by_themselves() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 6_600]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        finish(&mut w, &[sappers], 2_000);
+        assert_eq!(w.trenches_to_dig().count(), 0);
+        for x in [5_500, 6_500] {
+            shell(&mut w, [x, 6_050]);
+        }
+        let damaged = 20 - whole(&w, 50..70);
+        assert!((4..=12).contains(&damaged), "{damaged}");
+        let trench = w.trenches_to_dig().next().unwrap().id;
+        let resume = Action::ResumeDigging {
+            units: vec![sappers],
+            trench,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &resume));
+        let (_, mends) = w.work_done(sappers, w.terrain()).unwrap();
+        assert!(mends);
+        finish(&mut w, &[sappers], 2_000);
+        assert_eq!(whole(&w, 50..70), 20);
+        // They go on mending.
+        shell(&mut w, [6_000, 6_050]);
+        until(&mut w, 2_000, |w| whole(w, 50..70) == 20);
+    }
+
+    #[test]
+    fn work_ends_on_any_ground() {
+        for seed in 0..12 {
+            let mut dice = Rng::new(seed);
+            let mut terrain = Terrain::flat(128);
+            let point = |dice: &mut Rng| [0; 2].map(|_| 4_000 + dice.below(4_000) as i32);
+            for _ in 0..6 {
+                let ([x, z], cm) = (point(&mut dice), 100 + dice.below(500) as i32);
+                let (x, z) = ((x / 100) as usize, (z / 100) as usize);
+                for (x, z) in (x..x + 7).flat_map(|x| (z..z + 5).map(move |z| (x, z))) {
+                    terrain.shape(x, z, cm, Surface::Rock);
+                }
+                terrain.explode(Vec2::from_cm(point(&mut dice)), 480, 190);
+            }
+            terrain.dig_trench(&[point(&mut dice), point(&mut dice)]);
+            let mut w = World::new(GameData::from_json(DATA).unwrap(), terrain, seed);
+            let units = [5_000, 7_000].map(|x| spawn(&mut w, 0, "sappers", [x, 3_000]));
+            let line = [point(&mut dice), point(&mut dice), point(&mut dice)];
+            if lay(&mut w, 0, &units, &line) {
+                let busy = (0..6_000).all(|_| {
+                    w.step();
+                    !units.iter().all(|&u| w.unit_is_idle(u))
+                });
+                assert!(!busy, "seed {seed}: {line:?}");
+            }
+        }
+    }
+}

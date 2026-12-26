@@ -18,7 +18,8 @@
     "climb_step_cm": 260,
     "climb_cost_cm": 0,
     "trench_speed_percent": 50,
-    "clearance_m": 1
+    "clearance_m": 1,
+    "flattens_walls": true
   },
   "scuttle": {
     "max_step_cm": 130,

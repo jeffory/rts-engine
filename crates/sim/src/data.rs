@@ -27,7 +27,26 @@ struct Files {
     #[serde(default)]
     structures: BTreeMap<String, StructureDef>,
     #[serde(default)]
+    works: Works,
+    #[serde(default)]
     maps: BTreeMap<String, MapDef>,
+}
+
+/// What engineers make along a line, other than trenches. A side cannot make
+/// anything that is not in here.
+#[derive(Clone, Default, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Works {
+    low_wall: Option<LineWork>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineWork {
+    /// How many metres of it a side may have, together with what it has planned.
+    pub most_m: i32,
+    /// How long it takes. With 100 it goes up as fast as a trench goes down.
+    pub effort_percent: i32,
 }
 
 /// Index into the unit table. Kinds are numbered in name order.
@@ -201,6 +220,7 @@ pub struct GameData {
     weapons: Vec<Weapon>,
     structures: Vec<StructureKind>,
     maps: BTreeMap<String, MapDef>,
+    works: Unhashed<Works>,
 }
 
 impl GameData {
@@ -220,6 +240,16 @@ impl GameData {
             if !sound {
                 return Err(format!("movement data: {}: out of range", class.name));
             }
+        }
+        if let Some(LineWork {
+            most_m,
+            effort_percent,
+        }) = files.works.low_wall
+            && !((0..=1_000).contains(&most_m) && (10..=1_000).contains(&effort_percent))
+        {
+            return Err(String::from(
+                "works data: low_wall: most_m must be 0 to 1000, and effort_percent 10 to 1000",
+            ));
         }
         let weapons = files.weapons.into_iter();
         let weapons: Vec<Weapon> = weapons
@@ -366,6 +396,7 @@ impl GameData {
             weapons,
             structures,
             maps: files.maps,
+            works: Unhashed(files.works),
         })
     }
 
@@ -394,6 +425,10 @@ impl GameData {
 
     pub fn maps(&self) -> &BTreeMap<String, MapDef> {
         &self.maps
+    }
+
+    pub fn low_wall(&self) -> Option<&LineWork> {
+        self.works.0.low_wall.as_ref()
     }
 
     pub fn classes(&self) -> &[MoveClass] {
@@ -482,6 +517,23 @@ mod tests {
         assert!(with_unit(r#""members":1,"movement":"foot""#).is_ok());
         let bad = with_unit(r#""members":1,"movement":"foot","sped":1"#);
         assert!(bad.unwrap_err().contains("sped"));
+    }
+
+    #[test]
+    fn without_a_limit_there_are_no_low_walls() {
+        let with = |works: &str| {
+            let files = format!(r#"{{"units":{{}},"movement":{{}},"works":{works}}}"#);
+            GameData::from_json(&files).map(|data| data.low_wall().map(|w| w.most_m))
+        };
+        assert_eq!(with("{}"), Ok(None));
+        let wall = |most: i32, effort: i32| {
+            with(&format!(
+                r#"{{"low_wall":{{"most_m":{most},"effort_percent":{effort}}}}}"#
+            ))
+        };
+        assert_eq!(wall(60, 100), Ok(Some(60)));
+        assert!(wall(-1, 100).unwrap_err().contains("most_m"));
+        assert!(wall(60, 0).unwrap_err().contains("effort_percent"));
     }
 
     #[test]

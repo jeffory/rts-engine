@@ -3,6 +3,11 @@
 //! A height belongs to a whole 1 m cell, not to a corner, so a trench wall one
 //! cell wide can be vertical. Heights are whole centimetres.
 
+mod low_wall;
+
+pub(crate) use low_wall::cells_along;
+pub use low_wall::{LAYER_CM, LOW_WALL_CM, LowWall, WHOLE};
+
 use crate::fx::Vec2;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -38,20 +43,49 @@ pub enum Surface {
     Structure = 7,
     /// Under what is left of a vehicle. The ground is `WRECK_CM` below it.
     Wreck = 8,
+    /// Sandbags, with the number of layers. The ground is so many times
+    /// `LAYER_CM` below. See `Surface::low_wall`.
+    LowWall1 = 9,
+    LowWall2 = 10,
+    LowWall3 = 11,
+    /// The same after a shell or a tank. 0 lies about flat on the ground.
+    BrokenWall0 = 12,
+    BrokenWall1 = 13,
+    BrokenWall2 = 14,
 }
 
 impl Surface {
     /// Stands by itself, so it does not slump like earth.
     fn is_built(self) -> bool {
-        self == Surface::Masonry || self.is_solid()
+        self == Surface::Masonry || self.is_solid() || self.layers() > 0
     }
 
     pub(crate) fn from_number(number: u8) -> Option<Surface> {
         use Surface::*;
         let all = [
-            Soil, Grass, Rock, Spoil, Trench, Masonry, Scorched, Structure, Wreck,
+            Soil,
+            Grass,
+            Rock,
+            Spoil,
+            Trench,
+            Masonry,
+            Scorched,
+            Structure,
+            Wreck,
+            LowWall1,
+            LowWall2,
+            LowWall3,
+            BrokenWall0,
+            BrokenWall1,
+            BrokenWall2,
         ];
         all.get(usize::from(number)).copied()
+    }
+
+    /// Loose enough to get a hold where it is too steep to walk.
+    pub fn can_be_climbed(self) -> bool {
+        use Surface::*;
+        matches!(self, Trench | Spoil | Scorched) || self.low_wall().is_some()
     }
 
     /// Nobody can get onto it, dig it up or blow it away.
@@ -128,9 +162,10 @@ impl Terrain {
 
     /// Puts part of a wreck on a cell, unless something else stands there.
     pub fn leave_wreck(&mut self, x: usize, z: usize) -> bool {
-        let free = !self.surface(x, z).is_built();
+        let there = self.surface(x, z);
+        let free = there != Surface::Masonry && !there.is_solid();
         if free {
-            self.set(x, z, self.height_cm(x, z) + WRECK_CM, Surface::Wreck);
+            self.set(x, z, self.bare_cm(x, z) + WRECK_CM, Surface::Wreck);
         }
         free
     }
@@ -177,7 +212,7 @@ impl Terrain {
             return;
         }
         let original = self.original_cm(x, z);
-        let top = self.height_cm(x, z).max(original + MAX_SPOIL_CM);
+        let top = self.bare_cm(x, z).max(original + MAX_SPOIL_CM);
         self.set(x, z, height_cm.clamp(original - MAX_DEPTH_CM, top), surface);
     }
 
@@ -207,7 +242,7 @@ impl Terrain {
         let area = self.cells_around(&[centre], reach);
         for (x, z) in area.clone() {
             let distance = distance_to_line_cm(cell_centre_cm(x, z), &[centre]);
-            let height = self.height_cm(x, z);
+            let height = self.bare_cm(x, z);
             let surface = self.surface(x, z);
             if distance < radius_cm {
                 let (r, d) = (i64::from(radius_cm), i64::from(distance));
@@ -231,12 +266,12 @@ impl Terrain {
                     _ => Surface::Scorched,
                 };
                 self.move_earth(x, z, height, surface);
-            } else if distance < reach && surface != Surface::Masonry {
+            } else if distance < reach && surface != Surface::Masonry && !self.knock_off(x, z) {
                 let rim = depth_cm * (reach - distance) / (reach - radius_cm) / 4;
                 // Later shells throw the same earth about. The rim stops growing.
                 let top = height.max(self.original_cm(x, z) + depth_cm / 5);
                 let surface = match surface {
-                    Surface::Trench | Surface::Rock => surface,
+                    Surface::Trench | Surface::Rock | Surface::BrokenWall0 => surface,
                     _ => Surface::Spoil,
                 };
                 self.move_earth(x, z, (height + rim).min(top), surface);

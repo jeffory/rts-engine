@@ -76,6 +76,7 @@ export const TEST_FILES = {
       armour: 5,
     },
   }),
+  works: JSON.stringify({ low_wall: { most_m: 40, effort_percent: 100 } }),
   structures: JSON.stringify({
     hut: {
       width_cm: 400,

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, test } from "vitest";
+import { Surface, TerrainField } from "../terrain/field.ts";
 import { TEST_DATA, TEST_FILES } from "../testing.ts";
 import { decodeBattle } from "./battle.ts";
 import { decodeFirings } from "./firing.ts";
@@ -21,7 +22,7 @@ import {
 } from "./snapshot.ts";
 import { decodeSite, decodeStructures } from "./structures.ts";
 import { decodeLinesOfFire, decodePlaces, decodeWorth } from "./tactics.ts";
-import { decodeTrenches } from "./trenches.ts";
+import { decodeTrenches, decodeWallPreview } from "./trenches.ts";
 import { decodeWork } from "./work.ts";
 
 const SCENARIO = JSON.stringify({
@@ -480,6 +481,52 @@ describe("SimModule", () => {
       another: false,
       waits: undefined,
     });
+  });
+
+  test("a low wall is planned and laid like a trench", async () => {
+    const sim = await SimModule.create(wasm);
+    const scenario = {
+      name: "t",
+      seed: 1,
+      ticks: 1,
+      map: {
+        size_m: 96,
+        low_walls: [
+          [
+            [5000, 3050],
+            [6000, 3050],
+          ],
+        ],
+      },
+      units: [{ player: 0, kind: "sappers", at_cm: [2000, 2700] }],
+    };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const field = new TerrainField();
+    field.apply(sim.terrain() ?? new ArrayBuffer(0));
+    expect(field.surface[field.index(55, 30)]).toBe(Surface.LowWall3);
+    expect(field.height[field.index(55, 30)]).toBe(90);
+
+    const line_cm: [number, number][] = [
+      [2000, 3050],
+      [3000, 3050],
+    ];
+    const ask = () => decodeWallPreview(sim.query({ wall_preview: { player: 0, line_cm } }));
+    expect(ask()).toMatchObject({ left: 40, most: 40 });
+    expect(ask().sections).toHaveLength(10);
+    expect(ask().sections[0]).toMatchObject({ x: 20.5, z: 30.5, state: "open", left: 0.9 });
+    sim.command(0, { lay_wall: { units: [0], line_cm } });
+    sim.step(100);
+    expect(ask()).toMatchObject({ left: 30 });
+    const [plan] = decodeTrenches(sim.query("trenches"));
+    expect(plan).toMatchObject({ id: 0, owner: 0, finished: false, wall: true });
+    expect(plan?.percent).toBeGreaterThan(0);
+    expect(plan?.sections[1]?.left).toBeLessThan(0.9);
+    const patch = sim.terrain();
+    if (patch) field.apply(patch);
+    const layers = [Surface.LowWall1, Surface.LowWall2, Surface.LowWall3] as number[];
+    expect(layers).toContain(field.surface[field.index(21, 30)]);
+    sim.step(600);
+    expect(decodeTrenches(sim.query("trenches"))).toEqual([]);
   });
 
   test("a trench of the map is listed once it is damaged, and can be mended", async () => {

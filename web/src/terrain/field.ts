@@ -1,7 +1,7 @@
 /** The page's copy of the ground, kept up to date by patches from the simulation. */
 
 /** These three match `crates/sim/src/snapshot.rs` and `terrain.rs`. */
-const TERRAIN_VERSION = 1;
+const TERRAIN_VERSION = 2;
 const HEADER_WORDS = 4;
 export const CHUNK = 32;
 const CELLS = CHUNK * CHUNK;
@@ -20,6 +20,14 @@ export const Surface = {
   Structure: 7,
   /** Below a wreck, which counts as `WRECK_M` high. */
   Wreck: 8,
+  /** Below a low wall with so many layers of sandbags. They count as height too. */
+  LowWall1: 9,
+  LowWall2: 10,
+  LowWall3: 11,
+  /** The same after something has hit it. Without any layer it is flat. */
+  BrokenWall0: 12,
+  BrokenWall1: 13,
+  BrokenWall2: 14,
 } as const;
 
 /** The same as `WRECK_CM` in `crates/sim/src/terrain.rs`. */

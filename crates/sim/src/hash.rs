@@ -1,6 +1,7 @@
 //! Hashing of simulation state, identical on every platform.
 
 use core::hash::{Hash, Hasher};
+use serde::{Deserialize, Serialize};
 
 /// Hashes anything that derives `Hash`, so a new state field is covered as
 /// soon as it exists and cannot be forgotten.
@@ -25,7 +26,7 @@ impl<T: Hash> Hash for Added<T> {
 
 /// Something in the data that replays from before know nothing of. It is never
 /// hashed itself, so whoever uses it puts it into the state as well.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Unhashed<T>(pub T);
 
 impl<T> Hash for Unhashed<T> {

@@ -30,6 +30,7 @@ const trench = (more: Partial<Trench> = {}): Trench => ({
   id: 7,
   owner: 0,
   finished: false,
+  wall: false,
   percent: 30,
   sections: [section(10), section(11), section(12), section(13), section(14)],
   ...more,

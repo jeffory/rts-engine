@@ -103,6 +103,15 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Lays a low wall of sandbags along a line, as far as their side may have
+    /// one. From then on it is as with a trench, and has a number of the same
+    /// kind.
+    LayWall {
+        units: Vec<UnitId>,
+        line_cm: Vec<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Goes to work on a trench that is unfinished or damaged.
     ResumeDigging {
         units: Vec<UnitId>,

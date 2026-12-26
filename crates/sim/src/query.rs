@@ -4,7 +4,8 @@ use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
 use crate::smoke::Cloud;
 use crate::structure::{Site, Structure};
-use crate::trench::{Section, lay_out, percent, percent_dug};
+use crate::terrain::Terrain;
+use crate::trench::{Section, lay_out, lay_out_wall, percent, percent_dug, whole_cm};
 use crate::view::View;
 use crate::world::{Entity, Firing, Obstacle, Outcome, Route, Verdict, World, way_towards};
 use alloc::string::String;
@@ -20,6 +21,12 @@ pub enum Query {
     Trenches,
     /// What a trench along this line would be, as if it were one of them.
     TrenchPreview {
+        player: PlayerId,
+        line_cm: Vec<[i32; 2]>,
+    },
+    /// The same for a low wall, as far as the player may have one. Before that
+    /// come the metres that they can still plan, and how many a side may have.
+    WallPreview {
         player: PlayerId,
         line_cm: Vec<[i32; 2]>,
     },
@@ -89,6 +96,9 @@ pub enum Query {
     OpenTo { units: Vec<UnitId> },
 }
 
+/// Marks a low wall among the trenches.
+const WALL: i32 = 2;
+
 /// The largest reach of `Query::Cover`, in metres.
 const MOST_REACH: i32 = 40;
 
@@ -109,16 +119,21 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         Query::Trenches => write_trenches(world, view, out),
         Query::TrenchPreview { player, line_cm } => {
             let sections = lay_out(world.terrain(), line_cm);
-            let obstacles = world.look_at_line(*player, &sections);
-            let head = [-1, -1, 0, percent_dug(world.terrain(), &sections)];
-            let all = sections.iter().zip(obstacles);
-            let all = all.map(|(s, obstacle)| (s, s.to_dig_cm(world.terrain()), obstacle));
-            write_trench(head, all, out);
+            write_preview(world, world.terrain(), *player, &sections, out);
+        }
+        Query::WallPreview { player, line_cm } => {
+            let ground = known.map_or(world.terrain(), View::terrain);
+            let left = world.wall_left_m(*player, ground);
+            out.extend([left, world.most_wall_m()]);
+            let sections = lay_out_wall(ground, line_cm, left);
+            write_preview(world, ground, *player, &sections, out);
         }
         Query::Structures => write_structures(world, view, out),
         Query::Battle => write_battle(world, out),
         Query::Work { unit } => {
-            if let Some((percent, mending)) = world.work_done(*unit).filter(|_| owns(*unit)) {
+            let ground = known.map_or(world.terrain(), View::terrain);
+            let work = world.work_done(*unit, ground).filter(|_| owns(*unit));
+            if let Some((percent, mending)) = work {
                 let found = i32::from(world.has_gone_on(*unit));
                 let waits = pack_obstacle(world.waits_for(*unit));
                 out.extend([percent, i32::from(mending) | found << 1, waits]);
@@ -239,11 +254,34 @@ pub(crate) fn write_structures(world: &World, view: Option<&View>, out: &mut Vec
     }
 }
 
+fn write_preview(
+    world: &World,
+    ground: &Terrain,
+    player: PlayerId,
+    sections: &[Section],
+    out: &mut Vec<i32>,
+) {
+    let wall = sections.first().is_some_and(Section::is_wall);
+    let head = [
+        -1,
+        -1,
+        WALL * i32::from(wall),
+        percent_dug(ground, sections),
+    ];
+    let all = sections.iter().zip(world.look_at_line(player, sections));
+    let all = all.map(|(s, obstacle)| (s, s.to_dig_cm(ground), obstacle));
+    write_trench(head, all, out);
+}
+
 /// Plans are only known to those who made them, and the damage to a finished
 /// trench to those who have seen it. Of such a one a player gets nothing else.
 pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i32>) {
-    let terrain = world.terrain();
     for plan in world.all_trenches() {
+        // Somebody else's wall can be on the line, where nobody has seen it.
+        let terrain = match view {
+            Some(view) if plan.is_wall() => view.terrain(),
+            _ => world.terrain(),
+        };
         let own = view.is_none_or(|v| plan.owner == Some(v.player()));
         let sections = plan.sections.iter().enumerate();
         let (dug, sections): (i32, Vec<_>) = match view.filter(|_| plan.finished) {
@@ -252,7 +290,7 @@ pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i
                 let all = sections.clone().filter(|(_, s)| s.valid);
                 let broken = sections.filter(|&(k, _)| damage(k) > 0);
                 (
-                    percent(all.map(|(k, _)| damage(k))),
+                    percent(all.map(|(k, _)| damage(k)), whole_cm(&plan.sections)),
                     broken.map(|(k, s)| (k, s, Some(damage(k)))).collect(),
                 )
             }
@@ -269,7 +307,8 @@ pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i
         }
         let owner = plan.owner.filter(|_| own);
         let owner = owner.map_or(-1, |player| i32::from(player.0));
-        let head = [i32::from(plan.id.0), owner, i32::from(plan.finished), dug];
+        let state = i32::from(plan.finished) | (WALL * i32::from(plan.is_wall()));
+        let head = [i32::from(plan.id.0), owner, state, dug];
         let obstacles = world.obstacles_to_digging(plan.id);
         let obstacle = |k: usize| obstacles.get(k).copied().flatten().filter(|_| own);
         let sections = sections.into_iter();
@@ -422,11 +461,11 @@ fn write_routes(world: &World, units: impl Iterator<Item = UnitId>, out: &mut Ve
     }
 }
 
-/// Its id, its owner or -1, whether it was finished once, how much of it is dug
-/// in percent, the number of sections, then five words for each: x and z in
-/// centimetres, the way it runs as x | z << 16 where 1 is 16384, how far it
-/// still has to go down in centimetres, which is -1 where nothing can be dug,
-/// and what is in the way.
+/// Its id, its owner or -1, 1 if it was finished once and 2 more if it is a low
+/// wall, how much of it is dug in percent, the number of sections, then five
+/// words for each: x and z in centimetres, the way it runs as x | z << 16 where
+/// 1 is 16384, how far it still has to go down, or up, in centimetres, which is
+/// -1 where nothing can be dug, and what is in the way.
 fn write_trench<'a>(
     head: [i32; 4],
     sections: impl ExactSizeIterator<Item = (&'a Section, Option<i32>, Option<Obstacle>)>,
@@ -683,6 +722,58 @@ mod tests {
         let percent = w.data().structure(built.kind).percent(built.health);
         assert!(percent > 0 && ask(&w) == [percent, 0, 0]);
         assert!(ask(&field()).is_empty(), "nobody has this number");
+    }
+
+    #[test]
+    fn a_low_wall_is_reported_like_a_trench_that_goes_up() {
+        let mut w = field();
+        let unit = spawn(&mut w, 0, "sappers", [3_000, 3_600]);
+        let ask = |w: &World, query: &Query| {
+            let mut out = Vec::new();
+            answer(w, None, query, &mut out);
+            out
+        };
+        let line_cm = alloc::vec![[2_000, 3_050], [2_600, 3_050]];
+        let preview = Query::WallPreview {
+            player: PlayerId(0),
+            line_cm: line_cm.clone(),
+        };
+        let words = ask(&w, &preview);
+        assert_eq!(
+            words[..2],
+            [60, 60],
+            "what is left, and what a side may have"
+        );
+        assert_eq!(words[2..7], [-1, -1, 2, 0, 6]);
+        assert_eq!(words[7..12], [2_050, 3_050, 1 << 14, 90, 0]);
+        let lay = Action::LayWall {
+            units: alloc::vec![unit],
+            line_cm,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &lay));
+        assert_eq!(ask(&w, &preview)[0], 54);
+        assert_eq!(ask(&w, &Query::Trenches)[..5], [0, 0, 2, 0, 6]);
+        until(&mut w, 200, |w| w.terrain().height_cm(23, 30) == 30);
+        let percent = percent_dug(w.terrain(), &w.trenches()[0].sections);
+        let words = ask(&w, &Query::Trenches);
+        assert!((1..100).contains(&percent) && words[3] == percent);
+        assert_eq!(words[5 + 3 * 5 + 3], 60);
+        assert_eq!(ask(&w, &Query::Work { unit }), [percent, 0, 0]);
+        until(&mut w, 600, |w| w.unit_is_idle(unit));
+        assert!(ask(&w, &Query::Trenches).is_empty());
+        w.allow_sandbox();
+        let blast = Action::Explode {
+            at_cm: [2_250, 3_050],
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        assert!(w.apply(PlayerId(0), &blast));
+        assert_eq!(
+            ask(&w, &Query::Trenches)[2],
+            3,
+            "finished, a wall, and damaged"
+        );
     }
 
     #[test]

@@ -11,6 +11,7 @@ use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::nav::{Cell, NavGrid};
 use crate::rng::Rng;
+use crate::terrain::Terrain;
 use crate::trench::percent_dug;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -594,12 +595,14 @@ impl World {
     }
 
     /// How much of what a unit was told to dig or to build is done, in percent,
-    /// and whether it was finished before.
-    pub fn work_done(&self, unit: UnitId) -> Option<(i32, bool)> {
+    /// and whether it was finished before. Whoever asks may not know the ground
+    /// as it is, so the walls on it are as in `known`.
+    pub fn work_done(&self, unit: UnitId, known: &Terrain) -> Option<(i32, bool)> {
         match *self.units.get(usize::from(unit.0))?.orders.front()? {
             Order::Dig { trench } => {
                 let plan = self.plan(trench)?;
-                let percent = percent_dug(&self.terrain, &plan.sections);
+                let ground = if plan.is_wall() { known } else { &self.terrain };
+                let percent = percent_dug(ground, &plan.sections);
                 Some((percent, plan.finished))
             }
             Order::Build { structure, .. } => {

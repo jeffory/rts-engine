@@ -55,7 +55,7 @@ pub const EVENT_WORDS: usize = 8;
 pub const MARK_WORDS: usize = 5;
 
 /// `web/src/terrain/field.ts` checks this one.
-pub const TERRAIN_VERSION: i32 = 1;
+pub const TERRAIN_VERSION: i32 = 2;
 /// Chunk number, then height | original height << 16 for each cell, then the
 /// surface of each cell, four to a word. Heights are in centimetres.
 pub const TERRAIN_CHUNK_WORDS: usize = 1 + CHUNK * CHUNK + CHUNK * CHUNK / 4;

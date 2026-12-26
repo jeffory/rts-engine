@@ -1,5 +1,6 @@
 //! Map definitions and turning one into terrain.
 
+use crate::hash::Unhashed;
 use crate::terrain::{CHUNK, Surface, Terrain, distance_to_line_cm};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -23,6 +24,8 @@ pub struct MapDef {
     pub walls: Vec<Wall>,
     /// Trenches that are already there when the battle starts.
     pub trenches: Vec<Line>,
+    /// The same for low walls. Those give way to the trenches.
+    pub low_walls: Unhashed<Vec<Line>>,
 }
 
 /// Gentle rolling ground, with grass in patches.
@@ -98,6 +101,9 @@ impl MapDef {
         for line in self.all_trenches(maps) {
             terrain.dig_trench(line);
         }
+        for line in self.all_low_walls(maps) {
+            terrain.lay_wall(line);
+        }
         Ok(terrain)
     }
 
@@ -106,8 +112,22 @@ impl MapDef {
         &'a self,
         maps: &'a BTreeMap<String, MapDef>,
     ) -> impl Iterator<Item = &'a Line> {
+        self.with_base(maps).flat_map(|map| &map.trenches)
+    }
+
+    pub fn all_low_walls<'a>(
+        &'a self,
+        maps: &'a BTreeMap<String, MapDef>,
+    ) -> impl Iterator<Item = &'a Line> {
+        self.with_base(maps).flat_map(|map| &map.low_walls.0)
+    }
+
+    fn with_base<'a>(
+        &'a self,
+        maps: &'a BTreeMap<String, MapDef>,
+    ) -> impl Iterator<Item = &'a MapDef> {
         let base = self.base.as_ref().and_then(|name| maps.get(name));
-        base.into_iter().chain([self]).flat_map(|map| &map.trenches)
+        base.into_iter().chain([self])
     }
 }
 

@@ -4,11 +4,16 @@
 //! read from the ground, so work can stop, go on later or be undone by a shell
 //! without anything here having to know.
 
+mod low_wall;
+
+pub use low_wall::lay_out_wall;
+
 use crate::command::PlayerId;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::terrain::{
-    PARAPET_CM, Surface, TRENCH_BANK_CM, TRENCH_DEPTH_CM, TRENCH_HALF_WIDTH_CM, Terrain,
-    cell_centre_cm, line_length_cm, nearest_on_line_cm,
+    LAYER_CM, LOW_WALL_CM, PARAPET_CM, Surface, TRENCH_BANK_CM, TRENCH_DEPTH_CM,
+    TRENCH_HALF_WIDTH_CM, Terrain, cell_centre_cm, line_length_cm, nearest_on_line_cm,
 };
 use alloc::vec::Vec;
 use core::hash::{Hash, Hasher};
@@ -53,16 +58,47 @@ pub struct Section {
     bank: Vec<(u16, u16)>,
     /// Digging done, in metres, since the ground last changed.
     work: Fx,
+    /// It is part of a low wall. That goes up on what is the floor of others.
+    wall: Added<bool>,
 }
 
 /// Cuts a line into sections. The first ones are at the start of the line.
 pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
-    let line = &shorten(terrain, line_cm)[..];
+    let line = &shorten(terrain, line_cm, LONGEST_CM)[..];
+    let cells = terrain.cells_around(line, TRENCH_BANK_CM);
+    let mut sections = lay_out_line(terrain, line, cells, |section, cell, distance| {
+        if distance <= TRENCH_HALF_WIDTH_CM {
+            section.floor.push(cell);
+        } else if distance <= TRENCH_BANK_CM {
+            section.bank.push(cell);
+        }
+    });
+    for section in &mut sections {
+        section.valid &= section.floor.iter().all(|&(x, z)| {
+            let surface = terrain.surface(usize::from(x), usize::from(z));
+            !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
+        });
+        section.begun = section.is_done(terrain);
+    }
+    sections
+}
+
+/// The same for anything that is made along a line. `put` gets each cell with
+/// the section it belongs to, and how far it is from the line.
+fn lay_out_line(
+    terrain: &Terrain,
+    line: &[[i32; 2]],
+    cells: impl Iterator<Item = (usize, usize)>,
+    put: impl Fn(&mut Section, (u16, u16), i32),
+) -> Vec<Section> {
     if line.is_empty() {
         return Vec::new();
     }
     let length = line_length_cm(line);
     let count = ((length + 50) / 100).max(1);
+    let size = Fx::from_int(terrain.size() as i32);
+    let edge = Fx::from_cm(EDGE_CM);
+    let inside = |v: Fx| v >= edge && v <= size - edge;
     let mut sections: Vec<Section> = (0..count)
         .map(|k| {
             let middle = (2 * i64::from(k) + 1) * i64::from(length) / (2 * i64::from(count));
@@ -70,36 +106,20 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
             Section {
                 at,
                 along,
-                valid: true,
+                valid: inside(at.x) && inside(at.z),
                 begun: false,
                 floor: Vec::new(),
                 bank: Vec::new(),
                 work: Fx::ZERO,
+                wall: Added(None),
             }
         })
         .collect();
-    for (x, z) in terrain.cells_around(line, TRENCH_BANK_CM) {
+    for (x, z) in cells {
         let (distance, along) = nearest_on_line_cm(cell_centre_cm(x, z), line);
         let k = i64::from(along) * i64::from(count) / i64::from(length.max(1));
         let section = &mut sections[(k as usize).min(count as usize - 1)];
-        let cell = (x as u16, z as u16);
-        if distance <= TRENCH_HALF_WIDTH_CM {
-            section.floor.push(cell);
-        } else if distance <= TRENCH_BANK_CM {
-            section.bank.push(cell);
-        }
-    }
-    let size = Fx::from_int(terrain.size() as i32);
-    let edge = Fx::from_cm(EDGE_CM);
-    for section in &mut sections {
-        let inside = |v: Fx| v >= edge && v <= size - edge;
-        section.valid = inside(section.at.x)
-            && inside(section.at.z)
-            && section.floor.iter().all(|&(x, z)| {
-                let surface = terrain.surface(usize::from(x), usize::from(z));
-                !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
-            });
-        section.begun = section.is_done(terrain);
+        put(section, (x as u16, z as u16), distance);
     }
     sections
 }
@@ -107,18 +127,29 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
 /// How much of what can be dug has been dug, in percent. This is 100 only if
 /// nothing is left to do.
 pub fn percent_dug(terrain: &Terrain, sections: &[Section]) -> i32 {
-    percent(sections.iter().filter_map(|s| s.to_dig_cm(terrain)))
+    let to_dig = sections.iter().filter_map(|s| s.to_dig_cm(terrain));
+    percent(to_dig, whole_cm(sections))
 }
 
-/// The same from how far each section still has to go down.
-pub fn percent(to_dig_cm: impl Iterator<Item = i32>) -> i32 {
+/// How far each of these has to go down in all, or up.
+pub fn whole_cm(sections: &[Section]) -> i32 {
+    if sections.first().is_some_and(Section::is_wall) {
+        LOW_WALL_CM
+    } else {
+        TRENCH_DEPTH_CM
+    }
+}
+
+/// The same from how far each section still has to go, and how far that is in
+/// all.
+pub fn percent(to_dig_cm: impl Iterator<Item = i32>, whole_cm: i32) -> i32 {
     let mut count = 0;
     let mut left = 0;
     for to_dig in to_dig_cm {
         count += 1;
-        left += to_dig.min(TRENCH_DEPTH_CM);
+        left += to_dig.min(whole_cm);
     }
-    let all = count * TRENCH_DEPTH_CM;
+    let all = count * whole_cm;
     if all == 0 {
         return 0;
     }
@@ -147,10 +178,10 @@ pub fn dig(
 }
 
 /// Keeps the line on the map and within the limits.
-fn shorten(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<[i32; 2]> {
+fn shorten(terrain: &Terrain, line_cm: &[[i32; 2]], most_cm: i32) -> Vec<[i32; 2]> {
     let size = terrain.size() as i32 * 100;
     let mut line: Vec<[i32; 2]> = Vec::new();
-    let mut left = LONGEST_CM;
+    let mut left = most_cm.min(LONGEST_CM);
     for point in line_cm.iter().take(MOST_POINTS) {
         let point = point.map(|v| v.clamp(0, size));
         let Some(&last) = line.last() else {
@@ -219,6 +250,11 @@ impl DerefMut for Trenches {
 }
 
 impl TrenchPlan {
+    /// It is a low wall.
+    pub fn is_wall(&self) -> bool {
+        self.sections.first().is_some_and(Section::is_wall)
+    }
+
     /// Whether there is anything to dig.
     pub fn needs_work(&self, terrain: &Terrain) -> bool {
         self.sections.iter().any(|s| s.is_open(terrain))
@@ -249,14 +285,17 @@ impl Section {
     pub fn left_cm(&self, terrain: &Terrain) -> i32 {
         let above = self.floor.iter().map(|&(x, z)| {
             let (x, z) = (usize::from(x), usize::from(z));
-            terrain.height_cm(x, z) - (terrain.original_cm(x, z) - TRENCH_DEPTH_CM)
+            terrain.bare_cm(x, z) - (terrain.original_cm(x, z) - TRENCH_DEPTH_CM)
         });
         above.max().unwrap_or(0).max(0)
     }
 
     /// The same, but 0 once it is done and at least 1 before that. Nothing where
-    /// nobody can dig.
+    /// nobody can dig. For a wall it is how far that has to go up.
     pub fn to_dig_cm(&self, terrain: &Terrain) -> Option<i32> {
+        if self.is_wall() {
+            return self.missing_cm(terrain).filter(|_| self.valid);
+        }
         let left = || self.left_cm(terrain).max(1);
         let to_dig = |done: bool| if done { 0 } else { left() };
         self.valid.then(|| to_dig(self.is_done(terrain)))
@@ -265,12 +304,18 @@ impl Section {
     /// Whether it is trench everywhere, and nowhere much too shallow. Shells
     /// throw earth into trenches, and a little of that is no damage.
     pub fn is_done(&self, terrain: &Terrain) -> bool {
+        if self.is_wall() {
+            return self.missing_cm(terrain).is_none_or(|left| left == 0);
+        }
         let lined = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into()) == Surface::Trench;
         self.floor.iter().all(lined) && self.left_cm(terrain) < STEP_CM
     }
 
     /// Whether there is anything for a digger to do.
     pub fn is_open(&self, terrain: &Terrain) -> bool {
+        if self.is_wall() {
+            return self.to_dig_cm(terrain).is_some_and(|left| left > 0);
+        }
         self.valid && !self.is_done(terrain) && !self.is_built_over(terrain)
     }
 
@@ -288,11 +333,15 @@ impl Section {
         others: impl Fn(&Terrain, (u16, u16)) -> bool,
     ) -> bool {
         self.work += amount;
-        let step = Fx::from_cm(STEP_CM);
+        let step = Fx::from_cm(if self.is_wall() { LAYER_CM } else { STEP_CM });
         let mut changed = false;
         while self.work >= step && self.is_open(terrain) {
             self.work -= step;
-            self.deepen(terrain, &others);
+            if self.is_wall() {
+                self.raise(terrain);
+            } else {
+                self.deepen(terrain, &others);
+            }
             changed = true;
         }
         changed
@@ -310,6 +359,7 @@ impl Section {
         };
         for &(x, z) in &self.floor {
             let (x, z) = (usize::from(x), usize::from(z));
+            terrain.clear_wall(x, z);
             // What is trench already stays one, for its timber and for those
             // who are in there.
             let surface = match terrain.surface(x, z) {
@@ -328,10 +378,9 @@ impl Section {
         let bank = PARAPET_CM * (TRENCH_DEPTH_CM - left).max(0) / TRENCH_DEPTH_CM;
         for &cell in &self.bank {
             let (x, z) = (usize::from(cell.0), usize::from(cell.1));
-            let kept = matches!(
-                terrain.surface(x, z),
-                Surface::Trench | Surface::Rock | Surface::Masonry
-            );
+            let there = terrain.surface(x, z);
+            let kept = matches!(there, Surface::Trench | Surface::Rock | Surface::Masonry)
+                || there.low_wall().is_some_and(|wall| wall.layers > 0);
             if !kept && !others(terrain, cell) {
                 let height = terrain
                     .height_cm(x, z)

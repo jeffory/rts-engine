@@ -10,6 +10,8 @@ pub const SHIPPED: &str = concat!(
     include_str!("../../../data/weapons.json"),
     r#","structures":"#,
     include_str!("../../../data/structures.json"),
+    r#","works":"#,
+    include_str!("../../../data/works.json"),
     r#","maps":"#,
     include_str!("../../../data/maps.json"),
     "}"
@@ -141,6 +143,7 @@ pub const DATA: &str = r#"{
             ]
         }
     },
+    "works": { "low_wall": { "most_m": 60, "effort_percent": 100 } },
     "movement": {
         "foot": {
             "max_step_cm": 110, "climb_step_cm": 260, "climb_cost_cm": 220,
@@ -148,7 +151,7 @@ pub const DATA: &str = r#"{
         },
         "tracks": {
             "max_step_cm": 105, "climb_step_cm": 260, "climb_cost_cm": 0,
-            "trench_speed_percent": 50, "clearance_m": 1
+            "trench_speed_percent": 50, "clearance_m": 1, "flattens_walls": true
         },
         "wheels": {
             "max_step_cm": 65, "climb_step_cm": 0, "climb_cost_cm": 0,

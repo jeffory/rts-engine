@@ -32,6 +32,9 @@ pub struct ClassDef {
     pub trench_speed_percent: i32,
     /// Obstacles this close block it, because its body is wider than a cell.
     pub clearance_m: i32,
+    /// Heavy enough to flatten the low walls that it drives over.
+    #[serde(default)]
+    pub flattens_walls: Unhashed<bool>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -331,12 +334,7 @@ impl NavGrid {
             return Step::Blocked;
         }
         let height = |c: (i32, i32)| terrain.height_cm(c.0 as usize, c.1 as usize);
-        let loose = |c: (i32, i32)| {
-            matches!(
-                terrain.surface(c.0 as usize, c.1 as usize),
-                Surface::Trench | Surface::Spoil | Surface::Scorched
-            )
-        };
+        let loose = |c: (i32, i32)| terrain.surface(c.0 as usize, c.1 as usize).can_be_climbed();
         let solid = |c: (i32, i32)| {
             matches!(
                 terrain.surface(c.0 as usize, c.1 as usize),
@@ -868,6 +866,7 @@ impl NavGrid {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::terrain::WHOLE;
 
     pub(crate) fn foot() -> ClassDef {
         ClassDef {
@@ -876,6 +875,7 @@ pub(crate) mod tests {
             climb_cost_cm: 220,
             trench_speed_percent: 85,
             clearance_m: 0,
+            flattens_walls: Unhashed(false),
         }
     }
 
@@ -886,6 +886,7 @@ pub(crate) mod tests {
             climb_cost_cm: 0,
             trench_speed_percent: 100,
             clearance_m: 1,
+            flattens_walls: Unhashed(false),
         }
     }
 
@@ -896,6 +897,7 @@ pub(crate) mod tests {
             climb_cost_cm: 300,
             trench_speed_percent: 25,
             clearance_m: 1,
+            flattens_walls: Unhashed(true),
         }
     }
 
@@ -957,6 +959,29 @@ pub(crate) mod tests {
         let grid = NavGrid::new(wheels(), &terrain);
         assert!(!grid.fits(grid.cell_at(at(1_050, 3_150))));
         assert!(grid.fits(grid.cell_at(at(1_050, 3_050))));
+    }
+
+    #[test]
+    fn a_low_wall_slows_people_down_and_only_wheels_have_to_go_round() {
+        // The ground rises there too, which makes the step too high to walk.
+        for slope in [0, 40] {
+            let mut terrain = Terrain::flat(64);
+            for x in 0..64 {
+                terrain.shape(x, 32, slope, Surface::Grass);
+                (0..WHOLE).for_each(|_| terrain.add_layer(x, 32));
+            }
+            let (north, south) = (at(3_200, 1_000), at(3_200, 5_400));
+            assert!(joined(foot(), &terrain, north, south), "slope {slope}");
+            assert!(joined(tracks(), &terrain, north, south), "slope {slope}");
+            assert!(!joined(wheels(), &terrain, north, south), "slope {slope}");
+            let grid = NavGrid::new(foot(), &terrain);
+            let climbs = !grid.straight(north, south, false);
+            let slow = grid.cost(grid.cell_at(at(3_250, 3_250))) * 2 > 3 * OPEN_COST;
+            assert!(climbs || slow, "slope {slope}");
+            // What is left when it is flat keeps nobody.
+            (0..64).for_each(|x| assert!(terrain.flatten(x, 32)));
+            assert!(joined(wheels(), &terrain, north, south));
+        }
     }
 
     #[test]

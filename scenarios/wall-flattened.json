@@ -1,0 +1,108 @@
+{
+  "name": "wall-flattened",
+  "seed": 1,
+  "ticks": 1400,
+  "truce": true,
+  "map": {
+    "size_m": 128
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [6400, 7400]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [7000, 2000]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [5800, 2000]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 1,
+      "player": 0,
+      "action": {
+        "lay_wall": {
+          "units": [
+            0
+          ],
+          "line_cm": [
+            [5000, 6450],
+            [7800, 6450]
+          ]
+        }
+      }
+    },
+    {
+      "tick": 900,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [
+            1
+          ],
+          "to_cm": [7000, 10500]
+        }
+      }
+    },
+    {
+      "tick": 900,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [
+            2
+          ],
+          "to_cm": [5800, 10500]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "units_near": {
+        "units": [
+          1
+        ],
+        "at_cm": [7000, 10500],
+        "radius_cm": 500
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          2
+        ],
+        "at_cm": [5800, 10500],
+        "radius_cm": 500
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [7050, 6450],
+        "min_cm": 0,
+        "max_cm": 0
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [5850, 6450],
+        "min_cm": -90,
+        "max_cm": -90
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [5050, 6450],
+        "min_cm": -90,
+        "max_cm": -90
+      }
+    }
+  ]
+}

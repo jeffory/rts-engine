@@ -123,6 +123,11 @@ impl View {
         self.player
     }
 
+    /// The ground as the player last saw it.
+    pub fn terrain(&self) -> &Terrain {
+        &self.terrain
+    }
+
     /// Whether the player knows where someone is now.
     pub fn sees(&self, world: &World, e: &Entity) -> bool {
         world.is_seen(self.player, e)
@@ -872,6 +877,63 @@ mod tests {
         assert_eq!(both.len(), 2);
         assert!(both.iter().all(|(_, sections)| sections.len() > 1));
         assert!(!both.contains(&near[0]));
+    }
+
+    fn lay(w: &mut World, player: PlayerId, unit: UnitId, line_cm: [[i32; 2]; 2]) {
+        let action = Action::LayWall {
+            units: vec![unit],
+            line_cm: line_cm.into(),
+            queue: false,
+        };
+        assert!(w.apply(player, &action));
+    }
+
+    #[test]
+    fn nobody_learns_of_a_low_wall_that_they_have_not_seen() {
+        let mut w = divided();
+        let line = [[5_000, 3_050], [6_000, 3_050]];
+        let mine = spawn(&mut w, 0, "sappers", [11_000, 9_000]);
+        let theirs = spawn(&mut w, 1, "sappers", [5_500, 3_500]);
+        let mut view = View::new(ME, &w);
+        let before = told(&w, &view).trenches;
+        lay(&mut w, THEM, theirs, line);
+        until(&mut w, 1_000, |w| w.unit_is_idle(theirs));
+        listen(&mut w, &mut view, PARTS as u32);
+        assert_eq!(w.terrain().height_cm(55, 30), 90);
+        assert_eq!(view.terrain().height_cm(55, 30), 0);
+        assert_eq!(told(&w, &view).trenches, before);
+        assert_eq!(asked(&w, &view, r#""trenches""#), NOTHING);
+
+        // Their own plan may cross it, and that does not show either.
+        let preview = r#"{"wall_preview":{"player":0,"line_cm":[[5550,2000],[5550,4000]]}}"#;
+        let words = asked(&w, &view, preview);
+        assert_eq!([words[4], words[5], words[6]], [2, 0, 20]);
+        assert!(words[7..].chunks(5).all(|section| section[3] == 90));
+        lay(&mut w, ME, mine, [[5_550, 2_000], [5_550, 4_000]]);
+        let words = asked(&w, &view, r#""trenches""#);
+        assert_eq!(words[2..5], [2, 0, 20]);
+        assert!(words[5..].chunks(5).all(|section| section[3] == 90));
+        let work = alloc::format!(r#"{{"work":{{"unit":{}}}}}"#, mine.0);
+        assert_eq!(asked(&w, &view, &work)[0], 0);
+
+        // Somebody looks, and it stays known when they are gone.
+        let scout = spawn(&mut w, 0, "truck", [6_000, 5_000]);
+        listen(&mut w, &mut view, PARTS as u32);
+        assert_eq!(view.terrain().height_cm(55, 30), 90);
+        assert!(asked(&w, &view, r#""trenches""#)[3] > 0);
+        w.kill(scout);
+        w.allow_sandbox();
+        let blast = Action::Explode {
+            at_cm: [5_550, 3_050],
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        assert!(w.apply(ME, &blast));
+        listen(&mut w, &mut view, PARTS as u32);
+        assert_eq!(view.terrain().height_cm(55, 30), 90, "as they saw it last");
+        spawn(&mut w, 0, "truck", [6_000, 5_000]);
+        listen(&mut w, &mut view, PARTS as u32);
+        assert!(view.terrain().height_cm(55, 30) < 0);
     }
 
     #[test]

@@ -15,6 +15,7 @@ mod garrison;
 mod guard;
 mod guns;
 mod lane;
+mod low_walls;
 mod marching;
 mod meeting;
 mod movement;
@@ -613,6 +614,21 @@ impl World {
                 self.give(&units, *queue, |_| Order::Dig { trench });
                 true
             }
+            Action::LayWall {
+                units,
+                line_cm,
+                queue,
+            } => {
+                let units = self.diggers(player, units);
+                if units.is_empty() {
+                    return false;
+                }
+                let Some(trench) = self.plan_wall(player, line_cm) else {
+                    return false;
+                };
+                self.give(&units, *queue, |_| Order::Dig { trench });
+                true
+            }
             Action::ResumeDigging {
                 units,
                 trench,
@@ -778,6 +794,7 @@ impl World {
         self.use_doors();
         self.make_way();
         self.move_everyone();
+        self.flatten_walls();
         self.dig_everyone();
         self.build_everyone();
         self.handle_smoke();

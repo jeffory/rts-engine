@@ -162,6 +162,9 @@ impl Scenario {
         for line in self.map.all_trenches(data.maps()) {
             world.note_trench(line);
         }
+        for line in self.map.all_low_walls(data.maps()) {
+            world.note_wall(line);
+        }
         if self.sandbox {
             world.allow_sandbox();
         }
@@ -303,6 +306,7 @@ mod tests {
     use super::*;
     use crate::command::Action;
     use crate::data::GameData;
+    use crate::terrain::{LOW_WALL_CM, TRENCH_DEPTH_CM};
     use crate::testing::DATA;
     use alloc::string::String;
 
@@ -435,6 +439,29 @@ mod tests {
             .build(&GameData::from_json(data).unwrap(), 1)
             .unwrap();
         assert_eq!(world.terrain().size(), 96);
+    }
+
+    #[test]
+    fn low_walls_of_a_map_stand_from_the_beginning_and_can_be_mended() {
+        let json = r#"{"name":"t","seed":1,"ticks":1,"sandbox":true,"units":[],
+            "map":{"base":"field","low_walls":[[[2000,6050],[3000,6050]]]}}"#;
+        let data = r#"{"units":{},"movement":{},
+            "maps":{"field":{"size_m":96,"trenches":[[[2550,1000],[2550,3000]]],
+                "low_walls":[[[2000,2050],[3000,2050]]]}}}"#;
+        let data = GameData::from_json(data).unwrap();
+        let mut world = Scenario::from_json(json).unwrap().build(&data, 1).unwrap();
+        let height = |x: usize, z: usize| world.terrain().height_cm(x, z);
+        assert_eq!([height(22, 20), height(22, 60)], [LOW_WALL_CM; 2]);
+        assert_eq!(height(25, 20), -TRENCH_DEPTH_CM, "the trench comes first");
+        assert_eq!(world.trenches_to_dig().count(), 0);
+        let blast = Action::Explode {
+            at_cm: [2_250, 6_050],
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        assert!(world.apply(PlayerId(0), &blast));
+        let mut damaged = world.trenches_to_dig();
+        assert!(damaged.next().is_some_and(|p| p.is_wall()) && damaged.next().is_none());
     }
 
     #[test]

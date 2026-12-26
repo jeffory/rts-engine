@@ -32,8 +32,10 @@ export type Action =
         queue?: boolean;
       };
     }
-  /** Units that cannot dig ignore these two. */
+  /** Units that cannot dig ignore these three. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
+  /** A low wall counts as a trench from then on. */
+  | { lay_wall: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
   | { abandon_trench: { trench: number } }
   /** Units that cannot build ignore these two. */
@@ -62,10 +64,12 @@ export type Action =
 export type Query =
   /** Where units are going, for `decodeRoutes`. */
   | { routes: { units: number[] } }
-  /** All unfinished trenches, for `decodeTrenches`. */
+  /** All unfinished trenches and low walls, for `decodeTrenches`. */
   | "trenches"
   /** What a trench along this line would be, for `decodeTrenches`. */
   | { trench_preview: { player: number; line_cm: [number, number][] } }
+  /** The same for a low wall, for `decodeWallPreview`. */
+  | { wall_preview: { player: number; line_cm: [number, number][] } }
   /** Everything built or planned, for `decodeStructures`. */
   | "structures"
   /** How the battle stands, for `decodeBattle`. */

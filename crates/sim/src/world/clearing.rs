@@ -1,6 +1,7 @@
 //! Ground where people build or dig has to be clear. Those on their own side
 //! make way by themselves. Where somebody does not, no work is done.
 
+use super::digging::cell_at;
 use super::{Order, Unit, World};
 use crate::command::PlayerId;
 use crate::crowd::{Circle, Crowd};
@@ -109,6 +110,7 @@ impl World {
         if !empty {
             self.send_aside();
         }
+        self.ask_to_leave(&self.left_on_walls());
     }
 
     /// What goes on at the moment, and what is in its way. Work begins when
@@ -204,30 +206,35 @@ impl World {
     }
 
     /// Whether somebody at a point is in the way there, or would be if they
-    /// were wider by `more`. Soldiers can stand where a trench is dug.
+    /// were wider by `more`. Soldiers can stand where a trench is dug, but not
+    /// where a low wall goes up.
     fn is_in_the_way(&self, ground: Ground, kind: UnitKindId, at: Vec2, more: Fx) -> bool {
         let grid = self.grid(kind);
         let room = self.data.unit(kind).radius.max(grid.clear_of()) + more;
         match ground {
             Ground::Site(built, site) => site.distance(self.data.structure(built), at) < room,
             Ground::Trench(sections) => {
-                grid.has_clearance()
-                    && sections
-                        .iter()
-                        .any(|s| self.is_above(s, grid.spans_trenches(), at, room))
+                (grid.has_clearance() || sections.first().is_some_and(Section::is_wall))
+                    && sections.iter().any(|s| self.is_above(s, grid, at, room))
             }
         }
     }
 
     /// Whether digging a section would take the ground away from under someone,
     /// or put a bank there that they cannot drive over.
-    fn is_above(&self, section: &Section, spans: bool, at: Vec2, room: Fx) -> bool {
+    fn is_above(&self, section: &Section, grid: &NavGrid, at: Vec2, room: Fx) -> bool {
         let far = room + Fx::from_cm(SECTION_CM);
         let way = section.at - at;
         if way.x.max(-way.x) > far || way.z.max(-way.z) > far || !section.is_open(&self.terrain) {
             return false;
         }
-        let bank = if spans { &[][..] } else { section.cells(true) };
+        if !grid.has_clearance() {
+            return section.cells(false).contains(&cell_at(at));
+        }
+        let bank = match grid.spans_trenches() {
+            true => &[][..],
+            false => section.cells(true),
+        };
         let mut cells = section.cells(false).iter().chain(bank);
         cells.any(|&(x, z)| {
             let centre = Vec2::from_cm(cell_centre_cm(x.into(), z.into()));
@@ -236,11 +243,13 @@ impl World {
     }
 
     /// Whether nobody may take up position at a point, because people work
-    /// there.
+    /// there, or because it is the top of a low wall.
     pub(super) fn is_kept_clear(&self, kind: UnitKindId, at: Vec2) -> bool {
         let more = Fx::from_cm(TO_SPARE_CM);
-        self.grounds()
-            .any(|(_, ground)| self.is_in_the_way(ground, kind, at, more))
+        self.is_on_a_wall(at)
+            || self
+                .grounds()
+                .any(|(_, ground)| self.is_in_the_way(ground, kind, at, more))
     }
 
     /// What someone who is in the way of a player's work means for that.
@@ -329,8 +338,12 @@ impl World {
             let grid = self.grid(kind);
             let room = self.data.unit(kind).radius.max(grid.clear_of());
             let judged = judge(e);
+            // Their own soldiers step aside while the wall goes up.
+            if !grid.has_clearance() && !matches!(judged, Obstacle::Enemy(_)) {
+                continue;
+            }
             for (section, worst) in sections.iter().zip(&mut obstacles) {
-                if self.is_above(section, grid.spans_trenches(), me.pos, room) {
+                if self.is_above(section, grid, me.pos, room) {
                     *worst = self.worse(judged, *worst);
                 }
             }
@@ -525,6 +538,7 @@ impl World {
             let at = grid.centre(cell);
             let mut work = work.iter();
             !grid.trapped(cell)
+                && !self.is_on_a_wall(at)
                 && claims.near(at, radius).all(|c| c.tag == e)
                 && !work.any(|&ground| self.is_in_the_way(ground, kind, at, more))
         };

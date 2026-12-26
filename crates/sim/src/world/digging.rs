@@ -18,7 +18,9 @@ const REACH_CM: i32 = 250;
 const STRETCH_CM: i32 = 1_000;
 /// Two can work on a section, side by side this far from its middle.
 const ASIDE_CM: i32 = 55;
-/// This many can work on it from inside a trench.
+/// This many can lay a section of a wall.
+const MOST_BESIDE: usize = 2;
+/// This many can work on a section from inside a trench.
 const MOST_BELOW: usize = 4;
 /// Rows of cells at the end of a trench. In the first ones they dig, and in
 /// those behind others wait for a place.
@@ -88,7 +90,14 @@ impl World {
         owner: PlayerId,
         line_cm: &[[i32; 2]],
     ) -> Option<TrenchId> {
-        let sections = lay_out(&self.terrain, line_cm);
+        self.plan_sections(owner, lay_out(&self.terrain, line_cm))
+    }
+
+    pub(super) fn plan_sections(
+        &mut self,
+        owner: PlayerId,
+        sections: Vec<Section>,
+    ) -> Option<TrenchId> {
         let plans = self.trenches().into_iter();
         let owned = plans.filter(|p| p.owner == Some(owner)).count();
         if owned >= MOST_PLANS_PER_PLAYER || !sections.iter().any(|s| s.is_open(&self.terrain)) {
@@ -122,12 +131,16 @@ impl World {
     /// mended. These are numbered from the top, which leaves those that people
     /// dig the same numbers as on a map without any.
     pub(crate) fn note_trench(&mut self, line_cm: &[[i32; 2]]) {
+        self.note_sections(lay_out(&self.terrain, line_cm));
+    }
+
+    pub(super) fn note_sections(&mut self, sections: Vec<Section>) {
         let noted = self.trenches.iter().filter(|p| p.owner.is_none()).count();
         self.trenches.push(TrenchPlan {
             id: TrenchId(u16::MAX - noted as u16),
             owner: None,
             finished: true,
-            sections: lay_out(&self.terrain, line_cm),
+            sections,
         });
     }
 
@@ -141,7 +154,10 @@ impl World {
         };
         let mut sections = self.trenches.remove(plan).sections;
         self.trench_changes += 1;
-        sections.retain(|s| s.valid && s.is_done(&self.terrain));
+        sections.retain(|s| match s.is_wall() {
+            true => s.stands(&self.terrain),
+            false => s.valid && s.is_done(&self.terrain),
+        });
         if !sections.is_empty() {
             self.add_trench(owner, true, sections);
         }
@@ -170,6 +186,10 @@ impl World {
             let owner = Some(self.units[unit].owner);
             self.trench_changes += u32::from(plan.owner != owner);
             plan.owner = owner;
+            if plan.is_wall() {
+                self.units[unit].inside = Some(false);
+                self.leave_gaps(self.units[unit].owner, trench);
+            }
         }
         let members = &self.units[unit].members;
         let places = members.iter().map(|&m| self.entities[self.index_of(m)].pos);
@@ -209,7 +229,7 @@ impl World {
         let open = plan.sections.iter().enumerate().filter(|(k, s)| {
             s.is_open(&self.terrain)
                 && blocked[*k].is_none()
-                && free_spot(*k, s, &taken).is_some()
+                && self.free_spot(unit, plan, *k, &taken, |_| true).is_some()
                 && useful(*k)
                 && reachable(s.at)
         });
@@ -319,16 +339,34 @@ impl World {
                 continue;
             }
             let rank = (busy_with(k, taken), distance);
-            let Some(at) = free_spot(k, section, taken) else {
+            if best.as_ref().is_some_and(|b| rank >= b.rank) {
                 continue;
-            };
-            if best.as_ref().is_none_or(|b| rank < b.rank) && reachable(at) {
+            }
+            let unit = usize::from(self.entities[e].unit.0);
+            if let Some(at) = self.free_spot(unit, plan, k, taken, &reachable) {
                 let section = k as u16;
                 let task = Task { section, at };
                 best = Some(Offer { rank, task });
             }
         }
         best
+    }
+
+    /// A spot where one of a unit can work on a section.
+    fn free_spot(
+        &self,
+        unit: usize,
+        plan: &TrenchPlan,
+        k: usize,
+        taken: &[Task],
+        reachable: impl Fn(Vec2) -> bool,
+    ) -> Option<Vec2> {
+        let section = &plan.sections[k];
+        if section.is_wall() {
+            let room = busy_with(k, taken) < MOST_BESIDE;
+            return room.then(|| self.spot_beside(unit, plan, k, taken, reachable))?;
+        }
+        free_spot(k, section, taken).filter(|&at| reachable(at))
     }
 
     /// The best place at an end of a trench: as far forward as there is room.
@@ -589,6 +627,7 @@ impl World {
             return;
         };
         let kind = self.data.unit(self.units[unit].kind);
+        let amount = self.work_per_tick(kind.digs_per_tick, &self.trenches[plan]);
         let blocked = self.obstacles_in(&self.trenches[plan]);
         let blocked = blocked[usize::from(task.section)].is_some();
         let section = &self.trenches[plan].sections[usize::from(task.section)];
@@ -600,17 +639,11 @@ impl World {
                 me.start(task, me.below);
                 return;
             }
-            if me.below {
+            if me.below || section.is_wall() {
                 look_at(me, section, kind.turn_per_tick);
             }
             let (terrain, section) = (&mut self.terrain, usize::from(task.section));
-            if trench::dig(
-                &mut self.trenches,
-                plan,
-                section,
-                terrain,
-                kind.digs_per_tick,
-            ) {
+            if trench::dig(&mut self.trenches, plan, section, terrain, amount) {
                 self.trench_changes += 1;
             }
         }
@@ -627,7 +660,7 @@ impl End {
     }
 }
 
-/// Turns someone towards the earth they are digging.
+/// Turns someone towards what they are working on.
 fn look_at(me: &mut Entity, section: &Section, turn: Turn) {
     let way = (section.at - me.pos).with_length(Fx::from_int(1));
     if way != Vec2::ZERO {
@@ -1225,7 +1258,7 @@ mod tests {
         assert_eq!(damaged, [(trench, true)]);
 
         assert!(mend(&mut w, 0, &[sappers], trench));
-        let (percent, mending) = w.work_done(sappers).unwrap();
+        let (percent, mending) = w.work_done(sappers, w.terrain()).unwrap();
         assert!(mending && (80..100).contains(&percent), "{percent}");
         finish(&mut w, &[sappers], 1_000);
         assert_whole(&w);

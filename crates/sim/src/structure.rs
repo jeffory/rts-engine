@@ -289,9 +289,11 @@ impl Site {
         let cells = self.cells(kind, terrain);
         let earth = |&(x, z): &(usize, usize)| {
             use Surface::{Grass, Scorched, Soil, Spoil};
-            matches!(terrain.surface(x, z), Soil | Grass | Spoil | Scorched)
+            let surface = terrain.surface(x, z);
+            // The sandbags of a low wall are cleared away for it.
+            matches!(surface, Soil | Grass | Spoil | Scorched) || surface.low_wall().is_some()
         };
-        let heights = cells.iter().map(|&(x, z)| terrain.height_cm(x, z));
+        let heights = cells.iter().map(|&(x, z)| terrain.bare_cm(x, z));
         let (low, high) = (heights.clone().min()?, heights.clone().max()?);
         let sum: i32 = heights.sum();
         (cells.iter().all(earth) && high - low <= LEVEL_CM).then(|| sum / cells.len() as i32)
@@ -320,6 +322,7 @@ pub struct Structure {
 mod tests {
     use super::*;
     use crate::data::GameData;
+    use crate::terrain::WHOLE;
     use crate::testing::DATA;
 
     fn hut() -> StructureKind {
@@ -406,6 +409,9 @@ mod tests {
         assert!(ok(&terrain, 5_000, 5_000));
         assert!(!ok(&terrain, 300, 5_000));
         terrain.shape(50, 50, 80, Surface::Soil);
+        assert!(ok(&terrain, 5_000, 5_000));
+        // A low wall on top of that is no hindrance.
+        (0..WHOLE).for_each(|_| terrain.add_layer(50, 50));
         assert!(ok(&terrain, 5_000, 5_000));
         terrain.shape(50, 50, 150, Surface::Soil);
         assert!(!ok(&terrain, 5_000, 5_000));

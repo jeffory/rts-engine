@@ -10,7 +10,7 @@ export interface Section {
   heading: number;
   /** `blocked` cannot be dug. */
   state: "blocked" | "open" | "done";
-  /** Metres it still has to go down. */
+  /** Metres it still has to go down, or up. */
   left: number;
   /** Who keeps people from digging here at the moment. */
   obstacle: Obstacle | undefined;
@@ -27,6 +27,8 @@ export interface Trench {
   owner: number;
   /** It was finished once, and is damaged now. */
   finished: boolean;
+  /** It is a low wall. */
+  wall: boolean;
   /** How much of it is dug. Less than 100 while there is work left. */
   percent: number;
   sections: Section[];
@@ -83,7 +85,7 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
   let at = 0;
   while (at < words.length) {
     const head = words.subarray(at, at + HEAD);
-    const [id = 0, owner = 0, finished = 0, percent = 0, count = 0] = head;
+    const [id = 0, owner = 0, state = 0, percent = 0, count = 0] = head;
     at += HEAD;
     const sections = Array.from({ length: count }, (_, i): Section => {
       const row = words.subarray(at + WORDS * i, at + WORDS * (i + 1));
@@ -98,7 +100,18 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
       };
     });
     at += WORDS * count;
-    trenches.push({ id, owner, finished: finished > 0, percent, sections });
+    const [finished, wall] = [(state & 1) !== 0, (state & 2) !== 0];
+    trenches.push({ id, owner, finished, wall, percent, sections });
   }
   return trenches;
+}
+
+/**
+ * What a low wall along a line would be, how many metres the player can still
+ * plan, and how many a side may have.
+ */
+export function decodeWallPreview(buffer: ArrayBuffer) {
+  const [left = 0, most = 0] = new Int32Array(buffer);
+  const [wall] = decodeTrenches(buffer.slice(8));
+  return { left, most, sections: wall?.sections ?? [] };
 }
