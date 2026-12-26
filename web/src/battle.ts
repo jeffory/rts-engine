@@ -12,11 +12,17 @@ import type { SimClient } from "./sim/client.ts";
 
 const REFRESH_MS = 200;
 
+export const anySeed = (): bigint => BigInt(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0);
+
 export class Battle {
   /** Told when a wave comes and how the battle ends. */
   happened: (what: "wave" | "won" | "lost") => void = () => {};
   /** Told as soon as another battle has begun. */
   began: () => void = () => {};
+  /** Told when the player has seen how it ended, and does not want it again. */
+  left: () => void = () => {};
+  /** While it only stands behind the start screen. */
+  waits = false;
 
   readonly #view: View;
   readonly #sim: SimClient;
@@ -24,7 +30,7 @@ export class Battle {
   readonly #post = new PostMark();
   readonly #time = new TimeScale();
   readonly #banner = make("section", "", this.#post.element, this.#time.element);
-  readonly #end = new EndPanel(() => this.again());
+  readonly #end = new EndPanel({ again: () => void this.again(), leave: () => this.left() });
   #name = "";
   /** Counts battles, so that late answers about the last one are ignored. */
   #run = 0;
@@ -52,7 +58,12 @@ export class Battle {
 
   /** Whether there is one that can still be won or lost. */
   get goesOn(): boolean {
-    return this.begun && !this.#over;
+    return this.begun && !this.#over && !this.waits;
+  }
+
+  /** Of its scenario. */
+  get name(): string {
+    return this.#name;
   }
 
   /** Whether it is won or lost. */
@@ -66,10 +77,12 @@ export class Battle {
   }
 
   /** The same battle once more, but not the same luck. A pause ends with the last one. */
-  again(): void {
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-    void this.start(this.#name, BigInt(seed));
-    void this.#sim.setPace({ paused: false });
+  async again(): Promise<void> {
+    const started = this.start(this.#name, anySeed());
+    const run = this.#run;
+    await started;
+    // Earlier, and the last battle would go on for a moment.
+    if (run === this.#run) await this.#sim.setPace({ paused: false });
   }
 
   /** Without a seed it is the scenario's own. Only tests turn the fog off. */

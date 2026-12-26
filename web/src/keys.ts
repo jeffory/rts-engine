@@ -59,6 +59,9 @@ export type Wish = keyof typeof TABLE;
 export const WISHES: Readonly<Record<Wish, About>> = TABLE;
 const ALL = Object.keys(WISHES) as Wish[];
 
+/** Keys of the menu and of the end of a battle, where all others rest. They stay as they are. */
+export const IN_MENU = { again: "KeyR", leave: "KeyL" } as const satisfies Record<string, Key>;
+
 export type Press = Pick<
   KeyboardEvent,
   "code" | "key" | "ctrlKey" | "altKey" | "metaKey" | "target"

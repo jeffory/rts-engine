@@ -53,7 +53,7 @@ test("units of either side can be dropped, and creatures attack", async ({ page 
   const tanks = (await count("heavy_vehicle", 0)).length;
   await drop("Enemy carver_pack", 100, 212);
   await drop("Own heavy_vehicle", 80, 195);
-  await expect(page.locator("select[name=drop] option:checked")).toHaveText("Own heavy vehicle");
+  await expect(page.locator("select[name=drop] option:checked")).toHaveText("Own tank");
   await step(1);
   const pack = await count("carver_pack", 1);
   expect(pack).toHaveLength(12);

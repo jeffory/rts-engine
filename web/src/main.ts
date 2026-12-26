@@ -6,18 +6,21 @@ import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
 import { CameraPlaces } from "./input/camera-places.ts";
+import { CameraSetting } from "./input/camera-setting.ts";
 import { CtrlKey } from "./input/ctrl-key.ts";
 import { RightButton } from "./input/right-button.ts";
+import { shelf } from "./kept.ts";
 import { keys } from "./keys.ts";
 import { Minimap } from "./minimap.ts";
 import { Pace } from "./pace.ts";
+import { Pages } from "./pages.ts";
 import { PLAYER, Player } from "./player.ts";
 import { View } from "./render/view.ts";
+import type { SandboxPanel } from "./sandbox.ts";
 import { make } from "./sight/dom.ts";
 import { followKeys } from "./sight/key-hint.ts";
 import { LastSeen } from "./sight/last-seen.ts";
 import { teachManners } from "./sight/manners.ts";
-import { Menu } from "./sight/menu.ts";
 import { loadPortraits } from "./sight/pictures.ts";
 import { volumeMark } from "./sight/volume-mark.ts";
 import { SimClient } from "./sim/client.ts";
@@ -41,7 +44,8 @@ void keys.ask();
 const sim = new SimClient(PLAYER);
 const view = new View(surface, () => sim.info, PLAYER);
 const rightButton = new RightButton(surface);
-const cameraInput = new CameraInput(surface, view, rightButton);
+const camera = new CameraSetting(shelf());
+const cameraInput = new CameraInput(surface, view, rightButton, camera);
 const player = new Player(view, sim, surface, rightButton, page);
 const battle = new Battle(view, sim, player, page);
 const alerts = new Alerts(view, sim, player, battle, page);
@@ -51,9 +55,18 @@ const places = new CameraPlaces({
   say: (words) => alerts.say(words),
   refused: () => player.refused(),
 });
+let sandbox: SandboxPanel | undefined;
+/** Most battles need none of it, so it is loaded with the first one that does. */
+async function openSandbox(): Promise<void> {
+  const { SandboxPanel } = await import("./sandbox.ts");
+  if (sandbox) return;
+  sandbox = new SandboxPanel(view, sim, surface, player);
+  page.append(sandbox.element);
+}
 battle.began = () => {
   alerts.clear();
   places.clear();
+  if (sim.info?.sandbox && !sandbox) void openSandbox();
 };
 const ctrl = new CtrlKey();
 ctrl.tapped = () => player.toggleGroups();
@@ -66,14 +79,15 @@ addEventListener("beforeunload", (event) => {
 });
 const minimap = new Minimap(view, sim, player, alerts.log, places.saved);
 cameraInput.zoomOver(page);
-cameraInput.resting = () => minimap.pointed;
+cameraInput.resting = () => minimap.pointed || keys.resting;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
 sim.onSight = ({ picture, foggy, first }) => view.terrain.seen.take(picture, foggy, first);
 const lastSeen = new LastSeen();
 const sound = new Sound(view, sim, player, battle, alerts);
 const pace = new Pace(sim);
-const menu = new Menu(() => battle.again(), pace.mark.buttons);
-const corner = make("div", "corner", pace.mark.speed, volumeMark(sound.volume), menu.element);
+const { volume } = sound;
+const pages = new Pages({ view, sim, player, battle, volume, camera, sight: page });
+const corner = make("div", "corner", pace.mark.speed, volumeMark(volume), pages.mark);
 page.prepend(lastSeen.element, pace.mark.pause);
 page.append(minimap.element, corner);
 showBuildStamp();
@@ -84,12 +98,13 @@ sim.onCrash = (message) => {
   console.error(message);
 };
 
-const name = new URLSearchParams(location.search).get("scenario") || "hold-the-gap";
-await Promise.all([battle.start(name), portraits]);
+// Straight into a battle, for tests and for trying something out.
+const asked = new URLSearchParams(location.search).get("scenario");
+await Promise.all([asked ? battle.start(asked) : pages.start(), portraits]);
 status.hidden = true;
 sound.load();
 
-const panel = import.meta.env.DEV ? new DevPanel(view, sim, surface, player) : undefined;
+const panel = import.meta.env.DEV ? new DevPanel(view, sim, player) : undefined;
 if (import.meta.env.DEV) window.rts = createDebugApi(sim, view, player, battle, alerts, sound);
 
 let last = performance.now();
@@ -102,6 +117,7 @@ function draw(now: number): void {
   battle.frame(now);
   alerts.frame(seconds);
   pace.frame();
+  pages.frame(seconds);
   const { frame } = sim.playback;
   view.render(frame, events, player.selection, seconds, elapsed, cameraInput.drive());
   const { newest } = sim.playback;
@@ -109,6 +125,7 @@ function draw(now: number): void {
   lastSeen.update(newest?.marks ?? [], newest?.tick ?? 0, kinds, (...at) => view.onPage(...at));
   minimap.frame(now);
   sound.frame(now, events, elapsed);
+  sandbox?.frame();
   panel?.frame(now);
   requestAnimationFrame(draw);
 }

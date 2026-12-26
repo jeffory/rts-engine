@@ -29,6 +29,16 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
     ],
   },
   {
+    about: "The battle",
+    rows: [
+      row(key("pause"), "Pause, and go on"),
+      row(key("slower", "faster"), "Slower and faster"),
+      row(key("sound"), "Sound on and off"),
+      row(key("settings"), "This page"),
+      row(key("away"), "One step back. With nothing left to put away: the menu"),
+    ],
+  },
+  {
     about: "Orders",
     rows: [
       row([fixed("Right-click")], "Move together, attack, or enter a bunker"),
@@ -59,7 +69,6 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
       row([word("Hold"), ...key("health")], "Health and group numbers of everybody"),
       row(key("army"), "All who fight. Again: not those in trenches or at guns"),
       row(key("kind"), "One kind of those selected. Shift: back"),
-      row(key("away"), "Put a tool away, or select nobody"),
     ],
   },
   {

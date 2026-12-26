@@ -5,6 +5,7 @@
 
 import { keys, type Wish } from "../keys.ts";
 import type { CameraDrive, CameraRig } from "../render/camera.ts";
+import type { CameraSetting } from "./camera-setting.ts";
 import type { RightButton } from "./right-button.ts";
 
 /** The camera moves while the mouse is this close to an edge of the screen. */
@@ -29,6 +30,7 @@ export class CameraInput {
   readonly #rig: CameraRig;
   readonly #view: HTMLElement;
   readonly #right: RightButton;
+  readonly #setting: Pick<CameraSetting, "speed" | "edges">;
   /** The point on the ground that is being dragged along. */
   #held: { x: number; y: number; z: number } | undefined;
   /** Where the pointer is, while it is over the page. */
@@ -37,11 +39,17 @@ export class CameraInput {
   /** Set by whatever has the mouse to itself, so that the edges of the screen do nothing. */
   resting: () => boolean = () => false;
 
-  constructor(view: HTMLElement, target: CameraTarget, right: RightButton) {
+  constructor(
+    view: HTMLElement,
+    target: CameraTarget,
+    right: RightButton,
+    setting: Pick<CameraSetting, "speed" | "edges">,
+  ) {
     this.#view = view;
     this.#target = target;
     this.#rig = target.rig;
     this.#right = right;
+    this.#setting = setting;
     addEventListener("keydown", (event) => {
       const wish = keys.wish(event);
       if (wish) this.#keys.set(event.code, wish);
@@ -89,7 +97,8 @@ export class CameraInput {
     const down = new Set(this.#keys.values());
     const held = (wish: Wish) => Number(down.has(wish));
     const edge = this.#edge();
-    const limit = (v: number) => Math.max(-1, Math.min(1, v));
+    const speed = this.#setting.speed / 100;
+    const limit = (v: number) => speed * Math.max(-1, Math.min(1, v));
     return {
       right: limit(held("right") - held("left") + edge.right),
       forward: limit(held("forward") - held("back") + edge.forward),
@@ -114,7 +123,13 @@ export class CameraInput {
   }
 
   #edge(): { right: number; forward: number } {
-    if (!this.#pointer || this.#turning || this.#right.drag || this.resting()) {
+    if (
+      !this.#setting.edges ||
+      !this.#pointer ||
+      this.#turning ||
+      this.#right.drag ||
+      this.resting()
+    ) {
       return { right: 0, forward: 0 };
     }
     const { x, y } = this.#pointer;

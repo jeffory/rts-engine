@@ -1,5 +1,6 @@
 {
   "name": "sandbox",
+  "briefing": "Nothing to hold, and no waves. Put units of both sides and shells where you like.",
   "seed": 1,
   "ticks": 200,
   "sandbox": true,

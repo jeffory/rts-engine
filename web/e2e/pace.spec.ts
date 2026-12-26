@@ -45,16 +45,21 @@ test("Space pauses the battle and lets it go on", async ({ page }) => {
   await page.keyboard.press("Space");
   await expectStill(page, false);
   // A button that has the focus does not take the key. It has Enter.
-  const menu = page.getByRole("button", { name: "Menu and keys" });
-  await menu.focus();
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await page.getByRole("button", { name: "Menu" }).focus();
   await page.keyboard.press("Space");
   await expectStill(page, true);
-  await expect(page.locator("#menu")).toBeHidden();
+  await expect(menu).toBeHidden();
   await page.keyboard.press("Enter");
-  await expect(page.locator("#menu")).toBeVisible();
-  await expectStill(page, true);
+  // It says so itself, in the place of the sign.
+  await expect(menu).toContainText("The battle stands still.");
+  await expect(sign(page)).toBeHidden();
+  const stopped = await tick(page);
+  await page.waitForTimeout(400);
+  expect(await tick(page)).toBe(stopped);
 
   // A pause ends with the battle that it was for.
+  await page.keyboard.press("KeyR");
   await page.keyboard.press("KeyR");
   await page.waitForFunction(() => window.rts?.begun());
   await expectStill(page, false);
@@ -142,11 +147,15 @@ test("the battle goes faster and slower, and says so", async ({ page }) => {
   await expect(speed(page)).toBeHidden();
   await expectStill(page, true);
 
+  // Everything can be done with the mouse as well.
   await page.keyboard.press("KeyK");
-  const menu = page.locator("#menu");
-  await menu.getByRole("button", { name: "Faster" }).click();
+  const settings = page.getByRole("region", { name: "Settings" });
+  const paused = settings.getByRole("button", { name: "Paused" });
+  await expect(paused).toHaveAttribute("aria-pressed", "true");
+  await settings.getByRole("button", { name: "2×" }).click();
+  await paused.click();
+  await settings.getByRole("button", { name: "Back to the battle" }).click();
   await expect(speed(page)).toHaveText("2×");
-  await menu.getByRole("button", { name: "Go on" }).click();
   await expectStill(page, false);
   expect(problems).toEqual([]);
 });

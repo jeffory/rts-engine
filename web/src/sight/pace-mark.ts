@@ -5,7 +5,6 @@ import { explain, make, makeButton, name, show, write } from "./dom.ts";
 import { hint } from "./key-hint.ts";
 
 export interface PaceUse {
-  pause(): void;
   slower(): void;
   faster(): void;
   /** Back to the usual speed. */
@@ -29,9 +28,6 @@ export class PaceMark {
     make("strong", "", "Paused"),
     make("span", "", hint("pause"), " goes on"),
   );
-  /** For the menu. */
-  readonly buttons: readonly HTMLButtonElement[];
-  readonly #menu: { pause: HTMLElement; slower: HTMLButtonElement; faster: HTMLButtonElement };
 
   constructor(use: PaceUse) {
     name(this.#slower, "Slower");
@@ -41,16 +37,8 @@ export class PaceMark {
     explain(this.#speed, "Back to the usual speed");
     this.pause.setAttribute("role", "status");
 
-    const says = make("span", "", "Pause");
-    const pause = makeButton("", says, hint("pause"));
-    const slower = makeButton("", "Slower", hint("slower"));
-    const faster = makeButton("", "Faster", hint("faster"));
-    this.#menu = { pause: says, slower, faster };
-    this.buttons = [pause, slower, faster];
-
-    pause.addEventListener("click", use.pause);
-    for (const button of [this.#slower, slower]) button.addEventListener("click", use.slower);
-    for (const button of [this.#faster, faster]) button.addEventListener("click", use.faster);
+    this.#slower.addEventListener("click", use.slower);
+    this.#faster.addEventListener("click", use.faster);
     this.#speed.addEventListener("click", use.normal);
   }
 
@@ -59,9 +47,8 @@ export class PaceMark {
     show(this.pause, paused);
     show(this.speed, speed !== 1);
     write(this.#speed, `${speed === 0.5 ? "½" : speed}×`);
-    write(this.#menu.pause, paused ? "Go on" : "Pause");
-    for (const button of [this.#slower, this.#menu.slower]) allow(button, slower);
-    for (const button of [this.#faster, this.#menu.faster]) allow(button, faster);
+    allow(this.#slower, slower);
+    allow(this.#faster, faster);
   }
 }
 

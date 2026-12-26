@@ -8,7 +8,7 @@ Needs Rust (through `rustup`, which reads `rust-toolchain.toml`) and Node 22.12 
 
 ```
 scripts/build.sh            build the headless runner and the WASM module
-npm --prefix web run dev    play in the browser (add ?scenario=NAME to pick one)
+npm --prefix web run dev    play in the browser (?scenario=NAME opens one at once)
 scripts/check.sh            everything that must pass before a commit
 scripts/soak.sh             battles of 400 for 20 minutes, watching memory
 scripts/qa.sh               browser and frame-rate tests, with screenshots in
@@ -27,7 +27,9 @@ GitHub Actions runs `scripts/check.sh` and builds the page for every pull reques
 
 ## The battle
 
-The page opens on `hold-the-gap`: eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Help arrives from the south with most waves and walks to the post by itself.
+The page opens on a start screen with two battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
+
+In the first one, `hold-the-gap`, eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Help arrives from the south with most waves and walks to the post by itself.
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
@@ -94,11 +96,14 @@ Some things that help:
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
-| Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, return to all kinds of the selected units, or clear the selection |
+| Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, return to all kinds of the selected units, or clear the selection. When there is nothing of that left, open the menu |
 | Space | Pause, and go on. Meanwhile the camera moves, and orders can be given and show at once. Leaving the tab pauses too |
 | + and - | Faster and slower: half, normal, double and four times the speed. The mark at the top right shows it while it is not normal, and a click on it goes back |
 | M | Sound off, and on again. The speaker at the top right opens a slider for the volume |
-| K, or the mark at the top right | List all keys. R starts the battle again while the list is open, and after the battle |
+| The mark at the top right | Open the menu, like Escape: go on, start again (R), settings and keys (K) or leave (L) to the start screen. The battle stands still meanwhile. Starting again and leaving ask once more, as long as the battle is not over |
+| K | Open the settings: volume, speed of the camera, whether the screen edges move it, speed of the battle, and all keys |
+
+These are the keys at the beginning. Nearly all of them can be changed in the settings, with a click on the key there. If the new one is taken, the page says by what and offers to swap the two. The mouse, 1 to 9, Shift, Ctrl, the arrow keys and Escape stay as they are. The buttons and hints always show the key that is in use. The browser remembers all settings.
 
 The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Ground that you see is lighter. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads, and hollow ones are where enemies were lost out of sight. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
 
@@ -128,7 +133,9 @@ Your vehicles and soldiers make way by themselves when engineers arrive to build
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 
-Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land. The sandbox starts without fog of war, and a tick in the panel turns it on.
+In the sandbox, a choice at the upper left puts shells and units of either side on the field with a click, until Escape or "Nothing" ends it. Creatures attack as soon as they land. The sandbox starts without fog of war, and a tick beside the choice turns it on.
+
+Development builds have a panel below the mark for the menu, with numbers and overlays.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state, the alerts and what is being heard.
 

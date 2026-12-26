@@ -967,75 +967,6 @@ input[type="range"]:focus-visible {
   rotate: -38deg;
 }
 
-/* Opened from the corner */
-#menu {
-  --column: 26rem;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 4.6rem);
-  padding: 1rem 0 0;
-}
-#menu .deeds {
-  display: flex;
-  gap: 2.2rem;
-  margin: 0 1.4rem 0.8rem;
-}
-/* As many keys as there may be, it scrolls when they do not fit. */
-#menu .list {
-  overflow-y: auto;
-  padding: 0 1.4rem 0.8rem;
-  scrollbar-color: var(--line) transparent;
-  scrollbar-width: thin;
-}
-#menu .list.more {
-  mask: linear-gradient(#000 calc(100% - 3rem), transparent);
-}
-/* Something as high as its room would get more columns instead. */
-#menu .list > div {
-  columns: 2;
-  column-gap: 2.2rem;
-  width: calc(2 * var(--column) + 2.2rem);
-}
-#menu section {
-  break-inside: avoid;
-}
-#menu section:nth-child(even) {
-  margin-top: 0.8rem;
-}
-#menu .deeds button {
-  display: flex;
-  gap: 0.7rem;
-  padding: 0.35rem 0;
-  border-bottom: 2px solid;
-  font-size: 1.2rem;
-  font-weight: 700;
-}
-#menu .deeds button:hover {
-  box-shadow: 0 3px 0 currentColor;
-}
-#menu .deeds button:active {
-  color: var(--amber);
-}
-#menu .deeds button:disabled {
-  box-shadow: none;
-  color: #a9a493;
-}
-#menu .deeds kbd {
-  font-weight: 400;
-}
-#menu h2 {
-  margin-bottom: 0.3rem;
-  border-bottom: 1px solid rgb(246 241 226 / 0.5);
-  font-weight: 700;
-}
-#menu dl div {
-  display: grid;
-  grid-template-columns: 6.4rem 1fr;
-  gap: 0.8rem;
-  padding: 0.12rem 0;
-  line-height: 1.2;
-}
-
 /* Where enemies were before they went out of sight. Below everything else. */
 #last-seen {
   position: absolute;
@@ -1469,30 +1400,76 @@ input[type="range"]:focus-visible {
   pointer-events: none;
 }
 
-/* Development builds only */
+/* What the sandbox has, at the upper left: there is no post to hold */
+.sandbox {
+  position: absolute;
+  left: 0;
+  top: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 1.8rem;
+  height: 2.7rem;
+  padding: 0 2.6rem 0 1.4rem;
+  background: linear-gradient(90deg, rgb(var(--glass) / 0.8) 82%, transparent);
+  white-space: nowrap;
+}
+.sandbox label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+/* A box for selecting can begin on the words. */
+.sandbox :is(select, label:has(input)) {
+  pointer-events: auto;
+}
+.sandbox select {
+  width: 13rem;
+  padding: 0.2rem 0.2rem 0.15rem;
+  border: 0;
+  border-bottom: 2px solid;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sandbox select:has(option[value=""]:not(:checked)) {
+  color: var(--amber);
+}
+.sandbox :is(option, optgroup) {
+  background: rgb(var(--glass));
+  color: var(--line);
+}
+.sandbox input {
+  appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  border: 2px solid;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox input:checked {
+  background: linear-gradient(var(--line) 0 0) 50% 50% / 0.5rem 0.5rem no-repeat;
+}
+.sandbox :is(select, input):focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+/* Development builds only, between the corner and the alerts */
 #dev {
   position: fixed;
+  z-index: 1;
   right: 1.3rem;
-  bottom: 20.5rem;
+  top: 4rem;
   display: grid;
   gap: 0.3rem;
   width: 16.5rem;
-  max-height: calc(100% - 24.5rem);
-  overflow: auto;
   padding: 0.6rem 0.7rem;
   background: rgb(var(--glass) / 0.78);
   font-size: 0.95rem;
   line-height: 1.3;
-}
-#dev p {
-  margin: 0;
-}
-#dev select {
-  max-width: 100%;
-  border: 1px solid #6b5d4a;
-  background: #13100a;
-  color: inherit;
-  font: inherit;
 }
 
 /* A narrow window: everybody moves closer together. */
@@ -1507,7 +1484,6 @@ input[type="range"]:focus-visible {
     --map: 15.5rem;
   }
   #dev {
-    bottom: 19rem;
     width: 15.5rem;
   }
   .time {
@@ -1579,7 +1555,6 @@ input[type="range"]:focus-visible {
     --map: 12rem;
   }
   #dev {
-    bottom: 15rem;
     width: 12rem;
   }
 }

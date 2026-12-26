@@ -97,6 +97,8 @@ export interface CommandTarget extends FacingTarget {
   cancel(): boolean;
   /** Takes back the last step made with the current tool, or puts it away. */
   back(): boolean;
+  /** Told when Escape has nothing to put away or to take back, and nobody is selected. */
+  nothingLeft(): void;
   /** Drops the trench or structure planned at a point on the page. */
   abandon(x: number, y: number): void;
 }
@@ -453,7 +455,8 @@ export class CommandInput {
       this.#giveUp();
       this.aim(false);
     } else if (wish === "away" && !this.#target.back()) {
-      this.#selection.clear();
+      if (this.#selection.size > 0) this.#selection.clear();
+      else this.#target.nothingLeft();
     }
   }
 

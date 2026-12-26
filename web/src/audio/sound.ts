@@ -2,6 +2,7 @@
 
 import type { Alerts } from "../alerts.ts";
 import type { Battle } from "../battle.ts";
+import { shelf } from "../kept.ts";
 import { keys } from "../keys.ts";
 import type { Player } from "../player.ts";
 import type { View } from "../render/view.ts";
@@ -31,7 +32,7 @@ const HERE: Heard = { gain: 1, pan: 0, cutoff: 20_000 };
 const LOOP_NAMES = Object.keys(LOOPS) as LoopName[];
 
 export class Sound {
-  readonly volume = new Volume(localStorage);
+  readonly volume = new Volume(shelf());
 
   readonly #view: View;
   readonly #sim: SimClient;

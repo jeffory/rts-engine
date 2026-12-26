@@ -11,7 +11,7 @@ export interface CameraPose {
   pitch: number;
 }
 
-/** Each from -1 to 1. */
+/** Each from -1 to 1 at the usual speed. */
 export interface CameraDrive {
   right: number;
   forward: number;
@@ -21,7 +21,7 @@ export interface CameraDrive {
 const [NEAREST, FURTHEST] = [14, 120];
 const ZOOM_PER_NOTCH = 1.14;
 /** Share of the viewing distance covered per second. */
-const PAN_SPEED = 0.85;
+export const PAN_SPEED = 0.85;
 const TURN_SPEED = 110;
 /** Seconds for the camera to cover about two thirds of what is left to go. */
 const EASE_SECONDS = 0.09;

@@ -70,6 +70,7 @@ function player(selected: number[]) {
     confirm: () => {},
     cancel: () => false,
     back: () => false,
+    nothingLeft: () => orders.push("menu"),
     abandon: () => {},
   };
   const selection = new Selection();
@@ -468,6 +469,20 @@ describe("a second click", () => {
     }
     expect(orders).toMatchObject([{ attack: 9 }, { attack: 9 }, { visit: [1] }, { visit: [1] }]);
   });
+});
+
+test("Escape puts one thing away after the other, and then asks for the menu", () => {
+  const { orders, input, selection, key } = player([1]);
+  key("KeyF");
+  key("Escape");
+  expect(input.aiming).toBe(false);
+  expect(selection.units).toEqual([1]);
+  key("Escape");
+  expect(selection.units).toEqual([]);
+  key("Escape", { repeat: true });
+  expect(orders, "held down, it does not run through to it").toEqual([]);
+  key("Escape");
+  expect(orders).toEqual(["menu"]);
 });
 
 describe("the Tab key", () => {

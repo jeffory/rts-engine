@@ -3,14 +3,20 @@ import type { Page } from "@playwright/test";
 /** Headless Chrome says this about its own frame capture, not about the page. */
 const CAPTURE_NOISE = /GPU stall due to ReadPixels/;
 
-/** Opens a scenario. The returned list fills with anything the page complains about. */
-export async function open(page: Page, scenario: string): Promise<string[]> {
+/** Fills with anything the page complains about. Call it before the page is opened. */
+export function noted(page: Page): string[] {
   const problems: string[] = [];
   page.on("console", (m) => {
     const relevant = m.type() === "error" || m.type() === "warning";
     if (relevant && !CAPTURE_NOISE.test(m.text())) problems.push(m.text());
   });
   page.on("pageerror", (e) => problems.push(e.message));
+  return problems;
+}
+
+/** Opens a scenario. The returned list fills with anything the page complains about. */
+export async function open(page: Page, scenario: string): Promise<string[]> {
+  const problems = noted(page);
   await page.goto(`/?scenario=${scenario}`);
   await page.waitForFunction(() => window.rts !== undefined);
   return problems;

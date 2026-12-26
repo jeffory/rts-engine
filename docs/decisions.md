@@ -533,7 +533,7 @@ Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab wit
 
 **A second click on a portrait does what the first one was for.** The first click of a double click already selects only that unit, and the row would close up under the mouse. It therefore stays as it is for 0.4 seconds.
 
-**K opens the list of all keys, with a way to start again.** Escape was the alternative, but it already takes back a step, puts a tool away and clears the selection. R starts again only while the list is open or the battle is over.
+**K opens the list of all keys, with a way to start again.** Escape was the alternative, but it already takes back a step, puts a tool away and clears the selection. R starts again only while the list is open or the battle is over. The list is on a page of its own now, and Escape opens a menu once it has nothing else to do (see "Start screen, menu and keys").
 
 **The page is made once, and afterwards only what has changed is written.** Whatever moves does so with a transform, which needs no layout. What is shown about units is brought up to date about seven times a second.
 
@@ -742,9 +742,9 @@ Known limits:
 
 **There are four speeds: half, normal, double and four times, with plus and minus.** Eight times would be next, and nobody could follow that. Four times was only to stay if a battle of 400 is smooth with it, and it is. In `big-battle` at 1920x1080 it runs at the full 80 ticks a second. A tick takes 2.5 ms, and 3.9 ms at the 95th percentile, where 12.5 are allowed. In ten seconds each at normal, double and four times the speed none of 599 frames came late. On a computer that cannot keep up, the battle goes slower than it says and does not stutter.
 
-**The two keys go by what is written on them, not by their place.** Everything else goes by the place, so that W, A, S and D lie together on every keyboard. Plus and minus are somewhere else on most of them. Where plus is above a digit, it stays with the groups, and there is the number pad or the menu.
+**The two keys go by what is written on them, not by their place.** Everything else goes by the place, so that W, A, S and D lie together on every keyboard. Plus and minus are somewhere else on most of them. Where plus is above a digit, it stays with the groups, and there is the number pad or the page with the settings.
 
-**The speed is shown only while it is not the usual one,** at the top right with a button for each direction. A click on the speed itself goes back to normal. The menu has all of it too, for those who do not know the keys.
+**The speed is shown only while it is not the usual one,** at the top right with a button for each direction. A click on the speed itself goes back to normal. The settings have all of it too, for those who do not know the keys.
 
 **Starting again ends a pause and keeps the speed.** Whoever starts a battle wants it to run.
 
@@ -971,7 +971,7 @@ Things that can still change: the times, whether an attack needs a sound at all,
 
 **Three views are enough, and a new battle forgets them.** The post, the groups, the alerts and the minimap lead to all else that matters. A view of one map means nothing on another.
 
-**The list of keys scrolls when it does not fit.** It had room for one more row in a window of 911x512. Now there is always room, without smaller letters. The buttons above stay in place, the last rows fade while there are more below, and the wheel moves the list and not the camera. The alternatives were pages, which hide what is on the others, and a third column, for which there is no room in a small window.
+**The list of keys scrolls when it does not fit.** It had room for one more row in a window of 911x512. Now there is always room, without smaller letters. The settings above stay in place, and the wheel moves the list and not the camera. The alternative was several pages, which hide what is on the others.
 
 ## Guns that are set up
 
@@ -1336,6 +1336,42 @@ Known limits:
 - It takes its time. Two trucks that meet in a lane of 30 metres are both through after 26 seconds, and one alone after 7. Four tanks and three need almost two minutes.
 - An enemy counts like one of your own. Two tanks that were told to move let each other past even while they shoot at each other.
 - Whoever backs out for an enemy in sight keeps clear of the next 60 metres of that one's way. So the place where it waits can hint at where the enemy is going.
+
+## Start screen, menu and keys
+
+**The page opens on the battlefield itself, seen from low down.** The names of the battles stand on a scale at the left, in the manner of the groups, and Begin glides from there straight into the battle. Two other start screens were tried as mockups: a map on a table with all waves on a time scale, and the look through a gun sight that opens. The project owner chose this one. The scale of the waves from the map may come later.
+
+**The battle behind the start screen is the one that begins.** It is loaded and paused before its first tick. So nothing moves, nothing is heard, no alert is given, and its replay is empty until Begin. It costs no second wait either: everything has been loaded and drawn by then, and all shaders are compiled. A picture or a film would have been quicker to show, but it is one more thing to make again whenever the map, the models or the light change.
+
+**The fog lies over the start screen as it does over the battle.** The player sees what their own units see. In `hold-the-gap` the ground beyond the gap is in shade, and nobody is there yet. The sandbox starts without fog, so both sides can be seen.
+
+**Two battles are offered,** `hold-the-gap` and `sandbox`. All others are tests or need the address: `?scenario=NAME` begins at once and skips the start screen. What is said about a battle is read from its scenario, so the number of waves is never wrong. The first battle after opening the page has the luck that is written in its scenario, and each one after that has its own.
+
+**Escape opens the menu when there is nothing left to put away.** First it takes back a step, puts a tool away and clears the selection, as before. In the sandbox it also puts away what a click would put on the field. Each step needs a press of its own, so nobody who holds the key runs through to the menu. K still leads straight to the settings and the keys.
+
+**The battle stands still behind the menu, and goes on as it was.** Whoever had paused it before finds it paused. While a page is open, no key does anything in the battle: there is one switch for that, in `keys.ts`. Space presses buttons there, although it is the key for a pause.
+
+**Starting again and leaving ask once more.** The same button asks, and a second press or click does it. Escape takes the question back. Nothing is asked once the battle is won or lost, because there is nothing to lose any more.
+
+**One module says which key does what** (`web/src/keys.ts`). Each thing that can be done has a name, a usual key and perhaps a second one. Whoever listens to keys asks what a key is for, and whatever names a key on the page asks for its name. Before that the letters stood in a dozen files, and the list was a text of its own. A test checks that everything in the table is in the list once.
+
+**All keys can be changed, except those that mean the same everywhere:** the mouse, 1 to 9, Shift, the tap of Ctrl, the arrow keys and Escape. Nor can a key be chosen that belongs to the browser or the computer, and the page says why. Ctrl followed by W closes the page, so nothing goes together with Ctrl, except saving a group where the browser allows it.
+
+**A key that is taken is swapped.** The page says what it does now and what would get which key, and asks. Leaving something without a key would only show in the middle of a battle.
+
+**A key is called what is printed on it.** Keys go by their place, so the one for Z is a Y on a German keyboard. Chrome and Edge tell the page what is printed. Other browsers do not, so there the names are those of an English keyboard until a key has been pressed once, and are remembered from then on.
+
+**What the browser remembers can be wrong, and the game starts all the same.** Only the keys that were changed are kept. So a key that gets another use in a later version changes for everybody who did not choose it themselves. An entry that cannot be read, or that names something that is gone, is left out. If a new thing has a key that the player has given to something else, it gets the key that became free.
+
+**The speed of the camera can be seen while it is being chosen.** The camera moves to one side and back, and the page lets the field show through. Turning keeps its speed. The edges of the screen can be switched off, as they are in the way of whoever plays in a window.
+
+**Less motion means no motion before the battle.** The camera on the start screen looks a little to the left and right, once in 70 seconds. Whoever has asked their system for less motion gets a still picture, no glide into the battle, and no trial of the camera speed.
+
+**The sandbox has its choice of units and shells for everybody now,** at the upper left, where other battles show the post. It was in the panel for development, above the minimap, and the alerts covered it. The file for it is loaded with the first sandbox. The overlays stay in the panel for development, which is at the right below the corner now.
+
+**The name of the game is the title of the page** (`web/index.html`), and the start screen reads it from there. For now it is "Untitled".
+
+Things that can still change: the name, the two battles, how far down the camera is on the start screen, and the speed of its glide. Settings for the size of the interface and for the colours of the sides may follow.
 
 ## Things to remember
 

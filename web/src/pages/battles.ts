@@ -1,0 +1,85 @@
+/** The battles that the start screen offers, and what can be said about them beforehand. */
+
+import { scenarioText } from "../content.ts";
+import type { CameraPose } from "../render/camera.ts";
+
+/** The wheel would make it steeper than this when nothing is said about it. */
+export type Pose = Omit<CameraPose, "pitch"> & { pitch?: number };
+
+/** A name that stands on the field itself. */
+export interface Tag {
+  x: number;
+  z: number;
+  /** Metres above the ground. */
+  up: number;
+  name: string;
+  more: string;
+}
+
+export interface Offer {
+  /** Of its file in `scenarios/`. */
+  file: string;
+  name: string;
+  /** Where the camera waits on the start screen, and where the battle begins. */
+  waits: Pose;
+  begins: Pose;
+  tags: readonly Tag[];
+}
+
+export const BATTLES: readonly [Offer, ...Offer[]] = [
+  {
+    file: "hold-the-gap",
+    name: "Hold the gap",
+    waits: { x: 119, z: 121, distance: 50, heading: -9, pitch: 9.5 },
+    begins: { x: 128, z: 134, distance: 74, heading: 0 },
+    tags: [
+      { x: 128, z: 134, up: 7, name: "The post", more: "yours, for now" },
+      { x: 129, z: 98, up: 0, name: "The gap", more: "they come through here" },
+    ],
+  },
+  {
+    file: "sandbox",
+    name: "Sandbox",
+    waits: { x: 124, z: 160, distance: 58, heading: 52, pitch: 12 },
+    begins: { x: 128, z: 160, distance: 74, heading: 0 },
+    tags: [],
+  },
+];
+
+const TICKS_PER_SECOND = 20;
+
+/** What is worth knowing before it. */
+export interface Brief {
+  about: string;
+  facts: string;
+}
+
+interface Scenario {
+  briefing?: string;
+  units: { player: number }[];
+  waves?: { tick: number }[];
+}
+
+/** From the scenario itself, so that it is never wrong. */
+export async function briefOn({ file }: Offer): Promise<Brief> {
+  const scenario = JSON.parse(await scenarioText(file)) as Scenario;
+  const { briefing: about = "", units, waves = [] } = scenario;
+  const [first, last] = [waves[0], waves.at(-1)];
+  if (!first || !last) {
+    const own = units.filter(({ player }) => player === 0);
+    return { about, facts: `${own.length} units on your side` };
+  }
+  const minutes = Math.round(last.tick / TICKS_PER_SECOND / 60);
+  const seconds = first.tick / TICKS_PER_SECOND;
+  const facts = `${waves.length} waves in ${minutes} minutes. The first comes after ${seconds} seconds`;
+  return { about, facts };
+}
+
+/** What a battle is called, also if it is not offered. */
+export function called(file: string): string {
+  const words = file.replaceAll("-", " ");
+  return (
+    BATTLES.find((battle) => battle.file === file)?.name ??
+    words.charAt(0).toUpperCase() + words.slice(1)
+  );
+}

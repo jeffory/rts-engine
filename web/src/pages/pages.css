@@ -1,0 +1,495 @@
+/*
+ * The start screen, the menu and the settings. Comes after sight.css and uses its
+ * colours, its glass, its lines and its scales.
+ */
+
+/* biome-ignore-all lint/style/noDescendingSpecificity: it compares parts of the page that share no elements */
+
+:root {
+  --faint: #cfcab9;
+}
+/* While another field is being loaded behind the start screen */
+#view {
+  transition: opacity 0.26s;
+}
+.covered #view {
+  opacity: 0;
+}
+#sight {
+  transition: opacity 0.5s;
+}
+[data-where="start"] #sight {
+  visibility: hidden;
+  opacity: 0;
+}
+body:not([data-where="battle"]) :is(.paused, #trench, #dev),
+[data-where="settings"] :is(#sight > :not(.bench), #built) {
+  visibility: hidden;
+}
+#pages {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  text-shadow: var(--cut);
+  pointer-events: none;
+}
+#pages > section {
+  position: absolute;
+  inset: 0;
+  outline: 0;
+  pointer-events: auto;
+}
+#pages kbd {
+  font-weight: 400;
+}
+
+/* The start screen: the names stand on a scale at the left, like the groups */
+.start {
+  transition: opacity 0.45s;
+}
+.leaving .start {
+  opacity: 0;
+}
+.start .shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 52rem 34rem at 5rem 70%,
+      rgb(var(--glass) / 0.92),
+      rgb(var(--glass) / 0.86) 40%,
+      rgb(var(--glass) / 0.66) 58%,
+      rgb(var(--glass) / 0.3) 78%,
+      rgb(var(--glass) / 0.09) 92%,
+      rgb(var(--glass) / 0)
+    ),
+    linear-gradient(
+      rgb(var(--glass) / 0.78),
+      rgb(var(--glass) / 0.6) 2.6rem,
+      rgb(var(--glass) / 0.2) 6rem,
+      rgb(var(--glass) / 0) 9rem
+    );
+}
+.start .game {
+  position: absolute;
+  left: 3.4rem;
+  top: 2rem;
+  color: var(--faint);
+}
+.start .names {
+  position: absolute;
+  left: 3.4rem;
+  bottom: 14%;
+  display: grid;
+  gap: 1.1rem;
+  width: 36rem;
+  padding: 0.6rem 0;
+  border-left: 2px solid;
+}
+.start .name {
+  position: relative;
+  padding-left: 2rem;
+  font-size: 1.7rem;
+  line-height: 1.15;
+  text-align: left;
+}
+.start .name[aria-pressed="true"] {
+  color: var(--amber);
+  font-size: 3.2rem;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.start .tick {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.9rem;
+  height: 2px;
+  background: currentColor;
+  transition: width 90ms;
+}
+.start .name:hover .tick {
+  width: 1.4rem;
+}
+.start .name[aria-pressed="true"] .tick {
+  width: 1.4rem;
+  height: 5px;
+}
+.start .more {
+  padding: 0.5rem 0 0 2rem;
+  font-size: 1.2rem;
+}
+.start .facts {
+  margin: 0.4rem 0 1.1rem;
+  color: var(--faint);
+  font-size: 1.06rem;
+}
+.begin {
+  display: flex;
+  gap: 0.8rem;
+  padding: 0.5rem 0.2rem;
+  border-bottom: 2px solid;
+  color: var(--amber);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.begin:hover {
+  box-shadow: 0 3px 0 currentColor;
+}
+.start .corner .tool {
+  background: none;
+}
+.start .corner .tool span {
+  font-weight: 700;
+}
+/* Names of places, each on a thin line that stands on the ground */
+.tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: grid;
+  padding-bottom: 3rem;
+  border-left: 2px solid;
+  /* It stands on the place. */
+  transform: translateY(-100%);
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: opacity 0.26s;
+}
+.tag div {
+  display: grid;
+  padding: 0.2rem 1.6rem 0.3rem 0.6rem;
+  background: linear-gradient(90deg, rgb(var(--glass) / 0.76) 60%, rgb(var(--glass) / 0));
+}
+.tag b {
+  font-size: 1.2rem;
+}
+.tag.away,
+.covered .tag {
+  opacity: 0;
+}
+
+/* The menu during a battle, in the manner of the end of one */
+.band {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding-top: calc(26vh + 2.4rem);
+  background: rgb(var(--glass) / 0.34);
+}
+.band::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 26% 8% auto;
+  height: 16rem;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--glass) / 0),
+    rgb(var(--glass) / 0.9) 20% 80%,
+    rgb(var(--glass) / 0)
+  );
+}
+.band h1 {
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.band > p {
+  margin-top: 0.5rem;
+  font-size: 1.25rem;
+}
+.band .sure {
+  color: var(--red);
+}
+
+/* Settings */
+.settings {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2.4rem 3rem 1.6rem;
+  background: rgb(var(--glass) / 0.9);
+  transition: background-color 0.2s;
+}
+/* The buttons at the lower edge stay in the clear: they show the new keys at once. */
+.bench-shown #pages .settings {
+  bottom: 12.4rem;
+  padding-bottom: 3rem;
+  background: linear-gradient(rgb(var(--glass) / 0.9) calc(100% - 3rem), rgb(var(--glass) / 0));
+}
+.settings > * {
+  flex: none;
+  width: min(100%, 88rem);
+  transition: opacity 0.2s;
+}
+/* The buttons have no room in a low window. */
+@media (max-height: 760px) {
+  .bench-shown #pages .settings {
+    bottom: 0;
+    padding-bottom: 1.6rem;
+    background: rgb(var(--glass) / 0.9);
+  }
+  [data-where="settings"] #sight > .bench {
+    visibility: hidden;
+  }
+}
+.settings header {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.4rem;
+}
+.settings h1 {
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.settings header .scale {
+  flex: 1;
+  height: 0.8rem;
+  border-bottom: 2px solid;
+  background:
+    repeating-linear-gradient(90deg, var(--line) 0 1.5px, transparent 1.5px calc(5% - 0.001px)) 0
+    100% / 100% 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(1.25% - 0.001px)) 0
+    100% / 100% 45% no-repeat;
+}
+.settings .back,
+.settings .links button {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.25rem 0;
+  border-bottom: 2px solid;
+  font-weight: 700;
+}
+.settings .back {
+  font-size: 1.2rem;
+}
+:is(.settings .back, .settings .links button):hover:not(:disabled) {
+  box-shadow: 0 3px 0 currentColor;
+}
+.settings .links {
+  display: flex;
+  gap: 1.8rem;
+}
+.settings .links .main {
+  color: var(--amber);
+}
+.settings .links button:disabled {
+  color: #a9a493;
+}
+.settings h2 {
+  font-weight: 700;
+}
+.strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem 3rem;
+  margin: 1.7rem 0 1.9rem;
+}
+.setting {
+  transition: opacity 0.2s;
+}
+.setting h2 {
+  margin-bottom: 0.4rem;
+}
+.level {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.level output {
+  min-width: 2.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.level.silent output {
+  color: #a9a493;
+}
+.mute kbd {
+  margin-left: 0.5rem;
+}
+.choice {
+  display: flex;
+  gap: 1.1rem;
+}
+:is(.choice button, .level .mute) {
+  padding: 0.2rem 0.3rem;
+  border-bottom: 2px solid transparent;
+}
+.choice .pause {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.choice .pause .icon {
+  height: 0.95em;
+}
+:is(.choice button, .level .mute):hover {
+  border-color: rgb(246 241 226 / 0.6);
+}
+:is(.choice button, .level .mute)[aria-pressed="true"] {
+  border-color: currentColor;
+  color: var(--amber);
+  font-weight: 700;
+}
+/* The field moves behind it with the speed that is being chosen. */
+.trying #pages .settings {
+  background: rgb(var(--glass) / 0.25);
+}
+.trying .settings > :not(.strip),
+.trying .settings .setting:not(.speed) {
+  opacity: 0.15;
+}
+.trying .setting.speed {
+  background: rgb(var(--glass) / 0.86);
+  box-shadow: 0 0 0 1rem rgb(var(--glass) / 0.86);
+}
+
+/* All keys. Those with a line below them can be changed, like every other button. */
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 2.6rem;
+}
+/* It scrolls when they do not fit. The space at the sides is for the question. */
+.settings > .keys {
+  flex: 0 1 auto;
+  width: min(100% + 1.6rem, 89.6rem);
+  min-height: 0;
+  padding: 0 0.8rem 0.4rem;
+  overflow: hidden auto;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+.keys.fading:not(.asking *) {
+  mask: linear-gradient(#000 calc(100% - 3rem), transparent);
+}
+.keys section + section {
+  margin-top: 1rem;
+}
+.keys h2 {
+  margin-bottom: 0.3rem;
+  border-bottom: 1px solid rgb(246 241 226 / 0.5);
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8.4rem 1fr;
+  gap: 0.9rem;
+  align-items: baseline;
+  padding: 0.16rem 0;
+  line-height: 1.2;
+}
+.row dt {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--faint);
+}
+.key {
+  min-width: 1.75rem;
+  padding: 0 0.3rem 0.02rem;
+  border-bottom: 2px solid rgb(246 241 226 / 0.55);
+  color: var(--line);
+  text-align: center;
+  white-space: nowrap;
+}
+#pages .key kbd {
+  font-weight: 700;
+}
+.key:hover {
+  border-color: currentColor;
+  box-shadow: 0 2px 0 currentColor;
+}
+.key.moved {
+  border-color: var(--line);
+}
+.key[aria-pressed="true"] {
+  border-color: currentColor;
+  color: var(--amber);
+}
+/* Only while it waits for a key, and not while there is a question. */
+.row:not(:has(.ask .main)) .key[aria-pressed="true"] kbd {
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+.key.holder {
+  border-color: currentColor;
+  color: var(--red);
+}
+.key.fresh {
+  animation: fresh 1.6s ease-out;
+}
+@keyframes fresh {
+  0%,
+  45% {
+    color: var(--amber);
+  }
+}
+.asking .row:not(:has(.ask, .holder)),
+.asking :is(.strip, h1, .back, footer, .keys h2) {
+  opacity: 0.5;
+}
+.ask {
+  position: absolute;
+  z-index: 2;
+  left: -0.8rem;
+  top: calc(100% + 0.25rem);
+  width: min(27rem, 100% + 1.6rem);
+  padding: 0.7rem 0.9rem 0.8rem;
+  border-bottom: 2px solid var(--amber);
+  background: rgb(var(--glass) / 0.97);
+  box-shadow: 0 0.6rem 1.6rem #000a;
+}
+.ask.up {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
+.ask .why {
+  margin-top: 0.25rem;
+  color: var(--red);
+}
+.ask .after {
+  margin-top: 0.25rem;
+  color: var(--faint);
+}
+.ask .links {
+  margin-top: 0.6rem;
+}
+.settings footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-top: 1.3rem;
+}
+.settings .changed {
+  color: var(--faint);
+}
+@media (max-width: 1150px) {
+  .tag span {
+    display: none;
+  }
+  .settings {
+    padding: 1.6rem 1.5rem 1.2rem;
+  }
+  .strip {
+    gap: 1rem;
+    margin: 1.2rem 0 1.3rem;
+  }
+  .level {
+    gap: 0.6rem;
+  }
+  .settings input[type="range"] {
+    width: 7rem;
+  }
+  .choice {
+    gap: 0.5rem;
+  }
+  .keys {
+    gap: 0 1.6rem;
+  }
+  .row {
+    grid-template-columns: 8.2rem 1fr;
+    gap: 0.7rem;
+  }
+}

@@ -104,12 +104,14 @@ export class Player {
   finished: readonly Place[] = [];
   /** Shows where everybody is going, not just the selected units. */
   showAllRoutes = false;
-  /** Set by a tool of the developer panel that wants the left button. */
-  claimed: () => boolean = () => false;
+  /** What a click puts on the field, in the sandbox. */
+  sandbox: { readonly active: boolean; stop(): void } | undefined;
   /** Told of every order the player gives. */
   ordered: (action: Action) => void = () => {};
   /** Told when the player asks for something that cannot be done. */
   refused: () => void = () => {};
+  /** Told when Escape is pressed and there is nothing to put away. */
+  nothingLeft: () => void = () => {};
   readonly trenches: Trenches;
   readonly structures: Structures;
   readonly fire: FireTool;
@@ -231,8 +233,9 @@ export class Player {
         },
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
-        claimed: () => this.claimed(),
+        claimed: () => this.sandbox?.active === true,
         busy: () => this.#busy(),
+        nothingLeft: () => this.nothingLeft(),
         nextIdle: () => this.#nextIdle(),
         wholeArmy: () => this.#wholeArmy(),
         nextKind: (by) => {
@@ -463,9 +466,9 @@ export class Player {
 
   /** Puts the tool in use away. Returns false if there is none. */
   #putAway(): boolean {
-    const tools = [this.trenches.tool, this.structures.tool, this.fire];
-    const inUse = tools.filter(({ active }) => active);
-    for (const tool of inUse) tool.stop();
+    const tools = [this.trenches.tool, this.structures.tool, this.fire, this.sandbox];
+    const inUse = tools.filter((tool) => tool?.active);
+    for (const tool of inUse) tool?.stop();
     return inUse.length > 0;
   }
 
@@ -621,8 +624,10 @@ export class Player {
 
   /** Whether the mouse is in use for something other than orders. */
   #busy(): boolean {
-    const { trenches, structures, fire } = this;
-    return trenches.tool.active || structures.tool.active || fire.active || this.claimed();
+    const { trenches, structures, fire, sandbox } = this;
+    return (
+      trenches.tool.active || structures.tool.active || fire.active || sandbox?.active === true
+    );
   }
 
   /** Selected units of some kinds. */

@@ -358,11 +358,65 @@ test("nothing covers anything else, on small and large screens", async ({ page }
   await page.keyboard.press("=");
   // Not on the screen of a player.
   await page.addStyleTag({ content: "#dev { display: none }" });
+  await expectApart(page, all);
+});
+
+test("nothing covers what the sandbox has to offer", async ({ page }, info) => {
+  await openAt(page, "sandbox", 1);
+  const all = await own(page);
+  await select(page, all);
+  for (const group of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${group}`);
+  await page.keyboard.press("=");
+  await page.addStyleTag({ content: "#dev { display: none }" });
+  // Far from here one squad is lost, and another arrives and is shot at: that is as many
+  // alerts as there can be.
+  await page.evaluate(async () => {
+    window.rts?.camera({ x: 128, z: 150, distance: 60, heading: 0 });
+    await window.rts?.rendered();
+    for (const [x, z, ticks] of [
+      [1200, 22500, 480],
+      [22500, 22000, 80],
+    ] as const) {
+      await window.rts?.command(0, { spawn: { kind: "rifle_squad", at_cm: [x, z] } });
+      for (const beside of [0, 1000]) {
+        const at_cm: [number, number] = [x + beside, z - 4000];
+        await window.rts?.command(1, { spawn: { kind: "machine_gun_squad", at_cm } });
+      }
+      for (let i = 0; i < ticks; i += 40) {
+        await window.rts?.step(40);
+        await window.rts?.rendered();
+      }
+    }
+  });
+  await expect(page.locator("#alerts button")).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath("alerts.png") });
+  await expectApart(page, await own(page));
+  // All of it can be clicked, at any size.
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await page.selectOption("select[name=drop]", "mortar");
+    await page.getByLabel("Fog of war").click({ trial: true, timeout: 2000 });
+    await page.locator("select[name=drop]").click({ trial: true, timeout: 2000 });
+  }
+});
+
+/** The last ones are 1366x768 with the page at 125% and 150%. */
+const SIZES = [
+  [2560, 1440],
+  [1920, 1080],
+  [1366, 768],
+  [1280, 720],
+  [1093, 614],
+  [911, 512],
+] as const;
+
+/** Whether everything has a place of its own, with all of some units selected and with one. */
+async function expectApart(page: Page, all: number[]): Promise<void> {
   const wrong = () =>
     page.evaluate(() => {
       const found: string[] = [];
       const parts = document.querySelectorAll<HTMLElement>(
-        "#sight button, #minimap, #built, .post, .facts, .paused, .time .soon p, .time .until b",
+        "#sight button, #minimap, #built, .post, .facts, .paused, .time .soon p, .time .until b, .sandbox label",
       );
       const shown = [...parts].filter((part) => part.checkVisibility());
       const boxes = shown.map((part) => ({ part, box: part.getBoundingClientRect() }));
@@ -382,15 +436,7 @@ test("nothing covers anything else, on small and large screens", async ({ page }
       });
       return found;
     });
-  // The last ones are 1366x768 with the page at 125% and 150%.
-  for (const [width, height] of [
-    [2560, 1440],
-    [1920, 1080],
-    [1366, 768],
-    [1280, 720],
-    [1093, 614],
-    [911, 512],
-  ] as const) {
+  for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     for (const units of [all, all.slice(0, 1)]) {
       await select(page, units);
@@ -400,7 +446,7 @@ test("nothing covers anything else, on small and large screens", async ({ page }
     await expect.poll(wrong, `${width}x${height} with the groups in full`).toEqual([]);
     await page.mouse.move(width / 2, height / 2);
   }
-});
+}
 
 test("no portrait reaches into the words beside it", async ({ page }) => {
   await openAt(page, "sandbox", 1);
@@ -456,83 +502,88 @@ test("no portrait reaches into the words beside it", async ({ page }) => {
   expect(found).toEqual([]);
 });
 
-test("the list of keys has room for more than fits on the screen", async ({ page }, info) => {
-  const problems = await openAt(page, "skirmish", 200);
-  await page.keyboard.press("KeyK");
-  const menu = page.locator("#menu");
-  await page.setViewportSize({ width: 911, height: 512 });
-  const size = await menu
-    .locator("dd")
-    .first()
-    .evaluate((dd) => getComputedStyle(dd).fontSize);
-  // Lower than any that we support, as if there were many more keys.
-  await page.setViewportSize({ width: 911, height: 380 });
-  const box = await menu.boundingBox();
-  expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(380);
-  const rows = menu.locator("dl div");
-  const shown = () =>
-    rows.evaluateAll((all) => {
-      const list = all[0]?.closest(".list")?.getBoundingClientRect();
-      return all.flatMap((row) => {
-        const { top, bottom } = row.getBoundingClientRect();
-        const within = list && top >= list.top - 1 && bottom <= list.bottom + 1;
-        return within ? [row.textContent ?? ""] : [];
+for (const units of [[], [0]]) {
+  test(`all settings and keys can be reached at any size, with ${units.length} selected`, async ({
+    page,
+  }, info) => {
+    const problems = await openAt(page, "sandbox", 1);
+    const settings = page.getByRole("region", { name: "Settings" });
+    const rows = settings.locator(".row");
+    await select(page, units);
+    await page.keyboard.press("KeyK");
+    await expect(settings).toBeVisible();
+    for (const key of ["W", "Shift 1–9", "Full stop", "Delete", "Esc"]) {
+      await expect(settings.getByText(key, { exact: true }).first()).toBeAttached();
+    }
+    // The last one is lower than any that we support, as if there were many more keys.
+    for (const [width, height] of [
+      [2560, 1440],
+      [1920, 1080],
+      [1366, 768],
+      [1280, 720],
+      [1093, 614],
+      [911, 512],
+      [911, 420],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const size = `${width}x${height}, ${units.length} selected`;
+      // A picture takes long, and these show the most.
+      if ([2560, 1366, 911].includes(width)) {
+        await page.screenshot({ path: info.outputPath(`${size}.png`) });
+      }
+      // What is always there is on the screen, and not below anything.
+      for (const part of [
+        settings.getByRole("button", { name: "Back to the battle" }),
+        settings.getByRole("slider", { name: "Volume" }),
+        settings.getByRole("button", { name: "4×" }),
+        settings.getByRole("button", { name: "Original keys" }),
+      ]) {
+        const box = await part.boundingBox();
+        expect(box?.x, size).toBeGreaterThanOrEqual(0);
+        expect((box?.x ?? 0) + (box?.width ?? 9999), size).toBeLessThanOrEqual(width);
+        expect((box?.y ?? 0) + (box?.height ?? 9999), size).toBeLessThanOrEqual(height);
+      }
+      // The rest can be scrolled to, and nothing in it runs into its neighbour.
+      for (const row of [rows.first(), rows.last(), settings.getByText("Over unfinished work")]) {
+        await row.scrollIntoViewIfNeeded();
+        await expect(row, size).toBeInViewport({ ratio: 0.99 });
+      }
+      const wide = await settings.evaluate((page) =>
+        [...page.querySelectorAll<HTMLElement>("dt, dd, h2, button")]
+          .filter((part) => part.scrollWidth > part.clientWidth + 1)
+          .map((part) => part.textContent),
+      );
+      expect(wide, size).toEqual([]);
+      const font = await rows
+        .first()
+        .evaluate((row) => Number.parseFloat(getComputedStyle(row).fontSize));
+      expect(font, size).toBeGreaterThanOrEqual(12);
+    }
+    // The question about a key is all there, also at the last keys of the list.
+    for (const name of ["Give work up", "Attack-move", "One kind of those selected"]) {
+      const key = settings.getByRole("button", { name: `${name}: ` });
+      await key.click();
+      const ask = settings.locator(".ask");
+      await expect(ask, name).toBeInViewport({ ratio: 0.99 });
+      const clipped = await ask.evaluate((ask) => {
+        const [box, room] = [ask.getBoundingClientRect(), ask.closest(".keys")];
+        const around = room?.getBoundingClientRect() ?? box;
+        return box.left < around.left || box.right > around.right || box.top < around.top - 1;
       });
-    });
-  const seen = new Set(await shown());
-  expect(seen.size).toBeLessThan(await rows.count());
-  await page.screenshot({ path: info.outputPath("list.png") });
-  const before = await page.evaluate(() => window.rts?.camera({}).distance);
-  await page.mouse.move((box?.x ?? 0) + 200, (box?.y ?? 0) + 200);
-  for (let i = 0; i < 6; i++) {
+      expect(clipped, name).toBe(false);
+      await page.screenshot({ path: info.outputPath(`ask ${name}, ${units.length}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(ask).toBeHidden();
+    }
+    // Scrolling the list does not zoom.
+    const before = await page.evaluate(() => window.rts?.camera({}).distance);
+    await rows.first().hover();
     await page.mouse.wheel(0, 60);
     await page.waitForTimeout(150);
-    for (const row of await shown()) seen.add(row);
-  }
-  expect(seen.size).toBe(await rows.count());
-  expect(await page.evaluate(() => window.rts?.camera({}).distance), "no zoom").toBe(before);
-  // The buttons above it stay where they are, and the text is as large as ever.
-  await expect(menu.getByRole("button", { name: "Start again" })).toBeInViewport();
-  expect(
-    await rows
-      .locator("dd")
-      .first()
-      .evaluate((dd) => getComputedStyle(dd).fontSize),
-  ).toBe(size);
-  expect(problems).toEqual([]);
-});
-
-test("the menu lists the keys and starts the battle again", async ({ page }) => {
-  const problems = await openAt(page, "skirmish", 200);
-  const menu = page.locator("#menu");
-  await select(page, [0]);
-  await expect(menu).toBeHidden();
-  await page.keyboard.press("KeyK");
-  await expect(menu).toBeVisible();
-  for (const key of ["W A S D", "Shift 1–9", "F, click", "T, clicks", "B, drag", "Full stop"]) {
-    await expect(menu.getByText(key, { exact: true }).first()).toBeVisible();
-  }
-  // On a small screen it reaches over what else is on the right.
-  await page.setViewportSize({ width: 1366, height: 768 });
-  for (const text of ["Over unfinished work: give it up", "Plan a trench"]) {
-    await menu.getByText(text, { exact: true }).click({ trial: true, timeout: 2000 });
-  }
-  // Nor does it end below the smallest one.
-  await page.setViewportSize({ width: 911, height: 512 });
-  const box = await menu.boundingBox();
-  expect(box?.x).toBeGreaterThanOrEqual(0);
-  expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(512);
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-  expect(await selected(page), "Escape was for the menu").toEqual([0]);
-  await page.keyboard.press("KeyR");
-  await refreshed(page);
-  expect(await page.evaluate(() => window.rts?.state().tick)).toBeGreaterThanOrEqual(200);
-
-  await page.getByRole("button", { name: "Menu and keys" }).click();
-  await menu.getByRole("button", { name: "Start again" }).click();
-  await expect(menu).toBeHidden();
-  await expect.poll(() => page.evaluate(() => window.rts?.state().tick ?? 999)).toBeLessThan(100);
-  await expect(page.locator("#battle")).toContainText("First wave of 2");
-  expect(problems).toEqual([]);
-});
+    expect(await page.evaluate(() => window.rts?.camera({}).distance)).toBe(before);
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+    expect(await selected(page), "Escape was for the page").toEqual(units);
+    expect(problems).toEqual([]);
+  });
+}

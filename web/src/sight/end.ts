@@ -1,18 +1,18 @@
 /** How a battle ended. The field can still be looked at behind it. */
 
-import { keys } from "../keys.ts";
+import { IN_MENU, keys } from "../keys.ts";
 import { PLAYER } from "../player.ts";
 import type { Report } from "../sim/module.ts";
 import { make, makeButton } from "./dom.ts";
-import { hint } from "./key-hint.ts";
-import { AGAIN } from "./menu.ts";
+import { hint, hintAt } from "./key-hint.ts";
 
 export class EndPanel {
   readonly element = make("section");
-  readonly #again: () => void;
+  readonly #use: Readonly<Record<"again" | "leave", () => void>>;
 
-  constructor(again: () => void) {
-    this.#again = again;
+  /** `leave` leads to the other battles. */
+  constructor(use: Readonly<Record<"again" | "leave", () => void>>) {
+    this.#use = use;
     this.element.id = "outcome";
     this.element.hidden = true;
     this.element.setAttribute("role", "dialog");
@@ -20,8 +20,11 @@ export class EndPanel {
     addEventListener(
       "keydown",
       (event) => {
-        if (this.element.hidden || event.repeat || event.ctrlKey || event.metaKey) return;
-        if (event.code === AGAIN) this.#again();
+        // A page may lie over it, and has the keyboard then.
+        if (this.element.hidden || keys.resting) return;
+        if (event.repeat || event.ctrlKey || event.metaKey) return;
+        if (event.code === IN_MENU.again) this.#use.again();
+        else if (event.code === IN_MENU.leave) this.#leave();
         else if (keys.wish(event) === "away") this.hide();
         // Tab walks to the buttons in here.
         else if (event.code !== "Tab") return;
@@ -29,6 +32,11 @@ export class EndPanel {
       },
       { capture: true },
     );
+  }
+
+  #leave(): void {
+    this.hide();
+    this.#use.leave();
   }
 
   hide(): void {
@@ -52,8 +60,10 @@ export class EndPanel {
     const minutes = Math.round(tick / 20 / 60);
     add("Length", minutes === 1 ? "1 minute" : `${minutes} minutes`);
 
-    const again = makeButton("main", "Fight again", make("kbd", "", "R"));
-    again.addEventListener("click", () => this.#again());
+    const again = makeButton("main", "Fight again", hintAt(IN_MENU.again));
+    again.addEventListener("click", this.#use.again);
+    const leave = makeButton("", "Leave", hintAt(IN_MENU.leave));
+    leave.addEventListener("click", () => this.#leave());
     const look = makeButton("", "Look at the field", hint("away"));
     look.addEventListener("click", () => this.hide());
     this.element.className = outcome;
@@ -61,7 +71,7 @@ export class EndPanel {
       title,
       make("p", "", how),
       figures,
-      make("div", "ends", again, look),
+      make("div", "ends", again, look, leave),
     );
     this.element.hidden = false;
   }

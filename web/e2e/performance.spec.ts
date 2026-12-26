@@ -324,3 +324,33 @@ test("the simulation keeps to its budget with 400 in battle", async ({ page }) =
   expect(mean).toBeLessThan(10);
   expect(p99).toBeLessThan(25);
 });
+
+test("the start screen, the way into the battle and the menu drop no frames", async ({ page }) => {
+  await expectQuietMachine(page);
+  await page.goto("/");
+  await page.waitForFunction(() => window.rts !== undefined);
+  const body = page.locator("body");
+  await expect(body).toHaveAttribute("data-where", "start");
+  await expect(body).not.toHaveClass(/covered/);
+  await page.waitForTimeout(1000);
+  const programs = () => page.evaluate(() => window.rts?.cost().programs);
+  const compiled = await programs();
+  const waiting = await frameGaps(page, 3000);
+
+  const glide = frameGaps(page, 4000);
+  await page.keyboard.press("Enter");
+  const gliding = await glide;
+  await expect(body).toHaveAttribute("data-where", "battle");
+
+  const open = frameGaps(page, 3000);
+  for (const key of ["Escape", "KeyK", "Escape", "Escape"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(500);
+  }
+  const pages = await open;
+  await expect(body).toHaveAttribute("data-where", "battle");
+  console.log("start screen", JSON.stringify({ waiting, gliding, pages }));
+  expect([waiting.late, gliding.late, pages.late]).toEqual([0, 0, 0]);
+  expect(gliding.frames).toBeGreaterThan(230);
+  expect(await programs(), "a shader was compiled on the way").toBe(compiled);
+});

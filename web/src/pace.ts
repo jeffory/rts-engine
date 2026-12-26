@@ -24,7 +24,6 @@ export function paceKey(press: Press): PaceWish | undefined {
 export class Pace {
   readonly #sim: SimClient;
   readonly mark = new PaceMark({
-    pause: () => this.#do("pause"),
     slower: () => this.#do("slower"),
     faster: () => this.#do("faster"),
     normal: () => void this.#sim.setPace({ speed: 1 }),
