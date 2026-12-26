@@ -137,7 +137,7 @@ class Card {
   readonly #name = make("span", "name");
   readonly #button = makeButton(
     "",
-    make("span", "over", this.#count, this.#plight.element, this.#afflicted),
+    make("span", "above", this.#count, this.#plight.element, this.#afflicted),
     this.#body,
     this.#scale.element,
     this.#name,

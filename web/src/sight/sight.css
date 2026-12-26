@@ -318,7 +318,7 @@ kbd {
   gap: 0.35rem;
   height: 2.7rem;
   padding: 0 0.6rem;
-  background: radial-gradient(closest-side, rgb(var(--glass) / 0.72) 60%, transparent);
+  background: radial-gradient(closest-side, rgb(var(--glass) / 0.82) 72%, transparent);
 }
 .tool kbd {
   font-size: 0.95rem;
@@ -741,37 +741,33 @@ input[type="range"]:focus-visible {
 .line button:active .bust {
   translate: 0 3px;
 }
-.over {
+.above {
   z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.35rem;
   margin-bottom: 0.15rem;
-  padding: 0 0.7rem;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(var(--glass) / 0.62) 0.7rem calc(100% - 0.7rem),
-    transparent
-  );
+  border-radius: 0.8rem;
+  background: rgb(var(--glass) / 0.7);
+  box-shadow: 0 0 0.6rem 0.35rem rgb(var(--glass) / 0.7);
 }
-.over b {
+.above b {
   font-size: 1.25rem;
   line-height: 1.6rem;
 }
-.over .icon {
+.above .icon {
   height: 1.6rem;
 }
-.over .afflicted {
+.above .afflicted {
   margin-left: -0.2rem;
   font-size: 1.05rem;
 }
-.over [data-plight="pinned"],
-.over [data-plight="pinned"] + .afflicted {
+.above [data-plight="pinned"],
+.above [data-plight="pinned"] + .afflicted {
   color: var(--red);
 }
-.over [data-plight="fire"],
-.over [data-plight="fire"] + .afflicted {
+.above [data-plight="fire"],
+.above [data-plight="fire"] + .afflicted {
   color: var(--amber);
 }
 .line .scale {
@@ -1172,7 +1168,6 @@ input[type="range"]:focus-visible {
 /* Development builds only */
 #dev {
   position: fixed;
-  z-index: 1;
   right: 1.3rem;
   bottom: 20.5rem;
   display: grid;
@@ -1270,7 +1265,7 @@ input[type="range"]:focus-visible {
   .line .pinned .body {
     height: 3.4rem;
   }
-  .over {
+  .above {
     gap: 0.1rem;
   }
   #minimap {

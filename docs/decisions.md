@@ -459,7 +459,7 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **The whole interface looks like a gun sight: pale marks cut into dark glass, without panels or boxes.** The project owner chose it on 26 December 2026 from three mockups that could be tried in the browser, because it feels the most immersive. So the battlefield stays as clear as possible, and that comes first when things have to be weighed against each other. Amber is only for what is in use. Red is only for danger.
 
-**Its weakness is readability, so the glass is dark right behind the marks, and only while there are any.** With nothing selected the lower edge is clear. Shade over the whole edge would have been simpler, but the picture is what the player came for. On sand in full sun every text has a contrast of at least 5 to 1, without counting the dark edge of the letters. Behind a white flash it can fall to 2.4 for a moment.
+**Its weakness is readability, so the glass is dark right behind the marks, and only while there are any.** With nothing selected the lower edge is clear. Shade over the whole edge would have been simpler, but the picture is what the player came for. On bright sand every text has a contrast of at least 5 to 1, without counting the dark edge of the letters. Fewer than one pixel in 200 is brighter than that sand. On the very brightest stone the large countdown still has 3.5 and small text 4.2. In front of a white flash it can fall to 2.5 for a moment. This was measured at 1920x1080 and 1366x768.
 
 **Portraits stand on the lower edge, large for one unit and in a row for several.** Each soldier has a part of the scale below, a wound shortens it, and a cross is somebody who has died. If they do not fit, they are put together by kind. How many fit is worked out from the width of the window.
 
@@ -489,7 +489,7 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **Below a width of 1,150 pixels the interface gets a shorter form.** That is a laptop with the page at 125% or 150%. Text cannot shrink any further there, so the names below orders and portraits go, and so do the briefing and the ticks for empty groups. Names still appear when the mouse rests on something. A test looks at six sizes and fails if anything covers anything else.
 
-**It costs no more than the old interface.** In `big-battle` at 1920x1080, with all own units selected and five groups, all scripts of a frame take 4.0 ms in the median, before and after. The averages were 4.2 and 4.3 ms over four runs of 12 seconds each way, in turns, and single runs of either differ by up to 1.1 ms. None of the 2,880 frames on each side came late. The minimap changed as well, so its cost is part of that.
+**It costs about as much as the old interface.** In `big-battle` at 1920x1080, with all own units selected and five groups, all scripts of a frame take 4.1 ms on average with the old one and 4.2 ms with this one. That is from eleven runs of 12 seconds each way, in turns. The difference of 0.16 ms is no larger than its own uncertainty, as single runs of either lie between 3.8 and 4.9 ms. The interface and the minimap alone take 0.83 and 0.85 ms of that. None of the 7,920 frames on each side came late.
 
 **The font is D-DIN, under the SIL Open Font License.** It comes from signs and technical drawings. It is in the repository, so the page asks no other server. No text is smaller than 12 pixels.
 

@@ -128,7 +128,7 @@ test("many units are put together by kind, and a click takes all of one", async 
   const card = cards(page).filter({ hasText: "Machine gun" });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(`×${machineGuns.length}`);
-  const counts = await page.locator("#selection .over b").allTextContents();
+  const counts = await page.locator("#selection .above b").allTextContents();
   const sum = counts.reduce((total, text) => total + Number(text.slice(1)), 0);
   expect(sum).toBe(all.length);
 
@@ -391,6 +391,11 @@ test("the menu lists the keys and starts the battle again", async ({ page }) => 
   await expect(menu).toBeVisible();
   for (const key of ["W A S D", "Shift 1–9", "F, click", "T, clicks", "B, drag", "Full stop"]) {
     await expect(menu.getByText(key, { exact: true }).first()).toBeVisible();
+  }
+  // On a small screen it reaches over what else is on the right.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const text of ["Over unfinished work: give it up", "Plan a trench"]) {
+    await menu.getByText(text, { exact: true }).click({ trial: true, timeout: 2000 });
   }
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
