@@ -5,7 +5,7 @@ use crate::fx::Vec2;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out, percent_dug};
-use crate::world::{Entity, Outcome, Route, World, way_towards};
+use crate::world::{Entity, Obstacle, Outcome, Route, World, way_towards};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -18,18 +18,22 @@ pub enum Query {
     /// All unfinished trenches. See `write_trench`.
     Trenches,
     /// What a trench along this line would be, as if it were one of them.
-    TrenchPreview { line_cm: Vec<[i32; 2]> },
+    TrenchPreview {
+        player: PlayerId,
+        line_cm: Vec<[i32; 2]>,
+    },
     /// Everything that has been built or planned. See `write_structure`.
     Structures,
     /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
     Battle,
     /// How much of what a unit digs or builds is done, in percent, then 1 if it
-    /// was finished before, and 2 more if the unit found it by itself. Nothing
-    /// if it does neither.
+    /// was finished before, and 2 more if the unit found it by itself, and what
+    /// it has to wait for. See `pack_obstacle`. Nothing if it does neither.
     Work { unit: UnitId },
     /// Whether a structure can be put here: 1 or 0, then the height of its
-    /// floor in centimetres.
+    /// floor in centimetres, and what is in the way. See `pack_obstacle`.
     SitePreview {
+        player: PlayerId,
         kind: String,
         at_cm: [i32; 2],
         towards_cm: [i32; 2],
@@ -76,12 +80,14 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             } in world.trenches()
             {
                 let head = [i32::from(id.0), i32::from(owner.0)];
-                write_trench(world.terrain(), head, sections, out);
+                let obstacles = world.obstacles_to_digging(*id);
+                write_trench(world.terrain(), head, sections, obstacles, out);
             }
         }
-        Query::TrenchPreview { line_cm } => {
+        Query::TrenchPreview { player, line_cm } => {
             let sections = lay_out(world.terrain(), line_cm);
-            write_trench(world.terrain(), [-1, -1], &sections, out);
+            let obstacles = world.look_at_line(*player, &sections);
+            write_trench(world.terrain(), [-1, -1], &sections, &obstacles, out);
         }
         Query::Structures => {
             for structure in world.structures() {
@@ -92,10 +98,12 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
         Query::Work { unit } => {
             if let Some((percent, mending)) = world.work_done(*unit) {
                 let found = i32::from(world.has_gone_on(*unit));
-                out.extend([percent, i32::from(mending) | found << 1]);
+                let waits = pack_obstacle(world.waits_for(*unit));
+                out.extend([percent, i32::from(mending) | found << 1, waits]);
             }
         }
         Query::SitePreview {
+            player,
             kind,
             at_cm,
             towards_cm,
@@ -103,9 +111,11 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             let at = Vec2::from_cm(*at_cm);
             let site = Site::new(at, Vec2::from_cm(*towards_cm));
             let kind = world.data().find_structure(kind);
-            let floor = kind.and_then(|kind| world.floor_for(kind, site));
-            let ground = world.ground_cm(at);
-            out.extend([i32::from(floor.is_some()), floor.unwrap_or(ground)]);
+            let answer = kind.map(|kind| world.look_at_site(*player, kind, site));
+            let (floor, obstacle) = answer.unwrap_or_default();
+            let fits = floor.is_some() && !obstacle.is_some_and(|o| o.stays());
+            let floor = floor.unwrap_or_else(|| world.ground_cm(at));
+            out.extend([i32::from(fits), floor, pack_obstacle(obstacle)]);
         }
         Query::Places {
             player,
@@ -145,6 +155,20 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
     }
 }
 
+/// 0 if there is none. Otherwise 1 if it is going to leave, 2 if it is one of
+/// their own who has nowhere to go, 3 for an enemy and 4 for a wreck, and from
+/// bit 3 on the kind of unit, counted from 1.
+fn pack_obstacle(obstacle: Option<Obstacle>) -> i32 {
+    let (why, kind) = match obstacle {
+        None => return 0,
+        Some(Obstacle::Leaves(kind)) => (1, Some(kind)),
+        Some(Obstacle::Stuck(kind)) => (2, Some(kind)),
+        Some(Obstacle::Enemy(kind)) => (3, Some(kind)),
+        Some(Obstacle::Wreck) => (4, None),
+    };
+    why | kind.map_or(0, |kind| i32::from(kind) + 1) << 3
+}
+
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
 /// the enemy needs at the post it has had, in percent, and whether it is there:
 /// 0 if not, 1 if some of ours are too and 2 if it is alone. Then how many waves
@@ -177,8 +201,8 @@ fn write_battle(world: &World, out: &mut Vec<i32>) {
 
 /// Its id, owner and kind, x and z in centimetres, the way it faces as
 /// x | z << 16 where 1 is 16384, the height of its floor in centimetres, its
-/// health in percent, 1 if it is finished, the unit inside or -1, and how many
-/// of that are inside.
+/// health in percent, 1 if it is finished, the unit inside or -1, how many of
+/// that are inside, and what keeps people from building it.
 fn write_structure(world: &World, structure: &Structure, out: &mut Vec<i32>) {
     let kind = world.data().structure(structure.kind);
     let Site { at, facing } = structure.site;
@@ -196,6 +220,7 @@ fn write_structure(world: &World, structure: &Structure, out: &mut Vec<i32>) {
         i32::from(structure.finished),
         structure.garrison.map_or(-1, |unit| i32::from(unit.0)),
         world.entities().iter().filter(inside).count() as i32,
+        pack_obstacle(world.obstacle_to_building(structure.id)),
     ]);
 }
 
@@ -222,14 +247,20 @@ fn write_routes(world: &World, units: &[UnitId], out: &mut Vec<i32>) {
 }
 
 /// Its id and owner, how much of it is dug in percent, the number of sections,
-/// then four words for each: x and z in centimetres, the way it runs as
-/// x | z << 16 where 1 is 16384, and how far it still has to go down in
-/// centimetres. That is -1 where nothing can be dug.
-fn write_trench(terrain: &Terrain, head: [i32; 2], sections: &[Section], out: &mut Vec<i32>) {
+/// then five words for each: x and z in centimetres, the way it runs as
+/// x | z << 16 where 1 is 16384, how far it still has to go down in
+/// centimetres, which is -1 where nothing can be dug, and what is in the way.
+fn write_trench(
+    terrain: &Terrain,
+    head: [i32; 2],
+    sections: &[Section],
+    obstacles: &[Option<Obstacle>],
+    out: &mut Vec<i32>,
+) {
     out.extend(head);
     out.push(percent_dug(terrain, sections));
     out.push(sections.len() as i32);
-    for section in sections {
+    for (k, section) in sections.iter().enumerate() {
         out.extend(section.at.to_cm());
         let (x, z) = (section.along.x.raw() / 4, section.along.z.raw() / 4);
         out.push((x & 0xffff) | (z << 16));
@@ -240,6 +271,7 @@ fn write_trench(terrain: &Terrain, head: [i32; 2], sections: &[Section], out: &m
         } else {
             section.left_cm(terrain).max(1)
         });
+        out.push(pack_obstacle(obstacles.get(k).copied().flatten()));
     }
 }
 
@@ -341,10 +373,10 @@ mod tests {
                 queue,
             },
         );
-        assert_eq!(ask(&w), [0, 0]);
+        assert_eq!(ask(&w), [0, 0, 0]);
         run(&mut w, 60);
         let dug = percent_dug(w.terrain(), &w.trenches()[0].sections);
-        assert!(dug > 0 && ask(&w) == [dug, 0]);
+        assert!(dug > 0 && ask(&w) == [dug, 0, 0]);
         let build = Action::Build {
             units,
             kind: "hut".into(),
@@ -356,7 +388,7 @@ mod tests {
         until(&mut w, 800, |w| w.structures()[0].health > Fx::from_int(20));
         let built = &w.structures()[0];
         let percent = w.data().structure(built.kind).percent(built.health);
-        assert!(percent > 0 && ask(&w) == [percent, 0]);
+        assert!(percent > 0 && ask(&w) == [percent, 0, 0]);
         assert!(ask(&field()).is_empty(), "nobody has this number");
     }
 
@@ -468,14 +500,15 @@ mod tests {
             1,
         );
         let mut out = Vec::new();
-        let query: Query =
-            serde_json::from_str(r#"{"trench_preview":{"line_cm":[[1500,3050],[3500,3050]]}}"#)
-                .unwrap();
+        let query: Query = serde_json::from_str(
+            r#"{"trench_preview":{"player":0,"line_cm":[[1500,3050],[3500,3050]]}}"#,
+        )
+        .unwrap();
         answer(&world, &query, &mut out);
         // Of 19 sections that can be dug, three are in the trench already.
         assert_eq!(out[..4], [-1, -1, 15, 20]);
-        assert_eq!(out.len(), 4 + 4 * 20);
-        let left = |metre: usize| out[4 + 4 * (metre - 15) + 3];
+        assert_eq!(out.len(), 4 + 5 * 20);
+        let left = |metre: usize| out[4 + 5 * (metre - 15) + 3];
         assert_eq!((left(16), left(20), left(30)), (TRENCH_DEPTH_CM, -1, 0));
         assert_eq!(out[4..7], [1_550, 3_050, 16_384]);
     }
@@ -519,6 +552,99 @@ mod tests {
         answer(world, &serde_json::from_str(query).unwrap(), &mut out);
         assert_eq!(before, crate::hash::state_hash(world));
         out
+    }
+
+    /// What is said about someone in the way: why, and which kind.
+    fn word(w: &World, why: i32, kind: &str) -> i32 {
+        why | (i32::from(w.data().find_unit(kind).unwrap()) + 1) << 3
+    }
+
+    #[test]
+    fn a_preview_says_who_is_in_the_way_and_whether_they_will_leave() {
+        let mut w = field();
+        w.declare_truce();
+        spawn(&mut w, 0, "tank", [6_000, 6_000]);
+        // They matter less.
+        spawn(&mut w, 0, "squad", [6_000, 6_000]);
+        spawn(&mut w, 1, "truck", [6_000, 9_000]);
+        let site = |z: i32| {
+            format!(
+                r#"{{"site_preview":{{"player":0,"kind":"hut","at_cm":[6000,{z}],"towards_cm":[6000,0]}}}}"#
+            )
+        };
+        assert_eq!(numbers(&w, &site(3_000)), [1, 0, 0]);
+        assert_eq!(numbers(&w, &site(6_000)), [1, 0, word(&w, 1, "tank")]);
+        assert_eq!(numbers(&w, &site(9_000)), [0, 0, word(&w, 3, "truck")]);
+        let line = |z: i32| {
+            let ask =
+                format!(r#"{{"trench_preview":{{"player":0,"line_cm":[[5000,{z}],[7000,{z}]]}}}}"#);
+            let sections: Vec<i32> = numbers(&w, &ask)[4..].to_vec();
+            sections.chunks(5).map(|s| s[4]).collect::<Vec<i32>>()
+        };
+        assert!(line(3_050).iter().all(|&word| word == 0));
+        for (z, why, kind) in [(6_050, 1, "tank"), (9_050, 3, "truck")] {
+            let words = line(z);
+            assert_eq!((words[0], words[19]), (0, 0), "too far away");
+            assert_eq!(words[9..11], [word(&w, why, kind); 2]);
+        }
+    }
+
+    #[test]
+    fn a_preview_knows_who_cannot_leave() {
+        let mut terrain = Terrain::flat(128);
+        for x in 56..65 {
+            for z in 56..65 {
+                if x == 56 || x == 64 || z == 56 || z == 64 {
+                    terrain.build_wall(x, z, 300);
+                }
+            }
+        }
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let mut w = World::new(data, terrain, 1);
+        spawn(&mut w, 0, "tank", [6_050, 6_050]);
+        let ask = r#"{"site_preview":{"player":0,"kind":"hut","at_cm":[6050,6050],"towards_cm":[6050,0]}}"#;
+        assert_eq!(numbers(&w, ask), [0, 0, word(&w, 2, "tank")]);
+    }
+
+    #[test]
+    fn those_who_wait_say_for_whom_and_the_page_hears_of_it() {
+        let mut w = field();
+        w.declare_truce();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_500]);
+        let build = Action::Build {
+            units: alloc::vec![sappers],
+            kind: "hut".into(),
+            at_cm: [6_000, 6_000],
+            towards_cm: [6_000, 0],
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &build));
+        spawn(&mut w, 0, "tank", [6_000, 6_000]);
+        let enemy = spawn(&mut w, 1, "squad", [5_900, 6_100]);
+        let ask = |w: &World| {
+            let work = numbers(w, r#"{"work":{"unit":0}}"#);
+            (numbers(w, r#""structures""#)[11], work[2])
+        };
+        let mut said = alloc::vec![0];
+        let mut before = (w.structure_changes(), ask(&w));
+        for tick in 0..900 {
+            if tick == 300 {
+                go(&mut w, 1, enemy, [6_000, 1_000], false);
+            }
+            w.step();
+            if w.structures()[0].finished {
+                break;
+            }
+            let now = (w.structure_changes(), ask(&w));
+            assert_eq!(now.1.0, now.1.1);
+            assert!(now.0 != before.0 || now.1 == before.1, "it would miss this");
+            before = now;
+            said.push(now.1.0);
+        }
+        assert!(w.structures()[0].finished);
+        said.dedup();
+        let [enemy, leaving] = [3, 1].map(|why| word(&w, why, "squad"));
+        assert_eq!(said, [0, enemy, leaving, 0], "the tank matters less");
     }
 
     #[test]

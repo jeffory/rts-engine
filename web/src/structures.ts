@@ -80,6 +80,7 @@ export class Structures {
     view: View,
     sim: SimClient,
     surface: HTMLElement,
+    player: number,
     order: (action: (units: number[]) => Action) => void,
     refused: () => void,
   ) {
@@ -96,7 +97,8 @@ export class Structures {
       ahead: () => (-view.rig.pose.heading * Math.PI) / 180,
       preview: async ({ x, z, towards }) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
-        return decodeSite(await sim.call("query", { site_preview: { kind: kind(), ...site } }));
+        const question = { site_preview: { player, kind: kind(), ...site } };
+        return decodeSite(await sim.call("query", question));
       },
       build: ({ x, z, towards }, queue) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };

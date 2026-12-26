@@ -1169,6 +1169,9 @@ input[type="range"]:focus-visible {
   stroke: var(--amber);
   stroke-width: 2.6;
 }
+#sites .held .icon {
+  color: var(--red);
+}
 #work,
 #trench {
   position: fixed;

@@ -377,7 +377,7 @@ test("units that cannot dig get no trench tool", async ({ page }) => {
 });
 
 test("a vehicle on its way turns aside when a trench closes the gap", async ({ page }, info) => {
-  const problems = await openAt(page, "digging", 220);
+  const problems = await openAt(page, "digging", 150);
   /** How far east the way ahead goes. The gap being closed is at 80 m. */
   const east = () =>
     page.evaluate(async () => {

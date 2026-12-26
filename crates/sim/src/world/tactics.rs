@@ -169,7 +169,8 @@ impl World {
             let at = if own { ideal } else { centre };
             let good = grid.fits(grid.cell_at(at))
                 && claims.near(at, radius).all(|c| Some(c.tag) == me)
-                && grid.straight(from, at, true);
+                && grid.straight(from, at, true)
+                && !self.is_kept_clear(kind, at);
             good.then_some((at, worth))
         })
     }

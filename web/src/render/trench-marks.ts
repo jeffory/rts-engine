@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import type { TrenchPreview } from "../input/trench-tool.ts";
+import { stays } from "../sim/obstacle.ts";
 import type { Section, Trench } from "../sim/trenches.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
@@ -31,17 +32,19 @@ export class TrenchMarks {
   show(plans: readonly Trench[], pointedAt: number | undefined, preview: TrenchPreview): void {
     for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.start();
     for (const { id, sections } of plans) {
-      for (const section of sections)
+      for (const section of sections) {
         this.#outline(section, id === pointedAt ? POINTED_AT : PLANNED);
+        if (stays(section.obstacle)) this.#cross(section);
+      }
     }
     for (const section of preview.sure) {
-      if (section.state === "open") {
+      if (section.state === "open" && !section.obstacle) {
         this.#fill.add(section.x, section.z, section.heading, WIDTH_M, 0.92, PREVIEW);
       }
     }
     // What the next click would add has only its edges.
     for (const section of [...preview.sure, ...preview.next]) {
-      if (section.state === "blocked") this.#cross(section);
+      if (section.state === "blocked" || stays(section.obstacle)) this.#cross(section);
       else this.#outline(section, PREVIEW);
     }
     for (const [x, z] of preview.corners) {

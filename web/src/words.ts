@@ -1,6 +1,7 @@
 /** How things are called on the page. */
 
 import type { UnitKind } from "./sim/module.ts";
+import type { Obstacle } from "./sim/obstacle.ts";
 
 /** Kinds whose name in the data is not what a player would call them. */
 const NAMES: Readonly<Record<string, string>> = {
@@ -24,9 +25,38 @@ export const count = (number: number, name: string): string =>
 /** "2 rifle squads, 1 tank" */
 export function listed(
   units: readonly { kind: number; count: number }[],
-  kinds: readonly Pick<UnitKind, "name">[],
+  kinds: readonly Named[],
 ): string {
   return units.map((some) => count(some.count, kinds[some.kind]?.name ?? "?")).join(", ");
+}
+
+type Named = Pick<UnitKind, "name">;
+
+/** "a tank" */
+function one(kind: Named | undefined): string {
+  const name = label(kind?.name ?? "?", 1).toLowerCase();
+  return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** Why nobody can work somewhere yet, for someone who plans it. */
+export function inTheWay({ why, kind }: Obstacle, kinds: readonly Named[]): string {
+  const who = one(kinds[kind]);
+  switch (why) {
+    case "leaves":
+      return `${who.charAt(0).toUpperCase()}${who.slice(1)} is in the way and will move`;
+    case "stuck":
+      return `${who.charAt(0).toUpperCase()}${who.slice(1)} in the way cannot get out`;
+    case "enemy":
+      return `An enemy ${who.replace(/^an? /, "")} is in the way`;
+    case "wreck":
+      return "A wreck is in the way";
+  }
+}
+
+/** The same for those who are there and wait. */
+export function waitsFor(obstacle: Obstacle, kinds: readonly Named[]): string {
+  if (obstacle.why !== "leaves") return inTheWay(obstacle, kinds);
+  return `Waiting for ${one(kinds[obstacle.kind])} to move`;
 }
 
 export const clock = (seconds: number): string =>

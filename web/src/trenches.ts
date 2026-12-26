@@ -38,9 +38,10 @@ export class Trenches {
       onPage: (x, z) => view.onPage(x, z),
       preview: async (line) => {
         const line_cm = line.map(centimetres);
-        const answer = await sim.call("query", { trench_preview: { line_cm } });
+        const answer = await sim.call("query", { trench_preview: { player, line_cm } });
         return decodeTrenches(answer)[0]?.sections ?? [];
       },
+      kinds: () => sim.info?.unit_kinds ?? [],
       dig: (line, queue) => {
         const line_cm = line.map(centimetres);
         order((units) => ({ dig: { units, line_cm, queue } }));

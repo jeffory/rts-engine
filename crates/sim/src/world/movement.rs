@@ -204,8 +204,9 @@ impl World {
                 detour.clear();
                 let route = unit.route.and_then(|key| self.flows.view(key));
                 let time = route.and_then(|r| r.time(cell));
-                let close =
-                    e.below || time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
+                let close = e.below
+                    || e.makes_way()
+                    || time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
                 if !close || self.tick < e.detour_from || searches == DETOURS_PER_TICK {
                     self.entities[i].detour = detour;
                     continue;
@@ -312,13 +313,14 @@ impl World {
         }
 
         let mut speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
-        let way = mover.route.and_then(|r| r.direction(mover.grid, cell));
-        let time = mover.route.and_then(|r| r.time(cell));
+        let route = mover.route.filter(|_| !me.makes_way());
+        let way = route.and_then(|r| r.direction(mover.grid, cell));
+        let time = route.and_then(|r| r.time(cell));
         // The field may not have spread this far yet. Set off if the way is
         // clear anyway, so that orders are obeyed at once.
         let straight = match way {
-            None => mover.grid.straight(me.pos, goal, false),
-            Some(_) => me.detour.is_empty() && self.sees_place(mover.grid, me, goal),
+            None if !me.makes_way() => mover.grid.straight(me.pos, goal, false),
+            _ => me.detour.is_empty() && self.sees_place(mover.grid, me, goal),
         };
         let (ahead, left) = if straight {
             (to_goal.with_length(one), distance)

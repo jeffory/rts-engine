@@ -3,6 +3,7 @@
 mod battle;
 mod building;
 mod charge;
+mod clearing;
 mod combat;
 mod digging;
 mod errand;
@@ -15,6 +16,7 @@ mod tactics;
 mod wrecks;
 
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
+pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use front::way_towards;
 pub use garrison::Berth;
@@ -34,6 +36,7 @@ use crate::trench::{TrenchId, TrenchPlan};
 use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
+use clearing::Clearing;
 use combat::Shell;
 use errand::Errand;
 use front::Front;
@@ -81,6 +84,9 @@ pub struct Entity {
     below: bool,
     /// The place it keeps to once it is there, so nobody else is sent to it.
     spot: Option<Vec2>,
+    /// Where it was told to make way to. The route of its unit does not lead
+    /// there.
+    aside: Added<Vec2>,
     pub health: i32,
     pub weapon: Option<WeaponId>,
     /// Whom it is shooting at.
@@ -111,6 +117,7 @@ impl Entity {
     fn head_for(&mut self, goal: Option<Vec2>) {
         self.goal = goal;
         self.spot = goal;
+        self.aside = Added(None);
         self.below = false;
         self.detour.clear();
         self.detour_from = 0;
@@ -122,6 +129,10 @@ impl Entity {
         self.task = Some(task);
         self.head_for(Some(task.at));
         self.below = below;
+    }
+
+    fn makes_way(&self) -> bool {
+        self.goal.is_some() && self.goal == self.aside.0
     }
 
     /// The place it keeps to or is making for.
@@ -224,6 +235,7 @@ pub struct World {
     structures: Vec<Structure>,
     next_structure: u16,
     structure_changes: u32,
+    clearing: Added<Clearing>,
     /// Oldest first.
     wrecks: VecDeque<Wreck>,
     /// Those who come later, soonest first.
@@ -257,6 +269,7 @@ impl World {
             structures: Vec::new(),
             next_structure: 0,
             structure_changes: 0,
+            clearing: Added(None),
             wrecks: VecDeque::new(),
             arrivals: VecDeque::new(),
             battle: None,
@@ -354,6 +367,7 @@ impl World {
                 task: None,
                 below: false,
                 spot: Some(pos),
+                aside: Added(None),
                 health,
                 weapon: None,
                 target: None,
@@ -599,6 +613,7 @@ impl World {
         self.think();
         self.go_on();
         self.use_doors();
+        self.make_way();
         self.move_everyone();
         self.dig_everyone();
         self.build_everyone();

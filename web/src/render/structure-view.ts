@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { Selection } from "../input/selection.ts";
 import type { StructureKind } from "../sim/module.ts";
+import { stays } from "../sim/obstacle.ts";
 import type { BattleEvent } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
@@ -78,7 +79,7 @@ export class StructureView {
     this.#kinds = kinds;
     [this.#solid, this.#soil] = [solid, soil];
     this.#lines = new GroundMarks(dashShape(), ground, 2048, 0.85);
-    this.#crosses = new GroundMarks(dashShape(), ground, 8, 0.95);
+    this.#crosses = new GroundMarks(dashShape(), ground, 64, 0.95);
     this.#ghost.frustumCulled = false;
     this.#ghost.geometry.setDrawRange(0, 0);
     this.object.add(this.#lines.object, this.#crosses.object, this.#ghost);
@@ -161,7 +162,7 @@ export class StructureView {
   ): void {
     this.#lines.start();
     this.#crosses.start();
-    for (const { id, garrison, finished, kind, x, z, heading } of this.#structures) {
+    for (const { id, garrison, finished, kind, x, z, heading, obstacle } of this.#structures) {
       const def = this.#kinds()[kind];
       if (!def) continue;
       const held = garrison !== undefined && selection.has(garrison);
@@ -170,6 +171,7 @@ export class StructureView {
       else if (garrison !== undefined && attacked.has(garrison))
         this.#outline(def, x, z, heading, ATTACKED);
       else if (!finished) this.#outline(def, x, z, heading, PLANNED);
+      if (!finished && stays(obstacle)) this.#cross(def, x, z, heading);
     }
     this.#showGhost(ghost);
     this.#lines.finish();
@@ -191,8 +193,12 @@ export class StructureView {
     this.#ghost.position.set(x, floor + h / 2, z);
     this.#ghost.rotation.y = -heading;
     this.#outline(def, x, z, heading, fits ? FITS : BLOCKED);
-    if (fits) return;
-    // A cross as well as a colour, for those who cannot tell red from yellow.
+    if (!fits) this.#cross(def, x, z, heading);
+  }
+
+  /** Besides the colour, for those who cannot tell red from yellow. */
+  #cross(kind: StructureKind, x: number, z: number, heading: number): void {
+    const [w, d] = [kind.width_cm / 100, kind.depth_cm / 100];
     for (const turn of [-1, 1]) {
       this.#crosses.add(x, z, heading + turn * Math.atan2(w, d), 0.3, Math.hypot(w, d), BLOCKED);
     }

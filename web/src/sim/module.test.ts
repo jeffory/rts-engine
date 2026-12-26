@@ -241,14 +241,14 @@ describe("SimModule", () => {
       [2000, 3050],
       [3500, 3050],
     ];
-    const [preview] = decodeTrenches(sim.query({ trench_preview: { line_cm } }));
+    const [preview] = decodeTrenches(sim.query({ trench_preview: { player: 0, line_cm } }));
     expect(preview?.sections).toHaveLength(15);
     expect(preview?.sections[0]).toMatchObject({ x: 20.5, z: 30.5, state: "open", left: 1.6 });
     expect(preview?.sections[0]?.heading).toBeCloseTo(Math.PI / 2);
     expect(preview?.sections[9]?.state).toBe("blocked");
 
     const before = decodeSnapshot(sim.snapshot()).trenchChanges;
-    expect(decodeWork(sim.query({ work: { unit: 0 } }))).toBeUndefined();
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toBeUndefined();
     sim.command(0, { dig: { units: [0], line_cm } });
     sim.step(150);
     const snapshot = decodeSnapshot(sim.snapshot());
@@ -262,10 +262,11 @@ describe("SimModule", () => {
     expect(preview?.percent).toBe(0);
     expect(plan?.percent).toBeGreaterThan(0);
     expect(plan?.percent).toBeLessThan(50);
-    expect(decodeWork(sim.query({ work: { unit: 0 } }))).toEqual({
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toEqual({
       percent: plan?.percent,
       mending: false,
       another: false,
+      waits: undefined,
     });
   });
 
@@ -403,10 +404,17 @@ describe("SimModule", () => {
     const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, units };
     sim.load(TEST_DATA, JSON.stringify(scenario));
     const site = { kind: "hut", at_cm: [5000, 4500], towards_cm: [9000, 4500] } as const;
-    const preview = (at_cm: [number, number]) =>
-      decodeSite(sim.query({ site_preview: { ...site, at_cm, towards_cm: [9000, 4500] } }));
-    expect(preview([5000, 4500])).toEqual({ fits: true, floor: 0 });
+    const preview = (at_cm: [number, number], player = 0) =>
+      decodeSite(sim.query({ site_preview: { ...site, player, at_cm, towards_cm: [9000, 4500] } }));
+    expect(preview([5000, 4500])).toEqual({ fits: true, floor: 0, obstacle: undefined });
     expect(preview([100, 4500]).fits).toBe(false);
+    // The squad makes way for its own side, but not for others.
+    const kind = sim.info().unit_kinds.findIndex(({ name }) => name === "squad");
+    expect(preview([6000, 5500])).toMatchObject({ fits: true, obstacle: { why: "leaves", kind } });
+    expect(preview([6000, 5500], 1)).toMatchObject({
+      fits: false,
+      obstacle: { why: "enemy", kind },
+    });
 
     const before = decodeSnapshot(sim.snapshot()).structureChanges;
     sim.command(0, {

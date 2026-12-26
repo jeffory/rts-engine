@@ -44,7 +44,7 @@ export type Query =
   /** All unfinished trenches, for `decodeTrenches`. */
   | "trenches"
   /** What a trench along this line would be, for `decodeTrenches`. */
-  | { trench_preview: { line_cm: [number, number][] } }
+  | { trench_preview: { player: number; line_cm: [number, number][] } }
   /** Everything built or planned, for `decodeStructures`. */
   | "structures"
   /** How the battle stands, for `decodeBattle`. */
@@ -52,7 +52,14 @@ export type Query =
   /** How far that has come what a unit digs or builds, for `decodeWork`. */
   | { work: { unit: number } }
   /** Whether a structure can be put here, for `decodeSite`. */
-  | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
+  | {
+      site_preview: {
+        player: number;
+        kind: string;
+        at_cm: [number, number];
+        towards_cm: [number, number];
+      };
+    }
   /** Where units would take up position at a point, for `decodePlaces`. */
   | {
       places: {

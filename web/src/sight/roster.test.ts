@@ -169,6 +169,16 @@ describe("what a unit is said to do", () => {
     expect(doing(building, { ...found, mending: true })).toBe("Mending another bunker, 5%");
   });
 
+  test("those who wait say what for, unless they have worse to report", () => {
+    const waits = "An enemy tank is in the way";
+    const progress = { percent: 0, mending: false, another: false, waits };
+    expect(doing(unit({ order: Order.Build }), progress)).toBe(waits);
+    expect(doing(unit({ order: Order.Dig }), progress)).toBe(waits);
+    expect(doing(unit({ order: Order.Dig, fear: 90, flags: FLAG.pinned }), progress)).toBe(
+      "Pinned down",
+    );
+  });
+
   test("riflemen without orders are not idle, they hold their ground", () => {
     expect(plightOf(unit({}), false)).toBeUndefined();
   });

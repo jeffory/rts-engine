@@ -1,6 +1,7 @@
 //! What engineers do once they have finished what they were sent to do: more
 //! of the same, if there is any nearby.
 
+use super::clearing::Obstacle;
 use super::{Order, Unit, World};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
@@ -100,7 +101,8 @@ impl World {
     }
 
     /// Those who are free go to more work of the same kind. They keep away from
-    /// fire, unlike those whom a player sent.
+    /// fire, unlike those whom a player sent. If somebody is in the way for good
+    /// where a player sent them, they do something else until they can go on.
     pub(super) fn go_on(&mut self) {
         for i in 0..self.units.len() {
             let unit = &self.units[i];
@@ -112,16 +114,19 @@ impl World {
             }
             let shot_at = unit.fired_on > 0 && unit.fired_on + SHOT_AT_TICKS > self.tick;
             if errand.found {
-                if shot_at && self.is_under_fire(unit, self.work_place(unit)) || self.is_cut_off(i)
+                if shot_at && self.is_under_fire(unit, self.work_place(unit))
+                    || self.is_held_up(i)
+                    || self.is_cut_off(i)
                 {
                     self.leave_work(i);
                 }
-            } else if unit.orders.is_empty() && !shot_at {
+            } else if (unit.orders.is_empty() || self.is_held_up(i)) && !shot_at {
                 let Some(order) = self.more_work(i) else {
                     continue;
                 };
                 let unit = &mut self.units[i];
-                unit.orders.push_back(order);
+                unit.orders.push_front(order);
+                unit.inside = None;
                 if let Some(errand) = &mut unit.errand.0 {
                     errand.found = true;
                 }
@@ -162,6 +167,26 @@ impl World {
         enemies.any(|(enemy, range)| (enemy - at).length() <= range)
     }
 
+    /// What a unit has to wait for before it can go on with its work.
+    pub fn waits_for(&self, unit: crate::command::UnitId) -> Option<Obstacle> {
+        let i = usize::from(unit.0);
+        match *self.units.get(i)?.orders.front()? {
+            Order::Build { structure, .. } => self.obstacle_to_building(structure),
+            Order::Dig { trench } if self.units[i].waiting => {
+                let (plan, from) = (self.plan(trench)?, self.position(i, false));
+                let free = self.next_stretch(i, plan, from, |_| true);
+                let blocked = || self.blocked_stretch(plan, from, |_| true);
+                free.map_or_else(|| Some(blocked()?.1), |_| None)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether whoever is in the way of a unit is not going to leave.
+    fn is_held_up(&self, i: usize) -> bool {
+        self.waits_for(self.units[i].id).is_some_and(|o| o.stays())
+    }
+
     /// Whether the way to what a unit does was closed since it set off.
     fn is_cut_off(&mut self, i: usize) -> bool {
         if !self.units[i].diverted {
@@ -189,10 +214,18 @@ impl World {
         let reachable = |at: Vec2| grid.region(grid.cell_at(at)) == region;
         match *order {
             Order::Dig { trench } => {
-                self.next_stretch(i, self.plan(trench)?, self.position(i, false), reachable)
+                let (plan, from) = (self.plan(trench)?, self.position(i, false));
+                let later = || {
+                    let (at, obstacle) = self.blocked_stretch(plan, from, reachable)?;
+                    (!obstacle.stays()).then_some(at)
+                };
+                self.next_stretch(i, plan, from, reachable).or_else(later)
             }
             Order::Build { structure, .. } => {
                 let s = self.structure(structure)?;
+                if !s.finished && self.obstacle_at(s).is_some_and(|o| o.stays()) {
+                    return None;
+                }
                 let others = self.crew(order).filter(|u| u.id != unit.id);
                 let busy: usize = others.map(|u| u.members.len()).sum();
                 let room = self.places_around(s, unit.kind);

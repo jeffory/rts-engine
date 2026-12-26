@@ -3,6 +3,8 @@
  * what it should face, and let go. The simulation says whether it fits.
  */
 
+import type { Obstacle } from "../sim/obstacle.ts";
+
 export interface SitePlan {
   x: number;
   z: number;
@@ -14,6 +16,8 @@ export interface SiteAnswer {
   fits: boolean;
   /** Height of the floor in metres. */
   floor: number;
+  /** Someone is there. It fits all the same if they are going to leave. */
+  obstacle: Obstacle | undefined;
 }
 
 export interface BuildTarget {
@@ -35,7 +39,7 @@ export class BuildTool {
   #active = false;
   #pressed = false;
   #site: SitePlan | undefined;
-  #answer: SiteAnswer = { fits: false, floor: 0 };
+  #answer: SiteAnswer = { fits: false, floor: 0, obstacle: undefined };
   /** Whether the answer is about this site or an earlier one. */
   #answered = false;
   #asking = false;

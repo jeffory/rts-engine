@@ -220,6 +220,7 @@ impl World {
             };
             self.grids[usize::from(class)].refresh_regions();
             let grid = &self.grids[usize::from(class)];
+            let mut waits = false;
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
                 // Those inside fight from there.
@@ -243,8 +244,13 @@ impl World {
                 Order::Dig { trench } => {
                     let region = grid.region_near(start);
                     let reachable = |at| Some(grid.region(grid.cell_at(at))) == region;
-                    let plan = self.plan(trench);
-                    match plan.and_then(|p| self.next_stretch(i, p, start, reachable)) {
+                    let Some(plan) = self.plan(trench) else {
+                        continue;
+                    };
+                    let next = self.next_stretch(i, plan, start, reachable);
+                    waits = next.is_none();
+                    let later = || Some(self.blocked_stretch(plan, start, reachable)?.0);
+                    match next.or_else(later) {
                         Some(at) => (at, Vec2::ZERO),
                         None => continue,
                     }
@@ -259,7 +265,10 @@ impl World {
                 Order::Attack { target } if self.storms(i, target) => self.shelter(target),
                 _ => None,
             };
-            if let Order::Dig { trench } = order {
+            self.units[i].waiting = waits;
+            if let Order::Dig { trench } = order
+                && !waits
+            {
                 let members = self.units[i].members.iter();
                 let members = members.map(|&m| self.index_of(m)).collect();
                 self.units[i].waiting = self.share_out_digging(trench, members, Some(to));
@@ -272,7 +281,7 @@ impl World {
                 self.surround(i, structure);
             } else if let Some(structure) = stormed {
                 self.surround(i, structure);
-            } else {
+            } else if !waits || !self.stands_by(i, to) {
                 let facing = self.units[i].front.0.map(|front| front.way);
                 let spot = Spot {
                     centre: middle + offset,
@@ -372,6 +381,7 @@ impl World {
                     grid.fits(c)
                         && claims.near(exact(c), radius).next().is_none()
                         && grid.straight(end, exact(c), true)
+                        && !self.is_kept_clear(kind, exact(c))
                 };
                 let near = |at: Vec2| grid.nearest(at, PLACE_REACH, free).map(exact);
                 // A long line can reach far beyond a wall or a cliff. Those who

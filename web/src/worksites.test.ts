@@ -14,14 +14,18 @@ const bunker = (more: Partial<Held> = {}): Held => ({
   health: 45,
   finished: false,
   garrison: undefined,
+  obstacle: undefined,
   holder: undefined,
   inside: 0,
   ...more,
 });
 
 const section = (x: number, state: Section["state"] = "open"): Section => {
-  return { x, z: 20, heading: Math.PI / 2, state, left: state === "open" ? 1.6 : 0 };
+  const left = state === "open" ? 1.6 : 0;
+  return { x, z: 20, heading: Math.PI / 2, state, left, obstacle: undefined };
 };
+const enemy = { why: "enemy", kind: 1 } as const;
+const leaving = { why: "leaves", kind: 1 } as const;
 const trench = (more: Partial<Trench> = {}): Trench => ({
   id: 7,
   owner: 0,
@@ -33,13 +37,13 @@ const trench = (more: Partial<Trench> = {}): Trench => ({
 describe("work that is not finished", () => {
   test("is shown over the middle of a bunker, as high as it will be", () => {
     expect(worksites([bunker()], [{ height_cm: 210 }], [], 0)).toEqual([
-      { key: "structure 3", work: "build", percent: 45, x: 50, z: 60, up: 2.1 },
+      { key: "structure 3", work: "build", percent: 45, x: 50, z: 60, up: 2.1, held: false },
     ]);
   });
 
   test("is shown over the middle of a trench", () => {
     expect(worksites([], [], [trench()], 0)).toEqual([
-      { key: "trench 7", work: "dig", percent: 30, x: 12, z: 20, up: 0 },
+      { key: "trench 7", work: "dig", percent: 30, x: 12, z: 20, up: 0, held: false },
     ]);
   });
 
@@ -47,6 +51,20 @@ describe("work that is not finished", () => {
     const sections = [section(10), section(11, "done"), section(12, "blocked"), section(13)];
     const [site] = worksites([], [], [trench({ sections: [...sections, section(14)] })], 0);
     expect(site?.x).not.toBe(12);
+  });
+
+  test("is held up only by those who will not leave", () => {
+    const held = (structure: Partial<Held>) => worksites([bunker(structure)], [], [], 0)[0]?.held;
+    expect(held({ obstacle: leaving })).toBe(false);
+    expect(held({ obstacle: enemy })).toBe(true);
+  });
+
+  test("goes on along a trench as long as there is any part to dig", () => {
+    const blocked = { ...section(10), obstacle: enemy };
+    const held = (...sections: Section[]) => worksites([], [], [trench({ sections })], 0)[0]?.held;
+    expect(held(blocked, section(11))).toBe(false);
+    expect(held(blocked, section(11, "done"))).toBe(true);
+    expect(held({ ...blocked, obstacle: leaving })).toBe(false);
   });
 
   test("leaves out what is finished and what others build", () => {

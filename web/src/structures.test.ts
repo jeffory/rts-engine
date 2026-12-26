@@ -14,6 +14,7 @@ const BUNKER: Structure = {
   finished: true,
   garrison: undefined,
   inside: 0,
+  obstacle: undefined,
 };
 const held = (more: Partial<Structure & { holder: number }> = {}) => {
   return { ...BUNKER, holder: undefined, ...more };

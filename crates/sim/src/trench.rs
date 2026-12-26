@@ -158,6 +158,11 @@ fn point_on(line_cm: &[[i32; 2]], along_cm: i32) -> (Vec2, Vec2) {
 }
 
 impl Section {
+    /// The cells to dig, or those that the earth goes on.
+    pub fn cells(&self, bank: bool) -> &[(u16, u16)] {
+        if bank { &self.bank } else { &self.floor }
+    }
+
     /// The cells to dig, and those next to them.
     pub fn floor_and_edge(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         self.floor.iter().flat_map(|&(x, z)| {

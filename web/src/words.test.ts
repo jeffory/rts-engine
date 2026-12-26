@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { clock, count, label, listed, short } from "./words.ts";
+import type { Obstacle } from "./sim/obstacle.ts";
+import { clock, count, inTheWay, label, listed, short, waitsFor } from "./words.ts";
 
 test("kinds of units have names that can be read", () => {
   expect(label("rifle_squad", 1)).toBe("Rifle squad");
@@ -23,6 +24,21 @@ test("units of several kinds are listed", () => {
     { kind: 1, count: 1 },
   ];
   expect(listed(units, kinds)).toBe("2 rifle squads, 1 tank");
+});
+
+test("whoever is in the way is named, with what will come of it", () => {
+  const kinds = [{ name: "engineer_squad" }, { name: "heavy_vehicle" }];
+  const said = (why: Obstacle["why"], kind = 1) => {
+    return [inTheWay, waitsFor].map((words) => words({ why, kind }, kinds));
+  };
+  expect(said("leaves")).toEqual([
+    "A tank is in the way and will move",
+    "Waiting for a tank to move",
+  ]);
+  expect(said("leaves", 0)[1]).toBe("Waiting for an engineer squad to move");
+  expect(said("stuck")).toEqual(Array(2).fill("A tank in the way cannot get out"));
+  expect(said("enemy")).toEqual(Array(2).fill("An enemy tank is in the way"));
+  expect(said("wreck", -1)).toEqual(Array(2).fill("A wreck is in the way"));
 });
 
 test("times are written as minutes and seconds", () => {

@@ -3,6 +3,7 @@
 //! Units that come from the open stand on the sections and dig them away under
 //! their feet. Those in a trench already stay in there and dig at its end.
 
+use super::clearing::Obstacle;
 use super::{Entity, Order, Task, World};
 use crate::command::PlayerId;
 use crate::fx::{Fx, Turn, Vec2};
@@ -27,6 +28,8 @@ const ROWS: i32 = 5;
 /// they work, and when they are sent there.
 const NEAR_STEPS: u16 = 30;
 const FAR_STEPS: u16 = 2_000;
+/// Those who wait until they can dig somewhere stand this close to it.
+const STAND_BY_CM: i32 = 600;
 /// Ticks between two looks of a waiting unit at whether there is room now.
 const LOOK_TICKS: u32 = 5;
 const MOST_PLANS_PER_PLAYER: usize = 64;
@@ -124,8 +127,10 @@ impl World {
         reachable: impl Fn(Vec2) -> bool,
     ) -> Option<Vec2> {
         let taken = self.taken(plan.id);
+        let blocked = self.obstacles_in(plan);
         let inside = self.units[unit].inside == Some(true);
-        let below = inside.then(|| self.below(plan, from, FAR_STEPS)).flatten();
+        let below = || self.below(plan, &blocked, from, FAR_STEPS);
+        let below = inside.then(below).flatten();
         if let Some(Below { steps, ends }) = below {
             let doors = ends.iter().flat_map(|end| {
                 let full = busy_with(end.section, &taken) >= MOST_BELOW;
@@ -135,10 +140,40 @@ impl World {
             return nearest.map(|(_, &door)| centre(door));
         }
         let open = plan.sections.iter().enumerate().filter(|(k, s)| {
-            s.is_open(&self.terrain) && free_spot(*k, s, &taken).is_some() && reachable(s.at)
+            s.is_open(&self.terrain)
+                && blocked[*k].is_none()
+                && free_spot(*k, s, &taken).is_some()
+                && reachable(s.at)
         });
         open.min_by_key(|(k, s)| ((s.at - from).length(), *k))
             .map(|(_, s)| s.at)
+    }
+
+    /// The nearest section where somebody is in the way, and who.
+    pub(super) fn blocked_stretch(
+        &self,
+        plan: &TrenchPlan,
+        from: Vec2,
+        reachable: impl Fn(Vec2) -> bool,
+    ) -> Option<(Vec2, Obstacle)> {
+        let blocked = self.obstacles_in(plan);
+        let sections = plan.sections.iter().zip(blocked.iter());
+        let waits = sections.filter_map(|(s, obstacle)| Some((s.at, (*obstacle)?)));
+        let waits = waits.filter(|&(at, _)| reachable(at));
+        waits.min_by_key(|&(at, obstacle)| (obstacle.stays(), (at - from).length()))
+    }
+
+    /// Whether a unit is close enough to a place to begin there at once.
+    pub(super) fn stands_by(&self, unit: usize, at: Vec2) -> bool {
+        let mut members = self.units[unit].members.iter();
+        let close = Fx::from_cm(STAND_BY_CM);
+        members.all(|&m| (self.entities[self.index_of(m)].pos - at).length() <= close)
+    }
+
+    /// The sections of a trench that somebody digs, or is on the way to.
+    pub(super) fn sections_taken(&self, trench: TrenchId) -> impl Iterator<Item = usize> {
+        let taken = self.taken(trench).into_iter();
+        taken.map(|task| usize::from(task.section))
     }
 
     /// Gives people something to do around a point, or if there is none, around
@@ -150,10 +185,13 @@ impl World {
         mut free: Vec<usize>,
         around: Option<Vec2>,
     ) -> bool {
+        let plan = self.plan(trench);
+        let blocked = plan.map_or_else(Vec::new, |p| self.obstacles_in(p).into_owned());
         loop {
             let offers = free.iter().enumerate().filter_map(|(f, &e)| {
                 let me = &self.entities[e];
-                let Offer { rank, task } = self.offer(e, trench, around.unwrap_or(me.pos))?;
+                let near = around.unwrap_or(me.pos);
+                let Offer { rank, task } = self.offer(e, trench, &blocked, near)?;
                 Some(((rank, (me.pos - task.at).length(), me.id), f, task))
             });
             let Some((_, f, task)) = offers.min_by_key(|&(rank, ..)| rank) else {
@@ -166,22 +204,29 @@ impl World {
         let mut waiting = false;
         for e in free {
             let near = around.unwrap_or(self.entities[e].pos);
-            waiting |= self.wait_behind(e, trench, near);
+            waiting |= self.wait_behind(e, trench, &blocked, near);
         }
         waiting
     }
 
     /// The best thing to do near a point.
-    fn offer(&self, e: usize, trench: TrenchId, near: Vec2) -> Option<Offer> {
+    fn offer(
+        &self,
+        e: usize,
+        trench: TrenchId,
+        blocked: &[Option<Obstacle>],
+        near: Vec2,
+    ) -> Option<Offer> {
         let plan = self.plan(trench)?;
         let taken = self.taken(trench);
         let unit = &self.units[usize::from(self.entities[e].unit.0)];
         if unit.inside == Some(true) && self.is_dug(cell_at(near)) {
-            let below = self.below(plan, near, NEAR_STEPS)?;
+            let below = self.below(plan, blocked, near, NEAR_STEPS)?;
             return self.offer_below(e, &below, &taken);
         }
         let grid = self.grid(unit.kind);
-        self.offer_above(plan, &taken, near, |at| grid.straight(near, at, true))
+        let reachable = |at| grid.straight(near, at, true);
+        self.offer_above(plan, blocked, &taken, near, reachable)
     }
 
     /// The best spot on a section that can be walked to straight from a point:
@@ -189,6 +234,7 @@ impl World {
     fn offer_above(
         &self,
         plan: &TrenchPlan,
+        blocked: &[Option<Obstacle>],
         taken: &[Task],
         near: Vec2,
         reachable: impl Fn(Vec2) -> bool,
@@ -196,7 +242,8 @@ impl World {
         let mut best: Option<Offer> = None;
         for (k, section) in plan.sections.iter().enumerate() {
             let distance = (section.at - near).length();
-            if distance > Fx::from_cm(STRETCH_CM) || !section.is_open(&self.terrain) {
+            let dug = blocked[k].is_none() && section.is_open(&self.terrain);
+            if distance > Fx::from_cm(STRETCH_CM) || !dug {
                 continue;
             }
             let rank = (busy_with(k, taken), distance);
@@ -242,14 +289,21 @@ impl World {
 
     /// Lets someone for whom there is no room at the end of a trench stand
     /// behind the others. Returns false if they are not in one.
-    fn wait_behind(&mut self, e: usize, trench: TrenchId, near: Vec2) -> bool {
+    fn wait_behind(
+        &mut self,
+        e: usize,
+        trench: TrenchId,
+        blocked: &[Option<Obstacle>],
+        near: Vec2,
+    ) -> bool {
         let me = &self.entities[e];
         if self.units[usize::from(me.unit.0)].inside != Some(true) {
             return false;
         }
         let on_the_way = me.below && me.goal.is_some();
         let plan = self.plan(trench);
-        let Some(below) = plan.and_then(|p| self.below(p, near, NEAR_STEPS)) else {
+        let below = plan.and_then(|p| self.below(p, blocked, near, NEAR_STEPS));
+        let Some(below) = below else {
             return on_the_way;
         };
         let row = |cell: Cell| below.ends.iter().map(|end| end.row(cell)).min();
@@ -274,7 +328,13 @@ impl World {
     }
 
     /// The trench around a point, if one is there that this plan goes on from.
-    fn below(&self, plan: &TrenchPlan, from: Vec2, most: u16) -> Option<Below> {
+    fn below(
+        &self,
+        plan: &TrenchPlan,
+        blocked: &[Option<Obstacle>],
+        from: Vec2,
+        most: u16,
+    ) -> Option<Below> {
         let start = cell_at(from);
         if !self.is_dug(start) {
             return None;
@@ -297,7 +357,7 @@ impl World {
             }
         }
         let open = plan.sections.iter().enumerate();
-        let open = open.filter(|(_, s)| s.is_open(&self.terrain));
+        let open = open.filter(|&(k, s)| blocked[k].is_none() && s.is_open(&self.terrain));
         let ends = open.map(|(section, s)| {
             let doors = s.floor_and_edge().filter(|cell| steps.contains_key(cell));
             let doors = doors.collect();
@@ -365,9 +425,13 @@ impl World {
             if self.units[i].waiting && free.len() == before && !looks {
                 continue;
             }
-            let waiting = self.share_out_digging(trench, free, None);
-            self.units[i].waiting = waiting;
+            let waited = self.units[i].waiting;
+            let mut waiting = self.share_out_digging(trench, free, None);
             let busy = members.iter().any(|&e| self.entities[e].task.is_some());
+            if waited && !waiting && !busy {
+                waiting = self.has_to_wait(i, plan);
+            }
+            self.units[i].waiting = waiting;
             if !busy && !waiting {
                 done_here.push(i);
             }
@@ -383,15 +447,24 @@ impl World {
         }
     }
 
+    /// Whether a unit can do nothing about a trench until somebody leaves.
+    fn has_to_wait(&self, unit: usize, plan: usize) -> bool {
+        let (plan, from) = (&self.trenches[plan], self.position(unit, false));
+        self.next_stretch(unit, plan, from, |_| true).is_none()
+            && self.blocked_stretch(plan, from, |_| true).is_some()
+    }
+
     /// One tick of work for one of them.
     fn dig(&mut self, unit: usize, e: usize, plan: usize) {
         let Some(task) = self.entities[e].task else {
             return;
         };
         let kind = self.data.unit(self.units[unit].kind);
+        let blocked = self.obstacles_in(&self.trenches[plan]);
+        let blocked = blocked[usize::from(task.section)].is_some();
         let section = &mut self.trenches[plan].sections[usize::from(task.section)];
         let me = &mut self.entities[e];
-        if !section.is_open(&self.terrain) {
+        if blocked || !section.is_open(&self.terrain) {
             (me.task, me.goal, me.below) = (None, None, false);
         } else if me.goal.is_none() && !self.units[unit].pinned {
             if (me.pos - task.at).length() > Fx::from_cm(REACH_CM) {

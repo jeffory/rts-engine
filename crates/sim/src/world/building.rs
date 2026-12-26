@@ -78,7 +78,8 @@ impl World {
         site: Site,
     ) -> Option<StructureId> {
         let owned = self.structures.iter().filter(|s| s.owner == owner).count();
-        if owned >= MOST_PER_PLAYER {
+        let (_, obstacle) = self.look_at_site(owner, kind, site);
+        if owned >= MOST_PER_PLAYER || obstacle.is_some_and(|o| o.stays()) {
             return None;
         }
         let at = self.found(owner, kind, site)?;
@@ -94,6 +95,7 @@ impl World {
     ) -> Option<StructureId> {
         let at = self.found(owner, kind, site)?;
         self.complete(at);
+        self.step_out_of(at);
         Some(self.structures[at].id)
     }
 
@@ -172,6 +174,10 @@ impl World {
             let Some(s) = self.structures.iter().position(|s| s.id == structure) else {
                 continue;
             };
+            let blocked = {
+                let s = &self.structures[s];
+                !s.finished && self.obstacle_at(s).is_some()
+            };
             let mut working = 0;
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
@@ -182,7 +188,7 @@ impl World {
                     continue;
                 }
                 if site.distance(def, me.pos) <= Fx::from_cm(REACH_CM) {
-                    me.building = !self.units[i].pinned;
+                    me.building = !self.units[i].pinned && !blocked;
                     working += i32::from(me.building);
                 } else if (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS) {
                     let edge = site.edge(def, me.pos, Fx::from_cm(OUTSIDE_CM));
@@ -193,7 +199,7 @@ impl World {
             let most = def.health;
             let more = def.built_per_tick * Fx::from_int(working);
             self.set_health(s, (self.structures[s].health + more).min(most));
-            if self.structures[s].health == most && !self.structures[s].finished {
+            if self.structures[s].health == most && !self.structures[s].finished && !blocked {
                 self.complete(s);
             }
         }
@@ -206,7 +212,7 @@ impl World {
         s.health = health;
     }
 
-    /// Makes a structure part of the ground. Whoever stands there steps aside.
+    /// Makes a structure part of the ground. Nobody may be there any more.
     fn complete(&mut self, at: usize) {
         let s = &mut self.structures[at];
         let def = self.data.structure(s.kind);
@@ -215,16 +221,6 @@ impl World {
             self.terrain.build_on(x, z, s.floor_cm + def.height_cm);
         }
         self.structure_changes += 1;
-        for e in &mut self.entities {
-            let radius = self
-                .data
-                .unit(self.units[usize::from(e.unit.0)].kind)
-                .radius;
-            if s.site.distance(def, e.pos) < Fx::from_cm(70) {
-                e.pos = s.site.edge(def, e.pos, Fx::from_cm(75).max(radius));
-                e.climbing = 0;
-            }
-        }
     }
 
     /// Takes health off structures. Those that have none left fall down on

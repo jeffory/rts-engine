@@ -1,5 +1,7 @@
 /** Reads what `write_trench` in `crates/sim/src/query.rs` writes. */
 
+import { type Obstacle, obstacleIn } from "./obstacle.ts";
+
 export interface Section {
   /** Its middle, in metres. */
   x: number;
@@ -10,7 +12,12 @@ export interface Section {
   state: "blocked" | "open" | "done";
   /** Metres it still has to go down. */
   left: number;
+  /** Who keeps people from digging here at the moment. */
+  obstacle: Obstacle | undefined;
 }
+
+/** In words, for each section. */
+const WORDS = 5;
 
 export interface Trench {
   /** -1 for a preview. */
@@ -53,16 +60,18 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
     const [id = 0, owner = 0, percent = 0, count = 0] = words.subarray(at, at + 4);
     at += 4;
     const sections = Array.from({ length: count }, (_, i): Section => {
-      const [x = 0, z = 0, along = 0, left = 0] = words.subarray(at + 4 * i, at + 4 * i + 4);
+      const row = words.subarray(at + WORDS * i, at + WORDS * (i + 1));
+      const [x = 0, z = 0, along = 0, left = 0, inTheWay = 0] = row;
       return {
         x: x / 100,
         z: z / 100,
         heading: Math.atan2((along << 16) >> 16, -(along >> 16)),
         state: left < 0 ? "blocked" : left === 0 ? "done" : "open",
         left: Math.max(0, left) / 100,
+        obstacle: obstacleIn(inTheWay),
       };
     });
-    at += 4 * count;
+    at += WORDS * count;
     trenches.push({ id, owner, percent, sections });
   }
   return trenches;

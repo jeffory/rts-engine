@@ -5,7 +5,10 @@
  */
 
 import { make, makeButton, show, write } from "../sight/dom.ts";
+import type { UnitKind } from "../sim/module.ts";
+import { stays } from "../sim/obstacle.ts";
 import type { Section } from "../sim/trenches.ts";
+import { inTheWay } from "../words.ts";
 import { Chain, type Point } from "./chain.ts";
 import { DRAG_PX } from "./right-button.ts";
 
@@ -33,6 +36,7 @@ export interface TrenchTarget {
   /** Where a point on the ground is on the page. */
   onPage(x: number, z: number): Spot | undefined;
   preview(line: Point[]): Promise<Section[]>;
+  kinds(): readonly UnitKind[];
   dig(line: Point[], queue: boolean): void;
   /** Called whenever the preview changed. */
   changed(): void;
@@ -145,7 +149,7 @@ export class TrenchTool {
   }
 
   confirm(queue: boolean): void {
-    if (!this.#sure.some(({ state }) => state === "open")) return;
+    if (count(this.#sure, "open") === 0) return;
     this.#target.dig(this.#chain.sure, queue);
     this.stop();
   }
@@ -242,12 +246,22 @@ export class TrenchTool {
     const [open, blocked] = [count(this.#sure, "open"), count(this.#sure, "blocked")];
     const parts = [open > 0 ? `${open} m to dig` : "Nothing to dig here"];
     if (blocked > 0) parts.push(`${blocked} m blocked`);
+    parts.push(...this.#obstacles());
     if (full) parts.push("as long as one can be");
     write(this.#text, `${parts.join(", ")}${full ? "" : ","}`);
     this.#hint.hidden = full;
     write(this.#hint, following ? "click where it ends or turns" : this.#offer(fills));
     this.#confirm.hidden = open === 0;
     write(this.#back, pieces > 1 ? "Take back" : "Cancel");
+  }
+
+  /** Who is in the way, each once. */
+  #obstacles(): string[] {
+    const words = this.#sure.flatMap(({ obstacle }) => {
+      const said = obstacle && inTheWay(obstacle, this.#target.kinds());
+      return said ? [`${said.charAt(0).toLowerCase()}${said.slice(1)}`] : [];
+    });
+    return [...new Set(words)];
   }
 
   /** What the next click would do. */
@@ -259,8 +273,11 @@ export class TrenchTool {
   }
 }
 
-function count(sections: readonly Section[], state: Section["state"]): number {
-  return sections.filter((section) => section.state === state).length;
+/** Whoever stands on a section and will not leave blocks it like rock does. */
+function count(sections: readonly Section[], state: "blocked" | "open"): number {
+  const of = (section: Section) =>
+    section.state === "open" && stays(section.obstacle) ? "blocked" : section.state;
+  return sections.filter((section) => of(section) === state).length;
 }
 
 /** Whether the simulation made less of a line than was asked for. */

@@ -7,6 +7,7 @@ import { type IconName, icon } from "./icons.ts";
 import type { Held } from "./render/structure-view.ts";
 import { show } from "./sight/dom.ts";
 import type { StructureKind } from "./sim/module.ts";
+import { stays } from "./sim/obstacle.ts";
 import type { Trench } from "./sim/trenches.ts";
 
 export type Work = "build" | "repair" | "dig";
@@ -20,6 +21,8 @@ export interface Worksite {
   z: number;
   /** Metres above the ground. */
   up: number;
+  /** Nobody can go on with it, because of someone who will not leave. */
+  held: boolean;
 }
 
 /** Marks around a ring, which light up one after the other. */
@@ -47,16 +50,19 @@ export function worksites(
   player: number,
 ): Worksite[] {
   const sites: Worksite[] = [];
-  for (const { id, owner, kind, finished, health, x, z } of structures) {
+  for (const { id, owner, kind, finished, health, x, z, obstacle } of structures) {
     if (finished || owner !== player) continue;
     const up = (kinds[kind]?.height_cm ?? 0) / 100;
-    sites.push({ key: `structure ${id}`, work: "build", percent: health, x, z, up });
+    const held = stays(obstacle);
+    sites.push({ key: `structure ${id}`, work: "build", percent: health, x, z, up, held });
   }
   for (const { id, owner, percent, sections } of trenches) {
     const useful = sections.filter(({ state }) => state !== "blocked");
     const middle = useful[useful.length >> 1];
     if (!middle || owner !== player) continue;
-    sites.push({ key: `trench ${id}`, work: "dig", percent, x: middle.x, z: middle.z, up: 0 });
+    const held = useful.every(({ state, obstacle }) => state === "done" || stays(obstacle));
+    const { x, z } = middle;
+    sites.push({ key: `trench ${id}`, work: "dig", percent, x, z, up: 0, held });
   }
   return sites;
 }
@@ -67,9 +73,10 @@ export interface Hint {
   words: string;
 }
 
-export const offerOf = (work: Work, percent: number): Hint => ({
+/** `but` is why nobody can do it yet. */
+export const offerOf = (work: Work, percent: number, but?: string): Hint => ({
   picture: ICONS[work],
-  words: `${WORDS[work]} ${percent}%`,
+  words: `${WORDS[work]} ${percent}%${but ? `. ${but}` : ""}`,
 });
 
 interface Badge {
@@ -98,12 +105,13 @@ export class WorksiteBadges {
       element.remove();
       this.#badges.delete(key);
     }
-    for (const { key, work, percent } of sites) {
+    for (const { key, work, percent, held } of sites) {
       const badge = this.#badges.get(key) ?? this.#add(key, work);
       const done = Math.round((percent * TICKS) / 100);
       badge.ticks.forEach((tick, i) => {
         tick.classList.toggle("done", i < done);
       });
+      badge.element.classList.toggle("held", held);
       badge.element.setAttribute("aria-valuenow", `${percent}`);
     }
   }

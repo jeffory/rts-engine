@@ -15,11 +15,13 @@ import { nextArmy, nextIdle, nextKind, type Progress, Roster } from "./sight/ros
 import type { SimClient } from "./sim/client.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
+import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { Order, type Snapshot } from "./sim/snapshot.ts";
 import { decodeWork } from "./sim/work.ts";
 import { type Caller, Structures, type Visit, visit } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
+import { inTheWay } from "./words.ts";
 import { type Hint, offerOf, type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
 export const PLAYER = 0;
@@ -30,6 +32,8 @@ interface Job {
   percent: number;
   /** Set if it is a trench. */
   trench?: number;
+  /** Who keeps everybody from doing it. */
+  obstacle?: Obstacle | undefined;
 }
 
 const PLACE: Hint = { picture: "bunker", words: "Press here, and drag to where it faces" };
@@ -118,6 +122,7 @@ export class Player {
       view,
       sim,
       surface,
+      PLAYER,
       (action) => this.#order(action([...this.#acting(({ can_build }) => can_build)])),
       () => this.refused(),
     );
@@ -270,7 +275,8 @@ export class Player {
   }
 
   async #askAbout(unit: number): Promise<void> {
-    const progress = decodeWork(await this.#sim.call("query", { work: { unit } }));
+    const answer = await this.#sim.call("query", { work: { unit } });
+    const progress = decodeWork(answer, this.#sim.info?.unit_kinds ?? []);
     this.#work = { unit, progress };
   }
 
@@ -398,8 +404,14 @@ export class Player {
   /** What a click where the mouse is would do, if that needs saying. */
   #hint(): Hint | undefined {
     const { active, ghost } = this.structures.tool;
-    if (active) return ghost?.fits === false ? NO_ROOM : PLACE;
-    return this.#job && offerOf(this.#job.work, this.#job.percent);
+    const say = (obstacle: Obstacle) => inTheWay(obstacle, this.#sim.info?.unit_kinds ?? []);
+    if (active) {
+      if (ghost?.obstacle) return { ...PLACE, words: say(ghost.obstacle) };
+      return ghost?.fits === false ? NO_ROOM : PLACE;
+    }
+    if (!this.#job) return undefined;
+    const { work, percent, obstacle } = this.#job;
+    return offerOf(work, percent, obstacle && say(obstacle));
   }
 
   /** What a right-click at a point on the page would set selected engineers to. */
@@ -413,7 +425,8 @@ export class Player {
     if (structure) {
       const { build } = this.#visitors(structure, this.selection.units);
       const work = structure.finished ? "repair" : "build";
-      return build.length > 0 ? { work, percent: structure.health } : undefined;
+      const { health: percent, obstacle } = structure;
+      return build.length > 0 ? { work, percent, obstacle } : undefined;
     }
     const at = this.#view.groundAt(pointer.x, pointer.y);
     const trench = at && this.trenches.planAt(at.x, at.z);

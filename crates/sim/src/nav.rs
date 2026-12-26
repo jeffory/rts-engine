@@ -5,6 +5,7 @@
 //! is brought up to date only around terrain chunks whose version changed.
 
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::terrain::{CHUNK, Surface, Terrain};
 use alloc::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use alloc::string::String;
@@ -91,6 +92,9 @@ pub struct NavGrid {
     /// demand, because only new orders need it.
     regions: Vec<u32>,
     regions_for: u32,
+    /// Where people work, so that this class has to go round. In ascending
+    /// order.
+    closed: Added<Vec<Cell>>,
 }
 
 impl NavGrid {
@@ -105,6 +109,7 @@ impl NavGrid {
             changes: 0,
             regions: vec![0; cells],
             regions_for: 0,
+            closed: Added(None),
         };
         grid.update(terrain);
         grid
@@ -127,6 +132,40 @@ impl NavGrid {
     /// Whether it keeps away from obstacles because it is wider than a cell.
     pub fn has_clearance(&self) -> bool {
         self.def.clearance_m > 0
+    }
+
+    /// How far away from a point the middle of a cell has to be at least, so that
+    /// the ground there does not keep this class from standing at the point.
+    pub fn clear_of(&self) -> Fx {
+        // Half the diagonal of all the cells that are looked at around it.
+        Fx::from_cm(71 * (2 * self.def.clearance_m + 1))
+    }
+
+    /// Closes these cells, in ascending order, to those who are wider than one,
+    /// and opens all others. That takes effect with the next `update`.
+    pub fn close(&mut self, cells: &[Cell]) {
+        let old = self.closed.0.as_deref().unwrap_or_default();
+        if old == cells {
+            return;
+        }
+        let differs =
+            |cell: &&Cell| old.binary_search(cell).is_err() || cells.binary_search(cell).is_err();
+        let per_side = self.size as usize / CHUNK;
+        for &cell in old.iter().chain(cells).filter(differs) {
+            let (x, z) = self.split(cell);
+            let chunk = z as usize / CHUNK * per_side + x as usize / CHUNK;
+            // The terrain has no such version, so this is looked at again.
+            self.seen[chunk] = u32::MAX;
+        }
+        self.closed = Added((!cells.is_empty()).then(|| cells.to_vec()));
+    }
+
+    fn is_closed(&self, x: i32, z: i32) -> bool {
+        let is_in = |cells: &Vec<Cell>| {
+            let cell = self.join(x, z);
+            cell.is_some_and(|cell| cells.binary_search(&cell).is_ok())
+        };
+        self.closed.0.as_ref().is_some_and(is_in)
     }
 
     /// Whether it drives over trenches, and over those who stand in them.
@@ -171,7 +210,7 @@ impl NavGrid {
         (cell as i32 % self.size, cell as i32 / self.size)
     }
 
-    fn join(&self, x: i32, z: i32) -> Option<Cell> {
+    pub fn join(&self, x: i32, z: i32) -> Option<Cell> {
         let inside = |v: i32| (0..self.size).contains(&v);
         (inside(x) && inside(z)).then(|| (z * self.size + x) as Cell)
     }
@@ -268,6 +307,9 @@ impl NavGrid {
         if k > 0 {
             for nz in z - k..=z + k {
                 for nx in x - k..=x + k {
+                    if self.is_closed(nx, nz) {
+                        return 0;
+                    }
                     let bad = |to| {
                         let step = self.judge_step(terrain, (nx, nz), to);
                         matches!(step, Step::Blocked | Step::Scramble)
@@ -341,10 +383,6 @@ impl NavGrid {
     /// A short way round whatever stands between two points, as the corners to
     /// pass, last one first. Gives up after looking at `limit` cells.
     pub fn detour(&self, from: Vec2, to: Vec2, limit: usize, may_climb: bool) -> Option<Vec<Vec2>> {
-        let step_cost = |cell: Cell, side: usize| {
-            let climb = self.links(cell) & (0x10 << side) != 0;
-            self.step_cost(cell, side).filter(|_| may_climb || !climb)
-        };
         let (start, end) = (self.cell_at(from), self.cell_at(to));
         let guess = |cell: Cell| {
             let ((ax, az), (bx, bz)) = (self.split(cell), self.split(end));
@@ -363,29 +401,65 @@ impl NavGrid {
             if estimate > so_far + guess(cell) {
                 continue;
             }
-            for side in 0..4 {
-                let Some((beside, cost)) = step_cost(cell, side) else {
-                    continue;
-                };
-                // A diagonal step needs both ways round the corner to be open.
-                let turn = (side + 1) % 4;
-                let diagonal = || {
-                    let (corner, first) = step_cost(beside, turn)?;
-                    let (other, second) = step_cost(cell, turn)?;
-                    let (_, third) = step_cost(other, side)?;
-                    let level = cost.max(first).max(second).max(third);
-                    Some((corner, level * 14 / 10))
-                };
-                for (next, cost) in [Some((beside, cost)), diagonal()].into_iter().flatten() {
-                    let total = so_far + cost;
-                    if best.get(&next).is_none_or(|&(known, _)| total < known) {
-                        best.insert(next, (total, cell));
-                        open.push(Reverse((total + guess(next), next)));
-                    }
+            for (next, cost) in self.steps(cell, may_climb) {
+                let total = so_far + cost;
+                if best.get(&next).is_none_or(|&(known, _)| total < known) {
+                    best.insert(next, (total, cell));
+                    open.push(Reverse((total + guess(next), next)));
                 }
             }
         }
         None
+    }
+
+    /// Goes through the cells around a point, those with the shortest way first,
+    /// until one of them is right. Gives up after looking at `limit` cells.
+    pub fn nearest_by_way(
+        &self,
+        from: Cell,
+        limit: usize,
+        mut right: impl FnMut(Cell) -> bool,
+    ) -> Option<Cell> {
+        let mut best = BTreeMap::from([(from, 0)]);
+        let mut open = BinaryHeap::from([Reverse((0, from))]);
+        for _ in 0..limit {
+            let Reverse((so_far, cell)) = open.pop()?;
+            if so_far > best[&cell] {
+                continue;
+            }
+            if right(cell) {
+                return Some(cell);
+            }
+            for (next, cost) in self.steps(cell, true) {
+                let total = so_far + cost;
+                if best.get(&next).is_none_or(|&known| total < known) {
+                    best.insert(next, total);
+                    open.push(Reverse((total, next)));
+                }
+            }
+        }
+        None
+    }
+
+    /// The cells around one that can be reached from it, and what that costs.
+    fn steps(&self, cell: Cell, may_climb: bool) -> impl Iterator<Item = (Cell, i32)> + '_ {
+        let step_cost = move |cell: Cell, side: usize| {
+            let climb = self.links(cell) & (0x10 << side) != 0;
+            self.step_cost(cell, side).filter(|_| may_climb || !climb)
+        };
+        (0..4).flat_map(move |side| {
+            let beside = step_cost(cell, side);
+            // A diagonal step needs both ways round the corner to be open.
+            let turn = (side + 1) % 4;
+            let diagonal = beside.and_then(|(beside, cost)| {
+                let (corner, first) = step_cost(beside, turn)?;
+                let (other, second) = step_cost(cell, turn)?;
+                let (_, third) = step_cost(other, side)?;
+                let level = cost.max(first).max(second).max(third);
+                Some((corner, level * 14 / 10))
+            });
+            [beside, diagonal].into_iter().flatten()
+        })
     }
 
     fn step_cost(&self, cell: Cell, side: usize) -> Option<(Cell, i32)> {
@@ -490,6 +564,17 @@ impl NavGrid {
             }
         }
         (pos, climbed)
+    }
+
+    /// How many cells that pass the test each region has.
+    pub fn region_sizes(&self, test: impl Fn(Cell) -> bool) -> BTreeMap<u32, usize> {
+        let mut sizes = BTreeMap::new();
+        for cell in 0..self.regions.len() as Cell {
+            if !self.trapped(cell) && test(cell) {
+                *sizes.entry(self.region(cell)).or_insert(0) += 1;
+            }
+        }
+        sizes
     }
 
     pub fn regions_outdated(&self) -> bool {

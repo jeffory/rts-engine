@@ -816,6 +816,43 @@ Known limits:
 - Without a drag the arc of a machine gun is shown for the straight way to the place. If the route goes round something, the gun ends up looking another way.
 - With Shift, the arc still starts from where they are now, and not from where the orders before it end.
 
+## Making way for bunkers and trenches
+
+**Your own vehicles and soldiers make way for a bunker by themselves, and vehicles do for a trench too.** The project owner decided this. Before, nobody moved, and at the end everyone was put outside the walls in one tick. A tank jumped several metres, and one that stood half on the edge stayed inside the wall.
+
+**They leave when the engineers arrive, and not when the order is given.** Until then nothing is gained by it, and a tank may be needed where it is. From then on the place counts as work, until nobody has the order any more.
+
+**Nobody is moved by the finished wall any more, because nobody is there.** Building begins once the site is clear and stops while somebody is on it. So the last bit of work is only ever done around an empty site. The other choice was to keep the jump and look for a better place to jump to, which still looks like a jump.
+
+**Being in the way is a question of size.** Whoever is closer to the walls than their own radius is, and at least so far that the ground below them is still open to them when the wall stands. No unit is named. Soldiers can stand in a trench, so they stay, and engineers dig around them.
+
+**A tank makes way for a trench although it can drive over one.** While it is dug, the ground would sink below the tracks step by step. When a section is finished it is ground like any other to a tank. If there is no other way out, it leaves over the finished part.
+
+**They take the nearest place by the way there, with room for their size.** Not in a straight line, because the nearest place can be behind a wall. Places that others have or are going to do not count, and neither do places where somebody works.
+
+**A vehicle that cannot cross trenches leaves to the side from which it can still get away.** The game looks at the map as it will be when all work is done. A side counts if it is at least a quarter as big as the biggest one. If the vehicle still has orders, only the side they lead to counts. Always taking the bigger half was the other choice. Then a light vehicle would drive round the end of a long trench only because the south of the map is a little bigger.
+
+**Orders are kept.** Whoever is only passing drives on. Whoever stopped there to fight makes way, fights on from there, and goes on when the fight is over. Whoever was sent to that very place stops beside it.
+
+**Vehicles go round a site as soon as work has begun, and round the part of a trench that is being dug.** The rest of a planned trench stays open. If all of it were closed, a vehicle would turn back in front of a gap that is still there for minutes. In `digging` the light vehicle now turns aside 45 metres earlier than before, and arrives three seconds sooner. Soldiers may walk over a site, and work waits for them for a moment.
+
+**Work waits for an enemy, for someone who has no way out and for a wreck.** Of a trench only the part below them waits. A bunker cannot be planned there at all, as before with wrecks. A trench can, because the rest of it is worth digging.
+
+**Engineers who can do nothing do not stand about while there is other work.** If whoever is in the way is not going to leave, they do something else nearby, as they do after an order. An order from the player is not forgotten for that: they come back after each piece of work, and it goes on when the place is clear. Work that they found themselves they simply leave.
+
+**The player is told in words, in the places where work is shown already.** If several are in the way, the one who stays is named, and of those the biggest. Beside the mouse while planning: "A tank is in the way and will move", or "An enemy tank is in the way" with the red cross of a place that does not fit. For the selected squad: "Waiting for a tank to move". A cross on the plan and a red hammer above it mark work that is held up for good. No new marks had to be learned for this.
+
+**Someone who found no way out looks again every two seconds.** Such a search looks at up to 3,000 cells, and no more than six are made in one tick. Where the map will be cut off later is worked out only when there is a choice between places. In `big-battle` a tick takes as long as before. With 20 squads who dig where 60 vehicles are parked it takes 0.94 ms instead of 0.79, and the longest one 9.6 ms instead of 5.3.
+
+**Replays without building and digging stay valid.** In the scenarios only `bunker-build`, `digging`, `more-building` and `gap-held` have other hashes than before. `gap-held` is won as often: 344 of 480 battles instead of 350.
+
+**The scenario `make-way` checks it all together:** a tank and riflemen on one site, a light vehicle on the line of a trench, and an enemy who drives onto another site and leaves later.
+
+Known limits:
+
+- Someone who is hemmed in only by other vehicles counts as stuck until those leave. They are not asked to.
+- An enemy who drives over a site, or along a trench, holds up the work for as long as that takes, without a shot.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

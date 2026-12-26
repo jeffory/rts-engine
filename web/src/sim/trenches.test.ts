@@ -3,7 +3,7 @@ import { nearestOn, type Section } from "./trenches.ts";
 
 /** A metre of trench that runs east. */
 const section = (x: number, z: number, state: Section["state"] = "open"): Section => {
-  return { x, z, heading: Math.PI / 2, state, left: 1.6 };
+  return { x, z, heading: Math.PI / 2, state, left: 1.6, obstacle: undefined };
 };
 
 describe("the nearest point on a planned trench", () => {

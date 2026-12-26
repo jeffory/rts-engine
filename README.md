@@ -67,7 +67,7 @@ Some things that help:
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | X | Stop |
 | V, held | Show on the ground how far the selected units can shoot |
-| T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug |
+| T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug, or not yet |
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
@@ -94,6 +94,8 @@ Units show their health while they are selected or under the mouse. A squad's ba
 Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
 
 Engineers who have finished a bunker or a trench go on by themselves to whatever else is unfinished within 40 metres of where you sent them. Those you sent to repair go on to other damaged bunkers. They keep away from work that is under fire until it is quiet. To make them stay where they are, press X or move them.
+
+Your vehicles and soldiers make way by themselves when engineers arrive to build where they stand, and vehicles do for a trench too. While you plan, a line beside the mouse says if somebody is in the way, and whether they will move. Nothing can be built on an enemy, on a wreck or on a vehicle that has no way out. A trench can be planned there, but the part below them has to wait. If engineers cannot go on because of somebody, the line beside their portrait says who it is, and the hammer or spade above the work turns red.
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 

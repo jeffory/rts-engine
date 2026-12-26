@@ -1,0 +1,167 @@
+{
+  "name": "make-way",
+  "seed": 1,
+  "seeds": 8,
+  "ticks": 2400,
+  "map": {
+    "size_m": 256
+  },
+  "truce": true,
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [14800, 14600]
+    },
+    {
+      "player": 0,
+      "kind": "heavy_vehicle",
+      "at_cm": [14800, 12800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [14600, 13100]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [10400, 14400]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [11800, 12800]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [13000, 17600]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [13900, 16000]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [0],
+          "kind": "bunker",
+          "at_cm": [14800, 12800],
+          "towards_cm": [14800, 0]
+        }
+      }
+    },
+    {
+      "tick": 20,
+      "player": 0,
+      "action": {
+        "dig": {
+          "units": [3],
+          "line_cm": [[10400, 12800], [13200, 12800]]
+        }
+      }
+    },
+    {
+      "tick": 20,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [5],
+          "kind": "bunker",
+          "at_cm": [13000, 16000],
+          "towards_cm": [13000, 0]
+        }
+      }
+    },
+    {
+      "tick": 25,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [6],
+          "to_cm": [13000, 16000]
+        }
+      }
+    },
+    {
+      "tick": 900,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [6],
+          "to_cm": [13000, 20500]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    "all_idle",
+    {
+      "standing": {
+        "at_cm": [14800, 12800],
+        "standing": true
+      }
+    },
+    {
+      "standing": {
+        "at_cm": [13000, 16000],
+        "standing": true
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [10600, 12800],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [11800, 12800],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [13000, 12800],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "units_near": {
+        "units": [1, 2],
+        "at_cm": [14800, 12800],
+        "radius_cm": 1300
+      }
+    },
+    {
+      "units_near": {
+        "units": [4],
+        "at_cm": [11800, 12800],
+        "radius_cm": 1300
+      }
+    },
+    {
+      "kept_away": {
+        "units": [1],
+        "at_cm": [14800, 12800],
+        "radius_cm": 450
+      }
+    },
+    {
+      "kept_away": {
+        "units": [4],
+        "at_cm": [11800, 12800],
+        "radius_cm": 400
+      }
+    }
+  ]
+}
