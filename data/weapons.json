@@ -15,7 +15,7 @@
     "far_percent": 10,
     "burst": 24,
     "burst_gap_ms": 50,
-    "reload_ms": 900,
+    "reload_ms": 450,
     "damage": 15,
     "penetration": 14,
     "suppression": 28,

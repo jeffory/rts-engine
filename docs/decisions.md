@@ -1389,12 +1389,12 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 **The simulation works out who is good against whom, and the page only puts it into words** (`crates/sim/src/merit.rs`). The signs beside the mouse and the cards both go by `Effect`, so they cannot tell different things about armour. A test compares them for every kind against every other one and against walls.
 
 - "Useless": no weapon of the unit gets through on any side, and it cannot storm it either.
-- "Strong": a weapon does well from the front, and the whole unit needs at most 1.8 times as long as the quickest kind that shoots.
+- "Strong": a weapon does well from the front, and the whole unit needs at most twice as long as the quickest kind that shoots.
 - "Weak": everything in between. It says so if a thinner side or going right up to the walls makes the difference.
 
 **Time has to count, or nearly everybody would be strong against nearly everybody.** A single launcher does well against soldiers, but it needs six and a half seconds to reload. The time is that of a whole unit against a whole unit in the open, half as far away as each weapon shoots. It includes setting up, bursts, how much of a squad one shell hits, and that shells that take long to land miss those who run all the time. Cover, distance and what is left of a unit stay out, because they change all the time.
 
-**The limit of 1.8 lies in a gap.** The slowest who is still strong takes 1.66 times as long as the quickest (the machine gun team at soldiers), and the quickest who is not takes 2.10 times as long (engineers at soldiers). So a small change of balance moves nobody across it. A larger one is meant to be noticed: a test has the whole list with the shipped data in it, and whoever changes `data/` sees there what that does to the cards. Trial battles of one unit against another in the open agree. In a minute, mortars took 98% of the health of a scout car, and 30% of that of carvers, against whom they are weak (the average of eight battles each).
+**The limit of 2 lies in a gap.** The slowest who is still strong takes 1.88 times as long as the quickest (the mortar squad at scout cars), and the quickest who is not takes 2.10 times as long (engineers at soldiers). It was 1.8 until the machine gun got quicker. A tank would have become weak against scout cars then, though nothing about the tank had changed. So a small change of balance moves nobody across it. A larger one is meant to be noticed: a test has the whole list with the shipped data in it, and whoever changes `data/` sees there what that does to the cards. Trial battles of one unit against another in the open agree. In a minute, mortars took 98% of the health of a scout car, and 30% of that of carvers, against whom they are weak (the average of eight battles each).
 
 | | Strong against | Weak against | Useless against |
 |---|---|---|---|
@@ -1494,7 +1494,19 @@ Two points up or down are chance with so many battles.
 
 **In the health bar the drone has a short part of its own, at the right end behind a gap.** The parts of a bar say how many soldiers there are. A third one of the same length would promise a third soldier. It is empty once the drone is lost, and does not go away, so that it can be seen from the bar what is missing. In the panel the drone stands as a small figure beside the two people and fills up with its health in the same way.
 
-**The panel says in words that the drone is lost and that the gun is slow to reload.** Nobody would find that out by watching the gun, because the pause between two bursts is only 0.9 seconds long and becomes 1.35. The figure is crossed out in the same amber as the line. A mark above the unit was the alternative. There are several of those already, and they are for what somebody has to do something about at once. Nothing can be done about this one.
+**The panel says in words that the drone is lost and that the gun is slow to reload.** Nobody would find that out by watching the gun, because the pause between two bursts is only 0.45 seconds long and becomes 0.7. The figure is crossed out in the same amber as the line. A mark above the unit was the alternative. There are several of those already, and they are for what somebody has to do something about at once. Nothing can be done about this one.
+
+**The pause between two bursts is 0.45 seconds and not 0.9.** Two people were too weak. Two rifle squads that ran up to a gun in the open and attacked from there nearly always took it (issue #50), so the order to attack was the worst way to do it. The project owner chose more fire over more suppression. A burst cannot be denser, as one bullet leaves in each tick, so the pause is what can change. It is 28% more fire, and that counts twice: more bullets hit, and more frighten. 240 battles each:
+
+| Pause | Suppression of a bullet | Taken after a run to 27 m | After a run to 45 m | `frontal-assault` passed | `gap-held` won | `hold-the-gap` lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.9 s | 28 | 93% | 40% | 80% | 76% | 77% |
+| 0.9 s | 34 | 30% | 2% | 96% | 75% | 82% |
+| 0.65 s | 28 | 59% | 6% | 97% | 73% | 84% |
+| 0.45 s | 28 | 7% | 0% | 99% | 78% | 85% |
+| 0.3 s | 28 | 1% | 0% | 100% | 78% | 81% |
+
+Both sides have the same gun, so the main battles are about as hard as before. `gun-rushed` tests the run to 27 m. Smoke, a flank, a mortar and a tank still beat the gun.
 
 **It is called a machine gun team now.** Two people are no squad. In the data it is still `machine_gun_squad`, because scenarios and replays name it so.
 

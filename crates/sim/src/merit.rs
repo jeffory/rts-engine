@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 /// A unit does well only if it needs at most this long, in percent of what the
 /// quickest one that shoots needs. The limit lies in the widest gap near two.
 /// See `docs/decisions.md`.
-const QUICK_ENOUGH: i64 = 180;
+const QUICK_ENOUGH: i64 = 200;
 
 /// Something to shoot at, and how good every kind of unit is at it, the
 /// quickest first.
@@ -407,25 +407,25 @@ engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   heavy_vehicle: Well, 100
   rifle_squad: Well, 108
   mortar_squad: Well, 115
-  machine_gun_squad: Well, 166
+  machine_gun_squad: Well, 139
   engineer_squad: Little, 210
   light_vehicle: Little, 317
 carver_pack:
   carver_pack: Well, 14
   rifle_squad: Well, 100
   heavy_vehicle: Well, 128
-  machine_gun_squad: Well, 157
+  machine_gun_squad: Well, 133
   engineer_squad: Little, 220
   light_vehicle: Little, 291
   mortar_squad: Little, 438
 light_vehicle:
-  carver_pack: Well, 6
+  carver_pack: Well, 7
   machine_gun_squad: Well, 100
-  engineer_squad: Well, 111
-  light_vehicle: Well, 142
-  heavy_vehicle: Well, 155
-  mortar_squad: Well, 160
-  rifle_squad: Little, Better(Back), 163
+  engineer_squad: Well, 130
+  light_vehicle: Well, 167
+  heavy_vehicle: Well, 182
+  mortar_squad: Well, 188
+  rifle_squad: Little, Better(Back), 191
 heavy_vehicle:
   engineer_squad: Well, 100
   heavy_vehicle: Well, 104
