@@ -312,6 +312,8 @@ test("the field is reached between the marks, and never through a button", async
   await page.waitForTimeout(500);
   const [unit = -1] = await own(page, "rifle_squad");
   await select(page, [unit]);
+  // It appears with the next frame, and measuring does not wait for that.
+  await expect(page.locator("#selection .facts")).toBeVisible();
   const facts = await page.locator("#selection .facts").boundingBox();
   const stop = await page.getByRole("button", { name: "Stop" }).boundingBox();
   if (!facts || !stop) throw new Error("nothing is shown");
