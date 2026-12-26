@@ -574,3 +574,5 @@ Known limits:
 **GitHub Actions builds the page and Cloudflare Workers serves it as static files.** Cloudflare can also build from the repository, but its list of installed tools does not include Rust, and the checks should decide whether something goes online. The page needs no server.
 
 **The job that deploys builds nothing.** It gets the finished files from the job that checked them. Packages and build scripts therefore never run where the Cloudflare token is.
+
+**The page says when it was built,** at the bottom left, in the time of whoever reads it. The browser may still show an older version for a while after a change went online, and the project owner wants to see which one it is. A development server shows "Development version" there, because its files change all the time.

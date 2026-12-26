@@ -1,6 +1,7 @@
 import { Sound } from "./audio/sound.ts";
 import { showVolumeControl } from "./audio/volume-control.ts";
 import { Battle } from "./battle.ts";
+import { showBuildStamp } from "./build-stamp.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
@@ -34,6 +35,7 @@ cameraInput.resting = () => minimap.pointed;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
 const sound = new Sound(view, sim, player, battle);
 showVolumeControl(sound.volume);
+showBuildStamp();
 sim.onCrash = (message) => {
   status.textContent = message;
   status.hidden = false;

@@ -23,7 +23,7 @@ target/release/sim-cli replay saved.replay.json
 
 ## Hosting
 
-GitHub Actions runs `scripts/check.sh` and builds the page for every pull request. When `main` changes, it also puts the page on Cloudflare (`.github/workflows/check-and-deploy.yml` and `wrangler.jsonc`). The repository needs two secrets for that: `CLOUDFLARE_API_TOKEN`, made from the "Edit Cloudflare Workers" template, and `CLOUDFLARE_ACCOUNT_ID`. The browser tests in `scripts/qa.sh` need a GPU and are not part of it.
+GitHub Actions runs `scripts/check.sh` and builds the page for every pull request. When `main` changes, it also puts the page on Cloudflare (`.github/workflows/check-and-deploy.yml` and `wrangler.jsonc`). The repository needs two secrets for that: `CLOUDFLARE_API_TOKEN`, made from the "Edit Cloudflare Workers" template, and `CLOUDFLARE_ACCOUNT_ID`. The browser tests in `scripts/qa.sh` need a GPU and are not part of it. The page shows at the bottom left when it was built.
 
 ## The battle
 
