@@ -59,6 +59,8 @@ export interface Actor<P> {
   readonly step?: Step | undefined;
   /** It has just fired or struck in some direction. */
   fire(bearing: number): void;
+  /** It begins to throw something by hand, for those who can. */
+  throw?(bearing: number): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
   advance(moved: number, around: Situation, seconds: number): void;
   /** How it holds itself now. Only needed while it is in view. */
@@ -162,6 +164,11 @@ export abstract class Figures<P> {
 
   /** Where the muzzle of a copy is in the world. Nothing for those without a gun. */
   muzzle(_copy: number): THREE.Vector3 | undefined {
+    return undefined;
+  }
+
+  /** The same for the hand that throws. */
+  hand(_copy: number): THREE.Vector3 | undefined {
     return undefined;
   }
 

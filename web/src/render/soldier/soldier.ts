@@ -7,6 +7,7 @@ import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
+import * as throwMoves from "./throw-moves.ts";
 
 type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
 type Doing =
@@ -19,6 +20,8 @@ type Doing =
   | "prone"
   | "crawl"
   | "dig"
+  /** On the spot. On the run only the arms do it. */
+  | "throw"
   /** Sets a gun up or packs it up. */
   | "mount"
   | "ready"
@@ -43,6 +46,8 @@ const AIM_SECONDS = 0.15;
 const LIE_SECONDS = 0.75;
 /** From below the edge of a trench up to it. */
 const UP_SECONDS = 0.25;
+/** The same for a throw, which waits for nobody. */
+const [READY_SECONDS, RISE_SECONDS] = [0.2, 0.5];
 /** How fast they turn to the wall or away from it: at most, and for each radian left. */
 const [TURN_RATE, TURN_SHARE] = [6, 9];
 /** How far from the wall they may look when they get up there. */
@@ -66,6 +71,8 @@ const isAtGun = (doing: Doing): boolean => doing === "mount" || doing === "ready
 /** An edge is one stance, wherever exactly it is. */
 const alike = (a: moves.Stance, b: moves.Stance): boolean =>
   a === b || (typeof a === "object" && typeof b === "object");
+
+const { throwing, toss } = throwMoves;
 
 export class Soldier implements Actor<Pose> {
   readonly #id: number;
@@ -96,12 +103,17 @@ export class Soldier implements Actor<Pose> {
   /** Where the last target was, in the same terms as the heading. */
   #target = 0;
   #shots: number;
+  /** The last throw, and where that went. */
+  readonly #throw = { ...throwMoves.NO_THROW };
+  #thrownTo = 0;
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;
   #rises = false;
   #hiding: Hiding = "crouch";
   #suppressed = false;
+  #pinned = false;
+  #dugIn = false;
 
   constructor(id: number, rig: Rig, manner: moves.Manner) {
     this.#id = id;
@@ -138,6 +150,11 @@ export class Soldier implements Actor<Pose> {
     this.#shot.ago = 0;
   }
 
+  throw(bearing: number): void {
+    this.#thrownTo = bearing;
+    this.#throw.ago = 0;
+  }
+
   advance(moved: number, around: Situation, seconds: number): void {
     if (seconds <= 0) return;
     const last = this.#now;
@@ -161,10 +178,13 @@ export class Soldier implements Actor<Pose> {
     this.#wasAiming = aimed;
     shot.ago += seconds;
     if (this.#rig.barrels) barrels.advance(this.#spin, shot.ago, seconds);
+    this.#throw.ago += seconds;
+    this.#throw.side = wrap(this.#thrownTo - around.heading - this.#turned);
 
     this.#rises = (around.ledge?.climbed ?? 0) > (this.#ledge?.climbed ?? 0);
     this.#ledge = around.ledge;
-    this.#suppressed = around.suppressed;
+    [this.#suppressed, this.#pinned] = [around.suppressed, around.pinned];
+    this.#dugIn = around.dugIn;
     this.#gunUp = around.gunUp;
     const stance = this.#stanceIn(around);
     const doing = this.#choose(around, aimed, stance);
@@ -181,6 +201,7 @@ export class Soldier implements Actor<Pose> {
       const lies = last !== undefined && down !== liesDown(last);
       this.#change = lies ? LIE_SECONDS : doing === "aim" ? AIM_SECONDS : CHANGE_SECONDS;
       if (doing === "brace" || doing === "blind") this.#change = UP_SECONDS;
+      if (doing === "throw") this.#change = lies ? RISE_SECONDS : READY_SECONDS;
     }
     [this.#doing, this.#stance] = [doing, stance];
     this.#turn(around.heading, seconds);
@@ -207,9 +228,11 @@ export class Soldier implements Actor<Pose> {
     const atGun = gun !== Gun.packed && this.#manner.setsUp;
     const handles = gun === Gun.ready ? "ready" : "mount";
     const ducks = dugIn || typeof stance === "object";
+    const throws = this.#throw.ago < throwMoves.THROW_SECONDS;
     if (ledge && ledge.climbed > 0) {
       if (ledge.climbed < 1) return "climb";
       if (atGun && !pinned && !ledge.below) return handles;
+      if (throws && !atGun && !this.#moving) return "throw";
       if (!this.#moving) return this.#chooseOnLedge(ledge, around, aimed);
     }
     // With a ledge, only those who stay on the floor set it up down there.
@@ -217,6 +240,7 @@ export class Soldier implements Actor<Pose> {
       if (pinned && ducks) return "huddle";
       return pinned && handles === "ready" ? "prone" : handles;
     }
+    if (throws) return !this.#moving ? "throw" : suppressed || pinned ? "duck" : "run";
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
     if (pinned) return "huddle";
@@ -258,6 +282,7 @@ export class Soldier implements Actor<Pose> {
   }
 
   #facing(heading: number): number | undefined {
+    if (this.#doing === "throw") return this.#thrownTo;
     if (!this.#ledge) return undefined;
     const { wall, climbed } = this.#ledge;
     if (climbed === 0) return this.#facingOnFloor(heading, wall);
@@ -304,9 +329,11 @@ export class Soldier implements Actor<Pose> {
     const moment = { shot, seconds, up };
     switch (this.#doing) {
       case "run":
-        return moves.run(rig, manner, phase, speed, shot);
+        return throwing(manner, moves.run(rig, manner, phase, speed, shot), this.#throw);
       case "duck":
-        return moves.duck(rig, manner, phase, speed, shot);
+        return throwing(manner, moves.duck(rig, manner, phase, speed, shot), this.#throw);
+      case "throw":
+        return toss(rig, manner, this.#throw, this.#footing(), seconds);
       case "stand":
         return moves.stand(rig, manner, seconds);
       case "aim":
@@ -351,6 +378,14 @@ export class Soldier implements Actor<Pose> {
           ? moves.man(rig, manner, this.#stance, moment)
           : moves.mount(rig, manner, up, this.#stance, moment);
     }
+  }
+
+  /** What they stand on to throw. */
+  #footing(): throwMoves.Footing {
+    if (this.#ledge?.climbed === 1) {
+      return this.#pinned || this.#ledge.below ? "below" : "edge";
+    }
+    return this.#suppressed && !this.#dugIn ? "kneel" : "stand";
   }
 
   /** On the ledge the gun stands on the bank, if there is one. */

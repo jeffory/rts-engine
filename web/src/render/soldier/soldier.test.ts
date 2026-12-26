@@ -7,6 +7,7 @@ import { bend, boneNumbers, type Pose } from "./pose.ts";
 import { giveJoints, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
 import { MODELS } from "./testing.ts";
+import { RELEASE_SECONDS, THROW_SECONDS } from "./throw-moves.ts";
 
 const FRAME = 1 / 60;
 const CALM: Situation = {
@@ -238,6 +239,75 @@ describe("a shot", () => {
     const actor = new Actor().live(1, 4);
     actor.soldier.fire(0);
     expect(actor.live(0.2, 4).doing).toBe("run");
+  });
+});
+
+describe("a throw", () => {
+  const PINNED = { suppressed: true, pinned: true };
+  const ON_LEDGE = { dugIn: true, ledge: { climbed: 1, up: 1, wall: 0, below: false } };
+
+  test("is over in time, and the arm is out when it lets go", () => {
+    for (const around of [{}, { suppressed: true }, PINNED, ON_LEDGE, { ...ON_LEDGE, ...PINNED }]) {
+      const actor = new Actor().live(1, 0, around);
+      const before = actor.doing;
+      actor.soldier.throw(0);
+      const { throws, swing } = actor.live(RELEASE_SECONDS, 0, around).soldier.pose();
+      expect([actor.doing, throws]).toEqual(["throw", 1]);
+      expect(swing).toBeCloseTo(0, 0);
+      actor.live(THROW_SECONDS - RELEASE_SECONDS + 1, 0, around);
+      expect([actor.doing, actor.soldier.pose().throws]).toEqual([before, 0]);
+    }
+  });
+
+  test("on the run does not stop the legs, and nobody throws while they crawl", () => {
+    const actor = new Actor().live(1, 4);
+    actor.soldier.throw(0);
+    expect(actor.live(RELEASE_SECONDS, 4).doing).toBe("run");
+    expect(actor.soldier.pose().throws).toBe(1);
+    const low = new Actor().live(1, 1.4, PINNED);
+    low.soldier.throw(0);
+    expect(low.live(0.3, 1.4, PINNED).doing).toBe("duck");
+    expect(low.live(THROW_SECONDS, 1.4, PINNED).doing).toBe("crawl");
+  });
+
+  test("brings those who lie up on one knee, and no further", () => {
+    const actor = new Actor().live(1, 0, PINNED);
+    actor.soldier.throw(0);
+    const { up, pitch } = actor.live(RELEASE_SECONDS, 0, PINNED).soldier.pose();
+    expect(up).toBeCloseTo(-0.41, 1);
+    expect(pitch).toBeLessThan(0.3);
+    actor.live(2, 0, PINNED);
+    for (let i = 61; i < actor.seen.length; i++) {
+      const [a, b] = [actor.seen[i - 1], actor.seen[i]];
+      if (!a || !b) continue;
+      expect(Math.abs(a.up - b.up), `hips, frame ${i}`).toBeLessThan(0.09);
+      expect(Math.abs(a.pitch - b.pitch), `body, frame ${i}`).toBeLessThan(0.2);
+    }
+  });
+
+  test("turns them to the target, and back again", () => {
+    const actor = new Actor().live(1);
+    actor.soldier.throw(2.5);
+    expect(actor.live(RELEASE_SECONDS).soldier.turned).toBeCloseTo(2.5, 1);
+    expect(actor.live(3).soldier.turned).toBe(0);
+  });
+
+  test("keeps the head of whoever is pinned in a trench below its edge", () => {
+    const around = { ...ON_LEDGE, ...PINNED };
+    const actor = new Actor().live(1, 0, around);
+    actor.soldier.throw(0);
+    actor.live(THROW_SECONDS, 0, around);
+    expect(Math.max(...actor.seen.slice(60).map(({ up }) => up))).toBeLessThan(-0.55);
+  });
+
+  test("is not for those whose gun is set up", () => {
+    for (const model of ["minigunner", "mortar"]) {
+      const gun = { gun: Gun.ready, gunUp: 1 };
+      const actor = new Actor(model).live(1, 0, gun);
+      actor.soldier.throw(0);
+      expect(actor.live(RELEASE_SECONDS, 0, gun).doing).toBe("ready");
+      expect(actor.soldier.pose().throws).toBe(0);
+    }
   });
 });
 

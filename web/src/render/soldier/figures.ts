@@ -7,7 +7,7 @@ import { place, underfoot, WALL_M } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
 import { bend, type Pose } from "./pose.ts";
-import { bonesIn, giveJoints, type Rig, WEAPON } from "./rig.ts";
+import { bonesIn, giveJoints, RIGHT_ARM, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
 
 /** Those who lie down follow the slope, measured this far out. */
@@ -61,5 +61,11 @@ export class SoldierFigures extends Figures<Pose> {
 
   override muzzle(copy: number): THREE.Vector3 | undefined {
     return this.#rig.muzzle && this.carried(copy, WEAPON, this.#rig.muzzle);
+  }
+
+  override hand(copy: number): THREE.Vector3 {
+    const { wrist, fingertips } = this.#rig.rightArm;
+    const palm = wrist.map((v, axis) => (v + (fingertips[axis] ?? v)) / 2);
+    return this.carried(copy, RIGHT_ARM + 2, palm);
   }
 }

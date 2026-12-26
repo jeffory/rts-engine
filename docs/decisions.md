@@ -557,7 +557,11 @@ Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab wit
 
 **He costs about 8% more per frame than the one before.** That is for a battle of 400, drawn as fast as the computer can: 140 frames per second instead of 152. Cutting him from 3,000 to 2,000 triangles gained 2%, so he keeps them.
 
-**Not yet:** the hands never let go, so nobody reloads or throws, and the dead keep hold of the rifle. The magazine is a loose piece of the model, so it can get a bone of its own.
+**To throw, the right hand lets go and the left one keeps the weapon.** The other way was to put the weapon on the back, but that takes longer than the throw, and the arm hides the weapon anyway. The hand goes round its shoulder on a circle, so a pose has only three more numbers for it: whether it throws, where on the circle it is, and how far the arm is stretched (`web/src/render/soldier/throw-moves.ts`). The arm goes back for a third of a second, and 0.6 s after the start the thing leaves the hand, above the head. Whatever is thrown has to appear there and then, so the time is a constant that others read. After 1.25 s both hands are back.
+
+**Only the upper body throws, so it works on the run too.** Whoever stands takes a step into it. Under fire they do it on one knee, and those who lie come up that far, because nobody throws well from their belly. In a trench they throw over the edge, and when pinned only the arm comes above it. Nobody lets go of a gun that is set up. The movement knows nothing of what is thrown, so smoke and grenades can share it.
+
+**Not yet:** nobody reloads, and the dead keep hold of the rifle. The magazine is a loose piece of the model, so it can get a bone of its own.
 
 ## The rest of the present army
 

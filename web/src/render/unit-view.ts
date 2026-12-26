@@ -510,6 +510,17 @@ export class UnitView {
     return copy === undefined ? undefined : figures?.muzzle(copy);
   }
 
+  /** Has someone begin to throw. It leaves their hand `RELEASE_SECONDS` later. */
+  throw(entity: number, bearing: number): void {
+    this.#walkers.get(entity)?.actor?.throw?.(bearing);
+  }
+
+  /** Where the hand is that throws, if that is in the picture. */
+  hand(entity: number): THREE.Vector3 | undefined {
+    const { figures, copy } = this.#walkers.get(entity) ?? {};
+    return copy === undefined ? undefined : figures?.hand(copy);
+  }
+
   /** Who is dead and where they are drawn, for tests. */
   fallen(
     ground: TerrainField,

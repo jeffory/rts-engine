@@ -281,7 +281,8 @@ export function aim(rig: Rig, manner: Manner, moment: Moment): Pose {
   );
 }
 
-function knees(rig: Rig): Pose {
+/** Down on the right knee. */
+export function knees(rig: Rig): Pose {
   return pose(rig, {
     up: -0.41,
     ahead: -0.03,

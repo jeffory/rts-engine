@@ -54,6 +54,8 @@ export interface Arm extends Reach {
    * body, and to the side of the helmet. */
   hanging: THREE.Matrix4;
   covering: THREE.Matrix4;
+  /** Takes the wrist to the origin, with the fingers up and the palm ahead. */
+  throwing: THREE.Matrix4;
 }
 
 /** Something to carry, and what takes it from its place in the model to... */
@@ -623,6 +625,7 @@ function armFrom(reach: Reach, side: 1 | -1): Arm {
       fingers: [-side * 0.25, 1, 0.3],
       palm: [-side, -0.2, 0],
     }),
+    throwing: grasp(reach, { wrist: [0, 0, 0], fingers: [0, 1, 0.3], palm: [0, 0, -1] }),
   };
 }
 
