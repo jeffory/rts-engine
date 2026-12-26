@@ -2,7 +2,7 @@
 //! make way by themselves. Where somebody does not, no work is done.
 
 use super::digging::cell_at;
-use super::{Order, Unit, World};
+use super::{Landscape, Order, Unit, World};
 use crate::command::PlayerId;
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
@@ -279,22 +279,22 @@ impl World {
 
     /// What keeps people from building something that is not finished.
     pub(super) fn obstacle_at(&self, s: &Structure) -> Option<Obstacle> {
-        self.obstacle_on(s.owner, s.kind, s.site, |e| self.judge_obstacle(s.owner, e))
+        let cells = s.site.cells(self.data.structure(s.kind), &self.terrain);
+        let wreck = |&(x, z): &(usize, usize)| self.terrain.surface(x, z) == Surface::Wreck;
+        if cells.iter().any(wreck) {
+            return Some(Obstacle::Wreck);
+        }
+        self.who_blocks(s.owner, s.kind, s.site, |e| self.judge_obstacle(s.owner, e))
     }
 
     /// Nobody knows of those in the way whom they do not see.
-    fn obstacle_on(
+    fn who_blocks(
         &self,
         owner: PlayerId,
         kind: StructureKindId,
         site: Site,
         judge: impl Fn(usize) -> Obstacle,
     ) -> Option<Obstacle> {
-        let cells = site.cells(self.data.structure(kind), &self.terrain);
-        let wreck = |&(x, z): &(usize, usize)| self.terrain.surface(x, z) == Surface::Wreck;
-        if cells.iter().any(wreck) {
-            return Some(Obstacle::Wreck);
-        }
         let here = self.who_is_on(Ground::Site(kind, site));
         let here = here.filter(|&e| self.is_seen(owner, &self.entities[e]));
         here.fold(None, |worst, e| self.worse(judge(e), worst))
@@ -560,18 +560,20 @@ impl World {
         Some(grid.centre(better.unwrap_or(nearest)))
     }
 
-    /// Whether a player can have something built here: the height of its floor,
-    /// if the ground is good, and who is in the way.
-    pub fn look_at_site(
+    /// Whether a player can have something built on this ground: the height of its
+    /// floor, if it is good, and who is in the way.
+    pub(crate) fn look_at_site(
         &self,
+        land: &Landscape,
         player: PlayerId,
         kind: StructureKindId,
         site: Site,
     ) -> (Option<i32>, Option<Obstacle>) {
-        let floor = self.floor_for(kind, site);
+        // Wrecks are no good ground.
+        let floor = self.floor_on(land, kind, site);
         let obstacle = floor.and_then(|_| {
             let judge = |e| self.foresee(player, Ground::Site(kind, site), e);
-            self.obstacle_on(player, kind, site, judge)
+            self.who_blocks(player, kind, site, judge)
         });
         (floor, obstacle)
     }

@@ -8,6 +8,7 @@
 use crate::TICK_RATE;
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Turn, Vec2};
+use crate::hash::Added;
 use crate::terrain::{Surface, Terrain, cell_centre_cm};
 use alloc::format;
 use alloc::string::String;
@@ -278,12 +279,17 @@ impl Site {
             .collect()
     }
 
-    /// The height its floor would have, or nothing if the ground is no good.
-    pub fn floor_cm(self, kind: &StructureKind, terrain: &Terrain) -> Option<i32> {
+    /// Whether it is far enough from the edge of the map.
+    pub fn is_on_map(self, terrain: &Terrain) -> bool {
         let edge = Fx::from_cm(EDGE_CM);
         let last = Fx::from_int(terrain.size() as i32) - edge;
         let inside = |v: Fx| v >= edge && v <= last;
-        if !inside(self.at.x) || !inside(self.at.z) {
+        inside(self.at.x) && inside(self.at.z)
+    }
+
+    /// The height its floor would have, or nothing if the ground is no good.
+    pub fn floor_cm(self, kind: &StructureKind, terrain: &Terrain) -> Option<i32> {
+        if !self.is_on_map(terrain) {
             return None;
         }
         let cells = self.cells(kind, terrain);
@@ -316,6 +322,8 @@ pub struct Structure {
     pub garrison: Option<UnitId>,
     /// Nobody can use the door before this tick.
     pub door_from: u32,
+    /// It cannot be here, but those who planned it had not seen why.
+    pub unseen: Added<bool>,
 }
 
 #[cfg(test)]

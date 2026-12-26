@@ -86,6 +86,12 @@ pub struct Landscape<'a> {
 }
 
 impl Landscape<'_> {
+    pub fn ground_cm(&self, at: Vec2) -> i32 {
+        let last = Fx::from_int(self.terrain.size() as i32) - Fx::from_raw(1);
+        let [x, z] = [at.x, at.z].map(|v| v.clamp(Fx::ZERO, last));
+        self.cover.ground_cm(self.terrain, Vec2::new(x, z))
+    }
+
     /// The structure that a place is on, if it is finished.
     fn walls_at(&self, at: Vec2) -> Option<(&Structure, &StructureKind)> {
         let all = self.structures.iter().filter(|s| s.finished);

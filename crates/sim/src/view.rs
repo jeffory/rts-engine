@@ -6,7 +6,7 @@ use crate::command::{PlayerId, UnitId};
 use crate::cover::CoverMap;
 use crate::fx::{Fx, Vec2};
 use crate::nav::{Cell, NavGrid};
-use crate::query::{STRUCTURE_WORDS, write_structure};
+use crate::query::{FLOOR_WORD, STRUCTURE_WORDS, write_structure};
 use crate::sight::Eyes;
 use crate::smoke::Cloud;
 use crate::structure::{Structure, StructureId};
@@ -99,6 +99,20 @@ impl View {
     /// The structures that the player knows of, as they were seen last.
     pub(crate) fn structures(&self) -> Vec<Structure> {
         self.structures.iter().map(|k| k.seen.clone()).collect()
+    }
+
+    /// The same, but with what the player has only just ordered.
+    pub(crate) fn structures_in(&self, world: &World) -> Vec<Structure> {
+        let own = world.structures().iter();
+        let own = own.filter(|s| self.always_knows(world, s));
+        let mut all: Vec<Structure> = own.cloned().collect();
+        let others = self.structures.iter().filter(|k| !k.own_plan);
+        for k in others {
+            if all.iter().all(|s| s.id != k.seen.id) {
+                all.push(k.seen.clone());
+            }
+        }
+        all
     }
 
     /// What the player knows of the ground, with those structures on it.
@@ -269,7 +283,16 @@ impl View {
             }
             let known = known.next_if(|k| k.seen.id == s.id);
             if self.always_knows(world, s) {
-                out.extend(write_structure(world, s));
+                let mut words = write_structure(world, s);
+                if world.has_fog() && !s.finished && s.health == Fx::ZERO {
+                    // Nobody has looked yet how the ground there is by now.
+                    let floor = s
+                        .site
+                        .floor_cm(world.data().structure(s.kind), &self.terrain);
+                    words[FLOOR_WORD] =
+                        floor.unwrap_or_else(|| self.landscape(world, &[]).ground_cm(s.site.at));
+                }
+                out.extend(words);
             } else if let Some(known) = known {
                 out.extend(known.words);
             }

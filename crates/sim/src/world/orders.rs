@@ -612,8 +612,7 @@ impl World {
         match *self.units.get(usize::from(unit.0))?.orders.front()? {
             Order::Dig { trench } => {
                 let plan = self.plan(trench)?;
-                let ground = if plan.is_wall() { known } else { &self.terrain };
-                let percent = percent_dug(ground, &plan.sections);
+                let percent = percent_dug(known, &plan.sections);
                 Some((percent, plan.finished))
             }
             Order::Build { structure, .. } => {

@@ -27,6 +27,7 @@ mod rests;
 mod route;
 mod smoke;
 mod tactics;
+mod unseen;
 mod watch;
 mod wrecks;
 
@@ -798,6 +799,7 @@ impl World {
         self.stand_guard();
         self.handle_guns();
         self.use_doors();
+        self.look_at_unseen();
         self.make_way();
         self.move_everyone();
         self.flatten_walls();

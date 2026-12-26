@@ -1,10 +1,11 @@
 //! Putting structures up, mending them, and what happens when one falls.
 
-use super::{Event, Order, World};
+use super::{Event, Landscape, Order, World};
 use crate::command::PlayerId;
 use crate::crowd::Circle;
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use alloc::vec::Vec;
 
@@ -39,12 +40,18 @@ impl World {
         self.structures.iter().find(|s| s.id == id)
     }
 
-    /// The height of the floor if a structure can be put here, or nothing.
-    pub fn floor_for(&self, kind: StructureKindId, site: Site) -> Option<i32> {
+    /// The height of the floor if a structure can be put on this ground, or
+    /// nothing.
+    pub(super) fn floor_on(
+        &self,
+        land: &Landscape,
+        kind: StructureKindId,
+        site: Site,
+    ) -> Option<i32> {
         let def = self.data.structure(kind);
-        let floor = site.floor_cm(def, &self.terrain)?;
+        let floor = site.floor_cm(def, land.terrain)?;
         let ring = site.around(def, Fx::ZERO, Fx::from_int(1));
-        let crowded = self.structures.iter().any(|other| {
+        let crowded = land.structures.iter().any(|other| {
             let other_def = self.data.structure(other.kind);
             let close = |p: Vec2| other.site.distance(other_def, p) < Fx::from_cm(GAP_CM);
             close(site.at) || ring.iter().any(|&p| close(p))
@@ -52,8 +59,13 @@ impl World {
         (!crowded).then_some(floor)
     }
 
-    fn found(&mut self, owner: PlayerId, kind: StructureKindId, site: Site) -> Option<usize> {
-        let floor_cm = self.floor_for(kind, site)?;
+    fn found(
+        &mut self,
+        owner: PlayerId,
+        kind: StructureKindId,
+        site: Site,
+        floor_cm: i32,
+    ) -> Option<usize> {
         let id = StructureId(self.next_structure);
         self.next_structure = self.next_structure.checked_add(1)?;
         self.structures.push(Structure {
@@ -66,6 +78,7 @@ impl World {
             finished: false,
             garrison: None,
             door_from: 0,
+            unseen: Added(None),
         });
         self.structure_changes += 1;
         Some(self.structures.len() - 1)
@@ -78,11 +91,14 @@ impl World {
         site: Site,
     ) -> Option<StructureId> {
         let owned = self.structures.iter().filter(|s| s.owner == owner).count();
-        let (_, obstacle) = self.look_at_site(owner, kind, site);
+        let (floor, obstacle) = self.look_at_site(&self.landscape(), owner, kind, site);
+        let unseen = floor.is_none() && self.may_not_know(owner, kind, site);
         if owned >= MOST_PER_PLAYER || obstacle.is_some_and(|o| o.stays()) {
             return None;
         }
-        let at = self.found(owner, kind, site)?;
+        let floor = floor.or_else(|| unseen.then(|| self.ground_cm(site.at)))?;
+        let at = self.found(owner, kind, site, floor)?;
+        self.structures[at].unseen = Added(unseen.then_some(true));
         Some(self.structures[at].id)
     }
 
@@ -93,7 +109,8 @@ impl World {
         kind: StructureKindId,
         site: Site,
     ) -> Option<StructureId> {
-        let at = self.found(owner, kind, site)?;
+        let floor = self.floor_on(&self.landscape(), kind, site)?;
+        let at = self.found(owner, kind, site, floor)?;
         self.complete(at);
         self.step_out_of(at);
         Some(self.structures[at].id)
@@ -176,7 +193,7 @@ impl World {
             };
             let blocked = {
                 let s = &self.structures[s];
-                !s.finished && self.obstacle_at(s).is_some()
+                !s.finished && (s.unseen.0.is_some() || self.obstacle_at(s).is_some())
             };
             let mut working = 0;
             for m in 0..self.units[i].members.len() {

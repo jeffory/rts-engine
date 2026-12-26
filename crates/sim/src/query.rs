@@ -118,8 +118,9 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         }
         Query::Trenches => write_trenches(world, view, out),
         Query::TrenchPreview { player, line_cm } => {
-            let sections = lay_out(world.terrain(), line_cm);
-            write_preview(world, world.terrain(), *player, &sections, out);
+            let ground = known.map_or(world.terrain(), View::terrain);
+            let sections = lay_out(ground, line_cm);
+            write_preview(world, ground, *player, &sections, out);
         }
         Query::WallPreview { player, line_cm } => {
             let ground = known.map_or(world.terrain(), View::terrain);
@@ -148,10 +149,12 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             let at = Vec2::from_cm(*at_cm);
             let site = Site::new(at, Vec2::from_cm(*towards_cm));
             let kind = world.data().find_structure(kind);
-            let answer = kind.map(|kind| world.look_at_site(*player, kind, site));
+            let walls = known.map(|v| v.structures_in(world)).unwrap_or_default();
+            let land = known.map_or(world.landscape(), |v| v.landscape(world, &walls));
+            let answer = kind.map(|kind| world.look_at_site(&land, *player, kind, site));
             let (floor, obstacle) = answer.unwrap_or_default();
             let fits = floor.is_some() && !obstacle.is_some_and(|o| o.stays());
-            let floor = floor.unwrap_or_else(|| world.ground_cm(at));
+            let floor = floor.unwrap_or_else(|| land.ground_cm(at));
             out.extend([i32::from(fits), floor, pack_obstacle(obstacle)]);
         }
         Query::Places {
@@ -276,12 +279,10 @@ fn write_preview(
 /// Plans are only known to those who made them, and the damage to a finished
 /// trench to those who have seen it. Of such a one a player gets nothing else.
 pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i32>) {
+    // Something can be on the line that nobody has seen.
+    let known = view.filter(|_| world.has_fog());
+    let terrain = known.map_or(world.terrain(), View::terrain);
     for plan in world.all_trenches() {
-        // Somebody else's wall can be on the line, where nobody has seen it.
-        let terrain = match view {
-            Some(view) if plan.is_wall() => view.terrain(),
-            _ => world.terrain(),
-        };
         let own = view.is_none_or(|v| plan.owner == Some(v.player()));
         let sections = plan.sections.iter().enumerate();
         let (dug, sections): (i32, Vec<_>) = match view.filter(|_| plan.finished) {
@@ -402,6 +403,8 @@ fn write_battle(world: &World, out: &mut Vec<i32>) {
 
 /// See `write_structure`.
 pub const STRUCTURE_WORDS: usize = 13;
+/// Where the height of the floor is among them.
+pub const FLOOR_WORD: usize = 6;
 
 /// Its id, owner and kind, x and z in centimetres, the way it faces as
 /// x | z << 16 where 1 is 16384, the height of its floor in centimetres, its

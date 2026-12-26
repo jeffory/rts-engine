@@ -96,8 +96,9 @@ impl World {
     pub(super) fn plan_sections(
         &mut self,
         owner: PlayerId,
-        sections: Vec<Section>,
+        mut sections: Vec<Section>,
     ) -> Option<TrenchId> {
+        self.mark_unseen(owner, &mut sections);
         let plans = self.trenches().into_iter();
         let owned = plans.filter(|p| p.owner == Some(owner)).count();
         if owned >= MOST_PLANS_PER_PLAYER || !sections.iter().any(|s| s.is_open(&self.terrain)) {
@@ -155,6 +156,7 @@ impl World {
         let mut sections = self.trenches.remove(plan).sections;
         self.trench_changes += 1;
         sections.retain(|s| match s.is_wall() {
+            _ if s.is_unseen() => false,
             true => s.stands(&self.terrain),
             false => s.valid && s.is_done(&self.terrain),
         });
@@ -231,7 +233,7 @@ impl World {
                 && blocked[*k].is_none()
                 && self.free_spot(unit, plan, *k, &taken, |_| true).is_some()
                 && useful(*k)
-                && reachable(s.at)
+                && (s.is_unseen() || reachable(s.at))
         });
         open.min_by_key(|(k, s)| ((s.at - from).length(), *k))
             .map(|(_, s)| s.at)
@@ -362,6 +364,10 @@ impl World {
         reachable: impl Fn(Vec2) -> bool,
     ) -> Option<Vec2> {
         let section = &plan.sections[k];
+        if section.is_unseen() {
+            // They go there to look. Whether they can is not known.
+            return free_spot(k, section, taken);
+        }
         if section.is_wall() {
             let room = busy_with(k, taken) < MOST_BESIDE;
             return room.then(|| self.spot_beside(unit, plan, k, taken, reachable))?;
@@ -637,6 +643,9 @@ impl World {
         } else if me.goal.is_none() && !self.units[unit].pinned {
             if (me.pos - task.at).length() > Fx::from_cm(REACH_CM) {
                 me.start(task, me.below);
+                return;
+            }
+            if section.is_unseen() {
                 return;
             }
             if me.below || section.is_wall() {

@@ -60,6 +60,9 @@ pub struct Section {
     work: Fx,
     /// It is part of a low wall. That goes up on what is the floor of others.
     wall: Added<bool>,
+    /// There was nothing to do here when it was planned, but whoever did that had
+    /// not seen it. It counts as open until one of them does. False from then on.
+    unseen: Added<bool>,
 }
 
 /// Cuts a line into sections. The first ones are at the start of the line.
@@ -74,10 +77,7 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
         }
     });
     for section in &mut sections {
-        section.valid &= section.floor.iter().all(|&(x, z)| {
-            let surface = terrain.surface(usize::from(x), usize::from(z));
-            !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
-        });
+        section.valid &= section.is_earth(terrain);
         section.begun = section.is_done(terrain);
     }
     sections
@@ -96,9 +96,6 @@ fn lay_out_line(
     }
     let length = line_length_cm(line);
     let count = ((length + 50) / 100).max(1);
-    let size = Fx::from_int(terrain.size() as i32);
-    let edge = Fx::from_cm(EDGE_CM);
-    let inside = |v: Fx| v >= edge && v <= size - edge;
     let mut sections: Vec<Section> = (0..count)
         .map(|k| {
             let middle = (2 * i64::from(k) + 1) * i64::from(length) / (2 * i64::from(count));
@@ -106,8 +103,9 @@ fn lay_out_line(
             Section {
                 at,
                 along,
-                valid: inside(at.x) && inside(at.z),
+                valid: is_on_map(terrain, at),
                 begun: false,
+                unseen: Added(None),
                 floor: Vec::new(),
                 bank: Vec::new(),
                 work: Fx::ZERO,
@@ -122,6 +120,13 @@ fn lay_out_line(
         put(section, (x as u16, z as u16), distance);
     }
     sections
+}
+
+fn is_on_map(terrain: &Terrain, at: Vec2) -> bool {
+    let size = Fx::from_int(terrain.size() as i32);
+    let edge = Fx::from_cm(EDGE_CM);
+    let inside = |v: Fx| v >= edge && v <= size - edge;
+    inside(at.x) && inside(at.z)
 }
 
 /// How much of what can be dug has been dug, in percent. This is 100 only if
@@ -298,7 +303,51 @@ impl Section {
         }
         let left = || self.left_cm(terrain).max(1);
         let to_dig = |done: bool| if done { 0 } else { left() };
-        self.valid.then(|| to_dig(self.is_done(terrain)))
+        // What is in the way was not known when this was planned.
+        let valid = match self.is_unseen() {
+            true => self.is_earth(terrain),
+            false => self.valid,
+        };
+        valid.then(|| to_dig(self.is_done(terrain)))
+    }
+
+    /// Whether there is nothing in the way that nobody can dig up.
+    fn is_earth(&self, terrain: &Terrain) -> bool {
+        self.floor.iter().all(|&(x, z)| {
+            let surface = terrain.surface(x.into(), z.into());
+            !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
+        })
+    }
+
+    pub fn is_unseen(&self) -> bool {
+        self.unseen.0 == Some(true)
+    }
+
+    /// There is nothing to do here, but whoever plans it does not know that.
+    pub fn keep_unseen(&mut self) {
+        self.unseen = Added(Some(true));
+    }
+
+    /// Now they do, and it is as if they had known when they planned it. By now
+    /// there may be something to do.
+    pub fn find_out(&mut self, terrain: &Terrain) {
+        self.unseen = Added(Some(false));
+        if !self.is_wall() {
+            self.valid = self.is_on_map(terrain) && self.is_earth(terrain);
+        }
+        if self.is_open(terrain) {
+            self.unseen = Added(None);
+        }
+    }
+
+    /// Whether there never was anything to do here for those who planned it.
+    pub fn is_left_out(&self) -> bool {
+        self.unseen.0 == Some(false) || !self.valid
+    }
+
+    /// Whether it is far enough from the edge of the map.
+    pub fn is_on_map(&self, terrain: &Terrain) -> bool {
+        is_on_map(terrain, self.at)
     }
 
     /// Whether it is trench everywhere, and nowhere much too shallow. Shells
@@ -319,8 +368,11 @@ impl Section {
         })
     }
 
-    /// Whether there is anything for a digger to do.
+    /// Whether there is anything for a digger to do, as far as their side knows.
     pub fn is_open(&self, terrain: &Terrain) -> bool {
+        if self.is_unseen() {
+            return true;
+        }
         if self.is_wall() {
             return self.to_dig_cm(terrain).is_some_and(|left| left > 0);
         }
