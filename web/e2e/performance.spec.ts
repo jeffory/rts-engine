@@ -132,7 +132,8 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
     window.rts?.select([...new Set(units)]);
     window.rts?.camera({ x: 128, z: 104, distance: 90 });
   });
-  await page.mouse.move(960, 500);
+  // Nobody walks past here. With an enemy under the mouse F would attack, and nobody would go there.
+  await page.mouse.move(720, 320);
   await page.waitForTimeout(1000);
   await page.evaluate(() => window.rts?.resume());
   const shown = frameGaps(page, 6000);
