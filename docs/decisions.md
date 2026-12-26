@@ -613,6 +613,18 @@ Known limits:
 - A tank that drives lengthwise over a trench floats on it as if on planks. It is about as wide as the trench, so that shows mostly from low down.
 - A tank that comes at a trench at a flat angle turns to cross it more directly, and slows down for that turn while it is on top of it.
 
+## A ledge to shoot from
+
+**A ledge runs along both walls of a trench, one metre above the floor.** From the floor to the top of the bank it is 2.3 m, so nobody could see over it, let alone shoot. Real trenches have a fire step for that. The project owner chose it from five options that were built in the browser: this one, boxes under each soldier, a walkway of planks, and nothing but the ledge. Every four or five metres something half as high stands in front of it to get up by, which is a crate, a few sandbags or a board on two posts.
+
+**The mesher builds it from the same lines as the boards on the walls.** So it needs no rules of its own: it is there once a trench is finished, it goes together with the walls when a shell breaks them, and it adds no draw call and no shader. Its corners are cut like a picture frame. The walls just outside a chunk are looked at for that, so two chunks agree about a corner that lies between them. Where a trench has only one cell left there is no room for it.
+
+**The low steps are laid out so that none is beside or opposite another.** They stand in every cell where x + 2z can be divided by five. That holds for trenches in any direction, and each chunk can work it out alone. The first try counted along the wall instead, and that went wrong where a wall runs diagonally.
+
+**Nothing lies on top of the ledge.** The picture that was chosen had boxes and sandbags up there, but soldiers stand wherever the simulation puts them, and would stand inside those. What varies instead are the low steps, the shades and gaps of the planks, and here and there a board is missing.
+
+**The floor between both sides is about 0.75 m wide, and 0.4 m beside a low step.** That is enough for one at a time. Making trenches wider would change cover and what fits over them.
+
 ## Sound
 
 **The sounds are generated, by three models.** The project owner asked for Comfy Cloud. Four models made the same rifle shot, tank gun and explosion, and they were compared by measuring and by looking at their spectra. Pika SFX makes the cleanest single shots, impacts and cries. ElevenLabs v3 lets a sound die away naturally, and is best at spades, hammers and anything that goes on. Mirelo SFX 2.0 made one good tank gun and one good explosion. Stable Audio 3 cost least, but its shots were clipped or cut off, so none of it is used.

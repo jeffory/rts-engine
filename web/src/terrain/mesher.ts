@@ -9,7 +9,9 @@
  */
 
 import { CHUNK, chunkArea, Surface, type TerrainField } from "./field.ts";
+import { List } from "./list.ts";
 import { hash, layeredNoise, noise } from "./noise.ts";
+import { frontOf, type Point, type Stretch, TimberBuilder, type TimberMesh } from "./timber.ts";
 
 export interface GroundMesh {
   position: Float32Array<ArrayBuffer>;
@@ -21,19 +23,14 @@ export interface GroundMesh {
   index: Uint16Array<ArrayBuffer>;
 }
 
-export interface TimberMesh {
-  position: Float32Array<ArrayBuffer>;
-  normal: Float32Array<ArrayBuffer>;
-  colour: Uint8Array<ArrayBuffer>;
-  index: Uint16Array<ArrayBuffer>;
-}
-
 export interface ChunkMesh {
   chunk: number;
   ground: GroundMesh;
   /** Vertices from here on belong to walls. */
   groundVertices: number;
   timber: TimberMesh;
+  /** Where one can stand to shoot out of a trench, `LEDGE_NUMBERS` for each stretch. */
+  ledge: Float32Array<ArrayBuffer>;
   /** One 4x4 matrix each. */
   grass: Float32Array<ArrayBuffer>;
   stones: Float32Array<ArrayBuffer>;
@@ -52,6 +49,11 @@ const JITTER_M = 0.12;
 const LEAN_M = 0.2;
 const CRAG_M = 3;
 
+const EAST_AND_SOUTH = [
+  [1, 0],
+  [0, 1],
+] as const;
+
 /** Chance of a stone in a cell, by surface. */
 const STONES: Readonly<Record<number, number>> = {
   [Surface.Soil]: 0.05,
@@ -61,53 +63,9 @@ const STONES: Readonly<Record<number, number>> = {
   [Surface.Scorched]: 0.12,
 };
 
-/** A plain array that grows, for output whose size is not known in advance. */
-class List {
-  #data = new Float32Array(4096);
-  length = 0;
-
-  push(...values: number[]): void {
-    if (this.length + values.length > this.#data.length) {
-      const larger = new Float32Array(this.#data.length * 2);
-      larger.set(this.#data);
-      this.#data = larger;
-    }
-    for (const value of values) this.#data[this.length++] = value;
-  }
-
-  at(i: number): number {
-    return this.#data[i] ?? 0;
-  }
-
-  add(i: number, value: number): void {
-    this.#data[i] = this.at(i) + value;
-  }
-
-  set(i: number, values: readonly number[]): void {
-    this.#data.set(values, i);
-  }
-
-  floats(): Float32Array<ArrayBuffer> {
-    return this.#data.slice(0, this.length);
-  }
-
-  /** Rounds 0..1 to 0..255. */
-  bytes(): Uint8Array<ArrayBuffer> {
-    const bytes = new Uint8Array(this.length);
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.min(1, Math.max(0, this.at(i))) * 255 + 0.5;
-    }
-    return bytes;
-  }
-
-  indices(): Uint16Array<ArrayBuffer> {
-    const indices = new Uint16Array(this.length);
-    indices.set(this.#data.subarray(0, this.length));
-    return indices;
-  }
-}
-
-type Point = readonly [x: number, y: number, z: number];
+/** A cell and its two vertices along the border with the next one. */
+type Side = readonly [x: number, z: number, first: number, second: number];
+type Way = readonly [x: number, z: number];
 
 export function buildChunk(field: TerrainField, chunk: number): ChunkMesh {
   return new ChunkBuilder(field, chunk).build();
@@ -142,6 +100,7 @@ class ChunkBuilder {
     this.#fillCells();
     const groundVertices = this.#position.length / 3;
     this.#raiseWalls();
+    const ledge = this.#lineTrenches();
     this.#layBoards();
     return {
       chunk: this.#chunk,
@@ -154,6 +113,7 @@ class ChunkBuilder {
       },
       groundVertices,
       timber: this.#timber.finish(),
+      ledge,
       ...this.#scatter(),
     };
   }
@@ -360,17 +320,8 @@ class ChunkBuilder {
   #raiseWalls(): void {
     for (let z = 0; z < CHUNK; z++) {
       for (let x = 0; x < CHUNK; x++) {
-        if (this.#isWall(x, z, x + 1, z)) {
-          this.#wall(
-            [x, z, this.#vertex(x, z, 1, 0), this.#vertex(x, z, 1, 1)],
-            [x + 1, z, this.#vertex(x + 1, z, 0, 0), this.#vertex(x + 1, z, 0, 1)],
-          );
-        }
-        if (this.#isWall(x, z, x, z + 1)) {
-          this.#wall(
-            [x, z, this.#vertex(x, z, 1, 1), this.#vertex(x, z, 0, 1)],
-            [x, z + 1, this.#vertex(x, z + 1, 1, 0), this.#vertex(x, z + 1, 0, 0)],
-          );
+        for (const [ox, oz] of EAST_AND_SOUTH) {
+          if (this.#isWall(x, z, x + ox, z + oz)) this.#wall(...this.#sides(x, z, ox));
         }
         this.#fillGap(x, z);
       }
@@ -381,28 +332,28 @@ class ChunkBuilder {
     }
   }
 
-  /** Joins two cells. Each side is its cell and its vertices along the border. */
-  #wall(
-    [ax, az, a0, a1]: readonly [number, number, number, number],
-    [bx, bz, b0, b1]: readonly [number, number, number, number],
-  ): void {
-    const { height, surface } = this.#field;
-    const [cellA, cellB] = [this.#cell(ax, az), this.#cell(bx, bz)];
-    const aIsHigher = (height[cellA] ?? 0) > (height[cellB] ?? 0);
-    this.#quad([a0, a1, b0, b1], aIsHigher);
-    const [low, high] = aIsHigher ? [cellB, cellA] : [cellA, cellB];
-    if (surface[low] !== Surface.Trench || surface[high] === Surface.Masonry) return;
-    const [top, foot] = aIsHigher
-      ? [[a0, a1] as const, [b0, b1] as const]
+  /** Both sides of the border between a cell and the one to its east or south. */
+  #sides(x: number, z: number, east: number): [Side, Side] {
+    const here = (right: number, down: number) => this.#vertex(x, z, right, down);
+    const next = (right: number, down: number) => this.#vertex(x + east, z + 1 - east, right, down);
+    return east
+      ? [
+          [x, z, here(1, 0), here(1, 1)],
+          [x + 1, z, next(0, 0), next(0, 1)],
+        ]
       : [
-          [b0, b1],
-          [a0, a1],
+          [x, z, here(1, 1), here(0, 1)],
+          [x, z + 1, next(1, 0), next(0, 0)],
         ];
-    const line = [top[0], top[1], foot[0], foot[1]].map((v) => this.#point(v ?? 0));
-    this.#timber.line(line as [Point, Point, Point, Point], [
-      aIsHigher ? bx - ax : ax - bx,
-      aIsHigher ? bz - az : az - bz,
-    ]);
+  }
+
+  #heightOf([x, z]: Side): number {
+    return this.#field.height[this.#cell(x, z)] ?? 0;
+  }
+
+  /** Joins two cells. */
+  #wall(a: Side, b: Side): void {
+    this.#quad([a[2], a[3], b[2], b[3]], this.#heightOf(a) > this.#heightOf(b));
   }
 
   /** Four vertices of its own, so the wall is lit as a flat face. */
@@ -462,6 +413,54 @@ class ChunkBuilder {
   #fillGapAtMapEdge(cx: number, cz: number): void {
     if (this.#onMap(cx, cz)) return;
     this.#fillGap(cx, cz);
+  }
+
+  /** Lines the walls of finished trenches, and puts a ledge in front of them. */
+  #lineTrenches(): Float32Array<ArrayBuffer> {
+    const stretches: { stretch: Stretch; feet: readonly [number, number]; low: Side }[] = [];
+    /** The ways into the trench from all stretches that meet at a corner of its floor. */
+    const ways = new Map<number, Way[]>();
+    // Those just outside tell how the corners at the border turn.
+    for (let z = -1; z <= CHUNK; z++) {
+      for (let x = -1; x <= CHUNK; x++) {
+        for (const [ox, oz] of EAST_AND_SOUTH) {
+          if (x + ox > CHUNK || z + oz > CHUNK || !this.#isWall(x, z, x + ox, z + oz)) continue;
+          const [a, b] = this.#sides(x, z, ox);
+          const [low, high] = this.#heightOf(a) > this.#heightOf(b) ? [b, a] : [a, b];
+          if (!this.#isTrench(low[0], low[1])) continue;
+          if (this.#field.surface[this.#cell(high[0], high[1])] === Surface.Masonry) continue;
+          const mine = x >= 0 && z >= 0 && x < CHUNK && z < CHUNK;
+          const feet = [low[2], low[3]] as const;
+          const line = [high[2], high[3], ...feet].map((v) => this.#point(v));
+          const [t0, t1, f0, f1] = line as [Point, Point, Point, Point];
+          const facing: Way = [low[0] - high[0], low[1] - high[1]];
+          if (mine) this.#timber.line([t0, t1, f0, f1], facing);
+          // Where the trench has only one cell left there is no room for it.
+          if (!this.#isTrench(low[0] + facing[0], low[1] + facing[1])) continue;
+          if (t0[1] + t1[1] - f0[1] - f1[1] < 2) continue;
+          const stretch = stretchOf(f0, f1, facing);
+          for (const foot of feet) ways.set(foot, [...(ways.get(foot) ?? []), stretch.normal]);
+          if (mine) {
+            stretches.push({ stretch, feet: stretch.a === f0 ? feet : [feet[1], feet[0]], low });
+          }
+        }
+      }
+    }
+    const ledge = new List();
+    for (const { stretch, feet, low } of stretches) {
+      const { a, b, normal } = stretch;
+      [stretch.outA, stretch.joinsA] = cornerOf(ways.get(feet[0]) ?? [], normal);
+      [stretch.outB, stretch.joinsB] = cornerOf(ways.get(feet[1]) ?? [], normal);
+      const [x, z] = [this.#left + low[0], this.#top + low[1]];
+      const side =
+        (Math.abs(normal[0]) > Math.abs(normal[1]) ? 1 : 0) + (normal[0] > -normal[1] ? 2 : 0);
+      const seed = x * 4 + z * 1012 + side;
+      this.#timber.ledge(stretch, seed);
+      // Never in two cells side by side, whichever way the trench runs.
+      if ((x + 2 * z) % 5 === 0 && frontOf(stretch) > 0.75) this.#timber.step(stretch, seed);
+      ledge.push(...a, ...b, ...normal);
+    }
+    return ledge.floats();
   }
 
   /** Slats along the middle of finished trenches. */
@@ -536,86 +535,22 @@ class ChunkBuilder {
   }
 }
 
-/** Planks, posts and floor slats, all plain boxes. */
-class TimberBuilder {
-  readonly #position = new List();
-  readonly #normal = new List();
-  readonly #colour = new List();
-  readonly #index = new List();
+/** With the trench to the right of the way from `a` to `b`. */
+function stretchOf(f0: Point, f1: Point, facing: Way): Stretch {
+  const right = -(f1[2] - f0[2]) * facing[0] + (f1[0] - f0[0]) * facing[1];
+  const [a, b] = right > 0 ? [f0, f1] : [f1, f0];
+  const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+  const length = Math.hypot(dx, dz) || 1;
+  const normal = [-dz / length, dx / length] as const;
+  return { a, b, normal, outA: normal, outB: normal, joinsA: false, joinsB: false };
+}
 
-  /** Lines one stretch of wall. `facing` points into the trench. */
-  line([t0, t1, f0, f1]: [Point, Point, Point, Point], facing: readonly [number, number]): void {
-    const [top, foot] = [(t0[1] + t1[1]) / 2, (f0[1] + f1[1]) / 2];
-    const [dx, dz] = [f1[0] - f0[0], f1[2] - f0[2]];
-    const length = Math.hypot(dx, dz);
-    if (top - foot < 1 || length < 0.15) return;
-    const along = Math.atan2(dz, dx);
-    // Square to the wall, on the side that faces into the trench.
-    const side = Math.sign(-dz * facing[0] + dx * facing[1]) || 1;
-    const [nx, nz] = [(-dz / length) * side, (dx / length) * side];
-    const seed = Math.round(f0[0] * 8 + f0[2] * 131);
-    const at = (t: number, out: number): Point => [
-      (f0[0] + f1[0]) * 0.5 * (1 - t) + (t0[0] + t1[0]) * 0.5 * t + nx * out,
-      foot + (top - foot) * t,
-      (f0[2] + f1[2]) * 0.5 * (1 - t) + (t0[2] + t1[2]) * 0.5 * t + nz * out,
-    ];
-    for (let k = 0; k < 3; k++) {
-      const size = [length * 1.03, (top - foot) / 3.7, 0.08] as const;
-      this.#box(at((k + 0.5) / 3.2, 0.07), size, along, 0.75 + hash(seed, k) * 0.7);
-    }
-    if (seed % 2 === 0) {
-      const size = [0.13, (top - foot) * 1.05, 0.13] as const;
-      this.#box(at(0.48, 0.15), size, along, 0.6 + hash(seed, 9) * 0.4);
-    }
-  }
-
-  slat([x, y, z]: Point, heading: number, offset: number, seed: number): void {
-    const at: Point = [x + Math.cos(heading) * offset, y + 0.07, z + Math.sin(heading) * offset];
-    const turn = heading + Math.PI / 2 + (hash(seed, 3) - 0.5) * 0.12;
-    this.#box(at, [0.95, 0.06, 0.3], turn, 1 + hash(seed, 4) * 0.7);
-  }
-
-  /** `size` is along, up and across. `turn` is where along points on the map. */
-  #box([x, y, z]: Point, size: readonly number[], turn: number, shade: number): void {
-    const [hx = 0, hy = 0, hz = 0] = size.map((s) => s / 2);
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    // The underside is never seen.
-    const faces = [
-      [0, 1, 0],
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ] as const;
-    for (const [nx, ny, nz] of faces) {
-      const first = this.#position.length / 3;
-      for (const [u, v] of [
-        [-1, -1],
-        [-1, 1],
-        [1, 1],
-        [1, -1],
-      ] as const) {
-        const px = (nx + (nx === 0 ? u : 0)) * hx;
-        const py = (ny + (ny === 0 ? v : 0)) * hy;
-        const pz = (nz + (ny !== 0 ? v : nx !== 0 ? u : 0)) * hz;
-        this.#position.push(x + px * cos - pz * sin, y + py, z + px * sin + pz * cos);
-        this.#normal.push(nx * cos - nz * sin, ny, nx * sin + nz * cos);
-        this.#colour.push(0.21 * shade, 0.155 * shade, 0.105 * shade, 1);
-      }
-      const flip = nx > 0 || nz < 0;
-      const order = flip ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      this.#index.push(...(ny > 0 ? [0, 1, 2, 0, 2, 3] : order).map((i) => first + i));
-    }
-  }
-
-  finish(): TimberMesh {
-    return {
-      position: this.#position.floats(),
-      normal: this.#normal.floats(),
-      colour: this.#colour.bytes(),
-      index: this.#index.indices(),
-    };
-  }
+/** Where a corner goes for each metre away from the walls, and whether two meet there. */
+function cornerOf(ways: readonly Way[], own: Way): [out: Way, joins: boolean] {
+  const [a, b] = ways;
+  if (!a || !b || ways.length > 2) return [own, false];
+  const scale = 1 / Math.max(0.45, 1 + a[0] * b[0] + a[1] * b[1]);
+  return [[(a[0] + b[0]) * scale, (a[1] + b[1]) * scale], true];
 }
 
 /** Points out of the triangle's front, twice as long as its area. */
