@@ -501,7 +501,7 @@ impl World {
     }
 
     /// Where an order leads. For a trench that is its far end.
-    fn target(&self, order: &Order) -> Option<Vec2> {
+    pub(super) fn target(&self, order: &Order) -> Option<Vec2> {
         match order {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.place_of(*target),
@@ -527,43 +527,6 @@ impl World {
     fn width(&self, kind: UnitKindId, ranks: bool) -> Fx {
         let def = self.data.unit(kind);
         def.spacing * Fx::from_int(columns(usize::from(def.members), ranks) as i32)
-    }
-
-    /// The way a unit is about to take, for showing to the player: from where
-    /// it is to its place, then on to the places of its queued orders.
-    pub fn route_ahead(&self, id: UnitId) -> Vec<Vec2> {
-        const LONGEST: usize = 600;
-        let mut points = Vec::new();
-        let Some(unit) = self.units.get(usize::from(id.0)) else {
-            return points;
-        };
-        if unit.orders.is_empty() || unit.members.is_empty() {
-            return points;
-        }
-        let grid = self.grid(unit.kind);
-        let leader = &self.entities[self.index_of(unit.members[0])];
-        let view = unit.route.and_then(|key| self.flows.view(key));
-        let mut pos = leader.pos;
-        points.push(pos);
-        if let (Some(goal), Some(view)) = (leader.goal, view) {
-            for step in 1..LONGEST {
-                if grid.straight(pos, goal, false) {
-                    break;
-                }
-                let way = view.direction(grid, grid.cell_at(pos));
-                let Some(way) = way.filter(|&way| way != Vec2::ZERO) else {
-                    break;
-                };
-                pos = grid.slide(pos, way * Fx::from_cm(50), Fx::ZERO, way).0;
-                if step % 6 == 0 {
-                    points.push(pos);
-                }
-            }
-        }
-        points.extend(leader.goal);
-        let queued = unit.orders.iter().skip(1);
-        points.extend(queued.filter_map(|order| self.target(order)));
-        points
     }
 
     pub fn unit_is_idle(&self, id: UnitId) -> bool {

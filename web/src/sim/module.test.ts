@@ -140,8 +140,8 @@ describe("SimModule", () => {
   test("routes lead from a unit to its place and its queued orders", async () => {
     const sim = await loaded();
     expect(decodeRoutes(sim.query({ routes: { units: [0, 1] } }))).toEqual([
-      { unit: 0, points: [], places: [] },
-      { unit: 1, points: [], places: [] },
+      { unit: 0, points: [], places: [], targets: [] },
+      { unit: 1, points: [], places: [], targets: [] },
     ]);
     sim.command(1, { move: { units: [1], to_cm: [9000, 7000] } });
     sim.command(1, { move: { units: [1], to_cm: [9000, 3000], queue: true } });
@@ -149,6 +149,21 @@ describe("SimModule", () => {
     const [route] = decodeRoutes(sim.query({ routes: { units: [1] } }));
     expect(route?.places).toHaveLength(3);
     expect(Math.abs((route?.points[0]?.[0] ?? 0) - 60)).toBeLessThan(3);
+    expect(route?.points.at(-1)).toEqual([90, 30]);
+  });
+
+  test("the route of an attack ends where they open fire, and says at whom", async () => {
+    const sim = await loaded();
+    sim.command(1, { attack: { units: [1], target: 0 } });
+    sim.command(1, { move: { units: [1], to_cm: [9000, 3000], queue: true } });
+    sim.step(3);
+    const [idle, route] = decodeRoutes(sim.query({ routes: { units: [0, 1] } }));
+    expect(idle).toEqual({ unit: 0, points: [], places: [], targets: [] });
+    expect(route).toMatchObject({ unit: 1, places: [], targets: [{ unit: 0 }] });
+    const [x, z] = route?.points.at(-2) ?? [0, 0];
+    expect(route?.targets[0]?.from).toEqual([x, z]);
+    // The rifles of the test data reach 50 metres.
+    expect(Math.abs(Math.hypot(x - 10, z - 20) - 50)).toBeLessThan(3);
     expect(route?.points.at(-1)).toEqual([90, 30]);
   });
 

@@ -70,6 +70,8 @@ export function createDebugApi(
     planning: () => player.trenches.tool.active,
     /** Order markers on screen at this moment. */
     pings: () => view.commands.live.length,
+    /** Where the sights are on those who are to be attacked, by unit. */
+    sights: () => Object.fromEntries(view.commands.targets.shown),
     /** The health on show, and where it is on the page. */
     bars: () => view.health.bars,
     /** Where units are on the page, in pixels. */

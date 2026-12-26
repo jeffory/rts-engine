@@ -5,7 +5,7 @@ use crate::fx::Vec2;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out, percent_dug};
-use crate::world::{Entity, Outcome, World, way_towards};
+use crate::world::{Entity, Outcome, Route, World, way_towards};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -198,26 +198,25 @@ fn write_structure(world: &World, structure: &Structure, out: &mut Vec<i32>) {
     ]);
 }
 
-/// Per unit: its id, the number of points on its route, the number of places
-/// its members are making for, then x and z of each in centimetres.
+/// Per unit: its id, the number of points on its way, of places its members are
+/// making for and of units it was told to attack, then x and z of each point
+/// and each place in centimetres. Then for each of those units its id, and at
+/// which of the points it opens fire at them, or -1.
 fn write_routes(world: &World, units: &[UnitId], out: &mut Vec<i32>) {
-    for &id in units {
-        let route = world.route_ahead(id);
-        let Some(unit) = world.units().get(usize::from(id.0)) else {
-            continue;
-        };
-        let member = |e: &&Entity| unit.members.binary_search(&e.id).is_ok();
-        let goals = world
-            .entities()
-            .iter()
-            .filter(member)
-            .filter_map(|e| e.goal);
-        let start = out.len();
-        out.extend([i32::from(id.0), route.len() as i32, 0]);
-        out.extend(route.iter().flat_map(|p| p.to_cm()));
-        let before = out.len();
-        out.extend(goals.flat_map(|p| p.to_cm()));
-        out[start + 2] = ((out.len() - before) / 2) as i32;
+    let known = |id: &&UnitId| usize::from(id.0) < world.units().len();
+    for &id in units.iter().filter(known) {
+        let Route {
+            way,
+            places,
+            targets,
+        } = world.route_ahead(id);
+        out.push(i32::from(id.0));
+        out.extend([way.len(), places.len(), targets.len()].map(|count| count as i32));
+        out.extend(way.iter().chain(&places).flat_map(|p| p.to_cm()));
+        for target in targets {
+            let from = target.from.map_or(-1, |point| point as i32);
+            out.extend([i32::from(target.unit.0), from]);
+        }
     }
 }
 
@@ -416,9 +415,9 @@ mod tests {
         answer(&world, &Query::Routes { units }, &mut out);
 
         let (points, places) = (out[1] as usize, out[2] as usize);
-        assert_eq!((out[0], places), (0, 4));
-        assert_eq!(out.len(), 3 + 2 * (points + places), "nothing for unit 99");
-        let route: Vec<&[i32]> = out[3..3 + 2 * points].chunks(2).collect();
+        assert_eq!((out[0], places, out[3]), (0, 4, 0));
+        assert_eq!(out.len(), 4 + 2 * (points + places), "nothing for unit 99");
+        let route: Vec<&[i32]> = out[4..4 + 2 * points].chunks(2).collect();
         assert!(
             route.iter().any(|p| p[0] > 4_900),
             "round the wall: {route:?}"
@@ -431,6 +430,30 @@ mod tests {
             let leg = Vec2::from_cm([pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]]);
             assert!(leg.length() < Fx::from_int(50));
         }
+    }
+
+    #[test]
+    fn a_route_says_whom_it_is_to_attack() {
+        let mut w = field();
+        let tank = spawn(&mut w, 0, "tank", [6_000, 11_000]);
+        let enemies = [2_000, 9_000].map(|x| spawn(&mut w, 1, "squad", [x, 2_000]));
+        for (target, queue) in [(enemies[1], false), (enemies[0], true)] {
+            let units = alloc::vec![tank];
+            let attack = Action::Attack {
+                units,
+                target,
+                queue,
+            };
+            assert!(w.apply(PlayerId(0), &attack));
+        }
+        run(&mut w, 3);
+        let out = numbers(&w, r#"{"routes":{"units":[0,1]}}"#);
+        let points = out[1] as usize;
+        assert_eq!((out[0], out[2], out[3]), (0, 0, 2));
+        assert!(points > 2);
+        // The one that is next comes first, and nobody else goes anywhere.
+        let last = points as i32 - 1;
+        assert_eq!(out[4 + 2 * points..], [2, last - 1, 1, last, 1, 0, 0, 0]);
     }
 
     #[test]

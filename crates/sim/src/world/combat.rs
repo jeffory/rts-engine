@@ -273,11 +273,25 @@ impl World {
 
     /// The enemy it can do the most to.
     fn choose_target(&self, me: &Entity) -> Option<usize> {
+        let wanted = self.attack_target(usize::from(me.unit.0));
+        let spotted = |them: &Entity, seen| self.is_spotted(me, them, seen);
+        self.choose_among(0..self.entities.len(), me, wanted, spotted)
+    }
+
+    /// The same among some of them, for someone told to attack `wanted`. For
+    /// `spotted` see `is_spotted`.
+    pub(super) fn choose_among(
+        &self,
+        enemies: impl Iterator<Item = usize>,
+        me: &Entity,
+        wanted: Option<UnitId>,
+        spotted: impl Fn(&Entity, (Vec2, i32)) -> bool,
+    ) -> Option<usize> {
         let weapon = self.weapon_of(me)?;
         let (owner, eyes) = (self.owner(me), self.eyes(me));
-        let wanted = self.attack_target(usize::from(me.unit.0));
         let mut best: Vec<(i32, usize)> = Vec::new();
-        for (t, them) in self.entities.iter().enumerate() {
+        for t in enemies {
+            let them = &self.entities[t];
             let far = |a: Fx, b: Fx| a - b > weapon.range || b - a > weapon.range;
             if far(them.pos.x, me.pos.x) || far(them.pos.z, me.pos.z) || self.owner(them) == owner {
                 continue;
@@ -325,7 +339,7 @@ impl World {
                 best.insert(at, (score, t));
             }
         }
-        let can = |&(_, t): &(i32, usize)| self.can_fire_at(me, &self.entities[t]);
+        let can = |&(_, t): &(i32, usize)| self.can_fire(me, &self.entities[t], &spotted);
         best.iter().find(|b| can(b)).map(|&(_, t)| t)
     }
 
@@ -340,6 +354,15 @@ impl World {
     /// Whether nothing is in the way. A weapon that fires over obstacles needs
     /// somebody to see the target, and none of its own side near it.
     fn can_fire_at(&self, me: &Entity, them: &Entity) -> bool {
+        self.can_fire(me, them, |them, seen| self.is_spotted(me, them, seen))
+    }
+
+    pub(super) fn can_fire(
+        &self,
+        me: &Entity,
+        them: &Entity,
+        spotted: impl Fn(&Entity, (Vec2, i32)) -> bool,
+    ) -> bool {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
@@ -364,29 +387,33 @@ impl World {
         } else if !self.faces(them, me.pos - them.pos) {
             return false;
         }
-        let owner = self.owner(me);
-        if let Some(blast) = weapon.blast {
-            let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
-            let danger = blast.radius + margin;
-            let in_danger = |e: &Entity| (e.pos - them.pos).length() < danger;
-            let own = self.entities.iter().filter(|e| self.owner(e) == owner);
-            if own.into_iter().any(in_danger) {
-                return false;
-            }
+        if !clear_line(&self.terrain, self.eyes(me), seen)
+            && !(weapon.lob.is_some() && spotted(them, seen))
+        {
+            return false;
         }
-        if clear_line(&self.terrain, self.eyes(me), seen) {
+        let Some(blast) = weapon.blast else {
             return true;
-        }
-        // One pair of eyes for each squad is enough.
-        weapon.lob.is_some()
-            && self.units.iter().any(|u| {
-                let spotter = u.members.first().map(|&m| &self.entities[self.index_of(m)]);
-                u.owner.0 == owner
-                    && spotter.is_some_and(|s| {
-                        (s.pos - them.pos).length() <= weapon.range
-                            && clear_line(&self.terrain, self.eyes(s), seen)
-                    })
-            })
+        };
+        let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
+        let danger = blast.radius + margin;
+        let owner = self.owner(me);
+        let mut own = self.entities.iter().filter(|e| self.owner(e) == owner);
+        !own.any(|e| (e.pos - them.pos).length() < danger)
+    }
+
+    /// Whether anybody on the side of `me` is near enough to an enemy and sees
+    /// this point of them. One pair of eyes for each squad is enough.
+    pub(super) fn is_spotted(&self, me: &Entity, them: &Entity, seen: (Vec2, i32)) -> bool {
+        let (owner, range) = (self.owner(me), self.weapon_of(me).map(|w| w.range));
+        self.units.iter().any(|u| {
+            let spotter = u.members.first().map(|&m| &self.entities[self.index_of(m)]);
+            u.owner.0 == owner
+                && spotter.is_some_and(|s| {
+                    Some((s.pos - them.pos).length()) <= range
+                        && clear_line(&self.terrain, self.eyes(s), seen)
+                })
+        })
     }
 
     fn on_the_move(&self, me: &Entity) -> bool {

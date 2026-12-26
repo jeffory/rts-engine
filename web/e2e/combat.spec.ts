@@ -186,6 +186,67 @@ test("F and a click attack, and so does a right-click on an enemy", async ({ pag
   expect(problems).toEqual([]);
 });
 
+test("an attack shows from where they will open fire, and at whom", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const shaders = await page.evaluate(() => window.rts?.cost().programs);
+  const [units, target] = [[1, 2], 7];
+  await page.evaluate((units) => {
+    window.rts?.select(units);
+    window.rts?.camera({ x: 134, z: 106, distance: 110, heading: 0 });
+  }, units);
+  await page.waitForTimeout(1200);
+  const members = async (unit: number) => (await entities(page)).filter((e) => e.unit === unit);
+  const sights = () => page.evaluate(() => window.rts?.sights() ?? {});
+  const routes = () =>
+    page.evaluate(async (units) => (await window.rts?.routes(units)) ?? [], units);
+  expect(await sights()).toEqual({});
+
+  const [enemy] = await members(target);
+  const at = await onPage(page, enemy?.x ?? 0, enemy?.z ?? 0);
+  await page.mouse.click(at.x, at.y - 6, { button: "right" });
+  await page.mouse.move(800, 640);
+  await step(page, 6);
+  const shown = await routes();
+  const ends = shown.map(({ points }) => {
+    const [x = 0, z = 0] = points.at(-1) ?? [];
+    return { x, z };
+  });
+  const from = (end = { x: 0, z: 0 }, e: { x: number | undefined; z: number | undefined }) =>
+    Math.hypot((e.x ?? 0) - end.x, (e.z ?? 0) - end.z);
+  const they = await members(target);
+  for (const [i, { places, targets }] of shown.entries()) {
+    expect(places).toEqual([]);
+    expect(targets).toEqual([{ unit: target, from: [ends[i]?.x, ends[i]?.z] }]);
+    const nearest = Math.min(...they.map((e) => from(ends[i], e)));
+    // That is as far as rifles reach. From there the ridge is not in the way.
+    expect(Math.abs(nearest - 50)).toBeLessThan(3);
+  }
+  // Both attack the same squad, and one sight is enough for that.
+  await expect.poll(async () => Object.keys(await sights())).toEqual([String(target)]);
+  await page.waitForTimeout(900);
+  const sight = (await sights())[target];
+  for (const e of they) expect(from(sight, e)).toBeLessThan(sight?.radius ?? 0);
+  await page.screenshot({ path: info.outputPath("on-the-way.png") });
+
+  const stops = new Map<number, number>();
+  for (let i = 0; i < 80 && stops.size < units.length; i++) {
+    await step(page, 5);
+    for (const [i, { unit, points }] of (await routes()).entries()) {
+      const [leader] = await members(unit);
+      if (points.length === 0 && leader && !stops.has(unit)) stops.set(unit, from(ends[i], leader));
+    }
+  }
+  expect([...stops.keys()].sort()).toEqual(units);
+  expect(Math.max(...stops.values())).toBeLessThan(5);
+  // Nobody goes any further, and it still says whom they fire at.
+  expect(Object.keys(await sights())).toEqual([String(target)]);
+  await page.screenshot({ path: info.outputPath("firing.png") });
+  await page.evaluate(() => window.rts?.select([]));
+  await expect.poll(sights).toEqual({});
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
 test("overlays show cover, places, lines of fire and suppression", async ({ page }, info) => {
   const problems = await openAt(page, "entrenched", 520);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 104, distance: 80 }));

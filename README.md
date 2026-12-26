@@ -59,7 +59,7 @@ Some things that help:
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
-| Right-click on an enemy | Attack that unit |
+| Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | X | Stop |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug |

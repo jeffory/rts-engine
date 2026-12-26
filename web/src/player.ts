@@ -389,7 +389,8 @@ export class Player {
       useful = attack.length + build.length + enter.length > 0;
     }
     const ghost = tool.ghost && { kind: 0, ...tool.ghost };
-    this.#view.structures.mark(this.selection, useful ? under?.id : undefined, ghost);
+    const attacked = this.#view.commands.targets.units;
+    this.#view.structures.mark(this.selection, attacked, useful ? under?.id : undefined, ghost);
   }
 
   /** Whether the mouse is in use for something other than orders. */

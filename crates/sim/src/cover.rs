@@ -19,6 +19,8 @@ const HEAD_CM: i32 = 20;
 const BEHIND_CM: i64 = 150;
 /// How far away something can be and still give cover, in cells.
 const REACH: i32 = 3;
+/// Every so many steps along a line of sight are looked at first.
+const STRIDE: i64 = 8;
 /// Rises are kept in bytes, so in steps of 2 cm.
 const STEP_CM: i32 = 2;
 
@@ -187,11 +189,13 @@ pub fn clear_line(terrain: &Terrain, a: (Vec2, i32), b: (Vec2, i32)) -> bool {
     let cell = |v: i64| (v >> 16).clamp(0, last) as usize;
     let (first, final_cell) = (start.map(cell), end.map(cell));
     let climb = i64::from(b.1 - a.1);
-    (1..steps).all(|i| {
+    let clear = |i: i64| {
         let at = [0, 1].map(|k| cell(start[k] + way[k] * i / steps));
         let line = i64::from(a.1) + climb * i / steps;
         at == first || at == final_cell || i64::from(terrain.height_cm(at[0], at[1])) <= line
-    })
+    };
+    // A hill is found much sooner by big strides than step by step.
+    (1..=STRIDE).all(|first| (first..steps).step_by(STRIDE as usize).all(clear))
 }
 
 #[cfg(test)]

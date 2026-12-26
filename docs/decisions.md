@@ -455,6 +455,34 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **The preview now knows the cover at the ends of a long line.** It used to look only near the middle and said 0% for anyone further out.
 
+## Where an attack ends
+
+**The route of an attack ends where the unit will stop and open fire.** It used to lead right up to the enemy, with a ring for each soldier around them, although nobody was going there. Behind a ridge it goes on to where the enemy can be seen. A unit that can fire from where it stands shows no route. Those who really go up to the enemy still show it: creatures, squads that storm a bunker, and anyone whose weapons cannot hurt the target.
+
+**The hint asks the rule by which soldiers choose their targets.** A unit stops on its way as soon as one of its soldiers aims at the enemy it was sent after. So the simulation puts one soldier for each kind of weapon in the unit on a point of the way, and asks whom he would aim at (`choose_among` in `crates/sim/src/world/combat.rs`). Range, line of sight, spotters for mortars and own troops too close to the blast all count without being named again. A formula of its own for range and sight was the alternative, and it would sooner or later say something else than the soldiers do. Tests compare the end of the hint with where the unit then stops.
+
+**It looks every two metres, and skips what is out of range.** Whoever is 80 metres too far away has at least 80 metres to go, whichever way that leads. Searching from the enemy backwards, or halving the way again and again, would need fewer looks. But a line of fire can open, close behind a rock, and open again, and the unit stops the first time.
+
+**How well it agrees was measured on the first map with the real units,** in 80 attacks at random for each kind. When the order is given, the hint is off by one to three metres in the middle case, and by less than six in nine out of ten. The worst was 29 metres, for a tank that then took another way round the ridge. The hint is asked for again all the time, and the last one before they stop was never more than 8.5 metres off.
+
+**An arrowhead at its end points at the enemy, and a gun sight lies on the ground around them.** The route no longer reaches the enemy, so without that nobody could tell who is meant. The sight is red, as the marks of all attacks are, and closes in on them when the order is given. There is one for each enemy unit, however many attack it. A ring for each of its soldiers was the alternative, but those look like the rings of a selection. If the enemy is in a bunker, the bunker is outlined in red instead. Where the ground is much higher or lower than in the middle of the sight, parts of it are left out, because it would otherwise climb up a cliff.
+
+**What the query costs, in `big-battle`, with all 34 units of a player selected:**
+
+| Milliseconds in the module that the page uses, median | Before | Now |
+| --- | --- | --- |
+| On their way as the scenario begins, second 1 / 5 / 10 | 0.34 / 0.25 / 0.15 | 0.15 / 0.07 / 0.07 |
+| All attack the same enemy | 3.95 / 3.51 / 0.99 | 3.12 / 2.79 / 1.08 |
+| Each attacks one of its own | 0.30 / 1.73 / 0.98 | 1.07 / 1.77 / 1.38 |
+
+The page asks about eight times a second, and not on the thread that draws. The first version took ten times as long as before. Four things made up for that. It looks for a clear line before it works out how good a target is. What the spotters of a mortar see is remembered for the length of one question. A line of fire is checked at every eighth point first, since most lines that are blocked are blocked by something large; this gives the same answers and helps the battle as well. And whether the way ahead is straight from here on is looked at every two metres instead of every half.
+
+Known limits:
+
+- Queued orders are drawn as straight lines, as before. Their attacks end where the enemy would be in sight from that line.
+- For a mortar, the hint counts on those who see the enemy now. If they move away, it changes.
+- A squad's route is drawn for its first soldier. Another one may see the enemy a little earlier.
+
 ## The interface: Sight
 
 **The whole interface looks like a gun sight: pale marks cut into dark glass, without panels or boxes.** The project owner chose it on 26 December 2026 from three mockups that could be tried in the browser, because it feels the most immersive. So the battlefield stays as clear as possible, and that comes first when things have to be weighed against each other. Amber is only for what is in use. Red is only for danger.

@@ -12,6 +12,7 @@ import type { Worth } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, headShape, ringShape } from "./ground-marks.ts";
 import { flag } from "./structure-view.ts";
+import { TargetMarks } from "./target-marks.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
 const SELECTED = 0xf2ead2;
@@ -52,6 +53,8 @@ export function coverColour(protection: number): number {
 
 export class CommandView {
   readonly object = new THREE.Group();
+  /** Whom the units whose routes are shown are to attack. */
+  readonly targets: TargetMarks;
   readonly #rings: GroundMarks;
   readonly #dashes: GroundMarks;
   readonly #places: GroundMarks;
@@ -81,6 +84,7 @@ export class CommandView {
     this.#flag.scale.setScalar(FLAG_SCALE);
     this.#flag.castShadow = true;
     this.object.add(this.#flag);
+    this.targets = new TargetMarks(ground);
     this.#rings = new GroundMarks(ringShape(0.84, 1), ground, 1024, 0.9);
     this.#dashes = new GroundMarks(dashShape(), ground, 8192, 0.6);
     this.#places = new GroundMarks(ringShape(0.45, 1), ground, 1024, 0.7);
@@ -92,6 +96,7 @@ export class CommandView {
     this.#shaft = new GroundMarks(dashShape(), ground, 64, 0.95);
     this.#head = new GroundMarks(headShape(), ground, 1, 0.95);
     for (const marks of [
+      this.targets,
       this.#post,
       this.#dashes,
       this.#places,
@@ -165,6 +170,7 @@ export class CommandView {
       this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, hex);
     }
     this.#rings.finish();
+    this.targets.update(frame, (kind) => (kinds[kind]?.radius_cm ?? 40) / 100, seconds, ATTACK);
 
     this.#post.start();
     this.#flag.visible = this.post !== undefined;
@@ -216,6 +222,7 @@ export class CommandView {
 
   /** `ownerOf` colours the routes by player. Without it all look the same. */
   showRoutes(routes: readonly Route[], ownerOf?: (unit: number) => number): void {
+    this.targets.mark(routes.flatMap(({ targets }) => targets));
     this.#dashes.start();
     this.#places.start();
     for (const { unit, points, places } of routes) {

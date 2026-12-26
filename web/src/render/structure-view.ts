@@ -22,6 +22,7 @@ const PLANNED = 0xf0dca0;
 const POINTED_AT = 0xffffff;
 const FITS = 0xffe9a8;
 const BLOCKED = 0xe0452c;
+const ATTACKED = 0xe2583a;
 
 /** A structure, and the player whose unit is inside. */
 export interface Held extends Structure {
@@ -146,8 +147,16 @@ export class StructureView {
     }
   }
 
-  /** Outlines, once per frame. `pointedAt` is what a click would mean. */
-  mark(selection: Selection, pointedAt: number | undefined, ghost: Ghost | undefined): void {
+  /**
+   * Outlines, once per frame. `pointedAt` is what a click would mean, and
+   * `attacked` are the units that the selected ones are to attack.
+   */
+  mark(
+    selection: Selection,
+    attacked: ReadonlySet<number>,
+    pointedAt: number | undefined,
+    ghost: Ghost | undefined,
+  ): void {
     this.#lines.start();
     this.#crosses.start();
     for (const { id, garrison, finished, kind, x, z, heading } of this.#structures) {
@@ -156,6 +165,8 @@ export class StructureView {
       const held = garrison !== undefined && selection.has(garrison);
       if (id === pointedAt) this.#outline(def, x, z, heading, POINTED_AT);
       else if (held) this.#outline(def, x, z, heading, SELECTED);
+      else if (garrison !== undefined && attacked.has(garrison))
+        this.#outline(def, x, z, heading, ATTACKED);
       else if (!finished) this.#outline(def, x, z, heading, PLANNED);
       if (held) this.#arcs(def, x, z, heading, SELECTED);
     }

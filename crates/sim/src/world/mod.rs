@@ -10,6 +10,7 @@ mod front;
 mod garrison;
 mod movement;
 mod orders;
+mod route;
 mod tactics;
 mod wrecks;
 
@@ -17,6 +18,7 @@ pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use front::way_towards;
 pub use garrison::Berth;
+pub use route::Route;
 
 use crate::command::{Action, PlayerId, UnitId};
 use crate::cover::CoverMap;
