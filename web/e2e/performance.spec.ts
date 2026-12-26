@@ -133,8 +133,6 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
     window.rts?.camera({ x: 128, z: 104, distance: 90 });
   });
   await page.mouse.move(960, 500);
-  // The first key on the page starts the sound, which drops a frame of its own (#45).
-  await page.keyboard.press("n");
   await page.waitForTimeout(1000);
   await page.evaluate(() => window.rts?.resume());
   const shown = frameGaps(page, 6000);

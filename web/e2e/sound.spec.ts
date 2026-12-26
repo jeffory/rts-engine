@@ -2,6 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 import type { SoundName } from "../src/audio/catalogue.ts";
 import { open, openAt } from "./battle.ts";
 
+declare global {
+  interface Window {
+    /** Whether the page has asked for speakers, and which it got. */
+    speakers?: string | object | undefined;
+  }
+}
+
 const sounds = (page: Page) => page.evaluate(() => window.rts?.sounds());
 const heard = async (page: Page, sound: SoundName) => (await sounds(page))?.heard[sound] ?? 0;
 const kept = (page: Page) => page.evaluate(() => localStorage.getItem("sound"));
@@ -20,6 +27,38 @@ test("nothing is asked of the speakers before the player does something", async 
   await page.keyboard.press("KeyH");
   await expect.poll(async () => (await sounds(page))?.state).toBe("running");
   await expect.poll(() => heard(page, "rifle"), { timeout: 20_000 }).toBeGreaterThan(3);
+  expect(problems).toEqual([]);
+});
+
+test("nothing is played into the void before the speakers are there", async ({ page }) => {
+  // They take a tenth of a second. Here it is a whole one.
+  await page.addInitScript(() => {
+    const connect = AudioContext.prototype.setSinkId;
+    AudioContext.prototype.setSinkId = async function (sink) {
+      window.speakers = "asked for";
+      await new Promise((done) => setTimeout(done, 1000));
+      await connect.call(this, sink);
+      window.speakers = this.sinkId;
+    };
+  });
+  const problems = await openAt(page, "sandbox", 1);
+  await expect.poll(async () => (await sounds(page))?.loading).toBe(0);
+  const select = (nth: number) =>
+    page.evaluate((nth) => {
+      const units = window.rts?.state().entities.filter((e) => e.owner === 0) ?? [];
+      window.rts?.select([[...new Set(units.map((e) => e.unit ?? 0))][nth] ?? 0]);
+    }, nth);
+  await page.keyboard.press("KeyH");
+  await select(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.speakers)).toBe("asked for");
+  expect(await sounds(page)).toMatchObject({ state: "off", playing: [], heard: {} });
+
+  await expect.poll(async () => (await sounds(page))?.state).toBe("running");
+  // The ones that the computer uses for everything else.
+  expect(await page.evaluate(() => window.speakers)).toBe("");
+  await select(1);
+  await expect.poll(async () => Object.keys((await sounds(page))?.heard ?? {})).not.toEqual([]);
   expect(problems).toEqual([]);
 });
 

@@ -8,6 +8,7 @@ import type { SimClient } from "../sim/client.ts";
 import type { BattleEvent } from "../sim/snapshot.ts";
 import { BattleCues } from "./battle-cues.ts";
 import { LOOPS, type LoopName, type PageSound, type SoundName } from "./catalogue.ts";
+import { openContext } from "./context.ts";
 import { Ear } from "./hearing.ts";
 import { LoopLevels } from "./loop-levels.ts";
 import { type Heard, Mixer } from "./mixer.ts";
@@ -45,6 +46,7 @@ export class Sound {
 
   /** There is none until the player has done something. Browsers insist on it. */
   #context: AudioContext | undefined;
+  /** There is none until the context is connected, so that nothing is played into the void. */
   #speaker: Speaker | undefined;
   #info: unknown;
   /** When the battle last moved. */
@@ -112,8 +114,8 @@ export class Sound {
     const now = this.#context?.currentTime ?? 0;
     const { loading, missing } = this.#recordings;
     return {
-      /** "off" until the player has touched the page. */
-      state: this.#context?.state ?? "off",
+      /** "off" until the player has touched the page and the speakers are there. */
+      state: (this.#speaker && this.#context?.state) ?? "off",
       volume: this.volume.volume,
       muted: this.volume.muted,
       loading,
@@ -188,10 +190,7 @@ export class Sound {
     if (!this.#context) {
       // Asked any earlier, browsers refuse and complain.
       if (silent || navigator.userActivation?.isActive === false) return;
-      this.#context = new AudioContext({ latencyHint: "interactive" });
-      this.#speaker = new Speaker(this.#context);
-      this.#speaker.volume = this.volume.volume / 100;
-      for (const [name, buffer] of this.#recordings.loops) this.#speaker.addLoop(name, buffer);
+      void this.#open();
       return;
     }
     const { state } = this.#context;
@@ -200,11 +199,31 @@ export class Sound {
     else if (!silent && state !== "running") this.#context.resume().catch(() => {});
   }
 
-  /** The player has moved the slider or muted. */
-  #adjust(): void {
+  async #open(): Promise<void> {
+    const { context, connected } = openContext();
+    this.#context = context;
+    try {
+      await connected;
+    } catch {
+      // The next key or click tries again.
+      this.#context = undefined;
+      await context.close();
+      return;
+    }
+    this.#speaker = new Speaker(context);
+    this.#setVolume();
+    for (const [name, buffer] of this.#recordings.loops) this.#speaker.addLoop(name, buffer);
+  }
+
+  #setVolume(): void {
     const { muted, volume } = this.volume;
     if (this.#speaker) this.#speaker.volume = muted ? 0 : volume / 100;
-    if (!muted) {
+  }
+
+  /** The player has moved the slider or muted. */
+  #adjust(): void {
+    this.#setVolume();
+    if (!this.volume.muted) {
       this.#wake();
       return;
     }

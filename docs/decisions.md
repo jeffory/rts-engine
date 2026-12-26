@@ -667,6 +667,8 @@ Known limits:
 
 **Digging and building sound by the strokes, not as a loop.** Each engineer has a stroke of its own, and a few of them together sound like people at work.
 
+**The sound starts without speakers and gets them a moment later.** Browsers allow sound only after the first click or key press. Asking for the speakers then held the page up for 50 to 140 ms, and dropped frames once per visit. Chrome can make an audio context that is connected to nothing, which takes 1 to 5 ms, and connect it in the background within about 100 ms. Nothing is played before that, because it would be lost. To make the context while the page loads would also have been quick at the first click, but Chrome complains about that in the console each time. Browsers that cannot choose their speakers start as before.
+
 **The sound card is let go while the page is hidden or muted.** The context is suspended then. While the battle is paused only the loops fall silent, because the page still answers clicks.
 
 **The volume is kept apart from what shows it.** `Volume` holds the setting, remembers it and tells whoever watches. The button at the top right is a plain one for now, and the new interface can replace it without touching the sound.
