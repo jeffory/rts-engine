@@ -87,6 +87,8 @@ Some things that help:
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. A vehicle that is sent back, but is to go on looking ahead, drives there backwards. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
+| J, then click | Patrol: go back and forth between here and there until another order, and fight whoever they meet. With Shift, one more point for each click, and they come back over all of them. The route shows while they are selected |
+| N, then click on one of your units | Guard it: stand around it, go where it goes and shoot first at what threatens it. That ends when it is lost. The sign beside the mouse names the unit, and four arcs lie around it while its guards are selected |
 | Z, then click | Fire at a place, whether anybody is seen there or not, until the next order. For mortars, tanks and engineers, who have a launcher. The inner ring is where the shells land, and the dashed one is how far they do harm. With Shift, after the orders already given |
 | X | Stop |
 | V, held | Show on the ground how far the selected units can shoot. Over a portrait, a kind in the next wave or an order, open its card at once |

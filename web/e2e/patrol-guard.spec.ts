@@ -116,6 +116,13 @@ test("with Shift a patrol has more points, and the button does what the key does
   await page.keyboard.up("Shift");
   await page.keyboard.press("Escape");
   await expect(button(page, "Patrol")).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("n");
+  await expect(button(page, "Guard")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Guard")).toHaveAttribute("aria-pressed", "false");
+  // One thing after the other: neither the menu came, nor is anybody let go.
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
+  expect(await page.evaluate(() => window.rts?.selected())).toEqual([RIFLES, TANK]);
   const units = [RIFLES, TANK];
   expect((await orders(page)).slice(before)).toMatchObject([
     { patrol: { units, queue: true, together: true } },

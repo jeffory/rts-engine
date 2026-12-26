@@ -77,7 +77,7 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
   }
   await press(page, "KeyY");
   await expect(keyFor(page, "Attack-move")).toHaveText("Y");
-  await expect(says).toHaveText("Attack-move is now on J.");
+  await expect(says).toHaveText("Attack-move is now on Y.");
   // Nobody is asked anything any more.
   await expect(settings.locator(".ask")).toBeHidden();
   // The buttons for orders show it at once.

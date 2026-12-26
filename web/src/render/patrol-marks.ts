@@ -20,7 +20,7 @@ export class PatrolMarks {
   readonly #stops: GroundMarks;
 
   constructor(ground: TerrainField) {
-    this.#legs = new GroundMarks(dashShape(), ground, 4096, 0.35);
+    this.#legs = new GroundMarks(dashShape(), ground, 4096, 0.45);
     this.#stops = new GroundMarks(ringShape(0.74, 1), ground, 512, 0.8);
     this.object.add(this.#legs.object, this.#stops.object);
   }

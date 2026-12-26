@@ -1515,6 +1515,57 @@ Two points up or down are chance with so many battles.
 
 **A page for looking at both is in `web/mock/`.** It uses the real view and real ground, and moves everybody by hand, so models can be judged before the simulation knows of them. It is not part of the game. Start it with `npx vite --config mock/vite.config.ts` in `web/`, and open `/mock/gun-team.html`. With `?crowd=133` there are 400 more of them, and with `?crowd=133&rifles` as many riflemen.
 
+## Patrol and guard
+
+Two orders for units that are to do something without being told again and again (issue #20). Both are ordinary commands, `patrol` and `guard`. So they are in replays and in the hash of the state, and any other order or Stop ends them. The rules are in `crates/sim/src/world/patrol.rs` and `guard.rs`. Nobody in the scenarios that were there before does either, and all 33 of them give the same hashes as before.
+
+**A patrol is an attack-move that has another one after it.** Every leg is an ordinary attack-move with the list of all points attached. So routes, cover, fighting on the way and marching together are the same code, and whatever gets better there gets better here. An order of its own that sends out moves was the other choice. Then everything that asks "is this an attack-move?" would have to know both.
+
+- The first point is where each unit stands when it gets the order, or where its last order ends. With Shift there can be more. From the last one they come back over all of them, and do not cut across.
+- An order that waits behind a patrol is carried out from the next point on. Without that it would never be its turn.
+- **Those who patrol together turn together.** Whoever is there waits for those who still get nearer. For those who do not get any nearer in 15 seconds, because they are stuck, pinned or fighting, nobody waits. The others go on, and whoever was left behind joins them again at the next turn. A second click on the same place lets each go on its own, as with a move.
+
+**Whoever guards has a post in a ring around the other one, and a quarter of the ring stays free in front.** A tank is not to have anybody before its gun or under its tracks. In front is where the hull points, and for a set-up machine gun it is where that points. Around a bunker it is what its ports can see. The turret does not count, because it turns to every new enemy, and they would run round the tank all the time. Each squad gets the part of the ring that it is nearest to. If there are too many for one ring, there are more, and vehicles stand outside.
+
+**They look for places only when something has changed:** when the other one has stopped, turned by more than 60 degrees, moved by 2.5 metres or set up its gun. Then they also take cover, up to three metres beyond the ring. While it moves they do not look for anything. Twice a second each gets a point beside it, a little ahead of their post, and walks there. They take a real route only if they are more than 30 metres behind or cannot see their place.
+
+**They fight from their posts and do not go after anybody.** An enemy within 10 metres of the one they guard counts four times as much for them as others, and one within 20 metres twice. One who aims at it counts twice on top of that. Creatures that guard may charge, but no further than 20 metres from it, and they come back.
+
+**It does not wait for its guards.** A tank drives 5.2 metres a second and a squad walks 4.2, so they fall behind on a long way and catch up where it stops. To slow the tank down would change an order that somebody else was given. Whoever wants them to arrive together sends them together.
+
+**If they cannot get to it, the order stays.** They go as near as they can and wait there. Every five seconds, and whenever it has moved, they try again. So they go on by themselves when a way opens. From a place that leads nowhere at all they do not move.
+
+- Those who guard each other, also by way of others, would walk round each other for ever. They stop when they are 12 metres apart, and set off again at 20.
+- Whoever guards leaves a bunker. Engineers who guard do not look for work.
+- An order that waits behind a guard begins when the other one is dead. Without one they stay where they are.
+
+**What it is worth.** A tank stands in the open, and creatures come at it. Two rifle squads guard it, or stand where it came from, 70 metres away. It survives in so many of 120 battles:
+
+| Packs of 12 | From behind, guarded | Squads elsewhere | Obliquely from behind, guarded | Squads elsewhere | From the front, guarded | Squads elsewhere |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 100% | 33% | 100% | 90% | 100% | 100% |
+| 3 | 100% | 39% | 100% | 54% | 98% | 99% |
+| 4 | 99% | 3% | 99% | 30% | 65% | 89% |
+
+`scenarios/guard-tank.json` and `guard-sent.json` are four packs from behind: with guards the tank has to live, and without them it has to be lost.
+
+**Against four packs straight from the front, guards make it worse.** Blades do nothing to the front of a tank. Alone, 50% of the creatures next to it stand there and achieve nothing. With guards beside it they spread around it, only 13% are in front, and the others get at its thin sides. The tank also holds its fire when a guard is within 3.2 metres of its target, because its shells burst. So guards belong to a tank whose sides or back are open.
+
+**What it costs.** 20 tanks with 40 squads around them and 5 packs, 400 altogether: a tick takes 0.97 ms on average, against 0.94 when all of them march together. In a battle it is 1.08 ms both ways. The slowest hundredth takes 2.6 ms instead of 2.1, and 3.1 instead of 2.2 in the battle.
+
+**On the page both are clicks after a key, like attack-move.** J and N were free, and the player can change both. The sign beside the mouse says whom a click would guard. Over anything else it says "Click on another unit of yours", and the click does nothing and is still waited for. There is a little room around the soldiers of a squad for that, since nothing else can be meant.
+
+- A patrol shows a ring at each of its points and a pale line between them. Where the way ahead runs already, the line is left out, or there would be two side by side.
+- Whom somebody guards has four arcs around it. The ring with a cross on each side is for those who are attacked, and it is red.
+- The snapshot has two more orders, 8 and 9. The fourth bit for that is taken from the owner, who needs one of eight.
+- **In a small window the buttons for orders stand closer together,** 2.5 instead of 3.3 times the size of the letters. With that, eight take as much room as six did. Otherwise the row of portraits moved so far to the left that a card had no room beside the groups.
+
+Known limits:
+
+- Guards go by the hull of a tank. When it turns its turret to somebody behind it, they stand between the two. Nobody's shots are stopped by their own side, but it looks odd.
+- Against mortars it is bad to stand close to a tank.
+- The guards of a machine gun and its own team each have a rule that keeps them out of its way.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

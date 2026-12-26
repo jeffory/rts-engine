@@ -49,11 +49,8 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
         [...key("attack"), word("click")],
         "Attack-move: fight whoever they meet. A drag says where to look",
       ),
-      row(
-        [...key("patrol"), word("click")],
-        "Patrol: back and forth from here to there. Shift: one more point",
-      ),
-      row([...key("guard"), word("click")], "Guard one of your units: stay with it and defend it"),
+      row([...key("patrol"), word("click")], "Patrol: back and forth. Shift: more points"),
+      row([...key("guard"), word("click")], "Guard one of your units, wherever it goes"),
       row(
         [...key("fire"), word("click")],
         "Fire at a place, seen or not. For weapons whose shells burst",

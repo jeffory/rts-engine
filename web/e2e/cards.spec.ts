@@ -89,7 +89,7 @@ test("nobody who only clicks sees a card", async ({ page }) => {
 test("the key opens one at once, whichever it is, and every card names the right keys", async ({
   page,
 }) => {
-  const changed = { range: "KeyJ", dig: "KeyN", trench: "KeyU", fire: "KeyL" };
+  const changed = { range: "KeyY", dig: "KeyR", trench: "KeyU", fire: "KeyL" };
   await page.addInitScript((keys) => localStorage.setItem("keys", keys), JSON.stringify(changed));
   await openAt(page, "sandbox", 1);
   await pick(page, "engineer_squad", "heavy_vehicle");
@@ -98,16 +98,16 @@ test("the key opens one at once, whichever it is, and every card names the right
   await page.waitForTimeout(100);
   await expect(card(page)).toHaveCount(0);
   await page.keyboard.up("KeyV");
-  await page.keyboard.down("KeyJ");
+  await page.keyboard.down("KeyY");
   await expect(card(page).locator("h3")).toHaveText("UDig a trench", { timeout: 300 });
-  await expect(card(page).locator(".about")).toContainText("N digs it");
-  await expect(card(page).locator(".sketch")).toContainText("then N");
+  await expect(card(page).locator(".about")).toContainText("R digs it");
+  await expect(card(page).locator(".sketch")).toContainText("then R");
   await pointAt(page, order(page, "Fire at a place"));
   await expect(card(page).locator(".sketch")).toContainText("L, then click");
   // It has shown how far they shoot all the time.
   expect(await page.evaluate(() => window.rts?.ranges().now)).toBeGreaterThan(0);
   await page.mouse.move(800, 300);
-  await page.keyboard.up("KeyJ");
+  await page.keyboard.up("KeyY");
   await expect(card(page)).toHaveCount(0);
 });
 

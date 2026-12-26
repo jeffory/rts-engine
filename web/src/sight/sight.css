@@ -985,7 +985,7 @@ input[type="range"]:focus-visible {
   line-height: 1.05;
 }
 .order:hover:not(:disabled) .stroke {
-  width: 4rem;
+  width: min(4rem, var(--order));
 }
 .order:active:not(:disabled),
 .order[aria-pressed="true"] {
@@ -993,7 +993,7 @@ input[type="range"]:focus-visible {
 }
 .order:active:not(:disabled) .stroke,
 .order[aria-pressed="true"] .stroke {
-  width: 4.4rem;
+  width: min(4.4rem, var(--order));
   height: 5px;
   margin: -1.5px 0;
 }
@@ -1563,7 +1563,7 @@ input[type="range"]:focus-visible {
   }
   .bench {
     --unit: 3.7rem;
-    --order: 3.3rem;
+    --order: 2.5rem;
     --gap: 0.9rem;
     left: 0.6rem;
     right: 14rem;
