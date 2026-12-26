@@ -1757,6 +1757,31 @@ An order ended only when everybody was there. So one soldier or drone without a 
 
 **Somebody on top of a wreck stays there.** That is as it was. The others no longer wait for them, but only a shell or another change of the ground sets them free.
 
+## Many buildings, and what kind of game it is
+
+Decided by the project owner on 27 December 2026. For the menu there was a mockup in the real game, with 18 buildings and three ways to choose one.
+
+**The main game is a traditional RTS,** in which a player builds up a base and an army. Holding the gap against waves was never meant to be the whole game. It was good for testing.
+
+**The defence mode stays.** It could be used in a campaign for a single player. So nothing that is built for the main game may replace it or break it.
+
+**Buildings are chosen in a row that takes the place of the orders.** B shows six of them at a time, with Base, Army and Defence above, and Tab goes on to the next group. Each building has a key of its own that works from every group. This covers the least of the battlefield, which comes first (see "The interface: Sight"), and names stay in sight. The alternatives were pictures of all of them along the lower edge, which looked best but filled it, and a ring around the mouse, which was the shortest way for the hand but covered the middle of the battlefield.
+
+**The 18 buildings of the mockup are placeholders.** The project owner will come back with a stronger design. Until then nothing may depend on this list: a building is an entry in the data, and there can be more or fewer of them.
+
+| Base | Army | Defence |
+|---|---|---|
+| Command post | Barracks | Bunker |
+| Supply depot | Armoury | Sentry gun |
+| Landing pad | Motor pool | Gun pit |
+| Signal mast | Tank works | Watchtower |
+| Aid station | Drone hangar | Tank traps |
+| Repair yard | Laboratory | Minefield |
+
+**Sandbags, wire and mines belong to the Defence group** (issue #23), and not to a second menu with a button of its own. Mines and the minefield are the same thing.
+
+**What needs no economy is built first:** several kinds of buildings, the row to choose them, and engineers who put them up. Prices, income, what a building trains and what has to be there before it are not decided. The numbers in the mockup were only examples. They stay with the later goals (issues #15 to #17).
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
