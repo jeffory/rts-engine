@@ -9,6 +9,8 @@ import { openAt } from "./battle.ts";
 
 /** One and a half refreshes at 60 Hz. Later than this, a frame was dropped. */
 const LATE_MS = 25;
+/** One refresh. With more work than this, a frame is not ready for the next one. */
+const REFRESH_MS = 1000 / 60;
 const FIRST_SHELL = 40;
 const LAST_SHELL = 89;
 
@@ -25,36 +27,80 @@ const EMPTY_PAGE = `<canvas style="position:fixed;inset:0;width:100%;height:100%
 interface Gaps {
   frames: number;
   late: number;
+  /** Between the beginnings of two frames. */
   longest: number;
+  /** The most work in one frame. */
+  work: number;
 }
 
+/** When a frame began, and when everything that runs in it was done. */
+interface Frame {
+  due: number;
+  began: number;
+  done: number;
+}
+
+declare global {
+  interface Window {
+    /** Every frame since the page was opened. */
+    timed?: Frame[];
+  }
+}
+
+/** Notes each frame of a page, by the clock and around whatever runs in it. */
+function noteFrames(): void {
+  const frames: Frame[] = [];
+  window.timed = frames;
+  const ask = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (run) =>
+    ask((due) => {
+      // All that runs in one frame is told the same time.
+      let frame = frames.at(-1);
+      if (frame?.due !== due) {
+        const now = performance.now();
+        frame = { due, began: now, done: now };
+        frames.push(frame);
+      }
+      run(due);
+      frame.done = performance.now();
+    });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(noteFrames);
+  // The empty page is written into the one that is open already.
+  await page.evaluate(noteFrames);
+});
+
 /**
- * Gaps between frames by the clock. The time passed to the callback is no use
- * here: it is when the frame was due, and hides stalls of up to two frames.
+ * How evenly the frames come, by the clock. The time passed to the callback is
+ * no use here: it is when the frame was due, and hides stalls of up to two
+ * frames. Neither is the time at which a callback of our own runs: the work of
+ * the page comes before it, so one frame with more work than the last looks late.
  */
 function frameGaps(page: Page, ms: number): Promise<Gaps> {
   return page.evaluate(
-    async ([ms, late]) => {
-      const gaps: number[] = [];
-      let last = 0;
+    async ([ms, lateMs, refreshMs]) => {
       const end = performance.now() + ms;
+      const first = window.timed?.length ?? 0;
       await new Promise<void>((done) => {
         const frame = () => {
-          const now = performance.now();
-          if (last > 0) gaps.push(now - last);
-          last = now;
-          if (now < end) requestAnimationFrame(frame);
+          if (performance.now() < end) requestAnimationFrame(frame);
           else done();
         };
         requestAnimationFrame(frame);
       });
+      const frames = window.timed?.slice(first) ?? [];
+      const gaps = frames.slice(1).map((frame, i) => frame.began - (frames[i]?.began ?? 0));
+      const work = frames.map((frame) => frame.done - frame.began);
       return {
         frames: gaps.length,
-        late: gaps.filter((gap) => gap > late).length,
+        late: gaps.filter((gap, i) => gap > lateMs || (work[i] ?? 0) > refreshMs).length,
         longest: Math.round(Math.max(...gaps)),
+        work: Math.round(Math.max(...work)),
       };
     },
-    [ms, LATE_MS] as const,
+    [ms, LATE_MS, REFRESH_MS] as const,
   );
 }
 
@@ -86,6 +132,27 @@ test("the timing itself notices a 30 ms stall", async ({ page }) => {
   });
   expect((await frameGaps(page, 1000)).late).toBeGreaterThan(0);
 });
+
+for (const [ms, name, late] of [
+  [15, "takes a frame with more work than the last for what it is", 0],
+  [20, "notices work that does not fit into a frame", 3],
+] as const) {
+  test(`the timing itself ${name}`, async ({ page }) => {
+    await expectQuietMachine(page);
+    await page.evaluate((ms) => {
+      let n = 0;
+      const work = () => {
+        requestAnimationFrame(work);
+        const until = performance.now() + (++n % 30 === 0 ? ms : 5);
+        while (performance.now() < until);
+      };
+      requestAnimationFrame(work);
+    }, ms);
+    const gaps = await frameGaps(page, 2000);
+    if (late === 0) expect(gaps.late).toBe(0);
+    else expect(gaps.late).toBeGreaterThanOrEqual(late);
+  });
+}
 
 test("50 craters in quick succession drop no frames", async ({ page }, info) => {
   await expectQuietMachine(page);

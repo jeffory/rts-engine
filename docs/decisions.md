@@ -90,6 +90,8 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Frame timing is read from the clock, not from the animation callback.** The time Chrome passes to the callback is when the frame was due. A 30 ms stall on every crater did not show in it at all. One test checks that the timing notices a stall.
 
+**A frame is late if it begins more than 25 ms after the one before, or if its work does not fit into one refresh.** Until December 2026 the clock was read after the page had done its work for a frame. So when one frame needed 5 ms and the next 15, that looked like a gap of 27 ms, although both began on time and nothing was dropped. In battles of 400 frames began at most 21 ms apart while the tests saw up to 25, right at their limit, and one or two of the 14 tests failed in about half of the runs, each time others. An empty page that works for 5 ms and now and then for 15 shows it, and is a test now. Another one checks that work of 20 ms still counts.
+
 **Browser tests use Vulkan.** The OpenGL flag used in milestone 1 holds headless Chrome at 30 fps even on an empty page, so frame rates measured with it say nothing.
 
 ## Milestone 3: movement
