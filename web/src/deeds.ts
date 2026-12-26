@@ -18,6 +18,8 @@ export interface Under {
   isRemembered?: boolean;
   /** One where there is something to dig or to mend. */
   trench: Trench | undefined;
+  /** One of their own whom they could guard, while that is asked for. */
+  friend?: number | undefined;
 }
 
 /** Somebody who is sent there. */
@@ -27,10 +29,10 @@ export interface Sent extends Caller {
 
 /** What some of them do there. */
 export type Deed = { units: number[] } & (
-  | { does: "attack"; target: number }
+  | { does: "attack" | "guard"; target: number }
   | { does: "build" | "repair" | "enter"; structure: Structure }
   | { does: "dig" | "mend"; trench: Trench }
-  | { does: "move" | "attack-move" | "fire-at"; at: Ground }
+  | { does: "move" | "attack-move" | "patrol" | "fire-at"; at: Ground }
 );
 
 export type Does = Deed["does"];
@@ -78,4 +80,16 @@ export const placeIn = ({ at, structure }: Under): Ground | undefined =>
 export function firesAt(under: Under, units: number[]): Deed[] {
   const at = placeIn(under);
   return at && units.length > 0 ? [{ does: "fire-at", units, at }] : [];
+}
+
+/** Everything that a click does while the next point of a patrol is being chosen. */
+export function patrolsTo({ at }: Under, units: number[]): Deed[] {
+  return at && units.length > 0 ? [{ does: "patrol", units, at }] : [];
+}
+
+/** The same while somebody to guard is. Nobody guards himself. */
+export function guardsAt({ friend }: Under, units: readonly number[]): Deed[] {
+  const guards = units.filter((unit) => unit !== friend);
+  if (friend === undefined || guards.length === 0) return [];
+  return [{ does: "guard", units: guards, target: friend }];
 }

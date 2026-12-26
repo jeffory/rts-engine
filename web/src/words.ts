@@ -35,7 +35,7 @@ export function listed(
 type Named = Pick<UnitKind, "name">;
 
 /** "a tank" */
-function one(kind: Named | undefined): string {
+export function one(kind: Named | undefined): string {
   const name = label(kind?.name ?? "?", 1).toLowerCase();
   return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
 }

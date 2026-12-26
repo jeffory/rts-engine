@@ -1,8 +1,18 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
 import { CoverPreview, centimetres } from "./cover-preview.ts";
-import { type Deed, deedsOf, firesAt, placeIn, type Sent, type Under } from "./deeds.ts";
-import { CommandInput, type Goal, type How } from "./input/command-input.ts";
+import {
+  type Deed,
+  type Does,
+  deedsOf,
+  firesAt,
+  guardsAt,
+  patrolsTo,
+  placeIn,
+  type Sent,
+  type Under,
+} from "./deeds.ts";
+import { type Aim, CommandInput, type Goal, type How } from "./input/command-input.ts";
 import type { Ground } from "./input/facing.ts";
 import { FireTool } from "./input/fire-tool.ts";
 import type { Body } from "./input/pick-units.ts";
@@ -24,7 +34,7 @@ import {
   type Progress,
   Roster,
 } from "./sight/roster.ts";
-import { fireSign, type Sign, SignPost, signOf } from "./signs.ts";
+import { fireSign, guardSign, type Sign, SignPost, signOf } from "./signs.ts";
 import type { SimClient } from "./sim/client.ts";
 import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
@@ -35,7 +45,7 @@ import { Order, type Snapshot } from "./sim/snapshot.ts";
 import { decodeWork } from "./sim/work.ts";
 import { Structures } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
-import { inTheWay, whyNot } from "./words.ts";
+import { inTheWay, one, whyNot } from "./words.ts";
 import { type Place, Works } from "./works.ts";
 import { type Hint, offerOf, type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
@@ -67,9 +77,16 @@ const PROGRESS_MS = 500;
  */
 const CLOSE_M = 3;
 
+/** Shown in red. */
+const FIGHTS: readonly Does[] = ["attack", "attack-move", "patrol"];
+
 /** Whether it matters for them how fast the others go. */
 const isGroup = ({ does, units }: Deed): boolean =>
-  (does === "move" || does === "attack-move") && units.length > 1;
+  (does === "move" || does === "attack-move" || does === "patrol") && units.length > 1;
+
+/** Orders for which the player then clicks on the battlefield. */
+const AIMS: readonly OrderName[] = ["move", "attack", "patrol", "guard"] satisfies Aim[];
+const isAim = (order: OrderName): order is Aim => AIMS.includes(order);
 
 function actionOf(deed: Deed, { queue, towards, together }: How): Action {
   const { units } = deed;
@@ -91,6 +108,12 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
       const order = { units, to_cm: centimetres(deed.at), queue, attack, ...way };
       return { move: { ...order, together: together && isGroup(deed) } };
     }
+    case "patrol": {
+      const order = { units, to_cm: centimetres(deed.at), queue };
+      return { patrol: { ...order, together: together && isGroup(deed) } };
+    }
+    case "guard":
+      return { guard: { units, target: deed.target, queue } };
     case "fire-at":
       return { fire_at: { units, at_cm: centimetres(deed.at), queue } };
   }
@@ -148,6 +171,8 @@ export class Player {
   /** What is below the mouse, and what a click there would do. */
   #under: Under | undefined;
   #deeds: readonly Deed[] = [];
+  /** Whether that click is to say whom to guard. */
+  #guards = false;
   #job: Job | undefined;
   /** What has been looked up for this frame, however often it is asked for. */
   #seen: { bodies?: Body[]; ground?: { x: number; y: number; at: Ground | undefined } } | undefined;
@@ -162,6 +187,8 @@ export class Player {
   #nextWork = 0;
   /** The places that the selected units were told to fire at. */
   #firings: readonly Firing[] = [];
+  /** Whom each of the selected units guards. */
+  #wards: ReadonlyMap<number, number> = new Map();
 
   /** What belongs to the selection goes into `page`. */
   constructor(
@@ -201,7 +228,7 @@ export class Player {
       },
       fire: (units, at, queue) => {
         view.commands.ping(at.x, at.z, true);
-        const how = { towards: undefined, attack: false, queue, together: false };
+        const how = { towards: undefined, aim: "move", queue, together: false } as const;
         this.#order(actionOf({ does: "fire-at", units, at }, how));
       },
       refused: () => this.refused(),
@@ -294,7 +321,7 @@ export class Player {
   send(at: Ground, queue: boolean, together: boolean): void {
     const ground = { at, enemy: undefined, structure: undefined };
     const under = { ...ground, trench: this.trenches.workAt(at.x, at.z) };
-    const how = { towards: undefined, attack: false, queue, together };
+    const how = { towards: undefined, aim: "move", queue, together } as const;
     this.#give(this.selection.units, under, how);
   }
 
@@ -328,7 +355,7 @@ export class Player {
       if (!this.#canDig()) this.trenches.tool.stop();
       if (!this.#canBuild()) this.structures.tool.stop();
       if (this.#gunners().size === 0) this.fire.stop();
-      if (this.selection.size === 0) this.#input.aim(false);
+      if (this.selection.size === 0) this.#input.aim(undefined);
     }
     if (now >= this.#nextRefresh) {
       this.#nextRefresh = now + REFRESH_MS;
@@ -341,11 +368,12 @@ export class Player {
     this.fire.frame(now);
     const goal = this.#busy() ? undefined : this.#input.goal;
     const { units } = this.selection;
+    this.#guards = goal?.aim === "guard";
     this.#under = goal && this.#lookUnder(goal);
-    this.#deeds = this.#under ? this.#deedsOf(units, this.#under, goal?.attack ?? false) : [];
+    this.#deeds = this.#under ? this.#deedsOf(units, this.#under, goal?.aim ?? "move") : [];
     this.#aimFire();
     this.#markStructures();
-    this.#view.hovered = goal && this.#input.hovered;
+    this.#view.hovered = goal && (goal.friend ?? this.#input.hovered);
     this.#view.hoveredStructure = this.#under?.structure?.id;
     this.#view.showsAll = this.#input.asksForAll;
     this.#showSign(units);
@@ -373,8 +401,11 @@ export class Player {
     const holds = this.#firings.find((firing) => firing.unit === unit && !firing.queued);
     const kinds = this.#sim.info?.unit_kinds ?? [];
     const waits = holds && { waits: whyNot(holds, kinds) };
+    const ward = this.roster.units.get(this.#wards.get(unit ?? -1) ?? -1);
+    const guards = ward && { guards: one(kinds[ward.kind]) };
     this.#bench.note = this.#note.version === this.selection.version ? this.#note.words : "";
-    const progress = order === Order.Hold ? waits : this.#work?.progress;
+    const progress =
+      order === Order.Hold ? waits : order === Order.Guard ? guards : this.#work?.progress;
     this.#bench.update(now, this.selection, this.roster, kinds, progress);
     this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
@@ -411,7 +442,7 @@ export class Player {
       return;
     }
     this.#putAway();
-    this.#input.aim(!used && (order === "attack" || order === "move"), order === "attack");
+    this.#input.aim(!used && isAim(order) ? order : undefined);
     if (used) return;
     if (order === "trench") this.#planTrench();
     if (order === "structure") this.#planStructure();
@@ -511,13 +542,14 @@ export class Player {
     return at;
   }
 
-  #lookUnder({ at, enemy }: Pick<Goal, "at" | "enemy">): Under {
+  #lookUnder({ at, enemy, friend }: Pick<Goal, "at" | "enemy" | "friend">): Under {
     const structure = at && this.structures.at(at.x, at.z);
     const { holder, garrison = -1 } = structure ?? {};
     const isKnown = this.#sim.playback.newest?.unitIds.includes(garrison);
     return {
       at,
       enemy,
+      friend,
       structure,
       isRemembered: holder !== undefined && holder !== PLAYER && !isKnown,
       trench: at && this.trenches.workAt(at.x, at.z),
@@ -525,7 +557,9 @@ export class Player {
   }
 
   /** What a click does. Signs and orders both come from here. */
-  #deedsOf(units: readonly number[], under: Under, attacks: boolean): Deed[] {
+  #deedsOf(units: readonly number[], under: Under, aim: Aim): Deed[] {
+    if (aim === "patrol") return patrolsTo(under, [...units]);
+    if (aim === "guard") return guardsAt(under, units);
     const kinds = this.#sim.info?.unit_kinds ?? [];
     const to = under.structure ?? under.at;
     const sent = units.map((unit): Sent => {
@@ -534,7 +568,7 @@ export class Player {
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
       return { unit, distance, digs, builds: can_build, enters: can_garrison };
     });
-    return deedsOf(under, sent, attacks, PLAYER);
+    return deedsOf(under, sent, aim === "attack", PLAYER);
   }
 
   /** What is below the mouse while a place to fire at is being chosen. */
@@ -568,12 +602,18 @@ export class Player {
     this.#job = deed && open ? this.#jobOf(deed) : undefined;
     this.#badges.hint(this.#hint(), pointer);
     const chance = enemy === undefined ? undefined : this.#outlook.against(enemy);
-    this.#signs.frame(deed && !this.#job ? signOf(deed, chance, open) : undefined, pointer);
+    let sign = deed && !this.#job ? signOf(deed, chance, open) : undefined;
+    if (this.#guards) {
+      const ward = this.roster.units.get(this.#under?.friend ?? -1);
+      sign = guardSign(deed, ward?.kind, this.#sim.info?.unit_kinds ?? [], open);
+    }
+    this.#signs.frame(sign, pointer);
   }
 
   /** Whether they can get to what is below the mouse. */
   #isOpen(): boolean {
-    const { structure, at } = this.#under ?? {};
+    const { structure, friend = -1 } = this.#under ?? {};
+    const at = this.roster.units.get(friend) ?? this.#under?.at;
     if (!structure) return !at || this.#outlook.leadsTo(at, CLOSE_M);
     const { width_cm = 0, depth_cm = 0 } = this.#sim.info?.structures[structure.kind] ?? {};
     return this.#outlook.leadsTo(structure, CLOSE_M + Math.max(width_cm, depth_cm) / 200);
@@ -667,7 +707,8 @@ export class Player {
    */
   #preview(now: number): void {
     const { pointer, march, asksRange } = this.#input;
-    const busy = this.#busy() || this.selection.size === 0;
+    // Whoever guards somebody does not go to where the mouse is.
+    const busy = this.#busy() || this.selection.size === 0 || this.#guards;
     const aims = !busy && this.#input.aims(now);
     const on = busy ? undefined : this.#under?.at;
     const structure = this.#under?.structure;
@@ -726,12 +767,15 @@ export class Player {
 
   /** Tells units to do what a click there does. */
   #give(units: readonly number[], under: Under, how: How): void {
-    const deeds = this.#deedsOf(units, under, how.attack);
+    const deeds = this.#deedsOf(units, under, how.aim);
     const [first] = deeds;
-    if (!first) return;
-    const target = first.does === "attack" ? this.#place([first.target]) : undefined;
-    const at = target ?? under.structure ?? under.at;
-    const fights = deeds.some(({ does }) => does === "attack" || does === "attack-move");
+    if (!first) {
+      if (how.aim === "guard") this.refused();
+      return;
+    }
+    const target = "target" in first ? this.#place([first.target]) : undefined;
+    const at = target ?? ("at" in first ? first.at : (under.structure ?? under.at));
+    const fights = deeds.some(({ does }) => FIGHTS.includes(does));
     const hurry = !how.together && deeds.some(isGroup);
     if (at) this.#view.commands.ping(at.x, at.z, fights, hurry);
     for (const deed of deeds) this.#order(actionOf(deed, how));
@@ -766,7 +810,11 @@ export class Player {
         this.#sim.call("query", { fired_at: { units: this.selection.units } }),
       ]);
       const ownerOf = all ? (unit: number) => owners.get(unit) ?? 0 : undefined;
-      this.#view.commands.showRoutes(decodeRoutes(routes), ownerOf);
+      const decoded = decodeRoutes(routes);
+      this.#wards = new Map(
+        decoded.flatMap(({ unit, ward }) => (ward === undefined ? [] : [[unit, ward]])),
+      );
+      this.#view.commands.showRoutes(decoded, ownerOf);
       this.#showFirings(decodeFirings(firings));
     } finally {
       this.#asking = false;

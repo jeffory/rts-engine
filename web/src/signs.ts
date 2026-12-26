@@ -7,7 +7,7 @@ import { make, show } from "./sight/dom.ts";
 import { type Firing, isAllowed } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
-import { whyNot } from "./words.ts";
+import { label, whyNot } from "./words.ts";
 import { type Hint, put } from "./worksites.ts";
 
 export interface Sign extends Hint {
@@ -26,6 +26,8 @@ const PICTURES: Record<Deed["does"], IconName> = {
   repair: "hammer",
   dig: "spade",
   mend: "spade",
+  patrol: "patrol",
+  guard: "guard",
   "fire-at": "shell",
 };
 const EFFECTS: Record<Harm, IconName> = { well: "pierces", little: "dents", nothing: "glances" };
@@ -44,6 +46,19 @@ export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean
   }
   const { harm, catch: about } = chance;
   return { ...sign, harm, effect: EFFECTS[harm], words: about ? CATCHES[about] : HARMS[harm] };
+}
+
+/** What a click does while somebody to guard is being chosen, who is of this kind. */
+export function guardSign(
+  deed: Deed | undefined,
+  kind: number | undefined,
+  kinds: readonly Pick<UnitKind, "name">[],
+  open: boolean,
+): Sign {
+  if (!deed) return { says: "no-way", picture: "guard", words: "Click on another unit of yours" };
+  const name = kinds[kind ?? -1]?.name;
+  const sign = signOf(deed, undefined, open);
+  return open && name ? { ...sign, words: label(name, 1) } : sign;
 }
 
 /** What a click does that gives the order to fire at a place. The best of them counts. */

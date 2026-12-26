@@ -220,7 +220,7 @@ test("dragging with units selected sends them there, looking the way of the drag
   if (!from || !to) throw new Error("no points");
   await hold(page, from, to);
   await expect(page.locator("#view")).toHaveClass(/facing/);
-  expect((await march(page))?.attack).toBe(false);
+  expect((await march(page))?.aim).toBe("move");
   const count = (await members(page, units)).length;
   await expect.poll(async () => (await places(page)).length).toBe(count);
   // The tank shows its place as well, and nobody has set off yet.
@@ -275,7 +275,7 @@ test("an order to look somewhere can be queued, taken back, or be an attack-move
 
   await page.keyboard.press("KeyF");
   await hold(page, [112, 176], [112, 164], "left");
-  expect((await march(page))?.attack).toBe(true);
+  expect((await march(page))?.aim).toBe("attack");
   await expect.poll(async () => (await places(page)).length).toBe(8);
   await page.screenshot({ path: info.outputPath("attack.png") });
   await page.mouse.up();

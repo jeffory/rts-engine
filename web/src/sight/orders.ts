@@ -7,7 +7,8 @@ import type { UnitKind } from "../sim/module.ts";
 import { make, makeButton, press } from "./dom.ts";
 import { hint } from "./key-hint.ts";
 
-export type OrderName = "move" | "attack" | "stop" | "trench" | "structure" | "fire";
+export type OrderName =
+  "move" | "attack" | "patrol" | "guard" | "stop" | "trench" | "structure" | "fire";
 
 interface Order {
   name: OrderName;
@@ -23,6 +24,8 @@ interface Order {
 export const ORDERS: readonly Order[] = [
   { name: "move", words: "Move", picture: "move" },
   { name: "attack", words: "Attack-move", picture: "attack", key: "attack" },
+  { name: "patrol", words: "Patrol", picture: "patrol", key: "patrol" },
+  { name: "guard", words: "Guard", picture: "guard", key: "guard" },
   { name: "stop", words: "Stop", picture: "stop", key: "stop" },
   {
     name: "trench",

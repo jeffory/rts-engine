@@ -35,6 +35,8 @@ const TABLE = {
   view3: { name: "Third saved view", key: "KeyO" },
   post: { name: "To the post", key: "KeyP" },
   attack: { name: "Attack-move", key: "KeyF" },
+  patrol: { name: "Patrol", key: "KeyJ" },
+  guard: { name: "Guard a unit", key: "KeyN" },
   fire: { name: "Fire at a place", key: "KeyZ" },
   stop: { name: "Stop", key: "KeyX" },
   range: { name: "Show how far they shoot", key: "KeyV" },

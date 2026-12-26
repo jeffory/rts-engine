@@ -10,7 +10,11 @@ import type { Route } from "../sim/routes.ts";
 import { isInside, isPinned, isSuppressed, ownKindIn } from "../sim/snapshot.ts";
 import type { Place } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { dashesAlong } from "./dashes.ts";
 import { dashShape, GroundMarks, headShape, ringShape } from "./ground-marks.ts";
+import { guardMarks } from "./guard-marks.ts";
+import { PatrolMarks } from "./patrol-marks.ts";
+import type { Rounds } from "./rounds.ts";
 import { flag } from "./structure-view.ts";
 import { TargetMarks } from "./target-marks.ts";
 import type { WhereDrawn } from "./trench-places.ts";
@@ -64,6 +68,9 @@ export class CommandView {
   readonly object = new THREE.Group();
   /** Whom the units whose routes are shown are to attack. */
   readonly targets: TargetMarks;
+  /** Whom they guard, and where they go back and forth. */
+  readonly wards: Rounds;
+  readonly patrols: PatrolMarks;
   readonly #rings: GroundMarks;
   readonly #dashes: GroundMarks;
   readonly #places: GroundMarks;
@@ -95,6 +102,8 @@ export class CommandView {
     this.#flag.castShadow = true;
     this.object.add(this.#flag);
     this.targets = new TargetMarks(ground);
+    this.wards = guardMarks(ground);
+    this.patrols = new PatrolMarks(ground);
     this.#rings = new GroundMarks(ringShape(0.84, 1), ground, 1024, 0.9);
     this.#dashes = new GroundMarks(dashShape(), ground, 8192, 0.6);
     this.#places = new GroundMarks(ringShape(0.45, 1), ground, 1024, 0.7);
@@ -108,6 +117,8 @@ export class CommandView {
     this.#head = new GroundMarks(headShape(), ground, 1, 0.95);
     for (const marks of [
       this.targets,
+      this.wards,
+      this.patrols,
       this.#post,
       this.#dashes,
       this.#places,
@@ -204,7 +215,9 @@ export class CommandView {
       this.#rings.add(x, z, 0, radius, radius, hex, drawn?.y);
     }
     this.#rings.finish();
-    this.targets.update(frame, (kind) => (kinds[kind]?.radius_cm ?? 40) / 100, seconds, ATTACK);
+    const radiusOf = (kind: number) => (kinds[kind]?.radius_cm ?? 40) / 100;
+    this.targets.update(frame, radiusOf, seconds, ATTACK);
+    this.wards.update(frame, radiusOf, seconds, SELECTED);
 
     this.#post.start();
     this.#flag.visible = this.post !== undefined;
@@ -243,13 +256,13 @@ export class CommandView {
     this.#shaft.start();
     this.#head.start();
     if (this.march?.towards) {
-      const { at, towards, attack } = this.march;
+      const { at, towards, aim } = this.march;
       const heading = headingTo(at, towards);
       const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
       const [least, most] = ARROW_M;
       const far = Math.hypot(towards.x - at.x, towards.z - at.z);
       const length = Math.min(most, Math.max(least, far));
-      const hex = attack ? ATTACK : SELECTED;
+      const hex = aim === "attack" ? ATTACK : SELECTED;
       this.#head.add(at.x + dx * length, at.z + dz * length, heading, 1.5, ARROW_HEAD_M, hex);
       for (let along = length - ARROW_HEAD_M - 0.3; along > 0.4; along -= 1.1) {
         this.#shaft.add(at.x + dx * along, at.z + dz * along, heading, 0.26, 0.8, hex);
@@ -261,31 +274,20 @@ export class CommandView {
 
   /** `ownerOf` colours the routes by player. Without it all look the same. */
   showRoutes(routes: readonly Route[], ownerOf?: (unit: number) => number): void {
+    const teamOf = (unit: number) => ownerOf && TEAM_MARKS[ownerOf(unit) % TEAM_MARKS.length];
     this.targets.mark(routes.flatMap(({ targets }) => targets));
+    this.wards.mark(routes.flatMap(({ ward }) => ward ?? []));
+    this.patrols.show(routes, ({ unit }) => teamOf(unit) ?? ROUTE);
     this.#dashes.start();
     this.#places.start();
     for (const { unit, points, places } of routes) {
-      const team = ownerOf && TEAM_MARKS[ownerOf(unit) % TEAM_MARKS.length];
-      this.#dash(points, team ?? ROUTE);
+      const team = teamOf(unit);
+      for (const { x, z, heading } of dashesAlong(points, DASH_GAP_M)) {
+        this.#dashes.add(x, z, heading, 0.11, 0.8, team ?? ROUTE);
+      }
       for (const [x, z] of places) this.#places.add(x, z, 0, 0.28, 0.28, team ?? PLACE);
     }
     this.#dashes.finish();
     this.#places.finish();
-  }
-
-  /** Dashes at even distances, measured back from the end so they stay put. */
-  #dash(points: readonly [number, number][], hex: number): void {
-    let next = DASH_GAP_M;
-    for (let i = points.length - 1; i > 0; i--) {
-      const [[toX, toZ], [x, z]] = [points[i] ?? [0, 0], points[i - 1] ?? [0, 0]];
-      const [dx, dz] = [toX - x, toZ - z];
-      const length = Math.hypot(dx, dz);
-      const heading = Math.atan2(dx, -dz);
-      for (; next < length; next += DASH_GAP_M) {
-        const back = next / length;
-        this.#dashes.add(toX - dx * back, toZ - dz * back, heading, 0.11, 0.8, hex);
-      }
-      next -= length;
-    }
   }
 }

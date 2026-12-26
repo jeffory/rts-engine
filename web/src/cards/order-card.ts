@@ -13,6 +13,10 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
     "A right-click does this at once. They go together. Click twice, and each goes as fast as it can. Drag to choose which way they look there.",
   attack: () =>
     "They stop to fight whoever they meet on the way. Drag to choose which way they look there.",
+  patrol: () =>
+    "They go back and forth between here and there until they get another order, and fight whoever they meet. Shift adds more points.",
+  guard: () =>
+    "They stand around another unit of yours, go where it goes and shoot first at whoever threatens it. That ends when it is lost.",
   stop: () => "They forget all their orders and stay where they are.",
   trench: () =>
     `Click where it starts, at every corner and where it ends. ${keys.label("dig")} digs it.`,

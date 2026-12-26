@@ -66,7 +66,7 @@ function snapshot(members: readonly Member[], tick = 1): Snapshot {
     unitIds: column(({ unit }) => unit),
     packed: column(
       ({ kind = 0, own = -1, flags = 0, order = Order.None }) =>
-        kind | ((own + 1) << 8) | (flags << 24) | (order << 29),
+        kind | ((own + 1) << 8) | ((order >> 3) << 23) | (flags << 24) | ((order & 7) << 29),
     ),
     state: column(
       ({ health = 100, fear = 0, resting = false, gun = Gun.packed }) =>
@@ -228,6 +228,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Attack }, "Attacking", undefined],
     [{ order: Order.Attack, flags: FLAG.target }, "Firing", undefined],
     [{ order: Order.Enter }, "Going into a bunker", undefined],
+    [{ order: Order.Patrol }, "Patrolling", undefined],
     [{ flags: FLAG.inside }, "In a bunker", undefined],
     [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
     [{ order: Order.Build, flags: FLAG.working }, "Building a bunker", "build"],
@@ -260,6 +261,15 @@ describe("what a unit is said to do", () => {
       "Holding fire: rifle squad in danger",
     );
     expect(doing(unit({ order: Order.FireAt }), { waits: "Too far" })).toBe("Firing at a place");
+  });
+
+  test("whom it guards is said as soon as it is known", () => {
+    const guards = unit({ order: Order.Guard });
+    expect(doing(guards)).toBe("Guarding");
+    expect(doing(guards, { guards: "a tank" })).toBe("Guarding a tank");
+    const struck = unit({ order: Order.Guard, fear: 90, flags: FLAG.pinned });
+    expect(doing(struck, { guards: "a tank" })).toBe("Pinned down");
+    expect(guards.owner).toBe(0);
   });
 
   test("whoever carries the gun speaks for the whole team", () => {

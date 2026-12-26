@@ -18,7 +18,7 @@ test("keys that were changed work, and are named wherever one is named", async (
   await remember(
     page,
     "keys",
-    JSON.stringify({ attack: "KeyJ", idle: "Slash", view1: "KeyT", trench: "KeyU", sound: "F" }),
+    JSON.stringify({ attack: "KeyY", idle: "Slash", view1: "KeyT", trench: "KeyU", sound: "F" }),
   );
   const problems = await openAt(page, "sandbox", 1);
   await page.evaluate(async () => {
@@ -26,10 +26,10 @@ test("keys that were changed work, and are named wherever one is named", async (
     await window.rts?.rendered();
   });
   const attack = page.getByRole("button", { name: "Attack-move" });
-  await expect(attack.locator("kbd")).toHaveText("J");
+  await expect(attack.locator("kbd")).toHaveText("Y");
   await press(page, "KeyF");
   await expect(attack).toHaveAttribute("aria-pressed", "false");
-  await press(page, "KeyJ");
+  await press(page, "KeyY");
   await expect(attack).toHaveAttribute("aria-pressed", "true");
   await press(page, "Escape");
 
@@ -44,7 +44,7 @@ test("keys that were changed work, and are named wherever one is named", async (
   await expect(page.getByRole("button", { name: "Sound", exact: true })).toHaveText("M");
 
   await press(page, "KeyK");
-  await expect(keyFor(page, "Attack-move")).toHaveText("J");
+  await expect(keyFor(page, "Attack-move")).toHaveText("Y");
   await expect(keyFor(page, "Plan a trench")).toHaveText("U");
   await expect(keyFor(page, "Stop")).toHaveText("X");
   await expect(page.locator(".settings .changed")).toHaveText(
@@ -75,13 +75,13 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
     await press(page, key);
     await expect(settings.locator(".why"), key).toContainText(why);
   }
-  await press(page, "KeyJ");
-  await expect(keyFor(page, "Attack-move")).toHaveText("J");
+  await press(page, "KeyY");
+  await expect(keyFor(page, "Attack-move")).toHaveText("Y");
   await expect(says).toHaveText("Attack-move is now on J.");
   // Nobody is asked anything any more.
   await expect(settings.locator(".ask")).toBeHidden();
   // The buttons for orders show it at once.
-  await expect(page.locator(".order", { hasText: "Attack-move" }).locator("kbd")).toHaveText("J");
+  await expect(page.locator(".order", { hasText: "Attack-move" }).locator("kbd")).toHaveText("Y");
 
   await keyFor(page, "Fire at a place").click();
   await press(page, "KeyX");
@@ -106,7 +106,7 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
   await expect(says).toHaveText("Changed: Attack-move");
 
   await press(page, "Escape");
-  await press(page, "KeyJ");
+  await press(page, "KeyY");
   await expect(page.getByRole("button", { name: "Attack-move" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -114,7 +114,7 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
   // They are still there when the page is loaded again.
   await openAt(page, "sandbox", 1);
   await press(page, "KeyK");
-  await expect(keyFor(page, "Attack-move")).toHaveText("J");
+  await expect(keyFor(page, "Attack-move")).toHaveText("Y");
   await settings.getByRole("button", { name: "Original keys" }).click();
   await expect(keyFor(page, "Attack-move")).toHaveText("F");
   await openAt(page, "sandbox", 1);
@@ -163,7 +163,7 @@ test("the speed of the camera and the edges of the screen are up to the player",
 });
 
 test("a memory full of nonsense does not keep a battle from starting", async ({ page }) => {
-  await remember(page, "keys", '{"turnLeft":"Digit3","turnRight":{},"nobody":"KeyJ"');
+  await remember(page, "keys", '{"turnLeft":"Digit3","turnRight":{},"nobody":"KeyY"');
   await remember(page, "printed", "[7]");
   await remember(page, "sound", "loud");
   await remember(page, "camera", '{"speed":"fast","edges":7,"from":2024}');

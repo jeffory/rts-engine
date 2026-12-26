@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { type Deed, deedsOf, firesAt, type Sent, type Under } from "./deeds.ts";
+import {
+  type Deed,
+  deedsOf,
+  firesAt,
+  guardsAt,
+  patrolsTo,
+  type Sent,
+  type Under,
+} from "./deeds.ts";
 import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 
@@ -135,5 +143,31 @@ describe("while a place to fire at is chosen", () => {
         { does: "fire-at", units: [3], at: { x: 21, z: 31 } },
       ]);
     }
+  });
+});
+
+describe("a click while a patrol is being given", () => {
+  test("is about the ground, whatever stands there", () => {
+    const structure = bunker();
+    const all = patrolsTo({ ...ground, enemy: 9, structure, trench }, [1, 2]);
+    expect(all).toEqual([{ does: "patrol", units: [1, 2], at }]);
+  });
+
+  test("does nothing beside the map, or with nobody selected", () => {
+    expect(patrolsTo({ ...ground, at: undefined }, [1])).toEqual([]);
+    expect(patrolsTo(ground, [])).toEqual([]);
+  });
+});
+
+describe("a click while somebody to guard is being chosen", () => {
+  test("is about the unit there, and nobody guards himself", () => {
+    expect(guardsAt({ ...ground, friend: 3 }, [1, 2, 3])).toEqual([
+      { does: "guard", units: [1, 2], target: 3 },
+    ]);
+    expect(guardsAt({ ...ground, friend: 3 }, [3])).toEqual([]);
+  });
+
+  test("does nothing where nobody of theirs is", () => {
+    expect(guardsAt({ ...ground, enemy: 9, structure: bunker() }, [1])).toEqual([]);
   });
 });

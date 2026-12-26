@@ -56,8 +56,8 @@ export function bodyAt(
 
 /** A hand that holds the mouse still moves it by no more than this. */
 const REST_PX = 4;
-/** How much further away the soldiers of an enemy may be than for a first hit. */
-const LOOSE = 2.5;
+/** How much further away soldiers may be than for a hit, where there are gaps between them. */
+export const LOOSE = 2.5;
 
 /**
  * The enemy that a click is about. While the mouse rests he stays the same as

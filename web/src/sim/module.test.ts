@@ -14,6 +14,7 @@ import {
   kindIn,
   Order,
   orderIn,
+  ownerIn,
   ownKindIn,
   suppressionIn,
   weaponIn,
@@ -366,8 +367,8 @@ describe("SimModule", () => {
   test("routes lead from a unit to its place and its queued orders", async () => {
     const sim = await loaded();
     expect(decodeRoutes(sim.query({ routes: { units: [0, 1] } }))).toEqual([
-      { unit: 0, points: [], places: [], targets: [] },
-      { unit: 1, points: [], places: [], targets: [] },
+      { unit: 0, points: [], places: [], targets: [], stops: [], ward: undefined },
+      { unit: 1, points: [], places: [], targets: [], stops: [], ward: undefined },
     ]);
     sim.command(1, { move: { units: [1], to_cm: [9000, 7000] } });
     sim.command(1, { move: { units: [1], to_cm: [9000, 3000], queue: true } });
@@ -384,13 +385,47 @@ describe("SimModule", () => {
     sim.command(1, { move: { units: [1], to_cm: [9000, 3000], queue: true } });
     sim.step(3);
     const [idle, route] = decodeRoutes(sim.query({ routes: { units: [0, 1] } }));
-    expect(idle).toEqual({ unit: 0, points: [], places: [], targets: [] });
+    expect(idle).toEqual({
+      unit: 0,
+      points: [],
+      places: [],
+      targets: [],
+      stops: [],
+      ward: undefined,
+    });
     expect(route).toMatchObject({ unit: 1, places: [], targets: [{ unit: 0 }] });
     const [x, z] = route?.points.at(-2) ?? [0, 0];
     expect(route?.targets[0]?.from).toEqual([x, z]);
     // The rifles of the test data reach 50 metres.
     expect(Math.abs(Math.hypot(x - 10, z - 20) - 50)).toBeLessThan(3);
     expect(route?.points.at(-1)).toEqual([90, 30]);
+  });
+
+  test("the page is told of a patrol and of whom somebody guards", async () => {
+    const sim = await loaded();
+    const order = (i: number) => {
+      const packed = decodeSnapshot(sim.snapshot()).packed[i] ?? 0;
+      return { order: orderIn(packed), owner: ownerIn(packed) };
+    };
+    const places: [number, number][] = [
+      [9000, 7000],
+      [9000, 3000],
+    ];
+    for (const to_cm of places) sim.command(1, { patrol: { units: [1], to_cm, queue: true } });
+    sim.step(1);
+    expect(order(1)).toEqual({ order: Order.Patrol, owner: 1 });
+    const [route] = decodeRoutes(sim.query({ routes: { units: [1] } }));
+    const [start, ...others] = route?.stops ?? [];
+    expect(Math.hypot((start?.[0] ?? 0) - 60, (start?.[1] ?? 0) - 70)).toBeLessThan(2);
+    expect(others).toEqual(places.map((place) => place.map((cm) => cm / 100)));
+
+    sim.command(0, { spawn: { kind: "squad", at_cm: [2000, 2000] } });
+    sim.command(0, { guard: { units: [2], target: 0 } });
+    sim.step(1);
+    expect(order(4)).toEqual({ order: Order.Guard, owner: 0 });
+    expect(decodeRoutes(sim.query({ routes: { units: [2] } }))).toMatchObject([
+      { unit: 2, ward: 0, stops: [] },
+    ]);
   });
 
   test("a trench preview marks what is blocked, and a plan shows how far it has come", async () => {

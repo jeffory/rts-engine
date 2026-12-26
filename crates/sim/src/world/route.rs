@@ -20,9 +20,9 @@ pub struct Route {
     pub places: Vec<Vec2>,
     /// Whom it was told to attack, the next one first.
     pub targets: Vec<Target>,
-    /// The points between which it goes back and forth.
+    /// The points between which it goes back and forth until it is told to stop.
     pub stops: Vec<Vec2>,
-    /// Whom it guards.
+    /// Whom it guards, now or after its other orders.
     pub ward: Option<UnitId>,
 }
 
@@ -62,10 +62,13 @@ impl World {
             .members
             .iter()
             .map(|&m| &self.entities[self.index_of(m)]);
-        let patrol = unit.orders.iter().find_map(Order::patrol);
+        let patrol = unit.orders.back().and_then(Order::patrol);
         let stops = patrol.iter().flat_map(|p| p.places());
         route.stops = stops.map(|at| self.clamp_to_map(at)).collect();
-        route.ward = self.ward_of(id);
+        route.ward = unit.orders.iter().find_map(|order| match order {
+            Order::Guard { ward } => Some(*ward),
+            _ => None,
+        });
         // Beside another, their goals are only points on the way.
         let beside = self.walks_beside(i).is_some();
         if !beside {

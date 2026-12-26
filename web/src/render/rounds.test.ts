@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Frame } from "../sim/interpolator.ts";
-import { sightsOn } from "./target-marks.ts";
+import { roundsFor } from "./rounds.ts";
 
 const INSIDE = 16 << 24;
 
@@ -21,10 +21,10 @@ function sights(all: Someone[], targets: number[]) {
     x: Float32Array.from(all, ({ x }) => x),
     z: Float32Array.from(all, ({ z }) => z),
   };
-  return sightsOn(frame as unknown as Frame, new Set(targets), (kind) => kind);
+  return roundsFor(frame as unknown as Frame, new Set(targets), (kind) => kind);
 }
 
-describe("the sights on those who are attacked", () => {
+describe("the marks round units", () => {
   const squad = [-3, -1, 1, 3].map((off) => ({ unit: 7, x: 50 + off, z: 40 }));
 
   test("have the whole unit inside, and nobody else counts", () => {

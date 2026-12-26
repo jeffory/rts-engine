@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Deed } from "./deeds.ts";
-import { fireSign, signOf } from "./signs.ts";
+import { fireSign, guardSign, signOf } from "./signs.ts";
 import type { Firing, Verdict } from "./sim/firing.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
 import type { Trench } from "./sim/trenches.ts";
@@ -19,13 +19,25 @@ describe("the sign beside the mouse", () => {
       { does: "attack-move", units, at },
       { does: "enter", units, structure },
       attack,
+      { does: "patrol", units, at },
+      { does: "guard", units, target: 3 },
     ];
     const signs = deeds.map((deed) => signOf(deed, undefined, true));
-    expect(signs.map(({ says }) => says)).toEqual(["move", "attack-move", "enter", "attack"]);
+    const all = ["move", "attack-move", "enter", "attack", "patrol", "guard"];
+    expect(signs.map(({ says }) => says)).toEqual(all);
     const nowhere = signOf({ does: "move", units, at }, undefined, false);
     expect(nowhere).toMatchObject({ says: "no-way", words: "No way there" });
     const pictures = [...signs, nowhere].map(({ picture }) => picture);
-    expect(new Set(pictures).size).toBe(5);
+    expect(new Set(pictures).size).toBe(7);
+  });
+
+  test("says whom a click would guard, and what to do where it guards nobody", () => {
+    const kinds = [{ name: "rifle_squad" }, { name: "heavy_vehicle" }];
+    const guard: Deed = { does: "guard", units, target: 3 };
+    expect(guardSign(guard, 1, kinds, true)).toMatchObject({ says: "guard", words: "Tank" });
+    expect(guardSign(guard, 1, kinds, false)).toMatchObject({ says: "no-way" });
+    const nobody = guardSign(undefined, undefined, kinds, true);
+    expect(nobody).toMatchObject({ says: "no-way", words: "Click on another unit of yours" });
   });
 
   test("says that there is no way to anything but an enemy", () => {

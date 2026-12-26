@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 10;
+export const SNAPSHOT_VERSION = 11;
 export const HEADER_WORDS = 7;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -14,7 +14,8 @@ export const kindIn = (packed: number): number => packed & 0xff;
 export const isCompanion = (packed: number): boolean => (packed & 0xff00) !== 0;
 export const ownKindIn = (packed: number): number =>
   isCompanion(packed) ? ((packed >>> 8) & 0xff) - 1 : kindIn(packed);
-export const ownerIn = (packed: number): number => (packed >>> 16) & 0xff;
+/** The bit above it belongs to the order. */
+export const ownerIn = (packed: number): number => (packed >>> 16) & 0x7f;
 /** Digging or building. */
 export const isWorking = (packed: number): boolean => (packed & (1 << 24)) !== 0;
 /** Under so much fire that it moves and shoots worse. */
@@ -35,9 +36,13 @@ export const Order = {
   Enter: 5,
   FireAt: 6,
   Hold: 7,
+  Patrol: 8,
+  Guard: 9,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
-export const orderIn = (packed: number): Order => (packed >>> 29) as Order;
+/** Its highest bit had no more room beside the others. */
+export const orderIn = (packed: number): Order =>
+  ((packed >>> 29) | ((packed >>> 20) & 8)) as Order;
 
 /** What one entry of the `state` column holds. The first two are in percent. */
 export const healthIn = (state: number): number => state & 0xff;

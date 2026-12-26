@@ -11,19 +11,32 @@
 import { keys } from "../keys.ts";
 import { Again, DOUBLE_MS } from "./again.ts";
 import { type FacingTarget, facing, type Ground } from "./facing.ts";
-import { type Body, type Box, bodyAt, boxBetween, EnemyPick, unitsIn } from "./pick-units.ts";
+import {
+  type Body,
+  type Box,
+  bodyAt,
+  boxBetween,
+  EnemyPick,
+  LOOSE,
+  unitsIn,
+} from "./pick-units.ts";
 import { DRAG_PX, type RightButton, type Spot } from "./right-button.ts";
 import type { Selection } from "./selection.ts";
 
 /** A right button that is let go sooner was a click, for which nothing is shown. */
 const AIMING_MS = 150;
 
+/**
+ * What a click is for. With `attack` and `patrol` they stop to fight whoever
+ * they meet, and with `guard` it is about one of their own units.
+ */
+export type Aim = "move" | "attack" | "patrol" | "guard";
+
 /** How an order is to be carried out. */
 export interface How {
   /** They look towards this point when they get there. */
   towards: Ground | undefined;
-  /** They stop to fight whoever they meet. */
-  attack: boolean;
+  aim: Aim;
   /** After the orders already given. */
   queue: boolean;
   /** They go as fast as the slowest of them, and get there together. */
@@ -40,13 +53,15 @@ export interface Goal {
   spot: Spot;
   at: Ground | undefined;
   enemy: number | undefined;
+  /** One of their own units, only while somebody to guard is being chosen. */
+  friend?: number | undefined;
 }
 
 /** An order that is being given for as long as a button is down. */
 interface Held extends Goal {
   /** What `MouseEvent.buttons` has for that button. */
   button: number;
-  attack: boolean;
+  aim: Aim;
   /** Whether it began on a structure. */
   structure: boolean;
   /** By the clock of the page. */
@@ -58,7 +73,7 @@ interface Held extends Goal {
 /** An order that was given with a click. */
 interface Sent {
   at: Ground;
-  attack: boolean;
+  aim: Aim;
   button: number;
   /** Who was selected. */
   version: number;
@@ -134,18 +149,17 @@ export class CommandInput {
   }
 
   /**
-   * What the next click would be about, and whether they stop to fight on their
-   * way there. While an order is being given it is about where that began, and
-   * right after one it is about the same place again. There is none while a box
-   * is drawn.
+   * What the next click would be about, and what it is for. While an order is
+   * being given it is about where that began, and right after one it is about
+   * the same place again. There is none while a box is drawn.
    */
-  get goal(): (Goal & { attack: boolean }) | undefined {
+  get goal(): (Goal & { aim: Aim }) | undefined {
     if (this.#held) return this.#held;
     if (!this.#frame.hidden) return undefined;
     if (!this.#mouse) return undefined;
     const sent = this.#sentAt(this.#mouse, performance.now());
-    const attack = sent?.attack ?? (this.#aiming && this.#attacks);
-    return { ...this.#goalAt(this.#mouse, sent), attack };
+    const aim = sent?.aim ?? this.#aim ?? "move";
+    return { ...this.#goalAt(this.#mouse, aim, sent), aim };
   }
 
   /**
@@ -154,10 +168,11 @@ export class CommandInput {
    */
   get march(): March | undefined {
     if (!this.#held || !this.#mouse) return undefined;
-    const { at, enemy, structure, attack, together } = this.#held;
+    const { at, enemy, structure, aim, together } = this.#held;
+    if (aim === "patrol" || aim === "guard") return undefined;
     if (!at || enemy !== undefined || structure) return undefined;
     const towards = facing(this.#target, at, this.#mouse);
-    return towards && { at, towards, attack, queue: this.#shift, together };
+    return towards && { at, towards, aim, queue: this.#shift, together };
   }
 
   /** Whether the player holds the key that shows how far they can shoot. */
@@ -167,7 +182,7 @@ export class CommandInput {
 
   /** Whether an order is being thought about, rather than given in one click. */
   aims(now: number): boolean {
-    if (this.#aiming) return true;
+    if (this.#aim) return true;
     if (!this.#held) return false;
     return now - this.#held.since >= AIMING_MS || this.march !== undefined;
   }
@@ -180,10 +195,8 @@ export class CommandInput {
     return body?.unit ?? this.#target.garrisonAt(x, y);
   }
 
-  /** Waiting for a click that says where to go. */
-  #aiming = false;
-  /** Whether they stop to fight on the way. */
-  #attacks = true;
+  /** Waiting for a click that says where or whom, for this. */
+  #aim: Aim | undefined;
   readonly #surface: HTMLElement;
 
   constructor(
@@ -206,8 +219,8 @@ export class CommandInput {
     right.pressed = (event) => {
       // A tool that is in use has the left button and the keys. The right one
       // moves the camera or puts the tool away.
-      if (selection.size === 0 || this.#aiming || target.busy()) return false;
-      this.#hold(event, 2, false, this.#sentWith(event, 2));
+      if (selection.size === 0 || this.#aim || target.busy()) return false;
+      this.#hold(event, 2, "move", this.#sentWith(event, 2));
       return true;
     };
     right.dropped = (event) => this.#drop(event);
@@ -215,18 +228,19 @@ export class CommandInput {
       const again = this.#held && !this.#held.together ? this.#held : undefined;
       this.#held = undefined;
       // A click that puts a tool away must not be taken for an order as well.
-      if (this.#aiming) this.aim(false);
+      if (this.#aim) this.aim(undefined);
       else if (!target.cancel()) {
-        const goal = again ?? { ...this.#goalAt(spotOf(event)), together: true };
-        this.#send(goal, 2, false, event);
+        const goal = again ?? { ...this.#goalAt(spotOf(event), "move"), together: true };
+        this.#send(goal, 2, "move", event);
       }
     };
     view.addEventListener("pointerdown", (event) => {
       // After an order given with this button, it does not select yet.
       const sent = this.#sentWith(event, 1);
-      if ((this.#aiming || sent) && event.button === 0) {
+      const aim = sent?.aim ?? this.#aim;
+      if (aim && event.button === 0) {
         view.setPointerCapture(event.pointerId);
-        this.#hold(event, 1, sent?.attack ?? this.#attacks, sent);
+        this.#hold(event, 1, aim, sent);
         return;
       }
       if (event.button === 0 && !target.claimed()) {
@@ -243,8 +257,11 @@ export class CommandInput {
     });
     view.addEventListener("pointerup", (event) => {
       if (event.button === 0 && this.#held?.button === 1) {
+        const { aim, friend } = this.#held;
         this.#drop(event);
-        if (!event.shiftKey) this.aim(false);
+        // There was nobody to guard. The next click may be better.
+        const missed = aim === "guard" && friend === undefined;
+        if (!event.shiftKey && !missed) this.aim(undefined);
         return;
       }
       if (event.button !== 0 || !this.#start) return;
@@ -277,22 +294,20 @@ export class CommandInput {
     });
   }
 
-  /** Starts or stops waiting for a click that says where to go, or to attack. */
-  aim(on: boolean, attack = true): void {
-    this.#aiming = on && this.#selection.size > 0;
-    this.#attacks = attack;
-    if (on) this.#sent.forget();
-    this.#surface.classList.toggle("aiming", this.#aiming);
+  /** Starts to wait for a click for this, or stops. */
+  aim(aim: Aim | undefined): void {
+    this.#aim = this.#selection.size > 0 ? aim : undefined;
+    if (aim) this.#sent.forget();
+    this.#surface.classList.toggle("aiming", this.#aim !== undefined);
   }
 
   get aiming(): boolean {
-    return this.#aiming;
+    return this.#aim !== undefined;
   }
 
   /** The order that the next click completes. */
-  get awaiting(): "attack" | "move" | undefined {
-    if (!this.#aiming) return undefined;
-    return this.#attacks ? "attack" : "move";
+  get awaiting(): Aim | undefined {
+    return this.#aim;
   }
 
   #own(): Body[] {
@@ -325,10 +340,7 @@ export class CommandInput {
 
   #click(event: PointerEvent): void {
     const own = this.#own();
-    const { x, y } = spotOf(event);
-    const garrison = this.#target.garrisonAt(x, y);
-    const body =
-      bodyAt(own, x, y, this.#target.wallAt(x, y)) ?? own.find(({ unit }) => unit === garrison);
+    const body = this.#bodyIn(own, spotOf(event));
     const again =
       body?.unit === this.#lastClick.unit && event.timeStamp - this.#lastClick.at < DOUBLE_MS;
     this.#lastClick = { unit: body?.unit ?? -1, at: event.timeStamp };
@@ -349,12 +361,29 @@ export class CommandInput {
     }
   }
 
+  /** Whoever of these is at a point on the page, also inside a structure there. */
+  #bodyIn(bodies: readonly Body[], { x, y }: Spot, loose = 1): Body | undefined {
+    const garrison = this.#target.garrisonAt(x, y);
+    return (
+      bodyAt(bodies, x, y, this.#target.wallAt(x, y), loose) ??
+      bodies.find(({ unit }) => unit === garrison)
+    );
+  }
+
+  /** Whom they could guard there. Nobody guards himself. */
+  #friendAt(spot: Spot): number | undefined {
+    const { units } = this.#selection;
+    const others = this.#own().filter(({ unit }) => units.length > 1 || unit !== units[0]);
+    return this.#bodyIn(others, spot, LOOSE)?.unit;
+  }
+
   /** A second click is about exactly the same place as the first. */
-  #goalAt(spot: Spot, first?: Sent): Goal {
+  #goalAt(spot: Spot, aim: Aim, first?: Sent): Goal {
     const wall = this.#target.wallAt(spot.x, spot.y);
     const enemy = this.#enemies.at(this.#target.bodies(), spot, wall);
     const again = enemy === undefined ? first?.at : undefined;
-    return { spot, at: again ?? this.#target.groundAt(spot.x, spot.y), enemy };
+    const friend = aim === "guard" ? this.#friendAt(spot) : undefined;
+    return { spot, at: again ?? this.#target.groundAt(spot.x, spot.y), enemy, friend };
   }
 
   /** The order that a click there would be the second one of. */
@@ -373,13 +402,13 @@ export class CommandInput {
     return (at && this.#target.onPage(at.x, at.z)) ?? spot;
   }
 
-  #hold(event: PointerEvent, button: number, attack: boolean, first: Sent | undefined): void {
+  #hold(event: PointerEvent, button: number, aim: Aim, first: Sent | undefined): void {
     this.#mouse = spotOf(event);
     const { x, y } = this.#mouse;
     const structure = this.#target.wallAt(x, y) < Number.POSITIVE_INFINITY;
     const since = performance.now();
-    const goal = this.#goalAt(this.#mouse, first);
-    this.#held = { ...goal, button, attack, structure, since, together: !first };
+    const goal = this.#goalAt(this.#mouse, aim, first);
+    this.#held = { ...goal, button, aim, structure, since, together: !first };
   }
 
   /** Gives the order that the button was held down for. */
@@ -388,13 +417,13 @@ export class CommandInput {
     this.#mouse = spotOf(event);
     const [held, towards] = [this.#held, this.march?.towards];
     this.#held = undefined;
-    this.#send(held, held.button, held.attack, event, towards);
+    this.#send(held, held.button, held.aim, event, towards);
   }
 
   #send(
     goal: Goal & { together: boolean },
     button: number,
-    attack: boolean,
+    aim: Aim,
     event: PointerEvent,
     towards?: Ground,
   ): void {
@@ -402,9 +431,9 @@ export class CommandInput {
     if (this.#selection.size === 0) return;
     const { units, version } = this.#selection;
     const { at, together } = goal;
-    this.#target.send(units, goal, { towards, attack, queue: event.shiftKey, together });
+    this.#target.send(units, goal, { towards, aim, queue: event.shiftKey, together });
     if (!at || towards) return;
-    this.#sent.note(spotOf(event), event.timeStamp, { at, attack, button, version });
+    this.#sent.note(spotOf(event), event.timeStamp, { at, aim, button, version });
   }
 
   /** The button that is held down gives no order after all. */
@@ -423,10 +452,10 @@ export class CommandInput {
       return;
     } else if (wish === "stop" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
-    } else if (wish === "attack") {
+    } else if (wish === "attack" || wish === "patrol" || wish === "guard") {
       this.#giveUp();
       this.#target.cancel();
-      this.aim(true);
+      this.aim(wish);
     } else if (wish === "army") {
       this.#target.wholeArmy();
     } else if (wish === "health") {
@@ -437,23 +466,23 @@ export class CommandInput {
       this.#target.nextIdle();
     } else if (wish === "trench") {
       this.#giveUp();
-      this.aim(false);
+      this.aim(undefined);
       this.#target.planTrench();
     } else if (wish === "bunker") {
       this.#giveUp();
-      this.aim(false);
+      this.aim(undefined);
       this.#target.planStructure();
     } else if (wish === "fire") {
       this.#giveUp();
-      this.aim(false);
+      this.aim(undefined);
       this.#target.planFire();
     } else if (wish === "dig") {
       this.#target.confirm(event.shiftKey);
     } else if (wish === "giveUp") {
       if (this.pointer) this.#target.abandon(this.pointer.x, this.pointer.y);
-    } else if (wish === "away" && (this.#aiming || this.#held)) {
+    } else if (wish === "away" && (this.#aim || this.#held)) {
       this.#giveUp();
-      this.aim(false);
+      this.aim(undefined);
     } else if (wish === "away" && !this.#target.back()) {
       if (this.#selection.size > 0) this.#selection.clear();
       else this.#target.nothingLeft();

@@ -30,6 +30,7 @@ class Control {
 }
 
 const ENEMY: Body = { unit: 9, kind: 0, owner: 1, x: 500, y: 500, distance: 50, radius: 12 };
+const FRIEND: Body = { ...ENEMY, unit: 4, owner: 0, x: 900, y: 900 };
 /** Ten pixels are a metre here. */
 const HUT = { left: 700, right: 760 };
 
@@ -45,13 +46,15 @@ function player(selected: number[]) {
   /** `off` is by how many pixels the way back from the ground to the page is off. */
   const state = { busy: false, off: 0, now: 0 };
   const target: CommandTarget = {
-    bodies: () => [ENEMY],
+    bodies: () => [ENEMY, FRIEND],
     groundAt: (x, y) => ({ x: x / 10, z: y / 10 }),
     groundPast: (_, x, y) => ({ x: x / 10, z: y / 10 }),
     onPage: (x, z) => ({ x: x * 10 + state.off, y: z * 10 }),
-    send: (units, { at, enemy }, { queue, ...how }) => {
+    send: (units, { at, enemy, friend }, { queue, ...how }) => {
       const x = (at?.x ?? 0) * 10;
-      if (enemy !== undefined) orders.push({ attack: enemy, units, queue });
+      if (how.aim === "guard") orders.push({ guard: friend, units, queue });
+      else if (how.aim === "patrol") orders.push({ patrol: units, at, queue, ...how });
+      else if (enemy !== undefined) orders.push({ attack: enemy, units, queue });
       else if (x >= HUT.left && x <= HUT.right) orders.push({ visit: units, queue });
       else if (at) orders.push({ move: units, at, queue, ...how });
     },
@@ -132,7 +135,7 @@ describe("the right button", () => {
     press(RIGHT, [FROM]);
     release(RIGHT, FROM);
     expect(orders).toEqual([
-      { move: [1, 2], at, towards: undefined, attack: false, queue: false, together: true },
+      { move: [1, 2], at, towards: undefined, aim: "move", queue: false, together: true },
     ]);
   });
 
@@ -140,13 +143,13 @@ describe("the right button", () => {
     const { orders, right, input, view, press, release, RIGHT } = player([1, 2]);
     press(RIGHT, [FROM, SHORT, FAR]);
     expect(orders).toEqual([]);
-    expect(input.march).toEqual({ at, towards, attack: false, queue: false, together: true });
+    expect(input.march).toEqual({ at, towards, aim: "move", queue: false, together: true });
     expect(input.pointer).toEqual({ x: 200, y: 200 });
     expect(right.drag, "the camera stays").toBeUndefined();
     expect([...view.names]).toEqual(["facing"]);
     release(RIGHT, FAR);
     expect(orders).toEqual([
-      { move: [1, 2], at, towards, attack: false, queue: false, together: true },
+      { move: [1, 2], at, towards, aim: "move", queue: false, together: true },
     ]);
     expect(input.march).toBeUndefined();
     expect([...view.names]).toEqual([]);
@@ -250,11 +253,11 @@ describe("attack-move", () => {
     expect(input.aiming).toBe(false);
     key("KeyF");
     press(LEFT, [FROM, FAR]);
-    expect(input.march).toMatchObject({ at, towards, attack: true });
+    expect(input.march).toMatchObject({ at, towards, aim: "attack" });
     release(LEFT, FAR);
     expect(orders).toEqual([
-      { move: [1], at, towards: undefined, attack: true, queue: false, together: true },
-      { move: [1], at, towards, attack: true, queue: false, together: true },
+      { move: [1], at, towards: undefined, aim: "attack", queue: false, together: true },
+      { move: [1], at, towards, aim: "attack", queue: false, together: true },
     ]);
   });
 
@@ -267,6 +270,95 @@ describe("attack-move", () => {
     expect(input.aiming).toBe(false);
     expect(orders).toEqual([]);
     expect(selection.units).toEqual([1]);
+  });
+});
+
+describe("a patrol", () => {
+  test("goes to where the player clicks, and with Shift to more places", () => {
+    const { orders, input, press, release, key, LEFT } = player([1, 2]);
+    key("KeyJ");
+    expect(input.awaiting).toBe("patrol");
+    for (const [place, shift] of [
+      [FROM, true],
+      [FAR, true],
+      [[300, 400], false],
+    ] as [Place, boolean][]) {
+      press(LEFT, [place], shift);
+      release(LEFT, place, shift);
+    }
+    expect(orders).toMatchObject([
+      { patrol: [1, 2], at, queue: true, together: true },
+      { patrol: [1, 2], at: towards, queue: true },
+      { patrol: [1, 2], at: { x: 30, z: 40 }, queue: false },
+    ]);
+    expect(input.awaiting).toBeUndefined();
+  });
+
+  test("has no direction to look in at the end", () => {
+    const { orders, input, press, release, key, LEFT } = player([1]);
+    key("KeyJ");
+    press(LEFT, [FROM, FAR]);
+    expect(input.march).toBeUndefined();
+    expect(input.goal).toMatchObject({ at, aim: "patrol" });
+    release(LEFT, FAR);
+    expect(orders).toMatchObject([{ patrol: [1], at, towards: undefined }]);
+  });
+});
+
+describe("guarding", () => {
+  const ON_IT: Place = [905, 900];
+  /** Between the soldiers of a squad there is more room than they are wide. */
+  const BESIDE_IT: Place = [925, 900];
+  const click = ({ press, release, LEFT }: ReturnType<typeof player>, place: Place) => {
+    press(LEFT, [place]);
+    release(LEFT, place);
+  };
+
+  test("is about a unit of theirs, which need not be hit exactly", () => {
+    for (const place of [ON_IT, BESIDE_IT]) {
+      const some = player([1, 2]);
+      some.mouse("pointermove", ...place, { button: -1, buttons: 0 });
+      expect(some.input.goal?.friend, "only while that is asked for").toBeUndefined();
+      some.key("KeyN");
+      expect(some.input.awaiting).toBe("guard");
+      expect(some.input.goal).toMatchObject({ friend: 4, aim: "guard" });
+      click(some, place);
+      expect(some.orders).toEqual([{ guard: 4, units: [1, 2], queue: false }]);
+      expect(some.input.awaiting).toBeUndefined();
+      expect(some.selection.units).toEqual([1, 2]);
+    }
+  });
+
+  test("goes on being asked for after a click on nobody", () => {
+    const some = player([1]);
+    some.key("KeyN");
+    click(some, FROM);
+    click(some, [500, 500]);
+    expect(some.orders).toMatchObject([{ guard: undefined }, { guard: undefined }]);
+    expect(some.input.awaiting).toBe("guard");
+    some.key("Escape");
+    expect(some.input.awaiting).toBeUndefined();
+    expect(some.selection.units).toEqual([1]);
+  });
+
+  test("is not about the only one who is to do it", () => {
+    const alone = player([4]);
+    alone.key("KeyN");
+    alone.mouse("pointermove", ...ON_IT, { button: -1, buttons: 0 });
+    expect(alone.input.goal?.friend).toBeUndefined();
+    const both = player([1, 4]);
+    both.key("KeyN");
+    both.mouse("pointermove", ...ON_IT, { button: -1, buttons: 0 });
+    expect(both.input.goal?.friend).toBe(4);
+  });
+
+  test("by a double click selects nobody", () => {
+    const some = player([1]);
+    some.key("KeyN");
+    click(some, ON_IT);
+    click(some, ON_IT);
+    expect(some.orders).toMatchObject([{ guard: 4 }, { guard: 4 }]);
+    expect(some.selection.units).toEqual([1]);
   });
 });
 
@@ -289,7 +381,7 @@ describe("what a click would be about", () => {
     for (const [x, y] of places) {
       mouse("pointermove", x, y, { button: -1, buttons: 0 });
       const before = input.goal;
-      expect(before).toMatchObject({ at: { x: x / 10, z: y / 10 }, attack: false });
+      expect(before).toMatchObject({ at: { x: x / 10, z: y / 10 }, aim: "move" });
       press(RIGHT, [[x, y]]);
       expect(input.goal).toMatchObject({ ...before });
       release(RIGHT, [x, y]);
@@ -320,9 +412,9 @@ describe("what a click would be about", () => {
     const { input, mouse, key } = player([1]);
     mouse("pointermove", 200, 200, { button: -1, buttons: 0 });
     key("KeyF");
-    expect(input.goal?.attack).toBe(true);
-    input.aim(true, false);
-    expect(input.goal?.attack).toBe(false);
+    expect(input.goal?.aim).toBe("attack");
+    input.aim("move");
+    expect(input.goal?.aim).toBe("move");
   });
 });
 
@@ -377,7 +469,7 @@ describe("a second click", () => {
     press(RIGHT, [FROM]);
     release(RIGHT, FROM);
     press(RIGHT, [NEAR, FAR]);
-    expect(input.march).toEqual({ at, towards, attack: false, queue: false, together: false });
+    expect(input.march).toEqual({ at, towards, aim: "move", queue: false, together: false });
     release(RIGHT, FAR);
     expect(orders).toMatchObject([{ together: true }, { at, towards, together: false }]);
   });
@@ -415,8 +507,8 @@ describe("a second click", () => {
       state.now += 200;
     }
     expect(orders).toMatchObject([
-      { at, attack: true, together: true },
-      { at, attack: true, together: false },
+      { at, aim: "attack", together: true },
+      { at, aim: "attack", together: false },
     ]);
     expect(selection.units).toEqual([1, 2]);
     expect(input.aiming).toBe(false);
@@ -436,12 +528,12 @@ describe("a second click", () => {
     release(LEFT, FROM);
     mouse("pointermove", ...NEAR, { button: -1, buttons: 0 });
     // The left button still gives the order, and at the same place exactly.
-    expect(input.goal).toMatchObject({ at, attack: true });
+    expect(input.goal).toMatchObject({ at, aim: "attack" });
     press(LEFT, [NEAR]);
     release(LEFT, NEAR);
-    expect(orders.at(-1)).toMatchObject({ at, attack: true, together: false });
+    expect(orders.at(-1)).toMatchObject({ at, aim: "attack", together: false });
     state.now += 1_000;
-    expect(input.goal).toMatchObject({ at: { x: 20.4, z: 20.3 }, attack: false });
+    expect(input.goal).toMatchObject({ at: { x: 20.4, z: 20.3 }, aim: "move" });
     clock.mockRestore();
   });
 

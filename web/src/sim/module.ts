@@ -17,6 +17,10 @@ export type Action =
     }
   | { attack: { units: number[]; target: number; queue?: boolean } }
   | { stop: { units: number[] } }
+  /** Back and forth between where they are and this point. With `queue` it gets one more. */
+  | { patrol: { units: number[]; to_cm: [number, number]; queue?: boolean; together?: boolean } }
+  /** Units of the same player. Nobody guards himself. */
+  | { guard: { units: number[]; target: number; queue?: boolean } }
   /** Units without a weapon for it, or out of range, ignore this. */
   | { fire_at: { units: number[]; at_cm: [number, number]; queue?: boolean } }
   /** Units that cannot dig ignore these two. */

@@ -45,7 +45,7 @@ describe("which key does what", () => {
     expect(keys.wish(event("KeyF", { key: "F", shiftKey: true }))).toBe("attack");
     expect(keys.wish(event("Period"))).toBe("idle");
     expect(keys.wish(event("Escape"))).toBe("away");
-    expect(keys.wish(event("KeyN"))).toBeUndefined();
+    expect(keys.wish(event("KeyR"))).toBeUndefined();
   });
 
   test("goes by what is written for plus and minus", () => {
@@ -104,8 +104,8 @@ describe("which key does what", () => {
 
 describe("changing a key", () => {
   test("gives something another key, and the old one does nothing", () => {
-    keys.give("attack", "KeyJ");
-    expect(keys.wish(event("KeyJ"))).toBe("attack");
+    keys.give("attack", "KeyY");
+    expect(keys.wish(event("KeyY"))).toBe("attack");
     expect(keys.wish(event("KeyF"))).toBeUndefined();
     expect(keys.changed).toEqual(["attack"]);
   });
@@ -126,19 +126,19 @@ describe("changing a key", () => {
   });
 
   test("takes the last change back", () => {
-    keys.give("attack", "KeyJ");
+    keys.give("attack", "KeyY");
     keys.give("attack", "KeyX");
     keys.undo();
-    expect(keys.of("attack")).toBe("KeyJ");
+    expect(keys.of("attack")).toBe("KeyY");
     expect(keys.of("stop")).toBe("KeyX");
     keys.reset();
     expect(keys.changed).toEqual([]);
     keys.undo();
-    expect(keys.of("attack"), "after going back to the original keys").toBe("KeyJ");
+    expect(keys.of("attack"), "after going back to the original keys").toBe("KeyY");
   });
 
   test("some cannot be changed", () => {
-    keys.give("away", "KeyJ");
+    keys.give("away", "KeyY");
     expect(keys.of("away")).toBe("Escape");
     expect(keys.changed).toEqual([]);
   });
@@ -146,7 +146,7 @@ describe("changing a key", () => {
   test("tells whoever shows them", () => {
     let told = 0;
     keys.watch(() => told++);
-    keys.give("attack", "KeyJ");
+    keys.give("attack", "KeyY");
     keys.undo();
     keys.reset();
     expect(told).toBe(3);
@@ -166,15 +166,15 @@ describe("remembering the keys", () => {
   };
 
   test("lasts, and only what was changed is kept", () => {
-    keys.give("attack", "KeyJ");
-    expect(JSON.parse(shelf.getItem("keys") ?? "")).toEqual({ attack: "KeyJ" });
-    expect(new Keys(shelf).of("attack")).toBe("KeyJ");
+    keys.give("attack", "KeyY");
+    expect(JSON.parse(shelf.getItem("keys") ?? "")).toEqual({ attack: "KeyY" });
+    expect(new Keys(shelf).of("attack")).toBe("KeyY");
     expect(new Keys(shelf).of("stop")).toBe("KeyX");
   });
 
   test("starts with the usual ones if there is nothing but nonsense", () => {
     const usual = NAMES.map((wish) => keys.of(wish));
-    for (const nonsense of ["", "{", "null", "7", '"KeyJ"', "[]", '["KeyJ"]', "{}"]) {
+    for (const nonsense of ["", "{", "null", "7", '"KeyY"', "[]", '["KeyY"]', "{}"]) {
       const some = kept(nonsense);
       expect(
         NAMES.map((wish) => some.of(wish)),
@@ -185,7 +185,7 @@ describe("remembering the keys", () => {
 
   test("leaves out what does not exist or cannot be", () => {
     const some = kept({
-      fly: "KeyJ",
+      fly: "KeyY",
       toString: "KeyL",
       attack: 7,
       stop: null,
@@ -194,16 +194,16 @@ describe("remembering the keys", () => {
       bunker: "",
       sound: "Escape",
       idle: "F",
-      away: "KeyJ",
-      health: "KeyJ",
+      away: "KeyY",
+      health: "KeyY",
     });
     expect(some.changed).toEqual(["health"]);
     sound(some);
   });
 
   test("never gives two of them the same key", () => {
-    const some = kept({ attack: "KeyJ", stop: "KeyJ", army: "KeyT" });
-    expect(some.of("attack")).toBe("KeyJ");
+    const some = kept({ attack: "KeyY", stop: "KeyY", army: "KeyT" });
+    expect(some.of("attack")).toBe("KeyY");
     expect(some.of("army")).toBe("KeyT");
     // A plan for a trench may be younger than that choice. It gets what became free.
     expect(some.of("trench")).toBe("KeyG");
@@ -217,8 +217,8 @@ describe("remembering the keys", () => {
       throw new Error("not allowed");
     };
     const some = new Keys({ getItem: refuse, setItem: refuse });
-    some.give("attack", "KeyJ");
-    expect(some.of("attack")).toBe("KeyJ");
+    some.give("attack", "KeyY");
+    expect(some.of("attack")).toBe("KeyY");
   });
 });
 

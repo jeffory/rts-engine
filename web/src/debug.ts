@@ -108,6 +108,10 @@ export function createDebugApi(
     pings: () => view.commands.live.length,
     /** Where the sights are on those who are to be attacked, by unit. */
     sights: () => Object.fromEntries(view.commands.targets.shown),
+    /** Where the marks are round those who are guarded, by unit. */
+    guarded: () => Object.fromEntries(view.commands.wards.shown),
+    /** How many points of patrols are marked. */
+    patrolStops: () => view.commands.patrols.shown,
     /** Where vehicles are shown to be hit where their armour is thin. */
     weakHits: () => view.weakHits.live.map((hit) => ({ ...hit })),
     /** The same for shots from out of sight. */

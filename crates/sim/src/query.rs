@@ -779,6 +779,18 @@ mod tests {
         assert_eq!((places, out[3], out[4], out[5]), (1, 0, 3, -1));
         let stops = [6_000, 2_000, 6_000, 9_000, 9_000, 9_000];
         assert_eq!(out[6 + 2 * (points + places)..], stops);
+
+        // With another order after it, it does not come back.
+        let then = Action::Move {
+            units: alloc::vec![tank],
+            to_cm: [2_000, 2_000],
+            queue: true,
+            attack: false,
+            towards_cm: None,
+            together: false,
+        };
+        assert!(w.apply(PlayerId(0), &then));
+        assert_eq!(numbers(&w, r#"{"routes":{"units":[0]}}"#)[4], 0);
     }
 
     #[test]
@@ -798,7 +810,18 @@ mod tests {
         let out = ask(&w);
         assert!(out[1] >= 2 && out[2] == 4, "{out:?}");
         assert_eq!(out[3..6], [0, 0, 1]);
-        run(&mut w, 400);
+
+        // Also if it has something else to do before.
+        let to_cm = [2_000, 6_000];
+        go(&mut w, 0, squad, to_cm, false);
+        let guard = Action::Guard {
+            units: alloc::vec![squad],
+            target: tank,
+            queue: true,
+        };
+        assert!(w.apply(PlayerId(0), &guard));
+        assert_eq!(ask(&w)[5], 1);
+        run(&mut w, 800);
         assert_eq!(ask(&w), [0, 0, 0, 0, 0, 1]);
         go(&mut w, 0, tank, [6_000, 11_000], false);
         run(&mut w, 100);

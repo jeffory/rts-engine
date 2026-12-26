@@ -30,6 +30,16 @@ export const SKETCHES: Readonly<Record<OrderName, () => string>> = {
     '<path class="foe" d="M88 6h16l-8 13Z"/><path class="shot" d="M98 43 98 24M104 43l0-13"/>' +
     '<g class="solid"><circle cx="98" cy="49" r="3.4"/><circle cx="107" cy="48" r="3.4"/></g>' +
     `${ring(172, 40)}${last(20, `${keys.label("attack")}, then click`)}`,
+  patrol: () =>
+    `${SQUAD}<path class="way" d="M38 62C72 40 110 34 146 35"/><path d="m140 29 8 6-7 7"/>` +
+    '<path class="way" d="M146 49C112 50 80 58 46 76"/><path d="m50 66-6 11 12 1"/>' +
+    `${ring(166, 42)}${last(18, `${keys.label("patrol")}, then click`)}`,
+  guard: () =>
+    `${SQUAD}<path class="way far" d="M38 68 64 60"/>` +
+    '<path class="wall" d="M92 42h34v22H92Z"/><path d="M126 53h24"/>' +
+    '<g class="solid"><circle cx="76" cy="53" r="3.4"/><circle cx="84" cy="34" r="3.4"/><circle cx="84" cy="72" r="3.4"/><circle cx="106" cy="28" r="3.4"/><circle cx="106" cy="78" r="3.4"/></g>' +
+    '<path class="foe" d="M128 4h16l-8 13Z"/><path class="shot" d="M112 24 126 16"/>' +
+    `${ring(109, 53)}${last(94, `${keys.label("guard")}, then click`)}`,
   stop: () =>
     '<g class="solid"><circle cx="100" cy="48" r="4"/><circle cx="112" cy="54" r="4"/><circle cx="101" cy="61" r="4"/></g>' +
     '<path class="way far" d="M124 50C146 42 166 38 196 36"/><path class="cross" d="m148 34 16 14m0-14-16 14"/>' +

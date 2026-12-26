@@ -64,6 +64,8 @@ export interface Progress {
   another: boolean;
   /** What keeps it from working, in words. */
   waits?: string | undefined;
+  /** Whom it guards, in words. */
+  guards?: string | undefined;
 }
 
 export class Roster {
@@ -290,6 +292,10 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       return "Going into a bunker";
     case Order.Move:
       return "Moving";
+    case Order.Patrol:
+      return "Patrolling";
+    case Order.Guard:
+      return `Guarding${progress?.guards ? ` ${progress.guards}` : ""}`;
     case Order.FireAt:
       return "Firing at a place";
     case Order.Attack:
