@@ -83,11 +83,13 @@ export class CommandView {
   readonly #ways: GroundMarks;
   readonly #shaft: GroundMarks;
   readonly #head: GroundMarks;
-  readonly #flag: THREE.Mesh;
+  /** Ours, and that of the enemy. */
+  readonly #flags: readonly THREE.Mesh[];
   readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
-  /** The place to hold, and whether the enemy is taking it. */
-  post: { x: number; z: number; radius: number } | undefined;
+  /** The place to hold, or to take if the enemy has it. */
+  post: { x: number; z: number; radius: number; ours: boolean } | undefined;
+  /** Whether the enemy is taking it. */
   alarm = false;
   /** The order that is being drawn with the mouse. */
   march: March | undefined;
@@ -97,10 +99,12 @@ export class CommandView {
   constructor(ground: TerrainField, kinds: () => readonly UnitKind[], solid: THREE.Material) {
     this.#kinds = kinds;
     this.#ground = ground;
-    this.#flag = new THREE.Mesh(flag([0, 0, 0], TEAM_COLOURS[0]), solid);
-    this.#flag.scale.setScalar(FLAG_SCALE);
-    this.#flag.castShadow = true;
-    this.object.add(this.#flag);
+    this.#flags = TEAM_COLOURS.map((hex) => new THREE.Mesh(flag([0, 0, 0], hex), solid));
+    for (const flag of this.#flags) {
+      flag.scale.setScalar(FLAG_SCALE);
+      flag.castShadow = true;
+      this.object.add(flag);
+    }
     this.targets = new TargetMarks(ground);
     this.wards = guardMarks(ground);
     this.patrols = new PatrolMarks(ground);
@@ -220,10 +224,12 @@ export class CommandView {
     this.wards.update(frame, radiusOf, seconds, SELECTED);
 
     this.#post.start();
-    this.#flag.visible = this.post !== undefined;
+    this.#flags.forEach((flag, team) => {
+      flag.visible = this.post?.ours === (team === 0);
+    });
     if (this.post) {
       const { x, z, radius } = this.post;
-      this.#flag.position.set(x, this.#ground.heightAt(x, z), z);
+      for (const flag of this.#flags) flag.position.set(x, this.#ground.heightAt(x, z), z);
       const count = Math.round((2 * Math.PI * radius) / POST_DASH_M);
       for (let i = 0; i < count; i++) {
         const turn = (i / count) * 2 * Math.PI;

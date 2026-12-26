@@ -1,0 +1,28 @@
+{
+  "name": "take-the-gap-careful",
+  "like": "take-the-gap",
+  "seeds": 40,
+  "pass_percent": [60, 100],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } },
+    { "tick": 20, "player": 0, "action": { "move": { "units": [6], "to_cm": [12800, 17800] } } },
+    { "tick": 160, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [11550, 11250] } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [3, 4], "to_cm": [8400, 18400] } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [3, 4], "to_cm": [8400, 16600], "queue": true } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [3], "to_cm": [9400, 15300], "queue": true } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [4], "to_cm": [9900, 15200], "queue": true } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [5], "to_cm": [17800, 18400] } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [5], "to_cm": [17800, 16800], "queue": true } } },
+    { "tick": 600, "player": 0, "action": { "move": { "units": [5], "to_cm": [16800, 15900], "queue": true } } },
+    { "tick": 1000, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [14050, 11250] } } },
+    { "tick": 2000, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [12800, 10600] } } },
+    { "tick": 2200, "player": 0, "action": { "attack": { "units": [3, 4, 5], "target": 0 } } },
+    {
+      "tick": 3000,
+      "player": 0,
+      "action": { "move": { "units": [3, 4, 5], "to_cm": [12800, 10600], "attack": true } }
+    },
+    { "tick": 3040, "player": 0, "action": { "attack": { "units": [3, 4, 5], "target": 0 } } }
+  ],
+  "assertions": [{ "outcome": "lost" }]
+}

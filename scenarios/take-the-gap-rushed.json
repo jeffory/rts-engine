@@ -1,0 +1,15 @@
+{
+  "name": "take-the-gap-rushed",
+  "like": "take-the-gap",
+  "seeds": 40,
+  "pass_percent": [95, 100],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } },
+    {
+      "tick": 20,
+      "player": 0,
+      "action": { "move": { "units": [3, 4, 5, 6], "to_cm": [12800, 10600], "attack": true } }
+    }
+  ],
+  "assertions": [{ "outcome": "won" }]
+}

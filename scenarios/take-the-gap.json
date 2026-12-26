@@ -1,0 +1,39 @@
+{
+  "name": "take-the-gap",
+  "briefing": "Take the post in the gap. A machine gun in a bunker guards it, with rifles in a trench on each side.",
+  "seed": 1,
+  "ticks": 4000,
+  "map": {
+    "base": "broken_ridge",
+    "trenches": [
+      [
+        [10900, 11300],
+        [12200, 11200]
+      ],
+      [
+        [13400, 11200],
+        [14700, 11300]
+      ]
+    ]
+  },
+  "hold": { "player": 1, "at_cm": [12800, 10600], "radius_cm": 1200, "seconds": 15 },
+  "structures": [
+    { "player": 1, "kind": "bunker", "at_cm": [12800, 10600], "towards_cm": [12800, 17000] }
+  ],
+  "units": [
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12800, 10100] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [11550, 11250] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [14050, 11250] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [11800, 18200] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [12800, 18200] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [13800, 18200] },
+    { "player": 0, "kind": "mortar_squad", "at_cm": [12800, 19000] }
+  ],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } }
+  ],
+  "assertions": [
+    { "alive": { "units": [0, 1, 2], "min": 18 } },
+    { "alive": { "units": [3, 4, 5, 6], "min": 27 } }
+  ]
+}

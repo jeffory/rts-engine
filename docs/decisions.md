@@ -1371,7 +1371,7 @@ Known limits:
 
 **The fog lies over the start screen as it does over the battle.** The player sees what their own units see. In `hold-the-gap` the ground beyond the gap is in shade, and nobody is there yet. The sandbox starts without fog, so both sides can be seen.
 
-**Two battles are offered,** `hold-the-gap` and `sandbox`. All others are tests or need the address: `?scenario=NAME` begins at once and skips the start screen. What is said about a battle is read from its scenario, so the number of waves is never wrong. The first battle after opening the page has the luck that is written in its scenario, and each one after that has its own.
+**Three battles are offered,** `hold-the-gap`, `take-the-gap` and `sandbox`. All others are tests or need the address: `?scenario=NAME` begins at once and skips the start screen. What is said about a battle is read from its scenario, so the number of waves is never wrong. The first battle after opening the page has the luck that is written in its scenario, and each one after that has its own.
 
 **Escape opens the menu when there is nothing left to put away.** First it takes back a step, puts a tool away and clears the selection, as before. In the sandbox it also puts away what a click would put on the field. Each step needs a press of its own, so nobody who holds the key runs through to the menu. K still leads straight to the settings and the keys.
 
@@ -1397,7 +1397,7 @@ Known limits:
 
 **The name of the game is the title of the page** (`web/index.html`), and the start screen reads it from there. For now it is "Untitled".
 
-Things that can still change: the name, the two battles, how far down the camera is on the start screen, and the speed of its glide. Settings for the size of the interface and for the colours of the sides may follow.
+Things that can still change: the name, the battles, how far down the camera is on the start screen, and the speed of its glide. Settings for the size of the interface and for the colours of the sides may follow.
 
 ## Cards for units, waves and orders
 
@@ -1632,18 +1632,18 @@ Issue #24. The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/
 
 The snapshot tells of an order for smoke as number 10. That is only there while a unit waits for its turn, since smoke that is ordered directly is no order in the list.
 
-What it is worth, in 60 battles each. Both rows of a pair have the same orders except for the smoke.
+What it is worth, in 60 battles each, against the machine gun with the short pause. Both rows of a pair have the same orders except for the smoke.
 
 | Two rifle squads against a machine gun | It is taken | Lost of 16 |
 | --- | --- | --- |
-| In the open, attacking all the way (`gun-crossing`) | 3% | 15.6 |
-| The same with one throw of each squad (`gun-crossing-smoke`) | 100% | 4.9 |
-| In the open, running up to 27 metres first | 100% | 2.4 |
-| The same with smoke | 100% | 4.7 |
-| In a bunker, running up (`bunker-rushed`) | 0% | 15.8 |
-| The same with smoke of a mortar (`bunker-rushed-smoke`) | 100% | 0.4 |
+| In the open, attacking all the way (`gun-crossing`) | 0% | 16.0 |
+| The same with one throw of each squad (`gun-crossing-smoke`) | 100% | 6.5 |
+| In the open, running up to 27 metres first (`gun-rushed`) | 5% | 14.6 |
+| The same with smoke | 98% | 7.0 |
+| In a bunker, running up (`bunker-rushed`), with a mortar, so 19 | 0% | 16.0 |
+| The same with smoke of that mortar (`bunker-rushed-smoke`) | 100% | 0.6 |
 
-- In the open, smoke saves an attack that is ordered from far away. Whoever runs up first does not need it, and loses a few more with it.
+- In the open, smoke saves an attack, however it is ordered. Against the gun with the long pause whoever ran up first did not need any.
 - Against a bunker neither running up nor the shells of the mortar help.
 - Smoke helps creatures, who need no line of fire. Two squads hold against two packs in 82% of 60 battles, and in 2% with smoke 20 metres in front of them.
 
@@ -1673,6 +1673,8 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **A click that is refused keeps the tool.** The sign says why before the click: "Ready in 54 s" or "Too far away". With Shift the tool stays as well, for the next squad to lay the next piece of the screen.
 
+**The card at the end of a battle ignores R for its first second.** There R means another battle. Whoever was about to lay smoke when the battle ended would begin a new one and never see how it went.
+
 **The simulation is asked where the clouds would stand** (`smoke_at`), and the page only draws the answer. A second copy of those rules in the page would be wrong sooner or later. The question and the one about waiting (`smoke_waits`) change nothing and are about the player's own units only. Both are asked at most 20 and 4 times a second.
 
 **The page makes up the throw and the shot.** The simulation knows no more than who lays a cloud, where it lands and when. From that the nearest of the squad throws, in time for it to land when it should. This is known of our own units only. The smoke of an enemy begins where it lands, as the player is not told of it before. Whoever is not drawn, such as a squad in a bunker, does not throw.
@@ -1682,6 +1684,26 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 **Throwing, bursting and hissing are silent for now.** None of the recordings fit. A mortar that fires smoke is heard, and so is a dull thud where it comes down.
 
 **Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
+
+## Taking the gap
+
+The second battle (`scenarios/take-the-gap.json`) is the first one in which the player attacks. Three rifle squads and a mortar take the post from a machine gun in a bunker and two rifle squads in trenches. Nobody else comes to either side, and there is no time limit. The scripts below need two to three minutes. It is meant to take a person about five.
+
+**It is there because smoke needs a gun that cannot be gone round.** In `hold-the-gap` the player waits behind cover and hardly needs any. The gap is narrow, the ground in front of it is open, and the bunker looks down on it.
+
+**It uses the rules of holding a post, the other way round.** The computer is the one who holds, and it loses when the player has been alone on the post for 15 seconds, or when nobody of it is left. No rule was added for that. The page asks who holds the post and turns its words round: "The enemy holds the post". The flag has the colour of whoever holds it, and there is no alarm.
+
+**The computer stays where it is.** It does not look for the player and does not go back to a trench it has lost. That makes the battle the same each time, and the player has time to look and to plan.
+
+Scripted orders, 240 battles each:
+
+| How | It is taken | Lost of 27 |
+| --- | --- | --- |
+| Everybody attacks all the way (`take-the-gap-rushed`) | 0% | 27.0 |
+| Mortar on both trenches, then on the bunker, while the squads go up behind the ruins on both sides (`take-the-gap-careful`) | 81% | 14.6 |
+| Mortar on both trenches, its smoke in front of the bunker, one more throw on the way (`take-the-gap-smoke`) | 99% | 2.8 |
+
+So smoke is not the only way, but by far the best one. A player will do better or worse than these scripts. All three are scenarios with a gate of their own. They show when a change to weapons, cover or smoke makes smoke useless here, or makes it the only way.
 
 ## Low walls
 

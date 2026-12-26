@@ -27,11 +27,13 @@ GitHub Actions runs `scripts/check.sh` and builds the page for every pull reques
 
 ## The battle
 
-The page opens on a start screen with two battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
+The page opens on a start screen with three battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
 
 In the first one, `hold-the-gap`, eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Point at a kind there to see which of your units stop it. Help arrives from the south with most waves and walks to the post by itself.
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
+
+In the second one, `take-the-gap`, you attack. The enemy has the post, with a machine gun in a bunker and rifles in a trench on each side, and you have three rifle squads and a mortar. Drive them off, or have the post to yourself for 15 seconds. Nobody else comes, so take your time. Running straight at the gun fails.
 
 You see only what your own people see. The sun falls on that ground, and a thin pale line goes round it. The rest lies in cool shade, and enemies there are not shown. Hills, ruins, wrecks and bunkers block the view the way they block shots. The computer opponent has to go by the same rule.
 

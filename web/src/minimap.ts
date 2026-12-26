@@ -380,7 +380,7 @@ export class Minimap {
     context.moveTo(x + 0.8 * px, z - 9 * px);
     context.lineTo(x + 9 * px, z - 6.2 * px);
     context.lineTo(x + 0.8 * px, z - 3.4 * px);
-    this.#cut(context, LINE);
+    this.#cut(context, post.ours ? LINE : RED);
   }
 
   /** All of one colour in one go. */

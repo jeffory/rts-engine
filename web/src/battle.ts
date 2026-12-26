@@ -1,7 +1,7 @@
 /** Starts battles, says how they stand, and shows how they ended. */
 
 import { GAME_DATA, scenarioText } from "./content.ts";
-import type { Player } from "./player.ts";
+import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import { make, show } from "./sight/dom.ts";
 import { EndPanel } from "./sight/end.ts";
@@ -99,10 +99,28 @@ export class Battle {
       x: hold.at_cm[0] / 100,
       z: hold.at_cm[1] / 100,
       radius: hold.radius_cm / 100,
+      ours: this.#holds,
     };
     this.#view.commands.post = post ?? undefined;
-    if (post) this.#view.rig.jump({ x: post.x, z: post.z, distance: 74 });
+    if (post) this.#view.rig.jump({ ...(this.#holds ? post : this.#army()), distance: 74 });
     this.began();
+  }
+
+  /** Whether it is the player who holds the post, and not the enemy. */
+  get #holds(): boolean {
+    return this.#sim.info?.hold?.player === PLAYER;
+  }
+
+  /** The middle of everybody whom the player has. */
+  #army(): { x: number; z: number } {
+    const now = this.#sim.playback.newest;
+    const [all, sum] = [Array.from({ length: now?.count ?? 0 }, (_, i) => i), { x: 0, z: 0 }];
+    const own = all.filter((i) => now?.ownerOf(i) === PLAYER);
+    for (const i of own) {
+      sum.x += (now?.xOf(i) ?? 0) / own.length;
+      sum.z += (now?.zOf(i) ?? 0) / own.length;
+    }
+    return sum;
   }
 
   /** Call once per drawn frame. */
@@ -116,24 +134,29 @@ export class Battle {
   async #refresh(run: number): Promise<void> {
     const status = decodeBattle(await this.#sim.call("query", "battle"));
     if (run !== this.#run || !status || this.#over) return;
+    // The simulation says it from the side of whoever holds the post.
+    const holds = this.#holds;
+    const [won, lost] = holds ? (["won", "lost"] as const) : (["lost", "won"] as const);
     if (status.outcome) {
+      const outcome = status.outcome === "won" ? won : lost;
       this.#over = true;
       const report = await this.#sim.call("report");
       if (run !== this.#run) return;
-      this.#end.show(status.outcome, status.overrun >= 100, report);
+      this.#end.show(outcome, status.overrun >= 100, report, holds);
       show(this.#banner, false);
       this.#view.commands.alarm = false;
-      this.happened(status.outcome);
+      this.happened(outcome);
       return;
     }
     if (status.coming < (this.#coming ?? 0)) this.happened("wave");
     this.#coming = status.coming;
-    this.#taken = status.post === "taken";
+    this.#taken = holds && status.post === "taken";
     const { info } = this.#sim;
-    this.#post.update(status, info?.hold?.seconds ?? 0, info?.briefing ?? "");
+    this.#post.update(status, info?.hold?.seconds ?? 0, info?.briefing ?? "", holds);
+    show(this.#time.element, holds);
     this.#time.update(status, info?.unit_kinds ?? []);
     show(this.#banner, true);
-    this.#view.commands.alarm = status.overrun > 0;
+    this.#view.commands.alarm = holds && status.overrun > 0;
   }
 
   #clear(): void {

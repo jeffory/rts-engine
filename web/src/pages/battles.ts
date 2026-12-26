@@ -38,6 +38,13 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
     ],
   },
   {
+    file: "take-the-gap",
+    name: "Take the gap",
+    waits: { x: 126, z: 158, distance: 60, heading: 8, pitch: 9 },
+    begins: { x: 128, z: 178, distance: 74, heading: 0 },
+    tags: [{ x: 128, z: 106, up: 6, name: "The post", more: "theirs, and a gun guards it" }],
+  },
+  {
     file: "sandbox",
     name: "Sandbox",
     waits: { x: 124, z: 160, distance: 58, heading: 52, pitch: 12 },

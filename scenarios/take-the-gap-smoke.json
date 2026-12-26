@@ -1,0 +1,37 @@
+{
+  "name": "take-the-gap-smoke",
+  "like": "take-the-gap",
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } },
+    { "tick": 20, "player": 0, "action": { "move": { "units": [6], "to_cm": [12800, 17800] } } },
+    { "tick": 160, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [11550, 11250] } } },
+    { "tick": 1000, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [14050, 11250] } } },
+    {
+      "tick": 1960,
+      "player": 0,
+      "action": { "move": { "units": [3, 4, 5], "to_cm": [12800, 12600], "together": true } }
+    },
+    {
+      "tick": 2000,
+      "player": 0,
+      "action": { "smoke": { "units": [6], "at_cm": [12800, 12400], "towards_cm": [12800, 10600] } }
+    },
+    { "tick": 2160, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [12800, 10600] } } },
+    {
+      "tick": 2220,
+      "player": 0,
+      "action": { "smoke": { "units": [4], "at_cm": [12800, 11300], "towards_cm": [12800, 10600] } }
+    },
+    { "tick": 2260, "player": 0, "action": { "move": { "units": [3, 4, 5], "to_cm": [12800, 11100] } } },
+    { "tick": 2380, "player": 0, "action": { "attack": { "units": [3, 4, 5], "target": 0 } } },
+    { "tick": 2460, "player": 0, "action": { "attack": { "units": [3, 4, 5], "target": 0 } } },
+    {
+      "tick": 2800,
+      "player": 0,
+      "action": { "move": { "units": [3, 4, 5], "to_cm": [12800, 10600], "attack": true } }
+    }
+  ],
+  "assertions": [{ "outcome": "lost" }, { "alive": { "units": [3, 4, 5], "min": 12 } }]
+}
