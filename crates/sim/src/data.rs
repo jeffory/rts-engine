@@ -456,7 +456,10 @@ mod tests {
         assert!(data.find_unit("no_such_unit").is_none());
         let team = data.unit(data.find_unit("machine_gun_squad").unwrap());
         let names: Vec<_> = team.weapons.iter().map(|&w| &data.weapon(w).name).collect();
-        assert_eq!(names, ["machine_gun", "rifle", "rifle", "rifle"]);
+        assert_eq!(names, ["machine_gun", "rifle"]);
+        let drone = team.companion.0.map(|it| data.unit(it.kind));
+        let drone = drone.expect("it carries the ammunition");
+        assert!(drone.weapons.is_empty() && drone.sees.0 == 0);
     }
 
     fn with_unit(fields: &str) -> Result<GameData, String> {
@@ -557,7 +560,7 @@ mod tests {
 
     #[test]
     fn every_shipped_kind_says_in_one_sentence_what_it_is_for() {
-        for kind in GameData::from_json(SHIPPED).unwrap().units() {
+        for (_, kind) in GameData::from_json(SHIPPED).unwrap().selectable() {
             let (name, about) = (&kind.name, &kind.about.0);
             assert!(about.starts_with(char::is_uppercase), "{name}: {about}");
             assert_eq!(about.find('.'), Some(about.len() - 1), "{name}: {about}");

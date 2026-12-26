@@ -8,6 +8,7 @@ import {
   gunIn,
   hasTarget,
   healthIn,
+  isCompanion,
   isInside,
   isPinned,
   isResting,
@@ -31,6 +32,8 @@ export interface UnitState {
   z: number;
   /** Of everyone alive, in percent, best first. */
   health: number[];
+  /** The same of what goes along with them, if they have that. */
+  companion: number | undefined;
   pinned: boolean;
   /** It is being shot at. */
   struck: boolean;
@@ -82,11 +85,18 @@ export class Roster {
       const packed = snapshot.packed[i] ?? 0;
       const state = this.#stateOf(snapshot.unitIds[i] ?? -1, packed);
       if (state.seenAt !== look) begin(state, packed, look);
-      state.health.push(healthIn(snapshot.state[i] ?? 0));
-      state.gun ||= gunIn(snapshot.state[i] ?? 0);
-      state.resting ||= isResting(snapshot.state[i] ?? 0);
-      state.x += snapshot.xOf(i);
-      state.z += snapshot.zOf(i);
+      const [x, z] = [snapshot.xOf(i), snapshot.zOf(i)];
+      if (isCompanion(packed)) {
+        state.companion = healthIn(snapshot.state[i] ?? 0);
+        // The people come first, and count if any of them can be seen.
+        if (state.health.length === 0) [state.x, state.z] = [x, z];
+      } else {
+        state.health.push(healthIn(snapshot.state[i] ?? 0));
+        state.gun ||= gunIn(snapshot.state[i] ?? 0);
+        state.resting ||= isResting(snapshot.state[i] ?? 0);
+        state.x += x;
+        state.z += z;
+      }
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
       if (isInside(packed)) state.inside = true;
       if (hasTarget(packed)) state.firedAt = tick;
@@ -97,8 +107,9 @@ export class Roster {
         this.units.delete(unit);
         continue;
       }
-      state.x /= state.health.length;
-      state.z /= state.health.length;
+      const people = Math.max(1, state.health.length);
+      state.x /= people;
+      state.z /= people;
       state.health.sort((a, b) => b - a);
       state.firing = tick - state.firedAt < CALM_TICKS;
       if (state.order !== Order.None || state.inside || state.struck) state.busyAt = tick;
@@ -157,6 +168,7 @@ export class Roster {
       x: 0,
       z: 0,
       health: [],
+      companion: undefined,
       pinned: false,
       struck: false,
       inside: false,
@@ -177,6 +189,7 @@ export class Roster {
 function begin(state: UnitState, packed: number, look: number): void {
   state.seenAt = look;
   state.health.length = state.x = state.z = 0;
+  state.companion = undefined;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
   state.struck = state.inside = state.resting = false;

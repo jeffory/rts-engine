@@ -2,7 +2,7 @@
 
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
-import { type BattleEvent, isWorking, kindIn } from "../sim/snapshot.ts";
+import { type BattleEvent, isWorking, ownKindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { LoopName, SoundName } from "./catalogue.ts";
 
@@ -126,7 +126,7 @@ export class BattleCues {
       const gone = seen ? Math.hypot(x - (this.#x[known] ?? 0), z - (this.#z[known] ?? 0)) : 0;
       const speed = gone / elapsed < JUMP_SPEED ? gone / elapsed : 0;
       const packed = frame.packed[i] ?? 0;
-      const kind = this.info?.unit_kinds[kindIn(packed)];
+      const kind = this.info?.unit_kinds[ownKindIn(packed)];
       if (!kind) continue;
       if (kind.radius_cm > BODY_CM) {
         this.#move(kind.name === "light_vehicle" ? "engine-light" : "engine-heavy", x, z, speed);

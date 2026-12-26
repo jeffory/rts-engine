@@ -1385,12 +1385,12 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 
 **Time has to count, or nearly everybody would be strong against nearly everybody.** A single launcher does well against soldiers, but it needs six and a half seconds to reload. The time is that of a whole unit against a whole unit in the open, half as far away as each weapon shoots. It includes setting up, bursts, how much of a squad one shell hits, and that shells that take long to land miss those who run all the time. Cover, distance and what is left of a unit stay out, because they change all the time.
 
-**The limit of 1.8 lies in a gap.** The slowest who is still strong takes 1.60 times as long as the quickest (mortars at scout cars), and the quickest who is not takes 2.10 times as long (engineers at soldiers). So a small change of balance moves nobody across it. A larger one is meant to be noticed: a test has the whole list with the shipped data in it, and whoever changes `data/` sees there what that does to the cards. Trial battles of one unit against another in the open agree. In a minute, mortars took 98% of the health of a scout car, and 30% of that of carvers, against whom they are weak (the average of eight battles each).
+**The limit of 1.8 lies in a gap.** The slowest who is still strong takes 1.66 times as long as the quickest (the machine gun team at soldiers), and the quickest who is not takes 2.10 times as long (engineers at soldiers). So a small change of balance moves nobody across it. A larger one is meant to be noticed: a test has the whole list with the shipped data in it, and whoever changes `data/` sees there what that does to the cards. Trial battles of one unit against another in the open agree. In a minute, mortars took 98% of the health of a scout car, and 30% of that of carvers, against whom they are weak (the average of eight battles each).
 
 | | Strong against | Weak against | Useless against |
 |---|---|---|---|
 | Rifle squad | soldiers, carvers | scout cars (better from behind), bunkers (up close) | tanks |
-| Machine gun squad | soldiers, carvers, scout cars | bunkers (up close) | tanks |
+| Machine gun team | soldiers, carvers, scout cars | bunkers (up close) | tanks |
 | Mortar squad | soldiers, scout cars | carvers, tanks (better from behind), bunkers (up close) | |
 | Engineer squad | scout cars, tanks, bunkers | soldiers, carvers | |
 | Scout car | scout cars | soldiers, carvers, tanks (better from the side), bunkers | |
@@ -1424,6 +1424,43 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 **In the short form of the interface, a card is lower, and the coming wave has only pictures and numbers.** At 911 by 512 pixels there are 260 between that line and the heads of the portraits, and the longest card had 265. The names of four kinds ended outside of the screen. They are on the cards, as those of the orders are.
 
 **A card costs next to nothing while none is open.** What is below the mouse is looked up when the mouse moves, and otherwise about seven times a second. A card is made when it opens, and not ahead. In a battle of 400, twelve cards in six seconds made no frame late, and the longest took 25 ms. A timing test repeats that.
+
+## The machine gun team and its drone
+
+A machine gun squad is two people and a drone that carries the ammunition (issue #46). Before, it was four people, of whom three had rifles. The project owner chose the drone from concept pictures, together with everything here that a player notices.
+
+**The drone belongs to the unit and is not one of its people.** The data says what goes along with a kind of unit, which weapon it feeds, and how much longer that weapon takes to reload without it (`companion` in `data/units.json`). No code names the drone or the machine gun. It is an entity like any other, with its own kind, health, armour and way of moving, and only the last place in its unit is special. The other way would have been a number on the squad that says how much of the drone is left. Then it could not be hit, stand in the way, or be left behind.
+
+**It never gets a weapon.** When somebody dies, the weapons are handed out again among the people only.
+
+**Without the drone the gun takes 1.5 times as long to reload,** and that is all it does. The gun still works, so a team without it is worse and not useless.
+
+**The second person has a rifle and takes over the gun if the first falls.** This is the rule that all squads have. The gun has to be set up again then.
+
+**When both people are dead the drone shuts down in the same tick.** Otherwise it would stand about as a unit that can be selected and does nothing, and the enemy would go on shooting at it. The event of its death says whether it was hit or shut down, so that the page can show the two differently.
+
+**The drone sees nothing.** With `sees_cm` 0 it does not count as eyes for its side. It would otherwise be a third look-out, and one that nobody minds losing. Enemies see it and shoot at it like at anybody else.
+
+**It walks with the people and stands behind the gunner,** 1.7 m from him, on the side away from the second person. It looks for cover there as the people do. It moves like somebody on foot, so slopes and craters are the same to it as to the people. On the way through a field of craters it was never further than 1.7 m from the gunner.
+
+**In a trench it stands on the floor and leaves the edge to the people.** It would otherwise take the place of somebody who can shoot. From the side of its own army it is hidden by the bank then. The panel and the health bar still show it.
+
+**People on their way step over it in a trench.** A trench is two metres wide at its narrowest. A squad of four came past an ordinary squad there in about 190 ticks, and past a team with a drone in about 270, because there was no way round it. With this rule it takes as long as past two people without a drone. In the open they walk around it.
+
+**Into a bunker it goes along, but takes no opening and no room.** Nobody can hit it in there. When the walls come down it is outside like everybody else.
+
+**The gun fires twice as fast, and each bullet does less.** It is a rotary gun now and has to look like one. A burst is 24 bullets in 1.2 seconds instead of 12, with 15 damage each instead of 26, and 28 suppression instead of 55. That is a sixth more damage in a second if everything hits, and as much suppression as before. What it can go through has not changed.
+
+**Two people are weaker than four, and the gun does not make up for it.** The project owner decided that the waves should, if it is necessary. Each over 240 seeds, the first of which is 1001:
+
+| Scenario | Wanted | Four people | Two and the drone |
+| --- | --- | --- | --- |
+| `gap-held`, a player who digs in wins | 60 to 100% | 77.5% | 65.4% |
+| `hold-the-gap`, an idle player loses | 70 to 100% | 84.6% | 86.3% |
+| `frontal-assault` | 80 to 100% | 96.7% | 83.3% |
+| `flanked` | 80 to 100% | 99.6% | 100% |
+
+**Until its model is ready the drone is drawn as boxes** (`web/src/render/drone/model.ts`): a chest on four short legs with a lid in the colour of its army. The file `ammo_drone.glb` takes its place as soon as it is there.
 
 ## Things to remember
 

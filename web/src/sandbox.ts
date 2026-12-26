@@ -4,7 +4,8 @@ import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import { make, show } from "./sight/dom.ts";
 import type { SimClient } from "./sim/client.ts";
-import type { Action, BattleInfo } from "./sim/module.ts";
+import { selectable } from "./sim/kinds.ts";
+import type { Action, BattleInfo, UnitKind } from "./sim/module.ts";
 import { label } from "./words.ts";
 
 const SHELLS = {
@@ -97,14 +98,14 @@ export class SandboxPanel {
     }
   }
 
-  #addUnits(kinds: readonly { name: string }[]): void {
+  #addUnits(kinds: readonly UnitKind[]): void {
     this.#hasUnits = true;
     for (const [player, side] of [
       [ENEMY, "Enemy"],
       [PLAYER, "Own"],
     ] as const) {
       const group = this.#group(`${side} units`);
-      for (const { name: kind } of kinds) {
+      for (const { name: kind } of selectable(kinds)) {
         const value = `${side} ${kind}`;
         // The closed list shows only this, so it has to say whose it is.
         group.append(new Option(`${side} ${label(kind, 1).toLowerCase()}`, value));

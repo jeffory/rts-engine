@@ -52,6 +52,7 @@ Some things that help:
 - Wrecks give cover and block the way like walls do.
 - A trench stops light vehicles. Tanks drive over it, and only lose about a second.
 - Machine guns and mortars have to be set up before they fire, and packed up before their team can leave. A ring over the gun shows how far that is. Under heavy fire, or with an enemy close by, packing goes three times as fast. Hold V to see the arc that a selected machine gun covers.
+- A machine gun team is two people and a drone with the ammunition. The second person has a rifle, and takes over the gun if the first one falls. Without the drone the gun takes one and a half times as long to reload. Without its people the drone shuts down.
 - Send machine guns to the edge of a trench, a ruin or a wreck. They rest on it, are ready sooner and hit more often. The preview marks that edge with a short bar.
 
 `?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.

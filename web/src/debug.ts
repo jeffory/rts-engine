@@ -19,6 +19,7 @@ import {
   gunIn,
   gunUpIn,
   healthIn,
+  isCompanion,
   isInside,
   isPinned,
   isResting,
@@ -150,6 +151,8 @@ export function createDebugApi(
         id: now?.ids[i],
         unit: now?.unitIds[i],
         kind: sim.info?.unit_kinds[now?.kindOf(i) ?? -1]?.name,
+        /** It goes along with the people of its unit, and is none of them. */
+        companion: isCompanion(now?.packed[i] ?? 0),
         owner: now?.ownerOf(i),
         x: now?.xOf(i),
         z: now?.zOf(i),

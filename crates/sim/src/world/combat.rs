@@ -101,6 +101,8 @@ pub enum Event {
         kind: u16,
         owner: u8,
         weapon: Option<WeaponId>,
+        /// Nothing hit it. It is a companion that went with the last of its people.
+        shut_down: bool,
     },
     /// Somebody has come across the wreck of a vehicle, and nobody on their side
     /// had seen it go. Only a `View` tells this.
@@ -833,7 +835,7 @@ impl World {
 
     /// Takes the dead off the map and hands their weapons on.
     pub(super) fn bury_the_dead(&mut self) {
-        self.shut_down();
+        let off = self.shut_down();
         let mut thinned: Vec<usize> = Vec::new();
         let mut wrecks: Vec<Hull> = Vec::new();
         for e in self.entities.iter().filter(|e| e.health <= 0) {
@@ -850,6 +852,7 @@ impl World {
                 kind,
                 owner: self.units[unit].owner.0,
                 weapon: e.weapon,
+                shut_down: off.contains(&e.id),
             });
         }
         if thinned.is_empty() {

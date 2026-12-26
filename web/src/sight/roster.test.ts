@@ -28,13 +28,22 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   can_garrison: true,
   uses_cover: true,
   fires_at_places: false,
+  companion: null,
 });
-const KINDS = [kind("rifle_squad", 4), kind("engineer_squad", 2, true), kind("heavy_vehicle", 1)];
+const KINDS = [
+  kind("rifle_squad", 4),
+  kind("engineer_squad", 2, true),
+  kind("heavy_vehicle", 1),
+  { ...kind("machine_gun_squad", 2), companion: 4 },
+  kind("ammo_drone", 1),
+];
 
 interface Member {
   id: number;
   unit: number;
   kind?: number;
+  /** The kind that it is itself, if it only goes along. */
+  own?: number;
   at?: [x: number, z: number];
   health?: number;
   fear?: number;
@@ -54,7 +63,8 @@ function snapshot(members: readonly Member[], tick = 1): Snapshot {
     ids: column(({ id }) => id),
     unitIds: column(({ unit }) => unit),
     packed: column(
-      ({ kind = 0, flags = 0, order = Order.None }) => kind | (flags << 24) | (order << 29),
+      ({ kind = 0, own = -1, flags = 0, order = Order.None }) =>
+        kind | ((own + 1) << 8) | (flags << 24) | (order << 29),
     ),
     state: column(
       ({ health = 100, fear = 0, resting = false, gun = Gun.packed }) =>
@@ -96,6 +106,28 @@ describe("the roster", () => {
     );
     expect(roster.units.get(3)?.health).toEqual([100, 40]);
     expect(roster.units.get(5)).toMatchObject({ kind: 2, owner: 0, health: [64] });
+  });
+
+  test("what goes along with a unit is not one of its people", () => {
+    const team = [
+      { id: 0, unit: 3, kind: 3, health: 40, at: [10, 10] },
+      { id: 1, unit: 3, kind: 3, at: [20, 10] },
+      { id: 2, unit: 3, kind: 3, own: 4, health: 70, at: [90, 90] },
+    ] satisfies Member[];
+    const roster = seen(snapshot(team));
+    expect(roster.units.get(3)).toMatchObject({
+      kind: 3,
+      health: [100, 40],
+      companion: 70,
+      x: 15,
+      z: 10,
+    });
+    // Of a team that has lost its drone, both people are well.
+    roster.update(snapshot(team.slice(0, 2)), KINDS, 100);
+    expect(roster.units.get(3)).toMatchObject({ health: [100, 40], companion: undefined });
+    // Of an enemy, sometimes nothing else can be seen.
+    roster.update(snapshot(team.slice(2)), KINDS, 200);
+    expect(roster.units.get(3)).toMatchObject({ health: [], companion: 70, x: 90, z: 90 });
   });
 
   test("forgets those who are gone", () => {

@@ -211,8 +211,9 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             kind,
             owner,
             weapon,
+            shut_down,
         } => words(
-            4,
+            4 | i32::from(shut_down) << 16,
             weapon.unwrap_or(NO_WEAPON),
             entity.0 as i32,
             at,

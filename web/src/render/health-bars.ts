@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { outline } from "../icons.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind, UnitKind } from "../sim/module.ts";
-import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
+import { healthIn, isCompanion, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { label } from "../words.ts";
@@ -292,7 +292,13 @@ export class HealthBars {
       // Only vehicles are this wide, and they drive over trenches.
       const y = bar.radius > 1 ? this.#ground.bridged(x, z) : this.#ground.belowWreck(x, z);
       const drawn = whereDrawn(frame.ids[i] ?? -1);
-      bar.sum.add(point.set(drawn?.x ?? x, drawn?.y ?? y, drawn?.z ?? z));
+      point.set(drawn?.x ?? x, drawn?.y ?? y, drawn?.z ?? z);
+      if (isCompanion(packed)) {
+        // The people come first, and it is over them if any can be seen.
+        if (bar.health.length === 0) bar.sum.copy(point);
+        continue;
+      }
+      bar.sum.add(point);
       bar.health.push(healthIn(frame.state[i] ?? 0));
     }
     const bars: Bar[] = [];
@@ -309,7 +315,7 @@ export class HealthBars {
         bars.push({ ...bar, x: roof.x, y: roof.y, within: roof.structure });
         continue;
       }
-      point.copy(sum).divideScalar(bar.health.length);
+      point.copy(sum).divideScalar(Math.max(1, bar.health.length));
       // Those in a structure are nowhere to be seen. Theirs is above the roof.
       if (inside) point.y = this.#ground.heightAt(point.x, point.z);
       point.y += HEADROOM_M + PER_RADIUS * radius;

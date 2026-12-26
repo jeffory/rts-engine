@@ -4,6 +4,7 @@
  * `crates/sim/src/merit.rs`. So a new kind needs nothing but its data.
  */
 
+import { selectable } from "../sim/kinds.ts";
 import type { BattleInfo, Catch, Target, UnitKind } from "../sim/module.ts";
 import type { Harm } from "../sim/outlook.ts";
 import { label } from "../words.ts";
@@ -122,7 +123,7 @@ function namesOf(
     const name = label(structures[structure]?.name ?? "?", 2);
     return [{ name, note, picture: "structure" }];
   }
-  const coverers = unit_kinds.filter(({ uses_cover }) => uses_cover);
+  const coverers = selectable(unit_kinds).filter(({ uses_cover }) => uses_cover);
   if (coverers.length === kinds.length && unit_kinds[kinds[0] ?? -1]?.uses_cover) {
     return [{ name: "Soldiers", note, picture: "soldier" }];
   }

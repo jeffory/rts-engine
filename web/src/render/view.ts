@@ -5,7 +5,7 @@ import type { Body } from "../input/pick-units.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { BattleInfo } from "../sim/module.ts";
-import { type BattleEvent, kindIn, ownerIn } from "../sim/snapshot.ts";
+import { type BattleEvent, kindIn, ownerIn, ownKindIn } from "../sim/snapshot.ts";
 import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
@@ -206,8 +206,9 @@ export class View {
     const bodies: Body[] = [];
     for (let i = 0; i < frame.count; i++) {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
-      const kind = kindIn(frame.packed[i] ?? 0);
-      const wide = (kinds[kind]?.radius_cm ?? 0) > 100;
+      const packed = frame.packed[i] ?? 0;
+      const radius = kinds[ownKindIn(packed)]?.radius_cm ?? 40;
+      const wide = radius > 100;
       const y = wide ? this.ground.bridged(x, z) : this.ground.heightAt(x, z);
       const drawn = this.units.whereDrawn(frame.ids[i] ?? -1);
       point.set(drawn?.x ?? x, (drawn?.y ?? y) + 1, drawn?.z ?? z);
@@ -216,12 +217,12 @@ export class View {
       if (point.z > 1) continue;
       bodies.push({
         unit: frame.unitIds[i] ?? 0,
-        kind,
-        owner: ownerIn(frame.packed[i] ?? 0),
+        kind: kindIn(packed),
+        owner: ownerIn(packed),
         x: left + ((point.x + 1) / 2) * width,
         y: top + ((1 - point.y) / 2) * height,
         distance,
-        radius: (((kinds[kind]?.radius_cm ?? 40) / 100) * 1.3 * perMetre) / distance,
+        radius: ((radius / 100) * 1.3 * perMetre) / distance,
       });
     }
     return bodies;

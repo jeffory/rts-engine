@@ -407,14 +407,14 @@ engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   heavy_vehicle: Well, 100
   rifle_squad: Well, 108
   mortar_squad: Well, 115
-  machine_gun_squad: Well, 140
+  machine_gun_squad: Well, 166
   engineer_squad: Little, 210
   light_vehicle: Little, 317
 carver_pack:
   carver_pack: Well, 14
   rifle_squad: Well, 100
   heavy_vehicle: Well, 128
-  machine_gun_squad: Well, 133
+  machine_gun_squad: Well, 157
   engineer_squad: Little, 220
   light_vehicle: Little, 291
   mortar_squad: Little, 438

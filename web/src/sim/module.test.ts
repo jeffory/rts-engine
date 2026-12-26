@@ -11,8 +11,10 @@ import {
   healthIn,
   isInside,
   isWorking,
+  kindIn,
   Order,
   orderIn,
+  ownKindIn,
   suppressionIn,
   weaponIn,
 } from "./snapshot.ts";
@@ -81,6 +83,7 @@ describe("SimModule", () => {
           charges_cm: 0,
           armour: [0, 0, 0],
           weapons: [[1, 3]],
+          companion: null,
         },
         {
           name: "squad",
@@ -96,6 +99,7 @@ describe("SimModule", () => {
           charges_cm: 0,
           armour: [0, 0, 0],
           weapons: [[1, 3]],
+          companion: null,
         },
         {
           name: "truck",
@@ -111,6 +115,42 @@ describe("SimModule", () => {
           charges_cm: 0,
           armour: [5, 5, 5],
           weapons: [],
+          companion: null,
+        },
+        {
+          name: "wagon",
+          about: "",
+          radius_cm: 45,
+          digs: false,
+          can_build: false,
+          can_garrison: false,
+          uses_cover: true,
+          fires_at_places: false,
+          members: 1,
+          sees_m: 0,
+          charges_cm: 0,
+          armour: [0, 0, 0],
+          weapons: [],
+          companion: null,
+        },
+        {
+          name: "weapon_team",
+          about: "",
+          radius_cm: 35,
+          digs: false,
+          can_build: false,
+          can_garrison: false,
+          uses_cover: true,
+          fires_at_places: false,
+          members: 2,
+          sees_m: 65,
+          charges_cm: 0,
+          armour: [0, 0, 0],
+          weapons: [
+            [2, 1],
+            [1, 1],
+          ],
+          companion: 3,
         },
       ],
       weapons: [
@@ -165,11 +205,12 @@ describe("SimModule", () => {
       ],
       targets: [
         {
-          kinds: [0, 1],
+          kinds: [0, 1, 4],
           structure: null,
           by: [
             { kind: 0, effect: "well", catch: null },
             { kind: 1, effect: "well", catch: null },
+            { kind: 4, effect: "little", catch: null },
             { kind: 2, effect: "nothing", catch: null },
           ],
         },
@@ -179,6 +220,7 @@ describe("SimModule", () => {
           by: [
             { kind: 0, effect: "well", catch: null },
             { kind: 1, effect: "well", catch: null },
+            { kind: 4, effect: "little", catch: null },
             { kind: 2, effect: "nothing", catch: null },
           ],
         },
@@ -189,6 +231,7 @@ describe("SimModule", () => {
             { kind: 0, effect: "little", catch: "up_close" },
             { kind: 1, effect: "little", catch: "up_close" },
             { kind: 2, effect: "nothing", catch: null },
+            { kind: 4, effect: "little", catch: "up_close" },
           ],
         },
       ],
@@ -196,6 +239,45 @@ describe("SimModule", () => {
       hold: null,
       briefing: "",
     });
+  });
+
+  test("what goes along with a unit is one of its entities, but of another kind", async () => {
+    const units = [{ kind: "weapon_team", player: 0, at_cm: [2000, 2000] }];
+    const sim = await loaded();
+    sim.load(TEST_DATA, JSON.stringify({ ...JSON.parse(SCENARIO), units }));
+    const { packed, unitIds, count } = decodeSnapshot(sim.snapshot());
+    expect(count).toBe(3);
+    expect([...unitIds]).toEqual([0, 0, 0]);
+    const kinds = sim.info().unit_kinds;
+    expect([...packed].map((of) => kinds[kindIn(of)]?.name)).toEqual(Array(3).fill("weapon_team"));
+    expect([...packed].map((of) => kinds[ownKindIn(of)]?.name)).toEqual([
+      "weapon_team",
+      "weapon_team",
+      "wagon",
+    ]);
+  });
+
+  test("a companion that goes with the last of its people is told to be shut down", async () => {
+    const units = [
+      { kind: "weapon_team", player: 0, at_cm: [2000, 2000] },
+      ...[1500, 2000, 2500].map((x) => ({ kind: "squad", player: 1, at_cm: [x, 4000] })),
+    ];
+    const sim = await loaded();
+    sim.load(TEST_DATA, JSON.stringify({ ...JSON.parse(SCENARIO), units }));
+    const kinds = sim.info().unit_kinds;
+    const deaths: [string | undefined, boolean | undefined][] = [];
+    for (let i = 0; i < 120 && deaths.length < 3; i++) {
+      sim.step(10);
+      for (const event of decodeSnapshot(sim.snapshot()).events) {
+        if (event.type !== "death" || event.owner !== 0) continue;
+        deaths.push([kinds[event.kind]?.name, event.shutDown]);
+      }
+    }
+    expect(deaths.slice(0, 2)).toEqual([
+      ["weapon_team", false],
+      ["weapon_team", false],
+    ]);
+    expect(deaths[2]).toEqual(["wagon", true]);
   });
 
   test("commands move units, and other players cannot give them", async () => {

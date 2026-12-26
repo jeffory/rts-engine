@@ -349,7 +349,8 @@ test("alerts are heard, the important ones differently", async ({ page }) => {
   await ambush(page, CORNER, ["machine_gun_squad", "machine_gun_squad"]);
   expect(await heard("ui-refused")).toBe(0);
   const calls = await heard("ui-order");
-  await step(page, 60);
+  // The guns need the first 60 to set up.
+  await step(page, 100);
   await expect(lines(page).filter({ hasText: "Under attack" })).toHaveCount(1);
   await expect.poll(() => heard("ui-order")).toBe(calls + 1);
   for (let i = 0; i < 14; i++) await step(page, 40);

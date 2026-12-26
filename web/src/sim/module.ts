@@ -118,6 +118,11 @@ export interface UnitKind {
   armour: [front: number, side: number, back: number];
   /** Indices into the weapons, with how many of them it has. The first is the most important. */
   weapons: [weapon: number, count: number][];
+  /**
+   * The kind of what goes along with them and feeds a gun, or null. It is not one
+   * of the members, and without it the gun fires more slowly.
+   */
+  companion: number | null;
 }
 
 export interface WeaponKind {

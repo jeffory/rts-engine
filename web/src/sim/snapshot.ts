@@ -82,7 +82,14 @@ export type BattleEvent = Happening &
     /** A shell on its way, which lands after a number of seconds. */
     | { type: "launch"; toX: number; toZ: number; seconds: number }
     | { type: "blast" }
-    | { type: "death"; kind: number; owner: number; heading: number }
+    | {
+        type: "death";
+        kind: number;
+        owner: number;
+        heading: number;
+        /** Nothing hit it. It is a companion that went out with the last of its people. */
+        shutDown?: boolean;
+      }
     /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
     | { type: "collapse"; kind: number; heading: number }
     /** Somebody has come across the wreck of a vehicle that nobody saw go. */
@@ -197,9 +204,10 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
       return { ...common, type: "collapse", kind: number, heading: Math.atan2(toX, -toZ) };
     case 4:
     case 7: {
-      const type = (head & 0xff) === 4 ? "death" : "wreck";
       const heading = Math.atan2(toX, -toZ);
-      return { ...common, type, kind: kindIn(number), owner: ownerIn(number), heading };
+      const what = { ...common, kind: kindIn(number), owner: ownerIn(number), heading };
+      if ((head & 0xff) === 7) return { ...what, type: "wreck" };
+      return { ...what, type: "death", shutDown: head >>> 16 === 1 };
     }
     case 6:
       return { ...common, type: "alarm", unit: entity, heading: Math.atan2(toX, -toZ) };

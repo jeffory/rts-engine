@@ -7,6 +7,7 @@ use super::{Entity, EntityId, Unit, World};
 use crate::command::UnitId;
 use crate::data::UnitKindId;
 use crate::fx::Vec2;
+use alloc::vec::Vec;
 
 impl Entity {
     pub fn is_companion(&self) -> bool {
@@ -63,7 +64,8 @@ impl World {
     }
 
     /// Companions with nobody left to go along with are no use to anyone.
-    pub(super) fn shut_down(&mut self) {
+    pub(super) fn shut_down(&mut self) -> Vec<EntityId> {
+        let mut off = Vec::new();
         for i in 0..self.entities.len() {
             let me = &self.entities[i];
             if !me.is_companion() || me.health <= 0 {
@@ -72,8 +74,10 @@ impl World {
             let mut people = self.people(&self.units[usize::from(me.unit.0)]).iter();
             if people.all(|&m| self.entities[self.index_of(m)].health <= 0) {
                 self.entities[i].health = 0;
+                off.push(self.entities[i].id);
             }
         }
+        off
     }
 
     /// The members that a unit has now.
@@ -326,6 +330,26 @@ mod tests {
         assert_eq!(alive(&w, unit), 0);
         assert!(w.entities().iter().all(|e| e.target.is_none()));
         assert_eq!(w.events().len(), 2);
+    }
+
+    /// The page shows the one as a wreck and the other as switched off.
+    #[test]
+    fn it_is_told_whether_it_was_hit_or_shut_down() {
+        for (hit, told) in [(false, [false, false, true]), (true, [false; 3])] {
+            let mut w = field();
+            spawn(&mut w, 0, "team", PLACE);
+            w.entities[0].health = 0;
+            w.entities[1].health = 0;
+            if hit {
+                w.entities[2].health = 0;
+            }
+            w.bury_the_dead();
+            let off = w.events().iter().map(|event| match event {
+                Event::Death { shut_down, .. } => *shut_down,
+                _ => panic!("{event:?}"),
+            });
+            assert_eq!(off.collect::<Vec<_>>(), told);
+        }
     }
 
     /// How long the gun takes to reload each time, and the rifle.

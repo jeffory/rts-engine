@@ -16,10 +16,13 @@ import {
   isWorking,
   kindIn,
   ownerIn,
+  ownKindIn,
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { CreatureFigures } from "./creature/figures.ts";
+import { DroneFigures } from "./drone/figures.ts";
+import { drawDrone } from "./drone/model.ts";
 import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
@@ -40,7 +43,9 @@ interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
   /** The joints it has. */
-  body: "soldier" | "creature" | "vehicle";
+  body: "soldier" | "creature" | "vehicle" | "drone";
+  /** Stands in for a file that is not there yet. */
+  draw?: () => { geometry: THREE.BufferGeometry; map: THREE.Texture };
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
@@ -49,7 +54,14 @@ interface Look extends Paint {
   staysDown?: boolean;
 }
 
-const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: VehicleFigures };
+const JOINTED = {
+  soldier: SoldierFigures,
+  creature: CreatureFigures,
+  vehicle: VehicleFigures,
+  drone: DroneFigures,
+};
+/** How deep the dead sink into the ground at the end, in metres. */
+const SINKS_M = { soldier: 0.6, creature: 0.6, vehicle: 2.6, drone: 0.9 };
 
 const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
@@ -68,6 +80,16 @@ const LOOKS: Record<string, Look> = {
   rifle_squad: soldier("rifleman"),
   machine_gun_squad: soldier("rifleman"),
   mortar_squad: soldier("rifleman"),
+  // Its lid is painted.
+  ammo_drone: {
+    model: "ammo_drone",
+    body: "drone",
+    draw: drawDrone,
+    footing: 0,
+    paintFrom: 0.88,
+    paintWidth: 0.5,
+    brightness: 1,
+  },
   carver_pack: {
     model: "creature",
     body: "creature",
@@ -230,13 +252,18 @@ export class UnitView {
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
+    const load = async (url: string) => {
+      const file = await loader.loadAsync(url);
+      const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
+      const { map } = mesh.material as THREE.MeshStandardMaterial;
+      return { geometry: mesh.geometry, map };
+    };
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
-        const { model } = look;
-        const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
-        const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
-        const { map } = mesh.material as THREE.MeshStandardMaterial;
-        const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
+        const { model, draw } = look;
+        const url = FILES[`../models/${model}.glb`];
+        const { geometry, map } = draw && !url ? draw() : await load(url ?? model);
+        const figures = new JOINTED[look.body](model, geometry, map, look, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(model, figures);
         this.object.add(figures.mesh);
@@ -334,7 +361,7 @@ export class UnitView {
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const state = frame.state[i] ?? 0;
       const aim = frame.aim[i] ?? heading;
-      const look = this.#lookOf(kindIn(packed), weaponIn(state));
+      const look = this.#lookOf(ownKindIn(packed), weaponIn(state));
       const height = ground.heightAt(x, z);
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
@@ -509,7 +536,7 @@ export class UnitView {
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       if (body.figures) {
-        this.#drawBody(ground, body, (look.body === "vehicle" ? -2.6 : -0.6) * sunk);
+        this.#drawBody(ground, body, -SINKS_M[look.body] * sunk);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, -SETTLED_M - 2.6 * sunk, z);
