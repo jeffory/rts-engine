@@ -116,6 +116,11 @@ impl Flows {
         finished
     }
 
+    /// Whether somebody waits for a field that has never been finished.
+    pub fn has_unfinished(&self) -> bool {
+        self.fields.iter().any(|f| f.time.is_empty())
+    }
+
     /// Fields that were never finished come first, then the most outdated.
     fn most_urgent(&self, grids: &[NavGrid]) -> Option<FieldKey> {
         let outdated = |f: &&Field| f.built_for != grids[usize::from(f.key.0)].changes();

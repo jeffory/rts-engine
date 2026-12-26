@@ -24,6 +24,7 @@ const SHAPES = {
     '<path d="M5.500 4.500h13L22.300 10H1.700Z"/>' +
     '<path d="M2.700 11.300h3.600v3.500h11.400v-3.500h3.600v3.500l2.100 5H.6l2.100-5Z"/>',
   flag: '<path d="M4 2h2v20H4Z"/>' + '<path d="M7 3.5c4-2 7 2 13.5 0v9c-6.5 2-9.5-2-13.5 0Z"/>',
+  pause: '<path d="M5 3h5v18H5Zm9 0h5v18h-5Z"/>',
   menu: '<path d="M3 5h18v2.6H3Zm0 5.7h18v2.6H3Zm0 5.7h18V19H3Z"/>',
   pinned:
     '<path d="M12 7.900 19.500 2v4L12 11.900 4.500 6V2Z"/>' +

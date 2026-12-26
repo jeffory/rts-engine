@@ -57,7 +57,10 @@ export class Roster {
   #kinds: readonly UnitKind[] = [];
   #looks = 0;
 
-  /** Changes what it has instead of making it anew, as this runs all the time. */
+  /**
+   * Changes what it has instead of making it anew, as this runs all the time.
+   * `now` is the time of the battle in milliseconds.
+   */
   update(snapshot: Snapshot, kinds: readonly UnitKind[], now: number): void {
     this.#kinds = kinds;
     this.fire.update(snapshot, now);

@@ -10,7 +10,6 @@ export function teachManners(page: Document): void {
   });
   // Whoever has walked to a button with Tab presses it, and gives no order.
   page.addEventListener("keydown", (event) => {
-    const presses = event.code === "Enter" || event.code === "Space";
-    if (presses && buttonAt(event)) event.stopPropagation();
+    if (event.code === "Enter" && buttonAt(event)) event.stopPropagation();
   });
 }

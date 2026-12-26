@@ -180,6 +180,30 @@ describe("Interpolator", () => {
     expect(view.advance(TICK)).toBeCloseTo(200 * TICK);
   });
 
+  test("runs as slowly as the battle does", () => {
+    const view = new Interpolator();
+    view.speed = 0.5;
+    view.push(snapshot(0, [[1, 0]]));
+    view.push(snapshot(1, [[1, 10]]));
+    expect(view.advance(TICK)).toBeCloseTo(TICK / 2);
+    expect(view.frame.x[0]).toBeCloseTo(5);
+    view.advance(TICK / 2);
+    expect(view.frame.x[0]).toBeCloseTo(7.5);
+  });
+
+  test("another snapshot of the same tick takes the place of the last one", () => {
+    const view = new Interpolator();
+    const [first, last, better] = [snapshot(0, [[1, 0]]), snapshot(1, [[1, 10]]), snapshot(1, [])];
+    view.push(first);
+    view.push(last);
+    view.advance(TICK / 2);
+    expect(view.push(better)).toEqual([last.buffer]);
+    expect(view.newest).toBe(better);
+    view.advance(TICK);
+    expect(view.settled).toBe(true);
+    expect(view.frame.count).toBe(0);
+  });
+
   test("hands back buffers it no longer needs so they can be reused", () => {
     const view = new Interpolator();
     const retired: ArrayBuffer[] = [];

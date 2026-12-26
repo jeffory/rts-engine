@@ -1,4 +1,4 @@
-/** The mark at the upper right: starting again, and the list of all keys. */
+/** The mark at the upper right: what can be done with the battle, and the list of all keys. */
 
 import { make, makeButton } from "./dom.ts";
 import { Flap } from "./flap.ts";
@@ -12,14 +12,15 @@ export class Menu {
   readonly #again: () => void;
   readonly element = this.#flap.element;
 
-  /** `again` begins the battle once more. */
-  constructor(again: () => void) {
+  /** `again` begins the battle once more. `buttons` are shown next to that. */
+  constructor(again: () => void, buttons: readonly HTMLButtonElement[]) {
     this.#again = again;
-    const start = makeButton("again", "Start again", make("kbd", "", "R"));
+    const start = makeButton("", "Start again", make("kbd", "", "R"));
     start.addEventListener("click", () => this.#restart());
     const { panel } = this.#flap;
     panel.id = "menu";
-    panel.append(start, ...KEYS.map(({ about, keys }) => list(about, keys)));
+    const deeds = make("div", "deeds", start, ...buttons);
+    panel.append(deeds, ...KEYS.map(({ about, keys }) => list(about, keys)));
     // Before anybody else, as these keys may mean something else while it is closed.
     addEventListener("keydown", (event) => this.#key(event), { capture: true });
   }

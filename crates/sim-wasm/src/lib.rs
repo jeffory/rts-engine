@@ -10,11 +10,14 @@ use sim::command::{Action, Command, PlayerId};
 use sim::query::{Query, answer};
 use sim::session::Session;
 use sim::snapshot::{write_snapshot, write_terrain};
+use sim::world::World;
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Host {
     session: Option<Session>,
+    /// The battle is paused. What is ordered shows at once.
+    still: bool,
     input: Vec<u8>,
     text: String,
     snapshot: Vec<i32>,
@@ -43,6 +46,17 @@ impl Host {
 
     fn session(&mut self) -> &mut Session {
         self.session.as_mut().expect("no scenario loaded")
+    }
+
+    /// The world to show, which is not always the one that goes on.
+    fn shown(&mut self) -> &World {
+        let still = self.still;
+        let session = self.session();
+        if still {
+            session.foresee()
+        } else {
+            session.world()
+        }
     }
 
     /// Stores an error for the host to read. Returns 1 for success, 0 for failure.
@@ -126,6 +140,13 @@ pub extern "C" fn command(len: usize, player: u8) -> u32 {
     })
 }
 
+/// Says whether the battle is paused. Snapshots and answers then already
+/// contain what was ordered for the next tick. The battle itself does not.
+#[unsafe(no_mangle)]
+pub extern "C" fn stand_still(on: u32) {
+    with(|h| h.still = on == 1);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn step(ticks: u32) {
     with(|h| h.session().run(ticks));
@@ -142,7 +163,7 @@ pub extern "C" fn snapshot() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.snapshot);
         let events = h.session().take_events();
-        write_snapshot(h.session().world(), &events, &mut out);
+        write_snapshot(h.shown(), &events, &mut out);
         h.snapshot = out;
         h.snapshot.len()
     })
@@ -183,7 +204,7 @@ pub extern "C" fn query(len: usize) -> u32 {
             .and_then(|t| serde_json::from_str::<Query>(t).map_err(|e| e.to_string()));
         let result = query.map(|query| {
             let mut out = std::mem::take(&mut h.answer);
-            answer(h.session().world(), &query, &mut out);
+            answer(h.shown(), &query, &mut out);
             h.answer = out;
         });
         h.finish(result)

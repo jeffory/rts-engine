@@ -14,6 +14,9 @@ const module = fetch(wasmUrl)
   .then((bytes) => SimModule.create(bytes));
 /** Set once a battle is loaded. Cleared by a crash. */
 let sim: SimModule | undefined;
+/** Orders were given while the battle is paused, and the page does not show them yet. */
+let stale = false;
+let tickMs = 0;
 
 function send(message: FromWorker, transfer: Transferable[] = []): void {
   self.postMessage(message, { transfer });
@@ -21,13 +24,17 @@ function send(message: FromWorker, transfer: Transferable[] = []): void {
 
 function runTicks(target: SimModule, ticks: number): void {
   if (ticks === 0) return;
+  // Not as soon as it goes on: until this tick it would show fewer orders again.
+  target.standStill(pacer.paused);
   if (ticks > 1) target.step(ticks - 1);
   const start = performance.now();
   target.step(1);
-  sendSnapshot(target, performance.now() - start);
+  tickMs = performance.now() - start;
+  sendSnapshot(target);
 }
 
-function sendSnapshot(target: SimModule, tickMs: number): void {
+function sendSnapshot(target: SimModule): void {
+  stale = false;
   const terrain = target.terrain();
   if (terrain) send({ type: "terrain", buffer: terrain }, [terrain]);
   const buffer = target.snapshot(spare.pop());
@@ -39,17 +46,22 @@ async function handle(request: Request): Promise<unknown> {
     const loaded = await module;
     const { data, scenario, seed } = request.args;
     loaded.load(data, scenario, seed);
+    loaded.standStill(pacer.paused);
     sim = loaded;
-    sendSnapshot(loaded, 0);
+    tickMs = 0;
+    sendSnapshot(loaded);
     return loaded.info();
   }
   if (request.type === "pace") {
     Object.assign(pacer, request.args);
+    if (pacer.paused) sim?.standStill(true);
+    stale ||= pacer.paused;
     return undefined;
   }
   if (!sim) throw new Error("no scenario loaded");
   switch (request.type) {
     case "command":
+      stale ||= pacer.paused;
       return sim.command(request.args.player, request.args.action);
     case "step":
       runTicks(sim, request.args.ticks);
@@ -86,6 +98,7 @@ setInterval(() => {
   if (!sim) return;
   try {
     runTicks(sim, ticks);
+    if (stale) sendSnapshot(sim);
   } catch (error) {
     sim = undefined;
     send({ type: "crashed", message: error instanceof Error ? error.message : String(error) });

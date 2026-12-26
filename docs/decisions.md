@@ -704,6 +704,28 @@ Known limits:
 - Nearby is a straight line. Work behind a cliff is reached by any way round, however long.
 - An enemy who has not fired yet, and whom nobody has shot at, does not count. The first shots make them stop.
 
+## Pausing, and how fast a battle goes
+
+**Space pauses the battle and lets it go on, and it does so whatever has the focus.** It was free, it is the largest key, and other games use it for the same. A button that has the focus would take it, so the page looks at the key first. Enter still presses such a button. Only where something is typed or chosen from a list does Space keep its usual meaning.
+
+**Leaving the tab pauses, and coming back does not go on.** Whoever comes back has to look first. The sign in the middle says which key goes on. It is no button, because it lies over the field, and during a pause orders are given there.
+
+**During a pause the page shows what the battle will look like once the orders are obeyed, and the battle itself does not have them yet.** Orders take effect on the next tick, and during a pause that never comes. So the simulation makes a copy of itself (`Session::foresee`), gives the orders to that one, works out all ways there at once, and answers the page from it. Routes, queued orders, planned trenches and bunkers, and what a unit is about to do all follow from that, without anything on the page that is only there for a pause. The alternative was to obey orders at once in the real battle. Then the order in which two players' commands count would depend on who is paused, and a replay would have to say when somebody paused.
+
+**So neither a pause nor the speed is in a replay.** A test gives the same orders with and without a pause, and compares the hashes and the replays.
+
+**Everything that the battle moves stands still, because it runs on the time of the battle.** That was so for effects, for the rocking of a tank and for sounds. Only the mark for being under fire went by the clock, and would have gone out during a pause. A test compares two pictures of a paused battle, and they are the same to the pixel. The camera, the marks for orders and the page go by the clock.
+
+**There are four speeds: half, normal, double and four times, with plus and minus.** SPEEDNUMBERS
+
+**The two keys go by what is written on them, not by their place.** Everything else goes by the place, so that W, A, S and D lie together on every keyboard. Plus and minus are somewhere else on most of them. Where plus is above a digit, it stays with the groups, and there is the number pad or the menu.
+
+**The speed is shown only while it is not the usual one,** at the top right with a button for each direction. A click on the speed itself goes back to normal. The menu has all of it too, for those who do not know the keys.
+
+**Starting again ends a pause and keeps the speed.** Whoever starts a battle wants it to run.
+
+Things that can still change: the keys, the four speeds, and whether the tab should pause. In a battle between players over a network a pause needs rules of its own.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

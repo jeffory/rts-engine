@@ -75,15 +75,22 @@ export class Interpolator {
     return events;
   }
 
-  /** Adds a snapshot and returns the buffers that are no longer needed. */
+  /**
+   * Adds a snapshot and returns the buffers that are no longer needed. Another
+   * one of the same tick is what orders have changed while the battle is paused.
+   */
   push(snapshot: Snapshot): ArrayBuffer[] {
+    const retired: ArrayBuffer[] = [];
     if (this.#snapshots.length === 0) this.#clock = this.#shown = snapshot.tick;
+    if (this.newest?.tick === snapshot.tick) {
+      const last = this.#snapshots.pop();
+      if (last) retired.push(last.buffer);
+    }
     this.#snapshots.push(snapshot);
     this.#coming.push(...snapshot.events);
     if (snapshot.tick - this.#clock > MAX_LAG_TICKS * Math.max(1, this.speed)) {
       this.#clock = snapshot.tick;
     }
-    const retired: ArrayBuffer[] = [];
     while ((this.#snapshots[1]?.tick ?? Number.POSITIVE_INFINITY) <= this.#clock) {
       const old = this.#snapshots.shift();
       if (old) retired.push(old.buffer);
@@ -95,10 +102,7 @@ export class Interpolator {
   advance(seconds: number): number {
     const newest = this.newest;
     if (!newest) return 0;
-    this.#clock = Math.min(
-      newest.tick,
-      this.#clock + seconds * TICKS_PER_SECOND * Math.max(1, this.speed),
-    );
+    this.#clock = Math.min(newest.tick, this.#clock + seconds * TICKS_PER_SECOND * this.speed);
     const next = this.#snapshots.find((s) => s.tick >= this.#clock) ?? newest;
     const previous = this.#snapshots.findLast((s) => s.tick <= this.#clock) ?? next;
     const span = next.tick - previous.tick;

@@ -608,6 +608,25 @@ impl World {
         self.tick += 1;
     }
 
+    /// Whether the way to wherever units have been sent is still being worked out.
+    pub(crate) fn seeks_ways(&self) -> bool {
+        self.flows.has_unfinished()
+    }
+
+    /// Works out all of that at once, which takes some ticks while the battle
+    /// goes on.
+    pub(crate) fn find_ways(&mut self) {
+        /// Whoever cannot get there is sent elsewhere, which begins another one.
+        const MOST_ROUNDS: usize = 500;
+        for _ in 0..MOST_ROUNDS {
+            if !self.seeks_ways() {
+                break;
+            }
+            let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
+            self.check_routes(&finished);
+        }
+    }
+
     fn clamp_to_map(&self, p: Vec2) -> Vec2 {
         let size = Fx::from_int(self.terrain.size() as i32);
         Vec2::new(p.x.clamp(Fx::ZERO, size), p.z.clamp(Fx::ZERO, size))

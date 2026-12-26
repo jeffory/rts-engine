@@ -64,10 +64,11 @@ export class Battle {
     this.#clear();
   }
 
-  /** The same battle once more, but not the same luck. */
+  /** The same battle once more, but not the same luck. A pause ends with the last one. */
   again(): void {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
     void this.start(this.#name, BigInt(seed));
+    void this.#sim.setPace({ paused: false });
   }
 
   /** Without a seed it is the scenario's own. */

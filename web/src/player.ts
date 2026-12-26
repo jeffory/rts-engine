@@ -12,6 +12,7 @@ import { Ladder } from "./sight/ladder.ts";
 import type { OrderName } from "./sight/orders.ts";
 import { nextIdle, type Progress, Roster } from "./sight/roster.ts";
 import type { SimClient } from "./sim/client.ts";
+import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { Order, type Snapshot } from "./sim/snapshot.ts";
@@ -194,7 +195,8 @@ export class Player {
     if (newest && newest !== this.#checked) {
       this.#checked = newest;
       this.selection.keep(new Set(newest.unitIds));
-      this.roster.update(newest, this.#sim.info?.unit_kinds ?? [], now);
+      const time = (newest.tick / TICKS_PER_SECOND) * 1000;
+      this.roster.update(newest, this.#sim.info?.unit_kinds ?? [], time);
     }
     if (this.selection.version !== this.#listed) {
       this.#listed = this.selection.version;

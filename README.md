@@ -72,6 +72,8 @@ Some things that help:
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
 | Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, or clear the selection |
+| Space | Pause, and go on. Meanwhile the camera moves, and orders can be given and show at once. Leaving the tab pauses too |
+| + and - | Faster and slower: half, normal, double and four times the speed. The mark at the top right shows it while it is not normal, and a click on it goes back |
 | M | Sound off, and on again. The speaker at the top right opens a slider for the volume |
 | K, or the mark at the top right | List all keys. R starts the battle again while the list is open, and after the battle |
 

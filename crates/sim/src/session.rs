@@ -28,6 +28,8 @@ pub struct Session {
     hashes: Vec<(u32, u64)>,
     /// What happened since `take_events`. Not part of the state.
     events: Vec<(u32, Event)>,
+    /// See `foresee`, with the tick and the number of commands it was made for.
+    foreseen: Option<((u32, u32), World)>,
 }
 
 /// More events than this are forgotten. Nobody is looking.
@@ -90,6 +92,7 @@ impl Session {
             submitted: 0,
             log: Vec::new(),
             events: Vec::new(),
+            foreseen: None,
         };
         for command in session.scenario.commands.clone() {
             session.submit(command)?;
@@ -114,6 +117,33 @@ impl Session {
         state_hash(&self.world)
     }
 
+    /// The world as it is, but with everything that was ordered for the next
+    /// tick, and with the way that everyone is about to take. It is for showing
+    /// a battle that stands still. The real one gets its orders when it goes on.
+    pub fn foresee(&mut self) -> &World {
+        let now = self.world.tick();
+        let ordered = || {
+            self.pending
+                .iter()
+                .take_while(|((tick, ..), _)| *tick <= now)
+        };
+        if ordered().next().is_none() && !self.world.seeks_ways() {
+            return &self.world;
+        }
+        let made_for = (now, self.submitted);
+        if self.foreseen.as_ref().is_none_or(|(f, _)| *f != made_for) {
+            let mut world = self.world.clone();
+            for ((_, player, _), command) in ordered() {
+                world.apply(*player, &command.action);
+            }
+            world.find_ways();
+            self.foreseen = Some((made_for, world));
+        }
+        self.foreseen
+            .as_ref()
+            .map_or(&self.world, |(_, world)| world)
+    }
+
     /// Queues a command for its tick. Fails if that tick has already run.
     pub fn submit(&mut self, command: Command) -> Result<(), String> {
         let now = self.world.tick();
@@ -133,6 +163,7 @@ impl Session {
     }
 
     pub fn step(&mut self) {
+        self.foreseen = None;
         self.command_attacker();
         while let Some(entry) = self.pending.first_entry() {
             if entry.key().0 > self.world.tick() {
@@ -404,6 +435,43 @@ mod tests {
         let started: Vec<u32> = report.players.iter().map(|p| p.started).collect();
         assert_eq!(started, [4, 12]);
         assert_eq!(Session::verify_replay(DATA, &s.replay_json()), Ok(900));
+    }
+
+    #[test]
+    fn orders_can_be_foreseen_while_the_battle_stands_still() {
+        // There is a way round only in the east.
+        let map = r#""map":{"size_m":128,"ridges":[{"line_cm":[[-1000,4000],[5000,4000]],"height_cm":900,"width_cm":900,"flank_cm":200}]}"#;
+        let json = json("").replace(r#""map":{"size_m":256}"#, map);
+        let fresh = || Session::from_json(DATA, &json, None).unwrap();
+        let (mut s, mut other) = (fresh(), fresh());
+        let way = |world: &World| world.route_ahead(UnitId(0)).way;
+        for session in [&mut s, &mut other] {
+            session.run(5);
+        }
+        assert!(way(s.foresee()).is_empty(), "nothing was ordered yet");
+        let mut again = move_unit(5, 0, 0, [4_000, 6_000]);
+        let Action::Move { queue, .. } = &mut again.action else {
+            unreachable!()
+        };
+        *queue = true;
+        for command in [move_unit(5, 0, 0, [1_000, 6_000]), again] {
+            for session in [&mut s, &mut other] {
+                session.submit(command.clone()).unwrap();
+            }
+            let before = s.hash();
+            let way = way(s.foresee());
+            assert!(way.iter().any(|p| p.x > Fx::from_int(49)), "{way:?}");
+            assert_eq!(s.hash(), before, "it is only a look ahead");
+            assert!(s.world().units()[0].orders.is_empty());
+        }
+        let last = *way(s.foresee()).last().unwrap();
+        assert!((last - Vec2::from_cm([4_000, 6_000])).length() < Fx::from_int(3));
+        for session in [&mut s, &mut other] {
+            session.run(300);
+        }
+        assert_eq!(s.hashes(), other.hashes());
+        assert_eq!(s.replay_json(), other.replay_json());
+        assert_eq!(Session::verify_replay(DATA, &s.replay_json()), Ok(305));
     }
 
     #[test]

@@ -161,6 +161,7 @@ interface Exports {
   text_len(): number;
   load(split: number, len: number, overrideSeed: number, seed: bigint): number;
   command(len: number, player: number): number;
+  stand_still(on: number): void;
   step(ticks: number): void;
   tick(): number;
   snapshot(): number;
@@ -225,6 +226,14 @@ export class SimModule {
       target.set(b, a.length);
       this.#check(this.#wasm.load(a.length, length, seed === undefined ? 0 : 1, seed ?? 0n));
     });
+  }
+
+  /**
+   * For a battle that is paused: snapshots and answers then already contain what
+   * was ordered for the next tick. The battle itself does not.
+   */
+  standStill(on: boolean): void {
+    this.#guard(() => this.#wasm.stand_still(on ? 1 : 0));
   }
 
   /** Takes effect on the next tick to run. */

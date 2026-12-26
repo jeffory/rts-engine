@@ -1,4 +1,7 @@
-/** Everything that keys and the mouse do, for the list in the menu. */
+/**
+ * Everything that keys and the mouse do, for the list in the menu. What the
+ * buttons above the list do is not in it, as they show their keys themselves.
+ */
 
 export const KEYS: readonly { about: string; keys: readonly [keys: string, does: string][] }[] = [
   {

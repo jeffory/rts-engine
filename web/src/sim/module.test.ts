@@ -128,6 +128,33 @@ describe("SimModule", () => {
     expect(decodeSnapshot(sim.snapshot()).xOf(0)).toBeGreaterThan(start + 9);
   });
 
+  test("while it stands still it shows what has been ordered, and does none of it", async () => {
+    const [sim, other] = [await loaded(), await loaded()];
+    const order = { move: { units: [1], to_cm: [9000, 7000] as [number, number] } };
+    const shown = () => ({
+      order: orderIn(decodeSnapshot(sim.snapshot()).packed[1] ?? 0),
+      goal: decodeRoutes(sim.query({ routes: { units: [1] } }))[0]
+        ?.points.at(-1)
+        ?.map(Math.round),
+    });
+    sim.command(1, order);
+    expect(shown()).toEqual({ order: Order.None, goal: undefined });
+    sim.standStill(true);
+    expect(shown()).toEqual({ order: Order.Move, goal: [89, 70] });
+    const queued = { move: { ...order.move, to_cm: [9000, 3000] as [number, number] } };
+    sim.command(1, { move: { ...queued.move, queue: true } });
+    expect(shown().goal).toEqual([90, 30]);
+    expect(sim.tick).toBe(0);
+    expect(sim.hash()).toBe(other.hash());
+
+    other.command(1, order);
+    other.command(1, { move: { ...queued.move, queue: true } });
+    sim.standStill(false);
+    for (const battle of [sim, other]) battle.step(30);
+    expect(sim.hash()).toBe(other.hash());
+    expect(sim.replay()).toBe(other.replay());
+  });
+
   test("snapshots say which way a unit faces", async () => {
     const sim = await loaded();
     sim.command(0, { move: { units: [0], to_cm: [9000, 2000] } });

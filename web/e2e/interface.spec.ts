@@ -340,13 +340,15 @@ test("nothing covers anything else, on small and large screens", async ({ page }
   const all = await own(page);
   await select(page, all);
   for (const group of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${group}`);
+  // The battle is paused already.
+  await page.keyboard.press("=");
   // Not on the screen of a player.
   await page.addStyleTag({ content: "#dev { display: none }" });
   const wrong = () =>
     page.evaluate(() => {
       const found: string[] = [];
       const parts = document.querySelectorAll<HTMLElement>(
-        "#sight button, #minimap, #built, .post, .facts",
+        "#sight button, #minimap, #built, .post, .facts, .paused, .time .soon p, .time .until b",
       );
       const shown = [...parts].filter((part) => part.checkVisibility());
       const boxes = shown.map((part) => ({ part, box: part.getBoundingClientRect() }));
@@ -358,6 +360,7 @@ test("nothing covers anything else, on small and large screens", async ({ page }
         for (const other of boxes.slice(i + 1)) {
           const across = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
           const down = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
+          if (part.contains(other.part) || other.part.contains(part)) continue;
           if (across > 1 && down > 1) found.push(`${called(part)} is over ${called(other.part)}`);
         }
         const size = Number.parseFloat(getComputedStyle(part).fontSize);

@@ -8,6 +8,12 @@ interface Waiting {
   reject(error: Error): void;
 }
 
+/** Whether the battle goes on, and how fast. */
+export interface Pace {
+  paused: boolean;
+  speed: number;
+}
+
 /** The page's side of the worker: sends requests, plays back snapshots. */
 export class SimClient {
   readonly playback = new Interpolator();
@@ -20,7 +26,7 @@ export class SimClient {
   readonly #worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   readonly #waiting = new Map<number, Waiting>();
   #nextId = 1;
-  #pace = { paused: false, speed: 1 };
+  #pace: Pace = { paused: false, speed: 1 };
 
   constructor() {
     this.#worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.#receive(data);
@@ -37,8 +43,12 @@ export class SimClient {
     return this.info;
   }
 
+  get pace(): Readonly<Pace> {
+    return this.#pace;
+  }
+
   /** Changes pause state, speed, or both. */
-  async setPace(change: Partial<{ paused: boolean; speed: number }>): Promise<void> {
+  async setPace(change: Partial<Pace>): Promise<void> {
     this.#pace = { ...this.#pace, ...change };
     this.playback.speed = this.#pace.speed;
     await this.call("pace", this.#pace);
