@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { open, openAt } from "./battle.ts";
 
 const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? []);
 const select = (page: Page, units: readonly number[]) =>
@@ -263,4 +263,58 @@ test("the browser asks before Ctrl and another key end a battle", async ({ page 
   await page.keyboard.down("Control");
   expect(await leave(), "after the battle").toBe(true);
   await page.keyboard.up("Control");
+});
+
+test("the battle stands still while the browser asks", async ({ page }) => {
+  const problems = await open(page, "sandbox");
+  const tick = () => page.evaluate(() => window.rts?.state().tick ?? -1);
+  const sign = page.locator(".paused");
+  // Nothing on the page can be asked while the question is there.
+  await page.evaluate(() => {
+    addEventListener("beforeunload", () => {
+      document.body.dataset.askedAt = String(window.rts?.state().tick);
+    });
+  });
+  let answered = 0;
+  page.on("dialog", async (dialog) => {
+    await new Promise((done) => setTimeout(done, 2000));
+    await dialog.dismiss();
+    answered++;
+  });
+  const ask = async () => {
+    const before = answered;
+    await page.keyboard.down("Control");
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => answered).toBe(before + 1);
+    await page.keyboard.up("Control");
+  };
+  await page.mouse.click(800, 450);
+  await page.keyboard.press("=");
+  await expect(page.locator(".corner .pace .speed")).toHaveText("2×");
+  await expect.poll(tick).toBeGreaterThan(5);
+
+  await ask();
+  await expect(sign).toBeVisible();
+  await page.waitForTimeout(300);
+  const at = await tick();
+  const askedAt = await page.evaluate(() => Number(document.body.dataset.askedAt));
+  // In two seconds it would have been 80.
+  expect(at - askedAt).toBeLessThan(10);
+  await page.waitForTimeout(500);
+  expect(await tick()).toBe(at);
+
+  // One that stood still before does not go on because of the question.
+  await ask();
+  await expect(sign).toBeVisible();
+  expect(await tick()).toBe(at);
+  await page.keyboard.press("Space");
+  await expect(sign).toBeHidden();
+  await expect.poll(tick).toBeGreaterThan(at);
+  await expect(page.locator(".corner .pace .speed")).toHaveText("2×");
+
+  // Without Ctrl there is no question, and nothing waits for an answer.
+  await page.evaluate(() => dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  await page.waitForTimeout(300);
+  await expect(sign).toBeHidden();
+  expect(problems).toEqual([]);
 });

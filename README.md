@@ -110,7 +110,7 @@ Selected units stand at the bottom with a portrait, their health and what they a
 
 Saved groups are at the left. Usually only their numbers are there, and clicks go to the ground behind them. In full, each shows what most of it is, how many units it has and what is left of their health. The number of a group that is being shot at is on a red tag. Below them is a mark while engineers have nothing to do.
 
-Ctrl together with W closes the page. During a battle the browser asks first, if you have clicked on the page before. In Firefox, do not tap Ctrl while W is held down: that closes the page without a question.
+Ctrl together with W closes the page. During a battle the browser asks first, if you have clicked on the page before, and the battle is paused. In Firefox, do not tap Ctrl while W is held down: that closes the page without a question.
 
 Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can. When two vehicles meet where only one fits and cannot get past each other, one of them backs out and waits until the other is through.
 

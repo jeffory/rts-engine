@@ -20,7 +20,7 @@ export class CtrlKey {
     const spoil = () => {
       this.#since = undefined;
     };
-    addEventListener("keydown", (event) => this.#down(event), early);
+    addEventListener("keydown", (event) => this.#down(event), { capture: true });
     addEventListener("keyup", (event) => this.#up(event), early);
     addEventListener("pointerdown", spoil, early);
     addEventListener("wheel", spoil, early);
@@ -43,8 +43,12 @@ export class CtrlKey {
     const { ctrlKey, shiftKey, altKey, metaKey, repeat } = event;
     const own = keys.released(event) === "groups";
     this.#held = ctrlKey || own;
-    // One that is held goes on repeating, such as the one for the camera.
-    if (repeat) return;
+    // One that is held goes on repeating, such as the one for the camera. Firefox
+    // would take that for a shortcut: with D it adds a bookmark.
+    if (repeat) {
+      if (this.#since !== undefined && !own) event.preventDefault();
+      return;
+    }
     const alone = own && !shiftKey && !altKey && !metaKey;
     this.#since = alone ? performance.now() : undefined;
   }

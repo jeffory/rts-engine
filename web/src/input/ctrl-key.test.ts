@@ -22,8 +22,9 @@ const NOTHING = {
   metaKey: false,
   repeat: false,
 };
+/** Returns whether the browser may do what it usually does with it. */
 const happen = (type: string, what: object = {}) =>
-  page.dispatchEvent(Object.assign(new Event(type), NOTHING, what));
+  page.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), NOTHING, what));
 const down = (what: object = {}) =>
   happen("keydown", { code: "ControlLeft", ctrlKey: true, ...what });
 const up = () => happen("keyup", { code: "ControlLeft" });
@@ -100,6 +101,17 @@ describe("a tap", () => {
     happen("keydown", { code: "KeyW", ctrlKey: true, repeat: true });
     up();
     expect(taps()).toBe(1);
+  });
+
+  test("is not taken for a shortcut with a key that was held before", () => {
+    counted();
+    const right = { code: "KeyD", ctrlKey: true };
+    down();
+    expect(happen("keydown", { ...right, repeat: true }), "held").toBe(false);
+    expect(happen("keydown", right), "pressed").toBe(true);
+    expect(happen("keydown", { ...right, repeat: true }), "held since then").toBe(true);
+    up();
+    expect(happen("keydown", { code: "KeyD", repeat: true }), "without Ctrl").toBe(true);
   });
 
   test("is none when Ctrl is held, however often that repeats", () => {

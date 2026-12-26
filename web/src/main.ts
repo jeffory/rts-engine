@@ -59,7 +59,10 @@ const ctrl = new CtrlKey();
 ctrl.tapped = () => player.toggleGroups();
 // With W, which moves the camera, it closes the page, and no page can prevent that.
 addEventListener("beforeunload", (event) => {
-  if (ctrl.held && battle.goesOn) event.preventDefault();
+  if (!ctrl.held || !battle.goesOn) return;
+  event.preventDefault();
+  // Whoever stays goes on with it when they are ready.
+  void sim.setPace({ paused: true });
 });
 const minimap = new Minimap(view, sim, player, alerts.log, places.saved);
 cameraInput.zoomOver(page);
