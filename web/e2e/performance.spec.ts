@@ -58,6 +58,14 @@ function frameGaps(page: Page, ms: number): Promise<Gaps> {
   );
 }
 
+/** How many are alive on both sides, also those whom the page does not know of. */
+function alive(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const { players } = (await window.rts?.report()) ?? { players: [] };
+    return players.reduce((sum, { started, lost }) => sum + started - lost, 0);
+  });
+}
+
 async function expectQuietMachine(page: Page): Promise<void> {
   await page.setContent(EMPTY_PAGE);
   await page.waitForTimeout(500);
@@ -288,10 +296,10 @@ test("the last wave of the playable battle drops no frames", async ({ page }) =>
   await openAt(page, "gap-held", 12_600);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 118, distance: 90 }));
   await page.waitForTimeout(1000);
-  const before = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+  const before = await alive(page);
   await page.evaluate(() => window.rts?.resume());
   const fighting = await frameGaps(page, 10_000);
-  const after = await page.evaluate(() => window.rts?.state().entities.length ?? 0);
+  const after = await alive(page);
   console.log("last wave", JSON.stringify({ fighting, before, after }));
   expect(before).toBeGreaterThan(80);
   expect(after).toBeLessThan(before);
