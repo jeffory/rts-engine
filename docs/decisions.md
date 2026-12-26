@@ -804,6 +804,8 @@ It works for every kind of structure, as all of them have a height and a health 
 
 **All units have one line together, and so have all weapons of a squad.** Inside of it at least somebody can shoot. The mockup also had a line for each weapon. With five units it was hard to tell which line was whose. What the line leaves out is said beside the mouse: "32 m, only rifles".
 
+**The minimap draws the last side of each outline by hand, without `closePath`.** Chromium looks at the whole path again in each such call, so the time grows with the square of the number of outlines. 400 of them took 1.1 ms to trace, and all in one frame, as the minimap draws in every fourth one. Now it is 0.1 ms. Those frames were the busiest of all with 400 units selected, and the frame-rate test for ranges failed because of them whenever the computer was slow. The pictures are the same but for a few pixels in the soft edge of a line.
+
 **A mortar has a second, weaker ring round what is too close for it.** The soldiers beside the tube have rifles and cover that ground, so it does not lie outside of the range. But whoever places a mortar wants to know where its shells cannot go.
 
 **The range counts from each soldier who carries the weapon,** as an attack does (see "Where an attack ends"). A circle round the middle of the squad would be simpler and wrong by several metres.

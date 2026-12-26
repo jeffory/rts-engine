@@ -67,10 +67,15 @@ function trace(
     // A canvas counts angles from the east.
     const way = Math.atan2(numbers[at + 5] ?? 0, numbers[at + 4] ?? 0);
     const [from, to] = [way - half, way + half];
-    layer.moveTo(x + Math.cos(from) * least, z + Math.sin(from) * least);
+    // From the middle of one side all the way round to it. `closePath` looks at
+    // everything drawn before, so with 400 of them it took ten times as long.
+    const middle = (least + range) / 2;
+    const [sideX, sideZ] = [x + Math.cos(from) * middle, z + Math.sin(from) * middle];
+    layer.moveTo(sideX, sideZ);
     layer.arc(x, z, range, from, to);
     // Back the other way round, which is what makes a hole of it.
     if (least > 0) layer.arc(x, z, least, to, from, true);
-    layer.closePath();
+    else layer.lineTo(x, z);
+    layer.lineTo(sideX, sideZ);
   }
 }
