@@ -6,8 +6,9 @@
 //! goes for both directions, for eyes as well as for guns.
 
 use crate::TICK_RATE;
-use crate::command::PlayerId;
+use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
+use crate::hash::Unhashed;
 use crate::terrain::Terrain;
 use alloc::format;
 use alloc::string::String;
@@ -38,6 +39,8 @@ pub struct Cloud {
     pub from: u32,
     pub until: u32,
     pub owner: PlayerId,
+    /// Who lays it. Only the page asks for that, to show how it is thrown.
+    pub by: Unhashed<UnitId>,
 }
 
 impl Cloud {
@@ -195,7 +198,7 @@ pub struct SmokeKind {
     apart_cm: i32,
     pub radius_cm: i32,
     every: u32,
-    flight: u32,
+    pub flight: u32,
     lasts: u32,
     pub wait: u32,
     pub stands: bool,
@@ -242,6 +245,7 @@ impl SmokeKind {
         along: Vec2,
         now: u32,
         owner: PlayerId,
+        by: UnitId,
     ) -> impl Iterator<Item = (u32, Cloud)> {
         let kind = *self;
         (0..kind.clouds).map(move |i| {
@@ -257,6 +261,7 @@ impl SmokeKind {
                 from,
                 until: from + kind.lasts,
                 owner,
+                by: Unhashed(by),
             };
             (thrown, cloud)
         })
@@ -292,6 +297,7 @@ pub(crate) mod tests {
             from: 100,
             until: 540,
             owner: ME,
+            by: Unhashed(UnitId(0)),
         }
     }
 
@@ -402,7 +408,7 @@ pub(crate) mod tests {
     fn row(clouds: i32) -> Vec<(u32, Cloud)> {
         let kind = SmokeKind::new(SmokeDef { clouds, ..DEF }).unwrap();
         let along = Vec2::from_cm([700, 0]);
-        kind.row(Vec2::from_cm([5_000, 4_000]), along, 100, ME)
+        kind.row(Vec2::from_cm([5_000, 4_000]), along, 100, ME, UnitId(0))
             .collect()
     }
 

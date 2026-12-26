@@ -7,7 +7,9 @@ use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, lay_out, lay_out_wall, percent, percent_dug, whole_cm};
 use crate::view::View;
-use crate::world::{Entity, Firing, Obstacle, Outcome, Route, Verdict, World, way_towards};
+use crate::world::{
+    Entity, Firing, Laying, Obstacle, Outcome, Route, SmokePlan, Verdict, World, way_towards,
+};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -91,6 +93,20 @@ pub enum Query {
     FiredAt { units: Vec<UnitId> },
     /// All smoke. See `write_cloud`.
     Smoke,
+    /// What an order for smoke would come to. See `write_plan`. Nothing if none
+    /// of these units has any. The rest is as in `Action::Smoke`.
+    SmokeAt {
+        player: PlayerId,
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        #[serde(default)]
+        towards_cm: Option<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
+    /// For each of these units that has smoke: its number, the ticks until it can
+    /// lay some again, and how many it waits in all.
+    SmokeWaits { units: Vec<UnitId> },
     /// Where at least one of these units can get to: a bit for each cell of the
     /// ground, row by row, beginning with the lowest bit of each word.
     OpenTo { units: Vec<UnitId> },
@@ -238,6 +254,25 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
                 .clouds()
                 .for_each(|c| write_cloud(world, c, true, out)),
         },
+        Query::SmokeAt {
+            player,
+            units,
+            at_cm,
+            towards_cm,
+            queue,
+        } => {
+            let units: Vec<_> = units.iter().copied().filter(|&unit| owns(unit)).collect();
+            let (at, way) = (Vec2::from_cm(*at_cm), way_towards(*at_cm, *towards_cm));
+            if let Some(plan) = world.preview_smoke(*player, &units, at, way, *queue) {
+                write_plan(&plan, out);
+            }
+        }
+        Query::SmokeWaits { units } => {
+            let units = units.iter().copied().filter(|&unit| owns(unit));
+            for (unit, ticks, all) in world.smoke_waits(units) {
+                out.extend([i32::from(unit.0), ticks as i32, all as i32]);
+            }
+        }
         Query::OpenTo { units } => {
             let open = match known {
                 Some(view) => world.open_on(view.ways(), units),
@@ -362,14 +397,37 @@ fn write_firing(firing: &Firing, out: &mut Vec<i32>) {
 
 /// X and z in centimetres, the radius that it spreads to and the one it has, and
 /// 1 if it is the player's own. Then the ticks until it lands and until nothing
-/// is left of it. Of the smoke of others nobody knows how long it is going to
-/// last, so that is -1.
+/// is left of it, and the unit that lays it. Of the smoke of others nobody knows
+/// who that was or how long it is going to last, so both are -1.
 fn write_cloud(world: &World, cloud: &Cloud, own: bool, out: &mut Vec<i32>) {
     let now = world.tick();
     out.extend(cloud.at_cm);
     out.extend([cloud.wide_cm, cloud.radius_cm(now), own.into()]);
     out.push(cloud.from.saturating_sub(now) as i32);
-    out.push(if own { (cloud.until - now) as i32 } else { -1 });
+    let (left, by) = ((cloud.until - now) as i32, i32::from(cloud.by.0.0));
+    out.extend(if own { [left, by] } else { [-1, -1] });
+}
+
+/// The unit that would lay it, and whether it can: 0 if so, 1 if it has to wait,
+/// 2 if it has to stand still first and 3 if it is too far away. If nobody can,
+/// it is whoever could soonest. Then the ticks that it has to wait, which are 0
+/// if it is going to lay some elsewhere first. Then in centimetres where it lays
+/// it from, x and z, and how far away from there it can. Last x, z and radius of
+/// each cloud.
+fn write_plan(plan: &SmokePlan, out: &mut Vec<i32>) {
+    let (laying, ticks) = match plan.laying {
+        Laying::Ready => (0, 0),
+        Laying::Waits(ticks) => (1, ticks),
+        Laying::Moves => (2, 0),
+        Laying::TooFar => (3, 0),
+    };
+    out.extend([i32::from(plan.unit.0), laying, ticks as i32]);
+    out.extend(plan.from.to_cm());
+    out.push(plan.reach.to_cm());
+    for cloud in &plan.clouds {
+        out.extend(cloud.at_cm);
+        out.push(cloud.wide_cm);
+    }
 }
 
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
@@ -686,6 +744,43 @@ mod tests {
         let kind = i32::from(w.data().find_unit("squad").unwrap());
         assert_eq!(ask(&w)[0][1..3], [2, kind]);
         assert_eq!(ask(&w)[1][1..3], [0, -1]);
+    }
+
+    #[test]
+    fn smoke_is_answered_with_whoever_lays_it_and_where_it_stands() {
+        let mut w = field();
+        let units = [
+            spawn(&mut w, 0, "squad", [6_000, 6_000]),
+            spawn(&mut w, 0, "gunners", [7_000, 6_000]),
+            spawn(&mut w, 1, "squad", [6_000, 4_500]),
+        ];
+        let ask = |w: &World, units: &[UnitId], towards_cm: Option<[i32; 2]>| {
+            let query = Query::SmokeAt {
+                player: PlayerId(0),
+                units: units.into(),
+                at_cm: [6_000, 4_000],
+                towards_cm,
+                queue: false,
+            };
+            let mut out = Vec::new();
+            answer(w, None, &query, &mut out);
+            out
+        };
+        assert!(ask(&w, &units[1..], None).is_empty());
+        let east = Some([9_000, 4_000]);
+        let told = ask(&w, &units, east);
+        let near = |i: usize, to: i32| (told[i] - to).abs() < 100;
+        assert_eq!([told[0], told[1], told[2], told[5]], [0, 0, 0, 3_000]);
+        assert!(near(3, 6_000) && near(4, 6_000), "{told:?}");
+        assert_eq!(told[6..], [6_000, 4_300, 450, 6_000, 3_700, 450]);
+        assert!(smoke(&mut w, &units, [6_000, 4_000], false));
+        run(&mut w, 100);
+        assert_eq!(ask(&w, &units, east)[..3], [0, 1, 1_100]);
+        assert_eq!(ask(&w, &units, east)[6..], told[6..]);
+        let mut out = Vec::new();
+        let units = units.into();
+        answer(&w, None, &Query::SmokeWaits { units }, &mut out);
+        assert_eq!(out, [0, 1_100, 1_200, 2, 0, 1_200]);
     }
 
     #[test]

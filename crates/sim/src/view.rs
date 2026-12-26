@@ -1188,7 +1188,7 @@ mod tests {
     }
 
     /// Clouds as the page gets them.
-    fn clouds(w: &World, view: &View) -> Vec<[i32; 7]> {
+    fn clouds(w: &World, view: &View) -> Vec<[i32; 8]> {
         asked(w, view, r#""smoke""#).as_chunks().0.to_vec()
     }
 
@@ -1205,10 +1205,10 @@ mod tests {
             assert!((x - 6_000).abs() < 1_200 && (z - 3_000).abs() < 100);
             assert_eq!([*wide, *radius, *own], [600, 0, 1]);
         }
-        assert_eq!(known[0][5..], [60, 760]);
-        assert_eq!(known[3][5..], [180, 880]);
+        assert_eq!(known[0][5..], [60, 760, 0]);
+        assert_eq!(known[3][5..], [180, 880, 0]);
         listen(&mut w, &mut view, 110);
-        let [_, _, _, radius, _, lands, left] = clouds(&w, &view)[0];
+        let [_, _, _, radius, _, lands, left, _] = clouds(&w, &view)[0];
         assert_eq!([radius, lands, left], [600, 0, 650]);
         listen(&mut w, &mut view, 800);
         assert_eq!(clouds(&w, &view).len(), 0);
@@ -1229,8 +1229,9 @@ mod tests {
         listen(&mut w, &mut view, 70);
         let known = clouds(&w, &view);
         assert_eq!(known.len(), 2, "{known:?}");
-        for [_, z, wide, radius, own, lands, left] in known {
-            assert_eq!([wide, radius, own, lands, left], [450, 450, 0, 0, -1]);
+        for [_, z, wide, radius, own, lands, left, by] in known {
+            assert_eq!([wide, radius, own], [450, 450, 0]);
+            assert_eq!([lands, left, by], [0, -1, -1]);
             assert!(z > 7_500);
         }
         assert_eq!(clouds(&w, &View::new(THEM, &w)).len(), 4);

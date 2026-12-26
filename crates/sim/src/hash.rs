@@ -26,7 +26,7 @@ impl<T: Hash> Hash for Added<T> {
 
 /// Something in the data that replays from before know nothing of. It is never
 /// hashed itself, so whoever uses it puts it into the state as well.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct Unhashed<T>(pub T);
 
 impl<T> Hash for Unhashed<T> {

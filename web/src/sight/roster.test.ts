@@ -29,6 +29,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   can_garrison: true,
   uses_cover: true,
   fires_at_places: false,
+  smoke: null,
   companion: null,
   unfed_reload_percent: 100,
 });

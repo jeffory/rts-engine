@@ -42,6 +42,7 @@ pub use guns::Stage;
 pub use orders::Offer;
 pub use outlook::Catch;
 pub use route::Route;
+pub use smoke::{Laying, SmokePlan};
 pub use watch::Known;
 pub(crate) use watch::roughly;
 

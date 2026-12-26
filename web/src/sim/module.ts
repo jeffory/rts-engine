@@ -109,6 +109,18 @@ export type Query =
   | { fired_at: { units: number[] } }
   /** The smoke that the player knows of, for `decodeSmoke`. */
   | "smoke"
+  /** What an order for smoke would come to, for `decodePlan`. */
+  | {
+      smoke_at: {
+        player: number;
+        units: number[];
+        at_cm: [number, number];
+        towards_cm?: [number, number];
+        queue?: boolean;
+      };
+    }
+  /** How long units have to wait until they can lay smoke again, for `decodeWaits`. */
+  | { smoke_waits: { units: number[] } }
   /** Where units can get to, for `OpenGround`. */
   | { open_to: { units: number[] } };
 
@@ -128,6 +140,8 @@ export interface UnitKind {
   uses_cover: boolean;
   /** Whether anybody in it has a weapon that can be fired at a place. */
   fires_at_places: boolean;
+  /** How it lays smoke, or null: fired from a gun or thrown by hand, and how long that flies. */
+  smoke: { fired: boolean; flight_ms: number } | null;
   /** How many there are at full strength. */
   members: number;
   /** How far it sees. */

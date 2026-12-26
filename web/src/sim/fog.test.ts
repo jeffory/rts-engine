@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { Surface, TerrainField } from "../terrain/field.ts";
 import { TEST_DATA } from "../testing.ts";
 import { GroundModule, SimModule } from "./module.ts";
-import { decodeSmoke } from "./smoke.ts";
+import { decodePlan, decodeSmoke, decodeWaits } from "./smoke.ts";
 import { type BattleEvent, decodeSnapshot } from "./snapshot.ts";
 import { decodeStructures } from "./structures.ts";
 
@@ -124,7 +124,8 @@ describe("what a player can know", () => {
     expect([huts().length, at()]).toEqual([1, Surface.Structure]);
   });
 
-  test("smoke hides the ground behind it, and is told to those who see it", async () => {
+  /** One unit on each side that can lay smoke. */
+  async function smokers() {
     const layer = (player: number, x: number) => ({ player, kind: "smokers", at_cm: [x, 6400] });
     const { sim, ground } = await begun();
     const data = JSON.parse(TEST_DATA) as { units: Record<string, object> };
@@ -137,6 +138,11 @@ describe("what a player can know", () => {
     sim.load(JSON.stringify(data), JSON.stringify({ ...SCENARIO, units }));
     sim.watchAs(0);
     ground.begin(sim.map());
+    return { sim, ground };
+  }
+
+  test("smoke hides the ground behind it, and is told to those who see it", async () => {
+    const { sim, ground } = await smokers();
     const clouds = () => decodeSmoke(sim.query("smoke"));
     const field = new TerrainField();
     let seen = look({ sim, ground }, field);
@@ -145,8 +151,8 @@ describe("what a player can know", () => {
     sim.command(1, { smoke: { units: [1], at_cm: [9500, 6400] } });
     sim.command(0, { smoke: { units: [0], at_cm: [3500, 6400] } });
     sim.step(1);
-    expect(clouds().map(({ own, radius, lands }) => ({ own, radius, lands }))).toEqual(
-      Array(3).fill({ own: true, radius: 0, lands: 19 }),
+    expect(clouds().map(({ own, radius, lands, by }) => ({ own, radius, lands, by }))).toEqual(
+      Array(3).fill({ own: true, radius: 0, lands: 19, by: 0 }),
     );
     sim.step(100);
     seen = look({ sim, ground }, field);
@@ -156,7 +162,31 @@ describe("what a player can know", () => {
     sim.command(0, { fog: { on: false } });
     sim.step(1);
     expect(clouds().map(({ own }) => own)).toEqual([true, true, true, false, false, false]);
-    expect(clouds()[3]?.left).toBeUndefined();
+    expect(clouds()[3]).toMatchObject({ left: undefined, by: undefined });
+  });
+
+  test("before an order for smoke the page hears where it would stand, and who has to wait", async () => {
+    const { sim } = await smokers();
+    const kinds = sim.info().unit_kinds;
+    const smokes = kinds.map(({ name, smoke }) => [name, smoke] as const).filter(([, s]) => s);
+    expect(smokes).toEqual([["smokers", { fired: false, flight_ms: 1000 }]]);
+    const about = { player: 0, units: [0], queue: false };
+    const plan = (at_cm: [number, number]) =>
+      decodePlan(sim.query({ smoke_at: { ...about, at_cm } }));
+    const near = plan([3500, 6400]);
+    expect(near).toMatchObject({ unit: 0, laying: "ready", waits: 0, reach: 50 });
+    expect(near?.from.x).toBeCloseTo(10, -1);
+    expect(near?.clouds.map(({ wide }) => wide)).toEqual([5, 5, 5]);
+    expect(plan([9000, 6400])?.laying).toBe("too-far");
+    const waits = () => decodeWaits(sim.query({ smoke_waits: { units: [0] } }));
+    expect(waits()).toEqual([{ unit: 0, left: 0, all: 60 }]);
+    sim.command(0, { smoke: { units: [0], at_cm: [3500, 6400] } });
+    sim.step(21);
+    expect(waits()[0]?.left).toBeCloseTo(59, 0);
+    expect(plan([3500, 6400])).toMatchObject({ laying: "waits", waits: waits()[0]?.left });
+    expect(decodePlan(sim.query({ smoke_at: { ...about, units: [], at_cm: [0, 0] } }))).toBe(
+      undefined,
+    );
   });
 
   test("whoever is shot at from the dark cries out", async () => {
