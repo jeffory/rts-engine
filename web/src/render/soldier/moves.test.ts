@@ -77,8 +77,9 @@ describe.each(MODELS)("the %s", (model) => {
       part !== "tool" ? 0.13 : name === "dig" ? 0.5 : name === "fall back" ? 0.3 : 0.13;
     for (const [name, poses] of all) {
       poses.forEach((pose, i) => {
+        const whole = body.points(pose);
         for (const part of PARTS) {
-          const points = body.points(pose).filter((point) => point.part === part);
+          const points = whole.filter((point) => point.part === part);
           if (points.length === 0) continue;
           const low = Math.min(...points.map(({ y }) => y));
           expect(low, `${name} ${i}, ${part}`).toBeGreaterThan(-deep(name, part));
