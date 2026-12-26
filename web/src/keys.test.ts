@@ -212,6 +212,30 @@ describe("remembering the keys", () => {
     sound(kept({ attack: "KeyX", stop: "KeyF" }));
   });
 
+  test("orders that are new get a key even if theirs was given away before", () => {
+    const some = kept({ attack: "KeyJ", sound: "KeyN" });
+    expect([some.of("attack"), some.of("sound")]).toEqual(["KeyJ", "KeyN"]);
+    // They get what became free.
+    expect([some.of("patrol"), some.of("guard")]).toEqual(["KeyF", "KeyM"]);
+    expect(some.wish(event("KeyF"))).toBe("patrol");
+    expect(some.wish(event("KeyM"))).toBe("guard");
+    sound(some);
+    // One of the two was not free any more either.
+    const more = kept({ attack: "KeyJ", stop: "KeyF", sound: "KeyN", range: "KeyM" });
+    expect([more.of("patrol"), more.of("guard")]).toEqual(["KeyX", "KeyV"]);
+    sound(more);
+  });
+
+  test("whatever has J and N, everything has a key of its own", () => {
+    const free = NAMES.filter((wish) => !WISHES[wish].fixed);
+    for (const [first, second] of free.flatMap((a) => free.map((b) => [a, b] as const))) {
+      if (first === second) continue;
+      const some = kept({ [first]: "KeyJ", [second]: "KeyN" });
+      expect([some.of(first), some.of(second)]).toEqual(["KeyJ", "KeyN"]);
+      sound(some);
+    }
+  });
+
   test("works without a memory", () => {
     const refuse = () => {
       throw new Error("not allowed");
