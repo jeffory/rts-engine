@@ -746,6 +746,18 @@ A squad counts as in a trench if at least half of it is. Guns that are set up wi
 
 Things that can still change: the key, whether the first press takes those in trenches along, and whether the kind that is picked out should be the only one that attacks.
 
+## Group numbers on the units
+
+**The numbers of a unit's groups are at the left end of its health bar, and show whenever the bar does:** for selected units and the one below the mouse. Numbers above everybody at all times would be in front of the soldiers, and the scale at the left says already how each group is doing. A unit in several groups shows all of them, the smallest first.
+
+**While H is held, everybody shows health and numbers, the enemy's units too.** Letting go hides them again, so nobody has to remember to turn it off. Alt is what other games use for it. In a browser Alt opens menus together with other letters, and whoever goes to another window with Alt and Tab never tells the page that the key was let go. V stays free for showing ranges.
+
+**The numbers are drawn with the bars and not by the page.** Elements of the page would have to be moved one by one in every frame. All digits are painted once into one small picture, in the font of the page, and the graphics card copies them from there in whole pixels. That happens when the page loads and not during a battle. The digits are pale with a dark edge, so they can be read on sand and on grass, and they do not depend on a colour.
+
+Measured with 400 soldiers in `big-battle` at 1920x1080, everybody's bar on the screen and all nine numbers on each unit of the player: 1500 frames in 25 seconds, none late. The page works 5.1 ms on a frame while H is held, and 4.8 ms otherwise.
+
+Things that can still change: the key, and whether the enemy's bars should show with it.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

@@ -23,6 +23,22 @@ describe("Selection", () => {
     expect(selection.units).toEqual([2, 4]);
   });
 
+  test("a unit knows all groups that it is in, as they were saved last", () => {
+    const selection = new Selection();
+    expect(selection.groupsOf(1)).toEqual([]);
+    selection.replace([1, 2]);
+    selection.save(4);
+    selection.save(2);
+    expect(selection.groupsOf(1)).toEqual([2, 4]);
+    selection.replace([2, 3]);
+    selection.save(4);
+    expect([1, 2, 3].map((unit) => selection.groupsOf(unit))).toEqual([[2], [2, 4], [4]]);
+    selection.keep(new Set([1, 2]));
+    expect(selection.groupsOf(3)).toEqual([]);
+    selection.reset();
+    expect(selection.groupsOf(2)).toEqual([]);
+  });
+
   test("dead units leave the selection and their groups", () => {
     const selection = new Selection();
     selection.replace([1, 2]);

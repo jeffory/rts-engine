@@ -1,6 +1,7 @@
 /**
  * Health above units: one bar for each, with a part for every member it began
- * with. Drawn in whole pixels on top of the picture, so that it stays sharp.
+ * with, and beside it the numbers of its groups. Drawn in whole pixels on top of
+ * the picture, so that it stays sharp.
  */
 
 import * as THREE from "three";
@@ -8,6 +9,7 @@ import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { Glyphs } from "./glyphs.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { WhereDrawn } from "./trench-places.ts";
 
@@ -18,7 +20,12 @@ const [WIDTH, HEIGHT, BORDER] = [63, 6, 1];
 /** How far above the ground it floats: a person, and more for big vehicles. */
 const [HEADROOM_M, PER_RADIUS] = [2.4, 0.9];
 
+/** Between the bar and the first number, and between two numbers. */
+const APART = 1;
+
 const PLATE = 0x14110d;
+const PALE = 0xf6f1e2;
+const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 /** Health, and behind it the part that someone still alive has lost. */
 interface Paint {
   full: number;
@@ -39,6 +46,14 @@ export interface Bar {
   /** How many it began with, and the health of those left, best first. */
   members: number;
   health: number[];
+  /** The numbers of the player's groups that it is in. */
+  groups: readonly number[];
+}
+
+/** Whose health is shown, and what is known about them. */
+export interface Shown {
+  has(unit: number): boolean;
+  groupsOf(unit: number): readonly number[];
 }
 
 /** One part of the bar for everyone alive. The dead leave the end of it empty. */
@@ -69,7 +84,9 @@ function paintFor(strength: number, enemy: boolean): Paint {
 }
 
 export class HealthBars {
-  readonly object: THREE.InstancedMesh;
+  readonly object = new THREE.Group();
+  readonly #bars: THREE.InstancedMesh;
+  readonly #words = new Glyphs(() => DIGITS);
   /** What is on the screen now. */
   bars: Bar[] = [];
   readonly #page = new THREE.Vector2(1, 1);
@@ -105,26 +122,28 @@ export class HealthBars {
       side: THREE.DoubleSide,
       forceSinglePass: true,
     });
-    this.object = new THREE.InstancedMesh(shape, material, MOST_RECTANGLES);
-    prepareInstances(this.object);
-    this.object.renderOrder = 100;
+    this.#bars = new THREE.InstancedMesh(shape, material, MOST_RECTANGLES);
+    prepareInstances(this.#bars);
+    this.#bars.renderOrder = 100;
+    this.object.add(this.#bars, this.#words.object);
   }
 
   /** `size` is that of the page and `ratio` the real pixels in each of its own. */
   update(
     frame: Frame,
-    shown: (unit: number) => boolean,
+    shown: Shown,
     lens: THREE.PerspectiveCamera,
     size: { width: number; height: number },
     ratio: number,
     whereDrawn: WhereDrawn,
   ): void {
     this.bars = this.#gather(frame, shown, lens, size, whereDrawn);
-    this.object.count = 0;
+    this.#bars.count = 0;
     this.#page.set(size.width * ratio, size.height * ratio);
+    this.#words.start(size.width * ratio, size.height * ratio, ratio);
     const px = (length: number) => Math.max(1, Math.round(length * ratio));
     const [width, height, border] = [px(WIDTH), px(HEIGHT), px(BORDER)];
-    for (const { owner, x, y, members, health } of this.bars) {
+    for (const { owner, x, y, members, health, groups } of this.bars) {
       const left = Math.round(x * ratio - width / 2);
       const top = Math.round(y * ratio) - height - border;
       this.#add(left - border, top - border, width + 2 * border, height + 2 * border, PLATE);
@@ -133,14 +152,27 @@ export class HealthBars {
         this.#add(left + part.left, top, part.width, height, paint.lost);
         this.#add(left + part.left, top, part.filled, height, paint.full);
       }
+      this.#number(groups, left - border - px(APART), top + height / 2);
     }
-    uploadInstances(this.object);
+    uploadInstances(this.#bars);
+    this.#words.finish();
+  }
+
+  /** Puts the numbers to the left of a point, the smallest first. */
+  #number(groups: readonly number[], right: number, middle: number): void {
+    const top = Math.round(middle - this.#words.line / 2);
+    let left = right;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const digit = String(groups[i]);
+      left -= this.#words.width(digit);
+      this.#words.add(digit, left, top, PALE);
+    }
   }
 
   /** One bar for each of the units, over the middle of its members. */
   #gather(
     frame: Frame,
-    shown: (unit: number) => boolean,
+    shown: Shown,
     lens: THREE.PerspectiveCamera,
     size: { width: number; height: number },
     whereDrawn: WhereDrawn,
@@ -148,7 +180,7 @@ export class HealthBars {
     const units = new Map<number, Bar & { sum: THREE.Vector3; radius: number; inside: boolean }>();
     for (let i = 0; i < frame.count; i++) {
       const unit = frame.unitIds[i] ?? -1;
-      if (!shown(unit)) continue;
+      if (!shown.has(unit)) continue;
       const packed = frame.packed[i] ?? 0;
       let bar = units.get(unit);
       if (!bar) {
@@ -160,6 +192,7 @@ export class HealthBars {
           y: 0,
           members: kind?.members ?? 1,
           health: [],
+          groups: shown.groupsOf(unit),
           sum: new THREE.Vector3(),
           radius: (kind?.radius_cm ?? 40) / 100,
           inside: isInside(packed),
@@ -190,11 +223,11 @@ export class HealthBars {
   }
 
   #add(left: number, top: number, width: number, height: number, hex: number): void {
-    const { object } = this;
-    if (object.count === MOST_RECTANGLES) return;
-    object.setMatrixAt(object.count, matrix.makeScale(width, height, 1).setPosition(left, top, 0));
-    object.setColorAt(object.count, colour.setHex(hex));
-    object.count++;
+    const bars = this.#bars;
+    if (bars.count === MOST_RECTANGLES) return;
+    bars.setMatrixAt(bars.count, matrix.makeScale(width, height, 1).setPosition(left, top, 0));
+    bars.setColorAt(bars.count, colour.setHex(hex));
+    bars.count++;
   }
 }
 

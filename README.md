@@ -59,6 +59,7 @@ Some things that help:
 | 1 to 9, or a click on the group at the left | Select a group. Twice in a row also moves the camera there |
 | G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches |
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
+| Hold H | Show the health and the group numbers of everybody |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
@@ -85,7 +86,7 @@ Selected units stand at the bottom with a portrait, their health and what they a
 
 Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
 
-Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
+Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died. The numbers beside it are the groups that the unit is in.
 
 Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
 

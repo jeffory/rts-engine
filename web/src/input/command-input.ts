@@ -90,6 +90,8 @@ export class CommandInput {
   #held: Held | undefined;
   /** Whether Shift is down. */
   #shift = false;
+  /** Whether the key that shows the health of everybody is down. */
+  asksForAll = false;
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
   #mouse: Spot | undefined;
@@ -198,7 +200,7 @@ export class CommandInput {
     });
     addEventListener("blur", () => {
       this.#held = undefined;
-      this.#shift = false;
+      this.#shift = this.asksForAll = false;
     });
     addEventListener("keydown", (event) => {
       this.#shift = event.shiftKey;
@@ -206,6 +208,7 @@ export class CommandInput {
     });
     addEventListener("keyup", (event) => {
       this.#shift = event.shiftKey;
+      if (event.code === "KeyH") this.asksForAll = false;
     });
   }
 
@@ -350,6 +353,8 @@ export class CommandInput {
       this.aim(true);
     } else if (event.code === "KeyG") {
       this.#target.wholeArmy();
+    } else if (event.code === "KeyH") {
+      this.asksForAll = true;
     } else if (event.code === "Period") {
       this.#target.nextIdle();
     } else if (event.code === "KeyT") {

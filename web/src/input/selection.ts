@@ -1,8 +1,12 @@
 /** Which units the player has selected, and the numbered groups. */
 
+const NONE: readonly number[] = [];
+
 export class Selection {
   readonly #units = new Set<number>();
   readonly #groups = new Map<number, number[]>();
+  /** The same by unit. */
+  readonly #memberships = new Map<number, number[]>();
   #picked: number | undefined;
   /** Goes up on every change. */
   version = 0;
@@ -22,6 +26,11 @@ export class Selection {
   /** The numbered groups. Some may be empty. */
   get groups(): ReadonlyMap<number, readonly number[]> {
     return this.#groups;
+  }
+
+  /** The numbers of all groups that a unit is in, the smallest first. */
+  groupsOf(unit: number): readonly number[] {
+    return this.#memberships.get(unit) ?? NONE;
   }
 
   get units(): number[] {
@@ -60,6 +69,18 @@ export class Selection {
   /** Makes the selection a numbered group. */
   save(group: number): void {
     this.#groups.set(group, this.units);
+    this.#sort();
+  }
+
+  #sort(): void {
+    this.#memberships.clear();
+    for (const group of [...this.#groups.keys()].sort((a, b) => a - b)) {
+      for (const unit of this.#groups.get(group) ?? []) {
+        const known = this.#memberships.get(unit);
+        if (known) known.push(group);
+        else this.#memberships.set(unit, [group]);
+      }
+    }
   }
 
   /** Selects a group. Returns false if it is empty, and changes nothing. */
@@ -78,11 +99,14 @@ export class Selection {
 
   /** Drops units that no longer exist. */
   keep(alive: ReadonlySet<number>): void {
-    for (const [group, units] of this.#groups) {
-      this.#groups.set(
-        group,
-        units.filter((unit) => alive.has(unit)),
-      );
+    if ([...this.#memberships.keys()].some((unit) => !alive.has(unit))) {
+      for (const [group, units] of this.#groups) {
+        this.#groups.set(
+          group,
+          units.filter((unit) => alive.has(unit)),
+        );
+      }
+      this.#sort();
     }
     const dead = [...this.#units].filter((unit) => !alive.has(unit));
     if (dead.length === 0) return;
@@ -97,6 +121,7 @@ export class Selection {
   /** Forgets the groups too, for a new battle. */
   reset(): void {
     this.#groups.clear();
+    this.#memberships.clear();
     this.clear();
   }
 }

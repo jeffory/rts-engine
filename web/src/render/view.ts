@@ -36,6 +36,8 @@ export class View {
   readonly health: HealthBars;
   /** The unit under the mouse, which shows its health like selected ones. */
   hovered: number | undefined;
+  /** Everybody shows it. */
+  showsAll = false;
   readonly ground = new TerrainField();
 
   readonly #info: () => BattleInfo | undefined;
@@ -216,7 +218,10 @@ export class View {
     const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
     this.health.update(
       frame,
-      (unit) => selection.has(unit) || unit === this.hovered,
+      {
+        has: (unit) => this.showsAll || selection.has(unit) || unit === this.hovered,
+        groupsOf: (unit) => selection.groupsOf(unit),
+      },
       this.#lens,
       { width, height },
       this.#renderer.getPixelRatio(),
