@@ -490,7 +490,8 @@ mod tests {
         // Mortars do nothing to it, and the tank hits the wall towards it.
         assert_eq!((answers[0][1], answers[0][10]), (0, 0));
         assert_eq!((answers[1][1], answers[1][10]), (0, 2));
-        assert_eq!(answers[1][6..8], [5_625, 6_000]);
+        assert!((5_620..=5_625).contains(&answers[1][6]), "{answers:?}");
+        assert_eq!(answers[1][7], 6_000);
         let behind = aimed(&w, &units, [6_800, 6_000], false);
         assert_eq!((behind[0][1], behind[1][1]), (0, 1));
         assert!(behind[1][6] < 5_700, "{behind:?}");

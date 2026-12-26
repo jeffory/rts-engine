@@ -4,11 +4,14 @@ import type { Deed } from "./deeds.ts";
 import { type IconName, icon } from "./icons.ts";
 import type { Spot } from "./input/right-button.ts";
 import { make, show } from "./sight/dom.ts";
+import { type Firing, isAllowed } from "./sim/firing.ts";
+import type { UnitKind } from "./sim/module.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
+import { whyNot } from "./words.ts";
 import { type Hint, put } from "./worksites.ts";
 
 export interface Sign extends Hint {
-  says: Deed["does"] | "no-way";
+  says: Deed["does"] | "no-way" | "hold-fire";
   /** How well they can hurt the enemy, and the picture for that. */
   harm?: Harm | undefined;
   effect?: IconName | undefined;
@@ -23,9 +26,11 @@ const PICTURES: Record<Deed["does"], IconName> = {
   repair: "hammer",
   dig: "spade",
   mend: "spade",
+  "fire-at": "shell",
 };
 const EFFECTS: Record<Harm, IconName> = { well: "pierces", little: "dents", nothing: "glances" };
 const HARMS: Record<Harm, string> = { well: "", little: "Little effect", nothing: "No effect" };
+const BEST: readonly Harm[] = ["well", "little", "nothing"];
 const CATCHES = { walls: "Only up close", elsewhere: "Not from where they are" };
 
 /** `open` is whether they can get there. Weapons reach where nobody can walk. */
@@ -39,6 +44,26 @@ export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean
   }
   const { harm, catch: about } = chance;
   return { ...sign, harm, effect: EFFECTS[harm], words: about ? CATCHES[about] : HARMS[harm] };
+}
+
+/** What a click does that gives the order to fire at a place. The best of them counts. */
+export function fireSign(
+  firings: readonly Firing[],
+  kinds: readonly Pick<UnitKind, "name">[],
+): Sign {
+  const picture = PICTURES["fire-at"];
+  const [first] = firings;
+  const able = firings.filter(isAllowed);
+  if (first && able.length === 0) return { says: "no-way", picture, words: whyNot(first, kinds) };
+  const held = able.find(({ verdict }) => verdict === "own-side");
+  if (held) return { says: "hold-fire", picture: "stop", words: whyNot(held, kinds) };
+  const sign = { says: "fire-at", picture } as const;
+  const clear = able.find(({ verdict }) => verdict === "fires");
+  if (!clear) return { ...sign, words: able[0] ? whyNot(able[0], kinds) : "" };
+  const harm = BEST.find((harm) => able.some(({ walls }) => walls === harm));
+  if (harm) return { ...sign, harm, effect: EFFECTS[harm], words: HARMS[harm] };
+  const some = able.length < firings.length;
+  return { ...sign, words: some ? `Only ${able.length} of ${firings.length}` : "" };
 }
 
 export class SignPost {

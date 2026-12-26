@@ -74,6 +74,7 @@ Some things that help:
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. A vehicle that is sent back, but is to go on looking ahead, drives there backwards. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
+| Z, then click | Fire at a place, whether anybody is seen there or not, until the next order. For mortars, tanks and engineers, who have a launcher. The inner ring is where the shells land, and the dashed one is how far they do harm. With Shift, after the orders already given |
 | X | Stop |
 | V, held | Show on the ground how far the selected units can shoot |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug, or not yet |
@@ -96,13 +97,15 @@ While V is held or an order is aimed, a pale outline on the ground goes round ev
 
 Lines above the minimap say what happens outside the screen: units under attack or lost, a bunker in danger, the enemy on the post, reinforcements, and engineers who have finished all their work. Each has a mark on the minimap, and four pale corners there are an ordinary alert. The important ones are red plates, and red diamonds with an exclamation mark on the minimap. A fight is reported once, and not again until it was quiet for half a minute. A line goes when you have looked at the place, and none goes during a pause.
 
-Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
+Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out, and the one for firing at a place is hidden.
 
 Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
 
 Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died. The numbers beside it are the groups that the unit is in. The mouse over a finished bunker shows two bars: the wide one with the small bunker beside it is the health of the bunker, and the one above it is that of the squad inside, with its name.
+
+Nobody fires at a place that is too close or too far away, and the sign beside the mouse says so before the click. Nobody fires either while your own units are inside the dashed ring. The rings turn red then, and the line beside the portrait says who is in danger. They go on as soon as everybody has left. Fire at the middle of an empty bunker breaks its walls if the weapon is strong enough: a tank or a launcher is, and a mortar is not.
 
 With units selected, a sign beside the mouse shows what a click will do: move, attack, attack-move, go into a bunker, build, repair or dig. "No way there" means that they cannot get there and will stop as near as they can. Over an enemy, a shot at an armour plate shows how well the selected units can hurt him. If it goes through, they do well. If it gets stuck, they do little, and if it bounces off, nothing at all. The best of them counts, and so does the side that a vehicle turns to them.
 

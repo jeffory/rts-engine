@@ -1,5 +1,6 @@
 /** How things are called on the page. */
 
+import type { Firing } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 
@@ -57,6 +58,24 @@ export function inTheWay({ why, kind }: Obstacle, kinds: readonly Named[]): stri
 export function waitsFor(obstacle: Obstacle, kinds: readonly Named[]): string {
   if (obstacle.why !== "leaves") return inTheWay(obstacle, kinds);
   return `Waiting for ${one(kinds[obstacle.kind])} to move`;
+}
+
+/** Why shells do not land at a place, or not those of everybody. Empty if they do. */
+export function whyNot({ verdict, whom }: Firing, kinds: readonly Named[]): string {
+  switch (verdict) {
+    case "fires":
+      return "";
+    case "short":
+      return "Something in the way";
+    case "own-side":
+      return `${label(kinds[whom ?? -1]?.name ?? "?", 1)} in danger`;
+    case "too-close":
+      return "Too close";
+    case "too-far":
+      return "Too far";
+    case "blocked":
+      return "No clear shot";
+  }
 }
 
 /** How many there are of each kind. */

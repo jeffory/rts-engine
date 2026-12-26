@@ -15,6 +15,8 @@ export type Action =
     }
   | { attack: { units: number[]; target: number; queue?: boolean } }
   | { stop: { units: number[] } }
+  /** Units without a weapon for it, or out of range, ignore this. */
+  | { fire_at: { units: number[]; at_cm: [number, number]; queue?: boolean } }
   /** Units that cannot dig ignore these two. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
@@ -80,6 +82,10 @@ export type Query =
   | "lines_of_fire"
   /** How well units could hurt an enemy, for `decodeChance`. */
   | { harm: { units: number[]; target: number } }
+  /** What would come of firing at a place, for `decodeFirings`. */
+  | { fire_at: { player: number; units: number[]; at_cm: [number, number]; queue?: boolean } }
+  /** The places that units were told to fire at, for the same. */
+  | { fired_at: { units: number[] } }
   /** Where units can get to, for `OpenGround`. */
   | { open_to: { units: number[] } };
 
@@ -95,6 +101,8 @@ export interface UnitKind {
   can_garrison: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;
+  /** Whether anybody in it has a weapon that can be fired at a place. */
+  fires_at_places: boolean;
   /** How many there are at full strength. */
   members: number;
 }
@@ -108,6 +116,8 @@ export interface WeaponKind {
   arc_deg: number;
   /** Radius of its explosion, or 0. */
   blast_cm: number;
+  /** Whether it can be ordered to fire at a place. */
+  at_places: boolean;
   /** Only reaches those who are right next to it. */
   melee: boolean;
 }

@@ -96,6 +96,13 @@ export interface Member {
   port: number;
 }
 
+/** Weapons as they count here. Those that do not are left out, but keep their numbers. */
+export type Guns = readonly (WeaponKind | undefined)[];
+
+/** Those that can be fired at a place. They are turned to wherever that is. */
+export const forPlaces = (weapons: readonly WeaponKind[]): Guns =>
+  weapons.map((kind) => (kind.at_places ? { ...kind, arc_deg: 360 } : undefined));
+
 /** Where each port is, and which way it faces. */
 function portsOf({ x, z, heading, kind }: Site): { x: number; z: number; way: number }[] {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
@@ -112,7 +119,7 @@ function portsOf({ x, z, heading, kind }: Site): { x: number; z: number; way: nu
  */
 export function addGarrison(
   out: Reaches,
-  weapons: readonly WeaponKind[],
+  weapons: Guns,
   site: Site,
   members: readonly Member[],
 ): void {
@@ -134,7 +141,7 @@ export function addUnits(
   out: Reaches,
   frame: Frame,
   meant: (unit: number) => boolean,
-  weapons: readonly WeaponKind[],
+  weapons: Guns,
   host: (unit: number) => Site | undefined,
 ): void {
   const garrisons = new Map<number, number[]>();
@@ -164,6 +171,23 @@ export function addUnits(
       return { weapon: weaponIn(frame.state[i] ?? 0), port: away.indexOf(Math.min(...away)) };
     });
     addGarrison(out, weapons, site, inside);
+  }
+}
+
+/** What units would reach in every direction from somewhere else. */
+export function addUnitsAt(
+  out: Reaches,
+  frame: Frame,
+  weapons: Guns,
+  places: ReadonlyMap<number, Ground>,
+): void {
+  for (let i = 0; i < frame.count; i++) {
+    const at = places.get(frame.unitIds[i] ?? -1);
+    const weapon = weaponIn(frame.state[i] ?? 0);
+    const kind = weapons[weapon];
+    if (!at || !canShoot(kind)) continue;
+    out.carry(weapon);
+    out.add(kind, weapon, at.x, at.z, 0);
   }
 }
 

@@ -81,6 +81,7 @@ export const TEST_FILES = {
       arc_deg: 90,
     },
     mortar: {
+      at_places: true,
       range_cm: 9000,
       min_range_cm: 1500,
       near_percent: 100,

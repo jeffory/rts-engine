@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind, WeaponKind } from "../sim/module.ts";
-import { addGarrison, addPlaces, addUnits, judge, Reaches, type Site } from "./reaches.ts";
+import {
+  addGarrison,
+  addPlaces,
+  addUnits,
+  addUnitsAt,
+  forPlaces,
+  judge,
+  Reaches,
+  type Site,
+} from "./reaches.ts";
 
 const weapon = (name: string, range: number, more: Partial<WeaponKind> = {}): WeaponKind => ({
   name,
@@ -9,6 +18,7 @@ const weapon = (name: string, range: number, more: Partial<WeaponKind> = {}): We
   min_range_cm: 0,
   arc_deg: 360,
   blast_cm: 0,
+  at_places: false,
   melee: false,
   ...more,
 });
@@ -237,5 +247,33 @@ describe("what is said about a point", () => {
       if (Math.abs(off) < 0.01) continue;
       expect(judge(reaches, WEAPONS, x, z)?.reached, `${x} ${z}`).toBe(off < 0);
     }
+  });
+});
+
+describe("for firing at a place", () => {
+  const guns = forPlaces([
+    weapon("rifle", 50),
+    weapon("machine_gun", 65, { arc_deg: 90 }),
+    weapon("mortar", 100, { min_range_cm: 2000, arc_deg: 90, at_places: true }),
+  ]);
+  const team = [
+    { unit: 1, weapon: RIFLE, x: 100, z: 100 },
+    { unit: 1, weapon: MORTAR, x: 100, z: 100, aim: EAST },
+  ];
+
+  test("only weapons count that can do it, and those are turned to where it is", () => {
+    const reaches = new Reaches();
+    addUnits(reaches, frame(team), all, guns, nowhere);
+    expect(reaches.count).toBe(1);
+    expect(reaches.outside(110, 100)).toBeCloseTo(10, 4);
+    expect(reaches.outside(50, 100), "behind it").toBeCloseTo(-30, 4);
+  });
+
+  test("they reach as far from where they are sent first", () => {
+    const reaches = new Reaches();
+    addUnitsAt(reaches, frame(team), guns, new Map([[1, { x: 200, z: 100 }]]));
+    expect(reaches.count).toBe(1);
+    expect(reaches.outside(290, 100)).toBeCloseTo(-10, 4);
+    expect(reaches.outside(60, 100)).toBeCloseTo(40, 4);
   });
 });

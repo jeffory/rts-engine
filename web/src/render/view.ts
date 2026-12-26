@@ -12,6 +12,7 @@ import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
+import { FireMarks } from "./fire-marks.ts";
 import { footprint } from "./footprint.ts";
 import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
@@ -30,6 +31,9 @@ export class View {
   readonly terrain = new TerrainView();
   readonly units: UnitView;
   readonly commands: CommandView;
+  /** Where shells land that are fired at a place, and where they would after a click. */
+  readonly firing: FireMarks;
+  readonly aiming: FireMarks;
   readonly trenches: TrenchMarks;
   readonly structures: StructureView;
   readonly effects: Effects;
@@ -76,6 +80,8 @@ export class View {
     this.weakHits = new WeakHits(this.ground, radiusOf);
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
+    this.firing = new FireMarks(this.ground);
+    this.aiming = new FireMarks(this.ground);
     this.trenches = new TrenchMarks(this.ground);
     const structures = () => info()?.structures ?? [];
     this.health = new HealthBars(this.ground, kinds, structures, player);
@@ -90,6 +96,8 @@ export class View {
       this.trenches.object,
       this.overlays.object,
       this.commands.object,
+      this.firing.object,
+      this.aiming.object,
       this.weakHits.object,
       this.effects.object,
       this.health.object,

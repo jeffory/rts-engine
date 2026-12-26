@@ -29,17 +29,19 @@ const FEWEST = 3;
 
 export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
   pinned: "pinned",
+  held: "stop",
   fire: "fire",
   dig: "spade",
   build: "hammer",
   idle: "idle",
 };
 /** The worst first. */
-const ORDER_OF_PLIGHTS: readonly Plight[] = ["pinned", "fire", "dig", "build", "idle"];
+const ORDER_OF_PLIGHTS: readonly Plight[] = ["pinned", "held", "fire", "dig", "build", "idle"];
 
 /** After how many of them there are. */
 const STATES: Readonly<Record<Plight, string>> = {
   pinned: "pinned down",
+  held: "holding fire",
   fire: "under fire",
   dig: "digging",
   build: "building",
@@ -111,7 +113,11 @@ class Single {
   );
   #kind = -1;
 
-  update(state: UnitState, kind: UnitKind | undefined, progress: Progress | undefined): void {
+  update(
+    state: UnitState,
+    kind: UnitKind | undefined,
+    progress: Partial<Progress> | undefined,
+  ): void {
     if (state.kind !== this.#kind) {
       this.#kind = state.kind;
       const name = kind?.name ?? "?";
@@ -248,13 +254,13 @@ export class Bench {
     this.#holdUntil = 0;
   }
 
-  /** `progress` is about the only selected unit, if it digs or builds. */
+  /** `progress` is about the only selected unit, if it digs, builds or holds its fire. */
   update(
     now: number,
     selection: Selection,
     roster: Roster,
     kinds: Kinds,
-    progress: Progress | undefined,
+    progress: Partial<Progress> | undefined,
   ): void {
     if (now >= this.#holdUntil || selection.size === 0) this.#arrange(selection, roster, kinds);
     const alone = this.#alone === undefined ? undefined : roster.units.get(this.#alone);
@@ -279,10 +285,11 @@ export class Bench {
     show(this.#line, this.#row.length > 0);
     show(this.#panel, places.length > 0);
     const present = roster.kindsOf(units).filter((kind) => (picked ?? kind) === kind);
-    this.#orders.allow(
-      present.some((kind) => kinds[kind]?.digs),
-      present.some((kind) => kinds[kind]?.can_build),
-    );
+    this.#orders.allow({
+      trench: present.some((kind) => kinds[kind]?.digs),
+      structure: present.some((kind) => kinds[kind]?.can_build),
+      fire: present.some((kind) => kinds[kind]?.fires_at_places),
+    });
   }
 
   #card(units: number[], roster: Roster, kinds: Kinds): Card {

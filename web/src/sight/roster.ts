@@ -50,7 +50,7 @@ export interface UnitState {
   seenAt: number;
 }
 
-export type Plight = "pinned" | "fire" | "dig" | "build" | "idle";
+export type Plight = "pinned" | "held" | "fire" | "dig" | "build" | "idle";
 
 /** How far that has come what a unit digs or builds. */
 export interface Progress {
@@ -235,19 +235,24 @@ export function nextKind(
 /** The one thing about a unit that matters most now. `works` is for those who dig or build. */
 export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (state.pinned) return "pinned";
+  if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
   if (state.order === Order.Dig) return "dig";
   if (state.order === Order.Build) return "build";
   return works && state.idle ? "idle" : undefined;
 }
 
-export function doing(state: UnitState, progress?: Progress): string {
+export function doing(state: UnitState, progress?: Partial<Progress>): string {
   const where = state.inside ? " in a bunker" : "";
   if (state.pinned) return `Pinned down${where}`;
+  if (state.order === Order.Hold) {
+    const { waits = "" } = progress ?? {};
+    return `Holding fire${waits && `: ${waits.charAt(0).toLowerCase()}${waits.slice(1)}`}`;
+  }
   if (state.struck) return `Under fire${where}`;
   if (state.gun === Gun.settingUp) return "Setting up the gun";
   if (state.gun === Gun.packingUp) return "Packing up the gun";
-  const share = progress ? `, ${progress.percent}%` : "";
+  const share = progress?.percent === undefined ? "" : `, ${progress.percent}%`;
   const which = progress?.another ? "another" : "a";
   switch (state.order) {
     case Order.Dig:
@@ -260,6 +265,8 @@ export function doing(state: UnitState, progress?: Progress): string {
       return "Going into a bunker";
     case Order.Move:
       return "Moving";
+    case Order.FireAt:
+      return "Firing at a place";
     case Order.Attack:
       return state.firing ? "Firing" : "Attacking";
     default:

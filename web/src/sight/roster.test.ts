@@ -22,6 +22,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   can_build: works,
   can_garrison: true,
   uses_cover: true,
+  fires_at_places: false,
 });
 const KINDS = [kind("rifle_squad", 4), kind("engineer_squad", 2, true), kind("heavy_vehicle", 1)];
 
@@ -188,9 +189,24 @@ describe("what a unit is said to do", () => {
     [{ gun: Gun.packingUp, order: Order.Move }, "Packing up the gun", undefined],
     [{ gun: Gun.packingUp, order: Order.Move, fear: 4 }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned | FLAG.inside }, "Pinned down in a bunker", "pinned"],
+    [{ order: Order.FireAt, gun: Gun.settingUp }, "Setting up the gun", undefined],
+    [{ order: Order.FireAt, gun: Gun.ready }, "Firing at a place", undefined],
+    [{ order: Order.FireAt, flags: FLAG.target }, "Firing at a place", undefined],
+    [{ order: Order.Hold, gun: Gun.ready }, "Holding fire", "held"],
+    // The player has to see it, whatever else happens to them.
+    [{ order: Order.Hold, gun: Gun.settingUp, fear: 4 }, "Holding fire", "held"],
+    [{ order: Order.Hold, fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
   ] as const)("%o", (how, words, plight) => {
     expect(doing(unit(how))).toBe(words);
     expect(plightOf(unit(how), true)).toBe(plight);
+  });
+
+  test("why it does not fire at a place is said as soon as it is known", () => {
+    const held = unit({ order: Order.Hold });
+    expect(doing(held, { waits: "Rifle squad in danger" })).toBe(
+      "Holding fire: rifle squad in danger",
+    );
+    expect(doing(unit({ order: Order.FireAt }), { waits: "Too far" })).toBe("Firing at a place");
   });
 
   test("whoever carries the gun speaks for the whole team", () => {

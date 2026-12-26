@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, test } from "vitest";
-import { TEST_DATA } from "../testing.ts";
+import { TEST_DATA, TEST_FILES } from "../testing.ts";
 import { decodeBattle } from "./battle.ts";
-import { SimModule } from "./module.ts";
+import { decodeFirings } from "./firing.ts";
+import { joinData, SimModule } from "./module.ts";
 import { decodeRoutes } from "./routes.ts";
 import {
   type BattleEvent,
@@ -71,6 +72,7 @@ describe("SimModule", () => {
           can_build: true,
           can_garrison: false,
           uses_cover: true,
+          fires_at_places: false,
           members: 3,
         },
         {
@@ -80,6 +82,7 @@ describe("SimModule", () => {
           can_build: false,
           can_garrison: true,
           uses_cover: true,
+          fires_at_places: false,
           members: 3,
         },
         {
@@ -89,6 +92,7 @@ describe("SimModule", () => {
           can_build: false,
           can_garrison: false,
           uses_cover: false,
+          fires_at_places: false,
           members: 1,
         },
       ],
@@ -99,6 +103,7 @@ describe("SimModule", () => {
           min_range_cm: 1500,
           arc_deg: 360,
           blast_cm: 400,
+          at_places: true,
           melee: false,
         },
         {
@@ -107,6 +112,7 @@ describe("SimModule", () => {
           min_range_cm: 0,
           arc_deg: 360,
           blast_cm: 0,
+          at_places: false,
           melee: false,
         },
         {
@@ -115,6 +121,7 @@ describe("SimModule", () => {
           min_range_cm: 0,
           arc_deg: 90,
           blast_cm: 0,
+          at_places: false,
           melee: false,
         },
       ],
@@ -148,6 +155,37 @@ describe("SimModule", () => {
     sim.command(0, { move: { units: [0], to_cm: [9000, 2000] } });
     sim.step(40);
     expect(decodeSnapshot(sim.snapshot()).xOf(0)).toBeGreaterThan(start + 9);
+  });
+
+  test("a place can be asked about, and is then fired at unless their own side is there", async () => {
+    const kinds = JSON.parse(TEST_FILES.units);
+    kinds.mortars = { ...kinds.squad, weapons: [["mortar", 2]] };
+    const data = joinData({ ...TEST_FILES, units: JSON.stringify(kinds) });
+    const mortars = { player: 0, kind: "mortars", at_cm: [2000, 2000] };
+    const friends = { player: 0, kind: "squad", at_cm: [2000, 9000] };
+    const units = [mortars, { ...friends, player: 1 }, friends];
+    const sim = await SimModule.create(wasm);
+    sim.load(data, JSON.stringify({ ...JSON.parse(SCENARIO), units }));
+    expect(sim.info().unit_kinds.map((kind) => kind.fires_at_places)).toContain(true);
+    const at = (z: number) => ({ units: [0], at_cm: [2000, z] as [number, number] });
+    const verdict = (z: number) =>
+      decodeFirings(sim.query({ fire_at: { player: 0, ...at(z) } })).map(({ verdict }) => verdict);
+    expect([2500, 6000, 9000, 12_000].map(verdict)).toEqual([
+      ["too-close"],
+      ["fires"],
+      ["own-side"],
+      ["too-far"],
+    ]);
+    const order = () => orderIn(decodeSnapshot(sim.snapshot()).packed[0] ?? 0);
+    const told = (z: number) => {
+      sim.command(0, { fire_at: at(z) });
+      sim.step(2);
+      return decodeFirings(sim.query({ fired_at: { units: [0, 1, 2] } }));
+    };
+    expect(told(6000)).toMatchObject([{ unit: 0, verdict: "fires", at: { x: 20, z: 60 } }]);
+    expect(order()).toBe(Order.FireAt);
+    expect(told(9000)).toMatchObject([{ unit: 0, verdict: "own-side" }]);
+    expect(order()).toBe(Order.Hold);
   });
 
   test("while it stands still it shows what has been ordered, and does none of it", async () => {

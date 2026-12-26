@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Deed, deedsOf, type Sent, type Under } from "./deeds.ts";
+import { type Deed, deedsOf, firesAt, type Sent, type Under } from "./deeds.ts";
 import type { Held } from "./render/structure-view.ts";
 import type { Trench } from "./sim/trenches.ts";
 
@@ -110,5 +110,23 @@ describe("a click", () => {
     ]);
     const [deed] = deedsOf({ ...ground, trench: damaged }, [engineers], false, 0);
     expect(deed).toEqual({ does: "mend", units: [1], trench: damaged });
+  });
+});
+
+describe("while a place to fire at is chosen", () => {
+  test("a click is about the ground, whoever stands there", () => {
+    const deed = { does: "fire-at", units: [3], at };
+    expect(firesAt(ground, [3])).toEqual([deed]);
+    expect(firesAt({ ...ground, enemy: 9, trench }, [3])).toEqual([deed]);
+    expect(firesAt({ ...ground, at: undefined, enemy: 9 }, [3])).toEqual([]);
+    expect(firesAt(ground, [])).toEqual([]);
+  });
+
+  test("on a bunker it is about the middle of it, empty or not", () => {
+    for (const structure of [bunker(), bunker({ garrison: 7, holder: 1 })]) {
+      expect(firesAt({ ...ground, structure }, [3])).toEqual([
+        { does: "fire-at", units: [3], at: { x: 21, z: 31 } },
+      ]);
+    }
   });
 });

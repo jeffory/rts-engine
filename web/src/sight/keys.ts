@@ -24,6 +24,7 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Right drag", "Move and look that way. Vehicles may reverse"],
       ["Shift", "With any order: after those already given"],
       ["F, click", "Attack-move: fight whoever they meet. A drag says where to look"],
+      ["Z, click", "Fire at a place, seen or not. For weapons whose shells burst"],
       ["X", "Stop"],
       ["V", "Held: how far the selected units can shoot"],
     ],

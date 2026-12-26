@@ -3,7 +3,7 @@
 import { type IconName, icon } from "../icons.ts";
 import { explain, make, makeButton, press } from "./dom.ts";
 
-export type OrderName = "move" | "attack" | "stop" | "trench" | "structure";
+export type OrderName = "move" | "attack" | "stop" | "trench" | "structure" | "fire";
 
 interface Order {
   name: OrderName;
@@ -38,6 +38,14 @@ const ORDERS: readonly Order[] = [
     key: "B",
     about: "Press where it should stand, and drag towards what it should face",
   },
+  // The last one, as it is hidden from most. Its room stays, or the others would move.
+  {
+    name: "fire",
+    words: "Fire at a place",
+    picture: "shell",
+    key: "Z",
+    about: "Until they get another order, whether they see anybody there or not",
+  },
 ];
 
 const NOT_THEM = "Only engineers can do this";
@@ -68,13 +76,14 @@ export class Orders {
     for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
   }
 
-  /** Whether anybody selected can dig, and build. */
-  allow(trench: boolean, structure: boolean): void {
+  /** Whether anybody selected can do what not everybody can. */
+  allow(can: Partial<Record<OrderName, boolean>>): void {
     for (const { name, about } of ORDERS) {
-      const able = name === "trench" ? trench : name === "structure" ? structure : true;
+      const able = can[name] ?? true;
       const button = this.#buttons.get(name);
       if (!button) continue;
       if (button.disabled === able) button.disabled = !able;
+      if (name === "fire") button.classList.toggle("away", !able);
       explain(button, able ? about : NOT_THEM);
     }
   }

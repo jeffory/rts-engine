@@ -20,8 +20,17 @@ export const hasTarget = (packed: number): boolean => (packed & (8 << 24)) !== 0
 /** In a structure, at one of its ports. */
 export const isInside = (packed: number): boolean => (packed & (16 << 24)) !== 0;
 
-/** What a unit was told to do. */
-export const Order = { None: 0, Move: 1, Attack: 2, Dig: 3, Build: 4, Enter: 5 } as const;
+/** What a unit was told to do. `Hold` is to fire at a place, but it cannot now. */
+export const Order = {
+  None: 0,
+  Move: 1,
+  Attack: 2,
+  Dig: 3,
+  Build: 4,
+  Enter: 5,
+  FireAt: 6,
+  Hold: 7,
+} as const;
 export type Order = (typeof Order)[keyof typeof Order];
 export const orderIn = (packed: number): Order => (packed >>> 29) as Order;
 

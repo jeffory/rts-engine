@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Deed } from "./deeds.ts";
-import { signOf } from "./signs.ts";
+import { fireSign, signOf } from "./signs.ts";
+import type { Firing, Verdict } from "./sim/firing.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
 import type { Trench } from "./sim/trenches.ts";
 
@@ -52,5 +53,54 @@ describe("the sign beside the mouse", () => {
   test("claims nothing before it is known", () => {
     const sign = signOf(attack, undefined, true);
     expect([sign.effect, sign.harm, sign.words]).toEqual([undefined, undefined, ""]);
+  });
+});
+
+describe("the sign for a place to fire at", () => {
+  const KINDS = [{ name: "rifle_squad" }, { name: "heavy_vehicle" }];
+  const firing = (verdict: Verdict, more: Partial<Firing> = {}): Firing => ({
+    unit: 1,
+    verdict,
+    whom: undefined,
+    queued: false,
+    from: at,
+    at,
+    spread: 2,
+    danger: 6,
+    walls: undefined,
+    ...more,
+  });
+  const says = (...firings: Firing[]) => fireSign(firings, KINDS);
+
+  test("needs no words where the shells land, or before that is known", () => {
+    for (const sign of [says(), says(firing("fires"))]) {
+      expect(sign).toMatchObject({ says: "fire-at", words: "" });
+    }
+  });
+
+  test("says before the click why nobody can", () => {
+    expect(says(firing("too-close"))).toMatchObject({ says: "no-way", words: "Too close" });
+    expect(says(firing("too-far"))).toMatchObject({ says: "no-way", words: "Too far" });
+    expect(says(firing("blocked"))).toMatchObject({ says: "no-way", words: "No clear shot" });
+  });
+
+  test("says whom of their own side it would hit", () => {
+    const sign = says(firing("own-side", { whom: 1 }), firing("fires"));
+    expect(sign).toMatchObject({ says: "hold-fire", words: "Tank in danger" });
+  });
+
+  test("says how many can, if not all of them", () => {
+    const sign = says(firing("too-far"), firing("fires"), firing("fires"));
+    expect(sign).toMatchObject({ says: "fire-at", words: "Only 2 of 3" });
+    expect(says(firing("short"), firing("too-far")).words).toBe("Something in the way");
+  });
+
+  test("shows what the shells do to walls, as it does for an enemy", () => {
+    const on = (walls: Harm) => says(firing("fires", { walls }));
+    expect(on("nothing")).toMatchObject({ harm: "nothing", words: "No effect" });
+    expect(on("well")).toMatchObject({ harm: "well", words: "" });
+    // The best of them counts.
+    const both = says(firing("fires", { walls: "nothing" }), firing("fires", { walls: "well" }));
+    expect(both.harm).toBe("well");
   });
 });

@@ -286,8 +286,8 @@ impl World {
     fn mark(&self, weapon: &Weapon, from: Vec2, at: Vec2) -> (Vec2, i32) {
         let walls = self.walls_at(at).filter(|_| weapon.lob.is_none());
         if let Some((s, kind)) = walls {
-            let edge = s.site.edge(kind, from, Fx::from_cm(WALL_CM));
-            return (edge, s.floor_cm + kind.port_height_cm);
+            let wall = s.site.met(kind, from, at, Fx::from_cm(WALL_CM));
+            return (wall, s.floor_cm + kind.port_height_cm);
         }
         (at, self.standing_cm(at))
     }

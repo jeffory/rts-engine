@@ -66,6 +66,7 @@ function player(selected: number[]) {
     nextKind: (by) => orders.push({ kind: by }),
     planTrench: () => {},
     planStructure: () => {},
+    planFire: () => orders.push("fire"),
     confirm: () => {},
     cancel: () => false,
     back: () => false,
@@ -266,6 +267,17 @@ describe("attack-move", () => {
     expect(orders).toEqual([]);
     expect(selection.units).toEqual([1]);
   });
+});
+
+test("Z chooses a place to fire at, and gives up an order that is being drawn", () => {
+  const { input, orders, press, release, key, RIGHT } = player([1]);
+  key("KeyF");
+  key("KeyZ");
+  expect(input.aiming).toBe(false);
+  press(RIGHT, [FROM, FAR]);
+  key("KeyZ");
+  release(RIGHT, FAR);
+  expect(orders).toEqual(["fire", "fire"]);
 });
 
 describe("what a click would be about", () => {

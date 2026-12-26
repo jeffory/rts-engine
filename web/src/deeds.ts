@@ -28,7 +28,7 @@ export type Deed = { units: number[] } & (
   | { does: "attack"; target: number }
   | { does: "build" | "repair" | "enter"; structure: Held }
   | { does: "dig" | "mend"; trench: Trench }
-  | { does: "move" | "attack-move"; at: Ground }
+  | { does: "move" | "attack-move" | "fire-at"; at: Ground }
 );
 
 export type Does = Deed["does"];
@@ -64,4 +64,14 @@ export function deedsOf(
     deeds.push({ does: attacks ? "attack-move" : "move", units: others, at });
   }
   return deeds.filter(({ units }) => units.length > 0);
+}
+
+/** What is fired at there, whoever it is. Of a structure they are to hit the middle. */
+export const placeIn = ({ at, structure }: Under): Ground | undefined =>
+  structure ? { x: structure.x, z: structure.z } : at;
+
+/** Everything that a click does while a place to fire at is being chosen. */
+export function firesAt(under: Under, units: number[]): Deed[] {
+  const at = placeIn(under);
+  return at && units.length > 0 ? [{ does: "fire-at", units, at }] : [];
 }

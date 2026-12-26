@@ -1,15 +1,17 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
 import { CoverPreview, centimetres } from "./cover-preview.ts";
-import { type Deed, deedsOf, type Sent, type Under } from "./deeds.ts";
+import { type Deed, deedsOf, firesAt, placeIn, type Sent, type Under } from "./deeds.ts";
 import { CommandInput, type Goal, type How } from "./input/command-input.ts";
 import type { Ground } from "./input/facing.ts";
+import { FireTool } from "./input/fire-tool.ts";
 import type { Body } from "./input/pick-units.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { Outlook } from "./outlook.ts";
 import { Overlays } from "./overlays.ts";
 import { type Plans, Ranges } from "./ranges/ranges.ts";
+import { areasOf } from "./render/fire-marks.ts";
 import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
 import { Ladder } from "./sight/ladder.ts";
@@ -22,8 +24,9 @@ import {
   type Progress,
   Roster,
 } from "./sight/roster.ts";
-import { type Sign, SignPost, signOf } from "./signs.ts";
+import { fireSign, type Sign, SignPost, signOf } from "./signs.ts";
 import type { SimClient } from "./sim/client.ts";
+import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
@@ -32,7 +35,7 @@ import { Order, type Snapshot } from "./sim/snapshot.ts";
 import { decodeWork } from "./sim/work.ts";
 import { Structures } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
-import { inTheWay } from "./words.ts";
+import { inTheWay, whyNot } from "./words.ts";
 import { type Place, Works } from "./works.ts";
 import { type Hint, offerOf, type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
@@ -88,6 +91,8 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
       const order = { units, to_cm: centimetres(deed.at), queue, attack, ...way };
       return { move: { ...order, together: together && isGroup(deed) } };
     }
+    case "fire-at":
+      return { fire_at: { units, at_cm: centimetres(deed.at), queue } };
   }
 }
 
@@ -107,6 +112,7 @@ export class Player {
   refused: () => void = () => {};
   readonly trenches: Trenches;
   readonly structures: Structures;
+  readonly fire: FireTool;
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
   readonly ranges: Ranges;
@@ -151,6 +157,8 @@ export class Player {
   /** What the only selected unit digs or builds. */
   #work: { unit: number; progress: Progress | undefined } | undefined;
   #nextWork = 0;
+  /** The places that the selected units were told to fire at. */
+  #firings: readonly Firing[] = [];
 
   /** What belongs to the selection goes into `page`. */
   constructor(
@@ -174,6 +182,22 @@ export class Player {
       (action) => this.#order(action([...this.#acting(({ can_build }) => can_build)])),
       () => this.refused(),
     );
+    this.fire = new FireTool(surface, {
+      placeAt: (x, y) => {
+        const at = this.#groundAt(x, y);
+        return at && placeIn(this.#lookUnder({ at, enemy: undefined }));
+      },
+      units: () => [...this.#gunners()],
+      preview: async (units, at, queue) => {
+        const about = { player: PLAYER, units, at_cm: centimetres(at), queue };
+        return decodeFirings(await sim.call("query", { fire_at: about }));
+      },
+      fire: (units, at, queue) => {
+        view.commands.ping(at.x, at.z, true);
+        this.#order(actionOf({ does: "fire-at", units, at }, queue, undefined));
+      },
+      refused: () => this.refused(),
+    });
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
     this.#outlook = new Outlook((query) => sim.call("query", query));
@@ -211,6 +235,7 @@ export class Player {
         },
         planTrench: () => this.#planTrench(),
         planStructure: () => this.#planStructure(),
+        planFire: () => this.#planFire(),
         confirm: (queue) => tool.confirm(queue),
         cancel: () => {
           return this.#putAway();
@@ -243,6 +268,7 @@ export class Player {
     this.selection.reset();
     this.trenches.reset();
     this.structures.reset();
+    this.fire.stop();
     this.roster.clear();
     // The first units may have come before the news that the battle has begun.
     this.#checked = undefined;
@@ -286,6 +312,7 @@ export class Player {
       if (picked !== undefined && !kinds.includes(picked)) this.selection.pick(undefined);
       if (!this.#canDig()) this.trenches.tool.stop();
       if (!this.#canBuild()) this.structures.tool.stop();
+      if (this.#gunners().size === 0) this.fire.stop();
       if (this.selection.size === 0) this.#input.aim(false);
     }
     if (now >= this.#nextRefresh) {
@@ -296,10 +323,12 @@ export class Player {
     this.trenches.frame();
     this.structures.frame();
     this.#seen = {};
+    this.fire.frame(now);
     const goal = this.#busy() ? undefined : this.#input.goal;
     const { units } = this.selection;
     this.#under = goal && this.#lookUnder(goal);
     this.#deeds = this.#under ? this.#deedsOf(units, this.#under, goal?.attack ?? false) : [];
+    this.#aimFire();
     this.#markStructures();
     this.#view.hovered = goal && this.#input.hovered;
     this.#view.hoveredStructure = this.#under?.structure?.id;
@@ -326,9 +355,12 @@ export class Player {
       this.#nextWork = now + PROGRESS_MS;
       void this.#askAbout(unit);
     }
+    const holds = this.#firings.find((firing) => firing.unit === unit && !firing.queued);
     const kinds = this.#sim.info?.unit_kinds ?? [];
+    const waits = holds && { waits: whyNot(holds, kinds) };
     this.#bench.note = this.#note.version === this.selection.version ? this.#note.words : "";
-    this.#bench.update(now, this.selection, this.roster, kinds, this.#work?.progress);
+    const progress = order === Order.Hold ? waits : this.#work?.progress;
+    this.#bench.update(now, this.selection, this.roster, kinds, progress);
     this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
 
@@ -341,6 +373,7 @@ export class Player {
   get #tool(): OrderName | undefined {
     if (this.#input.awaiting) return this.#input.awaiting;
     if (this.trenches.tool.active) return "trench";
+    if (this.fire.active) return "fire";
     return this.structures.tool.active ? "structure" : undefined;
   }
 
@@ -356,6 +389,7 @@ export class Player {
     if (used) return;
     if (order === "trench") this.#planTrench();
     if (order === "structure") this.#planStructure();
+    if (order === "fire") this.#planFire();
   }
 
   /** Selects the next engineers who have nothing to do, and goes there. */
@@ -409,13 +443,23 @@ export class Player {
     else this.refused();
   }
 
+  #planFire(): void {
+    this.#putAway();
+    if (this.#gunners().size > 0) this.fire.start();
+    else this.refused();
+  }
+
   /** Puts the tool in use away. Returns false if there is none. */
   #putAway(): boolean {
-    const [trench, structure] = [this.trenches.tool, this.structures.tool];
-    const active = trench.active || structure.active;
-    if (trench.active) trench.stop();
-    if (structure.active) structure.stop();
-    return active;
+    const tools = [this.trenches.tool, this.structures.tool, this.fire];
+    const inUse = tools.filter(({ active }) => active);
+    for (const tool of inUse) tool.stop();
+    return inUse.length > 0;
+  }
+
+  /** Those who are to fire at a place. */
+  #gunners(): Set<number> {
+    return this.#acting(({ fires_at_places }) => fires_at_places);
   }
 
   #canDig(): boolean {
@@ -441,7 +485,7 @@ export class Player {
     return at;
   }
 
-  #lookUnder({ at, enemy }: Goal): Under {
+  #lookUnder({ at, enemy }: Pick<Goal, "at" | "enemy">): Under {
     return {
       at,
       enemy,
@@ -463,10 +507,27 @@ export class Player {
     return deedsOf(under, sent, attacks, PLAYER);
   }
 
+  /** What is below the mouse while a place to fire at is being chosen. */
+  #aimFire(): void {
+    const { aim } = this.fire;
+    if (aim) {
+      this.#under = this.#lookUnder({ at: aim.at, enemy: undefined });
+      this.#deeds = firesAt(this.#under, [...this.#gunners()]);
+    }
+    this.#view.aiming.show(areasOf(aim?.firings ?? [], true));
+  }
+
   /** Shows what a click where the mouse is would do. */
   #showSign(units: number[]): void {
     const { pointer } = this.#input;
     const [deed] = this.#deeds;
+    if (deed?.does === "fire-at") {
+      const sign = fireSign(this.fire.aim?.firings ?? [], this.#sim.info?.unit_kinds ?? []);
+      this.#job = undefined;
+      this.#badges.hint(undefined, pointer);
+      this.#signs.frame(sign, pointer);
+      return;
+    }
     const enemy = deed?.does === "attack" ? deed.target : undefined;
     let open = true;
     if (deed) {
@@ -532,6 +593,7 @@ export class Player {
     const under = this.#under?.structure;
     const useful =
       under?.holder === PLAYER ||
+      this.fire.active ||
       this.#deeds.some((deed) =>
         deed.does === "attack" ? deed.target === under?.garrison : "structure" in deed,
       );
@@ -542,7 +604,8 @@ export class Player {
 
   /** Whether the mouse is in use for something other than orders. */
   #busy(): boolean {
-    return this.trenches.tool.active || this.structures.tool.active || this.claimed();
+    const { trenches, structures, fire } = this;
+    return trenches.tool.active || structures.tool.active || fire.active || this.claimed();
   }
 
   /** Selected units of some kinds. */
@@ -583,6 +646,10 @@ export class Player {
     const units = at ? [...shown].filter((unit) => !digs.includes(unit)) : [];
     this.#view.commands.march = units.length > 0 ? march : undefined;
     this.cover.frame(now, units, march ?? (at && { at }));
+    if (this.fire.active) {
+      this.#showReach();
+      return;
+    }
 
     // An enemy who stands there would be attacked from wherever that works.
     const goes = aims && this.#deeds[0]?.does !== "attack";
@@ -593,6 +660,17 @@ export class Player {
       enters: goes && structure ? this.#guest() : this.#newHome(),
       // While a direction is drawn, the mouse is not where anything is to happen.
       point: on && pointer && !march && !this.#job ? { on, page: pointer } : undefined,
+    });
+  }
+
+  /** From how far away the selected units can fire at a place. */
+  #showReach(): void {
+    const [units, { pointer }, { aim }] = [this.#gunners(), this.#input, this.fire];
+    this.ranges.frame((unit) => units.has(unit), {
+      asked: false,
+      aims: true,
+      fires: aim?.firings ?? [],
+      point: aim && pointer && { on: aim.at, page: pointer },
     });
   }
 
@@ -645,15 +723,26 @@ export class Player {
     const units = all ? [...owners.keys()] : this.selection.units;
     if (units.length === 0) {
       this.#view.commands.showRoutes([]);
+      this.#showFirings([]);
       return;
     }
     this.#asking = true;
     try {
-      const routes = decodeRoutes(await this.#sim.call("query", { routes: { units } }));
-      this.#view.commands.showRoutes(routes, all ? (unit) => owners.get(unit) ?? 0 : undefined);
+      const [routes, firings] = await Promise.all([
+        this.#sim.call("query", { routes: { units } }),
+        this.#sim.call("query", { fired_at: { units: this.selection.units } }),
+      ]);
+      const ownerOf = all ? (unit: number) => owners.get(unit) ?? 0 : undefined;
+      this.#view.commands.showRoutes(decodeRoutes(routes), ownerOf);
+      this.#showFirings(decodeFirings(firings));
     } finally {
       this.#asking = false;
     }
+  }
+
+  #showFirings(firings: readonly Firing[]): void {
+    this.#firings = firings;
+    this.#view.firing.show(areasOf(firings));
   }
 
   #centre(units: readonly number[]): void {

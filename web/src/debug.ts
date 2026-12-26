@@ -80,6 +80,8 @@ export function createDebugApi(
         return { outside, others, close };
       };
     },
+    /** The places that are fired at, or would be after a click, as they are marked. */
+    fire: () => ({ ordered: view.firing.shown, aimed: view.aiming.shown }),
     /** What the sign beside the mouse says, if there is one. */
     sign: () => player.sign,
     /** The order that is being drawn with the mouse, if there is one. */

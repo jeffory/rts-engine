@@ -221,6 +221,22 @@ impl Site {
         self.to_map(near)
     }
 
+    /// Where someone is this far outside the walls who goes straight from one
+    /// point to another inside.
+    pub fn met(self, kind: &StructureKind, from: Vec2, to: Vec2, out: Fx) -> Vec2 {
+        let way = to - from;
+        let (mut outside, mut inside) = (Fx::ZERO, Fx::from_int(1));
+        for _ in 0..12 {
+            let between = (outside + inside) / Fx::from_int(2);
+            if self.distance(kind, from + way * between) > out {
+                outside = between;
+            } else {
+                inside = between;
+            }
+        }
+        from + way * outside
+    }
+
     /// Places for people around the walls, this far outside and apart.
     pub fn around(self, kind: &StructureKind, out: Fx, gap: Fx) -> Vec<Vec2> {
         let most = Vec2::new(kind.half.x + out, kind.half.z + out);
@@ -346,6 +362,14 @@ mod tests {
         assert!(near(edge(9_000, 5_020), [5_400, 5_020]));
         assert!(near(edge(5_290, 5_010), [5_400, 5_010]), "from inside");
         assert!(near(edge(5_000, 5_190), [5_000, 5_300]), "from inside");
+        let met = |x, z| {
+            let [from, to] = [[x, z], [5_000, 5_000]].map(Vec2::from_cm);
+            north.met(&kind, from, to, Fx::from_int(1))
+        };
+        // Beside the corner, where the nearest point would be.
+        assert!(near(met(6_500, 2_000), [5_150, 4_700]));
+        assert!(near(met(9_000, 5_800), [5_400, 5_080]));
+        assert!(near(met(5_020, 5_010), [5_020, 5_010]), "from inside");
         assert_eq!(
             north.distance(&kind, Vec2::from_cm([5_100, 5_100])),
             Fx::ZERO

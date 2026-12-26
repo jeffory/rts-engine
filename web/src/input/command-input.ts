@@ -88,6 +88,8 @@ export interface CommandTarget extends FacingTarget {
   nextKind(by: 1 | -1): void;
   planTrench(): void;
   planStructure(): void;
+  /** Chooses a place to fire at. */
+  planFire(): void;
   /** Goes ahead with what the current tool shows. */
   confirm(queue: boolean): void;
   /** Puts the current tool away. Returns false if there is none. */
@@ -440,6 +442,10 @@ export class CommandInput {
       this.#giveUp();
       this.aim(false);
       this.#target.planStructure();
+    } else if (event.code === "KeyZ") {
+      this.#giveUp();
+      this.aim(false);
+      this.#target.planFire();
     } else if (event.code === "Enter") {
       this.#target.confirm(event.shiftKey);
     } else if (event.code === "Delete" || event.code === "Backspace") {

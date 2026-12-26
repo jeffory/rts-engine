@@ -507,7 +507,7 @@ Known limits:
 
 **Idle engineers have a mark below the groups, and the full stop goes from one to the next.** Each press selects one unit and moves the camera there. Selecting all of them at once would send every squad to the same work. Engineers in a bunker or under fire are not idle, nor are those who stopped less than two seconds ago. The mark is hidden when nobody is idle.
 
-**Orders that nobody selected can carry out are crossed out and stay in their places.** They used to disappear. Then the ones beside them moved, and a click could hit the wrong one.
+**Orders that nobody selected can carry out are crossed out and stay in their places.** They used to disappear. Then the ones beside them moved, and a click could hit the wrong one. The button for firing at a place is hidden instead, but keeps its room (see "Firing at a place").
 
 **A click on a button leaves the keyboard with the battle.** Otherwise W, A, S and D would do nothing after it, and Enter would press the button again and not dig the trench. The buttons can still be reached with Tab.
 
@@ -1188,6 +1188,46 @@ Known limits:
 - Infantry climbs low walls that vehicles drive round. Then the group splits on the way, and still arrives together.
 - A scout car can get stuck for good at the edge of a crater. It wants to drive through, stands there, and finds no way round. All failures of `passing` are of this kind, before and now, and most are at the same place to the centimetre. The rest of the group does not wait for it.
 - Groups are not kept apart from others. Two groups in a narrow gap still push through each other.
+
+## Firing at a place
+
+A player can order fire at a place, whether anybody is there or not. This is for trenches and slopes that nobody sees into, and for a bunker that stands empty. The rules are in `crates/sim/src/world/fire_at.rs`. `Z` and a button choose the place.
+
+**Which weapons can do it is one property in the data: `at_places` in `data/weapons.json`.** The mortar, the tank gun and the launcher of the engineers have it. Their shells burst, so a shell that hits nobody still does something. A rifle, a machine gun or the autocannon would only spend its time on empty ground. The data is refused if a weapon without a blast has the property. No code names a unit, so taking it from the tank and the launcher means deleting two lines.
+
+**One function works out what an order comes to** (`firing()`). It says whether a unit can fire at a place, or why not, and where its shells would land. The order, the preview at the mouse, the marks on the ground, the words in the panel and the gun before each shell all ask the same function. The page repeats no formula.
+
+- The inner ring is where the shells land. For a mortar it grows with the distance, as its scatter does. For a gun that fires straight it is as far as a miss goes. A test fires 60 shells at each of four places, with a mortar and with a tank, and finds all of them inside.
+- The outer ring is that and the blast. This is the danger area. Nobody fires while somebody of their own side is in it.
+- A shell that flies straight stops at the first wall or hill, and the ring lies there. The sign then says "Something in the way". The order is still given, because the wall may fall.
+
+**At a bunker they aim at its middle, and a straight shell hits the wall on the way there.** So the place that a click means is the bunker, wherever the mouse is on it. The sign has the same picture for the effect as over an enemy. A tank breaks an empty bunker this way (`scenarios/bunker-emptied.json`). A mortar has always done nothing to a bunker, and its sign now says "No effect".
+
+**A place that is too far away is refused, and nobody goes closer.** An attack goes closer, because there is an enemy whom somebody sees. Here the place is often one that nobody sees, and the way there leads to the enemy. A mortar would also pack up its gun and set it up again, which takes six and a half seconds. The range is on the ground while the place is chosen, so the player knows before the click. Whoever wants them to go closer moves them first and holds Shift for the place. Then the range is counted from where they are going to be.
+
+- "Too close" is anything nearer than the weapon can fire, and any place where the shell would hurt the one who fires it.
+- With several units selected, those who can do it do, and the others go on with what they were told before. The sign says "Only 2 of 3".
+- If their own side is there, the order is given and they wait. The others can still leave. The sign names them before the click.
+
+**They fire until they get another order.** That is also so when a bunker has fallen, since they are not told what they hit. With fog of war this must stay that way. If other orders wait behind it, they go on after five shells, or when they could not fire for five seconds. Without these limits a queue would never go on. Five is about 20 seconds for a mortar.
+
+**The gun stays on the place when an enemy comes near, unless nobody else in the unit can do anything about him.** The two riflemen of a mortar squad shoot at whoever comes, and the mortar goes on. A tank has only its gun. It answers an enemy who can hurt it from where he is, such as a tank or a launcher, and then goes on with the place. Riflemen do nothing to a tank, so it does not turn to them. The alternatives were to let the gun always go on, which would let a tank be shot to pieces while it fires at an empty bunker, and to let it always break off, so that one rifleman could keep a mortar from its work.
+
+**A gun is set up facing the place, and a tank turns its turret and not its hull.** Looking for better cover never takes a gunner out of range. Those inside a bunker go to a free opening that faces the place, and what is lobbed cannot be fired from in there.
+
+**The player sees why it has stopped in three places.** The panel says "Holding fire: rifle squad in danger", and this stands above "Under fire". The portrait in a row has a hand. The rings on the ground turn red, with the own soldiers inside. The snapshot has two orders for this: 6 fires at a place, 7 would but cannot.
+
+**The key is Z.** It lies under the left hand, beside X for Stop. It was the only letter there that was free: Q, W, E, R, T, A, S, D, F, G, X, C, V and B are all in use. Like the others it goes by its place. On a German keyboard this key has a Y on it, and on a French one a W, while the button says Z everywhere.
+
+**The button is hidden when nobody selected can do it, and its room stays empty.** It is the last in the row, so nobody sees that there is a gap, and the other buttons do not move. Digging and building are crossed out instead. To have this one crossed out as well is one line in `web/src/sight/orders.ts`.
+
+**The tool asks before it orders.** A click asks the simulation about exactly that place. If nobody can fire there, there is the sound for "no", and the tool stays in use. Otherwise the order is given to those who were selected when the mouse was clicked, even if another key was pressed meanwhile.
+
+**What still has to be done when fog of war comes in.** `preview_fire()` and `fired_at()` use the real ground and the real walls. With fog they would give something away: the ring for a tank would jump to a bunker that the player has never seen, or go on through one that has fallen unseen. They have to ask what the player knows. The shells themselves must go on using what is really there.
+
+**What it costs.** With 400 people on the map, asking what an order would come to takes the simulation 0.02 ms for 34 selected units. The page asks at most every 60 ms while the mouse moves. With every gun of one side firing at a place, a tick takes as long as before.
+
+A mortar squad that shells a trench 84 m away, behind a ridge, kills the squad in it in 55% of the battles after 30 seconds, in 80% after 45, in 92% after a minute and in all after two (`scenarios/blind-shelling.json`, 40 battles). That is without anybody who sees the place. The other scenarios give exactly the same results as before.
 
 ## Things to remember
 

@@ -898,6 +898,9 @@ input[type="range"]:focus-visible {
 .order:disabled {
   color: #a9a493;
 }
+.order.away {
+  visibility: hidden;
+}
 .order:disabled .stroke {
   width: 3.4rem;
   margin: -1.7rem 0 1.7rem;
@@ -1285,10 +1288,12 @@ input[type="range"]:focus-visible {
   padding-right: 0.5rem;
 }
 #sign[data-says="no-way"],
+#sign[data-says="hold-fire"],
 #sign[data-harm="nothing"] {
   border-color: var(--red);
 }
 #sign[data-says="no-way"] .icon,
+#sign[data-says="hold-fire"] .icon,
 #sign[data-harm="nothing"] .icon + .icon {
   color: var(--red);
 }
