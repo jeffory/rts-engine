@@ -1460,6 +1460,21 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 | `frontal-assault` | 80 to 100% | 96.7% | 83.3% |
 | `flanked` | 80 to 100% | 99.6% | 100% |
 
+**In `frontal-assault` the two people who are missing make the difference, not the drone.** One gun has to stop two rifle squads there. The same 240 battles with one thing changed after the other:
+
+| Who holds the position | Passed |
+| --- | --- |
+| Four people, the gun as it was | 96.7% |
+| Two people, the gun as it was | 80.4% |
+| Two people, the new gun | 85.4% |
+| Two people, the new gun and the drone, without the slower reload | 83.3% |
+| The team as it is | 83.3% |
+| Four people, the new gun | 100% |
+
+Two points up or down are chance with so many battles.
+
+**That gate counts 240 seeds now and not 40.** Four people passed nearly always, and 40 battles were enough to see that. The team passes about 82 of 100, close to the 80 that are wanted, and 40 battles cannot tell the two apart. The limit has not changed.
+
 **In the health bar the drone has a short part of its own, at the right end behind a gap.** The parts of a bar say how many soldiers there are. A third one of the same length would promise a third soldier. It is empty once the drone is lost, and does not go away, so that it can be seen from the bar what is missing. In the panel the drone stands as a small figure beside the two people and fills up with its health in the same way.
 
 **The panel says in words that the drone is lost and that the gun is slow to reload.** Nobody would find that out by watching the gun, because the pause between two bursts is only 0.9 seconds long and becomes 1.35. The figure is crossed out in the same amber as the line. A mark above the unit was the alternative. There are several of those already, and they are for what somebody has to do something about at once. Nothing can be done about this one.
