@@ -91,9 +91,13 @@ export class StructureView {
     return this.#slits.find((slit) => Math.hypot(slit.x - x, slit.z - z) < 0.2)?.y;
   }
 
+  get finished(): readonly Held[] {
+    return this.#structures.filter(({ finished }) => finished);
+  }
+
   /** Finished ones that are half broken. */
   get damaged(): readonly Held[] {
-    return this.#structures.filter(({ finished, health }) => finished && health < 50);
+    return this.finished.filter(({ health }) => health < 50);
   }
 
   /** Forgets everything, for a new battle. */

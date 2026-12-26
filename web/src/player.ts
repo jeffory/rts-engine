@@ -234,7 +234,9 @@ export class Player {
     this.trenches.frame();
     this.structures.frame();
     this.#markStructures();
-    this.#view.hovered = this.#busy() ? undefined : this.#input.hovered;
+    const pointer = this.#busy() ? undefined : this.#input.pointer;
+    this.#view.hovered = pointer && this.#input.hovered;
+    this.#view.hoveredStructure = pointer && this.#structureAt(pointer)?.id;
     this.#view.showsAll = this.#input.asksForAll;
     this.#job = this.#jobAt(this.#input.pointer);
     this.trenches.pointedAt = this.#job?.trench;

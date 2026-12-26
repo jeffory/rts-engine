@@ -37,6 +37,11 @@ const SHAPES = {
 
 export type IconName = keyof typeof SHAPES;
 
+/** The same as lines that can be painted anywhere, 24 units wide and high. */
+export function outline(name: IconName): string {
+  return [...SHAPES[name].matchAll(/ d="([^"]+)"/g)].map(([, line]) => line).join(" ");
+}
+
 export function icon(name: IconName): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "icon");

@@ -1,22 +1,30 @@
 /**
  * Health above units: one bar for each, with a part for every member it began
- * with, and beside it the numbers of its groups. Drawn in whole pixels on top of
- * the picture, so that it stays sharp.
+ * with, and beside it the numbers of its groups. A structure has a wider one in
+ * one piece, and whoever is inside is above that. Drawn in whole pixels on top
+ * of the picture, so that it stays sharp.
  */
 
 import * as THREE from "three";
+import { outline } from "../icons.ts";
 import type { Frame } from "../sim/interpolator.ts";
-import type { UnitKind } from "../sim/module.ts";
+import type { StructureKind, UnitKind } from "../sim/module.ts";
 import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { label } from "../words.ts";
 import { Glyphs } from "./glyphs.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import type { Held } from "./structure-view.ts";
 import type { WhereDrawn } from "./trench-places.ts";
 
-/** Two for each of 400 members, and a plate for every unit. */
+/** Two for each of 400 members, a plate for every unit, and three for a structure. */
 const MOST_RECTANGLES = 1536;
 /** In pixels of the page, without the border. */
 const [WIDTH, HEIGHT, BORDER] = [63, 6, 1];
+/** The same for a structure, and how far above its roof that is, in metres. */
+const [ROOF_WIDTH, ROOF_ROOM_M] = [91, 0.7];
+/** Between the bar of a structure and that of whoever is inside. */
+const STACKED = 4;
 /** How far above the ground it floats: a person, and more for big vehicles. */
 const [HEADROOM_M, PER_RADIUS] = [2.4, 0.9];
 
@@ -26,6 +34,7 @@ const APART = 1;
 const PLATE = 0x14110d;
 const PALE = 0xf6f1e2;
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const BUILDING = "building";
 /** Health, and behind it the part that someone still alive has lost. */
 interface Paint {
   full: number;
@@ -48,12 +57,27 @@ export interface Bar {
   health: number[];
   /** The numbers of the player's groups that it is in. */
   groups: readonly number[];
+  kind: number;
+  /** The structure whose bar it is above, because it is inside. */
+  within: number | undefined;
+}
+
+/** The bar of a structure. */
+export interface Roof {
+  structure: number;
+  /** Whoever holds it, or else whoever built it. */
+  owner: number;
+  x: number;
+  y: number;
+  health: number;
 }
 
 /** Whose health is shown, and what is known about them. */
 export interface Shown {
   has(unit: number): boolean;
   groupsOf(unit: number): readonly number[];
+  /** Finished ones. */
+  structures: readonly Held[];
 }
 
 /** One part of the bar for everyone alive. The dead leave the end of it empty. */
@@ -86,16 +110,26 @@ function paintFor(strength: number, enemy: boolean): Paint {
 export class HealthBars {
   readonly object = new THREE.Group();
   readonly #bars: THREE.InstancedMesh;
-  readonly #words = new Glyphs(() => DIGITS);
+  readonly #words = new Glyphs(() => this.#vocabulary(), { [BUILDING]: outline("bunker") });
   /** What is on the screen now. */
   bars: Bar[] = [];
+  roofs: Roof[] = [];
+  /** What can be written, and the kinds of units that it was made for. */
+  #known: { kinds: readonly UnitKind[]; words: string[] } | undefined;
   readonly #page = new THREE.Vector2(1, 1);
   readonly #kinds: () => readonly UnitKind[];
+  readonly #buildings: () => readonly StructureKind[];
   readonly #ground: TerrainField;
   readonly #player: number;
 
-  constructor(ground: TerrainField, kinds: () => readonly UnitKind[], player: number) {
+  constructor(
+    ground: TerrainField,
+    kinds: () => readonly UnitKind[],
+    buildings: () => readonly StructureKind[],
+    player: number,
+  ) {
     this.#ground = ground;
+    this.#buildings = buildings;
     this.#player = player;
     this.#kinds = kinds;
     const shape = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
@@ -137,36 +171,89 @@ export class HealthBars {
     ratio: number,
     whereDrawn: WhereDrawn,
   ): void {
+    this.roofs = this.#over(shown.structures, lens, size);
     this.bars = this.#gather(frame, shown, lens, size, whereDrawn);
     this.#bars.count = 0;
     this.#page.set(size.width * ratio, size.height * ratio);
     this.#words.start(size.width * ratio, size.height * ratio, ratio);
     const px = (length: number) => Math.max(1, Math.round(length * ratio));
     const [width, height, border] = [px(WIDTH), px(HEIGHT), px(BORDER)];
-    for (const { owner, x, y, members, health, groups } of this.bars) {
-      const left = Math.round(x * ratio - width / 2);
-      const top = Math.round(y * ratio) - height - border;
+    const plate = (left: number, top: number, width: number) =>
       this.#add(left - border, top - border, width + 2 * border, height + 2 * border, PLATE);
+    for (const { owner, x, y, health } of this.roofs) {
+      const wide = px(ROOF_WIDTH);
+      const left = Math.round(x * ratio - wide / 2);
+      const top = Math.round(y * ratio) - height - border;
+      plate(left, top, wide);
+      const paint = paintFor(health, owner !== this.#player);
+      this.#add(left, top, wide, height, paint.lost);
+      this.#add(left, top, Math.max(1, Math.round((wide * health) / 100)), height, paint.full);
+      this.#write([BUILDING], left - border - px(APART), top + height / 2);
+    }
+    for (const { owner, x, y, members, health, groups, kind, within } of this.bars) {
+      const left = Math.round(x * ratio - width / 2);
+      const up = within === undefined ? 0 : height + 2 * border + px(STACKED);
+      const top = Math.round(y * ratio) - height - border - up;
+      plate(left, top, width);
+      if (within !== undefined) this.#name(kind, left + width / 2, top - border);
       const paint = paintFor(strengthOf(health, members), owner !== this.#player);
       for (const part of segments(health, members, width)) {
         this.#add(left + part.left, top, part.width, height, paint.lost);
         this.#add(left + part.left, top, part.filled, height, paint.full);
       }
-      this.#number(groups, left - border - px(APART), top + height / 2);
+      this.#write(groups.map(String), left - border - px(APART), top + height / 2);
     }
     uploadInstances(this.#bars);
     this.#words.finish();
   }
 
-  /** Puts the numbers to the left of a point, the smallest first. */
-  #number(groups: readonly number[], right: number, middle: number): void {
+  /** Everything that may have to be written in this battle. */
+  #vocabulary(): readonly string[] {
+    const kinds = this.#kinds();
+    if (this.#known?.kinds !== kinds) {
+      const names = kinds.map(({ name }) => label(name, 1));
+      this.#known = { kinds, words: [...DIGITS, BUILDING, ...names] };
+    }
+    return this.#known.words;
+  }
+
+  /** Puts words to the left of a point, in their order. */
+  #write(words: readonly string[], right: number, middle: number): void {
     const top = Math.round(middle - this.#words.line / 2);
     let left = right;
-    for (let i = groups.length - 1; i >= 0; i--) {
-      const digit = String(groups[i]);
-      left -= this.#words.width(digit);
-      this.#words.add(digit, left, top, PALE);
+    for (const word of [...words].reverse()) {
+      left -= this.#words.width(word);
+      this.#words.add(word, left, top, PALE);
     }
+  }
+
+  /** Nobody can see who is inside, so it says so above a point. */
+  #name(kind: number, middle: number, bottom: number): void {
+    const name = label(this.#kinds()[kind]?.name ?? "", 1);
+    const left = Math.round(middle - this.#words.width(name) / 2);
+    this.#words.add(name, left, bottom - this.#words.line, PALE);
+  }
+
+  /** One bar above the roof of each structure. */
+  #over(
+    structures: readonly Held[],
+    lens: THREE.PerspectiveCamera,
+    size: { width: number; height: number },
+  ): Roof[] {
+    const roofs: Roof[] = [];
+    for (const { id, kind, x, z, floor, health, owner, holder } of structures) {
+      const roof = floor + (this.#buildings()[kind]?.height_cm ?? 0) / 100;
+      point.set(x, roof + ROOF_ROOM_M, z).project(lens);
+      if (point.z > 1) continue;
+      roofs.push({
+        structure: id,
+        owner: holder ?? owner,
+        x: ((point.x + 1) / 2) * size.width,
+        y: ((1 - point.y) / 2) * size.height,
+        health,
+      });
+    }
+    return roofs;
   }
 
   /** One bar for each of the units, over the middle of its members. */
@@ -193,6 +280,8 @@ export class HealthBars {
           members: kind?.members ?? 1,
           health: [],
           groups: shown.groupsOf(unit),
+          kind: kindIn(packed),
+          within: undefined,
           sum: new THREE.Vector3(),
           radius: (kind?.radius_cm ?? 40) / 100,
           inside: isInside(packed),
@@ -207,7 +296,19 @@ export class HealthBars {
       bar.health.push(healthIn(frame.state[i] ?? 0));
     }
     const bars: Bar[] = [];
+    const within = new Map(
+      shown.structures.map(({ id, garrison }) => [
+        garrison,
+        this.roofs.find(({ structure }) => structure === id),
+      ]),
+    );
     for (const { sum, radius, inside, ...bar } of units.values()) {
+      bar.health.sort((a, b) => b - a);
+      const roof = inside ? within.get(bar.unit) : undefined;
+      if (roof) {
+        bars.push({ ...bar, x: roof.x, y: roof.y, within: roof.structure });
+        continue;
+      }
       point.copy(sum).divideScalar(bar.health.length);
       // Those in a structure are nowhere to be seen. Theirs is above the roof.
       if (inside) point.y = this.#ground.heightAt(point.x, point.z);
@@ -216,7 +317,6 @@ export class HealthBars {
       if (point.z > 1) continue;
       bar.x = ((point.x + 1) / 2) * size.width;
       bar.y = ((1 - point.y) / 2) * size.height;
-      bar.health.sort((a, b) => b - a);
       bars.push(bar);
     }
     return bars;

@@ -36,6 +36,8 @@ export class View {
   readonly health: HealthBars;
   /** The unit under the mouse, which shows its health like selected ones. */
   hovered: number | undefined;
+  /** The same for a structure. */
+  hoveredStructure: number | undefined;
   /** Everybody shows it. */
   showsAll = false;
   readonly ground = new TerrainField();
@@ -69,8 +71,8 @@ export class View {
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.trenches = new TrenchMarks(this.ground);
-    this.health = new HealthBars(this.ground, kinds, player);
     const structures = () => info()?.structures ?? [];
+    this.health = new HealthBars(this.ground, kinds, structures, player);
     const { wood, soil } = this.terrain;
     this.structures = new StructureView(this.ground, structures, wood, soil);
     this.#scene.add(
@@ -216,11 +218,19 @@ export class View {
     this.effects.show(events);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
     const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
+    // A structure and whoever is inside show their health together.
+    const structures = this.structures.finished.filter(
+      ({ id, garrison }) =>
+        this.showsAll || id === this.hoveredStructure || selection.has(garrison ?? -1),
+    );
+    const inside = new Set(structures.map(({ garrison }) => garrison));
     this.health.update(
       frame,
       {
-        has: (unit) => this.showsAll || selection.has(unit) || unit === this.hovered,
+        has: (unit) =>
+          this.showsAll || selection.has(unit) || unit === this.hovered || inside.has(unit),
         groupsOf: (unit) => selection.groupsOf(unit),
+        structures,
       },
       this.#lens,
       { width, height },

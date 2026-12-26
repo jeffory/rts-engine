@@ -758,6 +758,18 @@ Measured with 400 soldiers in `big-battle` at 1920x1080, everybody's bar on the 
 
 Things that can still change: the key, and whether the enemy's bars should show with it.
 
+## The health of a bunker
+
+**The mouse over a finished bunker shows its health above the roof, and above that the health, the numbers and the kind of whoever is inside.** Both also show while that squad is selected, and for all bunkers while H is held. An empty one shows only its own bar, and an unfinished one only its ring.
+
+**The two bars differ in shape and not only in colour.** That of the bunker is half as wide again, has no parts and has the sign of a building at its left. That of the squad has one part for each soldier, like everywhere else. The kind is written in words, because nobody can see who is inside and the signs of the kinds are hard to tell apart at that size.
+
+**They stand at a fixed place above the roof and not above the soldiers.** The squad's bar used to float over the middle of those inside, so it moved when one of them died or changed his place, and it would have run into the other bar.
+
+**An enemy's bunker is red, and says who is inside as well.** It is red for whoever holds it now, and if nobody does, for whoever built it. When there is fog of war, it has to be decided what the player may know about it.
+
+It works for every kind of structure, as all of them have a height and a health in the data. The same sign is used for all of them until there is a second kind.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

@@ -74,6 +74,8 @@ export function createDebugApi(
     sights: () => Object.fromEntries(view.commands.targets.shown),
     /** The health on show, and where it is on the page. */
     bars: () => view.health.bars,
+    /** The same for structures. */
+    roofs: () => view.health.roofs,
     /** Where units are on the page, in pixels. */
     bodies: () => view.bodies(sim.playback.frame),
     async routes(units: number[]) {

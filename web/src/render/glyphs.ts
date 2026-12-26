@@ -1,6 +1,7 @@
 /**
- * Short words on top of the picture, sharp at any size of the page. All of them
- * are painted once into one picture, and the graphics card copies them from it.
+ * Short words and signs on top of the picture, sharp at any size of the page. All
+ * of them are painted once into one picture, and the graphics card copies them
+ * from it.
  */
 
 import * as THREE from "three";
@@ -9,8 +10,10 @@ import { prepareInstances, uploadInstances } from "./instances.ts";
 const MOST = 512;
 /** Of the picture with all words, in real pixels. */
 const [WIDE, HIGH] = [512, 256];
-/** In pixels of the page: the letters, their dark edge, and a whole line. */
-const [SIZE, EDGE, LINE] = [14, 2, 19];
+/** In pixels of the page: the letters, signs, their dark edge, and a whole line. */
+const [SIZE, SIGN, EDGE, LINE] = [14, 15, 2, 19];
+/** How wide and high signs are drawn. */
+const SIGN_UNITS = 24;
 const FONT = "D-DIN";
 const DARK = 0x14110d;
 
@@ -43,6 +46,7 @@ export function pack(
 export class Glyphs {
   readonly object: THREE.InstancedMesh;
   readonly #words: () => readonly string[];
+  readonly #signs: Readonly<Record<string, string>>;
   readonly #canvas = document.createElement("canvas");
   readonly #picture: THREE.CanvasTexture;
   readonly #page = new THREE.Vector2(1, 1);
@@ -52,9 +56,12 @@ export class Glyphs {
   #painted: { words: readonly string[]; ratio: number } | undefined;
   #ratio = 1;
 
-  /** `words` is everything that may be asked for. It returns the same list until that changes. */
-  constructor(words: () => readonly string[]) {
-    this.#words = words;
+  /**
+   * `words` is everything that may be asked for, and returns the same list until
+   * that changes. A word that is in `signs` is drawn along these lines instead.
+   */
+  constructor(words: () => readonly string[], signs: Readonly<Record<string, string>> = {}) {
+    [this.#words, this.#signs] = [words, signs];
     [this.#canvas.width, this.#canvas.height] = [WIDE, HIGH];
     this.#picture = new THREE.CanvasTexture(this.#canvas);
     this.#picture.flipY = this.#picture.generateMipmaps = false;
@@ -158,7 +165,10 @@ export class Glyphs {
     pen.lineWidth = 2 * edge;
     pen.strokeStyle = "#0f0";
     pen.fillStyle = "#f00";
-    const widths = words.map((word) => Math.ceil(pen.measureText(word).width) + 2 * edge);
+    const widths = words.map((word) => {
+      const bare = this.#signs[word] ? SIGN * this.#ratio : pen.measureText(word).width;
+      return Math.ceil(bare) + 2 * edge;
+    });
     this.#cells.clear();
     pack(widths, line, WIDE, HIGH).forEach((at, i) => {
       const [word = "", width = 0] = [words[i], widths[i]];
@@ -168,8 +178,21 @@ export class Glyphs {
       }
       this.#cells.set(word, { ...at, width });
       const [x, y] = [at.x + edge, at.y + Math.round(line / 2)];
-      pen.strokeText(word, x, y);
-      pen.fillText(word, x, y);
+      const sign = this.#signs[word];
+      if (sign === undefined) {
+        pen.strokeText(word, x, y);
+        pen.fillText(word, x, y);
+        return;
+      }
+      const scale = (SIGN * this.#ratio) / SIGN_UNITS;
+      const lines = new Path2D(sign);
+      pen.save();
+      pen.translate(x, y - (SIGN * this.#ratio) / 2);
+      pen.scale(scale, scale);
+      pen.lineWidth = (2 * edge) / scale;
+      pen.stroke(lines);
+      pen.fill(lines);
+      pen.restore();
     });
     this.#picture.needsUpdate = true;
   }
