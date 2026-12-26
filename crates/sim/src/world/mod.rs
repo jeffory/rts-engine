@@ -228,8 +228,8 @@ pub enum Order {
     },
     Smoke {
         at: Vec2,
-        /// The clouds stand across the way to there.
-        towards: Option<Vec2>,
+        /// The clouds stand across this way, or across the one to the place.
+        way: Option<Vec2>,
         /// Ticks for which it has not been able to, up to now.
         held: u32,
         /// It has done it, or has given up.
@@ -585,7 +585,7 @@ impl World {
             } => {
                 let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
                 let units = self.obeying(player, units);
-                self.order_smoke(&units, at, towards_cm.map(Vec2::from_cm), *queue)
+                self.order_smoke(&units, at, way_towards(*at_cm, *towards_cm), *queue)
             }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);

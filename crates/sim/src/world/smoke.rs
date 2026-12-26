@@ -69,7 +69,7 @@ impl World {
         &mut self,
         units: &[usize],
         at: Vec2,
-        towards: Option<Vec2>,
+        way: Option<Vec2>,
         queue: bool,
     ) -> bool {
         let later = |i: usize| queue && !self.units[i].orders.is_empty();
@@ -83,13 +83,13 @@ impl World {
         if later(unit) {
             let order = Order::Smoke {
                 at,
-                towards,
+                way,
                 held: 0,
                 over: false,
             };
             self.give(&[unit], true, |_| order.clone());
         } else {
-            self.lay_smoke(unit, at, towards);
+            self.lay_smoke(unit, at, way);
         }
         true
     }
@@ -138,14 +138,14 @@ impl World {
         !(smoke.stands && people.any(moves))
     }
 
-    fn lay_smoke(&mut self, unit: usize, at: Vec2, towards: Option<Vec2>) {
+    fn lay_smoke(&mut self, unit: usize, at: Vec2, way: Option<Vec2>) {
         let (id, owner) = (self.units[unit].id, self.units[unit].owner);
         let kind = self.data.unit(self.units[unit].kind).smoke.0;
         let (Some(kind), Some(from)) = (kind, self.place_of(id)) else {
             return;
         };
         let (now, size) = (self.tick, self.terrain.size());
-        let across = heading(at, towards.unwrap_or(from)).right();
+        let across = way.unwrap_or_else(|| heading(at, from)).right();
         let smoke = self.smoke.0.get_or_insert_with(|| Smoke::new(size));
         let row = kind.row(at, across, now, owner);
         smoke.throws.extend(row.map(|(tick, cloud)| Throw {
@@ -167,11 +167,8 @@ impl World {
     /// it, throw what they still have to, and clouds spread and go.
     pub(super) fn handle_smoke(&mut self) {
         for i in 0..self.units.len() {
-            if let Some(&Order::Smoke {
-                at, towards, held, ..
-            }) = self.units[i].orders.front()
-            {
-                let done = self.try_smoke(i, at, towards, held);
+            if let Some(&Order::Smoke { at, way, held, .. }) = self.units[i].orders.front() {
+                let done = self.try_smoke(i, at, way, held);
                 if let Some(Order::Smoke { held, over, .. }) = self.units[i].orders.front_mut() {
                     (*held, *over) = (*held + 1, done);
                 }
@@ -196,10 +193,10 @@ impl World {
 
     /// Returns whether a unit is done with an order for smoke, one way or the
     /// other.
-    fn try_smoke(&mut self, unit: usize, at: Vec2, towards: Option<Vec2>, held: u32) -> bool {
+    fn try_smoke(&mut self, unit: usize, at: Vec2, way: Option<Vec2>, held: u32) -> bool {
         match self.smoke_ahead(unit, at, false) {
             Some((_, Laying::Ready)) => {
-                self.lay_smoke(unit, at, towards);
+                self.lay_smoke(unit, at, way);
                 true
             }
             Some((_, Laying::Moves)) => held >= PATIENCE_TICKS,
@@ -417,6 +414,24 @@ mod tests {
         let mut all = places(&w, ME);
         all.sort_unstable();
         assert_eq!(all, [[x, z - 2_300], [x, z - 1_700]]);
+    }
+
+    #[test]
+    fn a_direction_from_outside_can_point_anywhere() {
+        for towards in [[i32::MAX, i32::MIN], [i32::MIN, i32::MAX], [6_000, 9_000]] {
+            let mut w = field();
+            let squad = spawn(&mut w, 0, "squad", [6_000, 11_000]);
+            let action = Action::Smoke {
+                units: vec![squad],
+                at_cm: [6_000, 9_000],
+                towards_cm: Some(towards),
+                queue: false,
+            };
+            assert!(w.apply(ME, &action));
+            let [a, b] = places(&w, ME)[..] else { panic!() };
+            let apart = Vec2::from_cm(a) - Vec2::from_cm(b);
+            assert!((apart.length().to_cm() - 600).abs() < 10);
+        }
     }
 
     #[test]
