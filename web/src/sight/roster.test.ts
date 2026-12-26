@@ -229,6 +229,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Attack, flags: FLAG.target }, "Firing", undefined],
     [{ order: Order.Enter }, "Going into a bunker", undefined],
     [{ order: Order.Patrol }, "Patrolling", undefined],
+    [{ order: Order.Smoke }, "Laying smoke", undefined],
     [{ flags: FLAG.inside }, "In a bunker", undefined],
     [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
     [{ order: Order.Build, flags: FLAG.working }, "Building a bunker", "build"],

@@ -20,7 +20,11 @@ pub const DATA: &str = r#"{
         "squad": {
             "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-            "suppressible": true, "weapons": [["rifle", 4]], "can_garrison": true
+            "suppressible": true, "weapons": [["rifle", 4]], "can_garrison": true,
+            "smoke": {
+                "reach_cm": 3000, "clouds": 2, "apart_cm": 600, "radius_cm": 450,
+                "every_ms": 400, "flight_ms": 1800, "lasts_s": 22, "wait_s": 60
+            }
         },
         "sappers": {
             "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
@@ -44,6 +48,10 @@ pub const DATA: &str = r#"{
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["heavy_gun", 1], ["rifle", 1]],
             "can_garrison": true, 
+            "smoke": {
+                "reach_cm": 3000, "clouds": 2, "apart_cm": 600, "radius_cm": 450,
+                "every_ms": 2000, "flight_ms": 1000, "lasts_s": 20, "wait_s": 60
+            },
             "companion": { "kind": "mule", "feeds": "heavy_gun", "unfed_reload_percent": 200 }
         },
         "mule": {
@@ -54,7 +62,12 @@ pub const DATA: &str = r#"{
         "mortars": {
             "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-            "suppressible": true, "weapons": [["mortar", 1]]
+            "suppressible": true, "weapons": [["mortar", 1]],
+            "smoke": {
+                "reach_cm": 10000, "clouds": 4, "apart_cm": 750, "radius_cm": 600,
+                "every_ms": 2000, "flight_ms": 3000, "lasts_s": 35, "wait_s": 75,
+                "stands": true
+            }
         },
         "beasts": {
             "members": 6, "movement": "foot", "speed_cm_s": 800, "accel_cm_s2": 3000,
@@ -199,6 +212,16 @@ pub mod battle {
             queue,
         };
         w.apply(w.units()[usize::from(unit.0)].owner, &action)
+    }
+
+    pub fn smoke(w: &mut World, units: &[UnitId], at_cm: [i32; 2], queue: bool) -> bool {
+        let action = Action::Smoke {
+            units: units.to_vec(),
+            at_cm,
+            towards_cm: None,
+            queue,
+        };
+        w.apply(w.units()[usize::from(units[0].0)].owner, &action)
     }
 
     pub fn run(w: &mut World, ticks: u32) {

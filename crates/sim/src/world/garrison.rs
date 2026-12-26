@@ -117,7 +117,8 @@ impl World {
                         | Order::Guard { .. },
                     ) => true,
                     Some(&Order::Enter { structure }) => structure != id,
-                    Some(Order::Attack { .. } | Order::FireAt { .. }) | None => false,
+                    Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Smoke { .. })
+                    | None => false,
                 };
                 if going {
                     self.let_out(at, unit);

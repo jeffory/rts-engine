@@ -265,7 +265,7 @@ impl World {
             // Without another order they go on looking the way they were told.
             if let Some(order) = unit.orders.front() {
                 // Whoever stays where they are goes on looking that way too.
-                if !matches!(order, Order::FireAt { .. }) {
+                if !matches!(order, Order::FireAt { .. } | Order::Smoke { .. }) {
                     unit.front = Added(Front::of(order));
                 }
             }
@@ -289,6 +289,10 @@ impl World {
                 self.stop_to_fire(i);
                 continue;
             }
+            if let Order::Smoke { .. } = order {
+                self.stop_for_smoke(i);
+                continue;
+            }
             let class = self.data.unit(self.units[i].kind).movement;
             let start = match order {
                 Order::Dig { .. } => self.begin_digging(i),
@@ -299,7 +303,7 @@ impl World {
             let mut waits = false;
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
-                Order::FireAt { .. } | Order::Guard { .. } => continue,
+                Order::FireAt { .. } | Order::Guard { .. } | Order::Smoke { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
                 Order::Attack { target } => {
@@ -622,6 +626,7 @@ impl World {
                 Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
+                Some(&Order::Smoke { over, .. }) => over,
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
@@ -660,7 +665,8 @@ impl World {
     pub(super) fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
         let unit = &self.units[unit];
         let mut leading = unit.orders.iter().rev();
-        let last = leading.find(|order| !matches!(order, Order::FireAt { .. }));
+        let stays = |o: &Order| matches!(o, Order::FireAt { .. } | Order::Smoke { .. });
+        let last = leading.find(|order| !stays(order));
         let last = last.filter(|_| after_orders);
         let door = || {
             let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
@@ -690,7 +696,7 @@ impl World {
                 Some(s.site.door(self.data.structure(s.kind)))
             }
             // It is carried out from where they are.
-            Order::FireAt { .. } => None,
+            Order::FireAt { .. } | Order::Smoke { .. } => None,
         }
     }
 

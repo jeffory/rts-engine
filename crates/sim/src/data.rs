@@ -6,6 +6,7 @@ use crate::fx::{Fx, Turn};
 use crate::hash::{Added, Unhashed};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
+use crate::smoke::{SmokeDef, SmokeKind};
 use crate::structure::{StructureDef, StructureKind, StructureKindId};
 use crate::weapon::{Weapon, WeaponDef, WeaponId};
 use alloc::collections::BTreeMap;
@@ -108,6 +109,9 @@ struct UnitDef {
     weapons: Vec<(String, u16)>,
     /// Goes along with the people of this unit without being one of them.
     companion: Option<CompanionDef>,
+    /// Units without this cannot lay smoke.
+    #[serde(default)]
+    smoke: Option<SmokeDef>,
 }
 
 #[derive(Deserialize)]
@@ -171,6 +175,7 @@ pub struct UnitKind {
     /// One for each member that has one.
     pub weapons: Vec<WeaponId>,
     pub companion: Added<Companion>,
+    pub smoke: Unhashed<Option<SmokeKind>>,
 }
 
 /// What goes along with the people of a unit.
@@ -319,6 +324,8 @@ impl GameData {
                     unfed_reload: it.unfed_reload_percent as u32,
                 })
             });
+            let smoke = def.smoke.map(SmokeKind::new).transpose();
+            let smoke = smoke.map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),
@@ -346,6 +353,7 @@ impl GameData {
                 uses_cover: def.uses_cover,
                 suppressible: def.suppressible,
                 weapons: carried,
+                smoke: Unhashed(smoke),
                 name: name.to_string(),
             });
         }
@@ -546,6 +554,23 @@ mod tests {
         for bad in [-100, 400, 12_100, 6_550] {
             assert!(sees(&far(bad)).unwrap_err().contains("sees_cm"));
         }
+    }
+
+    #[test]
+    fn any_kind_can_be_given_smoke_and_battles_without_it_stay_as_they_were() {
+        let without = with_unit(r#""members":1,"movement":"foot""#).unwrap();
+        assert_eq!(without.unit(0).smoke.0, None);
+        let with = |clouds: i32| {
+            with_unit(&format!(
+                r#""members":1,"movement":"foot","smoke":{{"reach_cm":3000,"clouds":{clouds},
+                "apart_cm":600,"radius_cm":450,"every_ms":400,"flight_ms":1800,"lasts_s":22,"wait_s":60}}"#
+            ))
+        };
+        let smoke = with(2).unwrap();
+        let kind = smoke.unit(0).smoke.0.unwrap();
+        assert_eq!((kind.reach, kind.wait), (Fx::from_int(30), 1_200));
+        assert_eq!(state_hash(without.unit(0)), state_hash(smoke.unit(0)));
+        assert!(with(0).unwrap_err().contains("a: smoke: clouds"));
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod outlook;
 mod patrol;
 mod rests;
 mod route;
+mod smoke;
 mod tactics;
 mod watch;
 mod wrecks;
@@ -63,6 +64,7 @@ use guard::Escort;
 use meeting::LetsPast;
 use orders::Spot;
 use patrol::Patrol;
+use smoke::Smoke;
 use tactics::Threat;
 use watch::Fog;
 use wrecks::Wreck;
@@ -224,6 +226,15 @@ pub enum Order {
     Guard {
         ward: UnitId,
     },
+    Smoke {
+        at: Vec2,
+        /// The clouds stand across the way to there.
+        towards: Option<Vec2>,
+        /// Ticks for which it has not been able to, up to now.
+        held: u32,
+        /// It has done it, or has given up.
+        over: bool,
+    },
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -313,6 +324,7 @@ pub struct World {
     arrivals: VecDeque<Arrival>,
     battle: Option<Battle>,
     shells: Vec<Shell>,
+    smoke: Added<Smoke>,
     /// What happened in the last tick.
     events: Vec<Event>,
 }
@@ -349,6 +361,7 @@ impl World {
             arrivals: VecDeque::new(),
             battle: None,
             shells: Vec::new(),
+            smoke: Added(None),
             events: Vec::new(),
         }
     }
@@ -564,6 +577,16 @@ impl World {
                 });
                 !units.is_empty()
             }
+            Action::Smoke {
+                units,
+                at_cm,
+                towards_cm,
+                queue,
+            } => {
+                let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
+                let units = self.obeying(player, units);
+                self.order_smoke(&units, at, towards_cm.map(Vec2::from_cm), *queue)
+            }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
                 for &unit in &units {
@@ -757,6 +780,7 @@ impl World {
         self.move_everyone();
         self.dig_everyone();
         self.build_everyone();
+        self.handle_smoke();
         self.look_around();
         self.fight();
         self.watch_places();

@@ -227,6 +227,7 @@ impl World {
         Lay {
             terrain: &self.terrain,
             cover: &self.cover,
+            smoke: self.smoke_map(),
         }
     }
 

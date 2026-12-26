@@ -3,6 +3,7 @@
 
 use crate::cover::{self, CoverMap};
 use crate::sight::{BESIDE, Eyes, FADE, Lay, Line, Ray, SEEN, SOFT, Slope, Step};
+use crate::smoke::{self, Disc, SmokeMap};
 use crate::terrain::{CHUNK, Surface, Terrain};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -23,6 +24,7 @@ pub struct KnownGround {
     versions: Vec<u32>,
     /// By chunk: something there is not as the player knows it.
     differs: Vec<bool>,
+    smoke: SmokeMap,
     spots: Vec<Spot>,
     paths: Vec<Paths>,
     looks: Vec<Look>,
@@ -67,6 +69,7 @@ struct Spot {
     ground: i16,
     head: i16,
     structure: bool,
+    smoke: bool,
 }
 
 /// All rays for whoever sees this far, one after the other, each `reach` steps
@@ -131,6 +134,7 @@ impl KnownGround {
             known: map.clone(),
             versions: vec![0; map.versions().len()],
             differs: vec![false; map.versions().len()],
+            smoke: SmokeMap::new(map.size()),
             terrain: map,
             spots: vec![Spot::default(); cells],
             paths: Vec::new(),
@@ -174,13 +178,32 @@ impl KnownGround {
                 to: (x + CHUNK as i32, z + CHUNK as i32),
             };
             // What stands close by counts for how high a head is.
-            let Some(changed) = self.survey(part.grown(cover::REACH)) else {
-                continue;
-            };
-            for look in &mut self.looks {
-                let Eyes { x, z, .. } = look.eyes;
-                look.stale |= changed.grown(look.eyes.reach()).contains(x, z);
+            if let Some(changed) = self.survey(part.grown(cover::REACH)) {
+                self.look_again(changed);
             }
+        }
+    }
+
+    /// Takes the smoke that there is now.
+    pub fn fill(&mut self, discs: Vec<Disc>) {
+        let size = self.terrain.size();
+        for disc in self.smoke.set(discs) {
+            for [x, z] in smoke::cells_in(size, disc) {
+                self.spots[z as usize * size + x as usize].smoke = self.smoke.is_in(x, z);
+            }
+            let [x, z, r] = disc;
+            self.look_again(Part {
+                from: ((x - r) / 100, (z - r) / 100),
+                to: ((x + r) / 100 + 1, (z + r) / 100 + 1),
+            });
+        }
+    }
+
+    /// Everybody who may see something of a part has to look again.
+    fn look_again(&mut self, changed: Part) {
+        for look in &mut self.looks {
+            let Eyes { x, z, .. } = look.eyes;
+            look.stale |= changed.grown(look.eyes.reach()).contains(x, z);
         }
     }
 
@@ -190,18 +213,20 @@ impl KnownGround {
         let lay = Lay {
             terrain: &self.terrain,
             cover: &self.cover,
+            smoke: None,
         };
         let size = self.terrain.size() as i32;
         let mut changed: Option<Part> = None;
         for z in from.1.max(0)..to.1.min(size) {
             for x in from.0.max(0)..to.0.min(size) {
                 let (cx, cz) = (x as usize, z as usize);
+                let old = &mut self.spots[(z * size + x) as usize];
                 let spot = Spot {
                     ground: self.terrain.height_cm(cx, cz) as i16,
                     head: lay.head_cm(x, z) as i16,
                     structure: self.terrain.surface(cx, cz) == Surface::Structure,
+                    smoke: old.smoke,
                 };
-                let old = &mut self.spots[(z * size + x) as usize];
                 if *old == spot {
                     continue;
                 }
@@ -306,6 +331,10 @@ impl KnownGround {
                     out[((at.1 + reach) * side + at.0 + reach) as usize] = value;
                 }
                 line.pass(i32::from(spot.ground) - eyes.cm, away, spot.structure);
+                if spot.smoke {
+                    let top = i32::from(spot.ground) + smoke::TOP_CM;
+                    line.pass_smoke(top - eyes.cm, away);
+                }
             }
         }
         for z in reach - BESIDE..=reach + BESIDE {
@@ -421,7 +450,17 @@ mod tests {
         Lay {
             terrain: &ground.terrain,
             cover: &ground.cover,
+            smoke: Some(&ground.smoke),
         }
+    }
+
+    /// So many clouds, anywhere.
+    fn clouds(dice: &mut Rng, count: usize) -> Vec<Disc> {
+        let all = (0..count).map(|_| {
+            let [x, z] = [0, 1].map(|_| dice.below(12_800) as i32);
+            [x, z, 300 + 100 * dice.below(6) as i32]
+        });
+        all.collect()
     }
 
     fn change(ground: &mut KnownGround, how: impl FnOnce(&mut Terrain)) {
@@ -481,6 +520,66 @@ mod tests {
             }
         }
         assert!(seen > 50_000 && hidden > 50_000, "{seen} and {hidden}");
+    }
+
+    #[test]
+    fn smoke_hides_the_same_from_one_as_from_all_and_never_shows_more() {
+        let mut ground = KnownGround::new(rough());
+        let mut dice = Rng::new(9);
+        let mut behind = 0;
+        for count in 0..14 {
+            let [x, z] = [0, 1].map(|_| dice.below(128) as i32);
+            let eyes = eyes(&ground, x, z, FAR);
+            ground.fill(Vec::new());
+            ground.look(Some(&[eyes]), &[]);
+            let clear = ground.now().to_vec();
+            ground.fill(clouds(&mut dice, count));
+            ground.look(Some(&[eyes]), &[]);
+            for cell in 0..128 * 128 {
+                let (cx, cz) = (cell % 128, cell / 128);
+                let [clear, all] = [&clear, ground.now()].map(|now| now[cell as usize] >= SEEN);
+                let lay = lay(&ground);
+                let one = lay.sees(&eyes, cx, cz, lay.head_cm(cx, cz));
+                assert_eq!(all, one, "{eyes:?} looks at {cx} {cz}");
+                assert!(clear || !all);
+                behind += usize::from(clear && !all);
+            }
+        }
+        assert!(behind > 5_000, "{behind}");
+    }
+
+    #[test]
+    fn those_who_stand_still_look_again_when_smoke_comes_grows_and_goes() {
+        let mut ground = KnownGround::new(rough());
+        let all = [(20, 100), (64, 70), (110, 20)].map(|(x, z)| eyes(&ground, x, z, FAR));
+        ground.look(Some(&all), &[]);
+        let clear = ground.now().to_vec();
+        let one = |radius| vec![[7_000, 7_600, radius]];
+        let two = vec![[7_000, 7_600, 600], [2_500, 9_000, 450]];
+        let mut before = clear.clone();
+        for discs in [one(300), one(600), two, one(300), vec![]] {
+            ground.fill(discs.clone());
+            ground.look(Some(&all), &[]);
+            assert!(ground.now() != before, "{discs:?}");
+            before = ground.now().to_vec();
+            let mut fresh = KnownGround::new(ground.terrain.clone());
+            fresh.fill(discs);
+            fresh.look(Some(&all), &[]);
+            assert!(fresh.now() == before);
+        }
+        assert!(before == clear);
+    }
+
+    #[test]
+    fn a_change_of_the_ground_leaves_the_smoke_as_it_is() {
+        let mut ground = KnownGround::new(rough());
+        let me = [eyes(&ground, 64, 90, FAR)];
+        ground.fill(vec![[6_450, 8_000, 600]]);
+        change(&mut ground, |t| {
+            t.explode(Vec2::from_cm([6_450, 8_000]), 350, 120)
+        });
+        ground.look(Some(&me), &[]);
+        assert!(ground.now()[70 * 128 + 64] < SEEN);
     }
 
     #[test]

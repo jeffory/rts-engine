@@ -107,7 +107,7 @@ impl World {
                 from: Some(from).filter(|&from| stops && from > 0),
             }));
             inside = match order {
-                Order::Attack { .. } | Order::FireAt { .. } => inside,
+                Order::Attack { .. } | Order::FireAt { .. } | Order::Smoke { .. } => inside,
                 _ => matches!(order, Order::Enter { .. }),
             };
         }

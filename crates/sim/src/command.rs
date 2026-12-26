@@ -80,6 +80,19 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Puts smoke at a place. Only the nearest unit does it of those that can do
+    /// it now, and it goes on with its orders meanwhile. Nobody goes anywhere for
+    /// it: those who are too far away ignore this.
+    Smoke {
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        /// The clouds stand in a row across the way to this point. Without it that
+        /// is the way from the place to the unit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        towards_cm: Option<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
     Stop {
         units: Vec<UnitId>,
     },
@@ -241,6 +254,16 @@ mod tests {
         let plain = json.replace(r#","queue":true"#, "");
         let action: Action = serde_json::from_str(&plain).unwrap();
         assert!(matches!(action, Action::Guard { queue: false, .. }));
+    }
+
+    #[test]
+    fn an_order_for_smoke_is_written_down_like_the_others() {
+        let json = r#"{"smoke":{"units":[2],"at_cm":[100,-200],"towards_cm":[1,2],"queue":true}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = r#"{"smoke":{"units":[2],"at_cm":[100,-200],"queue":false}}"#;
+        let action: Action = serde_json::from_str(&plain.replace(r#","queue":false"#, "")).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), plain);
     }
 
     #[test]

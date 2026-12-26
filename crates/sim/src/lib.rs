@@ -27,6 +27,7 @@ pub mod rng;
 pub mod scenario;
 pub mod session;
 pub mod sight;
+pub mod smoke;
 pub mod snapshot;
 pub mod structure;
 pub mod terrain;

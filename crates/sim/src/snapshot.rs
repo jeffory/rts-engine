@@ -1,11 +1,11 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
 use crate::armour::Side;
-use crate::command::PlayerId;
 use crate::fx::Vec2;
 use crate::hash::state_hash;
 use crate::query::{write_structures, write_trenches};
 use crate::sight::Eyes;
+use crate::smoke::Disc;
 use crate::terrain::{CHUNK, Surface, Terrain};
 use crate::view::View;
 use crate::world::{Entity, Event, Order, SUPPRESSED, World};
@@ -13,7 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 11;
+pub const SNAPSHOT_VERSION: i32 = 12;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, and
 /// the number of marks.
@@ -153,6 +153,7 @@ fn order_number(order: Option<&Order>) -> i32 {
         None => 0,
         Some(order) if order.patrol().is_some() => 8,
         Some(Order::Guard { .. }) => 9,
+        Some(Order::Smoke { .. }) => 10,
         Some(Order::Move { attack: false, .. }) => 1,
         Some(Order::Move { .. } | Order::Attack { .. }) => 2,
         Some(Order::Dig { .. }) => 3,
@@ -239,33 +240,53 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
     }
 }
 
-/// What a player's side needs to look at the ground: whether there is fog, how
-/// many eyes there are, x, z, height and range of each, and then x and z of
-/// every cell with an enemy in sight.
-pub fn write_eyes(world: &World, player: PlayerId, out: &mut Vec<i32>) {
+/// What a player's side needs to look at the ground.
+#[derive(Default, PartialEq, Eq, Debug)]
+pub struct Sight {
+    /// Nothing if there is no fog. The rest is empty then.
+    pub eyes: Option<Vec<Eyes>>,
+    /// The cells of enemies in sight.
+    pub met: Vec<[i32; 2]>,
+    /// The smoke that the player knows of.
+    pub smoke: Vec<Disc>,
+}
+
+/// Whether there is fog, how many eyes and how many discs of smoke there are,
+/// then x, z, height and range of each of the eyes, x, z and radius of each
+/// disc, and x and z of every cell with an enemy in sight.
+pub fn write_eyes(world: &World, view: &View, out: &mut Vec<i32>) {
     out.clear();
     out.push(world.has_fog().into());
     if !world.has_fog() {
         return;
     }
-    let eyes = world.lookouts(player);
-    out.push(eyes.len() as i32);
+    let eyes = world.lookouts(view.player());
+    let smoke: Vec<Disc> = view
+        .clouds(world)
+        .filter_map(|cloud| cloud.disc(world.tick()))
+        .collect();
+    out.extend([eyes.len() as i32, smoke.len() as i32]);
     out.extend(eyes.iter().flat_map(|e| [e.x, e.z, e.cm, e.far]));
-    out.extend(world.met(player).flatten());
+    out.extend(smoke.iter().flatten());
+    out.extend(world.met(view.player()).flatten());
 }
 
-/// The other way round: the eyes, or nothing if there is no fog, and the cells.
-#[allow(clippy::type_complexity)]
-pub fn read_eyes(words: &[i32]) -> Option<(Option<Vec<Eyes>>, Vec<[i32; 2]>)> {
+/// The other way round.
+pub fn read_eyes(words: &[i32]) -> Option<Sight> {
     let (&foggy, rest) = words.split_first()?;
     if foggy == 0 {
-        return Some((None, Vec::new()));
+        return Some(Sight::default());
     }
-    let (&count, rest) = rest.split_first()?;
-    let (eyes, met) = rest.split_at_checked(usize::try_from(count).ok()? * 4)?;
+    let (&[eyes, smoke], rest) = rest.split_first_chunk()?;
+    let (eyes, rest) = rest.split_at_checked(usize::try_from(eyes).ok()? * 4)?;
+    let (smoke, met) = rest.split_at_checked(usize::try_from(smoke).ok()? * 3)?;
     let (eyes, _) = eyes.as_chunks();
     let eyes = eyes.iter().map(|&[x, z, cm, far]| Eyes { x, z, cm, far });
-    Some((Some(eyes.collect()), met.as_chunks().0.to_vec()))
+    Some(Sight {
+        eyes: Some(eyes.collect()),
+        met: met.as_chunks().0.to_vec(),
+        smoke: smoke.as_chunks().0.to_vec(),
+    })
 }
 
 /// Writes every chunk that changed since `seen` was last passed in, and brings
@@ -620,15 +641,17 @@ mod tests {
 
     #[test]
     fn eyes_are_read_as_they_were_written() {
+        use crate::command::PlayerId;
         use crate::testing::battle::*;
         let mut w = field();
-        spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        let squad = spawn(&mut w, 0, "squad", [3_000, 3_000]);
         spawn(&mut w, 0, "truck", [6_000, 3_000]);
         spawn(&mut w, 1, "tank", [6_000, 6_000]);
         w.raise_fog();
         let mut words = Vec::new();
-        write_eyes(&w, PlayerId(0), &mut words);
-        let (eyes, met) = read_eyes(&words).unwrap();
+        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        let Sight { eyes, met, smoke } = read_eyes(&words).unwrap();
+        assert_eq!(smoke, [[0; 3]; 0]);
         let eyes = eyes.unwrap();
         // One of the squad looks out for those beside them.
         assert_eq!(eyes.len(), 2);
@@ -636,9 +659,25 @@ mod tests {
         assert!(eyes[1].far > eyes[0].far, "{eyes:?}");
         assert_eq!(met, [[60, 60]]);
         assert!(read_eyes(&words[..4]).is_none());
+        assert!(crate::testing::battle::smoke(
+            &mut w,
+            &[squad],
+            [3_000, 4_500],
+            false
+        ));
+        run(&mut w, 150);
+        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        let sight = read_eyes(&words).unwrap();
+        assert_eq!(sight.eyes.unwrap().len(), 2);
+        assert_eq!(sight.met, [[60, 60]]);
+        assert_eq!(sight.smoke.len(), 2);
+        for [x, z, radius] in sight.smoke {
+            assert!((x - 3_000).abs() < 500 && (z - 4_500).abs() < 100);
+            assert_eq!(radius, 450);
+        }
         w.lift_fog();
-        write_eyes(&w, PlayerId(0), &mut words);
-        assert_eq!(read_eyes(&words), Some((None, Vec::new())));
+        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        assert_eq!(read_eyes(&words), Some(Sight::default()));
         assert_eq!(read_eyes(&[]), None);
     }
 }

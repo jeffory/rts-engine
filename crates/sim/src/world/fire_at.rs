@@ -24,8 +24,8 @@ const PATIENCE_TICKS: u16 = 100;
 const STANDING_CM: i32 = 150;
 /// Units stop this close to where they were sent, and those who use cover look
 /// for some around there.
-const STOPS_CM: i32 = 100;
-const SEEKS_CM: i32 = 800;
+pub(super) const STOPS_CM: i32 = 100;
+pub(super) const SEEKS_CM: i32 = 800;
 
 /// Whether someone fires at a place that they were told to fire at.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

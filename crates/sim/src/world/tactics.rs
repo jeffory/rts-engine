@@ -231,9 +231,11 @@ impl World {
                 continue;
             }
             let unit = &self.units[i];
-            let fires = matches!(unit.orders.front(), Some(Order::FireAt { .. }));
-            let staying = unit.orders.is_empty() || unit.halted || fires || self.holds_post(i);
-            let unit = &self.units[i];
+            let stands = matches!(
+                unit.orders.front(),
+                None | Some(Order::FireAt { .. } | Order::Smoke { .. })
+            );
+            let staying = stands || unit.halted || self.holds_post(i);
             if self.data.unit(unit.kind).charge > Fx::ZERO {
                 let guards = self.holds_post(i);
                 let hunts = |&m| self.entities[self.index_of(m)].target.is_some();
@@ -381,7 +383,8 @@ impl World {
                 free.to_mut().keep(|at| !lane.is_in_front(at));
             }
             let better = self.best_place(&free, ideal, &claims, &seeker);
-            let better = better.filter(|&(at, _)| self.keeps_in_reach(me, at));
+            let better = better
+                .filter(|&(at, _)| self.keeps_in_reach(me, at) && self.keeps_in_sight(me, at));
             // What they have done to set it up would be lost.
             let lost = (WORTH_PACKING - WORTH_MOVING) * i32::from(me.set_up) / i32::from(READY);
             let worth_it = here + WORTH_MOVING + lost;

@@ -298,6 +298,8 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       return `Guarding${progress?.guards ? ` ${progress.guards}` : ""}`;
     case Order.FireAt:
       return "Firing at a place";
+    case Order.Smoke:
+      return "Laying smoke";
     case Order.Attack:
       return state.firing ? "Firing" : "Attacking";
     default:

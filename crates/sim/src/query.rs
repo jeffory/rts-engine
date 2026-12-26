@@ -2,6 +2,7 @@
 
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
+use crate::smoke::Cloud;
 use crate::structure::{Site, Structure};
 use crate::trench::{Section, lay_out, percent, percent_dug};
 use crate::view::View;
@@ -81,6 +82,8 @@ pub enum Query {
     },
     /// The same for the places that units have been told to fire at.
     FiredAt { units: Vec<UnitId> },
+    /// All smoke. See `write_cloud`.
+    Smoke,
     /// Where at least one of these units can get to: a bit for each cell of the
     /// ground, row by row, beginning with the lowest bit of each word.
     OpenTo { units: Vec<UnitId> },
@@ -205,6 +208,17 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
                 write_firing(&firing, out);
             }
         }
+        Query::Smoke => match view {
+            Some(view) => {
+                let player = view.player();
+                for cloud in view.clouds(world) {
+                    write_cloud(world, cloud, cloud.owner == player, out);
+                }
+            }
+            None => world
+                .clouds()
+                .for_each(|c| write_cloud(world, c, true, out)),
+        },
         Query::OpenTo { units } => {
             let open = match known {
                 Some(view) => world.open_on(view.ways(), units),
@@ -303,6 +317,18 @@ fn write_firing(firing: &Firing, out: &mut Vec<i32>) {
     out.extend(firing.landing.at.to_cm());
     out.extend([firing.landing.spread, firing.landing.danger].map(Fx::to_cm));
     out.push(firing.walls.map_or(-1, |effect| effect as i32));
+}
+
+/// X and z in centimetres, the radius that it spreads to and the one it has, and
+/// 1 if it is the player's own. Then the ticks until it lands and until nothing
+/// is left of it. Of the smoke of others nobody knows how long it is going to
+/// last, so that is -1.
+fn write_cloud(world: &World, cloud: &Cloud, own: bool, out: &mut Vec<i32>) {
+    let now = world.tick();
+    out.extend(cloud.at_cm);
+    out.extend([cloud.wide_cm, cloud.radius_cm(now), own.into()]);
+    out.push(cloud.from.saturating_sub(now) as i32);
+    out.push(if own { (cloud.until - now) as i32 } else { -1 });
 }
 
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time

@@ -1,0 +1,700 @@
+//! Laying smoke: who does it, when they can do it again, and what it hides.
+//! What a cloud is stands in `crate::smoke`.
+
+use super::fire_at::{SEEKS_CM, STOPS_CM};
+use super::orders::heading;
+use super::{Entity, Order, World};
+use crate::command::UnitId;
+use crate::cover::clear_line;
+use crate::fx::{Fx, Vec2};
+use crate::hash::{Added, Unhashed};
+use crate::sight::Eyes;
+use crate::smoke::{Cloud, DEEP, Disc, SmokeKind, SmokeMap, TOP_CM, cells_in};
+use alloc::vec::Vec;
+
+/// Units with something else to do after it do not wait any longer than this
+/// until they can lay smoke.
+const PATIENCE_TICKS: u32 = 100;
+
+/// All smoke of a battle, and who has to wait.
+#[derive(Clone, Hash, Debug)]
+pub(super) struct Smoke {
+    /// On the ground, or in the air on their way there.
+    clouds: Vec<Cloud>,
+    throws: Vec<Throw>,
+    /// Who can lay smoke again, and from which tick on.
+    waits: Vec<(UnitId, u32)>,
+    /// Follows from the clouds and the tick.
+    map: Unhashed<SmokeMap>,
+}
+
+/// A cloud that has not left the hands of its unit yet.
+#[derive(Clone, Copy, Hash, Debug)]
+struct Throw {
+    by: UnitId,
+    tick: u32,
+    cloud: Cloud,
+}
+
+/// Whether a unit can lay smoke at a place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Laying {
+    Ready,
+    /// For so many ticks. That is 0 if it is going to lay some elsewhere first.
+    Waits(u32),
+    TooFar,
+    /// It has to stand still for it.
+    Moves,
+}
+
+impl Smoke {
+    fn new(size: usize) -> Smoke {
+        Smoke {
+            clouds: Vec::new(),
+            throws: Vec::new(),
+            waits: Vec::new(),
+            map: Unhashed(SmokeMap::new(size)),
+        }
+    }
+
+    fn is_over(&self) -> bool {
+        self.clouds.is_empty() && self.throws.is_empty() && self.waits.is_empty()
+    }
+}
+
+impl World {
+    /// The nearest of these units that can lays smoke at a place, now or after
+    /// its other orders. Returns whether any can.
+    pub(super) fn order_smoke(
+        &mut self,
+        units: &[usize],
+        at: Vec2,
+        towards: Option<Vec2>,
+        queue: bool,
+    ) -> bool {
+        let later = |i: usize| queue && !self.units[i].orders.is_empty();
+        let able = units.iter().filter_map(|&i| {
+            let (distance, laying) = self.smoke_ahead(i, at, later(i))?;
+            (laying == Laying::Ready).then_some((distance, i))
+        });
+        let Some((_, unit)) = able.min() else {
+            return false;
+        };
+        if later(unit) {
+            let order = Order::Smoke {
+                at,
+                towards,
+                held: 0,
+                over: false,
+            };
+            self.give(&[unit], true, |_| order.clone());
+        } else {
+            self.lay_smoke(unit, at, towards);
+        }
+        true
+    }
+
+    /// Whether a unit can lay smoke at a place from where it is, or else from
+    /// where its orders take it, and how far away that is. Nothing if its kind
+    /// has no smoke.
+    fn smoke_ahead(&self, unit: usize, at: Vec2, later: bool) -> Option<(Fx, Laying)> {
+        let unit = &self.units[unit];
+        let kind = self.data.unit(unit.kind);
+        let smoke = kind.smoke.0?;
+        let mut from = self.place_of(unit.id)?;
+        let mut off = Fx::ZERO;
+        if later && let Some(&end) = self.route_ahead(unit.id).way.last() {
+            // Nobody knows yet where exactly they are going to stand.
+            from = end;
+            off = Fx::from_cm(if kind.uses_cover { SEEKS_CM } else { STOPS_CM });
+        }
+        let distance = (at - from).length();
+        let ordered = unit.orders.iter().any(|o| matches!(o, Order::Smoke { .. }));
+        let laying = match self.waits_with_smoke(unit.id) {
+            _ if distance + off > smoke.reach => Laying::TooFar,
+            0 if later && ordered => Laying::Waits(0),
+            0 if !later && !self.is_steady(unit.id, &smoke) => Laying::Moves,
+            0 => Laying::Ready,
+            ticks => Laying::Waits(ticks),
+        };
+        Some((distance, laying))
+    }
+
+    /// Ticks until a unit can lay smoke again.
+    fn waits_with_smoke(&self, unit: UnitId) -> u32 {
+        let waits = self.smoke.0.iter().flat_map(|s| &s.waits);
+        let mut waits = waits.filter(|w| w.0 == unit);
+        waits.next().map_or(0, |w| w.1.saturating_sub(self.tick))
+    }
+
+    /// Whether whoever has the most important weapon of a unit stands still, if
+    /// it takes that for smoke.
+    fn is_steady(&self, unit: UnitId, smoke: &SmokeKind) -> bool {
+        let unit = &self.units[usize::from(unit.0)];
+        let gun = self.data.unit(unit.kind).weapons.first();
+        let people = self.people(unit).iter();
+        let mut people = people.map(|&m| &self.entities[self.index_of(m)]);
+        let moves = |e: &Entity| e.weapon.as_ref() == gun && self.on_the_move(e);
+        !(smoke.stands && people.any(moves))
+    }
+
+    fn lay_smoke(&mut self, unit: usize, at: Vec2, towards: Option<Vec2>) {
+        let (id, owner) = (self.units[unit].id, self.units[unit].owner);
+        let kind = self.data.unit(self.units[unit].kind).smoke.0;
+        let (Some(kind), Some(from)) = (kind, self.place_of(id)) else {
+            return;
+        };
+        let (now, size) = (self.tick, self.terrain.size());
+        let across = heading(at, towards.unwrap_or(from)).right();
+        let smoke = self.smoke.0.get_or_insert_with(|| Smoke::new(size));
+        let row = kind.row(at, across, now, owner);
+        smoke.throws.extend(row.map(|(tick, cloud)| Throw {
+            by: id,
+            tick,
+            cloud,
+        }));
+        smoke.waits.push((id, now + kind.wait));
+    }
+
+    /// Lets units begin with laying smoke after their other orders.
+    pub(super) fn stop_for_smoke(&mut self, unit: usize) {
+        if self.garrisoned(unit).is_none() {
+            self.halt(unit);
+        }
+    }
+
+    /// Everything about smoke that happens in a tick: units come to an order for
+    /// it, throw what they still have to, and clouds spread and go.
+    pub(super) fn handle_smoke(&mut self) {
+        for i in 0..self.units.len() {
+            if let Some(&Order::Smoke {
+                at, towards, held, ..
+            }) = self.units[i].orders.front()
+            {
+                let done = self.try_smoke(i, at, towards, held);
+                if let Some(Order::Smoke { held, over, .. }) = self.units[i].orders.front_mut() {
+                    (*held, *over) = (*held + 1, done);
+                }
+            }
+        }
+        let Some(mut smoke) = self.smoke.0.take() else {
+            return;
+        };
+        let (due, rest) = smoke.throws.iter().partition(|t| t.tick <= self.tick);
+        smoke.throws = rest;
+        let due: Vec<Throw> = due;
+        let thrown = due.into_iter().filter(|t| self.still_throws(t.by));
+        smoke.clouds.extend(thrown.map(|t| t.cloud));
+        // As it is once the tick is over. That is when the page looks at it.
+        let now = self.tick + 1;
+        smoke.clouds.retain(|c| c.until > now);
+        smoke.waits.retain(|w| w.1 > now);
+        let discs = smoke.clouds.iter().filter_map(|c| c.disc(now));
+        smoke.map.0.set(discs.collect());
+        self.smoke = Added(Some(smoke).filter(|s| !s.is_over()));
+    }
+
+    /// Returns whether a unit is done with an order for smoke, one way or the
+    /// other.
+    fn try_smoke(&mut self, unit: usize, at: Vec2, towards: Option<Vec2>, held: u32) -> bool {
+        match self.smoke_ahead(unit, at, false) {
+            Some((_, Laying::Ready)) => {
+                self.lay_smoke(unit, at, towards);
+                true
+            }
+            Some((_, Laying::Moves)) => held >= PATIENCE_TICKS,
+            Some((_, Laying::Waits(ticks))) => held + ticks > PATIENCE_TICKS,
+            Some((_, Laying::TooFar)) | None => true,
+        }
+    }
+
+    /// Whether a unit that has begun to lay smoke can go on with it.
+    fn still_throws(&self, unit: UnitId) -> bool {
+        let of = &self.units[usize::from(unit.0)];
+        let smoke = self.data.unit(of.kind).smoke.0;
+        !self.people(of).is_empty() && smoke.is_some_and(|smoke| self.is_steady(unit, &smoke))
+    }
+
+    /// Nothing if there is no smoke anywhere.
+    pub(super) fn smoke_map(&self) -> Option<&SmokeMap> {
+        let map = self.smoke.0.as_ref().map(|smoke| &smoke.map.0);
+        map.filter(|map| !map.discs().is_empty())
+    }
+
+    /// Cells of smoke between two points at these heights.
+    pub(super) fn smoke_between(&self, a: (Vec2, i32), b: (Vec2, i32)) -> usize {
+        let map = self.smoke_map();
+        map.map_or(0, |map| map.between(&self.terrain, a, b))
+    }
+
+    /// Whether neither the ground nor smoke is in the way of a shot.
+    pub(super) fn is_clear(&self, a: (Vec2, i32), b: (Vec2, i32)) -> bool {
+        clear_line(&self.terrain, a, b) && self.smoke_between(a, b) <= DEEP
+    }
+
+    /// Whether smoke would not hide whom someone shoots at, if they stood
+    /// somewhere else. They would have to come back at once to look for them, and
+    /// then go there again.
+    pub(super) fn keeps_in_sight(&self, me: &Entity, stands: Vec2) -> bool {
+        let target = self.smoke_map().and(me.target);
+        target.is_none_or(|target| {
+            let mut then = me.clone();
+            then.pos = stands;
+            let them = &self.entities[self.index_of(target)];
+            self.smoke_between(self.eyes(&then), self.eyes(them)) <= DEEP
+        })
+    }
+
+    /// All clouds, also those that are still to come.
+    pub(crate) fn clouds(&self) -> impl Iterator<Item = &Cloud> {
+        self.smoke.0.iter().flat_map(|smoke| {
+            let to_come = smoke.throws.iter().map(|t| &t.cloud);
+            smoke.clouds.iter().chain(to_come)
+        })
+    }
+
+    /// Whether any of these see something of some smoke. What nobody sees hides
+    /// nothing from them either, because the first smoke on the way to anything
+    /// is in sight.
+    pub(crate) fn is_smoke_seen(&self, eyes: &[Eyes], disc: Disc) -> bool {
+        let lay = self.lay();
+        let mut cells = cells_in(self.terrain.size(), disc);
+        // Every second one, in both directions.
+        cells.any(|[x, z]| {
+            let top = || self.terrain.height_cm(x as usize, z as usize) + TOP_CM;
+            x % 2 == 0 && z % 2 == 0 && eyes.iter().any(|eyes| lay.sees(eyes, x, z, top()))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attacker::{AttackerDef, THINK_TICKS};
+    use crate::command::{Action, PlayerId};
+    use crate::hash::state_hash;
+    use crate::testing::battle::*;
+    use crate::world::Event;
+    use alloc::vec;
+
+    const ME: PlayerId = PlayerId(0);
+    const THEM: PlayerId = PlayerId(1);
+    /// Of the squads in the test data, in ticks.
+    const FLIGHT: u32 = 36;
+    const WAIT: u32 = 1_200;
+
+    /// Where the clouds of a player are, now or soon.
+    fn places(w: &World, player: PlayerId) -> Vec<[i32; 2]> {
+        let all = w.clouds().filter(|c| c.owner == player);
+        all.map(|c| c.at_cm).collect()
+    }
+
+    fn waits(w: &World, units: &[UnitId]) -> Vec<u32> {
+        units.iter().map(|&u| w.waits_with_smoke(u)).collect()
+    }
+
+    fn at(w: &World, unit: UnitId) -> [i32; 2] {
+        w.place_of(unit).unwrap().to_cm()
+    }
+
+    /// Smoke that stands for the whole test, without anybody who laid it.
+    fn stand(w: &mut World, discs: &[Disc]) {
+        let clouds = discs.iter().map(|&[x, z, wide_cm]| Cloud {
+            at_cm: [x, z],
+            wide_cm,
+            from: 0,
+            until: 1_000_000,
+            owner: ME,
+        });
+        let mut smoke = Smoke::new(w.terrain.size());
+        smoke.clouds = clouds.collect();
+        smoke.map.0.set(discs.to_vec());
+        w.smoke = Added(Some(smoke));
+        w.tick = w.tick.max(100);
+    }
+
+    /// Shots of a unit in so many ticks, and how many of them hit.
+    fn shots(w: &mut World, unit: UnitId, ticks: u32) -> (u32, u32) {
+        let (mut all, mut hits) = (0, 0);
+        for _ in 0..ticks {
+            let members = w.units()[usize::from(unit.0)].members.clone();
+            w.step();
+            for event in w.events() {
+                if let Event::Shot { by, hit, .. } = event
+                    && members.contains(by)
+                {
+                    (all, hits) = (all + 1, hits + u32::from(*hit));
+                }
+            }
+        }
+        (all, hits)
+    }
+
+    #[test]
+    fn the_nearest_that_is_ready_lays_it_and_the_others_keep_theirs() {
+        let mut w = field();
+        let squads = [4_000, 6_000, 8_500].map(|x| spawn(&mut w, 0, "squad", [x, 6_000]));
+        assert!(smoke(&mut w, &squads, [6_500, 4_500], false));
+        assert_eq!(waits(&w, &squads), [0, WAIT, 0]);
+        assert!(smoke(&mut w, &squads, [6_500, 4_500], false));
+        assert_eq!(waits(&w, &squads), [0, WAIT, WAIT]);
+        assert!(smoke(&mut w, &squads, [6_500, 4_500], false));
+        assert!(!smoke(&mut w, &squads, [6_500, 4_500], false), "no more");
+        assert_eq!(places(&w, ME).len(), 6);
+        run(&mut w, WAIT - 1);
+        assert!(!smoke(&mut w, &squads, [6_500, 4_500], false));
+        run(&mut w, 1);
+        assert!(smoke(&mut w, &squads, [6_500, 4_500], false));
+        assert_eq!(waits(&w, &squads), [0, WAIT, 0]);
+    }
+
+    #[test]
+    fn nobody_goes_anywhere_if_the_place_is_too_far_away() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_000]);
+        let before = at(&w, squad);
+        let [x, z] = before;
+        assert!(!smoke(&mut w, &[squad], [x, z - 3_050], false));
+        run(&mut w, 100);
+        assert_eq!((at(&w, squad), places(&w, ME)), (before, vec![]));
+        assert!(smoke(&mut w, &[squad], [x, z - 2_950], false));
+    }
+
+    #[test]
+    fn only_those_who_have_it_in_the_data_obey_and_only_their_owner() {
+        let mut w = field();
+        let gunners = spawn(&mut w, 0, "gunners", [6_000, 6_000]);
+        let squad = spawn(&mut w, 1, "squad", [6_000, 7_000]);
+        assert!(!smoke(&mut w, &[gunners], [6_000, 5_000], false));
+        assert!(!smoke(&mut w, &[gunners, squad], [6_000, 5_000], false));
+        assert_eq!(waits(&w, &[gunners, squad]), [0, 0]);
+    }
+
+    #[test]
+    fn a_squad_on_its_way_lays_it_without_stopping() {
+        let walk = |lays: bool| {
+            let mut w = field();
+            let squad = spawn(&mut w, 0, "squad", [6_000, 10_000]);
+            go(&mut w, 0, squad, [6_000, 3_000], false);
+            run(&mut w, 60);
+            assert!(!lays || smoke(&mut w, &[squad], [6_000, 6_000], false));
+            run(&mut w, 60);
+            (at(&w, squad), w.clouds().count())
+        };
+        assert_eq!(walk(true).0, walk(false).0);
+        assert_eq!([walk(true).1, walk(false).1], [2, 0]);
+    }
+
+    #[test]
+    fn the_clouds_stand_across_the_way_or_across_another_one() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_000]);
+        let from = w.place_of(squad).unwrap();
+        let [x, z] = from.to_cm();
+        assert!(smoke(&mut w, &[squad], [x, z - 2_000], false));
+        let mut all = places(&w, ME);
+        all.sort_unstable();
+        assert_eq!(all, [[x - 300, z - 2_000], [x + 300, z - 2_000]]);
+
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_000]);
+        let action = Action::Smoke {
+            units: vec![squad],
+            at_cm: [x, z - 2_000],
+            towards_cm: Some([12_000, z - 2_000]),
+            queue: false,
+        };
+        assert!(w.apply(ME, &action));
+        let mut all = places(&w, ME);
+        all.sort_unstable();
+        assert_eq!(all, [[x, z - 2_300], [x, z - 1_700]]);
+    }
+
+    #[test]
+    fn a_mortar_has_to_stand_until_the_last_shell_has_left() {
+        let mut w = field();
+        let mortars = spawn(&mut w, 0, "mortars", [6_000, 11_000]);
+        go(&mut w, 0, mortars, [6_000, 9_000], false);
+        run(&mut w, 40);
+        assert!(
+            !smoke(&mut w, &[mortars], [6_000, 3_000], false),
+            "it walks"
+        );
+        until(&mut w, 400, |w| w.unit_is_idle(mortars));
+        run(&mut w, 100);
+        assert!(smoke(&mut w, &[mortars], [6_000, 3_000], false));
+        assert_eq!(places(&w, ME).len(), 4);
+        run(&mut w, 50);
+        go(&mut w, 0, mortars, [6_000, 11_000], false);
+        run(&mut w, 100);
+        assert_eq!(places(&w, ME).len(), 2, "one every 2 seconds");
+        assert!(
+            waits(&w, &[mortars])[0] > 1_000,
+            "and it has to wait all the same"
+        );
+    }
+
+    #[test]
+    fn the_dead_lay_no_smoke() {
+        let mut w = field();
+        let mortars = spawn(&mut w, 0, "mortars", [6_000, 11_000]);
+        assert!(smoke(&mut w, &[mortars], [6_000, 3_000], false));
+        run(&mut w, 50);
+        w.kill(mortars);
+        run(&mut w, 100);
+        assert_eq!(places(&w, ME).len(), 2, "what is in the air comes down");
+        assert!(!smoke(&mut w, &[mortars], [6_000, 3_000], false));
+    }
+
+    #[test]
+    fn what_goes_along_with_a_unit_lays_none() {
+        let mut w = field();
+        let team = spawn(&mut w, 0, "team", [6_000, 11_000]);
+        assert!(w.entities[2].is_companion());
+        w.entities[2].pos = Vec2::from_cm([6_000, 9_000]);
+        assert!(!smoke(&mut w, &[team], [6_000, 7_000], false));
+        assert!(smoke(&mut w, &[team], [6_000, 8_200], false));
+        run(&mut w, 2);
+        for e in &mut w.entities[..2] {
+            e.health = 0;
+        }
+        run(&mut w, 100);
+        assert_eq!(places(&w, ME).len(), 1, "the second was not thrown");
+    }
+
+    #[test]
+    fn after_other_orders_it_is_laid_from_where_those_end() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 11_000]);
+        go(&mut w, 0, squad, [6_000, 6_000], false);
+        assert!(
+            !smoke(&mut w, &[squad], [6_000, 4_000], false),
+            "not from here"
+        );
+        assert!(
+            !smoke(&mut w, &[squad], [6_000, 2_500], true),
+            "nor from there"
+        );
+        assert!(smoke(&mut w, &[squad], [6_000, 4_000], true));
+        assert!(!smoke(&mut w, &[squad], [6_000, 4_000], true), "only once");
+        let action = Action::Move {
+            units: vec![squad],
+            to_cm: [9_000, 6_000],
+            queue: true,
+            attack: false,
+            towards_cm: None,
+            together: false,
+        };
+        w.apply(ME, &action);
+        run(&mut w, 100);
+        assert_eq!(places(&w, ME).len(), 0);
+        until(&mut w, 300, |w| places(w, ME).len() == 2);
+        assert!((at(&w, squad)[1] - 6_000).abs() < 300);
+        until(&mut w, 300, |w| w.unit_is_idle(squad));
+        assert!(at(&w, squad)[0] > 8_700, "then they go on");
+    }
+
+    #[test]
+    fn those_with_other_orders_do_not_wait_long_until_they_can() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 7_000]);
+        go(&mut w, 0, squad, [6_000, 6_000], false);
+        assert!(smoke(&mut w, &[squad], [6_000, 4_500], true));
+        // They use it earlier.
+        assert!(smoke(&mut w, &[squad], [6_000, 5_500], false));
+        until(&mut w, 200, |w| w.unit_is_idle(squad));
+        assert_eq!(places(&w, ME).len(), 2);
+    }
+
+    #[test]
+    fn those_inside_a_structure_lay_it_and_stay_there() {
+        let mut w = field();
+        let id = hut(&mut w, [6_000, 6_000]);
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_600]);
+        assert!(enter(&mut w, 0, squad, id));
+        until(&mut w, 200, |w| w.is_all_inside(0, id));
+        assert!(smoke(&mut w, &[squad], [6_000, 4_000], false));
+        run(&mut w, 60);
+        assert!(w.is_all_inside(0, id) && w.clouds().count() == 2);
+    }
+
+    #[test]
+    fn nobody_sees_or_fires_through_it_from_either_side() {
+        let mut w = field();
+        w.raise_fog();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 8_000]);
+        let gunners = spawn(&mut w, 1, "gunners", [6_000, 4_000]);
+        run(&mut w, 5);
+        assert!(w.sees_unit(ME, gunners) && w.sees_unit(THEM, squad));
+        let wall = [3_000, 4_000, 5_000, 6_000, 7_000, 8_000, 9_000];
+        stand(&mut w, &wall.map(|x| [x, 6_000, 700]));
+        run(&mut w, 20);
+        assert!(!w.sees_unit(ME, gunners) && !w.sees_unit(THEM, squad));
+        assert_eq!(shots(&mut w, squad, 100).0, 0);
+        assert_eq!(shots(&mut w, gunners, 100).0, 0);
+        // Without fog they know where the others are, and cannot hit them either.
+        w.lift_fog();
+        assert_eq!(shots(&mut w, squad, 100).0, 0);
+        assert_eq!(shots(&mut w, gunners, 100).0, 0);
+        w.smoke = Added(None);
+        assert!(shots(&mut w, gunners, 100).0 > 0);
+    }
+
+    #[test]
+    fn three_metres_of_it_make_a_shot_much_less_likely_to_hit() {
+        let share = |discs: &[Disc]| {
+            let mut w = field();
+            let gunners = spawn(&mut w, 0, "gunners", [6_000, 8_000]);
+            let tank = spawn(&mut w, 1, "beasts", [6_000, 4_000]);
+            for e in w.entities.iter_mut().filter(|e| e.unit == tank) {
+                (e.health, e.weapon) = (1_000_000, None);
+            }
+            stand(&mut w, discs);
+            let (all, hits) = shots(&mut w, gunners, 1_500);
+            assert!(all > 500, "{all}");
+            hits * 100 / all
+        };
+        let clear = share(&[]);
+        // A row of small ones, so that it is as deep everywhere.
+        let deep = |cells: i32| -> Vec<Disc> {
+            let cells = (0..cells).flat_map(|z| (40..80).map(move |x| [x, z]));
+            cells
+                .map(|[x, z]| [x * 100 + 50, 6_050 + z * 100, 60])
+                .collect()
+        };
+        let thin = share(&deep(3)[..]);
+        assert!(
+            (clear * 30 / 100..clear * 55 / 100).contains(&thin),
+            "{thin} of {clear}"
+        );
+    }
+
+    #[test]
+    fn shells_and_fire_at_a_place_need_no_aim() {
+        let land = |discs: &[Disc]| {
+            let mut w = field();
+            let mortars = spawn(&mut w, 0, "mortars", [6_000, 11_000]);
+            let tank = spawn(&mut w, 0, "tank", [8_000, 11_000]);
+            stand(&mut w, discs);
+            assert!(fire_at(&mut w, mortars, [6_000, 5_000], false));
+            assert!(fire_at(&mut w, tank, [8_000, 6_000], false));
+            let mut blasts = Vec::new();
+            for _ in 0..300 {
+                w.step();
+                let events = w.events().iter();
+                blasts.extend(events.filter(|e| matches!(e, Event::Blast { .. })).cloned());
+            }
+            assert!(blasts.len() > 5);
+            blasts
+        };
+        assert_eq!(land(&[[6_000, 8_000, 900], [8_000, 8_000, 900]]), land(&[]));
+    }
+
+    #[test]
+    fn enemies_in_smoke_do_not_keep_a_gun_from_firing_at_others() {
+        let mut w = field();
+        w.raise_fog();
+        let gunners = spawn(&mut w, 0, "gunners", [6_000, 8_000]);
+        for x in [5_000, 6_000, 7_000] {
+            spawn(&mut w, 1, "squad", [x, 5_600]);
+        }
+        let far = spawn(&mut w, 1, "truck", [11_000, 5_500]);
+        stand(
+            &mut w,
+            &[
+                [4_500, 6_000, 900],
+                [6_000, 6_000, 900],
+                [7_500, 6_000, 900],
+            ],
+        );
+        run(&mut w, 60);
+        let gun = w.entities.iter().find(|e| e.unit == gunners).unwrap();
+        let target = gun.target.map(|t| w.entities[w.index_of(t)].unit);
+        assert_eq!(target, Some(far));
+    }
+
+    #[test]
+    fn it_is_in_the_state_while_it_makes_a_difference() {
+        let battle = |lays: bool| {
+            let mut w = field();
+            let squad = spawn(&mut w, 0, "squad", [6_000, 6_000]);
+            assert!(!lays || smoke(&mut w, &[squad], [6_000, 4_500], false));
+            w
+        };
+        let (mut one, mut other, mut none) = (battle(true), battle(true), battle(false));
+        for ticks in [0, 10, FLIGHT, 400, 700] {
+            for w in [&mut one, &mut other, &mut none] {
+                run(w, ticks);
+            }
+            assert_eq!(state_hash(&one), state_hash(&other));
+            assert_ne!(state_hash(&one), state_hash(&none), "{ticks}");
+        }
+        for w in [&mut one, &mut none] {
+            run(w, WAIT);
+        }
+        assert_eq!(state_hash(&one), state_hash(&none), "nothing is left of it");
+    }
+
+    /// Somebody without weapons whom nothing kills.
+    fn target(w: &mut World, at: [i32; 2]) -> UnitId {
+        let unit = spawn(w, 1, "squad", at);
+        for e in w.entities.iter_mut().filter(|e| e.unit == unit) {
+            (e.health, e.weapon) = (1_000_000, None);
+        }
+        unit
+    }
+
+    /// Smoke lies in front of an enemy, with craters in it that are good cover
+    /// and from which nobody sees them. Returns how often a unit stopped to fight
+    /// on its way there and how many shots it fired. A player gives it one order,
+    /// or the computer all the time.
+    fn attack_through_smoke(kind: &str, seed: u64, computer: bool) -> (u32, u32) {
+        let mut dice = crate::rng::Rng::new(seed);
+        let mut ground = crate::terrain::Terrain::flat(128);
+        for _ in 0..90 {
+            let at = [0, 1].map(|_| dice.below(12_800) as i32);
+            ground.explode(Vec2::from_cm(at), 240, 80);
+        }
+        let data = crate::data::GameData::from_json(crate::testing::DATA).unwrap();
+        let mut w = World::new(data, ground, seed);
+        w.raise_fog();
+        let unit = spawn(&mut w, 0, kind, [6_400, 8_500]);
+        target(&mut w, [6_400, 4_000]);
+        go(&mut w, 0, unit, [6_400, 1_500], true);
+        let attacker = AttackerDef {
+            player: ME,
+            goal_cm: [6_400, 4_000],
+            together: false,
+        };
+        run(&mut w, 30);
+        let mut place = || [5_600, 4_800].map(|from| from + dice.below(1_600) as i32);
+        let discs = [(); 6].map(|()| place()).map(|[x, z]| [x, z, 500]);
+        stand(&mut w, &discs);
+        let (mut halts, mut fired, mut halted) = (0, 0, false);
+        for _ in 0..1_200 {
+            if computer && w.tick.is_multiple_of(THINK_TICKS) {
+                for action in attacker.orders(&w) {
+                    w.apply(ME, &action);
+                }
+            }
+            fired += shots(&mut w, unit, 1).0;
+            let now = w.units[usize::from(unit.0)].halted;
+            halts += u32::from(now && !halted);
+            halted = now;
+        }
+        (halts, fired)
+    }
+
+    #[test]
+    fn whoever_has_found_an_enemy_in_smoke_does_not_step_back_out_of_sight() {
+        for kind in ["squad", "gunners", "tank", "beasts"] {
+            for seed in 0..4 {
+                let (halts, fired) = attack_through_smoke(kind, seed, seed % 2 == 1);
+                assert!(
+                    halts <= 4 && fired > 5,
+                    "{kind} {seed}: {halts} halts, {fired} shots"
+                );
+            }
+        }
+    }
+}

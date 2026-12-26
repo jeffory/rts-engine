@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 11;
+export const SNAPSHOT_VERSION = 12;
 export const HEADER_WORDS = 7;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -38,6 +38,7 @@ export const Order = {
   Hold: 7,
   Patrol: 8,
   Guard: 9,
+  Smoke: 10,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Its highest bit had no more room beside the others. */

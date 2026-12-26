@@ -7,8 +7,8 @@ use super::wrecks::Hull;
 use super::{Entity, EntityId, Landscape, World};
 use crate::armour::Side;
 use crate::command::UnitId;
-use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
+use crate::smoke::dimmed;
 use crate::structure::{StructureId, StructureKindId};
 use crate::trench::TrenchPlan;
 use crate::weapon::{Blast, Lob, Weapon, WeaponId, left_of_blast};
@@ -325,6 +325,7 @@ impl World {
         let weapon = self.weapon_of(me)?;
         let (owner, eyes) = (self.owner(me), self.eyes(me));
         let ward = self.whom_guards(me.unit);
+        let smoke = self.smoke_map().is_some();
         let mut best: Vec<(i32, usize)> = Vec::new();
         for t in enemies {
             let them = &self.entities[t];
@@ -333,6 +334,10 @@ impl World {
                 continue;
             }
             if them.is_stowed() {
+                continue;
+            }
+            // Those behind smoke may be many, and nearer than the rest.
+            if smoke && !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
                 continue;
             }
             let unit = &self.units[usize::from(them.unit.0)];
@@ -447,9 +452,7 @@ impl World {
         } else if !self.faces(them, me.pos - them.pos) {
             return false;
         }
-        if !clear_line(&self.terrain, self.eyes(me), seen)
-            && !(weapon.lob.is_some() && spotted(them, seen))
-        {
+        if !self.is_clear(self.eyes(me), seen) && !(weapon.lob.is_some() && spotted(them, seen)) {
             return false;
         }
         let Some(blast) = weapon.blast else {
@@ -473,8 +476,7 @@ impl World {
             let spotter = u.members.first().map(|&m| &self.entities[self.index_of(m)]);
             u.owner.0 == owner
                 && spotter.is_some_and(|s| {
-                    Some((s.pos - them.pos).length()) <= range
-                        && clear_line(&self.terrain, self.eyes(s), seen)
+                    Some((s.pos - them.pos).length()) <= range && self.is_clear(self.eyes(s), seen)
                 })
         })
     }
@@ -614,6 +616,7 @@ impl World {
         if self.units[their_unit].pinned {
             chance = chance * PINNED_TARGET / 100;
         }
+        chance = dimmed(chance, self.smoke_between(self.eyes(me), self.eyes(them)));
         let hit = (self.rng.below(10_000) as i32) < chance;
 
         if let Some(lob) = weapon.lob {

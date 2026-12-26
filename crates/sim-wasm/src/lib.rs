@@ -17,7 +17,7 @@ use sim::known::KnownGround;
 use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
 use sim::session::Session;
-use sim::snapshot::{read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
+use sim::snapshot::{Sight, read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
 use sim::terrain::Terrain;
 use sim::view::View;
 use sim::world::World;
@@ -239,7 +239,7 @@ pub extern "C" fn eyes() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.eyes);
         let (world, view) = h.shown();
-        write_eyes(world, view.expect("nobody watches").player(), &mut out);
+        write_eyes(world, view.expect("nobody watches"), &mut out);
         h.eyes = out;
         h.eyes.len()
     })
@@ -282,7 +282,10 @@ pub extern "C" fn change_ground() -> u32 {
 pub extern "C" fn look() -> u32 {
     with(|h| {
         let eyes = read_eyes(&h.input_words()).ok_or_else(|| String::from("no eyes"));
-        let result = eyes.map(|(eyes, met)| h.ground().look(eyes.as_deref(), &met));
+        let result = eyes.map(|Sight { eyes, met, smoke }| {
+            h.ground().fill(smoke);
+            h.ground().look(eyes.as_deref(), &met);
+        });
         h.finish(result)
     })
 }

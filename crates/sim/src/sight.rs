@@ -5,6 +5,7 @@
 //! Both follow the same rays, so they always agree.
 
 use crate::cover::CoverMap;
+use crate::smoke::{self, DEEP, SmokeMap};
 use crate::terrain::{Surface, Terrain};
 
 /// What is this close is seen whatever is in between, in cells.
@@ -44,6 +45,8 @@ impl Eyes {
 pub struct Lay<'a> {
     pub terrain: &'a Terrain,
     pub cover: &'a CoverMap,
+    /// Nothing if there is none anywhere.
+    pub smoke: Option<&'a SmokeMap>,
 }
 
 impl Lay<'_> {
@@ -100,6 +103,11 @@ impl Lay<'_> {
                 return !line.up_to(built).hides(rise, away);
             }
             self.pass(&mut line, eyes, step.at, ray.out);
+            let (x, z) = (eyes.x + step.at.0, eyes.z + step.at.1);
+            if self.smoke.is_some_and(|smoke| smoke.is_in(x, z)) {
+                let top = self.ground_cm(x, z) + smoke::TOP_CM;
+                line.pass_smoke(top - eyes.cm, ray.out);
+            }
             // It never gets any lower.
             if !built && line.up_to(false).hides(rise, away) {
                 return false;
@@ -117,6 +125,8 @@ pub(crate) struct Line {
     before: Slope,
     /// It has not left the structure yet that somebody looks out of.
     leaving: bool,
+    /// The steepest that the smoke so far has, the first one above all.
+    smoke: [Slope; DEEP + 1],
 }
 
 /// How much higher than the eyes, so many steps away.
@@ -157,6 +167,7 @@ impl Line {
             crossing: false,
             before: down,
             leaving: inside,
+            smoke: [down; DEEP + 1],
         }
     }
 
@@ -174,11 +185,27 @@ impl Line {
         }
     }
 
+    pub(crate) fn pass_smoke(&mut self, rise: i32, out: i32) {
+        let mut one = Slope { rise, out };
+        for other in &mut self.smoke {
+            if one.hides(other.rise, other.out) {
+                core::mem::swap(other, &mut one);
+            }
+        }
+    }
+
     pub(crate) fn up_to(&self, structure: bool) -> Slope {
-        if structure && self.crossing {
+        let ground = if structure && self.crossing {
             self.before
         } else {
             self.slope
+        };
+        // Only what has more smoke than `DEEP` in front of it is hidden by that.
+        let smoke = self.smoke[DEEP];
+        if smoke.hides(ground.rise, ground.out) {
+            smoke
+        } else {
+            ground
         }
     }
 }
@@ -276,6 +303,7 @@ impl Ray {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::smoke::tests::curtain;
 
     /// Someone who stands in a cell and sees 40 m.
     fn standing(terrain: &Terrain, x: i32, z: i32) -> Eyes {
@@ -283,6 +311,7 @@ mod tests {
         let lay = Lay {
             terrain,
             cover: &cover,
+            smoke: None,
         };
         Eyes {
             x,
@@ -293,10 +322,21 @@ mod tests {
     }
 
     fn sees(terrain: &Terrain, eyes: Eyes, x: i32, z: i32) -> bool {
+        sees_through(terrain, None, eyes, x, z)
+    }
+
+    fn sees_through(
+        terrain: &Terrain,
+        smoke: Option<&SmokeMap>,
+        eyes: Eyes,
+        x: i32,
+        z: i32,
+    ) -> bool {
         let cover = CoverMap::new(terrain);
         let lay = Lay {
             terrain,
             cover: &cover,
+            smoke,
         };
         lay.sees(&eyes, x, z, lay.head_cm(x, z))
     }
@@ -397,6 +437,47 @@ mod tests {
         let close = standing(&t, 60, 66);
         assert!(sees(&t, close, 60, 58));
         assert!(sees(&t, close, 60, 60));
+    }
+
+    #[test]
+    fn three_metres_of_smoke_can_be_seen_through_and_four_cannot() {
+        let t = Terrain::flat(128);
+        for (deep, seen) in [(1, true), (3, true), (4, false), (12, false)] {
+            let smoke = curtain(128, 60, 50, deep);
+            let look = |from, to| sees_through(&t, Some(&smoke), standing(&t, from, 50), to, 50);
+            assert_eq!([look(45, 80), look(80, 45)], [seen; 2], "{deep} m");
+            assert!(look(45, 60), "the near edge of it is seen");
+        }
+    }
+
+    #[test]
+    fn those_who_are_in_smoke_see_as_far_out_as_others_see_in() {
+        let t = Terrain::flat(128);
+        let smoke = curtain(128, 60, 50, 12);
+        let look = |from, to| sees_through(&t, Some(&smoke), standing(&t, from, 50), to, 50);
+        for (inside, seen) in [(60, true), (63, true), (64, false), (66, false)] {
+            assert_eq!([look(50, inside), look(inside, 50)], [seen; 2], "{inside}");
+        }
+        assert!(look(65, 68), "whoever is right beside someone is seen");
+    }
+
+    #[test]
+    fn smoke_hides_what_is_behind_it_only_from_those_who_are_not_above_it() {
+        let mut t = Terrain::flat(128);
+        for (x, z) in (0..40).flat_map(|x| (0..128).map(move |z| (x, z))) {
+            t.shape(x, z, 600, Surface::Grass);
+        }
+        let smoke = curtain(128, 50, 50, 8);
+        let above = |x| sees_through(&t, Some(&smoke), standing(&t, 39, 50), x, 50);
+        assert!(!above(59), "right behind it");
+        assert!(above(75), "further away");
+        assert!(!sees_through(
+            &t,
+            Some(&smoke),
+            standing(&t, 45, 50),
+            75,
+            50
+        ));
     }
 
     #[test]

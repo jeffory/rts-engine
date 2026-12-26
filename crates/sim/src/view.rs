@@ -8,6 +8,7 @@ use crate::fx::{Fx, Vec2};
 use crate::nav::{Cell, NavGrid};
 use crate::query::{STRUCTURE_WORDS, write_structure};
 use crate::sight::Eyes;
+use crate::smoke::Cloud;
 use crate::structure::{Structure, StructureId};
 use crate::terrain::{Surface, Terrain};
 use crate::trench::TrenchId;
@@ -20,6 +21,9 @@ use alloc::vec::Vec;
 const LAST_STRETCH_M: i32 = 25;
 /// A unit does not tell more often than this that it is shot at from the dark.
 const ALARM_TICKS: u32 = 10;
+/// Smoke that was seen counts as seen for so many ticks, so that none flickers
+/// at the edge of what somebody sees.
+const CLOUD_TICKS: u32 = 20;
 /// The ground is looked at in so many parts, one in each tick.
 const PARTS: usize = 16;
 
@@ -38,6 +42,9 @@ pub struct View {
     cover: CoverMap,
     ways: Vec<NavGrid>,
     alarms: Vec<(UnitId, u32)>,
+    /// The smoke of others that somebody sees, and until which tick it counts as
+    /// seen.
+    clouds: Vec<(Cloud, u32)>,
     /// Vehicles whose end nobody has seen.
     wrecks: Vec<Event>,
 }
@@ -62,6 +69,7 @@ impl View {
             cover: known.cover.clone(),
             ways: world.grids().to_vec(),
             alarms: Vec::new(),
+            clouds: Vec::new(),
             wrecks: Vec::new(),
         };
         view.look(world);
@@ -152,8 +160,35 @@ impl View {
             }
         }
         self.structures = known;
+        self.look_at_smoke(world);
         self.look_at_trenches(world);
         self.look_at_ground(world, world.tick() as usize % PARTS);
+    }
+
+    fn look_at_smoke(&mut self, world: &World) {
+        let now = world.tick();
+        self.clouds.retain(|&(_, until)| until > now);
+        for &cloud in world.clouds().filter(|c| c.owner != self.player) {
+            let Some(disc) = cloud.disc(now) else {
+                continue;
+            };
+            if world.has_fog() && !world.is_smoke_seen(&self.eyes, disc) {
+                continue;
+            }
+            let until = now + CLOUD_TICKS;
+            match self.clouds.iter_mut().find(|(known, _)| *known == cloud) {
+                Some(known) => known.1 = until,
+                None => self.clouds.push((cloud, until)),
+            }
+        }
+        self.clouds.retain(|(cloud, _)| cloud.disc(now).is_some());
+    }
+
+    /// The smoke that the player knows of: all of their own, also what is still to
+    /// come, and that of others while somebody sees it.
+    pub fn clouds<'a>(&'a self, world: &'a World) -> impl Iterator<Item = &'a Cloud> {
+        let own = world.clouds().filter(|cloud| cloud.owner == self.player);
+        own.chain(self.clouds.iter().map(|(cloud, _)| cloud))
     }
 
     /// Takes note of the ground in sight and of where it is open, in one part of
@@ -1063,6 +1098,86 @@ mod tests {
         assert!(!all.is_empty());
     }
 
+    /// Clouds as the page gets them.
+    fn clouds(w: &World, view: &View) -> Vec<[i32; 7]> {
+        asked(w, view, r#""smoke""#).as_chunks().0.to_vec()
+    }
+
+    #[test]
+    fn a_player_knows_all_about_their_own_smoke_wherever_it_is() {
+        let mut w = divided();
+        let mortars = spawn(&mut w, 0, "mortars", [6_000, 11_000]);
+        let mut view = View::new(ME, &w);
+        assert_eq!(asked(&w, &view, r#""smoke""#), NOTHING);
+        assert!(smoke(&mut w, &[mortars], [6_000, 3_000], false));
+        let known = clouds(&w, &view);
+        assert_eq!(known.len(), 4, "as soon as it is ordered");
+        for [x, z, wide, radius, own, ..] in &known {
+            assert!((x - 6_000).abs() < 1_200 && (z - 3_000).abs() < 100);
+            assert_eq!([*wide, *radius, *own], [600, 0, 1]);
+        }
+        assert_eq!(known[0][5..], [60, 760]);
+        assert_eq!(known[3][5..], [180, 880]);
+        listen(&mut w, &mut view, 110);
+        let [_, _, _, radius, _, lands, left] = clouds(&w, &view)[0];
+        assert_eq!([radius, lands, left], [600, 0, 650]);
+        listen(&mut w, &mut view, 800);
+        assert_eq!(clouds(&w, &view).len(), 0);
+    }
+
+    #[test]
+    fn of_the_smoke_of_others_a_player_only_knows_what_somebody_sees() {
+        let mut w = divided();
+        w.declare_truce();
+        let me = spawn(&mut w, 0, "squad", [6_000, 9_000]);
+        let theirs = [4_000, 8_000].map(|x| spawn(&mut w, 1, "squad", [x, 5_500]));
+        let mut view = View::new(ME, &w);
+        // One behind the wall, which is higher, and one on this side of it.
+        assert!(smoke(&mut w, &theirs, [4_000, 5_000], false));
+        assert!(smoke(&mut w, &theirs, [8_000, 8_000], false));
+        listen(&mut w, &mut view, 30);
+        assert_eq!(clouds(&w, &view).len(), 0, "nothing of what is in the air");
+        listen(&mut w, &mut view, 70);
+        let known = clouds(&w, &view);
+        assert_eq!(known.len(), 2, "{known:?}");
+        for [_, z, wide, radius, own, lands, left] in known {
+            assert_eq!([wide, radius, own, lands, left], [450, 450, 0, 0, -1]);
+            assert!(z > 7_500);
+        }
+        assert_eq!(clouds(&w, &View::new(THEM, &w)).len(), 4);
+        w.kill(me);
+        listen(&mut w, &mut view, 25);
+        assert_eq!(clouds(&w, &view).len(), 0, "nobody is left to see it");
+        w.lift_fog();
+        view.look(&w);
+        assert_eq!(
+            clouds(&w, &view).len(),
+            4,
+            "without fog everything is known"
+        );
+    }
+
+    #[test]
+    fn nothing_that_a_player_is_told_gives_hidden_smoke_away() {
+        let battle = |lays: bool| {
+            let mut w = divided();
+            spawn(&mut w, 0, "squad", [6_000, 9_000]);
+            let theirs = spawn(&mut w, 1, "squad", [6_000, 5_000]);
+            let mut view = View::new(ME, &w);
+            assert!(!lays || smoke(&mut w, &[theirs], [6_000, 3_000], false));
+            let mut told = Vec::new();
+            for _ in 0..600 {
+                assert_eq!(listen(&mut w, &mut view, 1), []);
+                let (mut words, mut eyes) = (Vec::new(), Vec::new());
+                write_snapshot(&w, Some(&view), &[], &mut words);
+                write_eyes(&w, &view, &mut eyes);
+                told.push((words, eyes, asked(&w, &view, r#""smoke""#)));
+            }
+            told
+        };
+        assert!(battle(true) == battle(false));
+    }
+
     /// Hills, ruins and a trench, with more of the last where they fight.
     fn country() -> Terrain {
         let mut t = Terrain::flat(128);
@@ -1086,6 +1201,17 @@ mod tests {
     /// drawn as seen, or the other way round.
     #[test]
     fn who_is_shown_and_which_ground_is_drawn_as_seen_agree() {
+        compare_with_the_picture(false);
+    }
+
+    /// If smoke that the player is not told of hid something from them, the
+    /// ground there would be drawn as seen.
+    #[test]
+    fn they_agree_in_a_battle_full_of_smoke_too() {
+        compare_with_the_picture(true);
+    }
+
+    fn compare_with_the_picture(smoky: bool) {
         let mut w = World::new(GameData::from_json(DATA).unwrap(), country(), 1);
         w.raise_fog();
         let mut theirs = Vec::new();
@@ -1100,18 +1226,50 @@ mod tests {
                 }
             }
         }
+        let mut layers = Vec::new();
+        for (player, z, to, ahead) in [(1, 1_000, 8_000, 1_500), (0, 12_000, 5_000, -2_000)] {
+            for i in 0..if smoky { 6 } else { 0 } {
+                let unit = spawn(&mut w, player, "squad", [1_000 + 2_000 * i, z]);
+                go(&mut w, player, unit, [1_000 + 2_000 * i, to], true);
+                layers.push((unit, ahead));
+            }
+        }
+        let mut dice = crate::rng::Rng::new(3);
+        let (mut own, mut foreign, mut secret) = (0, 0, 0);
+        let mut view = View::new(ME, &w);
         let mut ground = KnownGround::new(country());
         let (mut sent, mut words) = (Vec::new(), Vec::new());
+        // The eyes may be elsewhere at the end of the tick in which one of those
+        // looks was, and with so many people that does happen.
+        let most = if smoky { 9 } else { 5 };
         // By entity: for how many ticks the two have not agreed.
         let (mut late, mut early) = ([0; 64], [0; 64]);
         let (mut shown, mut hidden, mut craters) = (0, 0, 0);
-        for _ in 0..900 {
+        for tick in 0..900 {
+            // The first of theirs is there before anybody sees it.
+            if tick % 30 == 0
+                && let Some(&(unit, ahead)) = layers.get(tick / 30)
+                && let Some(from) = w.route_ahead(unit).way.first()
+            {
+                let [x, z] = from.to_cm();
+                let off = dice.below(1_500) as i32 - 750;
+                smoke(&mut w, &[unit], [x + off, z + ahead], false);
+            }
             w.step();
+            view.look(&w);
+            for cloud in w.clouds().filter(|c| c.radius_cm(w.tick()) > 0) {
+                *match () {
+                    () if cloud.owner == ME => &mut own,
+                    () if view.clouds(&w).any(|c| c == cloud) => &mut foreign,
+                    () => &mut secret,
+                } += 1;
+            }
             craters += write_terrain(w.terrain(), &mut sent, &mut words);
             read_terrain(&words, ground.terrain_mut()).unwrap();
             ground.update();
-            write_eyes(&w, ME, &mut words);
-            let (eyes, met) = read_eyes(&words).unwrap();
+            write_eyes(&w, &view, &mut words);
+            let Sight { eyes, met, smoke } = read_eyes(&words).unwrap();
+            ground.fill(smoke);
             ground.look(eyes.as_deref(), &[]);
             let plain = ground.now().to_vec();
             ground.look(eyes.as_deref(), &met);
@@ -1131,11 +1289,15 @@ mod tests {
                     hidden += 1;
                     let drawn = plain[cell] >= SEEN;
                     late[id] = if drawn { late[id] + 1 } else { 0 };
-                    assert!(late[id] < 5, "{id} at {x} {z}");
+                    assert!(late[id] < most, "{id} at {x} {z}");
                 }
             }
         }
         assert!(shown > 1_000 && hidden > 1_000, "{shown} and {hidden}");
         assert!(craters > 30, "the ground has changed: {craters}");
+        if smoky {
+            let all = [own, foreign, secret];
+            assert!(all.iter().all(|&ticks| ticks > 300), "{all:?}");
+        }
     }
 }

@@ -18,7 +18,17 @@
         8
       ]
     ],
-    "can_garrison": true
+    "can_garrison": true,
+    "smoke": {
+      "reach_cm": 3000,
+      "clouds": 2,
+      "apart_cm": 600,
+      "radius_cm": 450,
+      "every_ms": 400,
+      "flight_ms": 1800,
+      "lasts_s": 22,
+      "wait_s": 60
+    }
   },
   "machine_gun_squad": {
     "about": "Two people pin whole squads, and reload more slowly without their ammunition drone.",
@@ -114,7 +124,18 @@
         "rifle",
         2
       ]
-    ]
+    ],
+    "smoke": {
+      "reach_cm": 10000,
+      "clouds": 4,
+      "apart_cm": 750,
+      "radius_cm": 600,
+      "every_ms": 2000,
+      "flight_ms": 3000,
+      "lasts_s": 35,
+      "wait_s": 75,
+      "stands": true
+    }
   },
   "light_vehicle": {
     "about": "Rushes to wherever help is needed, but cannot take much.",

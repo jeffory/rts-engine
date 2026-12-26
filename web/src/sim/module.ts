@@ -23,6 +23,15 @@ export type Action =
   | { guard: { units: number[]; target: number; queue?: boolean } }
   /** Units without a weapon for it, or out of range, ignore this. */
   | { fire_at: { units: number[]; at_cm: [number, number]; queue?: boolean } }
+  /** Only the nearest unit does it that can now. The clouds stand across the way to `towards_cm`. */
+  | {
+      smoke: {
+        units: number[];
+        at_cm: [number, number];
+        towards_cm?: [number, number];
+        queue?: boolean;
+      };
+    }
   /** Units that cannot dig ignore these two. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
@@ -94,6 +103,8 @@ export type Query =
   | { fire_at: { player: number; units: number[]; at_cm: [number, number]; queue?: boolean } }
   /** The places that units were told to fire at, for the same. */
   | { fired_at: { units: number[] } }
+  /** The smoke that the player knows of, for `decodeSmoke`. */
+  | "smoke"
   /** Where units can get to, for `OpenGround`. */
   | { open_to: { units: number[] } };
 

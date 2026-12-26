@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { Surface, TerrainField } from "../terrain/field.ts";
 import { TEST_DATA } from "../testing.ts";
 import { GroundModule, SimModule } from "./module.ts";
+import { decodeSmoke } from "./smoke.ts";
 import { type BattleEvent, decodeSnapshot } from "./snapshot.ts";
 import { decodeStructures } from "./structures.ts";
 
@@ -121,6 +122,41 @@ describe("what a player can know", () => {
     sim.step(500);
     look(battle, field);
     expect([huts().length, at()]).toEqual([1, Surface.Structure]);
+  });
+
+  test("smoke hides the ground behind it, and is told to those who see it", async () => {
+    const layer = (player: number, x: number) => ({ player, kind: "smokers", at_cm: [x, 6400] });
+    const { sim, ground } = await begun();
+    const data = JSON.parse(TEST_DATA) as { units: Record<string, object> };
+    const smoke = {
+      ...{ reach_cm: 5000, clouds: 3, apart_cm: 600, radius_cm: 500 },
+      ...{ every_ms: 0, flight_ms: 1000, lasts_s: 20, wait_s: 60 },
+    };
+    data.units.smokers = { ...data.units.squad, smoke };
+    const units = [layer(0, 1000), layer(1, 11000)];
+    sim.load(JSON.stringify(data), JSON.stringify({ ...SCENARIO, units }));
+    sim.watchAs(0);
+    ground.begin(sim.map());
+    const clouds = () => decodeSmoke(sim.query("smoke"));
+    const field = new TerrainField();
+    let seen = look({ sim, ground }, field);
+    expect([clouds(), seen(50, 64)]).toEqual([[], 1]);
+    // Theirs is too far away to be seen from here.
+    sim.command(1, { smoke: { units: [1], at_cm: [9500, 6400] } });
+    sim.command(0, { smoke: { units: [0], at_cm: [3500, 6400] } });
+    sim.step(1);
+    expect(clouds().map(({ own, radius, lands }) => ({ own, radius, lands }))).toEqual(
+      Array(3).fill({ own: true, radius: 0, lands: 19 }),
+    );
+    sim.step(100);
+    seen = look({ sim, ground }, field);
+    expect([seen(25, 64), seen(50, 64)]).toEqual([1, 0]);
+    expect(clouds()).toHaveLength(3);
+    expect(clouds()[0]).toMatchObject({ x: expect.closeTo(35, 0), wide: 5, radius: 5, left: 319 });
+    sim.command(0, { fog: { on: false } });
+    sim.step(1);
+    expect(clouds().map(({ own }) => own)).toEqual([true, true, true, false, false, false]);
+    expect(clouds()[3]?.left).toBeUndefined();
   });
 
   test("whoever is shot at from the dark cries out", async () => {
