@@ -36,7 +36,7 @@ pub const DATA: &str = r#"{
         },
         "tank": {
             "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
-            "reverse_cm_s": 300,
+            "reverse_cm_s": 300, "sees_cm": 5000,
             "accel_cm_s2": 300, "turn_deg_s": 70, "turret_deg_s": 60, "radius_cm": 200,
             "spacing_cm": 600,
             "health": 900, "armour": 45, "side_armour": 40, "back_armour": 30, "eyes_cm": 220,
@@ -50,7 +50,7 @@ pub const DATA: &str = r#"{
         },
         "truck": {
             "members": 1, "movement": "wheels", "steers": true, "speed_cm_s": 1000,
-            "reverse_cm_s": 600,
+            "reverse_cm_s": 600, "sees_cm": 9000,
             "accel_cm_s2": 700, "turn_deg_s": 150, "radius_cm": 150, "spacing_cm": 400
         }
     },

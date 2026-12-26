@@ -3,6 +3,7 @@
   "seed": 1,
   "ticks": 200,
   "sandbox": true,
+  "fog": false,
   "map": {
     "base": "broken_ridge",
     "trenches": [

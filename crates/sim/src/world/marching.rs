@@ -102,7 +102,10 @@ impl World {
                 let &Order::Move { group, .. } = order else {
                     break;
                 };
-                let (Some(from), Some(to)) = (self.target(last), self.target(order)) else {
+                let (Some(from), Some(to)) = (
+                    self.target(unit.owner, last),
+                    self.target(unit.owner, order),
+                ) else {
                     break;
                 };
                 let ahead = group

@@ -19,6 +19,7 @@ mod outlook;
 mod rests;
 mod route;
 mod tactics;
+mod watch;
 mod wrecks;
 
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
@@ -31,6 +32,7 @@ pub use guns::Stage;
 pub use orders::Offer;
 pub use outlook::Catch;
 pub use route::Route;
+pub use watch::Known;
 
 use crate::command::{Action, PlayerId, UnitId};
 use crate::cover::CoverMap;
@@ -53,6 +55,7 @@ use errand::Errand;
 use front::Front;
 use orders::Spot;
 use tactics::Threat;
+use watch::Fog;
 use wrecks::Wreck;
 
 const MAX_CRATER_RADIUS_CM: i32 = 1_500;
@@ -275,6 +278,7 @@ pub struct World {
     next_structure: u16,
     structure_changes: u32,
     clearing: Added<Clearing>,
+    fog: Added<Fog>,
     /// Oldest first.
     wrecks: VecDeque<Wreck>,
     /// Those who come later, soonest first.
@@ -311,6 +315,7 @@ impl World {
             next_structure: 0,
             structure_changes: 0,
             clearing: Added(None),
+            fog: Added(None),
             wrecks: VecDeque::new(),
             arrivals: VecDeque::new(),
             battle: None,
@@ -476,6 +481,7 @@ impl World {
                 let enemy = self.units.get(usize::from(target.0));
                 if units.is_empty()
                     || enemy.is_none_or(|e| e.owner == player || e.members.is_empty())
+                    || !self.sees_unit(player, *target)
                 {
                     return false;
                 }
@@ -611,6 +617,15 @@ impl World {
             Action::Spawn { kind, at_cm } => {
                 self.sandbox && self.drop_in(player, kind, Vec2::from_cm(*at_cm))
             }
+            Action::Fog { on } => {
+                match on {
+                    _ if !self.sandbox => {}
+                    false => self.lift_fog(),
+                    true if self.has_fog() => {}
+                    true => self.raise_fog(),
+                }
+                self.sandbox
+            }
         }
     }
 
@@ -633,6 +648,7 @@ impl World {
         if let Some(to) = nearest.filter(|_| charges).map(|e| e.pos) {
             self.order_move(&[unit], to, None, false, true, false);
         }
+        self.look_at_everybody();
         true
     }
 
@@ -678,6 +694,7 @@ impl World {
         self.move_everyone();
         self.dig_everyone();
         self.build_everyone();
+        self.look_around();
         self.fight();
         self.watch_places();
         self.finish_orders();

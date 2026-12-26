@@ -24,6 +24,7 @@ pub mod query;
 pub mod rng;
 pub mod scenario;
 pub mod session;
+pub mod sight;
 pub mod snapshot;
 pub mod structure;
 pub mod terrain;

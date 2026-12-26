@@ -120,6 +120,11 @@ pub enum Action {
         kind: String,
         at_cm: [i32; 2],
     },
+    /// Whether each side only knows of the enemies that it sees. Only obeyed in
+    /// scenarios marked `sandbox`.
+    Fog {
+        on: bool,
+    },
 }
 
 pub(crate) fn no(flag: &bool) -> bool {

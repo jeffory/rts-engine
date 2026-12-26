@@ -36,6 +36,10 @@ pub struct Scenario {
     /// Nobody shoots. For tests that are about something else.
     #[serde(default)]
     pub truce: bool,
+    /// Each side only knows of the enemies that it sees. Without it everybody is
+    /// seen by everybody, for tests that are about something else.
+    #[serde(default = "yes")]
+    pub fog: bool,
     /// Unit ids follow this order, starting at 0.
     pub units: Vec<UnitPlacement>,
     /// Finished ones that stand there from the start.
@@ -66,6 +70,10 @@ fn a_hundred() -> i32 {
 
 fn always() -> [u32; 2] {
     [100, 100]
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -199,6 +207,9 @@ impl Scenario {
         if let Some(hold) = &self.hold {
             world.begin_battle(hold);
         }
+        if self.fog {
+            world.raise_fog();
+        }
         Ok(world)
     }
 }
@@ -308,6 +319,19 @@ mod tests {
             .unwrap();
         assert_eq!(world.entities().len(), 1);
         assert_eq!(world.units()[0].owner.0, 1);
+    }
+
+    #[test]
+    fn there_is_fog_unless_a_scenario_says_otherwise() {
+        let units = r#""units":[{"player":0,"kind":"squad","at_cm":[1000,1000]},
+            {"player":1,"kind":"squad","at_cm":[20000,20000]}]"#;
+        let data = GameData::from_json(DATA).unwrap();
+        let sees = |more: &str| {
+            let s = scenario(&alloc::format!("{units}{more}")).unwrap();
+            s.build(&data, 1).unwrap().sees_unit(PlayerId(0), UnitId(1))
+        };
+        assert!(!sees(""));
+        assert!(sees(r#","fog":false"#));
     }
 
     #[test]

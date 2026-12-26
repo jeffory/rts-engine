@@ -1231,6 +1231,30 @@ A player can order fire at a place, whether anybody is there or not. This is for
 
 A mortar squad that shells a trench 84 m away, behind a ridge, kills the squad in it in 55% of the battles after 30 seconds, in 80% after 45, in 92% after a minute and in all after two (`scenarios/blind-shelling.json`, 40 battles). That is without anybody who sees the place. The other scenarios give exactly the same results as before.
 
+## Fog of war
+
+A side sees only what its own people see. The project owner chose how that looks, what stays of enemies who go out of sight, and how far everybody sees, from a mockup in the real game (issue #18).
+
+**Soldiers see 65 metres, scout cars 90 and tanks 50.** These are numbers in `data/units.json` (`sees_cm`). A tank shoots 60 metres, so it needs others who spot for it. Seeing as far as each one shoots was the first idea. Then nobody would ever need anybody else, and a scout car would be good for nothing.
+
+**A side fires at whatever anybody on it sees.** The shooter still needs a free line of fire of their own, and only mortars do not, as before. So it is one question that is asked once for each enemy and side, and not once for each shooter.
+
+**A cell is seen if a person who stood there would be.** Height and cover come from the same ground that stops shots, so hills, ruins, wrecks and structures hide what is behind them, and somebody deep in a trench or a crater looks over its edge. This makes sight a property of the ground. The page can therefore draw it, and nobody stands unseen on ground that is drawn as seen. The other way would have been to ask for each person whether their own head sticks out. That is a little more exact for creatures, which are lower than people, but nobody could see it coming.
+
+**The rays of sight go from cell to cell, in whole numbers.** Every cell of a square around the eyes belongs to exactly one of them. So the question for one cell and the one for all of them, which is what the page draws, follow the same steps and always give the same answer. A test compares the two on rough ground. A ray also looks at both cells where it goes past a corner, or it would slip through between the cells of a slanting wall.
+
+**Whoever is within three metres is always seen,** even behind a wall. Otherwise soldiers on both sides of one would not know of each other.
+
+**In a structure they look out to all sides,** although they shoot only through the openings. A squad that did not notice who comes to its back door would look broken. Those inside are seen as soon as the structure is.
+
+**Everybody is looked for five times a second, and counts as seen for 0.4 seconds.** Nobody flickers who walks along the edge of what is seen, and each tick does a quarter of the work.
+
+**A side remembers for 30 seconds where it lost sight of an enemy unit.** The mark goes at once if somebody looks at the place again, and if the unit was seen to die. An order to attack somebody goes on to that place, and ends there if nobody is found. A new one can only be given against somebody in sight.
+
+**All of this belongs to the state and to its hash.** Who is seen decides who is shot at. A battle without fog has the same hashes as before. Replays from before can only be played with the version that they are from.
+
+**`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

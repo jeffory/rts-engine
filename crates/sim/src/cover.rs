@@ -102,6 +102,11 @@ impl CoverMap {
     /// cover it climbs up just far enough to look over.
     pub fn lookout_cm(&self, pos: Vec2, standing_cm: i32) -> i32 {
         let (x, z) = self.cell(pos);
+        self.lookout_in(x, z, standing_cm)
+    }
+
+    /// The same for someone in this cell.
+    pub fn lookout_in(&self, x: usize, z: usize, standing_cm: i32) -> i32 {
         let rises = self.rises[z * self.size + x].map(|r| i32::from(r) * STEP_CM);
         let over = rises.into_iter().filter(|&r| r <= LOOK_OVER_CM);
         let over = over.max().unwrap_or(0) + HEAD_CM;

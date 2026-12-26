@@ -232,7 +232,8 @@ impl World {
             let target = self.entities.binary_search_by_key(&t, |e| e.id);
             target.is_ok_and(|t| {
                 let them = &self.entities[t];
-                (them.pos - me.pos).length() <= charge || self.in_range(weapon, me, them)
+                self.is_seen(self.units[usize::from(me.unit.0)].owner, them)
+                    && ((them.pos - me.pos).length() <= charge || self.in_range(weapon, me, them))
             })
         });
         if !still_there {
@@ -391,6 +392,9 @@ impl World {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
+        if !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
+            return false;
+        }
         if weapon.melee {
             return self.reaches(me, them);
         }
@@ -430,6 +434,9 @@ impl World {
     /// Whether anybody on the side of `me` is near enough to an enemy and sees
     /// this point of them. One pair of eyes for each squad is enough.
     pub(super) fn is_spotted(&self, me: &Entity, them: &Entity, seen: (Vec2, i32)) -> bool {
+        if self.has_fog() {
+            return self.is_seen(self.units[usize::from(me.unit.0)].owner, them);
+        }
         let (owner, range) = (self.owner(me), self.weapon_of(me).map(|w| w.range));
         self.units.iter().any(|u| {
             let spotter = u.members.first().map(|&m| &self.entities[self.index_of(m)]);

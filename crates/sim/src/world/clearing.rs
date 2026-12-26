@@ -518,7 +518,10 @@ impl World {
         };
         let nearest = grid.nearest_by_way(start, MOST_CELLS, free)?;
         let better = outlook().and_then(|outlook| {
-            let target = unit.orders.front().and_then(|order| self.target(order));
+            let target = unit
+                .orders
+                .front()
+                .and_then(|order| self.target(unit.owner, order));
             let open = outlook.ways_on(grid, start, target);
             let Outlook(then) = outlook;
             let good = |cell| !then.trapped(cell) && open.contains(&then.region(cell));

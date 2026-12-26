@@ -93,6 +93,7 @@ impl World {
         let near = |e: &Entity| {
             self.units[usize::from(e.unit.0)].owner != unit.owner
                 && (e.pos - me.pos).length() < Fx::from_cm(UPON_US_CM)
+                && self.is_seen(unit.owner, e)
         };
         unit.suppression >= SUPPRESSED || self.entities.iter().any(near)
     }

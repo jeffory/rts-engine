@@ -151,7 +151,7 @@ impl World {
                         queued: n > 0,
                         ..self.firing_from(me, at, stands)
                     }),
-                    _ => stands = self.target(order).or(stands),
+                    _ => stands = self.target(unit.owner, order).or(stands),
                 }
             }
         }

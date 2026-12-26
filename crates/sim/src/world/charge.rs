@@ -28,7 +28,9 @@ impl World {
     /// Whether a unit has to go right up to an enemy inside a structure,
     /// because nothing it has breaks the walls.
     pub(super) fn storms(&self, unit: usize, target: UnitId) -> bool {
-        let Some((_, kind)) = self.garrisoned(usize::from(target.0)) else {
+        let inside = self.garrisoned(usize::from(target.0));
+        let known = |_: &_| self.sees_unit(self.units[unit].owner, target);
+        let Some((_, kind)) = inside.filter(known) else {
             return false;
         };
         let weapons = &self.data.unit(self.units[unit].kind).weapons;
@@ -67,6 +69,7 @@ impl World {
             let their = &self.units[usize::from(them.unit.0)];
             let far = |a: Fx, b: Fx| a - b > kind.charge || b - a > kind.charge;
             if their.owner == unit.owner
+                || !self.is_seen(unit.owner, them)
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
                 || !self.data.unit(their.kind).armour.yields_to(weapon)

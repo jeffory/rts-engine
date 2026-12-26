@@ -282,10 +282,15 @@ impl World {
                 Order::FireAt { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
-                Order::Attack { target } => match self.place_of(target) {
-                    Some(at) => (self.way_in(target, start).unwrap_or(at), Vec2::ZERO),
-                    None => continue,
-                },
+                Order::Attack { target } => {
+                    let owner = self.units[i].owner;
+                    let Some(at) = self.known_place(owner, target) else {
+                        continue;
+                    };
+                    let seen = self.sees_unit(owner, target);
+                    let wall = seen.then(|| self.way_in(target, start)).flatten();
+                    (wall.unwrap_or(at), Vec2::ZERO)
+                }
                 Order::Build { structure, .. } | Order::Enter { structure } => {
                     let Some(s) = self.structure(structure) else {
                         continue;
@@ -362,8 +367,8 @@ impl World {
     }
 
     /// The places of a player's own soldiers, except of the units about to be
-    /// given new ones, and where the enemy is. Where the enemy means to go is
-    /// not known, and nobody is kept out of there.
+    /// given new ones, and where enemies are that the player sees. Where they
+    /// mean to go is not known, and nobody is kept out of there.
     pub(super) fn claims(&self, player: PlayerId, moving: &[usize]) -> Crowd {
         let mut leaving = alloc::vec![false; self.units.len()];
         for &i in moving {
@@ -372,7 +377,7 @@ impl World {
         let mut claims = Crowd::new(self.terrain.size() as i32);
         for (tag, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
-            if !leaving[unit] && e.berth.is_none() {
+            if !leaving[unit] && e.berth.is_none() && self.is_seen(player, e) {
                 let place = e.place().filter(|_| self.units[unit].owner == player);
                 claims.add(Circle {
                     tag,
@@ -577,7 +582,7 @@ impl World {
             };
             let done = match unit.orders.front() {
                 None => false,
-                Some(&Order::Attack { target }) => self.place_of(target).is_none(),
+                Some(&Order::Attack { target }) => self.known_place(unit.owner, target).is_none(),
                 Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Enter { structure }) => {
@@ -614,7 +619,7 @@ impl World {
             let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
             Some(s.site.door(kind))
         };
-        last.and_then(|order| self.target(order))
+        last.and_then(|order| self.target(unit.owner, order))
             .or_else(door)
             .or_else(|| self.place_of(unit.id))
             .unwrap_or(unit.post)
@@ -626,11 +631,11 @@ impl World {
         Some(self.entities[self.index_of(*first)].pos)
     }
 
-    /// Where an order leads. For a trench that is its far end.
-    pub(super) fn target(&self, order: &Order) -> Option<Vec2> {
+    /// Where an order of a player leads. For a trench that is its far end.
+    pub(super) fn target(&self, owner: PlayerId, order: &Order) -> Option<Vec2> {
         match order {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
-            Order::Attack { target } => self.place_of(*target),
+            Order::Attack { target } => self.known_place(owner, *target),
             Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
             Order::Build { structure, .. } | Order::Enter { structure } => {
                 let s = self.structure(*structure)?;

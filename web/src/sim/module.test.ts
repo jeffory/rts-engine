@@ -27,6 +27,8 @@ const SCENARIO = JSON.stringify({
   ticks: 100,
   map: { size_m: 128 },
   sandbox: true,
+  // They are 70 metres apart.
+  fog: false,
   units: [
     { player: 0, kind: "truck", at_cm: [1000, 2000] },
     { player: 1, kind: "squad", at_cm: [6000, 7000] },

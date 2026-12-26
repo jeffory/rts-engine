@@ -299,7 +299,9 @@ impl World {
         } else if !unit.halted && unit.quiet.is_multiple_of(QUIET_TICKS) {
             let post = unit.post;
             let moved = |at: Vec2| (at - post).length() > Fx::from_int(POST_REACH);
-            if wanted.and_then(|t| self.place_of(t)).is_some_and(moved) {
+            let owner = unit.owner;
+            let there = wanted.and_then(|t| self.known_place(owner, t));
+            if there.is_some_and(moved) {
                 self.begin_orders(&[i]);
             }
         }

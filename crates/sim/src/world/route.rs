@@ -64,7 +64,9 @@ impl World {
         let mut inside = self.garrisoned(i).is_some();
         for (n, order) in unit.orders.iter().enumerate() {
             let target = match order {
-                Order::Attack { target } if self.place_of(*target).is_none() => continue,
+                Order::Attack { target } if self.known_place(unit.owner, *target).is_none() => {
+                    continue;
+                }
                 Order::Attack { target } => Some(*target),
                 _ => None,
             };
@@ -107,7 +109,8 @@ impl World {
         hunt: Option<Hunt>,
         way: &mut Vec<Vec2>,
     ) -> bool {
-        let (Some(&from), Some(to)) = (way.last(), self.target(order)) else {
+        let (Some(&from), Some(to)) = (way.last(), self.target(self.units[unit].owner, order))
+        else {
             return false;
         };
         let grid = self.grid(self.units[unit].kind);
@@ -179,10 +182,16 @@ impl World {
             }
         }
         let ranges = guns.iter().filter_map(|g| Some(self.weapon_of(g)?.range));
+        // Nobody opens fire at those who are out of sight, so the way leads on
+        // to where they were last.
+        let owner = self.units[unit].owner;
         let enemies = self.units[usize::from(target.0)].members.iter();
+        let enemies = enemies.map(|&m| self.index_of(m));
         Some(Hunt {
             target,
-            enemies: enemies.map(|&m| self.index_of(m)).collect(),
+            enemies: enemies
+                .filter(|&e| self.is_seen(owner, &self.entities[e]))
+                .collect(),
             range: ranges.max()?,
             guns,
             spotted: RefCell::default(),

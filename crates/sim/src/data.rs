@@ -89,6 +89,9 @@ struct UnitDef {
     /// How high it sees and shoots from.
     #[serde(default = "eye_level")]
     eyes_cm: i32,
+    /// How far it sees.
+    #[serde(default = "as_far_as_a_soldier")]
+    sees_cm: i32,
     /// Looks for protected places by itself, and leans on things to fire over
     /// them.
     #[serde(default)]
@@ -108,6 +111,10 @@ fn a_hundred() -> i32 {
 
 fn eye_level() -> i32 {
     150
+}
+
+fn as_far_as_a_soldier() -> i32 {
+    6_500
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -140,6 +147,8 @@ pub struct UnitKind {
     pub health: i32,
     pub armour: Armour,
     pub eyes_cm: i32,
+    /// How far it sees, in whole metres.
+    pub sees: Unhashed<i32>,
     pub uses_cover: bool,
     pub suppressible: bool,
     /// One for each member that has one.
@@ -215,6 +224,11 @@ impl GameData {
                     fastest * 6 / 5
                 ));
             }
+            if !(500..=12_000).contains(&def.sees_cm) || def.sees_cm % 100 != 0 {
+                return Err(format!(
+                    "unit data: {name}: sees_cm must be 500 to 12000, in whole metres"
+                ));
+            }
             if !(0..=720).contains(&def.turret_deg_s) {
                 return Err(format!("unit data: {name}: turret_deg_s must be 0 to 720"));
             }
@@ -266,6 +280,7 @@ impl GameData {
                 health: def.health,
                 armour,
                 eyes_cm: def.eyes_cm,
+                sees: Unhashed(def.sees_cm / 100),
                 uses_cover: def.uses_cover,
                 suppressible: def.suppressible,
                 weapons: carried,
@@ -429,6 +444,17 @@ mod tests {
         assert_eq!(reach(near), Ok(Fx::from_int(40)));
         let far = r#""members":1,"movement":"foot","goes_on_cm":10001"#;
         assert!(reach(far).unwrap_err().contains("goes_on_cm"));
+    }
+
+    #[test]
+    fn everybody_sees_as_far_as_a_soldier_unless_the_data_says_otherwise() {
+        let sees = |fields: &str| with_unit(fields).map(|d| d.unit(0).sees.0);
+        assert_eq!(sees(r#""members":1,"movement":"foot""#), Ok(65));
+        let far = |cm: i32| format!(r#""members":1,"movement":"foot","sees_cm":{cm}"#);
+        assert_eq!(sees(&far(9_000)), Ok(90));
+        for bad in [400, 12_100, 6_550] {
+            assert!(sees(&far(bad)).unwrap_err().contains("sees_cm"));
+        }
     }
 
     #[test]
