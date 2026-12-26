@@ -5,7 +5,7 @@
 //! is brought up to date only around terrain chunks whose version changed.
 
 use crate::fx::{Fx, Vec2};
-use crate::hash::Added;
+use crate::hash::{Added, Unhashed};
 use crate::terrain::{CHUNK, Surface, Terrain};
 use alloc::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use alloc::string::String;
@@ -50,6 +50,8 @@ pub const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
 pub const OPEN_COST: i32 = 16;
 /// Region of cells in a hole so small that whoever is in it has to be let out.
 const TRAP: u32 = u32::MAX;
+/// In `NavGrid::drops`: the cell is one of so few that only a drop leads out.
+const SHELF: u8 = 0x10;
 /// Room on both sides of the way from one corner of a detour to the next. Less
 /// than half a cell, so that it fits through a gap of one.
 pub const ROOM_CM: i32 = 40;
@@ -73,6 +75,8 @@ enum Step {
     Climb,
     /// Too steep, but only earth. See `TRAP`.
     Scramble,
+    /// Too steep, and of rock or masonry. It can only be got down.
+    Sheer,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -84,6 +88,10 @@ pub struct NavGrid {
     /// Bits 0 to 3: that side is open. Bits 4 to 7: getting there is a climb,
     /// or if the side is not open, something only the trapped may do.
     links: Vec<u8>,
+    /// Bits 0 to 3: the ground falls away there over rock or masonry, too
+    /// steeply for all but those who have no other way out. See also `SHELF`.
+    /// All of this follows from the terrain, so it need not be hashed.
+    drops: Unhashed<Vec<u8>>,
     /// Terrain versions this grid is up to date with, one per chunk.
     seen: Vec<u32>,
     /// Counts the updates that changed something here.
@@ -105,6 +113,7 @@ impl NavGrid {
             size: terrain.size() as i32,
             cost: vec![0; cells],
             links: vec![0; cells],
+            drops: Unhashed(vec![0; cells]),
             seen: vec![0; terrain.versions().len()],
             changes: 0,
             regions: vec![0; cells],
@@ -185,6 +194,13 @@ impl NavGrid {
         self.links[cell as usize]
     }
 
+    /// Whether the trapped can get from a cell to the one on that side. They go
+    /// down over rock only if they have to.
+    fn lets_out(&self, cell: Cell, side: usize, has_to: bool) -> bool {
+        let falls = has_to && self.drops.0[cell as usize] & (1 << side) != 0;
+        self.links(cell) & (0x11 << side) != 0 || falls
+    }
+
     pub fn fits(&self, cell: Cell) -> bool {
         self.cost[cell as usize] != 0
     }
@@ -217,7 +233,11 @@ impl NavGrid {
 
     /// Whether another grid for the same class says the same of a cell.
     pub(crate) fn agrees_with(&self, other: &NavGrid, cell: Cell) -> bool {
-        let of = |grid: &NavGrid| (grid.cost[cell as usize], grid.links[cell as usize]);
+        let cell = cell as usize;
+        let of = |grid: &NavGrid| {
+            let drops = grid.drops.0[cell] & !SHELF;
+            (grid.cost[cell], grid.links[cell], drops)
+        };
         of(self) == of(other)
     }
 
@@ -225,6 +245,7 @@ impl NavGrid {
     pub(crate) fn learn(&mut self, from: &NavGrid, cell: Cell) {
         self.cost[cell as usize] = from.cost[cell as usize];
         self.links[cell as usize] = from.links[cell as usize];
+        self.drops.0[cell as usize] = from.drops.0[cell as usize] & !SHELF;
         self.changes += 1;
     }
 
@@ -259,18 +280,26 @@ impl NavGrid {
             *old = cost;
         }
         for (x, z) in around(reach + 1, self.size) {
-            let mut links = 0;
+            let (mut links, mut drops) = (0, 0);
             let fits = self.cost[(z * self.size + x) as usize] != 0;
             for (side, (dx, dz)) in SIDES.into_iter().enumerate() {
                 let open = fits && self.join(x + dx, z + dz).is_some_and(|n| self.fits(n));
-                links |= match self.judge_step(terrain, (x, z), (x + dx, z + dz)) {
+                let beside = (x + dx, z + dz);
+                links |= match self.judge_step(terrain, (x, z), beside) {
                     Step::Walk if open => 1 << side,
                     Step::Climb if open && self.def.climb_cost_cm == 0 => 1 << side,
                     Step::Climb if open => 0x11 << side,
                     Step::Blocked => 0,
+                    Step::Sheer => {
+                        let height = |(x, z)| terrain.height_cm(x as usize, z as usize);
+                        drops |= u8::from(height(beside) < height((x, z))) << side;
+                        0
+                    }
                     _ => 0x10 << side,
                 };
             }
+            let old = &mut self.drops.0[(z * self.size + x) as usize];
+            *old = *old & SHELF | drops;
             let old = &mut self.links[(z * self.size + x) as usize];
             changed |= *old != links;
             *old = links;
@@ -305,7 +334,7 @@ impl NavGrid {
         } else if step <= self.def.climb_step_cm && (loose(a) || loose(b)) {
             Step::Climb
         } else if solid(a) || solid(b) {
-            Step::Blocked
+            Step::Sheer
         } else {
             Step::Scramble
         }
@@ -325,7 +354,7 @@ impl NavGrid {
                     }
                     let bad = |to| {
                         let step = self.judge_step(terrain, (nx, nz), to);
-                        matches!(step, Step::Blocked | Step::Scramble)
+                        matches!(step, Step::Blocked | Step::Scramble | Step::Sheer)
                     };
                     if (nx < x + k && bad((nx + 1, nz))) || (nz < z + k && bad((nx, nz + 1))) {
                         return 0;
@@ -592,7 +621,7 @@ impl NavGrid {
             let trapped = self.trapped(cell);
             let open = |side: usize| match (links & (1 << side) != 0, links & (0x10 << side) != 0) {
                 (true, climb) => !climb || towards(ahead, side) > Fx::from_cm(CLIMB_ANGLE_CM),
-                (false, scramble) => scramble && trapped,
+                (false, scramble) => trapped && (scramble || self.must_drop(cell, side)),
             };
             let (low, high) = (Fx::from_int(index), Fx::from_int(index + 1));
             let mut to = at + delta;
@@ -627,6 +656,12 @@ impl NavGrid {
             }
         }
         (pos, climbed)
+    }
+
+    /// Whether the ground falls away on that side, and no way out leads over
+    /// earth.
+    fn must_drop(&self, cell: Cell, side: usize) -> bool {
+        self.drops.0[cell as usize] & (1 << side) != 0 && self.way_over(cell, false).is_none()
     }
 
     /// How many cells that pass the test each region has.
@@ -678,17 +713,27 @@ impl NavGrid {
             }
         }
         // Marked first, so that one hole does not count as the way out of another.
-        let holes: Vec<bool> = small.iter().map(|cells| self.has_way_out(cells)).collect();
-        for (cells, _) in small.iter().zip(holes).filter(|(_, hole)| *hole) {
+        let way = |cells: &Vec<Cell>| {
+            let mut ways = [false, true].into_iter();
+            ways.find(|&has_to| self.has_way_out(cells, has_to))
+        };
+        let ways: Vec<Option<bool>> = small.iter().map(way).collect();
+        self.drops.0.iter_mut().for_each(|drops| *drops &= !SHELF);
+        for (cells, has_to) in small.iter().zip(ways) {
             for &cell in cells {
-                self.regions[cell as usize] = TRAP;
+                match has_to {
+                    Some(false) => self.regions[cell as usize] = TRAP,
+                    Some(true) => self.drops.0[cell as usize] |= SHELF,
+                    None => {}
+                }
             }
         }
     }
 
-    /// Whether scrambling over earth leads from a small region to a bigger one.
-    /// A yard with a wall around it has no way out.
-    fn has_way_out(&self, region: &[Cell]) -> bool {
+    /// Whether scrambling over earth, and if it `has_to` be over rock down from
+    /// there, leads from a small region to a bigger one. A yard with a wall
+    /// around it has no way out.
+    fn has_way_out(&self, region: &[Cell], has_to: bool) -> bool {
         let own = self.regions[region[0] as usize];
         let mut seen: BTreeSet<Cell> = region.iter().copied().collect();
         let mut edge = region.to_vec();
@@ -703,7 +748,7 @@ impl NavGrid {
                 }
             }
             for side in 0..4 {
-                if self.links(cell) & (0x11 << side) != 0 {
+                if self.lets_out(cell, side, has_to) {
                     let next = self.beside(cell, side);
                     if seen.insert(next) {
                         edge.push(next);
@@ -726,8 +771,14 @@ impl NavGrid {
     }
 
     /// The shortest way over earth from a cell to where movement is normal
-    /// again. Empty if it already is, and `None` if walls or rock are in the way.
+    /// again, or if there is none, down over rock. Empty if it already is, and
+    /// `None` if walls or rock are in the way.
     pub fn way_out(&self, from: Cell) -> Option<Vec<Cell>> {
+        self.way_over(from, false)
+            .or_else(|| self.way_over(from, true))
+    }
+
+    fn way_over(&self, from: Cell, has_to: bool) -> Option<Vec<Cell>> {
         let mut came_from = BTreeMap::from([(from, from)]);
         let mut edge = vec![from];
         let mut looked_at = 0;
@@ -747,7 +798,7 @@ impl NavGrid {
                 break;
             }
             for side in 0..4 {
-                if self.links(cell) & (0x11 << side) != 0 {
+                if self.lets_out(cell, side, has_to) {
                     let next = self.beside(cell, side);
                     came_from.entry(next).or_insert_with(|| {
                         edge.push(next);
@@ -762,7 +813,9 @@ impl NavGrid {
     /// Whether something here has to get out before it can go anywhere: the
     /// ground changed under it, or it sits in a hole.
     pub fn trapped(&self, cell: Cell) -> bool {
-        !self.fits(cell) || self.regions[cell as usize] == TRAP
+        !self.fits(cell)
+            || self.regions[cell as usize] == TRAP
+            || self.drops.0[cell as usize] & SHELF != 0
     }
 
     pub fn region(&self, cell: Cell) -> u32 {
@@ -1014,6 +1067,101 @@ pub(crate) mod tests {
                 .unwrap();
             assert_ne!(grid.links(before) & (0x11 << side), 0);
             before = cell;
+        }
+    }
+
+    /// Level rock, with some of it at another height.
+    fn rock(size: usize, height: impl Fn(usize, usize) -> i32) -> Terrain {
+        let mut terrain = Terrain::flat(size);
+        for (x, z) in (0..size).flat_map(|z| (0..size).map(move |x| (x, z))) {
+            terrain.shape(x, z, height(x, z), Surface::Rock);
+        }
+        terrain
+    }
+
+    #[test]
+    fn a_shelf_of_rock_can_be_left_downwards_but_nobody_climbs_out_of_a_pit() {
+        let on = |x: usize, z: usize, way: i32| {
+            let inside = (30..36).contains(&x) && (30..36).contains(&z);
+            if inside { way } else { 0 }
+        };
+        for def in [foot(), wheels(), tracks()] {
+            // Whether it stands on a single cell or on some that it fits on.
+            for spot in [at(3_250, 3_250), at(3_050, 3_050)] {
+                let mut shelf = NavGrid::new(def.clone(), &rock(64, |x, z| on(x, z, 300)));
+                shelf.refresh_regions();
+                let cell = shelf.cell_at(spot);
+                assert!(shelf.trapped(cell));
+                assert_eq!(shelf.region_near(spot), shelf.region_near(at(500, 500)));
+                let mut pos = spot;
+                for _ in 0..40 {
+                    pos = shelf.slide(pos, at(-20, 0), Fx::ZERO, at(-100, 0)).0;
+                }
+                assert!(pos.x < Fx::from_int(29), "{pos:?}");
+                for _ in 0..60 {
+                    pos = shelf.slide(pos, at(20, 0), Fx::ZERO, at(100, 0)).0;
+                }
+                assert!(pos.x < Fx::from_int(30), "back up at {pos:?}");
+
+                let mut pit = NavGrid::new(def.clone(), &rock(64, |x, z| on(x, z, -300)));
+                pit.refresh_regions();
+                let way = pit.way_out(pit.cell_at(at(3_050, 3_050)));
+                let mut way = way.unwrap_or_default().into_iter();
+                assert!(way.all(|cell| pit.split(cell).0 >= 30), "a way up");
+                let mut pos = at(3_250, 3_250);
+                for _ in 0..40 {
+                    pos = pit.slide(pos, at(-20, 0), Fx::ZERO, at(-100, 0)).0;
+                }
+                assert!(pos.x >= Fx::from_int(30), "out at {pos:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_grid_learns_where_the_ground_falls_away_too() {
+        let on = |x: usize, z: usize| (30..36).contains(&x) && (30..36).contains(&z);
+        let mut now = NavGrid::new(wheels(), &rock(64, |x, z| if on(x, z) { 300 } else { 0 }));
+        let mut known = NavGrid::new(wheels(), &rock(64, |_, _| 0));
+        for cell in 0..64 * 64 {
+            known.learn(&now, cell);
+        }
+        now.refresh_regions();
+        known.refresh_regions();
+        assert!((0..64 * 64).all(|cell| known.trapped(cell) == now.trapped(cell)));
+        let on_top = now.cell_at(at(3_250, 3_250));
+        assert!(now.trapped(on_top) && known.way_out(on_top).is_some());
+    }
+
+    #[test]
+    fn whoever_can_get_out_over_earth_does_not_go_down_over_rock() {
+        // A ledge that falls away to the east over rock, close by, and to the
+        // west over earth, some way off.
+        let mut terrain = Terrain::flat(64);
+        for z in 0..64 {
+            for x in 20..32 {
+                terrain.shape(x, z, 300, Surface::Rock);
+            }
+            terrain.shape(20, z, 300, Surface::Soil);
+            terrain.shape(32, z, 0, Surface::Rock);
+        }
+        for z in [25, 38] {
+            for x in 20..33 {
+                terrain.shape(x, z, 900, Surface::Rock);
+            }
+        }
+        for def in [foot(), wheels(), tracks()] {
+            let mut grid = NavGrid::new(def, &terrain);
+            grid.refresh_regions();
+            let from = at(3_150, 3_250);
+            let way = grid.way_out(grid.cell_at(from)).expect("there is a way");
+            let end = grid.split(*way.last().unwrap());
+            assert!(end.0 < 20, "{end:?}");
+            // Nor can anyone be pushed over the edge.
+            let mut pos = from;
+            for _ in 0..40 {
+                pos = grid.slide(pos, at(20, 0), Fx::ZERO, at(100, 0)).0;
+            }
+            assert!(pos.x < Fx::from_int(32), "{pos:?}");
         }
     }
 

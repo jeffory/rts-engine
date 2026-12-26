@@ -104,6 +104,8 @@ These are the plan. An entry is revised here if building it proves it wrong.
 
 **Anyone in a hole they could not leave may scramble out over earth.** A heavy crater is too steep for a vehicle, and one caught inside would be stuck for good. This does not apply to masonry or rock. The limit is a hole of 150 cells.
 
+**Whoever has no other way out may go down over rock, but never up.** A shell can blow away the ground beside someone who stands on rock at the foot of the ridge. Then they are on a ledge, a metre or more above the crater and too steep on every side, and stood there for good. Almost all failures of `passing` were of this kind. Down is enough, because a ledge is above something. Up would let them climb the ridge, or out of a pit of rock. As long as a way out leads over earth, they take that one, however far it is, and nobody can push them over the edge either. Turning rock to earth where a shell hits it was the other choice, but then shells could open the ridge.
+
 **A group keeps its arrangement, and every member gets a place of its own.** Places are free of other claims and in a straight line from where the route ends. A claim is the place that a soldier of the same player has or goes to. An enemy only takes up the room where it is. Otherwise a squad with orders to storm a trench would keep the defenders out of all the good places there while it is still far away, and the preview would give away where it goes. Close to its place, a unit that cannot see it searches for a short way round, limited to 1,500 cells and six searches per tick. The flow field leads to the end of the route and not to each place.
 
 **Avoidance is leaning away and pushing apart.** People and vehicles steer around others ahead of them, and overlapping bodies are then moved apart by weight, in three rounds. Two that meet head on pick sides from their directions, or both would dodge the same way. Units standing about give way to their own side. ORCA and similar methods, which predict collisions, solve a small optimisation problem per unit. That is harder to get right in fixed point, and dense crowds in narrow gaps are a known weakness of theirs. They were not tried here.
@@ -1186,7 +1188,7 @@ Known limits:
 - An attack on a chosen enemy is not together. There everybody stops where they can shoot, and that is another place for each.
 - Units that are up to 60 metres apart arrive at the same time. Those who are near the place already go there at half speed.
 - Infantry climbs low walls that vehicles drive round. Then the group splits on the way, and still arrives together.
-- A scout car can get stuck for good at the edge of a crater. It wants to drive through, stands there, and finds no way round. All failures of `passing` are of this kind, before and now, and most are at the same place to the centimetre. The rest of the group does not wait for it.
+- Two vehicles that meet between two craters, where there is room for only one, can hold each other up for good. The rest of the group does not wait for them.
 - Groups are not kept apart from others. Two groups in a narrow gap still push through each other.
 
 ## Firing at a place

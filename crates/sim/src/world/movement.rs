@@ -615,7 +615,7 @@ mod tests {
     use crate::command::{Action, PlayerId, UnitId};
     use crate::data::GameData;
     use crate::fx::{Fx, Vec2};
-    use crate::terrain::Terrain;
+    use crate::terrain::{Surface, Terrain};
     use crate::testing::DATA;
     use crate::world::World;
     use alloc::vec;
@@ -1041,6 +1041,28 @@ mod tests {
         go(&mut w, 0, &[truck], [10_000, 10_000]);
         settle(&mut w, 600);
         assert!(furthest(&w, &[truck], [10_000, 10_000]) < 100);
+    }
+
+    #[test]
+    fn whoever_shells_leave_on_a_ledge_of_rock_gets_down_from_it() {
+        for kind in ["truck", "tank", "squad"] {
+            for drop in [80, 150, 300] {
+                // At the foot of a ridge, with a crater in front of it.
+                let mut terrain = Terrain::flat(64);
+                for z in 0..64 {
+                    for x in 32..64 {
+                        terrain.shape(x, z, 1_000, Surface::Rock);
+                    }
+                }
+                terrain.shape(32, 32, drop, Surface::Rock);
+                let mut w = world(terrain);
+                let unit = spawn(&mut w, 0, kind, [2_500, 3_250]);
+                w.entities[0].pos = Vec2::from_cm([3_250, 3_250]);
+                go(&mut w, 0, &[unit], [1_000, 3_250]);
+                settle(&mut w, 300);
+                assert!(furthest(&w, &[unit], [1_000, 3_250]) < 400, "{kind} {drop}");
+            }
+        }
     }
 
     #[test]
