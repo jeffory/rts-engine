@@ -95,10 +95,19 @@ impl MapDef {
         for wall in base.walls.iter().chain(&self.walls) {
             wall.build(&mut terrain);
         }
-        for line in base.trenches.iter().chain(&self.trenches) {
+        for line in self.all_trenches(maps) {
             terrain.dig_trench(line);
         }
         Ok(terrain)
+    }
+
+    /// Its own trenches, and those of the map it is based on.
+    pub fn all_trenches<'a>(
+        &'a self,
+        maps: &'a BTreeMap<String, MapDef>,
+    ) -> impl Iterator<Item = &'a Line> {
+        let base = self.base.as_ref().and_then(|name| maps.get(name));
+        base.into_iter().chain([self]).flat_map(|map| &map.trenches)
     }
 }
 

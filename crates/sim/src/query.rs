@@ -15,7 +15,7 @@ use serde::Deserialize;
 pub enum Query {
     /// Where units are going. See `write_routes`.
     Routes { units: Vec<UnitId> },
-    /// All unfinished trenches. See `write_trench`.
+    /// All trenches that are unfinished or damaged. See `write_trench`.
     Trenches,
     /// What a trench along this line would be, as if it were one of them.
     TrenchPreview {
@@ -78,10 +78,12 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             for TrenchPlan {
                 id,
                 owner,
+                finished,
                 sections,
-            } in world.trenches()
+            } in world.trenches_to_dig()
             {
-                let head = [i32::from(id.0), i32::from(owner.0)];
+                let owner = owner.map_or(-1, |player| i32::from(player.0));
+                let head = [i32::from(id.0), owner, i32::from(*finished)];
                 let obstacles = world.obstacles_to_digging(*id);
                 write_trench(world.terrain(), head, sections, obstacles, out);
             }
@@ -89,7 +91,7 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
         Query::TrenchPreview { player, line_cm } => {
             let sections = lay_out(world.terrain(), line_cm);
             let obstacles = world.look_at_line(*player, &sections);
-            write_trench(world.terrain(), [-1, -1], &sections, &obstacles, out);
+            write_trench(world.terrain(), [-1, -1, 0], &sections, &obstacles, out);
         }
         Query::Structures => {
             for structure in world.structures() {
@@ -250,13 +252,14 @@ fn write_routes(world: &World, units: &[UnitId], out: &mut Vec<i32>) {
     }
 }
 
-/// Its id and owner, how much of it is dug in percent, the number of sections,
-/// then five words for each: x and z in centimetres, the way it runs as
-/// x | z << 16 where 1 is 16384, how far it still has to go down in
-/// centimetres, which is -1 where nothing can be dug, and what is in the way.
+/// Its id, its owner or -1, whether it was finished once, how much of it is dug
+/// in percent, the number of sections, then five words for each: x and z in
+/// centimetres, the way it runs as x | z << 16 where 1 is 16384, how far it
+/// still has to go down in centimetres, which is -1 where nothing can be dug,
+/// and what is in the way.
 fn write_trench(
     terrain: &Terrain,
-    head: [i32; 2],
+    head: [i32; 3],
     sections: &[Section],
     obstacles: &[Option<Obstacle>],
     out: &mut Vec<i32>,
@@ -510,11 +513,11 @@ mod tests {
         .unwrap();
         answer(&world, &query, &mut out);
         // Of 19 sections that can be dug, three are in the trench already.
-        assert_eq!(out[..4], [-1, -1, 15, 20]);
-        assert_eq!(out.len(), 4 + 5 * 20);
-        let left = |metre: usize| out[4 + 5 * (metre - 15) + 3];
+        assert_eq!(out[..5], [-1, -1, 0, 15, 20]);
+        assert_eq!(out.len(), 5 + 5 * 20);
+        let left = |metre: usize| out[5 + 5 * (metre - 15) + 3];
         assert_eq!((left(16), left(20), left(30)), (TRENCH_DEPTH_CM, -1, 0));
-        assert_eq!(out[4..7], [1_550, 3_050, 16_384]);
+        assert_eq!(out[5..8], [1_550, 3_050, 16_384]);
     }
 
     #[test]
@@ -531,7 +534,7 @@ mod tests {
         world.apply(PlayerId(0), &dig);
         let mut out = Vec::new();
         answer(&world, &Query::Trenches, &mut out);
-        assert_eq!(out[..4], [0, 0, 0, 4]);
+        assert_eq!(out[..5], [0, 0, 0, 0, 4]);
         let mut changes = world.trench_changes();
         let mut steps = alloc::vec![0];
         for _ in 0..600 {
@@ -541,13 +544,39 @@ mod tests {
             let told = world.trench_changes() != changes;
             assert!(told || out == before, "the page would miss this");
             changes = world.trench_changes();
-            steps.extend(out.get(2));
+            steps.extend(out.get(3));
         }
         assert!(out.is_empty());
         // How far it has come, and never all the way while there is work left.
         assert!(steps.is_sorted() && steps.iter().all(|percent| *percent < 100));
         steps.dedup();
         assert!(steps.len() > 8 && steps.last() > Some(&80), "{steps:?}");
+    }
+
+    #[test]
+    fn a_finished_trench_is_listed_while_it_is_damaged() {
+        let mut terrain = Terrain::flat(64);
+        let line = [[2_000, 3_050], [2_400, 3_050]];
+        terrain.dig_trench(&line);
+        let mut world = World::new(
+            GameData::from_json(crate::testing::DATA).unwrap(),
+            terrain,
+            1,
+        );
+        world.allow_sandbox();
+        world.note_trench(&line);
+        assert!(numbers(&world, "\"trenches\"").is_empty());
+        let before = world.trench_changes();
+        let blast = Action::Explode {
+            at_cm: [2_200, 3_050],
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        world.apply(PlayerId(0), &blast);
+        assert_ne!(world.trench_changes(), before, "the page would miss this");
+        let out = numbers(&world, "\"trenches\"");
+        assert_eq!(out[1..3], [-1, 1]);
+        assert!((1..100).contains(&out[3]) && out[4] == 4, "{out:?}");
     }
 
     fn numbers(world: &World, query: &str) -> Vec<i32> {
@@ -582,7 +611,7 @@ mod tests {
         let line = |z: i32| {
             let ask =
                 format!(r#"{{"trench_preview":{{"player":0,"line_cm":[[5000,{z}],[7000,{z}]]}}}}"#);
-            let sections: Vec<i32> = numbers(&w, &ask)[4..].to_vec();
+            let sections: Vec<i32> = numbers(&w, &ask)[5..].to_vec();
             sections.chunks(5).map(|s| s[4]).collect::<Vec<i32>>()
         };
         assert!(line(3_050).iter().all(|&word| word == 0));

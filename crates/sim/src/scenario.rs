@@ -151,6 +151,9 @@ impl Scenario {
 
     pub fn build(&self, data: &GameData, seed: u64) -> Result<World, String> {
         let mut world = World::new(data.clone(), self.map.build(data.maps())?, seed);
+        for line in self.map.all_trenches(data.maps()) {
+            world.note_trench(line);
+        }
         if self.sandbox {
             world.allow_sandbox();
         }
@@ -286,6 +289,7 @@ fn finished_at(world: &World, at_cm: [i32; 2]) -> Option<&Structure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::Action;
     use crate::data::GameData;
     use crate::testing::DATA;
     use alloc::string::String;
@@ -406,5 +410,25 @@ mod tests {
             .build(&GameData::from_json(data).unwrap(), 1)
             .unwrap();
         assert_eq!(world.terrain().size(), 96);
+    }
+
+    #[test]
+    fn trenches_of_a_map_and_of_its_base_are_known_so_that_they_can_be_mended() {
+        let json = r#"{"name":"t","seed":1,"ticks":1,"sandbox":true,"units":[],
+            "map":{"base":"field","trenches":[[[2000,6050],[3000,6050]]]}}"#;
+        let data = r#"{"units":{},"movement":{},
+            "maps":{"field":{"size_m":96,"trenches":[[[2000,2050],[3000,2050]]]}}}"#;
+        let data = GameData::from_json(data).unwrap();
+        let mut world = Scenario::from_json(json).unwrap().build(&data, 1).unwrap();
+        for (known, z) in [2_050, 6_050].into_iter().enumerate() {
+            assert_eq!(world.trenches_to_dig().count(), known);
+            let blast = Action::Explode {
+                at_cm: [2_500, z],
+                radius_cm: 180,
+                depth_cm: 55,
+            };
+            assert!(world.apply(PlayerId(0), &blast));
+        }
+        assert_eq!(world.trenches_to_dig().count(), 2);
     }
 }

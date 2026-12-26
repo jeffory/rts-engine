@@ -8,8 +8,8 @@ use super::{Entity, Order, Task, World};
 use crate::command::PlayerId;
 use crate::fx::{Fx, Turn, Vec2};
 use crate::terrain::Surface;
-use crate::trench::{Section, TrenchId, TrenchPlan, lay_out};
-use alloc::collections::BTreeMap;
+use crate::trench::{self, Section, TrenchId, TrenchPlan, lay_out};
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 /// Close enough to a spot to dig there.
@@ -33,6 +33,8 @@ const STAND_BY_CM: i32 = 600;
 /// Ticks between two looks of a waiting unit at whether there is room now.
 const LOOK_TICKS: u32 = 5;
 const MOST_PLANS_PER_PLAYER: usize = 64;
+/// How often someone sets off for a section before leaving it to others.
+const MOST_TRIES: usize = 3;
 
 type Cell = (u16, u16);
 
@@ -59,13 +61,20 @@ struct Offer {
 }
 
 impl World {
-    pub fn trenches(&self) -> &[TrenchPlan] {
-        &self.trenches
+    /// Those that somebody ordered and that are not finished.
+    pub fn trenches(&self) -> Vec<&TrenchPlan> {
+        self.trenches.iter().filter(|p| !p.finished).collect()
     }
 
-    /// Goes up whenever a plan is added, dropped or worked on.
+    /// The same, and finished ones that are damaged.
+    pub fn trenches_to_dig(&self) -> impl Iterator<Item = &TrenchPlan> {
+        let all = self.trenches.iter();
+        all.filter(|p| !p.finished || p.needs_work(&self.terrain))
+    }
+
+    /// Goes up whenever a trench is planned, dropped, worked on or hit.
     pub fn trench_changes(&self) -> u32 {
-        self.trench_changes
+        self.trench_changes + self.trench_hits.0
     }
 
     /// Makes a plan, unless there is nothing to dig along the line.
@@ -75,37 +84,88 @@ impl World {
         line_cm: &[[i32; 2]],
     ) -> Option<TrenchId> {
         let sections = lay_out(&self.terrain, line_cm);
-        let owned = self.trenches.iter().filter(|p| p.owner == owner).count();
+        let plans = self.trenches().into_iter();
+        let owned = plans.filter(|p| p.owner == Some(owner)).count();
         if owned >= MOST_PLANS_PER_PLAYER || !sections.iter().any(|s| s.is_open(&self.terrain)) {
             return None;
         }
+        self.add_trench(owner, false, sections)
+    }
+
+    fn add_trench(
+        &mut self,
+        owner: PlayerId,
+        finished: bool,
+        sections: Vec<Section>,
+    ) -> Option<TrenchId> {
         let id = TrenchId(self.next_trench);
-        self.next_trench = self.next_trench.checked_add(1)?;
+        if self.trenches.iter().any(|p| p.id == id) {
+            return None;
+        }
+        self.next_trench += 1;
         self.trenches.push(TrenchPlan {
             id,
-            owner,
+            owner: Some(owner),
+            finished,
             sections,
         });
         self.trench_changes += 1;
         Some(id)
     }
 
-    /// Drops a plan. What has been dug stays as it is.
-    pub(super) fn abandon_trench(&mut self, owner: PlayerId, id: TrenchId) -> bool {
-        let before = self.trenches.len();
-        self.trenches.retain(|p| p.id != id || p.owner != owner);
-        let dropped = self.trenches.len() < before;
-        self.trench_changes += u32::from(dropped);
-        dropped
+    /// Remembers a trench that is there from the beginning, so that it can be
+    /// mended. These are numbered from the top, which leaves those that people
+    /// dig the same numbers as on a map without any.
+    pub(crate) fn note_trench(&mut self, line_cm: &[[i32; 2]]) {
+        let noted = self.trenches.iter().filter(|p| p.owner.is_none()).count();
+        self.trenches.push(TrenchPlan {
+            id: TrenchId(u16::MAX - noted as u16),
+            owner: None,
+            finished: true,
+            sections: lay_out(&self.terrain, line_cm),
+        });
     }
 
+    /// Drops a plan. What has been dug stays as it is, and is a trench of its
+    /// own from now on.
+    pub(super) fn abandon_trench(&mut self, owner: PlayerId, id: TrenchId) -> bool {
+        let mut plans = self.trenches.iter();
+        let plan = plans.position(|p| p.id == id && p.owner == Some(owner) && !p.finished);
+        let Some(plan) = plan else {
+            return false;
+        };
+        let mut sections = self.trenches.remove(plan).sections;
+        self.trench_changes += 1;
+        sections.retain(|s| s.valid && s.is_done(&self.terrain));
+        if !sections.is_empty() {
+            self.add_trench(owner, true, sections);
+        }
+        true
+    }
+
+    /// A trench, if there is anything to dig.
     pub(super) fn plan(&self, id: TrenchId) -> Option<&TrenchPlan> {
-        self.trenches.iter().find(|p| p.id == id)
+        let plan = self.trenches.iter().find(|p| p.id == id);
+        plan.filter(|p| p.needs_work(&self.terrain))
+    }
+
+    /// Whether a player can send people to dig there. Anybody can mend one that
+    /// is finished.
+    pub(super) fn may_dig(&self, player: PlayerId, id: TrenchId) -> bool {
+        self.plan(id)
+            .is_some_and(|p| p.finished || p.owner == Some(player))
     }
 
     /// Where a unit that is told to dig sets off from. It digs from inside if
     /// at least half of it is in a trench now.
     pub(super) fn begin_digging(&mut self, unit: usize) -> Vec2 {
+        if let Some(&Order::Dig { trench }) = self.units[unit].orders.front()
+            && let Some(plan) = self.trenches.iter_mut().find(|p| p.id == trench)
+        {
+            let owner = Some(self.units[unit].owner);
+            self.trench_changes += u32::from(plan.owner != owner);
+            plan.owner = owner;
+        }
         let members = &self.units[unit].members;
         let places = members.iter().map(|&m| self.entities[self.index_of(m)].pos);
         let below: Vec<Vec2> = places.filter(|&at| self.is_dug(cell_at(at))).collect();
@@ -128,8 +188,10 @@ impl World {
     ) -> Option<Vec2> {
         let taken = self.taken(plan.id);
         let blocked = self.obstacles_in(plan);
+        let members = &self.units[unit].members;
+        let useful = |k| members.iter().any(|&m| self.may_try(self.index_of(m), k));
         let inside = self.units[unit].inside == Some(true);
-        let below = || self.below(plan, &blocked, from, FAR_STEPS);
+        let below = || self.below(plan, &blocked, from, FAR_STEPS, useful);
         let below = inside.then(below).flatten();
         if let Some(Below { steps, ends }) = below {
             let doors = ends.iter().flat_map(|end| {
@@ -143,6 +205,7 @@ impl World {
             s.is_open(&self.terrain)
                 && blocked[*k].is_none()
                 && free_spot(*k, s, &taken).is_some()
+                && useful(*k)
                 && reachable(s.at)
         });
         open.min_by_key(|(k, s)| ((s.at - from).length(), *k))
@@ -198,7 +261,9 @@ impl World {
                 break;
             };
             let e = free.swap_remove(f);
-            let below = self.is_dug(cell_at(self.entities[e].pos)) && self.is_dug(cell_at(task.at));
+            let below = self.is_dug(cell_at(self.entities[e].pos))
+                && self.is_dug(cell_at(task.at))
+                && self.tries(e, task.section.into()) == 0;
             self.entities[e].start(task, below);
         }
         let mut waiting = false;
@@ -221,18 +286,20 @@ impl World {
         let taken = self.taken(trench);
         let unit = &self.units[usize::from(self.entities[e].unit.0)];
         if unit.inside == Some(true) && self.is_dug(cell_at(near)) {
-            let below = self.below(plan, blocked, near, NEAR_STEPS)?;
+            let useful = |k| self.may_try(e, k);
+            let below = self.below(plan, blocked, near, NEAR_STEPS, useful)?;
             return self.offer_below(e, &below, &taken);
         }
         let grid = self.grid(unit.kind);
         let reachable = |at| grid.straight(near, at, true);
-        self.offer_above(plan, blocked, &taken, near, reachable)
+        self.offer_above(e, plan, blocked, &taken, near, reachable)
     }
 
     /// The best spot on a section that can be walked to straight from a point:
     /// one where nobody digs yet, or else beside somebody.
     fn offer_above(
         &self,
+        e: usize,
         plan: &TrenchPlan,
         blocked: &[Option<Obstacle>],
         taken: &[Task],
@@ -242,8 +309,8 @@ impl World {
         let mut best: Option<Offer> = None;
         for (k, section) in plan.sections.iter().enumerate() {
             let distance = (section.at - near).length();
-            let dug = blocked[k].is_none() && section.is_open(&self.terrain);
-            if distance > Fx::from_cm(STRETCH_CM) || !dug {
+            let useful = blocked[k].is_none() && section.is_open(&self.terrain);
+            if distance > Fx::from_cm(STRETCH_CM) || !useful || !self.may_try(e, k) {
                 continue;
             }
             let rank = (busy_with(k, taken), distance);
@@ -302,7 +369,8 @@ impl World {
         }
         let on_the_way = me.below && me.goal.is_some();
         let plan = self.plan(trench);
-        let below = plan.and_then(|p| self.below(p, blocked, near, NEAR_STEPS));
+        let useful = |k| self.may_try(e, k);
+        let below = plan.and_then(|p| self.below(p, blocked, near, NEAR_STEPS, useful));
         let Some(below) = below else {
             return on_the_way;
         };
@@ -328,12 +396,14 @@ impl World {
     }
 
     /// The trench around a point, if one is there that this plan goes on from.
+    /// `useful` says which sections matter.
     fn below(
         &self,
         plan: &TrenchPlan,
         blocked: &[Option<Obstacle>],
         from: Vec2,
         most: u16,
+        useful: impl Fn(usize) -> bool,
     ) -> Option<Below> {
         let start = cell_at(from);
         if !self.is_dug(start) {
@@ -357,7 +427,8 @@ impl World {
             }
         }
         let open = plan.sections.iter().enumerate();
-        let open = open.filter(|&(k, s)| blocked[k].is_none() && s.is_open(&self.terrain));
+        let open =
+            open.filter(|&(k, s)| blocked[k].is_none() && s.is_open(&self.terrain) && useful(k));
         let ends = open.map(|(section, s)| {
             let doors = s.floor_and_edge().filter(|cell| steps.contains_key(cell));
             let doors = doors.collect();
@@ -365,6 +436,43 @@ impl World {
         });
         let ends: Vec<End> = ends.filter(|end| !end.doors.is_empty()).collect();
         (!ends.is_empty()).then_some(Below { steps, ends })
+    }
+
+    /// How often someone could not get to a section to dig it.
+    fn tries(&self, e: usize, section: usize) -> usize {
+        let me = &self.entities[e];
+        let missed = self.units[usize::from(me.unit.0)].missed.0.iter().flatten();
+        let same = missed.filter(|&&(who, k)| who == me.id && usize::from(k) == section);
+        same.count()
+    }
+
+    fn may_try(&self, e: usize, section: usize) -> bool {
+        self.tries(e, section) < MOST_TRIES
+    }
+
+    /// Someone does not get any closer to where they were to dig. They try
+    /// again, over the top if need be, and in the end leave it to others.
+    pub(super) fn miss(&mut self, e: usize) {
+        let me = &mut self.entities[e];
+        let Some(task) = me.task.take() else {
+            me.head_for(None);
+            return;
+        };
+        let unit = &mut self.units[usize::from(me.unit.0)];
+        let missed = unit.missed.0.get_or_insert_default();
+        missed.push((me.id, task.section));
+        if self.may_try(e, task.section.into()) {
+            self.entities[e].start(task, false);
+        } else {
+            self.entities[e].head_for(None);
+        }
+    }
+
+    /// Whether someone is still too far from where they are to dig.
+    pub(super) fn is_out_of_reach(&self, e: usize) -> bool {
+        let me = &self.entities[e];
+        me.task
+            .is_some_and(|task| (me.pos - task.at).length() > Fx::from_cm(REACH_CM))
     }
 
     /// Whether someone is in a trench and stays in there to dig.
@@ -405,7 +513,9 @@ impl World {
             let Some(&Order::Dig { trench }) = self.units[i].orders.front() else {
                 continue;
             };
-            let Some(plan) = self.trenches.iter().position(|p| p.id == trench) else {
+            let terrain = &self.terrain;
+            let mut plans = self.trenches.iter();
+            let Some(plan) = plans.position(|p| p.id == trench && p.needs_work(terrain)) else {
                 self.units[i].waiting = false;
                 done_here.push(i);
                 continue;
@@ -436,15 +546,29 @@ impl World {
                 done_here.push(i);
             }
         }
-        let terrain = &self.terrain;
-        let before = self.trenches.len();
-        self.trenches
-            .retain(|p| p.sections.iter().any(|s| s.is_open(terrain)));
-        self.trench_changes += (before - self.trenches.len()) as u32;
+        let ends = |p: &&TrenchPlan| !p.finished && !p.needs_work(&self.terrain);
+        let ended: Vec<TrenchId> = self.trenches.iter().filter(ends).map(|p| p.id).collect();
+        ended.into_iter().for_each(|id| self.finish_trench(id));
         // There may be more to do further along. If not, the order is over.
         if !done_here.is_empty() {
             self.begin_orders(&done_here);
         }
+    }
+
+    /// From now on this one stands for those that it was dug over.
+    fn finish_trench(&mut self, id: TrenchId) {
+        let floor = |p: &TrenchPlan| -> BTreeSet<Cell> {
+            let cells = p.sections.iter().flat_map(|s| s.cells(false));
+            cells.copied().collect()
+        };
+        let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
+            return;
+        };
+        plan.finished = true;
+        let dug = floor(plan);
+        self.trenches
+            .retain(|p| p.id == id || !p.finished || !floor(p).is_subset(&dug));
+        self.trench_changes += 1;
     }
 
     /// Whether a unit can do nothing about a trench until somebody leaves.
@@ -462,7 +586,7 @@ impl World {
         let kind = self.data.unit(self.units[unit].kind);
         let blocked = self.obstacles_in(&self.trenches[plan]);
         let blocked = blocked[usize::from(task.section)].is_some();
-        let section = &mut self.trenches[plan].sections[usize::from(task.section)];
+        let section = &self.trenches[plan].sections[usize::from(task.section)];
         let me = &mut self.entities[e];
         if blocked || !section.is_open(&self.terrain) {
             (me.task, me.goal, me.below) = (None, None, false);
@@ -474,7 +598,14 @@ impl World {
             if me.below {
                 look_at(me, section, kind.turn_per_tick);
             }
-            if section.dig(&mut self.terrain, kind.digs_per_tick) {
+            let (terrain, section) = (&mut self.terrain, usize::from(task.section));
+            if trench::dig(
+                &mut self.trenches,
+                plan,
+                section,
+                terrain,
+                kind.digs_per_tick,
+            ) {
                 self.trench_changes += 1;
             }
         }
@@ -533,6 +664,8 @@ mod tests {
     use crate::command::{Action, PlayerId, UnitId};
     use crate::data::GameData;
     use crate::fx::{Fx, Vec2};
+    use crate::hash::state_hash;
+    use crate::rng::Rng;
     use crate::terrain::{Surface, TRENCH_DEPTH_CM, Terrain};
     use crate::testing::DATA;
     use crate::trench::TrenchId;
@@ -953,6 +1086,260 @@ mod tests {
         run(&mut w, 60);
         for e in w.entities().iter().filter(|e| e.is_working()) {
             assert!(e.facing.x > Fx::from_cm(70), "{:?}", e.facing);
+        }
+    }
+
+    /// Turns the floor of a trench into broken ground that is as deep.
+    fn scorch(terrain: &mut Terrain, cells: &[(usize, usize)]) {
+        for &(x, z) in cells {
+            terrain.move_earth(x, z, terrain.height_cm(x, z), Surface::Scorched);
+        }
+    }
+
+    #[test]
+    fn those_who_cannot_get_there_through_the_trench_go_over_the_top() {
+        let mut terrain = Terrain::flat(96);
+        terrain.dig_trench(&LINE);
+        // One cell is left on this side, and one on the other. Nobody gets
+        // through there without a foot on the broken ground.
+        scorch(&mut terrain, &[(40, 50), (40, 51), (42, 49), (42, 50)]);
+        for from in [3_350, 3_550] {
+            let mut w = world(terrain.clone());
+            let sappers = spawn(&mut w, "sappers", [4_000, 5_050]);
+            put_below(&mut w, sappers, [from, 5_050]);
+            assert!(dig(&mut w, &[sappers], &[[5_000, 5_050], [5_300, 5_050]]));
+            finish(&mut w, &[sappers], 2_000);
+            assert!(w.trenches().is_empty());
+        }
+    }
+
+    #[test]
+    fn nobody_tries_for_ever_to_get_where_they_cannot_get() {
+        for (from, inside) in [([4_400, 4_600], false), ([4_350, 5_050], true)] {
+            let mut w = with_trench();
+            let sappers = spawn(&mut w, "sappers", from);
+            if inside {
+                put_below(&mut w, sappers, from);
+            }
+            assert!(dig(&mut w, &[sappers], &[[5_000, 5_050], [5_200, 5_050]]));
+            // Whatever it is that holds them there.
+            let held = positions(&w, sappers);
+            let mut ticks = 0;
+            while !w.unit_is_idle(sappers) {
+                w.step();
+                for (e, &at) in w.entities.iter_mut().zip(&held) {
+                    e.pos = at;
+                }
+                ticks += 1;
+                assert!(ticks < 3_000, "they still try, inside: {inside}");
+            }
+            assert_eq!(w.trenches().len(), 1, "the plan stays for others");
+        }
+    }
+
+    fn mend(w: &mut World, player: u8, units: &[UnitId], trench: TrenchId) -> bool {
+        let action = Action::ResumeDigging {
+            units: units.to_vec(),
+            trench,
+            queue: false,
+        };
+        w.apply(PlayerId(player), &action)
+    }
+
+    fn shell(w: &mut World, at_cm: [i32; 2]) {
+        let (radius_cm, depth_cm) = (180, 55);
+        let action = Action::Explode {
+            at_cm,
+            radius_cm,
+            depth_cm,
+        };
+        assert!(w.apply(PlayerId(0), &action));
+    }
+
+    /// Throws earth onto the floor of the trench along `LINE`.
+    fn raise(w: &mut World, xs: core::ops::Range<usize>, by_cm: i32) {
+        for (x, z) in xs.flat_map(|x| [(x, 49), (x, 50), (x, 51)]) {
+            if w.terrain.surface(x, z) == Surface::Trench {
+                let height = w.terrain.height_cm(x, z) + by_cm;
+                w.terrain.move_earth(x, z, height, Surface::Trench);
+            }
+        }
+    }
+
+    /// The trench along `LINE`, dug by sappers who stand beside it afterwards.
+    fn with_dug_trench() -> (World, UnitId) {
+        let mut w = world(Terrain::flat(96));
+        w.allow_sandbox();
+        let sappers = spawn(&mut w, "sappers", [4_000, 4_600]);
+        assert!(dig(&mut w, &[sappers], &LINE));
+        finish(&mut w, &[sappers], 2_000);
+        go(&mut w, sappers, [4_000, 4_000]);
+        finish(&mut w, &[sappers], 400);
+        (w, sappers)
+    }
+
+    fn assert_whole(w: &World) {
+        for x in 31..49 {
+            assert_eq!(w.terrain().surface(x, 50), Surface::Trench, "at {x}");
+            assert_eq!(w.terrain().height_cm(x, 50), -TRENCH_DEPTH_CM, "at {x}");
+        }
+    }
+
+    #[test]
+    fn a_line_along_a_trench_whose_floor_was_raised_can_be_planned_and_is_dug_out() {
+        for inside in [false, true] {
+            let (mut w, sappers) = with_dug_trench();
+            assert!(!dig(&mut w, &[sappers], &LINE), "there is nothing to dig");
+            raise(&mut w, 38..42, 100);
+            if inside {
+                put_below(&mut w, sappers, [3_250, 5_050]);
+            }
+            assert!(dig(&mut w, &[sappers], &LINE));
+            if inside {
+                finish_below(&mut w, &[sappers], 1_000);
+            } else {
+                finish(&mut w, &[sappers], 1_000);
+            }
+            assert!(w.trenches().is_empty());
+            assert_whole(&w);
+            assert_eq!(w.trenches.len(), 1, "it is known only once");
+        }
+    }
+
+    #[test]
+    fn a_damaged_trench_is_mended_like_a_damaged_bunker() {
+        let (mut w, sappers) = with_dug_trench();
+        let trench = TrenchId(0);
+        assert!(!mend(&mut w, 0, &[sappers], trench), "nothing is broken");
+        assert_eq!(w.trenches_to_dig().count(), 0);
+        raise(&mut w, 44..46, 60);
+        shell(&mut w, [3_500, 4_950]);
+        assert!(w.trenches().is_empty(), "it is no plan");
+        let damaged: Vec<_> = w.trenches_to_dig().map(|t| (t.id, t.finished)).collect();
+        assert_eq!(damaged, [(trench, true)]);
+
+        assert!(mend(&mut w, 0, &[sappers], trench));
+        let (percent, mending) = w.work_done(sappers).unwrap();
+        assert!(mending && (80..100).contains(&percent), "{percent}");
+        finish(&mut w, &[sappers], 1_000);
+        assert_whole(&w);
+        assert_eq!(w.trenches_to_dig().count(), 0);
+        // Nobody can give up what is finished.
+        shell(&mut w, [3_500, 4_950]);
+        assert!(!w.apply(PlayerId(0), &Action::AbandonTrench { trench }));
+        assert_eq!(w.trenches_to_dig().count(), 1);
+    }
+
+    #[test]
+    fn anybody_can_mend_a_trench_that_came_with_the_map() {
+        let mut terrain = Terrain::flat(96);
+        terrain.dig_trench(&LINE);
+        let mut w = world(terrain);
+        w.allow_sandbox();
+        let before = state_hash(&w);
+        w.note_trench(&LINE);
+        assert_eq!(state_hash(&w), before, "older replays stay valid");
+        let trench = w.trenches[0].id;
+        let sappers = spawn(&mut w, "sappers", [4_000, 4_600]);
+        assert!(!mend(&mut w, 0, &[sappers], trench));
+        shell(&mut w, [4_000, 5_050]);
+        assert!(mend(&mut w, 0, &[sappers], trench));
+        finish(&mut w, &[sappers], 1_000);
+        assert_whole(&w);
+    }
+
+    #[test]
+    fn what_was_dug_before_a_plan_was_dropped_can_be_mended() {
+        let mut w = world(Terrain::flat(96));
+        w.allow_sandbox();
+        let sappers = spawn(&mut w, "sappers", [3_200, 4_800]);
+        dig(&mut w, &[sappers], &LINE);
+        run(&mut w, 300);
+        assert!(dug_cells(&w) > 10 && w.trenches().len() == 1);
+        let trench = TrenchId(0);
+        assert!(w.apply(PlayerId(0), &Action::AbandonTrench { trench }));
+        assert_eq!(w.trenches_to_dig().count(), 0);
+        let before = dug_cells(&w);
+        shell(&mut w, [3_200, 5_050]);
+        assert!(dug_cells(&w) < before);
+        let left: Vec<_> = w.trenches_to_dig().map(|t| t.id).collect();
+        assert!(mend(&mut w, 0, &[sappers], left[0]));
+        finish(&mut w, &[sappers], 1_000);
+        assert_eq!(dug_cells(&w), before);
+    }
+
+    /// Every fault of this kind so far was a trench that came close to being
+    /// finished. So one is hit at random places, and somebody is sent to it.
+    #[test]
+    fn squads_always_finish_a_trench_that_was_shelled() {
+        let mut dice = Rng::new(44);
+        for round in 0..3 {
+            let places = (0..12).map(|i| [1_000 + 3_000 * (i % 4), 2_050 + 4_000 * (i / 4)]);
+            let lines: Vec<_> = places
+                .map(|[x, z]| [[x, z], [x + 800, z + 300], [x + 1_600, z]])
+                .collect();
+            let mut terrain = Terrain::flat(128);
+            lines.iter().for_each(|line| terrain.dig_trench(line));
+            let mut w = world(terrain);
+            w.allow_sandbox();
+            let mut squads = Vec::new();
+            for (i, line) in lines.iter().enumerate() {
+                w.note_trench(line);
+                let trench = w.trenches.last().unwrap().id;
+                let [x, z] = line[0];
+                let squad = spawn(&mut w, "sappers", [x + 800, z - 700]);
+                if i % 2 == 0 {
+                    put_below(&mut w, squad, [x + 100, z + 50]);
+                }
+                for _ in 0..1 + dice.below(12) {
+                    let (radius_cm, depth_cm) =
+                        [(180, 55), (240, 80), (90, 15)][dice.below(3) as usize];
+                    let mut near =
+                        |at: i32, reach: i32| at + dice.below(2 * reach as u32) as i32 - reach;
+                    let at_cm = [near(x + 800, 1_000), near(z + 150, 400)];
+                    let blast = Action::Explode {
+                        at_cm,
+                        radius_cm,
+                        depth_cm,
+                    };
+                    w.apply(PlayerId(0), &blast);
+                }
+                // Not every shell does any harm.
+                let told = if i % 3 == 0 {
+                    mend(&mut w, 0, &[squad], trench)
+                } else {
+                    dig(&mut w, &[squad], line)
+                };
+                assert_eq!(told, w.plan(trench).is_some());
+                squads.push(squad);
+            }
+            finish(&mut w, &squads, 4_000);
+            assert!(w.trenches().is_empty(), "round {round}: {:?}", w.trenches());
+            let damaged = w.trenches_to_dig().count();
+            assert_eq!(damaged, 0, "round {round}");
+        }
+    }
+
+    #[test]
+    fn squads_that_dig_close_to_each_other_all_finish() {
+        // Two long ones, and many short ones that are begun all at once.
+        for apart in [100, 150, 200, 300] {
+            let mut w = world(Terrain::flat(96));
+            let mut squads = Vec::new();
+            for i in 0..2 {
+                let squad = spawn(&mut w, "sappers", [3_500 + 800 * i, 3_000]);
+                let z = 4_050 + apart * i;
+                assert!(dig(&mut w, &[squad], &[[3_000, z], [4_500, z]]));
+                squads.push(squad);
+            }
+            for i in 0..9 {
+                let [x, z] = [5_500 + (200 + apart) * (i % 3), 4_050 + apart * (i / 3)];
+                let squad = spawn(&mut w, "sappers", [x + 100, z + 100]);
+                assert!(dig(&mut w, &[squad], &[[x, z], [x + 200, z]]));
+                squads.push(squad);
+            }
+            finish(&mut w, &squads, 3_000);
+            assert!(w.trenches().is_empty(), "{apart} cm apart");
         }
     }
 

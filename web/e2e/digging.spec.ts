@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { cameraStill, openAt } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -30,7 +30,7 @@ async function engineers(page: Page): Promise<{ unit: number; problems: string[]
     rts?.camera({ x: 100, z: 176, distance: 42, heading: 0 });
     return unit;
   });
-  await page.waitForTimeout(700);
+  await cameraStill(page);
   return { unit, problems };
 }
 
@@ -393,5 +393,71 @@ test("a vehicle on its way turns aside when a trench closes the gap", async ({ p
   });
   await page.waitForTimeout(700);
   await page.screenshot({ path: info.outputPath("rerouted.png") });
+  expect(problems).toEqual([]);
+});
+
+test("a trench that was shelled is offered for repair, and mended", async ({ page }, info) => {
+  const { problems } = await engineers(page);
+  // On a straight piece of a trench that came with the map.
+  const hit: Point = [94, 165];
+  await page.evaluate(([x, z]) => window.rts?.camera({ x, z, distance: 20, heading: 0 }), hit);
+  const offer = page.locator("#work");
+  const doing = page.locator("#selection");
+  const programs = () => page.evaluate(() => window.rts?.cost().programs);
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const point = async () => {
+    await cameraStill(page);
+    const { x, y } = await onPage(page, hit);
+    await page.mouse.move(x, y);
+    return { x, y };
+  };
+  const [shaders, whole] = [await programs(), await height(page, hit)];
+  await point();
+  await expect(offer).toBeHidden();
+  await shot("whole");
+
+  const shell = (at: Point) =>
+    page.evaluate(
+      ([x, z]) =>
+        window.rts?.command(0, {
+          explode: { at_cm: [x * 100, z * 100], radius_cm: 180, depth_cm: 55 },
+        }),
+      at,
+    );
+  for (const at of [hit, [96, 167.5], [92, 162.5]] as const) await shell(at);
+  await step(page, 2);
+  const { x, y } = await point();
+  await expect(offer).toHaveText(/^Repair \d\d%$/);
+  // It is no plan of ours that waits to be finished.
+  expect(await plans(page)).toEqual([]);
+  await expect(page.locator("#sites > div")).toHaveCount(0);
+  await shot("damaged");
+
+  await page.mouse.click(x, y, { button: "right" });
+  await step(page, 160);
+  await expect(doing).toContainText(/Mending a trench, \d\d%/);
+  for (let i = 0; i < 6; i++) {
+    await shot(`mending-${i}`);
+    await step(page, 25);
+  }
+  await step(page, 400);
+  await expect(offer).toBeHidden();
+  await expect(doing).toContainText("Waiting for orders");
+  expect(await height(page, hit)).toBeCloseTo(whole, 1);
+  expect(await programs()).toBe(shaders);
+  await shot("mended");
+
+  // Away from the screen the player is told, as with a bunker.
+  await shell(hit);
+  await step(page, 2);
+  const again = await point();
+  await expect(offer).toBeVisible();
+  await page.mouse.click(again.x, again.y, { button: "right" });
+  await step(page, 20);
+  await page.evaluate(() => window.rts?.camera({ x: 215, z: 215, distance: 40 }));
+  await cameraStill(page);
+  for (let i = 0; i < 6; i++) await step(page, 80);
+  const told = page.locator("#alerts button").filter({ hasText: "Work finished" });
+  await expect(told).toHaveCount(1);
   expect(problems).toEqual([]);
 });

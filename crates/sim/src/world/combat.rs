@@ -742,8 +742,14 @@ impl World {
                 .iter()
                 .any(|s| (s.at - at).length() < Fx::from_int(8))
         };
-        // It may have undone somebody's work.
-        self.trench_changes += u32::from(self.trenches.iter().any(near));
+        // It may have undone somebody's work, or broken what was finished.
+        let hit = |finished| {
+            let mut there = self.trenches.iter().filter(|p| p.finished == finished);
+            u32::from(there.any(near))
+        };
+        let (undone, broken) = (hit(false), hit(true));
+        self.trench_changes += undone;
+        self.trench_hits.0 += broken;
         self.events.push(Event::Blast { weapon: id, at });
     }
 

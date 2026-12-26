@@ -55,7 +55,7 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
-    /// Goes to work on a trench that was begun earlier.
+    /// Goes to work on a trench that is unfinished or damaged.
     ResumeDigging {
         units: Vec<UnitId>,
         trench: TrenchId,

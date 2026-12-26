@@ -196,7 +196,7 @@ impl World {
             let unit = &mut self.units[i];
             if !queue {
                 unit.orders.clear();
-                unit.inside = None;
+                unit.forget_dig();
             }
             unit.orders.push_back(order(i));
         }
@@ -525,7 +525,8 @@ impl World {
         match *self.units.get(usize::from(unit.0))?.orders.front()? {
             Order::Dig { trench } => {
                 let plan = self.plan(trench)?;
-                Some((percent_dug(&self.terrain, &plan.sections), false))
+                let percent = percent_dug(&self.terrain, &plan.sections);
+                Some((percent, plan.finished))
             }
             Order::Build { structure, .. } => {
                 let structure = self.structure(structure)?;
@@ -556,7 +557,7 @@ impl World {
             if done {
                 let unit = &mut self.units[i];
                 let over = unit.orders.pop_front();
-                unit.inside = None;
+                unit.forget_dig();
                 (unit.arrived, unit.cover_from) = (true, 0);
                 next.push(i);
                 if let Some(over) = over {

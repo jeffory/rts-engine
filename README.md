@@ -77,7 +77,7 @@ Some things that help:
 | V, held | Show on the ground how far the selected units can shoot |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug, or not yet |
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
-| Right-click on an unfinished trench | Send the selected engineers to go on with it |
+| Right-click on an unfinished or damaged trench | Send the selected engineers to go on with it, or to dig it out again |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
 | B, then press, drag and let go | Build a bunker, with engineers selected. Drag towards what it should face. The amber outline shows what these engineers could shoot at from inside |
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
@@ -101,9 +101,9 @@ Saved groups are on the scale at the left, each with its number, what most of it
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died. The numbers beside it are the groups that the unit is in. The mouse over a finished bunker shows two bars: the wide one with the small bunker beside it is the health of the bunker, and the one above it is that of the squad inside, with its name.
 
-Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
+Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there. That includes a trench that shells have broken or partly filled with earth.
 
-Engineers who have finished a bunker or a trench go on by themselves to whatever else is unfinished within 40 metres of where you sent them. Those you sent to repair go on to other damaged bunkers. They keep away from work that is under fire until it is quiet. To make them stay where they are, press X or move them.
+Engineers who have finished a bunker or a trench go on by themselves to whatever else is unfinished within 40 metres of where you sent them. Those you sent to repair a bunker or a trench go on to other damaged ones. They keep away from work that is under fire until it is quiet. To make them stay where they are, press X or move them.
 
 Your vehicles and soldiers make way by themselves when engineers arrive to build where they stand, and vehicles do for a trench too. While you plan, a line beside the mouse says if somebody is in the way, and whether they will move. Nothing can be built on an enemy, on a wreck or on a vehicle that has no way out. A trench can be planned there, but the part below them has to wait. If engineers cannot go on because of somebody, the line beside their portrait says who it is, and the hammer or spade above the work turns red.
 

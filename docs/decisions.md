@@ -130,7 +130,7 @@ Known limits:
 
 **A trench plan is part of the simulation.** It outlives the order that made it, so digging can stop, start again, and be taken over by another squad. Had the plan been part of the squad's order, the work would be forgotten with the next order. Plans belong to a player, who can have 64 at a time.
 
-**A plan is a row of sections about one metre long, and progress is read from the ground.** A section is done when its cells are at trench depth. Nothing else records how far the work has come, so a shell that lands in a half-dug trench cannot leave the plan and the ground disagreeing. A finished trench is the same, cell for cell, as one placed by a map file.
+**A plan is a row of sections about one metre long, and progress is read from the ground.** A section is done when its cells are at trench depth, or less than 20 cm above it. Nothing else records how far the work has come, so a shell that lands in a half-dug trench cannot leave the plan and the ground disagreeing. A finished trench is the same, cell for cell, as one placed by a map file.
 
 **Sections go down in steps of 20 cm.** Every change of the ground costs route repairs and a rebuilt terrain chunk. In steps of one tick's work there would be 20 changes a second for each digger. In steps of 20 cm there are one or two.
 
@@ -677,7 +677,7 @@ Known limits:
 
 ## Engineers go on by themselves
 
-**Whoever has finished building or digging goes on to unfinished bunkers and trenches nearby, and whoever was sent to repair goes on to damaged bunkers.** The project owner decided this, and that nobody changes from one to the other by themselves. So builders leave a damaged bunker alone, even right beside them.
+**Whoever has finished building or digging goes on to unfinished bunkers and trenches nearby, and whoever was sent to repair goes on to damaged ones.** (Trenches count as damaged since "Trenches that were shelled" below.) The project owner decided this, and that nobody changes from one to the other by themselves. So builders leave a damaged bunker alone, even right beside them.
 
 **An order now says whether it is a repair.** Building and repairing are still the same work. But a bunker that is finished in the meantime looks the same as one that was damaged, so the order has to remember what the player meant.
 
@@ -1033,12 +1033,60 @@ In a large battle the edge decides little, and the differences there are hardly 
 
 These battles were fought before vehicles could reverse and had thinner armour behind. With that and with making way for sites, two of them were measured again over 240 seeds, without anything about guns and with all of it. The player of `gap-held` won 177 and now wins 192. The idle player of `hold-the-gap` lost 202 and now loses 182, which is 76%. So guns now help whoever defends a little. Both are within what is wanted, but `check.sh` looks at only 20 seeds of `hold-the-gap`, and with 76% these can fall below 70% by chance after some other change.
 
+## Trenches that were shelled, and trenches side by side
+
+**A trench whose floor was raised counts as damaged, and is dug out to its full depth.** The project owner decided this. A shell throws earth into a trench next to the place it hits. Those cells were still trench, so digging skipped them, but they counted as work that was left. The trench stayed at 95 to 99 percent for ever, and the engineers with it. Now digging lowers them like any others, always in whole steps that end exactly at the bottom.
+
+**Such cells stay trench while they are dug out.** They keep their timber and their ledge, and whoever stands there stays in the trench. This is the rule from when a trench is joined to another one, and it still holds.
+
+**Less than 20 cm of loose earth is no damage.** That is one step of digging. Otherwise every shell nearby would call for engineers, for something that hardly shows.
+
+**Digging throws no earth where somebody else has begun to dig.** Two trenches three metres apart or less threw their banks onto each other's floor, each undoing the work of the other. It took only two squads. Banks are cover, so the rule should leave out as little of them as possible. Four were compared, each over 300 trenches with random shells. For the pairs both were dug in step, which is the worst case:
+
+| No bank falls on | Pairs that never end | Bank of a new trench on shelled ground | Of one rebuilt after 24 shells |
+| --- | --- | --- | --- |
+| trenches (as before) | 25 to 400 cm apart | whole | 99% whole |
+| any ground that is lower than it was | none | 39% whole | 53% whole |
+| any ground that is half dug | none | 77% whole | 86% whole |
+| what another plan is digging | none | whole | 99% whole |
+
+**The last one leaves gaps only where the other trench will be.** The second is simpler, but it cannot tell a crater from a trench. Whoever digs in on shelled ground, which is where cover is needed most, would have got half a bank. "Begun" is noted for each section as somebody digs there. The height of the ground does not tell, again because of craters. A plan that nobody has begun gets the bank of its neighbour thrown over it, and is dug through that later.
+
+**A finished trench stays known, so that it can be mended like a bunker.** Before, a plan was forgotten when it was finished. The page would have had to guess from the ground where a trench had been. Those that come with the map are known too, and anybody can mend any trench. What was dug of a plan that is given up counts as finished. Whoever plans a line over a finished trench gets one trench in the end, not two.
+
+**A right-click with engineers mends a damaged trench.** The spade beside the mouse says "Repair 84%" there, the damaged part is outlined in white, and beside the portrait it says "Mending a trench". There is no ring above it and no outline while the mouse is elsewhere. A long battle leaves many holes, and the page would be full of marks for things that nobody asked for. Planning a line over the damage works as well. A mended trench counts as finished work, with the latch and the alert, just like a mended bunker.
+
+**Those who dig or build leave damaged trenches alone, and those who mend go on to them,** within the same 40 metres as before. A squad that was sent to a trench goes on to damaged bunkers, and the other way round. If everybody mended by themselves, a squad that had just dug a trench would run back to it after every shell.
+
+**Nobody tries for ever to get somewhere.** Whoever dug from inside a trench could be sent to a part that they cannot reach without climbing out. They stopped a few metres away, were too far away to dig, and set off again. Now their way through a trench uses only ground that they may step on. If there is none, they climb out and go over the top. Whoever still gets no closer tries three times, and then leaves that section to others for as long as the order lasts.
+
+**Replays without digging stay valid.** Trenches of the map count in the hash only once somebody has worked on them, and have numbers of their own. In the scenarios only `digging`, `gap-held`, `make-way` and `more-building` have other hashes than before. A tick takes as long as before in `big-battle`, and 0.01 ms longer in `gap-held`.
+
+**Battles are won about as often as before.** `gap-held` was won 354 times in 480, where it was 361. In one half of these it was 178 instead of 177, in the other 176 instead of 184. That is within chance.
+
+| Trenches that are never finished | Before | Now |
+| --- | --- | --- |
+| 20 m, broken by one shell | 271 of 420 | 0 of 420, and 0 of 1,500 others |
+| Hit by 3 to 24 shells, dug from inside or from above | 159 of 160 | 0 of 160, and 0 of 3,000 others |
+| By itself, without shells | 0 of 80 | 0 of 80 |
+| Two side by side, 1 to 2 m apart | 11 of 12 | 0 of 12 |
+| Two side by side, 2.5 to 6 m apart | 0 of 32 | 0 of 32 |
+| Many short ones up to 3 m apart, one squad each | all, from two squads on | none, with up to 64 squads |
+
+**One test sends squads to trenches that were hit at random places,** half of them from inside, and fails if one is not finished. All faults of this kind so far were trenches that came close to being finished, and a test with a chosen place finds only the fault it was written for.
+
+Known limits:
+
+- A trench that is damaged says so only when engineers are selected and the mouse is on it.
+- Loose earth of less than 20 cm stays in a trench that is mended. The ledge is slightly crooked there.
+- Whoever mends a trench does not make good a bank that was blown away where the floor beside it is whole.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
 - After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
 - In a browser test, choose the tick for a half-finished state with care. All four members of a squad finish their sections at almost the same moment, and then nothing is half dug.
-- In a browser test, let the camera come to rest before clicking on the ground (`cameraStill` in `web/e2e/commands.spec.ts`). It glides to the height of the ground for more than a second. A fixed wait worked until the computer was a little slower, and then a route went another way round.
+- In a browser test, let the camera come to rest before clicking on the ground (`cameraStill` in `web/e2e/battle.ts`). It glides to the height of the ground for more than a second. A fixed wait worked until the computer was a little slower, and then a route went another way round.
 - When frame-rate tests fail, look at the clock of the graphics card first (`pp_dpm_sclk` in `/sys/class/drm`). A graphics card inside the processor shares its power. While another program was compiling, the clock fell from 1,800 to 900 MHz, a frame took twice as long, and frames came late.
 - Do not hide a mesh until it is needed for the first time. Leave it visible with a count of 0 (see `web/src/render/instances.ts`), or its shader is compiled in the middle of a battle.
 - Browser tests pass flags that make headless Chrome use the real GPU. Without them it renders in software at about 130 ms a frame, and any frame-rate result is meaningless.

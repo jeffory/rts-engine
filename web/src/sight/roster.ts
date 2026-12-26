@@ -251,7 +251,8 @@ export function doing(state: UnitState, progress?: Progress): string {
   const which = progress?.another ? "another" : "a";
   switch (state.order) {
     case Order.Dig:
-      return progress?.waits ?? `Digging ${which} trench${share}`;
+      if (progress?.waits) return progress.waits;
+      return `${progress?.mending ? "Mending" : "Digging"} ${which} trench${share}`;
     case Order.Build:
       if (progress?.waits) return progress.waits;
       return `${progress?.mending ? "Mending" : "Building"} ${which} bunker${share}`;

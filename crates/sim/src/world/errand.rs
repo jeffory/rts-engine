@@ -53,7 +53,7 @@ impl World {
                     return;
                 };
                 let sections = plan.sections.iter().step_by(EACH_SECTION);
-                (false, sections.map(|s| s.at).collect())
+                (plan.finished, sections.map(|s| s.at).collect())
             }
             Some(&Order::Build { structure, mends }) => {
                 let Some(s) = self.structure(structure) else {
@@ -126,7 +126,7 @@ impl World {
                 };
                 let unit = &mut self.units[i];
                 unit.orders.push_front(order);
-                unit.inside = None;
+                unit.forget_dig();
                 if let Some(errand) = &mut unit.errand.0 {
                     errand.found = true;
                 }
@@ -139,7 +139,8 @@ impl World {
     fn leave_work(&mut self, i: usize) {
         let unit = &mut self.units[i];
         unit.orders.pop_front();
-        (unit.inside, unit.arrived, unit.cover_from) = (None, true, 0);
+        unit.forget_dig();
+        (unit.arrived, unit.cover_from) = (true, 0);
         if let Some(errand) = &mut unit.errand.0 {
             errand.found = false;
         }
@@ -254,8 +255,8 @@ impl World {
         best.map(|(_, order)| order)
     }
 
-    /// The unfinished or the damaged things on its own side that are close to
-    /// where a unit was sent.
+    /// The unfinished or the damaged things that are close to where a unit was
+    /// sent, but not those of the enemy.
     fn work_nearby(&self, i: usize) -> Vec<Order> {
         let unit = &self.units[i];
         let kind = self.data.unit(unit.kind);
@@ -275,10 +276,11 @@ impl World {
             let structure = s.id;
             Order::Build { structure, mends }
         });
-        let digs = kind.digs_per_tick > Fx::ZERO && !mends;
+        let digs = kind.digs_per_tick > Fx::ZERO;
         let trenches = self.trenches.iter().filter(|plan| {
             let mut sections = plan.sections.iter();
-            digs && plan.owner == unit.owner
+            digs && plan.finished == mends
+                && plan.owner.is_none_or(|owner| owner == unit.owner)
                 && !errand.given_up.contains(&plan.id)
                 && sections.any(|s| errand.is_near(s.at) && s.is_open(&self.terrain))
         });
@@ -494,6 +496,48 @@ mod tests {
         settle(&mut w, &[builders, menders], 3_000);
         assert!(damaged.iter().all(|&id| whole(&w, id)));
         assert!(finished(&w, begun), "by the builders, who were still free");
+    }
+
+    /// A finished trench of 10 m that nobody has worked on yet.
+    fn old_trench(w: &mut World, z_cm: i32) -> TrenchId {
+        let line = [[5_000, z_cm], [6_000, z_cm]];
+        w.terrain.dig_trench(&line);
+        w.note_trench(&line);
+        w.trenches.last().unwrap().id
+    }
+
+    #[test]
+    fn a_damaged_trench_is_for_menders_and_not_for_those_who_dig_or_build() {
+        let mut w = field();
+        let [first, second, third] = [3_050, 5_050, 7_050].map(|z| old_trench(&mut w, z));
+        let hut = hut(&mut w, [4_000, 6_000]);
+        for z in [3_050, 5_050] {
+            w.terrain.explode(Vec2::from_cm([5_500, z]), 180, 55);
+        }
+        // Loose earth is no reason to go anywhere.
+        let height = w.terrain.height_cm(55, 70) + 15;
+        w.terrain.move_earth(55, 70, height, Surface::Trench);
+        w.strike_structures(&[(hut, 100)]);
+        let damaged = |w: &World| [first, second, third].map(|id| w.plan(id).is_some());
+
+        let diggers = spawn(&mut w, 0, "sappers", [8_000, 8_000]);
+        dig(&mut w, &[diggers], &[[7_000, 6_050], [7_500, 6_050]], false);
+        settle(&mut w, &[diggers], 2_000);
+        assert_eq!(damaged(&w), [true, true, false]);
+        assert!(w.needs_work(hut));
+
+        let menders = spawn(&mut w, 0, "sappers", [5_500, 2_000]);
+        let resume = Action::ResumeDigging {
+            units: vec![menders],
+            trench: first,
+            queue: false,
+        };
+        tell(&mut w, resume);
+        until(&mut w, 600, |w| damaged(w) == [false, true, false]);
+        settle(&mut w, &[menders], 2_000);
+        assert_eq!(damaged(&w), [false; 3]);
+        assert!(!w.needs_work(hut), "a bunker is mended by the same people");
+        assert_eq!(w.terrain.height_cm(55, 70), height);
     }
 
     #[test]

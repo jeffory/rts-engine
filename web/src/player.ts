@@ -192,7 +192,7 @@ export class Player {
             return;
           }
           const trench = at && this.trenches.planAt(at.x, at.z);
-          if (trench !== undefined) this.#order({ abandon_trench: { trench } });
+          if (trench) this.#order({ abandon_trench: { trench: trench.id } });
         },
       },
       PLAYER,
@@ -436,10 +436,10 @@ export class Player {
       return build.length > 0 ? { work, percent, obstacle } : undefined;
     }
     const at = this.#view.groundAt(pointer.x, pointer.y);
-    const trench = at && this.trenches.planAt(at.x, at.z);
-    const plan = this.trenches.plans.find(({ id }) => id === trench);
-    if (!plan || this.#diggers().size === 0) return undefined;
-    return { work: "dig", percent: plan.percent, trench: plan.id };
+    const trench = at && this.trenches.workAt(at.x, at.z);
+    if (!trench || this.#diggers().size === 0) return undefined;
+    const { id, finished, percent } = trench;
+    return { work: finished ? "mend" : "dig", percent, trench: id };
   }
 
   #ownerOf(unit: number): number | undefined {
@@ -454,7 +454,8 @@ export class Player {
     this.finished = [];
     if (structures !== this.#built[0] || trenches !== this.#built[1]) {
       this.#built = [structures, trenches];
-      this.finished = [...this.works.trenches(trenches), ...this.works.structures(structures)];
+      const dug = this.works.trenches(this.trenches.toDig);
+      this.finished = [...dug, ...this.works.structures(structures)];
       this.#sites = worksites(structures, this.#sim.info?.structures ?? [], trenches, PLAYER);
       this.#badges.update(this.#sites);
     }
@@ -553,12 +554,12 @@ export class Player {
     return unit === undefined ? undefined : { unit, structure: { kind: 0, ...ghost } };
   }
 
-  /** Those who dig go on with an unfinished trench if there is one. */
+  /** Those who dig go to work on an unfinished or damaged trench if there is one. */
   #move(units: number[], { at, towards, attack, queue }: March): void {
     this.#view.commands.ping(at.x, at.z, attack);
     const to_cm = centimetres(at);
     const way = towards && { towards_cm: centimetres(towards) };
-    const trench = this.trenches.planAt(at.x, at.z);
+    const trench = this.trenches.workAt(at.x, at.z)?.id;
     const digs = trench === undefined ? new Set<number>() : this.#diggers();
     const others = units.filter((unit) => !digs.has(unit));
     if (others.length > 0) {

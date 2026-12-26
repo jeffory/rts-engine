@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Held } from "./render/structure-view.ts";
 import type { Section, Trench } from "./sim/trenches.ts";
-import { worksites } from "./worksites.ts";
+import { offerOf, worksites } from "./worksites.ts";
 
 const bunker = (more: Partial<Held> = {}): Held => ({
   id: 3,
@@ -29,6 +29,7 @@ const leaving = { why: "leaves", kind: 1 } as const;
 const trench = (more: Partial<Trench> = {}): Trench => ({
   id: 7,
   owner: 0,
+  finished: false,
   percent: 30,
   sections: [section(10), section(11), section(12), section(13), section(14)],
   ...more,
@@ -71,4 +72,9 @@ describe("work that is not finished", () => {
     const structures = [bunker({ finished: true }), bunker({ owner: 1 })];
     expect(worksites(structures, [{ height_cm: 210 }], [trench({ owner: 1 })], 0)).toEqual([]);
   });
+});
+
+test("the offer beside the mouse tells mending a trench from digging one", () => {
+  expect(offerOf("dig", 30)).toEqual({ picture: "spade", words: "Dig 30%" });
+  expect(offerOf("mend", 97)).toEqual({ picture: "spade", words: "Repair 97%" });
 });

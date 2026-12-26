@@ -198,7 +198,8 @@ impl World {
             let sites = now.sites.iter().filter_map(|s| self.structure(s.id));
             let sites = sites.map(|s| (s.owner, Ground::Site(s.kind, s.site)));
             let plans = now.trenches.iter().filter_map(|t| self.plan(t.id));
-            sites.chain(plans.map(|p| (p.owner, Ground::Trench(&p.sections))))
+            let plans = plans.filter_map(|p| Some((p.owner?, Ground::Trench(&p.sections))));
+            sites.chain(plans)
         })
     }
 
@@ -304,7 +305,10 @@ impl World {
 
     /// What keeps people from digging each section of a trench.
     fn look_along(&self, plan: &TrenchPlan) -> Vec<Option<Obstacle>> {
-        self.obstacles_along(&plan.sections, |e| self.judge_obstacle(plan.owner, e))
+        self.obstacles_along(&plan.sections, |e| {
+            let theirs = self.units[usize::from(self.entities[e].unit.0)].owner;
+            self.judge_obstacle(plan.owner.unwrap_or(theirs), e)
+        })
     }
 
     fn obstacles_along(

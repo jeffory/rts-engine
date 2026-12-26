@@ -352,8 +352,19 @@ impl NavGrid {
         (OPEN_COST * 100 / percent) as u8
     }
 
-    /// Steps straight from one point to another, cell by cell.
+    /// Whether nothing is in the way straight from one point to another.
     pub fn straight(&self, from: Vec2, to: Vec2, may_climb: bool) -> bool {
+        self.goes_straight(from, to, |_, climbs| may_climb || !climbs)
+    }
+
+    /// The same for someone who does not climb and keeps to some of the cells.
+    pub fn straight_on(&self, from: Vec2, to: Vec2, on: impl Fn(Cell) -> bool) -> bool {
+        self.goes_straight(from, to, |cell, climbs| !climbs && on(cell))
+    }
+
+    /// Steps from one point to the other, cell by cell. `may` says whether a
+    /// step onto a cell is allowed, and is told if it is a climb.
+    fn goes_straight(&self, from: Vec2, to: Vec2, may: impl Fn(Cell, bool) -> bool) -> bool {
         let (mut x, mut z) = self.split(self.cell_at(from));
         let (end_x, end_z) = self.split(self.cell_at(to));
         let raw = |v: Fx| i64::from(v.raw());
@@ -371,18 +382,41 @@ impl NavGrid {
                 (false, _, false) => 3,
             };
             let links = self.links[(z * self.size + x) as usize];
-            if links & (1 << side) == 0 || (!may_climb && links & (0x10 << side) != 0) {
-                return false;
-            }
             x += SIDES[side].0;
             z += SIDES[side].1;
+            let next = (z * self.size + x) as Cell;
+            if links & (1 << side) == 0 || !may(next, links & (0x10 << side) != 0) {
+                return false;
+            }
         }
         true
     }
 
     /// A short way round whatever stands between two points, as the corners to
     /// pass, last one first. Gives up after looking at `limit` cells.
-    pub fn detour(&self, from: Vec2, to: Vec2, limit: usize, may_climb: bool) -> Option<Vec<Vec2>> {
+    pub fn detour(&self, from: Vec2, to: Vec2, limit: usize) -> Option<Vec<Vec2>> {
+        self.find_detour(from, to, limit, |_, _| true, |_| true)
+    }
+
+    /// The same for someone who does not climb and keeps to some of the cells.
+    pub fn detour_on(
+        &self,
+        from: Vec2,
+        to: Vec2,
+        limit: usize,
+        on: impl Fn(Cell) -> bool + Copy,
+    ) -> Option<Vec<Vec2>> {
+        self.find_detour(from, to, limit, |cell, climbs| !climbs && on(cell), on)
+    }
+
+    fn find_detour(
+        &self,
+        from: Vec2,
+        to: Vec2,
+        limit: usize,
+        may: impl Fn(Cell, bool) -> bool + Copy,
+        on: impl Fn(Cell) -> bool + Copy,
+    ) -> Option<Vec<Vec2>> {
         let (start, end) = (self.cell_at(from), self.cell_at(to));
         let guess = |cell: Cell| {
             let ((ax, az), (bx, bz)) = (self.split(cell), self.split(end));
@@ -395,13 +429,13 @@ impl NavGrid {
         for _ in 0..limit {
             let Reverse((estimate, cell)) = open.pop()?;
             if cell == end {
-                return Some(self.corners(&best, from, to));
+                return Some(self.corners(&best, from, to, on));
             }
             let (so_far, _) = best[&cell];
             if estimate > so_far + guess(cell) {
                 continue;
             }
-            for (next, cost) in self.steps(cell, may_climb) {
+            for (next, cost) in self.steps(cell, may) {
                 let total = so_far + cost;
                 if best.get(&next).is_none_or(|&(known, _)| total < known) {
                     best.insert(next, (total, cell));
@@ -430,7 +464,7 @@ impl NavGrid {
             if right(cell) {
                 return Some(cell);
             }
-            for (next, cost) in self.steps(cell, true) {
+            for (next, cost) in self.steps(cell, |_, _| true) {
                 let total = so_far + cost;
                 if best.get(&next).is_none_or(|&known| total < known) {
                     best.insert(next, total);
@@ -442,10 +476,15 @@ impl NavGrid {
     }
 
     /// The cells around one that can be reached from it, and what that costs.
-    fn steps(&self, cell: Cell, may_climb: bool) -> impl Iterator<Item = (Cell, i32)> + '_ {
+    fn steps(
+        &self,
+        cell: Cell,
+        may: impl Fn(Cell, bool) -> bool + Copy,
+    ) -> impl Iterator<Item = (Cell, i32)> {
         let step_cost = move |cell: Cell, side: usize| {
-            let climb = self.links(cell) & (0x10 << side) != 0;
-            self.step_cost(cell, side).filter(|_| may_climb || !climb)
+            let climbs = self.links(cell) & (0x10 << side) != 0;
+            self.step_cost(cell, side)
+                .filter(|&(to, _)| may(to, climbs))
         };
         (0..4).flat_map(move |side| {
             let beside = step_cost(cell, side);
@@ -479,14 +518,25 @@ impl NavGrid {
     /// Whether the straight way between two points is clear, and still is for
     /// someone who is a bit to one side of it.
     pub fn roomy(&self, from: Vec2, to: Vec2) -> bool {
+        self.roomy_on(from, to, |_| true)
+    }
+
+    /// The same for someone who keeps to some of the cells.
+    pub fn roomy_on(&self, from: Vec2, to: Vec2, on: impl Fn(Cell) -> bool + Copy) -> bool {
         let aside = (to - from).right().with_length(Fx::from_cm(ROOM_CM));
-        self.straight(from, to, false)
-            && self.straight(from + aside, to + aside, false)
-            && self.straight(from - aside, to - aside, false)
+        self.straight_on(from, to, on)
+            && self.straight_on(from + aside, to + aside, on)
+            && self.straight_on(from - aside, to - aside, on)
     }
 
     /// Keeps only the points of a path where it cannot go straight on.
-    fn corners(&self, best: &BTreeMap<Cell, (i32, Cell)>, from: Vec2, to: Vec2) -> Vec<Vec2> {
+    fn corners(
+        &self,
+        best: &BTreeMap<Cell, (i32, Cell)>,
+        from: Vec2,
+        to: Vec2,
+        on: impl Fn(Cell) -> bool + Copy,
+    ) -> Vec<Vec2> {
         let mut corners = vec![to];
         let (mut anchor, mut last) = (to, to);
         let mut cell = self.cell_at(to);
@@ -497,7 +547,7 @@ impl NavGrid {
             } else {
                 self.centre(cell)
             };
-            if !self.roomy(here, anchor) {
+            if !self.roomy_on(here, anchor, on) {
                 if last != anchor {
                     corners.push(last);
                 }
@@ -963,7 +1013,7 @@ pub(crate) mod tests {
         for def in [foot(), wheels(), tracks()] {
             let grid = NavGrid::new(def, &terrain);
             let (from, to) = (at(3_550, 2_950), at(3_450, 3_650));
-            let mut way = grid.detour(from, to, 1_500, true).expect("there is a way");
+            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
             assert!(way.len() <= 5, "{way:?}");
             assert_eq!(way[0], to);
             let (mut pos, mut length) = (from, Fx::ZERO);
@@ -986,7 +1036,7 @@ pub(crate) mod tests {
         let from = at(3_550, 2_850);
         for step in 0..100 {
             let to = at(3_050 + step % 10 * 190, 3_650 + step / 10 * 190);
-            let mut way = grid.detour(from, to, 1_500, true).expect("there is a way");
+            let mut way = grid.detour(from, to, 1_500).expect("there is a way");
             let mut pos = way.pop().unwrap();
             while let Some(next) = way.pop() {
                 for by in [[30, 0], [-30, 0], [0, 30], [0, -30]] {
@@ -1006,20 +1056,17 @@ pub(crate) mod tests {
             terrain.build_wall(x, 32, 300);
         }
         let grid = NavGrid::new(foot(), &terrain);
-        assert_eq!(
-            grid.detour(at(3_250, 3_150), at(3_250, 3_350), 1_500, true),
-            None
-        );
-        assert_eq!(grid.detour(at(150, 150), at(6_250, 2_250), 5, true), None);
+        assert_eq!(grid.detour(at(3_250, 3_150), at(3_250, 3_350), 1_500), None);
+        assert_eq!(grid.detour(at(150, 150), at(6_250, 2_250), 5), None);
     }
 
     #[test]
     fn a_detour_may_climb() {
         let grid = NavGrid::new(foot(), &trenched());
-        let way = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500, true);
+        let way = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500);
         assert!(way.is_some_and(|way| way.len() >= 2));
         // The trench runs across the whole map.
-        let level = grid.detour(at(3_250, 2_750), at(3_250, 3_750), 1_500, false);
+        let level = grid.detour_on(at(3_250, 2_750), at(3_250, 3_750), 1_500, |_| true);
         assert_eq!(level, None);
     }
 

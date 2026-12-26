@@ -257,7 +257,7 @@ describe("SimModule", () => {
     expect(Array.from(snapshot.packed).some(isWorking)).toBe(true);
     expect(snapshot.ownerOf(0)).toBe(0);
     const [plan] = decodeTrenches(sim.query("trenches"));
-    expect(plan).toMatchObject({ id: 0, owner: 0 });
+    expect(plan).toMatchObject({ id: 0, owner: 0, finished: false });
     expect(plan?.sections[0]?.left).toBeLessThan(1.6);
     expect(preview?.percent).toBe(0);
     expect(plan?.percent).toBeGreaterThan(0);
@@ -268,6 +268,34 @@ describe("SimModule", () => {
       another: false,
       waits: undefined,
     });
+  });
+
+  test("a trench of the map is listed once it is damaged, and can be mended", async () => {
+    const sim = await SimModule.create(wasm);
+    const line_cm: [number, number][] = [
+      [2000, 3050],
+      [3500, 3050],
+    ];
+    const scenario = {
+      name: "t",
+      seed: 1,
+      ticks: 1,
+      sandbox: true,
+      map: { size_m: 96, trenches: [line_cm] },
+      units: [{ player: 0, kind: "sappers", at_cm: [2700, 2700] }],
+    };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const listed = () => decodeTrenches(sim.query("trenches"));
+    expect(listed()).toEqual([]);
+    sim.command(0, { explode: { at_cm: [2700, 3050], radius_cm: 180, depth_cm: 55 } });
+    sim.step(1);
+    const [damaged] = listed();
+    expect(damaged).toMatchObject({ owner: -1, finished: true });
+    sim.command(0, { resume_digging: { units: [0], trench: damaged?.id ?? -1, queue: false } });
+    sim.step(20);
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toMatchObject({ mending: true });
+    sim.step(600);
+    expect(listed()).toEqual([]);
   });
 
   test("everyone shows what their unit was told to do", async () => {

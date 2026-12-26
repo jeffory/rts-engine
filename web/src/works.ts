@@ -28,7 +28,7 @@ interface Job extends Place {
 
 export class Works {
   readonly #player: number;
-  /** Our trenches that are not finished. */
+  /** Our trenches that are unfinished or damaged. */
   #trenches = new Map<number, Place>();
   readonly #abandoned = new Set<number>();
   /** Bunkers of ours that are unfinished or damaged. */
@@ -55,8 +55,8 @@ export class Works {
   }
 
   /**
-   * Takes our unfinished trenches, and returns where one was finished. That is
-   * one which is gone without being given up.
+   * Takes our trenches that are unfinished or damaged, and returns where one was
+   * finished. That is one which is gone without being given up.
    */
   trenches(plans: readonly { id: number; sections: readonly Place[] }[]): Place[] {
     const now = new Map<number, Place>();

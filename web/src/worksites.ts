@@ -10,7 +10,7 @@ import type { StructureKind } from "./sim/module.ts";
 import { stays } from "./sim/obstacle.ts";
 import type { Trench } from "./sim/trenches.ts";
 
-export type Work = "build" | "repair" | "dig";
+export type Work = "build" | "repair" | "dig" | "mend";
 
 /** Something unfinished, with the point that its badge belongs to. */
 export interface Worksite {
@@ -39,8 +39,19 @@ interface Spot {
   y: number;
 }
 
-const ICONS: Record<Work, IconName> = { build: "hammer", repair: "hammer", dig: "spade" };
-const WORDS: Record<Work, string> = { build: "Build", repair: "Repair", dig: "Dig" };
+/** Bunkers are built and repaired, trenches are dug and mended. */
+const ICONS: Record<Work, IconName> = {
+  build: "hammer",
+  repair: "hammer",
+  dig: "spade",
+  mend: "spade",
+};
+const WORDS: Record<Work, string> = {
+  build: "Build",
+  repair: "Repair",
+  dig: "Dig",
+  mend: "Repair",
+};
 
 /** Everything of one player's that is not finished. */
 export function worksites(

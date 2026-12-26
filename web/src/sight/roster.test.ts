@@ -215,6 +215,9 @@ describe("what a unit is said to do", () => {
     expect(doing(building, { percent: 64, mending: true, another: false })).toBe(
       "Mending a bunker, 64%",
     );
+    expect(doing(digging, { percent: 97, mending: true, another: false })).toBe(
+      "Mending a trench, 97%",
+    );
   });
 
   test("work that nobody sent them to is called another one", () => {

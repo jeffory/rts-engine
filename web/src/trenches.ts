@@ -5,7 +5,7 @@ import { TrenchTool } from "./input/trench-tool.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
-import { decodeTrenches, nearestOn, type Trench } from "./sim/trenches.ts";
+import { decodeTrenches, nearestOn, type Trench, toDigBy, trenchAt } from "./sim/trenches.ts";
 
 const centimetres = ([x, z]: Point): [number, number] => [Math.round(x * 100), Math.round(z * 100)];
 
@@ -15,6 +15,8 @@ export class Trenches {
   readonly #sim: SimClient;
   readonly #player: number;
   #plans: readonly Trench[] = [];
+  /** Finished once, by whomever, and damaged now. */
+  #damaged: readonly Trench[] = [];
   #pointedAt: number | undefined;
   /** `trenchChanges` of the snapshot the plans were last asked for. */
   #known = -1;
@@ -50,19 +52,22 @@ export class Trenches {
     });
   }
 
-  /** The nearest point in a finished trench, or on one that we have planned. */
+  /** The nearest point in a trench, or where there is something to dig. */
   #near(x: number, z: number, reach: number): Point | undefined {
-    const planned = this.#plans.flatMap(({ sections }) => sections);
+    const planned = [...this.#plans, ...this.#damaged].flatMap(({ sections }) => sections);
     const both = [this.#view.ground.trenchNear(x, z, reach), nearestOn(planned, x, z, reach)];
     const far = ([a, b]: Point) => Math.hypot(a - x, b - z);
     return both.filter((at) => at !== undefined).sort((a, b) => far(a) - far(b))[0];
   }
 
   /** Our unfinished trench at a point on the ground. */
-  planAt(x: number, z: number): number | undefined {
-    const near = (plan: Trench) =>
-      plan.sections.some((s) => s.state === "open" && Math.hypot(s.x - x, s.z - z) < 1.8);
-    return this.#plans.find(near)?.id;
+  planAt(x: number, z: number): Trench | undefined {
+    return trenchAt(this.#plans, x, z);
+  }
+
+  /** The same, or else a damaged one. */
+  workAt(x: number, z: number): Trench | undefined {
+    return this.planAt(x, z) ?? trenchAt(this.#damaged, x, z);
   }
 
   /** For a new battle. */
@@ -70,11 +75,18 @@ export class Trenches {
     this.#battle++;
     this.#known = -1;
     this.#plans = [];
+    this.#damaged = [];
     this.tool.stop();
   }
 
+  /** Our unfinished ones. */
   get plans(): readonly Trench[] {
     return this.#plans;
+  }
+
+  /** The same, and what is damaged of our finished ones. */
+  get toDig(): readonly Trench[] {
+    return toDigBy([...this.#plans, ...this.#damaged], this.#player);
   }
 
   /** The one that a click would send the selected units to. */
@@ -99,7 +111,8 @@ export class Trenches {
     try {
       const all = decodeTrenches(await this.#sim.call("query", "trenches"));
       if (battle !== this.#battle) return;
-      this.#plans = all.filter(({ owner }) => owner === this.#player);
+      this.#plans = all.filter(({ owner, finished }) => !finished && owner === this.#player);
+      this.#damaged = all.filter(({ finished }) => finished);
       this.#draw();
     } finally {
       this.#asking = false;
@@ -107,6 +120,8 @@ export class Trenches {
   }
 
   #draw(): void {
-    this.#view.trenches.show(this.#plans, this.#pointedAt, this.tool.preview);
+    // Damage is only outlined where a click would have it mended.
+    const damaged = this.#damaged.filter(({ id }) => id === this.#pointedAt);
+    this.#view.trenches.show([...this.#plans, ...damaged], this.#pointedAt, this.tool.preview);
   }
 }

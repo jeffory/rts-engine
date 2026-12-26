@@ -10,7 +10,7 @@ use crate::TICK_RATE;
 use crate::crowd::{Circle, Crowd};
 use crate::flow::{FINENESS, View};
 use crate::fx::{Fx, Vec2};
-use crate::nav::{NavGrid, OPEN_COST, ROOM_CM};
+use crate::nav::{Cell, NavGrid, OPEN_COST, ROOM_CM};
 use alloc::vec::Vec;
 
 /// Close enough to a place to be there. Things that steer need more room.
@@ -189,7 +189,7 @@ impl World {
             // sight.
             while let Some(&corner) = detour.last() {
                 let next = detour.len().checked_sub(2).map_or(goal, |n| detour[n]);
-                if !self.passed(grid, e.pos, corner, next) {
+                if !self.passed(grid, e, corner, next) {
                     break;
                 }
                 detour.pop();
@@ -200,7 +200,7 @@ impl World {
             }
             let lost = !detour
                 .last()
-                .is_some_and(|&next| self.clear(grid, e.pos, next));
+                .is_some_and(|&next| self.clear_for(grid, e, next));
             if lost {
                 detour.clear();
                 let route = unit.route.and_then(|key| self.flows.view(key));
@@ -215,8 +215,15 @@ impl World {
                     continue;
                 }
                 searches += 1;
-                match grid.detour(e.pos, goal, DETOUR_CELLS, !e.below) {
+                let way = if e.below {
+                    grid.detour_on(e.pos, goal, DETOUR_CELLS, |c| self.is_dug_at(grid, c))
+                } else {
+                    grid.detour(e.pos, goal, DETOUR_CELLS)
+                };
+                match way {
                     Some(way) => detour = way,
+                    // Not through the trench. Then they go over the top.
+                    None if e.below => self.entities[i].below = false,
                     None => self.entities[i].detour_from = self.tick + DETOUR_RETRY_TICKS,
                 }
             }
@@ -231,7 +238,17 @@ impl World {
 
     /// Whether someone can simply walk to their place, the way they mean to go.
     fn sees_place(&self, grid: &NavGrid, e: &Entity, place: Vec2) -> bool {
-        self.sees(grid, e.pos, place) && (!e.below || grid.straight(e.pos, place, false))
+        (place - e.pos).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear_for(grid, e, place)
+    }
+
+    /// Whether nothing is in someone's way straight to a point. Those who stay
+    /// below in a trench do not set foot on what is not dug.
+    fn clear_for(&self, grid: &NavGrid, e: &Entity, to: Vec2) -> bool {
+        if e.below {
+            grid.straight_on(e.pos, to, |c| self.is_dug_at(grid, c))
+        } else {
+            self.clear(grid, e.pos, to)
+        }
     }
 
     /// The same at any distance, for the way between two corners.
@@ -243,9 +260,20 @@ impl World {
     /// Whether someone can leave a corner out and go for what comes after it. A
     /// glimpse is not enough: the next small step aside would bring the corner
     /// back, and things that turn slowly would never get away.
-    fn passed(&self, grid: &NavGrid, from: Vec2, corner: Vec2, next: Vec2) -> bool {
-        let near = (corner - from).length() < Fx::from_cm(NEAR_CORNER_CM);
-        self.clear(grid, from, next) && (near || grid.roomy(from, next))
+    fn passed(&self, grid: &NavGrid, e: &Entity, corner: Vec2, next: Vec2) -> bool {
+        let near = (corner - e.pos).length() < Fx::from_cm(NEAR_CORNER_CM);
+        let roomy = || {
+            if e.below {
+                grid.roomy_on(e.pos, next, |c| self.is_dug_at(grid, c))
+            } else {
+                grid.roomy(e.pos, next)
+            }
+        };
+        self.clear_for(grid, e, next) && (near || roomy())
+    }
+
+    fn is_dug_at(&self, grid: &NavGrid, cell: Cell) -> bool {
+        self.is_dug(cell_at(grid.centre(cell)))
     }
 
     fn crowd(&self) -> Crowd {
@@ -527,8 +555,10 @@ impl World {
     /// Lets those who cannot get to their exact place settle for being near it,
     /// and looks for new places for units that are stuck elsewhere.
     fn settle_or_retry(&mut self) {
-        let mut stuck = Vec::new();
-        for e in &mut self.entities {
+        let (mut stuck, mut missed) = (Vec::new(), Vec::new());
+        for i in 0..self.entities.len() {
+            let out_of_reach = self.is_out_of_reach(i);
+            let e = &mut self.entities[i];
             let Some(goal) = e.goal.filter(|_| e.berth.is_none()) else {
                 continue;
             };
@@ -537,12 +567,19 @@ impl World {
                 2..5 => Fx::from_int(3),
                 _ => Fx::from_int(8),
             };
-            if (goal - e.pos).length() < enough {
+            let near = (goal - e.pos).length() < enough;
+            // Those who are to dig there have to get close enough for that.
+            if near && !out_of_reach {
                 e.goal = None;
                 e.ahead = Vec2::ZERO;
+            } else if near && e.stalled >= 5 || e.below && e.stalled >= 10 {
+                missed.push(i);
             } else if e.stalled >= 10 {
                 stuck.push(usize::from(e.unit.0));
             }
+        }
+        for i in missed {
+            self.miss(i);
         }
         stuck.sort_unstable();
         stuck.dedup();

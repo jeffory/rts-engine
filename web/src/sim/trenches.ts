@@ -16,13 +16,17 @@ export interface Section {
   obstacle: Obstacle | undefined;
 }
 
-/** In words, for each section. */
+/** In words, for each trench and for each section. */
+const HEAD = 5;
 const WORDS = 5;
 
 export interface Trench {
   /** -1 for a preview. */
   id: number;
+  /** -1 if it came with the map and nobody has worked on it. */
   owner: number;
+  /** It was finished once, and is damaged now. */
+  finished: boolean;
   /** How much of it is dug. Less than 100 while there is work left. */
   percent: number;
   sections: Section[];
@@ -52,13 +56,35 @@ export function nearestOn(
   return best;
 }
 
+/**
+ * What a player has to dig: plans, and of damaged trenches only the damage. One
+ * that came with the map is somebody's from the moment they begin to mend it.
+ */
+export function toDigBy(trenches: readonly Trench[], player: number): Trench[] {
+  const own = trenches.filter(({ owner }) => owner === player);
+  return own.map((trench) => {
+    const { finished, sections } = trench;
+    return finished ? { ...trench, sections: sections.filter((s) => s.state === "open") } : trench;
+  });
+}
+
+/** How far from the middle of a section a click still means it. */
+const CLICK_M = 1.8;
+
+/** The first trench that has something to dig at a point on the ground. */
+export function trenchAt(trenches: readonly Trench[], x: number, z: number): Trench | undefined {
+  const near = (s: Section) => s.state === "open" && Math.hypot(s.x - x, s.z - z) < CLICK_M;
+  return trenches.find(({ sections }) => sections.some(near));
+}
+
 export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
   const words = new Int32Array(buffer);
   const trenches: Trench[] = [];
   let at = 0;
   while (at < words.length) {
-    const [id = 0, owner = 0, percent = 0, count = 0] = words.subarray(at, at + 4);
-    at += 4;
+    const head = words.subarray(at, at + HEAD);
+    const [id = 0, owner = 0, finished = 0, percent = 0, count = 0] = head;
+    at += HEAD;
     const sections = Array.from({ length: count }, (_, i): Section => {
       const row = words.subarray(at + WORDS * i, at + WORDS * (i + 1));
       const [x = 0, z = 0, along = 0, left = 0, inTheWay = 0] = row;
@@ -72,7 +98,7 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
       };
     });
     at += WORDS * count;
-    trenches.push({ id, owner, percent, sections });
+    trenches.push({ id, owner, finished: finished > 0, percent, sections });
   }
   return trenches;
 }

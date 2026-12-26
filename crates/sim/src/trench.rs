@@ -11,6 +11,8 @@ use crate::terrain::{
     cell_centre_cm, line_length_cm, nearest_on_line_cm,
 };
 use alloc::vec::Vec;
+use core::hash::{Hash, Hasher};
+use core::ops::{Deref, DerefMut};
 use serde::{Deserialize, Serialize};
 
 /// Longer lines are cut off here.
@@ -25,11 +27,15 @@ const STEP_CM: i32 = 20;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub struct TrenchId(pub u16);
 
-/// A trench that somebody ordered and that is not finished.
+/// A trench that somebody ordered, or one that is finished. It stays known, so
+/// that it can be mended.
 #[derive(Clone, Hash, Debug)]
 pub struct TrenchPlan {
     pub id: TrenchId,
-    pub owner: PlayerId,
+    /// Whoever ordered it or worked on it last. Nobody, if it came with the map.
+    pub owner: Option<PlayerId>,
+    /// All of it was dug once. If there is anything to dig now, it is damaged.
+    pub finished: bool,
     pub sections: Vec<Section>,
 }
 
@@ -41,6 +47,8 @@ pub struct Section {
     pub along: Vec2,
     /// False if rock, masonry or the edge of the map is in the way.
     pub valid: bool,
+    /// Somebody has dug here. The ground does not tell: it may be a crater.
+    begun: bool,
     floor: Vec<(u16, u16)>,
     bank: Vec<(u16, u16)>,
     /// Digging done, in metres, since the ground last changed.
@@ -63,6 +71,7 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
                 at,
                 along,
                 valid: true,
+                begun: false,
                 floor: Vec::new(),
                 bank: Vec::new(),
                 work: Fx::ZERO,
@@ -90,6 +99,7 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
                 let surface = terrain.surface(usize::from(x), usize::from(z));
                 !matches!(surface, Surface::Rock | Surface::Masonry) && !surface.is_solid()
             });
+        section.begun = section.is_done(terrain);
     }
     sections
 }
@@ -110,6 +120,27 @@ pub fn percent_dug(terrain: &Terrain, sections: &[Section]) -> i32 {
         return 0;
     }
     100 * (all - left) / all
+}
+
+/// Does `amount` metres of digging on a section of one of these. Returns
+/// whether the ground changed.
+pub fn dig(
+    plans: &mut [TrenchPlan],
+    plan: usize,
+    section: usize,
+    terrain: &mut Terrain,
+    amount: Fx,
+) -> bool {
+    let (before, rest) = plans.split_at_mut(plan);
+    let Some((own, after)) = rest.split_first_mut() else {
+        return false;
+    };
+    // Two that are dug next to each other would fill each other in for ever.
+    let others = |terrain: &Terrain, cell| {
+        let mut others = before.iter().chain(&*after);
+        others.any(|p| p.is_digging(terrain, cell))
+    };
+    own.sections[section].dig(terrain, amount, others)
 }
 
 /// Keeps the line on the map and within the limits.
@@ -157,6 +188,46 @@ fn point_on(line_cm: &[[i32; 2]], along_cm: i32) -> (Vec2, Vec2) {
     found
 }
 
+/// All trenches. Those that came with the map count in the hash only once
+/// somebody has worked on them, so that replays without digging stay valid.
+#[derive(Clone, Debug, Default)]
+pub struct Trenches(pub Vec<TrenchPlan>);
+
+impl Hash for Trenches {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let touched = || self.0.iter().filter(|p| p.owner.is_some());
+        state.write_usize(touched().count());
+        touched().for_each(|p| p.hash(state));
+    }
+}
+
+impl Deref for Trenches {
+    type Target = Vec<TrenchPlan>;
+
+    fn deref(&self) -> &Vec<TrenchPlan> {
+        &self.0
+    }
+}
+
+impl DerefMut for Trenches {
+    fn deref_mut(&mut self) -> &mut Vec<TrenchPlan> {
+        &mut self.0
+    }
+}
+
+impl TrenchPlan {
+    /// Whether there is anything to dig.
+    pub fn needs_work(&self, terrain: &Terrain) -> bool {
+        self.sections.iter().any(|s| s.is_open(terrain))
+    }
+
+    /// Whether a cell is part of this trench and half dug.
+    fn is_digging(&self, terrain: &Terrain, cell: (u16, u16)) -> bool {
+        let mut begun = self.sections.iter().filter(|s| s.begun);
+        begun.any(|s| s.floor.contains(&cell) && s.is_open(terrain))
+    }
+}
+
 impl Section {
     /// The cells to dig, or those that the earth goes on.
     pub fn cells(&self, bank: bool) -> &[(u16, u16)] {
@@ -180,9 +251,11 @@ impl Section {
         above.max().unwrap_or(0).max(0)
     }
 
+    /// Whether it is trench everywhere, and nowhere much too shallow. Shells
+    /// throw earth into trenches, and a little of that is no damage.
     pub fn is_done(&self, terrain: &Terrain) -> bool {
         let lined = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into()) == Surface::Trench;
-        self.floor.iter().all(lined)
+        self.floor.iter().all(lined) && self.left_cm(terrain) < STEP_CM
     }
 
     /// Whether there is anything for a digger to do.
@@ -195,22 +268,30 @@ impl Section {
         self.floor.iter().any(solid)
     }
 
-    /// Does `amount` metres of digging. Returns whether the ground changed.
-    pub fn dig(&mut self, terrain: &mut Terrain, amount: Fx) -> bool {
+    /// Does `amount` metres of digging, and throws no earth where `others` dig.
+    /// Returns whether the ground changed.
+    fn dig(
+        &mut self,
+        terrain: &mut Terrain,
+        amount: Fx,
+        others: impl Fn(&Terrain, (u16, u16)) -> bool,
+    ) -> bool {
         self.work += amount;
         let step = Fx::from_cm(STEP_CM);
         let mut changed = false;
         while self.work >= step && self.is_open(terrain) {
             self.work -= step;
-            self.deepen(terrain);
+            self.deepen(terrain, &others);
             changed = true;
         }
         changed
     }
 
-    fn deepen(&self, terrain: &mut Terrain) {
-        // The highest parts first, so that the floor stays level.
-        let left = (self.left_cm(terrain) - STEP_CM).max(0);
+    fn deepen(&mut self, terrain: &mut Terrain, others: impl Fn(&Terrain, (u16, u16)) -> bool) {
+        self.begun = true;
+        // The highest parts first, so that the floor stays level. Whole steps
+        // from the bottom, so that the last one always gets there.
+        let left = (self.left_cm(terrain) - 1).max(0) / STEP_CM * STEP_CM;
         let surface = if left == 0 {
             Surface::Trench
         } else {
@@ -218,10 +299,12 @@ impl Section {
         };
         for &(x, z) in &self.floor {
             let (x, z) = (usize::from(x), usize::from(z));
-            // A trench that is joined stays as it is.
-            if terrain.surface(x, z) == Surface::Trench {
-                continue;
-            }
+            // What is trench already stays one, for its timber and for those
+            // who are in there.
+            let surface = match terrain.surface(x, z) {
+                Surface::Trench => Surface::Trench,
+                _ => surface,
+            };
             let floor = terrain.original_cm(x, z) - TRENCH_DEPTH_CM;
             let height = if left == 0 {
                 // Also fills what a shell had made too deep.
@@ -232,12 +315,13 @@ impl Section {
             terrain.move_earth(x, z, height, surface);
         }
         let bank = PARAPET_CM * (TRENCH_DEPTH_CM - left).max(0) / TRENCH_DEPTH_CM;
-        for &(x, z) in &self.bank {
-            let (x, z) = (usize::from(x), usize::from(z));
-            if !matches!(
+        for &cell in &self.bank {
+            let (x, z) = (usize::from(cell.0), usize::from(cell.1));
+            let kept = matches!(
                 terrain.surface(x, z),
                 Surface::Trench | Surface::Rock | Surface::Masonry
-            ) {
+            );
+            if !kept && !others(terrain, cell) {
                 let height = terrain
                     .height_cm(x, z)
                     .max(terrain.original_cm(x, z) + bank);
@@ -250,14 +334,20 @@ impl Section {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rng::Rng;
     use alloc::vec;
 
     const LINE: [[i32; 2]; 3] = [[1_000, 1_000], [3_000, 1_500], [3_500, 4_000]];
 
+    /// Nobody else digs anywhere.
+    fn alone(_: &Terrain, _: (u16, u16)) -> bool {
+        false
+    }
+
     fn finish(terrain: &mut Terrain, sections: &mut [Section]) {
         for section in sections {
             for _ in 0..100 {
-                section.dig(terrain, Fx::from_cm(20));
+                section.dig(terrain, Fx::from_cm(20), alone);
             }
         }
     }
@@ -301,7 +391,7 @@ mod tests {
         let mut terrain = Terrain::flat(64);
         let mut sections = lay_out(&terrain, &[[1_000, 3_050], [2_000, 3_050]]);
         for section in &mut sections {
-            section.dig(&mut terrain, Fx::from_cm(TRENCH_DEPTH_CM / 2));
+            section.dig(&mut terrain, Fx::from_cm(TRENCH_DEPTH_CM / 2), alone);
         }
         assert_eq!(terrain.height_cm(15, 30), -TRENCH_DEPTH_CM / 2);
         assert_eq!(terrain.height_cm(15, 32), PARAPET_CM / 2);
@@ -314,7 +404,7 @@ mod tests {
         let mut terrain = Terrain::flat(64);
         let mut sections = lay_out(&terrain, &[[1_000, 3_050]]);
         let changes = (0..40)
-            .filter(|_| sections[0].dig(&mut terrain, Fx::from_cm(1) + Fx::from_raw(1)))
+            .filter(|_| sections[0].dig(&mut terrain, Fx::from_cm(1) + Fx::from_raw(1), alone))
             .count();
         assert_eq!(changes, 2);
         assert_eq!(terrain.height_cm(10, 30), -40);
@@ -362,7 +452,7 @@ mod tests {
         terrain.dig_trench(&[[1_000, 3_050], [3_000, 3_050]]);
         let before = terrain.clone();
         for section in &mut lay_out(&terrain, &[[3_000, 3_050], [4_000, 3_050]]) {
-            section.dig(&mut terrain, Fx::from_cm(TRENCH_DEPTH_CM / 2));
+            section.dig(&mut terrain, Fx::from_cm(TRENCH_DEPTH_CM / 2), alone);
         }
         // Next to the end of the trench, and further on.
         assert_eq!(terrain.surface(30, 29), Surface::Spoil);
@@ -385,6 +475,171 @@ mod tests {
         finish(&mut terrain, &mut sections);
         assert!(sections.iter().all(|s| s.is_done(&terrain)));
         assert_eq!(terrain.height_cm(30, 30), -TRENCH_DEPTH_CM);
+    }
+
+    #[test]
+    fn a_trench_hit_off_its_middle_can_be_finished() {
+        let line = [[1_000, 3_050], [3_000, 3_050]];
+        let mut terrain = Terrain::flat(64);
+        terrain.dig_trench(&line);
+        // The crater of one mortar shell.
+        terrain.explode(Vec2::from_cm([2_000, 2_930]), 180, 55);
+        let mut sections = lay_out(&terrain, &line);
+        finish(&mut terrain, &mut sections);
+        assert_eq!(percent_dug(&terrain, &sections), 100);
+        assert_flat(&terrain, &sections);
+    }
+
+    /// Everything along the line is trench again, as deep as it should be.
+    fn assert_flat(terrain: &Terrain, sections: &[Section]) {
+        for &(x, z) in sections.iter().flat_map(|s| &s.floor) {
+            let (x, z) = (usize::from(x), usize::from(z));
+            let depth = terrain.original_cm(x, z) - terrain.height_cm(x, z);
+            assert_eq!(depth, TRENCH_DEPTH_CM, "at {x}, {z}");
+            assert_eq!(terrain.surface(x, z), Surface::Trench, "at {x}, {z}");
+        }
+    }
+
+    /// Throws earth onto the floor of a trench along z = 30.5 m.
+    fn raise(terrain: &mut Terrain, xs: core::ops::Range<usize>, by_cm: i32) {
+        for (x, z) in xs.flat_map(|x| (29..=31).map(move |z| (x, z))) {
+            if terrain.surface(x, z) == Surface::Trench {
+                let height = terrain.height_cm(x, z) + by_cm;
+                terrain.move_earth(x, z, height, Surface::Trench);
+            }
+        }
+    }
+
+    #[test]
+    fn a_trench_whose_floor_was_raised_is_damaged_and_keeps_its_timber_while_it_is_dug_out() {
+        let line = [[1_000, 3_050], [3_000, 3_050]];
+        for by_cm in [20, 35, 100, 155] {
+            let mut terrain = Terrain::flat(64);
+            terrain.dig_trench(&line);
+            raise(&mut terrain, 15..17, by_cm);
+            let mut sections = lay_out(&terrain, &line);
+            let open = sections.iter().filter(|s| s.is_open(&terrain)).count();
+            assert_eq!(open, 2, "raised by {by_cm}");
+            assert!((1..100).contains(&percent_dug(&terrain, &sections)));
+            let lined = |t: &Terrain| cells(t).iter().filter(|c| c.1 == Surface::Trench).count();
+            let before = lined(&terrain);
+            let mut left = sections[5].left_cm(&terrain);
+            for _ in 0..20 {
+                sections[5].dig(&mut terrain, Fx::from_cm(STEP_CM), alone);
+                assert_eq!(lined(&terrain), before);
+                let now = sections[5].left_cm(&terrain);
+                assert!(now >= left - STEP_CM, "{left} cm left, and then {now}");
+                left = now;
+            }
+            finish(&mut terrain, &mut sections);
+            assert_flat(&terrain, &sections);
+        }
+    }
+
+    #[test]
+    fn a_little_loose_earth_is_no_damage() {
+        let line = [[1_000, 3_050], [3_000, 3_050]];
+        let mut terrain = Terrain::flat(64);
+        terrain.dig_trench(&line);
+        raise(&mut terrain, 15..17, STEP_CM - 1);
+        let sections = lay_out(&terrain, &line);
+        assert!(sections.iter().all(|s| !s.is_open(&terrain)));
+        assert_eq!(percent_dug(&terrain, &sections), 100);
+    }
+
+    /// Everybody digs at the same time. Returns whether that comes to an end.
+    fn dig_together(terrain: &mut Terrain, plans: &mut [TrenchPlan]) -> bool {
+        (0..60).any(|_| {
+            for plan in 0..plans.len() {
+                for section in 0..plans[plan].sections.len() {
+                    dig(plans, plan, section, terrain, Fx::from_cm(STEP_CM));
+                }
+            }
+            let mut sections = plans.iter().flat_map(|p| &p.sections);
+            !sections.any(|s| s.is_open(terrain))
+        })
+    }
+
+    fn plan(terrain: &Terrain, line_cm: &[[i32; 2]]) -> TrenchPlan {
+        TrenchPlan {
+            id: TrenchId(0),
+            owner: None,
+            finished: false,
+            sections: lay_out(terrain, line_cm),
+        }
+    }
+
+    #[test]
+    fn trenches_beside_each_other_are_finished_at_any_distance() {
+        for apart in (0..=700).step_by(25) {
+            for slant in [0, 370] {
+                let mut terrain = Terrain::flat(64);
+                let line = |x: i32| [[x, 1_000], [x + slant, 3_000]];
+                let lines = [line(2_000), line(2_000 + apart), line(2_000 + 2 * apart)];
+                let mut plans = lines.map(|line| plan(&terrain, &line));
+                assert!(dig_together(&mut terrain, &mut plans), "{apart} cm apart");
+                for plan in &plans {
+                    assert_flat(&terrain, &plan.sections);
+                }
+            }
+        }
+    }
+
+    /// Shells of every size at random places around a line, a few at a time.
+    fn shell(terrain: &mut Terrain, dice: &mut Rng, line_cm: &[[i32; 2]], shells: u32) {
+        for _ in 0..shells {
+            let (radius, depth) =
+                [(90, 15), (180, 55), (240, 80), (300, 100)][dice.below(4) as usize];
+            let along = dice.below(line_length_cm(line_cm) as u32) as i32;
+            let (at, _) = point_on(line_cm, along);
+            let reach = Fx::from_cm(500);
+            let at = at + Vec2::new(dice.spread(reach), dice.spread(reach));
+            terrain.explode(at, radius, depth);
+        }
+    }
+
+    /// Banks are cover. A rule that spares all low ground would leave gaps.
+    #[test]
+    fn a_trench_across_craters_gets_its_whole_bank() {
+        let mut dice = Rng::new(7);
+        for round in 0..50 {
+            let mut terrain = Terrain::flat(64);
+            shell(&mut terrain, &mut dice, &LINE, 20);
+            // One beside it that nobody has begun is no reason for a gap.
+            let beside = LINE.map(|[x, z]| [x, z + 250]);
+            let mut plans = [plan(&terrain, &LINE), plan(&terrain, &beside)];
+            for k in 0..plans[0].sections.len() {
+                for _ in 0..20 {
+                    dig(&mut plans, 0, k, &mut terrain, Fx::from_cm(STEP_CM));
+                }
+            }
+            for &(x, z) in plans[0].sections.iter().flat_map(|s| &s.bank) {
+                let (x, z) = (usize::from(x), usize::from(z));
+                if terrain.surface(x, z) != Surface::Trench {
+                    let height = terrain.height_cm(x, z);
+                    assert!(height >= PARAPET_CM, "round {round}: {height} at {x}, {z}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_shelled_trench_can_always_be_rebuilt() {
+        let mut dice = Rng::new(44);
+        for round in 0..400 {
+            let mut terrain = Terrain::flat(64);
+            terrain.dig_trench(&LINE);
+            let shells = 1 + dice.below(24);
+            shell(&mut terrain, &mut dice, &LINE, shells);
+            let mut plans = [plan(&terrain, &LINE)];
+            assert!(dig_together(&mut terrain, &mut plans), "round {round}");
+            assert_eq!(percent_dug(&terrain, &plans[0].sections), 100);
+            for &(x, z) in plans[0].sections.iter().flat_map(|s| &s.floor) {
+                let depth = -terrain.height_cm(x.into(), z.into());
+                let least = TRENCH_DEPTH_CM - STEP_CM;
+                assert!(depth > least, "round {round}: {depth} cm deep at {x}, {z}");
+            }
+        }
     }
 
     #[test]

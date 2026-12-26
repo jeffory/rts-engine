@@ -32,12 +32,12 @@ use crate::cover::CoverMap;
 use crate::data::{GameData, UnitKindId};
 use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
-use crate::hash::Added;
+use crate::hash::{Added, Unhashed};
 use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::structure::{Site, Structure, StructureId};
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
-use crate::trench::{TrenchId, TrenchPlan};
+use crate::trench::{TrenchId, Trenches};
 use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -214,6 +214,8 @@ pub struct Unit {
     halted: bool,
     /// Whether it digs from inside a trench. That is decided as it begins.
     inside: Option<bool>,
+    /// Sections that one of them set off for and did not get to. See `miss`.
+    missed: Added<Vec<(EntityId, u16)>>,
     /// It is in a trench to dig that further, but others have all the places.
     waiting: bool,
     /// Ticks since it last had somebody to shoot at.
@@ -222,6 +224,13 @@ pub struct Unit {
     arrived: bool,
     /// Do not look for cover before this tick.
     cover_from: u32,
+}
+
+impl Unit {
+    /// Before it begins with another order.
+    fn forget_dig(&mut self) {
+        (self.inside, self.missed) = (None, Added(None));
+    }
 }
 
 /// `Hash` is derived all the way down. Adding a field adds it to the hash.
@@ -241,10 +250,11 @@ pub struct World {
     units: Vec<Unit>,
     entities: Vec<Entity>,
     next_entity: u32,
-    /// Trenches that somebody ordered and that are not finished.
-    trenches: Vec<TrenchPlan>,
+    trenches: Trenches,
     next_trench: u16,
     trench_changes: u32,
+    /// How often a finished one was hit. Only the page wants to know.
+    trench_hits: Unhashed<u32>,
     structures: Vec<Structure>,
     next_structure: u16,
     structure_changes: u32,
@@ -276,9 +286,10 @@ impl World {
             units: Vec::new(),
             entities: Vec::new(),
             next_entity: 0,
-            trenches: Vec::new(),
+            trenches: Trenches::default(),
             next_trench: 0,
             trench_changes: 0,
+            trench_hits: Unhashed(0),
             structures: Vec::new(),
             next_structure: 0,
             structure_changes: 0,
@@ -411,6 +422,7 @@ impl World {
             threats: Vec::new(),
             halted: false,
             inside: None,
+            missed: Added(None),
             waiting: false,
             quiet: 0,
             arrived: false,
@@ -484,7 +496,7 @@ impl World {
                 queue,
             } => {
                 let units = self.diggers(player, units);
-                if units.is_empty() || self.plan(*trench).is_none_or(|p| p.owner != player) {
+                if units.is_empty() || !self.may_dig(player, *trench) {
                     return false;
                 }
                 self.give(&units, *queue, |_| Order::Dig { trench: *trench });
