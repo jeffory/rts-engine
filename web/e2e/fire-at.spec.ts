@@ -221,3 +221,34 @@ test("with Shift several places are fired at, one after the other", async ({ pag
   const [last] = (await fired(page))?.ordered ?? [];
   expect(last?.x).toBeCloseTo(150, 0);
 });
+
+test("a second click on the same place gives no other order and selects nobody", async ({
+  page,
+}) => {
+  await battlefield(page);
+  const selected = () => page.evaluate(() => window.rts?.selected());
+  const at = await page.evaluate(() => window.rts?.onPage(108, 160));
+  if (!at) throw new Error("the squad is not in view");
+  await select(page, MORTAR);
+  await page.keyboard.press("z");
+  // Their own squad stands there. They wait until it has left.
+  await pointAt(page, 108, 160);
+  await expect(sign(page)).toHaveAttribute("data-says", "hold-fire");
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => orders(page)).toHaveLength(1);
+  expect(await selected()).toEqual([MORTAR]);
+
+  await page.keyboard.press("z");
+  await page.keyboard.down("Shift");
+  await page.mouse.dblclick(at.x, at.y);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => orders(page)).toHaveLength(2);
+  expect(await selected()).toEqual([MORTAR]);
+
+  // Later it is a click like any other.
+  await page.waitForTimeout(400);
+  await page.mouse.click(at.x, at.y);
+  expect(await selected()).toEqual([RIFLES]);
+});

@@ -194,7 +194,8 @@ export class Player {
       },
       fire: (units, at, queue) => {
         view.commands.ping(at.x, at.z, true);
-        this.#order(actionOf({ does: "fire-at", units, at }, queue, undefined));
+        const how = { towards: undefined, attack: false, queue, together: false };
+        this.#order(actionOf({ does: "fire-at", units, at }, how));
       },
       refused: () => this.refused(),
     });

@@ -13,7 +13,7 @@ function battlefield() {
     setPointerCapture: () => {},
   });
   vi.stubGlobal("addEventListener", () => {});
-  const state = { verdict: "fires" as Verdict, asked: 0, refused: 0, units: [1] };
+  const state = { verdict: "fires" as Verdict, asked: 0, refused: 0, units: [1], now: 0 };
   const orders: unknown[] = [];
   const firing = (at: { x: number; z: number }, queued: boolean): Firing => ({
     unit: 1,
@@ -45,9 +45,12 @@ function battlefield() {
       shiftKey: false,
       ...more,
     });
+    Object.defineProperty(event, "timeStamp", { value: state.now });
     view.dispatchEvent(event);
   };
-  const click = async (x: number, y: number, more: object = {}) => {
+  /** Long after the last one, unless it says how long. */
+  const click = async (x: number, y: number, more: object = {}, after = 1000) => {
+    state.now += after;
     mouse("pointermove", x, y, more);
     mouse("pointerdown", x, y, more);
     mouse("pointerup", x, y, more);
@@ -59,6 +62,63 @@ function battlefield() {
 let field: ReturnType<typeof battlefield>;
 beforeEach(() => {
   field = battlefield();
+});
+
+describe("a second click on the same place soon after the first", () => {
+  /** What is left of a click for whoever selects units with it. */
+  const others = () => {
+    const seen = vi.fn();
+    field.view.addEventListener("pointerdown", seen);
+    return seen;
+  };
+
+  test("belongs to the order, and selects nobody", async () => {
+    const { tool, orders, click } = field;
+    const selects = others();
+    tool.start();
+    await click(200, 300);
+    expect(tool.active).toBe(false);
+    await click(204, 297, {}, 200);
+    expect(orders).toHaveLength(1);
+    expect(selects).not.toHaveBeenCalled();
+    await click(204, 297);
+    expect(selects, "that was another one").toHaveBeenCalledTimes(1);
+    expect(orders).toHaveLength(1);
+  });
+
+  test("does so before the simulation has answered too", () => {
+    const { tool, state, mouse } = field;
+    const selects = others();
+    tool.start();
+    for (const type of ["pointerdown", "pointerup", "pointerdown", "pointerup"]) {
+      state.now += 50;
+      mouse(type, 200, 300);
+    }
+    expect(state.asked).toBe(1);
+    expect(selects).not.toHaveBeenCalled();
+  });
+
+  test("queues nothing more with Shift, but one on another place does", async () => {
+    const { tool, orders, click } = field;
+    const shift = { shiftKey: true };
+    tool.start();
+    await click(200, 300, shift);
+    await click(200, 300, shift, 200);
+    expect(orders).toHaveLength(1);
+    await click(300, 300, shift, 200);
+    expect(orders).toHaveLength(2);
+    await click(300, 300, shift);
+    expect(orders).toHaveLength(3);
+  });
+
+  test("is not one if the tool was chosen again in between", async () => {
+    const { tool, orders, click } = field;
+    tool.start();
+    await click(200, 300);
+    tool.start();
+    await click(200, 300, {}, 200);
+    expect(orders).toHaveLength(2);
+  });
 });
 
 describe("choosing a place to fire at", () => {

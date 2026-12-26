@@ -4,6 +4,7 @@
  */
 
 import { type Firing, isAllowed } from "../sim/firing.ts";
+import { Again } from "./again.ts";
 import type { Ground } from "./facing.ts";
 import type { Spot } from "./right-button.ts";
 
@@ -11,6 +12,8 @@ import type { Spot } from "./right-button.ts";
 const MOVING_MS = 60;
 /** ...and this often while it does not, because somebody may walk into it. */
 const RESTING_MS = 300;
+
+const spotOf = ({ clientX, clientY }: PointerEvent): Spot => ({ x: clientX, y: clientY });
 
 export interface FireTarget {
   /** What a click there would be about. */
@@ -36,6 +39,8 @@ export class FireTool {
   #active = false;
   #mouse: Spot | undefined;
   #pressed: Ground | undefined;
+  /** The last click, which may be the first of two. */
+  readonly #clicked = new Again<true>();
   #shift = false;
   #at: Ground | undefined;
   /** The last answer, and what it is about. */
@@ -48,18 +53,25 @@ export class FireTool {
     this.#view = view;
     // While in use, the tool has the left button to itself.
     const press = (event: PointerEvent) => {
-      if (!this.#active || event.button !== 0) return;
+      if (event.button !== 0) return;
+      // The second of two clicks still belongs to the order. By then the tool
+      // may be put away, and the click would select somebody.
+      const again = this.#clicked.of(spotOf(event), event.timeStamp);
+      if (!this.#active && !again) return;
       event.stopImmediatePropagation();
+      if (again) return;
       view.setPointerCapture(event.pointerId);
       this.#pressed = target.placeAt(event.clientX, event.clientY);
     };
     view.addEventListener("pointerdown", press, { capture: true });
     view.addEventListener("pointermove", (event) => {
-      this.#mouse = { x: event.clientX, y: event.clientY };
+      this.#mouse = spotOf(event);
       this.#shift = event.shiftKey;
     });
     view.addEventListener("pointerup", (event) => {
-      if (event.button === 0 && this.#pressed) void this.#finish(this.#pressed, event.shiftKey);
+      if (event.button !== 0 || !this.#pressed) return;
+      this.#clicked.note(spotOf(event), event.timeStamp, true);
+      void this.#finish(this.#pressed, event.shiftKey);
     });
     view.addEventListener("pointercancel", () => {
       this.#pressed = undefined;
@@ -93,6 +105,7 @@ export class FireTool {
 
   start(): void {
     this.#active = true;
+    this.#clicked.forget();
     this.#view.classList.add("planning");
   }
 

@@ -1223,6 +1223,8 @@ A player can order fire at a place, whether anybody is there or not. This is for
 
 **The tool asks before it orders.** A click asks the simulation about exactly that place. If nobody can fire there, there is the sound for "no", and the tool stays in use. Otherwise the order is given to those who were selected when the mouse was clicked, even if another key was pressed meanwhile.
 
+**A second click on the same place soon after the first does nothing.** After an order to move, a second click lets each go as fast as it can. Here nobody goes anywhere, so there is nothing for it to mean. But the tool is put away after the first click, and the second one would select somebody or nobody. With Shift it would queue the same place twice. So the tool keeps it, by the same time and distance as for a move (`web/src/input/again.ts`).
+
 **What still has to be done when fog of war comes in.** `preview_fire()` and `fired_at()` use the real ground and the real walls. With fog they would give something away: the ring for a tank would jump to a bunker that the player has never seen, or go on through one that has fallen unseen. They have to ask what the player knows. The shells themselves must go on using what is really there.
 
 **What it costs.** With 400 people on the map, asking what an order would come to takes the simulation 0.02 ms for 34 selected units. The page asks at most every 60 ms while the mouse moves. With every gun of one side firing at a place, a tick takes as long as before.
