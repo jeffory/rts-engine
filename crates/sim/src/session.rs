@@ -340,9 +340,10 @@ fn hex(hashes: &[(u32, u64)]) -> Vec<(u32, String)> {
         .collect()
 }
 
+/// Only the people, like `members` in the data.
 fn count_by_player(world: &World) -> BTreeMap<PlayerId, u32> {
     let mut counts = BTreeMap::new();
-    for entity in world.entities() {
+    for entity in world.entities().iter().filter(|e| !e.is_companion()) {
         let owner = world.units()[usize::from(entity.unit.0)].owner;
         *counts.entry(owner).or_insert(0) += 1;
     }

@@ -314,7 +314,7 @@ impl World {
                 return None;
             }
             let distance = way.length();
-            (distance <= landing.danger).then_some((distance, e.id, unit.kind))
+            (distance <= landing.danger).then_some((distance, e.id, self.kind_of(e)))
         });
         near.min().map(|(.., kind)| kind)
     }
@@ -814,7 +814,10 @@ mod tests {
 
     /// A squad with one gun like that of a tank.
     fn hunters() -> String {
-        let data = DATA.replace(r#"[["heavy_gun", 1]"#, r#"[["cannon", 1]"#);
+        let data = DATA.replace(
+            r#"[["heavy_gun", 1], ["rifle", 2]]"#,
+            r#"[["cannon", 1], ["rifle", 2]]"#,
+        );
         assert_ne!(data, DATA);
         data
     }

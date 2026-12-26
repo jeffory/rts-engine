@@ -69,10 +69,11 @@ impl World {
             let their = &self.units[usize::from(them.unit.0)];
             let far = |a: Fx, b: Fx| a - b > kind.charge || b - a > kind.charge;
             if their.owner == unit.owner
+                || them.is_stowed()
                 || !self.is_seen(unit.owner, them)
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
-                || !self.data.unit(their.kind).armour.yields_to(weapon)
+                || !self.data.unit(self.kind_of(them)).armour.yields_to(weapon)
             {
                 continue;
             }
@@ -115,7 +116,7 @@ impl World {
         if let Some((s, kind)) = self.host_of(them) {
             return s.site.distance(kind, me.pos) <= weapon.range;
         }
-        let kind = self.data.unit(self.units[usize::from(them.unit.0)].kind);
+        let kind = self.data.unit(self.kind_of(them));
         let grid = self.grid(self.units[usize::from(me.unit.0)].kind);
         (them.pos - me.pos).length() - kind.radius <= weapon.range
             && grid.straight(me.pos, them.pos, true)

@@ -9,6 +9,7 @@ use crate::fx::{Fx, Vec2};
 use crate::weapon::Rest;
 
 /// What an edge for the gun is worth next to protection, which is in percent.
+/// For a companion, which would only take it from somebody, it is the reverse.
 const REST_WORTH: i32 = 25;
 /// So far a gun is turned aside to rest on an edge, in hundredths of what it is
 /// turned from: about 22 degrees either way. Any further, and an enemy a little
@@ -17,6 +18,15 @@ const ASIDE_CM: [i32; 3] = [0, 40, -40];
 
 /// Whoever goes no further than this still expects the enemy where they did.
 const SHORT_M: i32 = 5;
+
+/// What someone thinks of an edge towards where the enemy is expected.
+#[derive(Clone, Copy)]
+pub(super) enum Edge {
+    /// It is good for resting a gun on it.
+    Wants(Vec2),
+    /// It is for others.
+    Leaves(Vec2),
+}
 
 impl World {
     /// Which way a gun would point if it were rested on an edge here to cover
@@ -29,9 +39,14 @@ impl World {
         ways.find(|&way| edge_cm(&self.terrain, at, way).is_some())
     }
 
-    /// What a place is worth because of an edge for the gun.
-    pub(super) fn edge_worth(&self, at: Vec2, way: Vec2) -> i32 {
-        self.rest_at(at, way).map_or(0, |_| REST_WORTH)
+    /// What a place is worth because of an edge, to someone who likes them for
+    /// a gun or leaves them to others.
+    pub(super) fn edge_worth(&self, at: Vec2, edge: Option<Edge>) -> i32 {
+        match edge {
+            Some(Edge::Wants(way)) if self.rest_at(at, way).is_some() => REST_WORTH,
+            Some(Edge::Leaves(way)) if self.rest_at(at, way).is_some() => -REST_WORTH,
+            _ => 0,
+        }
     }
 
     /// What someone's gun gains from the edge that it rests on now.

@@ -251,6 +251,9 @@ impl World {
         }
         for e in &mut self.entities {
             if e.berth.is_some_and(|b| b.structure == s.id) {
+                if e.is_stowed() {
+                    e.pos = s.site.door(self.data.structure(s.kind));
+                }
                 e.berth = None;
                 e.spot = Some(e.pos);
                 e.health -= BURIED + self.rng.below(BURIED_MORE) as i32;

@@ -127,7 +127,7 @@ impl World {
     pub fn at_the_post(&self, battle: &Battle) -> (u32, u32) {
         let (mut mine, mut theirs) = (0, 0);
         for e in &self.entities {
-            if (e.pos - battle.at).length() > battle.radius {
+            if e.is_companion() || (e.pos - battle.at).length() > battle.radius {
                 continue;
             }
             let owner = self.units[usize::from(e.unit.0)].owner;
@@ -143,8 +143,8 @@ impl World {
     /// Brings those whose time has come to the map, if there is room.
     pub(super) fn reinforce(&mut self) {
         while let Some(next) = self.arrivals.front() {
-            let members = usize::from(self.data.unit(next.kind).members);
-            if next.tick > self.tick || self.entities.len() + members > MOST_ENTITIES {
+            let heads = self.data.unit(next.kind).heads();
+            if next.tick > self.tick || self.entities.len() + heads > MOST_ENTITIES {
                 return;
             }
             let next = self.arrivals.pop_front().expect("it is there");

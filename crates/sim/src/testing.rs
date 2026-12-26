@@ -39,6 +39,18 @@ pub const DATA: &str = r#"{
             "suppressible": true, "weapons": [["heavy_gun", 1], ["rifle", 2]],
             "can_garrison": true
         },
+        "team": {
+            "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
+            "suppressible": true, "weapons": [["heavy_gun", 1], ["rifle", 1]],
+            "can_garrison": true, 
+            "companion": { "kind": "mule", "feeds": "heavy_gun", "unfed_reload_percent": 200 }
+        },
+        "mule": {
+            "members": 1, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "turn_deg_s": 360, "radius_cm": 45, "spacing_cm": 150, "uses_cover": true,
+            "health": 80, "armour": 10, "eyes_cm": 60, "sees_cm": 0
+        },
         "mortars": {
             "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,

@@ -9,6 +9,10 @@ import {
   gunUpIn,
   HEADER_WORDS,
   healthIn,
+  isCompanion,
+  kindIn,
+  ownerIn,
+  ownKindIn,
   SNAPSHOT_VERSION,
   suppressionIn,
   weaponIn,
@@ -84,6 +88,14 @@ describe("Interpolator", () => {
       expect(gunUpIn(state)).toBeCloseTo(done / 63, 6);
       expect([healthIn(state), suppressionIn(state), weaponIn(state)]).toEqual([100, 30, 7]);
     }
+  });
+
+  test("what goes along with a unit is told apart from its people", () => {
+    const [person, drone] = [4 | (1 << 16), 4 | (1 << 8) | (1 << 16)];
+    expect([person, drone].map(kindIn)).toEqual([4, 4]);
+    expect([person, drone].map(ownKindIn)).toEqual([4, 0]);
+    expect([person, drone].map(isCompanion)).toEqual([false, true]);
+    expect([person, drone].map(ownerIn)).toEqual([1, 1]);
   });
 
   test("moves smoothly between ticks, one tick behind the newest", () => {

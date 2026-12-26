@@ -3,7 +3,7 @@
 use crate::TICK_RATE;
 use crate::armour::Armour;
 use crate::fx::{Fx, Turn};
-use crate::hash::Unhashed;
+use crate::hash::{Added, Unhashed};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
 use crate::structure::{StructureDef, StructureKind, StructureKindId};
@@ -92,7 +92,7 @@ struct UnitDef {
     /// How high it sees and shoots from.
     #[serde(default = "eye_level")]
     eyes_cm: i32,
-    /// How far it sees.
+    /// How far it sees. Zero if it does not look out for anybody.
     #[serde(default = "as_far_as_a_soldier")]
     sees_cm: i32,
     /// Looks for protected places by itself, and leans on things to fire over
@@ -106,6 +106,19 @@ struct UnitDef {
     /// important: when their carriers fall, others take them over.
     #[serde(default)]
     weapons: Vec<(String, u16)>,
+    /// Goes along with the people of this unit without being one of them.
+    companion: Option<CompanionDef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompanionDef {
+    /// Name of a unit with one member and no weapon.
+    kind: String,
+    /// The weapon that it carries the ammunition for.
+    feeds: String,
+    /// How long that takes to reload without it, compared to what is normal.
+    unfed_reload_percent: i32,
 }
 
 fn a_hundred() -> i32 {
@@ -157,6 +170,23 @@ pub struct UnitKind {
     pub suppressible: bool,
     /// One for each member that has one.
     pub weapons: Vec<WeaponId>,
+    pub companion: Added<Companion>,
+}
+
+/// What goes along with the people of a unit.
+#[derive(Clone, Copy, Hash, Debug)]
+pub struct Companion {
+    pub kind: UnitKindId,
+    pub feeds: WeaponId,
+    /// In percent.
+    pub unfed_reload: u32,
+}
+
+impl UnitKind {
+    /// How many there are of it on the map, with what goes along.
+    pub fn heads(&self) -> usize {
+        usize::from(self.members) + usize::from(self.companion.0.is_some())
+    }
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -200,6 +230,11 @@ impl GameData {
         if structures.len() > usize::from(StructureKindId::MAX) {
             return Err(String::from("structure data: too many structures"));
         }
+        let names: Vec<String> = files.units.keys().cloned().collect();
+        // The page is told two of their numbers in 16 bits.
+        if names.len() >= usize::from(u8::MAX) {
+            return Err(String::from("unit data: too many units"));
+        }
         let mut units = Vec::new();
         for (name, def) in files.units {
             // Half a cell per tick, so that nothing jumps over a wall.
@@ -228,9 +263,10 @@ impl GameData {
                     fastest * 6 / 5
                 ));
             }
-            if !(500..=12_000).contains(&def.sees_cm) || def.sees_cm % 100 != 0 {
+            let sees = def.sees_cm == 0 || (500..=12_000).contains(&def.sees_cm);
+            if !sees || def.sees_cm % 100 != 0 {
                 return Err(format!(
-                    "unit data: {name}: sees_cm must be 500 to 12000, in whole metres"
+                    "unit data: {name}: sees_cm must be 500 to 12000, in whole metres, or 0"
                 ));
             }
             if !(0..=720).contains(&def.turret_deg_s) {
@@ -263,8 +299,29 @@ impl GameData {
                     "unit data: {name}: reverse_cm_s must be 0 to speed_cm_s, and is only for those that steer"
                 ));
             }
+            let companion = def.companion.map(|it| {
+                let kind = names.iter().position(|n| *n == it.kind);
+                let kind = kind
+                    .ok_or_else(|| format!("unit data: {name}: no companion called {}", it.kind))?;
+                let feeds = weapons.iter().position(|w| w.name == it.feeds);
+                let feeds = feeds.filter(|&w| carried.contains(&(w as WeaponId)));
+                let feeds = feeds.ok_or_else(|| {
+                    format!("unit data: {name}: nobody carries a {} to feed", it.feeds)
+                })?;
+                if !(100..=1_000).contains(&it.unfed_reload_percent) {
+                    return Err(format!(
+                        "unit data: {name}: unfed_reload_percent must be 100 to 1000"
+                    ));
+                }
+                Ok(Companion {
+                    kind: kind as UnitKindId,
+                    feeds: feeds as WeaponId,
+                    unfed_reload: it.unfed_reload_percent as u32,
+                })
+            });
             units.push(UnitKind {
                 about: Unhashed(def.about),
+                companion: Added(companion.transpose()?),
                 members: def.members,
                 movement: movement as ClassId,
                 steers: def.steers,
@@ -292,6 +349,9 @@ impl GameData {
                 name: name.to_string(),
             });
         }
+        for unit in &units {
+            check_companion(unit, &units)?;
+        }
         Ok(GameData {
             units,
             classes,
@@ -306,6 +366,18 @@ impl GameData {
             .iter()
             .position(|u| u.name == name)
             .map(|i| i as UnitKindId)
+    }
+
+    /// Whether this only goes along with others, so that nobody can select it.
+    pub fn is_companion(&self, id: UnitKindId) -> bool {
+        let mut companions = self.units.iter().filter_map(|u| u.companion.0);
+        companions.any(|companion| companion.kind == id)
+    }
+
+    /// All that a player can select, and nothing that only goes along with them.
+    pub fn selectable(&self) -> impl Iterator<Item = (UnitKindId, &UnitKind)> {
+        let all = (0..).zip(&self.units);
+        all.filter(|&(id, _)| !self.is_companion(id))
     }
 
     pub fn unit(&self, id: UnitKindId) -> &UnitKind {
@@ -346,6 +418,25 @@ impl GameData {
     pub fn units(&self) -> &[UnitKind] {
         &self.units
     }
+}
+
+/// A companion goes where its unit goes, and does nothing by itself.
+fn check_companion(unit: &UnitKind, units: &[UnitKind]) -> Result<(), String> {
+    let Some(Companion { kind, .. }) = unit.companion.0 else {
+        return Ok(());
+    };
+    let it = &units[usize::from(kind)];
+    let works = |kind: &UnitKind| {
+        kind.can_build || kind.digs_per_tick > Fx::ZERO || kind.charge > Fx::ZERO || kind.steers
+    };
+    let plain = it.members == 1 && it.weapons.is_empty() && it.companion.0.is_none();
+    if !plain || works(it) || works(unit) || it.movement != unit.movement {
+        return Err(format!(
+            "unit data: {}: a companion must be one of its kind without a weapon that moves like the unit, and neither may dig, build, charge or steer",
+            unit.name
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -448,7 +539,8 @@ mod tests {
         assert_eq!(sees(r#""members":1,"movement":"foot""#), Ok(65));
         let far = |cm: i32| format!(r#""members":1,"movement":"foot","sees_cm":{cm}"#);
         assert_eq!(sees(&far(9_000)), Ok(90));
-        for bad in [400, 12_100, 6_550] {
+        assert_eq!(sees(&far(0)), Ok(0));
+        for bad in [-100, 400, 12_100, 6_550] {
             assert!(sees(&far(bad)).unwrap_err().contains("sees_cm"));
         }
     }
@@ -470,6 +562,55 @@ mod tests {
             assert!(about.starts_with(char::is_uppercase), "{name}: {about}");
             assert_eq!(about.find('.'), Some(about.len() - 1), "{name}: {about}");
             assert!((20..90).contains(&about.len()), "{name}: {about}");
+        }
+    }
+
+    #[test]
+    fn a_companion_exists_and_neither_fights_nor_works() {
+        let unit = |fields: &str| {
+            format!(
+                r#"{{"speed_cm_s":100,"accel_cm_s2":100,"turn_deg_s":90,"radius_cm":30,"spacing_cm":100,"members":1,{fields}}}"#
+            )
+        };
+        let load = |a: &str, b: &str| {
+            let class = r#"{"max_step_cm":110,"climb_step_cm":260,"climb_cost_cm":220,"trench_speed_percent":85,"clearance_m":0}"#;
+            let data = GameData::from_json(&format!(
+                r#"{{"units":{{"a":{},"b":{}}},"movement":{{"foot":{class},"hover":{class}}},
+                "weapons":{{"claws":{{"range_cm":170,"near_percent":80,"far_percent":80,"reload_ms":800,"damage":40,"penetration":25,"melee":true}}}}}}"#,
+                unit(a),
+                unit(b)
+            ))?;
+            Ok::<_, String>((
+                data.unit(0).companion.0.map(|c| c.kind),
+                data.unit(0).heads(),
+            ))
+        };
+        let plain = r#""movement":"foot""#;
+        let with = |kind: &str, feeds: &str, percent: i32| {
+            format!(
+                r#""movement":"foot","weapons":[["claws",1]],"companion":{{"kind":"{kind}","feeds":"{feeds}","unfed_reload_percent":{percent}}}"#
+            )
+        };
+        assert_eq!(load(plain, plain), Ok((None, 1)));
+        assert_eq!(load(&with("b", "claws", 150), plain), Ok((Some(1), 2)));
+        for (bad, why) in [
+            (with("c", "claws", 150), "no companion called c"),
+            (with("b", "teeth", 150), "teeth"),
+            (with("b", "claws", 99), "unfed_reload_percent"),
+        ] {
+            assert!(load(&bad, plain).unwrap_err().contains(why), "{bad}");
+        }
+        let with = &with("b", "claws", 150);
+        for bad in [
+            r#""movement":"hover""#,
+            r#""movement":"foot","weapons":[["claws",1]]"#,
+            r#""movement":"foot","digs_cm_s":10"#,
+            r#""movement":"foot","can_build":true"#,
+            r#""movement":"foot","charges_cm":100"#,
+            r#""movement":"foot","steers":true"#,
+            with,
+        ] {
+            assert!(load(with, bad).unwrap_err().contains("companion"), "{bad}");
         }
     }
 

@@ -1,5 +1,6 @@
 //! Turning a player's order into a route and a place for every member.
 
+use super::rests::Edge;
 use super::tactics::{POST_REACH, Seeker};
 use super::{EntityId, Front, Order, UnitId, World};
 use crate::command::PlayerId;
@@ -32,6 +33,16 @@ pub(super) struct Spot {
     pub ranks: bool,
     /// Where the route there ends.
     pub end: Vec2,
+}
+
+/// Those who are given places together.
+pub(super) struct Party {
+    /// Nothing if they are not on the map yet.
+    pub unit: Option<usize>,
+    pub id: UnitId,
+    pub kind: UnitKindId,
+    pub people: usize,
+    pub companion: Option<UnitKindId>,
 }
 
 /// What someone would find in a place that they could be sent to.
@@ -150,23 +161,21 @@ impl World {
             };
             let end = grid.centre(route.1);
             let ahead = facing.unwrap_or_else(|| heading(self.position(i, queue), middle));
-            let unit = &self.units[i];
             let spot = Spot {
                 centre: middle + offsets[i],
                 ahead,
                 ranks: facing.is_some(),
                 end,
             };
-            let count = unit.members.len();
             let dangers = self.dangers(Some(i), spot.centre, ahead);
             let told = facing.is_some();
-            let places = self.places(Some(i), unit.id, unit.kind, count, &spot, &mut claims);
+            let places = self.places(&self.party(i), &spot, &mut claims);
             let first = places
                 .first()
                 .map(|&at| self.expected(Some(i), at, ahead, told));
             for (who, at) in self.share_out(i, &places, first) {
                 let me = &self.entities[who];
-                let covered = self.data.unit(unit.kind).uses_cover;
+                let covered = self.data.unit(self.kind_of(me)).uses_cover;
                 let front = self.expected(Some(i), at, ahead, told);
                 let gun = self.weapon_of(me).filter(|w| w.has_arc());
                 let edge = gun
@@ -268,8 +277,7 @@ impl World {
                 self.stop_to_fire(i);
                 continue;
             }
-            let (id, kind) = (self.units[i].id, self.units[i].kind);
-            let class = self.data.unit(kind).movement;
+            let class = self.data.unit(self.units[i].kind).movement;
             let start = match order {
                 Order::Dig { .. } => self.begin_digging(i),
                 _ => self.position(i, false),
@@ -354,10 +362,9 @@ impl World {
                     ranks: facing.is_some(),
                     end,
                 };
-                let count = self.units[i].members.len();
                 let owner = self.units[i].owner;
                 let claims = self.claims_of(owner, units, &mut claims);
-                let places = self.places(Some(i), id, kind, count, &spot, claims);
+                let places = self.places(&self.party(i), &spot, claims);
                 self.assign(i, &places);
             }
             self.units[i].route = Some(route);
@@ -382,7 +389,7 @@ impl World {
                 claims.add(Circle {
                     tag,
                     pos: place.unwrap_or(e.pos),
-                    radius: self.data.unit(self.units[unit].kind).radius,
+                    radius: self.data.unit(self.kind_of(e)).radius,
                 });
             }
         }
@@ -407,16 +414,16 @@ impl World {
     /// Places for one unit: a loose block or line, looking ahead. Each is free,
     /// and can be walked to in a straight line from where the route ends. Those
     /// who use cover look for some close to their place. The first is for a gun
-    /// that can be rested on an edge, if the unit has one.
-    pub(super) fn places(
-        &self,
-        unit: Option<usize>,
-        id: UnitId,
-        kind: UnitKindId,
-        members: usize,
-        spot: &Spot,
-        claims: &mut Crowd,
-    ) -> Vec<Vec2> {
+    /// that can be rested on an edge, if the unit has one. The last is for the
+    /// companion, close behind the first.
+    pub(super) fn places(&self, who: &Party, spot: &Spot, claims: &mut Crowd) -> Vec<Vec2> {
+        let &Party {
+            unit,
+            id,
+            kind,
+            people,
+            companion,
+        } = who;
         let &Spot {
             centre,
             ahead,
@@ -424,9 +431,9 @@ impl World {
             end,
         } = spot;
         let def = self.data.unit(kind);
-        let (spacing, radius) = (def.spacing, def.radius);
-        let columns = columns(members, ranks);
-        let rows = members.div_ceil(columns);
+        let spacing = def.spacing;
+        let columns = columns(people, ranks);
+        let rows = people.div_ceil(columns);
         let grid = self.grid(kind);
         let wide = (spacing * Fx::from_int(columns as i32)).raw() >> 17;
         let ground = def
@@ -437,22 +444,8 @@ impl World {
             None => self.comes_with_gun(kind),
         };
         let mut places = Vec::new();
-        for member in 0..members {
-            let (row, column) = (member / columns, member % columns);
-            let in_row = columns.min(members - row * columns);
-            // Nudged about, so that squads do not look like they are on parade.
-            // Always in the same way, so that a preview can be relied on.
-            let who = u64::from(id.0) << 16 | member as u64;
-            let mut dice = Rng::new(self.seed.wrapping_add(who));
-            let nudge = if members > 1 {
-                spacing / Fx::from_int(5)
-            } else {
-                Fx::ZERO
-            };
-            let ideal = centre
-                + ahead.right() * centred(column, in_row, spacing)
-                + -ahead * centred(row, rows, spacing)
-                + Vec2::new(dice.spread(nudge), dice.spread(nudge));
+        let mut take = |kind: UnitKindId, ideal: Vec2, edge: Option<Edge>| {
+            let radius = self.data.unit(kind).radius;
             let ideal = self.clamp_to_map(ideal);
             let own = grid.cell_at(ideal);
             let exact = |cell: Cell| {
@@ -465,13 +458,11 @@ impl World {
             let covered = ground
                 .as_ref()
                 .and_then(|g| {
-                    let gun = gun && member == 0;
-                    let rest = gun.then(|| self.expected(unit, ideal, ahead, ranks));
                     let seeker = Seeker {
                         kind,
                         from: end,
                         me: None,
-                        rest,
+                        edge,
                     };
                     self.best_place(g, ideal, claims, &seeker)
                 })
@@ -496,7 +487,36 @@ impl World {
                 pos: place,
                 radius,
             });
-            places.push(place);
+            place
+        };
+        for member in 0..people {
+            let (row, column) = (member / columns, member % columns);
+            let in_row = columns.min(people - row * columns);
+            // Nudged about, so that squads do not look like they are on parade.
+            // Always in the same way, so that a preview can be relied on.
+            let who = u64::from(id.0) << 16 | member as u64;
+            let mut dice = Rng::new(self.seed.wrapping_add(who));
+            let nudge = if people > 1 {
+                spacing / Fx::from_int(5)
+            } else {
+                Fx::ZERO
+            };
+            let ideal = centre
+                + ahead.right() * centred(column, in_row, spacing)
+                + -ahead * centred(row, rows, spacing)
+                + Vec2::new(dice.spread(nudge), dice.spread(nudge));
+            let gun = gun && member == 0;
+            let edge = gun.then(|| {
+                let front = self.expected(unit, self.clamp_to_map(ideal), ahead, ranks);
+                Edge::Wants(front)
+            });
+            places.push(take(kind, ideal, edge));
+        }
+        if let Some(kind) = companion {
+            let first = places.first().copied().unwrap_or(centre);
+            let front = self.expected(unit, first, ahead, ranks);
+            let (ideal, edge) = self.place_behind(kind, first, front);
+            places.push(take(kind, ideal, edge));
         }
         places
     }
@@ -510,16 +530,17 @@ impl World {
 
     /// Which member gets which of the places, so that nobody walks further than
     /// they need to. If there is an edge at the first one towards the `front`,
-    /// whoever has the gun for it goes there.
+    /// whoever has the gun for it goes there. The companion gets the last.
     fn share_out(&self, unit: usize, places: &[Vec2], front: Option<Vec2>) -> Vec<(usize, Vec2)> {
-        let mut free: Vec<usize> = (0..self.units[unit].members.len())
-            .map(|m| self.index_of(self.units[unit].members[m]))
-            .collect();
+        let people = self.people(&self.units[unit]);
+        let mut free: Vec<usize> = people.iter().map(|&m| self.index_of(m)).collect();
+        let companion = self.companion_of(&self.units[unit]);
+        let (for_people, others) = places.split_at(places.len().min(free.len()));
         let mut shared = Vec::new();
         let first = places.first().zip(front);
         let edge = first.and_then(|(&at, way)| self.rest_at(at, way));
         let gunner = self.gunner_of(unit).filter(|_| edge.is_some());
-        for (k, &place) in places.iter().enumerate() {
+        for (k, &place) in for_people.iter().enumerate() {
             let nearest = (0..free.len()).min_by_key(|&f| {
                 let e = &self.entities[free[f]];
                 ((e.pos - place).length(), e.id)
@@ -528,6 +549,7 @@ impl World {
             let Some(nearest) = nearest else { break };
             shared.push((free.swap_remove(nearest), place));
         }
+        shared.extend(companion.zip(others.first().copied()));
         shared
     }
 

@@ -88,7 +88,6 @@ impl World {
         let paces = self.paces();
         let mut next = self.entities.clone();
         for (unit, pace) in self.units.iter().zip(paces) {
-            let kind = self.data.unit(unit.kind);
             let grid = self.grid(unit.kind);
             let route = unit.route.and_then(|key| self.flows.view(key));
             let members: Vec<usize> = unit.members.iter().map(|&m| self.index_of(m)).collect();
@@ -102,6 +101,7 @@ impl World {
             let packing = |e: &usize| self.is_packing(&self.entities[*e]);
             let waiting = !staying && members.iter().any(packing);
             for &index in &members {
+                let kind = self.data.unit(self.kind_of(&self.entities[index]));
                 let speed = match self.entities[index].gear {
                     Some(Gear::Back) => kind.reverse_per_tick,
                     _ => kind.speed_per_tick,
@@ -298,8 +298,8 @@ impl World {
     }
 
     pub(super) fn radius_of(&self, entity: usize) -> Fx {
-        let unit = usize::from(self.entities[entity].unit.0);
-        self.data.unit(self.units[unit].kind).radius
+        let kind = self.kind_of(&self.entities[entity]);
+        self.data.unit(kind).radius
     }
 
     /// The time left on the route below which a member is too far ahead of the
@@ -460,13 +460,19 @@ impl World {
         lean
     }
 
-    /// Whether one of two drives over a trench that the other stands in. Then
-    /// neither is in the other's way.
+    /// Whether one of two drives over a trench that the other stands in, or
+    /// steps over a companion that would block it. Then neither is in the
+    /// other's way.
     fn passes_over(&self, a: usize, b: usize) -> bool {
         let grid = |i: usize| self.grid(self.units[usize::from(self.entities[i].unit.0)].kind);
         let below =
             |i: usize| !grid(i).has_clearance() && self.is_dug(cell_at(self.entities[i].pos));
-        grid(a).spans_trenches() && below(b) || grid(b).spans_trenches() && below(a)
+        let steps_over = |me: usize, it: usize| {
+            self.entities[me].goal.is_some() && self.entities[it].is_companion()
+        };
+        grid(a).spans_trenches() && below(b)
+            || grid(b).spans_trenches() && below(a)
+            || (steps_over(a, b) || steps_over(b, a)) && below(a) && below(b)
     }
 
     /// Pushes overlapping bodies apart. The heavier one gives way less.

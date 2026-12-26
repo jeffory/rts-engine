@@ -2,10 +2,12 @@
 //!
 //! Someone inside stands at a port, as if just in front of the wall. That is
 //! where their shots come from and where they can be hit. They take up no room
-//! and do not move.
+//! and do not move. A companion needs no port. It stands in the middle, where
+//! nothing reaches it as long as the walls stand.
 
 use super::{Entity, Order, World};
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::structure::{Structure, StructureId, StructureKind};
 use alloc::vec::Vec;
 
@@ -20,7 +22,14 @@ const AGAIN_TICKS: u32 = 20;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Berth {
     pub structure: StructureId,
-    pub port: u8,
+    pub port: Added<u8>,
+}
+
+impl Entity {
+    /// Whether it is inside a structure and away from the ports.
+    pub(super) fn is_stowed(&self) -> bool {
+        self.berth.is_some_and(|berth| berth.port.0.is_none())
+    }
 }
 
 impl World {
@@ -43,7 +52,7 @@ impl World {
             && self.structure(id).is_some_and(|s| {
                 s.finished
                     && s.garrison.is_none_or(|g| g == unit.id)
-                    && unit.members.len() <= self.data.structure(s.kind).room()
+                    && self.people(unit).len() <= self.data.structure(s.kind).room()
             })
     }
 
@@ -56,7 +65,7 @@ impl World {
     /// Which way the port of someone inside points.
     pub(super) fn slit_of(&self, e: &Entity) -> Option<Vec2> {
         let (s, kind) = self.host_of(e)?;
-        Some(s.site.port(kind, usize::from(e.berth?.port)).1)
+        Some(s.site.port(kind, usize::from(e.berth?.port.0?)).1)
     }
 
     /// Whether someone at a port can see and hit things in this direction.
@@ -74,7 +83,7 @@ impl World {
             (moved.pos, moved.facing) = s.site.port(kind, usize::from(port));
             moved.berth = Some(Berth {
                 structure: s.id,
-                port,
+                port: Added(Some(port)),
             });
             (moved.set_up, moved.aim, moved.burst) = (0, Vec2::ZERO, 0);
         }
@@ -88,7 +97,7 @@ impl World {
         (0..room as u8).filter(move |&port| {
             let taken = |m: &super::EntityId| {
                 let berth = self.entities[self.index_of(*m)].berth;
-                berth.is_some_and(|b| b.port == port)
+                berth.is_some_and(|b| b.port.0 == Some(port))
             };
             !unit.members.iter().any(taken)
         })
@@ -171,14 +180,19 @@ impl World {
             let mut inside = me.clone();
             inside.berth = Some(Berth {
                 structure: id,
-                port: u8::MAX,
+                port: Added(None),
             });
-            let free: Vec<u8> = self.free_ports(&inside).collect();
-            let own = free.iter().find(|&&port| usize::from(port) == m);
-            let Some(&port) = own.or(free.first()) else {
-                return;
-            };
-            inside = self.moved_to_port(&inside, port);
+            if inside.is_companion() {
+                let site = self.structures[at].site;
+                (inside.pos, inside.facing) = (site.at, site.facing);
+            } else {
+                let free: Vec<u8> = self.free_ports(&inside).collect();
+                let own = free.iter().find(|&&port| usize::from(port) == m);
+                let Some(&port) = own.or(free.first()) else {
+                    return;
+                };
+                inside = self.moved_to_port(&inside, port);
+            }
             inside.head_for(None);
             (inside.velocity, inside.climbing) = (Vec2::ZERO, 0);
             self.entities[e] = inside;
@@ -219,7 +233,11 @@ mod tests {
     fn everyone_goes_in_by_the_door_to_a_port_of_their_own() {
         let (w, unit, id) = manned("gunners");
         assert_eq!(w.structures()[0].garrison, Some(unit));
-        let mut ports: Vec<u8> = w.entities().iter().map(|e| e.berth.unwrap().port).collect();
+        let ports = w
+            .entities()
+            .iter()
+            .map(|e| e.berth.unwrap().port.0.unwrap());
+        let mut ports: Vec<u8> = ports.collect();
         assert_eq!(ports[0], 0, "the machine gun has the best one");
         ports.sort_unstable();
         ports.dedup();
@@ -288,8 +306,8 @@ mod tests {
         let (mut w, unit, _) = manned("squad");
         spawn(&mut w, 1, "squad", [9_500, 6_000]);
         assert!(w.entities().iter().filter(|e| e.unit == unit).all(|e| {
-            let port = e.berth.unwrap().port;
-            port != 3 || !w.faces(e, Vec2::from_cm([-100, 0]))
+            let port = e.berth.unwrap().port.0;
+            port != Some(3) || !w.faces(e, Vec2::from_cm([-100, 0]))
         }));
         run(&mut w, 60);
         assert!(fire(&w, unit));

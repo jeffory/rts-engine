@@ -25,7 +25,8 @@ impl World {
     pub fn harm_ahead(&self, units: &[UnitId], target: UnitId) -> Option<(Effect, Catch)> {
         let them = self.units.get(usize::from(target.0))?;
         let enemies = them.members.iter();
-        let enemies: Vec<&Entity> = enemies.map(|&m| &self.entities[self.index_of(m)]).collect();
+        let enemies = enemies.map(|&m| &self.entities[self.index_of(m)]);
+        let enemies: Vec<&Entity> = enemies.filter(|e| !e.is_stowed()).collect();
         if enemies.is_empty() {
             return None;
         }
@@ -355,7 +356,7 @@ mod tests {
     #[test]
     fn the_cards_never_contradict_the_signs() {
         let w = field();
-        let kinds = || w.data().units().iter().map(|kind| kind.name.as_str());
+        let kinds = || w.data().selectable().map(|(_, kind)| kind.name.as_str());
         for (kind, enemy) in kinds().flat_map(|k| kinds().map(move |e| (k, e))) {
             let front = harm(kind, enemy, TOWARDS);
             let sides = [ASIDE, AWAY].map(|way| harm(kind, enemy, way));
@@ -370,7 +371,7 @@ mod tests {
     #[test]
     fn nor_do_they_about_those_behind_walls() {
         let data = GameData::from_json(DATA).unwrap();
-        for kind in data.units() {
+        for (_, kind) in data.selectable() {
             let (mut w, them) = manned(1);
             let who = &kind.name;
             let me = spawn(&mut w, 0, who, [6_000, 1_500]);

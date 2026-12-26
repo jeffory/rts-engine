@@ -185,7 +185,7 @@ impl World {
         if let Some((s, kind)) = self.host_of(e) {
             return (e.pos, s.floor_cm + kind.port_height_cm);
         }
-        let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+        let kind = self.data.unit(self.kind_of(e));
         let up = if kind.uses_cover {
             land.cover.lookout_cm(e.pos, kind.eyes_cm)
         } else {
@@ -198,12 +198,13 @@ impl World {
     pub(super) fn protection_of(&self, e: &Entity, from: (Vec2, i32)) -> i32 {
         if let Some((s, kind)) = self.host_of(e) {
             return match () {
+                () if e.is_stowed() => 100,
                 () if s.site.touches(kind, from.0) => 0,
                 () if self.faces(e, from.0 - e.pos) => kind.protection,
                 () => 100,
             };
         }
-        let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+        let kind = self.data.unit(self.kind_of(e));
         if !kind.uses_cover {
             return 0;
         }
@@ -221,11 +222,12 @@ impl World {
         })
     }
 
-    /// How well the members of a unit are protected from someone standing at a
+    /// How well the people of a unit are protected from someone standing at a
     /// point, on average. Nothing if they are all dead.
     pub fn protection_of_unit(&self, unit: UnitId, from: Vec2) -> Option<i32> {
         let from = (from, self.cover.ground_cm(&self.terrain, from) + 150);
-        let mine = self.entities.iter().filter(|e| e.unit == unit);
+        let people = self.entities.iter().filter(|e| !e.is_companion());
+        let mine = people.filter(|e| e.unit == unit);
         let each: Vec<i32> = mine.map(|e| self.protection_of(e, from)).collect();
         (!each.is_empty()).then(|| each.iter().sum::<i32>() / each.len() as i32)
     }
@@ -327,6 +329,9 @@ impl World {
             if far(them.pos.x, me.pos.x) || far(them.pos.z, me.pos.z) || self.owner(them) == owner {
                 continue;
             }
+            if them.is_stowed() {
+                continue;
+            }
             let unit = &self.units[usize::from(them.unit.0)];
             let (effect, _) = self.harm_from(weapon, them, me.pos);
             if effect == 0 || !self.in_range(weapon, me, them) {
@@ -382,7 +387,7 @@ impl World {
         them: &Entity,
         from: Vec2,
     ) -> (i32, Option<Side>) {
-        let kind = self.data.unit(self.units[usize::from(them.unit.0)].kind);
+        let kind = self.data.unit(self.kind_of(them));
         let side = Side::towards(them.facing, from - them.pos);
         let harm = kind.armour.harm(weapon, side);
         let more = harm > kind.armour.harm(weapon, Side::Front);
@@ -412,7 +417,7 @@ impl World {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
-        if !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
+        if them.is_stowed() || !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
             return false;
         }
         if weapon.melee {
@@ -479,7 +484,7 @@ impl World {
     fn turn_turrets(&mut self) {
         for i in 0..self.entities.len() {
             let me = &self.entities[i];
-            let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
+            let kind = self.data.unit(self.kind_of(me));
             let (Some(turn), Some(turret)) = (kind.turret_per_tick, me.turret) else {
                 continue;
             };
@@ -504,6 +509,7 @@ impl World {
         let Some(weapon) = self.weapon_of(me).cloned() else {
             return;
         };
+        let reload = self.reload_of(me);
         let (id, pos) = (me.id, me.pos);
         let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
         let (steers, turn) = (kind.steers, kind.turn_per_tick);
@@ -565,14 +571,14 @@ impl World {
         }
         // Reloading takes a little longer or shorter each time, so that a
         // squad does not fire like one man.
-        let uneven = self.rng.below(u32::from(weapon.reload) / 2 + 1) as u16;
+        let uneven = self.rng.below(u32::from(reload) / 2 + 1) as u16;
         let me = &mut self.entities[i];
         debug_assert_eq!(me.id, id);
         me.burst -= 1;
         me.reload = if me.burst > 0 {
             weapon.burst_gap
         } else {
-            weapon.reload * 3 / 4 + uneven
+            reload * 3 / 4 + uneven
         };
     }
 
@@ -761,7 +767,7 @@ impl World {
                 continue;
             }
             let unit = usize::from(e.unit.0);
-            let kind = self.data.unit(self.units[unit].kind);
+            let kind = self.data.unit(self.kind_of(e));
             let shelter = if let Some((_, host)) = self.host_of(e) {
                 host.protection
             } else if kind.uses_cover {
@@ -827,20 +833,21 @@ impl World {
 
     /// Takes the dead off the map and hands their weapons on.
     pub(super) fn bury_the_dead(&mut self) {
+        self.shut_down();
         let mut thinned: Vec<usize> = Vec::new();
         let mut wrecks: Vec<Hull> = Vec::new();
         for e in self.entities.iter().filter(|e| e.health <= 0) {
             let unit = usize::from(e.unit.0);
             thinned.push(unit);
-            let kind = self.data.unit(self.units[unit].kind);
-            if let Some(size) = kind.wreck {
+            let kind = self.kind_of(e);
+            if let Some(size) = self.data.unit(kind).wreck {
                 wrecks.push(Hull::new(e.pos, e.facing, size));
             }
             self.events.push(Event::Death {
                 entity: e.id,
                 at: e.pos,
                 facing: e.facing,
-                kind: self.units[unit].kind,
+                kind,
                 owner: self.units[unit].owner.0,
                 weapon: e.weapon,
             });
@@ -874,10 +881,11 @@ impl World {
         }
     }
 
-    /// The first members carry the first weapons in the data.
+    /// The first people carry the first weapons in the data. A companion never
+    /// gets one.
     pub(super) fn hand_out_weapons(&mut self, unit: usize) {
         let kind = self.data.unit(self.units[unit].kind);
-        for m in 0..self.units[unit].members.len() {
+        for m in 0..self.people(&self.units[unit]).len() {
             let weapon = kind.weapons.get(m).copied();
             let at = self
                 .entities

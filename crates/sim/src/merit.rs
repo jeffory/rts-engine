@@ -65,7 +65,7 @@ struct Body {
 /// their armour, and structures last.
 pub fn targets(data: &GameData) -> Vec<Target> {
     let mut alike: Vec<Vec<UnitKindId>> = Vec::new();
-    for (id, kind) in (0..).zip(data.units()) {
+    for (id, kind) in data.selectable() {
         let same = |other: &UnitKind| {
             let covers = kind.uses_cover && other.uses_cover;
             covers && (kind.armour, kind.health) == (other.armour, other.health)
@@ -95,8 +95,8 @@ pub fn targets(data: &GameData) -> Vec<Target> {
 }
 
 fn rank(data: &GameData, body: &Body) -> Vec<Merit> {
-    let mut all: Vec<Merit> = (0..)
-        .zip(data.units())
+    let mut all: Vec<Merit> = data
+        .selectable()
         .map(|(id, kind)| Merit::of(data, id, kind, body))
         .collect();
     // Whoever has to get there first would make all who shoot look slow.
@@ -328,7 +328,7 @@ mod tests {
             .iter()
             .map(|t| names(&data, &t.what))
             .collect();
-        assert_eq!(all[0], ["gunners", "mortars", "sappers", "squad"]);
+        assert_eq!(all[0], ["gunners", "mortars", "sappers", "squad", "team"]);
         let others = ["beasts", "moles", "truck", "assault_gun", "tank", "hut"];
         assert_eq!(all[1..].concat(), others);
         assert_eq!(all.len(), 7, "each of the others is one of its own");
@@ -343,10 +343,22 @@ mod tests {
     }
 
     #[test]
+    fn what_only_goes_along_is_no_unit_of_its_own() {
+        let data = data();
+        let mule = data.find_unit("mule").unwrap();
+        assert!(data.is_companion(mule));
+        assert!(!data.is_companion(data.find_unit("team").unwrap()));
+        for target in targets(&data) {
+            assert!(!names(&data, &target.what).contains(&String::from("mule")));
+            assert!(target.by.iter().all(|merit| merit.kind != mule));
+        }
+    }
+
+    #[test]
     fn all_kinds_are_ranked_and_the_quickest_come_first() {
         let data = data();
         for target in targets(&data) {
-            assert_eq!(target.by.len(), data.units().len());
+            assert_eq!(target.by.len(), data.selectable().count());
             let ticks = |merit: &Merit| merit.ticks.unwrap_or(i64::MAX);
             assert!(target.by.is_sorted_by_key(ticks));
         }

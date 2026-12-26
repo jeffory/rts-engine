@@ -2,6 +2,7 @@
 
 use super::guns::READY;
 use super::orders::heading;
+use super::rests::Edge;
 use super::{Order, Unit, World};
 use crate::command::{PlayerId, UnitId};
 use crate::crowd::{Circle, Crowd};
@@ -55,8 +56,8 @@ pub(super) struct Seeker {
     pub from: Vec2,
     /// Their number, if they are there already. Their own claim is no obstacle.
     pub me: Option<usize>,
-    /// The way to cover with a gun, if they have one that likes an edge.
-    pub rest: Option<Vec2>,
+    /// Nothing if it does not matter to them.
+    pub edge: Option<Edge>,
 }
 
 impl Unit {
@@ -174,7 +175,7 @@ impl World {
             kind,
             from,
             me,
-            rest,
+            edge,
         } = seeker;
         let grid = self.grid(kind);
         let radius = self.data.unit(kind).radius;
@@ -187,7 +188,7 @@ impl World {
         for (k, &(at, protection)) in ground.cells.iter().enumerate() {
             let away = (at - ideal).length();
             if away <= Fx::from_int(POST_REACH) {
-                let edge = rest.map_or(0, |way| self.edge_worth(exact(at), way));
+                let edge = self.edge_worth(exact(at), edge);
                 choice.push((worth(protection, away) + edge, k));
             }
         }
@@ -324,27 +325,35 @@ impl World {
     /// Sends each member that can do clearly better to a safer place.
     fn take_cover(&mut self, i: usize) {
         let unit = &self.units[i];
-        let (kind, post) = (unit.kind, unit.post);
+        let post = unit.post;
         let ahead = self.entities[self.index_of(unit.members[0])].facing;
         let ground = self.judge_ground(Some(i), post, ahead, POST_REACH);
         let dangers = self.dangers(Some(i), post, ahead);
         let mut claims = self.claims(self.units[i].owner, &[]);
-        let radius = self.data.unit(kind).radius;
         for m in 0..self.units[i].members.len() {
             let e = self.index_of(self.units[i].members[m]);
             let me = &self.entities[e];
+            let kind = self.kind_of(me);
             let now = me.goal.or(me.spot).unwrap_or(me.pos);
-            let gun = self.can_rest(me);
-            let rest = gun.then(|| self.front_for_gun(i, now).unwrap_or(ahead));
-            let here =
-                self.protection_at(now, &dangers) + rest.map_or(0, |way| self.edge_worth(now, way));
+            let front = |at: Vec2| self.front_for_gun(i, at).unwrap_or(ahead);
+            let (ideal, edge) = if me.is_companion() {
+                // It stays with whoever has the gun.
+                let first = &self.entities[self.index_of(self.units[i].members[0])];
+                let first = first.place().unwrap_or(first.pos);
+                self.place_behind(kind, first, front(first))
+            } else {
+                let gun = self.can_rest(me);
+                (now, gun.then(|| Edge::Wants(front(now))))
+            };
+            let away = (now - ideal).length();
+            let here = worth(self.protection_at(now, &dangers), away) + self.edge_worth(now, edge);
             let seeker = Seeker {
                 kind,
                 from: me.pos,
                 me: Some(e),
-                rest,
+                edge,
             };
-            let better = self.best_place(&ground, now, &claims, &seeker);
+            let better = self.best_place(&ground, ideal, &claims, &seeker);
             let better = better.filter(|&(at, _)| self.keeps_in_reach(me, at));
             // What they have done to set it up would be lost.
             let lost = (WORTH_PACKING - WORTH_MOVING) * i32::from(me.set_up) / i32::from(READY);
@@ -354,7 +363,7 @@ impl World {
                 claims.add(Circle {
                     tag: e,
                     pos: at,
-                    radius,
+                    radius: self.data.unit(kind).radius,
                 });
             }
         }

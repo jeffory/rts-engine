@@ -246,16 +246,16 @@ impl World {
     /// What someone who is in the way of a player's work means for that.
     fn judge_obstacle(&self, owner: PlayerId, e: usize) -> Obstacle {
         let me = &self.entities[e];
-        let unit = &self.units[usize::from(me.unit.0)];
+        let (unit, kind) = (&self.units[usize::from(me.unit.0)], self.kind_of(me));
         let stuck = |now: &Clearing| now.stuck.iter().any(|s| s.entity == me.id);
         if me.goal.is_some() || me.task.is_some() {
-            Obstacle::Leaves(unit.kind)
+            Obstacle::Leaves(kind)
         } else if unit.owner != owner {
-            Obstacle::Enemy(unit.kind)
+            Obstacle::Enemy(kind)
         } else if self.clearing.0.as_ref().is_some_and(stuck) {
-            Obstacle::Stuck(unit.kind)
+            Obstacle::Stuck(kind)
         } else {
-            Obstacle::Leaves(unit.kind)
+            Obstacle::Leaves(kind)
         }
     }
 
@@ -263,8 +263,7 @@ impl World {
     fn who_is_on<'a>(&'a self, ground: Ground<'a>) -> impl Iterator<Item = usize> + 'a {
         let here = self.entities.iter().enumerate();
         let here = here.filter(move |(_, e)| {
-            let kind = self.units[usize::from(e.unit.0)].kind;
-            e.berth.is_none() && self.is_in_the_way(ground, kind, e.pos, Fx::ZERO)
+            e.berth.is_none() && self.is_in_the_way(ground, self.kind_of(e), e.pos, Fx::ZERO)
         });
         here.map(|(e, _)| e)
     }
@@ -326,7 +325,7 @@ impl World {
             if owner.is_some_and(|owner| !self.is_seen(owner, me)) {
                 continue;
             }
-            let kind = self.units[usize::from(me.unit.0)].kind;
+            let kind = self.kind_of(me);
             let grid = self.grid(kind);
             let room = self.data.unit(kind).radius.max(grid.clear_of());
             let judged = judge(e);
@@ -402,13 +401,13 @@ impl World {
         let mut others = Vec::new();
         let mut asked = Vec::new();
         for (i, e) in self.entities.iter().enumerate() {
-            let unit = &self.units[usize::from(e.unit.0)];
+            let (unit, kind) = (&self.units[usize::from(e.unit.0)], self.kind_of(e));
             if e.berth.is_some() || e.task.is_some() {
                 continue;
             }
             let on = |at: Vec2| {
                 let mut mine = self.grounds().filter(|&(owner, _)| owner == unit.owner);
-                mine.any(|(_, ground)| self.is_in_the_way(ground, unit.kind, at, Fx::ZERO))
+                mine.any(|(_, ground)| self.is_in_the_way(ground, kind, at, Fx::ZERO))
             };
             if !on(e.goal.unwrap_or(e.pos)) {
                 // Pushed off the ground, nobody goes back there.
@@ -467,7 +466,8 @@ impl World {
         for e in asked {
             let class = class(self, e);
             let unit = &self.units[usize::from(self.entities[e].unit.0)];
-            let (owner, radius) = (unit.owner, self.data.unit(unit.kind).radius);
+            let kind = self.kind_of(&self.entities[e]);
+            let (owner, radius) = (unit.owner, self.data.unit(kind).radius);
             let claims = self.claims_of(owner, &[], &mut claims);
             let grid = &self.grids[usize::from(class)];
             let work: Vec<Ground> = self.grounds().map(|(_, ground)| ground).collect();
@@ -512,7 +512,8 @@ impl World {
     ) -> Option<Vec2> {
         let me = &self.entities[e];
         let unit = &self.units[usize::from(me.unit.0)];
-        let radius = self.data.unit(unit.kind).radius;
+        let kind = self.kind_of(me);
+        let radius = self.data.unit(kind).radius;
         let more = Fx::from_cm(TO_SPARE_CM);
         let own = grid.cell_at(me.goal.unwrap_or(me.pos));
         let start = grid.way_out(own)?.last().copied().unwrap_or(own);
@@ -521,7 +522,7 @@ impl World {
             let mut work = work.iter();
             !grid.trapped(cell)
                 && claims.near(at, radius).all(|c| c.tag == e)
-                && !work.any(|&ground| self.is_in_the_way(ground, unit.kind, at, more))
+                && !work.any(|&ground| self.is_in_the_way(ground, kind, at, more))
         };
         let nearest = grid.nearest_by_way(start, MOST_CELLS, |_| true, free)?;
         let better = outlook().and_then(|outlook| {
@@ -569,7 +570,7 @@ impl World {
     fn foresee(&self, owner: PlayerId, new: Ground, e: usize) -> Obstacle {
         let judged = self.judge_obstacle(owner, e);
         let me = &self.entities[e];
-        let kind = self.units[usize::from(me.unit.0)].kind;
+        let kind = self.kind_of(me);
         if judged.stays() || me.goal.is_some() || !self.grid(kind).has_clearance() {
             return judged;
         }
@@ -602,7 +603,10 @@ impl World {
             let s = &self.structures[at];
             let ground = Ground::Site(s.kind, s.site);
             let unit = &self.units[usize::from(self.entities[e].unit.0)];
-            let (kind, claims) = (unit.kind, self.claims(unit.owner, &[]));
+            let (kind, claims) = (
+                self.kind_of(&self.entities[e]),
+                self.claims(unit.owner, &[]),
+            );
             let grid = self.grid(kind);
             let radius = self.data.unit(kind).radius;
             let more = Fx::from_cm(TO_SPARE_CM);

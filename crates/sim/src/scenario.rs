@@ -238,7 +238,8 @@ impl Assertion {
                 !world.entities().iter().any(|e| units.contains(&e.unit))
             }
             Assertion::Alive { units, min } => {
-                let alive = world.entities().iter().filter(|e| units.contains(&e.unit));
+                let people = world.entities().iter().filter(|e| !e.is_companion());
+                let alive = people.filter(|e| units.contains(&e.unit));
                 alive.count() >= *min as usize
             }
             Assertion::KeptAway {

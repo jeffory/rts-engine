@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 9;
+export const SNAPSHOT_VERSION = 10;
 export const HEADER_WORDS = 7;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -8,8 +8,12 @@ export const MARK_WORDS = 5;
 
 const METRES = 1 / 65536;
 
-/** What one entry of the `packed` column holds. */
-export const kindIn = (packed: number): number => packed & 0xffff;
+/** What one entry of the `packed` column holds. The kind is that of the unit. */
+export const kindIn = (packed: number): number => packed & 0xff;
+/** What goes along with the people of a unit is something else than they are. */
+export const isCompanion = (packed: number): boolean => (packed & 0xff00) !== 0;
+export const ownKindIn = (packed: number): number =>
+  isCompanion(packed) ? ((packed >>> 8) & 0xff) - 1 : kindIn(packed);
 export const ownerIn = (packed: number): number => (packed >>> 16) & 0xff;
 /** Digging or building. */
 export const isWorking = (packed: number): boolean => (packed & (1 << 24)) !== 0;
@@ -116,6 +120,7 @@ export interface Snapshot {
   readonly marks: readonly Mark[];
   xOf(index: number): number;
   zOf(index: number): number;
+  /** The kind of unit that it belongs to. */
   kindOf(index: number): number;
   ownerOf(index: number): number;
   /** Which way it faces, as a vector of length 1. */

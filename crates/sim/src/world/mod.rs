@@ -5,6 +5,7 @@ mod building;
 mod charge;
 mod clearing;
 mod combat;
+mod companion;
 mod digging;
 mod driving;
 mod errand;
@@ -71,11 +72,13 @@ impl EntityId {
     pub const NOBODY: EntityId = EntityId(u32::MAX);
 }
 
-/// One soldier or one vehicle.
+/// One soldier or one vehicle, or what goes along with soldiers.
 #[derive(Clone, Hash, Debug)]
 pub struct Entity {
     pub id: EntityId,
     pub unit: UnitId,
+    /// What it is, if it goes along with the people of its unit.
+    companion: Added<UnitKindId>,
     pub pos: Vec2,
     /// Always of length 1.
     pub facing: Vec2,
@@ -217,7 +220,8 @@ pub struct Unit {
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: UnitKindId,
-    /// In ascending order. Empty once everyone is dead.
+    /// In ascending order, and a companion is always the last one. Empty once
+    /// everyone is dead.
     pub members: Vec<EntityId>,
     /// The first is being carried out.
     pub orders: VecDeque<Order>,
@@ -399,24 +403,27 @@ impl World {
         let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
         let mut members = Vec::new();
         let mut claims = self.claims(owner, &[]);
-        let count = usize::from(self.data.unit(kind).members);
-        let health = self.data.unit(kind).health;
+        let party = self.party_of_kind(id, kind);
         let ground = Spot {
             centre: at,
             ahead: facing,
             ranks: false,
             end: at,
         };
-        for pos in self.places(None, id, kind, count, &ground, &mut claims) {
+        let places = self.places(&party, &ground, &mut claims);
+        for (n, pos) in places.into_iter().enumerate() {
+            let companion = Added(party.companion.filter(|_| n >= party.people));
+            let def = self.data.unit(companion.0.unwrap_or(kind));
             let member = EntityId(self.next_entity);
             self.next_entity += 1;
             members.push(member);
             self.entities.push(Entity {
                 id: member,
                 unit: id,
+                companion,
                 pos,
                 facing,
-                turret: self.data.unit(kind).turret_per_tick.map(|_| facing),
+                turret: def.turret_per_tick.map(|_| facing),
                 goal: None,
                 velocity: Vec2::ZERO,
                 climbing: 0,
@@ -431,7 +438,7 @@ impl World {
                 spot: Some(pos),
                 aside: Added(None),
                 lets_past: Added(None),
-                health,
+                health: def.health,
                 weapon: None,
                 target: None,
                 reload: 0,
@@ -653,7 +660,7 @@ impl World {
         };
         let def = self.data.unit(kind);
         let charges = def.charge > Fx::ZERO;
-        if self.entities.len() + usize::from(def.members) > MOST_ENTITIES {
+        if self.entities.len() + def.heads() > MOST_ENTITIES {
             return false;
         }
         let at = self.clamp_to_map(at);

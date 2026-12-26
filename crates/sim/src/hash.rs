@@ -12,7 +12,7 @@ pub fn state_hash<T: Hash + ?Sized>(state: &T) -> u64 {
 
 /// Something that most states do not have. Without it nothing is hashed, unlike
 /// with an `Option`, so replays from before it was added stay valid.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Added<T>(pub Option<T>);
 
 impl<T: Hash> Hash for Added<T> {

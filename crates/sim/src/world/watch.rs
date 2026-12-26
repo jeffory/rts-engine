@@ -199,10 +199,13 @@ impl World {
     pub(crate) fn lookouts(&self, player: PlayerId) -> Vec<Eyes> {
         let mut lookouts = Vec::new();
         for unit in self.units.iter().filter(|u| u.owner == player) {
-            let far = self.data.unit(unit.kind).sees.0;
             let mut looking: Vec<Vec2> = Vec::new();
             for &member in &unit.members {
                 let e = &self.entities[self.index_of(member)];
+                let far = self.data.unit(self.kind_of(e)).sees.0;
+                if far == 0 {
+                    continue;
+                }
                 // From inside a structure they look out to all sides.
                 let at = self.host_of(e).map_or(e.pos, |(s, _)| s.site.at);
                 if looking.iter().all(|&p| (p - at).length() > TOGETHER) {
@@ -234,7 +237,7 @@ impl World {
         let ([x, z], eyes_cm) = match self.host_of(e) {
             Some((s, _)) => (self.cell_of(s.site.at), 0),
             None => {
-                let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+                let kind = self.data.unit(self.kind_of(e));
                 (self.cell_of(e.pos), kind.eyes_cm)
             }
         };

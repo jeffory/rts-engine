@@ -13,13 +13,14 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 9;
+pub const SNAPSHOT_VERSION: i32 = 10;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, and
 /// the number of marks.
 pub const HEADER_WORDS: usize = 7;
-/// Entity id, x, z, unit id, kind | owner << 16 | flags << 24, facing, state,
-/// turret.
+/// Entity id, x, z, unit id, kind | companion << 8 | owner << 16 | flags << 24,
+/// facing, state, turret. The kind is that of the unit. For its companion, the
+/// next number is the kind of that and one more, and for everybody else 0.
 /// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
 /// where 1 is 16384. The flags are 1 for someone who is digging or building, 2
 /// for being under heavy fire, 4 for being pinned down, 8 for having a target
@@ -105,12 +106,16 @@ pub fn write_snapshot(
             | i32::from(e.target.is_some()) << 3
             | i32::from(e.berth.is_some()) << 4
             | order_number(told) << 5;
-        i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
+        let companion = e.is_companion().then(|| world.kind_of(e) + 1);
+        i32::from(unit.kind)
+            | i32::from(companion.unwrap_or(0)) << 8
+            | i32::from(unit.owner.0) << 16
+            | flags << 24
     }));
     out.extend(entities.iter().map(|e| packed_way(e.facing)));
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
-        let whole = world.data().unit(unit.kind).health;
+        let whole = world.data().unit(world.kind_of(e)).health;
         let health = (e.health * 100 + whole - 1) / whole;
         let (stage, done) = world.gun_of(e, 63);
         health
