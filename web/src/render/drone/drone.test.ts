@@ -28,6 +28,7 @@ beforeAll(async () => {
   giveParts(geometry);
 });
 
+/** An `expect` for each of them takes seconds, so look at all at once. */
 function points(pose: Pose, ground: Ground = () => 0) {
   const bones = new Float32Array(BONES * NUMBERS_PER_BONE);
   bend(bones, 0, pose, ground);
@@ -92,16 +93,17 @@ describe("a drone on level ground", () => {
       for (const pose of live(drone, 0.6, speed)) {
         const all = points(pose);
         const chest = lowest(all.filter(({ bone, x }) => bone === BODY && Math.abs(x) > 0.41));
-        for (const { bone, x, y, z } of all) {
-          if (bone < LEGS || (bone - LEGS) % 3 === HIP) continue;
+        const legs = all.filter(({ bone, y, z }) => {
+          if (bone < LEGS || (bone - LEGS) % 3 === HIP) return false;
           // What has slid into the drum of the hip, 22 cm across, takes up no room.
           const axle = HOMES[legOf(bone) ?? 0]?.ahead ?? 0;
-          if (Math.hypot(y - AXLE_M, z + axle) < 0.11) continue;
-          // Below the overhang, beside the hull, and not in the pipes on its sides.
-          expect(y).toBeLessThan(chest);
-          expect(Math.abs(x)).toBeGreaterThan(0.25);
-          if (y > 0.32) expect(Math.abs(z)).toBeGreaterThan(0.265);
-        }
+          return Math.hypot(y - AXLE_M, z + axle) >= 0.11;
+        });
+        // Below the overhang, beside the hull, and not in the pipes on its sides.
+        expect(highest(legs)).toBeLessThan(chest);
+        expect(Math.min(...legs.map(({ x }) => Math.abs(x)))).toBeGreaterThan(0.25);
+        const high = legs.filter(({ y }) => y > 0.32);
+        expect(Math.min(...high.map(({ z }) => Math.abs(z)))).toBeGreaterThan(0.265);
         for (const [front, hind] of [
           [0, 2],
           [1, 3],
@@ -261,11 +263,11 @@ describe("a drone that is out of the game", () => {
       let was = points(last ?? drone.pose());
       for (let age = 0; age < 2; age += FRAME) {
         const now = points(fall(age));
-        now.forEach((p, i) => {
-          const q = was[i];
-          if (!q) return;
-          expect(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)).toBeLessThan(off ? 0.06 : 0.25);
+        const moved = now.map((p, i) => {
+          const q = was[i] ?? p;
+          return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
         });
+        expect(Math.max(...moved)).toBeLessThan(off ? 0.06 : 0.25);
         was = now;
       }
       expect(fall(1.5)).toEqual(fall(9));
