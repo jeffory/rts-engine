@@ -5,6 +5,11 @@ const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? [
 const select = (page: Page, units: readonly number[]) =>
   page.evaluate((units) => window.rts?.select([...units]), units);
 const says = (page: Page) => page.locator("#selection .says");
+/** Until the page shows what the key did. What was there before may look the same. */
+const press = async (page: Page, key: string) => {
+  await page.keyboard.press(key);
+  await page.evaluate(() => window.rts?.rendered());
+};
 
 /** Our units, by what they are and where. */
 const ours = (page: Page) =>
@@ -62,7 +67,7 @@ test("Tab goes through the kinds of the selected units", async ({ page }, info) 
 
   const seen = new Set<string>();
   for (let i = 0; i < 3; i++) {
-    await page.keyboard.press("Tab");
+    await press(page, "Tab");
     await expect(says(page)).toContainText("Tab: the next");
     const names = [...new Set(await lit.allTextContents())];
     expect(names).toHaveLength(1);
@@ -73,7 +78,7 @@ test("Tab goes through the kinds of the selected units", async ({ page }, info) 
     expect(await page.evaluate(() => window.rts?.planning())).toBe(names[0] === "Engineer");
     if (names[0] === "Engineer") {
       await page.screenshot({ path: info.outputPath("one-kind.png") });
-      await page.keyboard.press("Escape");
+      await press(page, "Escape");
     }
   }
   expect([...seen].sort()).toEqual(["Engineer", "Rifle", "Tank"]);
@@ -94,16 +99,18 @@ test("Tab goes through the kinds of the selected units", async ({ page }, info) 
       return routes.filter(({ points }) => points.length > 0).length;
     });
   await expect.poll(going).toBe(some.length);
+  // The button for idle engineers goes, and would take the keyboard with it.
+  await expect(page.locator("#sight .rung.idle")).toBeHidden();
 
-  await page.keyboard.press("Escape");
+  await press(page, "Escape");
   await expect(lit).toHaveCount(0);
   await expect(trench).toBeEnabled();
   expect(await selected(page), "Escape was for the kind").toHaveLength(some.length);
-  await page.keyboard.press("Escape");
+  await press(page, "Escape");
   expect(await selected(page)).toEqual([]);
 
   // With nobody selected, or from a button, it goes from button to button.
-  await page.keyboard.press("Tab");
+  await press(page, "Tab");
   expect(await focused()).toBe("BUTTON");
   await page.keyboard.press("KeyG");
   const first = await page.evaluate(() => document.activeElement?.outerHTML);
