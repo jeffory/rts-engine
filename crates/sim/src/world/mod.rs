@@ -345,7 +345,7 @@ impl World {
         let south = at.z + at.z < Fx::from_int(self.terrain.size() as i32);
         let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
         let mut members = Vec::new();
-        let mut claims = self.claims(&[]);
+        let mut claims = self.claims(owner, &[]);
         let count = usize::from(self.data.unit(kind).members);
         let health = self.data.unit(kind).health;
         let ground = Spot {

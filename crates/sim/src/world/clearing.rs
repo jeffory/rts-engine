@@ -451,14 +451,17 @@ impl World {
             let class = usize::from(class(self, e));
             self.grids[class].refresh_regions();
         }
-        let mut claims = self.claims(&[]);
+        let mut claims: Vec<(PlayerId, Crowd)> = Vec::new();
         let mut outlooks: BTreeMap<ClassId, Outlook> = BTreeMap::new();
         for e in asked {
             let class = class(self, e);
+            let unit = &self.units[usize::from(self.entities[e].unit.0)];
+            let (owner, radius) = (unit.owner, self.data.unit(unit.kind).radius);
+            let claims = self.claims_of(owner, &[], &mut claims);
             let grid = &self.grids[usize::from(class)];
             let work: Vec<Ground> = self.grounds().map(|(_, ground)| ground).collect();
             let known = &mut outlooks;
-            let place = self.place_aside(e, grid, &work, &claims, || {
+            let place = self.place_aside(e, grid, &work, claims, || {
                 let new = || Outlook::new(self, grid, &work);
                 let wide = grid.has_clearance();
                 wide.then(move || &*known.entry(class).or_insert_with(new))
@@ -469,10 +472,6 @@ impl World {
             if let Some(pos) = place {
                 me.head_for(Some(pos));
                 me.aside = Added(Some(pos));
-                let radius = self
-                    .data
-                    .unit(self.units[usize::from(me.unit.0)].kind)
-                    .radius;
                 claims.add(Circle {
                     tag: e,
                     pos,
@@ -566,7 +565,7 @@ impl World {
         }
         let mut work: Vec<Ground> = self.grounds().map(|(_, ground)| ground).collect();
         work.push(new);
-        let claims = self.claims(&[]);
+        let claims = self.claims(owner, &[]);
         match self.place_aside(e, &grid, &work, &claims, || None) {
             Some(_) => judged,
             None => Obstacle::Stuck(kind),
@@ -587,8 +586,9 @@ impl World {
         for e in inside {
             let s = &self.structures[at];
             let ground = Ground::Site(s.kind, s.site);
-            let kind = self.units[usize::from(self.entities[e].unit.0)].kind;
-            let (grid, claims) = (self.grid(kind), self.claims(&[]));
+            let unit = &self.units[usize::from(self.entities[e].unit.0)];
+            let (kind, claims) = (unit.kind, self.claims(unit.owner, &[]));
+            let grid = self.grid(kind);
             let radius = self.data.unit(kind).radius;
             let more = Fx::from_cm(TO_SPARE_CM);
             let place = grid.nearest(self.entities[e].pos, grid.size(), |cell| {

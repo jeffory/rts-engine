@@ -301,7 +301,7 @@ impl World {
         let ahead = self.entities[self.index_of(unit.members[0])].facing;
         let ground = self.judge_ground(Some(i), post, ahead, POST_REACH);
         let dangers = self.dangers(Some(i), post, ahead);
-        let mut claims = self.claims(&[]);
+        let mut claims = self.claims(self.units[i].owner, &[]);
         let radius = self.data.unit(kind).radius;
         for m in 0..self.units[i].members.len() {
             let e = self.index_of(self.units[i].members[m]);
@@ -427,6 +427,22 @@ mod tests {
                 assert!((*a - *b).length() > Fx::from_cm(65), "two in one place");
             }
         }
+    }
+
+    /// Nobody knows where the enemy means to go, and it takes up no room yet.
+    #[test]
+    fn an_enemy_on_its_way_keeps_nobody_out_of_a_trench() {
+        let mut w = world(trench());
+        let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
+        let to = [12_800, 13_200];
+        let ask = |w: &World| w.preview_move(PlayerId(0), &[squad], Vec2::from_cm(to), None, false);
+        let before = ask(&w);
+        for x in [12_300, 12_800, 13_300] {
+            let enemy = spawn(&mut w, 1, "squad", [x, 2_000]);
+            go(&mut w, 1, enemy, [x, 12_800], false);
+        }
+        run(&mut w, 1);
+        assert_eq!(before, ask(&w));
     }
 
     #[test]

@@ -141,7 +141,7 @@ impl World {
         let Some(s) = self.structure(id) else { return };
         let kind: UnitKindId = self.units[unit].kind;
         let places: Vec<Vec2> = self.places_around(s, kind).collect();
-        let mut claims = self.claims(&[unit]);
+        let mut claims = self.claims(self.units[unit].owner, &[unit]);
         let radius = self.data.unit(kind).radius;
         for m in 0..self.units[unit].members.len() {
             let e = self.index_of(self.units[unit].members[m]);

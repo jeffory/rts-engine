@@ -103,7 +103,7 @@ impl World {
         let units = self.obeying(player, ids);
         let to = self.clamp_to_map(to);
         let offsets = self.formation(&units, to, facing, queue);
-        let mut claims = self.claims(&units);
+        let mut claims = self.claims(player, &units);
         let mut hubs = Vec::new();
         let mut preview = Vec::new();
         for &i in &units {
@@ -206,7 +206,8 @@ impl World {
         if units.iter().all(|&i| self.units[i].orders.is_empty()) {
             return;
         }
-        let mut claims = self.claims(units);
+        // Orders of several players can begin at once.
+        let mut claims: Vec<(PlayerId, Crowd)> = Vec::new();
         let mut hubs = Vec::new();
         for &i in units {
             let Some(order) = self.units[i].orders.front().cloned() else {
@@ -290,7 +291,9 @@ impl World {
                     end,
                 };
                 let count = self.units[i].members.len();
-                let places = self.places(Some(i), id, kind, count, &spot, &mut claims);
+                let owner = self.units[i].owner;
+                let claims = self.claims_of(owner, units, &mut claims);
+                let places = self.places(Some(i), id, kind, count, &spot, claims);
                 self.assign(i, &places);
             }
             self.units[i].route = Some(route);
@@ -299,8 +302,10 @@ impl World {
         }
     }
 
-    /// Everyone's place, except that of the units about to be given new ones.
-    pub(super) fn claims(&self, moving: &[usize]) -> Crowd {
+    /// The places of a player's own soldiers, except of the units about to be
+    /// given new ones, and where the enemy is. Where the enemy means to go is
+    /// not known, and nobody is kept out of there.
+    pub(super) fn claims(&self, player: PlayerId, moving: &[usize]) -> Crowd {
         let mut leaving = alloc::vec![false; self.units.len()];
         for &i in moving {
             leaving[i] = true;
@@ -309,14 +314,30 @@ impl World {
         for (tag, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
             if !leaving[unit] && e.berth.is_none() {
+                let place = e.place().filter(|_| self.units[unit].owner == player);
                 claims.add(Circle {
                     tag,
-                    pos: e.place().unwrap_or(e.pos),
+                    pos: place.unwrap_or(e.pos),
                     radius: self.data.unit(self.units[unit].kind).radius,
                 });
             }
         }
         claims
+    }
+
+    /// The same, worked out only once for each player.
+    pub(super) fn claims_of<'a>(
+        &self,
+        player: PlayerId,
+        moving: &[usize],
+        known: &'a mut Vec<(PlayerId, Crowd)>,
+    ) -> &'a mut Crowd {
+        let at = known.iter().position(|c| c.0 == player);
+        let at = at.unwrap_or_else(|| {
+            known.push((player, self.claims(player, moving)));
+            known.len() - 1
+        });
+        &mut known[at].1
     }
 
     /// Places for one unit: a loose block or line, looking ahead. Each is free,
