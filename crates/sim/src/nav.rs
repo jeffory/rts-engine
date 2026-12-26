@@ -25,7 +25,8 @@ pub struct ClassDef {
     /// Steepest it can climb slowly where the earth was dug or blown loose,
     /// such as the side of a trench. 0 if it cannot.
     pub climb_step_cm: i32,
-    /// One climb takes as long as covering this much open ground.
+    /// One climb takes as long as covering this much open ground. If that is 0,
+    /// it just drives over whatever others climb.
     pub climb_cost_cm: i32,
     pub trench_speed_percent: i32,
     /// Obstacles this close block it, because its body is wider than a cell.
@@ -128,6 +129,11 @@ impl NavGrid {
         self.def.clearance_m > 0
     }
 
+    /// Whether it drives over trenches, and over those who stand in them.
+    pub fn spans_trenches(&self) -> bool {
+        self.has_clearance() && self.def.climb_step_cm > 0 && self.def.climb_cost_cm == 0
+    }
+
     pub fn climb_distance(&self) -> Fx {
         Fx::from_cm(self.def.climb_cost_cm)
     }
@@ -207,6 +213,7 @@ impl NavGrid {
                 let open = fits && self.join(x + dx, z + dz).is_some_and(|n| self.fits(n));
                 links |= match self.judge_step(terrain, (x, z), (x + dx, z + dz)) {
                     Step::Walk if open => 1 << side,
+                    Step::Climb if open && self.def.climb_cost_cm == 0 => 1 << side,
                     Step::Climb if open => 0x11 << side,
                     Step::Blocked => 0,
                     _ => 0x10 << side,
@@ -467,10 +474,8 @@ impl NavGrid {
             };
             if let Some(side) = crossed.filter(|side| links & (0x11 << side) == 0x11 << side) {
                 climbed = true;
-                // Whoever paid for it is not nudged back at once. For others it
-                // would only be a jump.
-                let paid = self.def.climb_cost_cm > 0;
-                let clear = Fx::from_cm(if paid { 25 } else { 0 });
+                // Whoever paid for it is not nudged back at once.
+                let clear = Fx::from_cm(25);
                 to = if side < 2 {
                     to.max(high + clear)
                 } else {

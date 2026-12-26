@@ -373,7 +373,7 @@ impl World {
         let look = Fx::from_cm(LOOK_AHEAD_CM);
         let mut lean = Vec2::ZERO;
         for other in crowd.near(me.pos, mover.radius + look) {
-            if other.tag == mover.index {
+            if other.tag == mover.index || self.passes_over(mover.index, other.tag) {
                 continue;
             }
             let them = &self.entities[other.tag];
@@ -420,6 +420,15 @@ impl World {
         lean
     }
 
+    /// Whether one of two drives over a trench that the other stands in. Then
+    /// neither is in the other's way.
+    fn passes_over(&self, a: usize, b: usize) -> bool {
+        let grid = |i: usize| self.grid(self.units[usize::from(self.entities[i].unit.0)].kind);
+        let below =
+            |i: usize| !grid(i).has_clearance() && self.is_dug(cell_at(self.entities[i].pos));
+        grid(a).spans_trenches() && below(b) || grid(b).spans_trenches() && below(a)
+    }
+
     /// Pushes overlapping bodies apart. The heavier one gives way less.
     pub(super) fn separate(&mut self) {
         let crowd = self.crowd();
@@ -432,7 +441,7 @@ impl World {
             }
             let radius = self.radius_of(i);
             for other in crowd.near(me.pos, radius - slack) {
-                if other.tag == i {
+                if other.tag == i || self.passes_over(i, other.tag) {
                     continue;
                 }
                 let offset = me.pos - other.pos;
@@ -803,6 +812,88 @@ mod tests {
                 (open + 15..open + 30).contains(&ticks),
                 "{ticks}, not {open}"
             );
+        }
+    }
+
+    /// How far its hull turns on the way there, beyond what the change of its
+    /// heading takes. In hundredths of a radian, so half a circle is 314.
+    fn wasted_turning(w: &mut World, tank: UnitId, limit: u32) -> i32 {
+        let (mut all, mut net) = (Fx::ZERO, Fx::ZERO);
+        for tick in 0.. {
+            assert!(tick < limit, "stuck at {:?}", w.entities()[0].pos.to_cm());
+            let before = w.entities()[0].facing;
+            w.step();
+            // It turns so little in a tick that the sine is as good as the angle.
+            let turn = before.cross(w.entities()[0].facing);
+            (all, net) = (all + turn.max(-turn), net + turn);
+            if w.unit_is_idle(tank) {
+                break;
+            }
+        }
+        (all - net.max(-net)).to_cm()
+    }
+
+    /// Bends like the one in the sandbox.
+    fn bent_trench() -> Terrain {
+        let mut terrain = Terrain::flat(128);
+        let bends = [
+            [1_000, 6_800],
+            [2_400, 6_100],
+            [4_000, 6_900],
+            [5_600, 6_100],
+        ];
+        let on = [
+            [7_200, 6_900],
+            [8_800, 6_100],
+            [10_400, 6_900],
+            [12_000, 6_200],
+        ];
+        terrain.dig_trench(&[bends, on].concat());
+        terrain
+    }
+
+    #[test]
+    fn a_tank_does_not_turn_about_at_a_trench() {
+        let mut wasted = Vec::new();
+        for step in 0..12 {
+            let mut w = world(bent_trench());
+            let (from, to) = (3_000 + step * 500, 8_500 - step * 400);
+            let tank = spawn(&mut w, 0, "tank", [from, 8_800]);
+            go(&mut w, 0, &[tank], [to, 4_200]);
+            wasted.push(wasted_turning(&mut w, tank, 600));
+        }
+        assert!(wasted.iter().all(|&w| w < 140), "{wasted:?}");
+    }
+
+    #[test]
+    fn a_tank_drives_over_the_heads_of_those_in_a_trench() {
+        for middle in [3_600, 5_600, 7_200] {
+            let mut w = world(bent_trench());
+            let tank = spawn(&mut w, 0, "tank", [middle, 8_800]);
+            let squad = spawn(&mut w, 0, "squad", [middle, 6_500]);
+            go(
+                &mut w,
+                0,
+                &[squad],
+                [middle, if middle == 5_600 { 6_100 } else { 6_850 }],
+            );
+            for _ in 0..200 {
+                w.step();
+            }
+            assert!(w.unit_is_idle(squad));
+            let deep = |w: &World, i: usize| {
+                let [x, z] = w.entities()[i].pos.to_cm().map(|cm| (cm / 100) as usize);
+                w.terrain().height_cm(x, z) < -100
+            };
+            let below: Vec<usize> = (1..w.entities().len()).filter(|&i| deep(&w, i)).collect();
+            assert!(below.len() > 1, "{below:?}");
+            let before: Vec<Vec2> = w.entities().iter().map(|e| e.pos).collect();
+            go(&mut w, 0, &[tank], [middle, 4_200]);
+            let wasted = wasted_turning(&mut w, tank, 400);
+            assert!(wasted < 100, "{wasted}");
+            for i in below {
+                assert_eq!(w.entities()[i].pos, before[i], "pushed");
+            }
         }
     }
 

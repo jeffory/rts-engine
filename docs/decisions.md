@@ -282,7 +282,7 @@ All scenarios of milestones 5 and 6 were measured again and still hold.
 | --- | --- |
 | Gives no orders | 6 of 40 |
 | Stands in the gap without digging | 8 of 40 |
-| Digs one trench and builds one bunker | 56 of 80 |
+| Digs one trench and builds one bunker | 177 of 240 |
 
 `hold-the-gap` and `gap-held` check the first and the last with 20 seeds each, which is also the gate that the battle can be both won and lost. A person who moves tanks to where they are needed should do better than the third.
 
@@ -555,6 +555,28 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 | `digging` | 40 | 40 | 40 |
 | `hold-the-gap` | 120 | 97 | 98 |
 | `gap-held` | 120 | 76 | 77 |
+
+**A trench wall is no climb for a tank.** The project owner saw a tank turn a full circle before it crossed. Trench walls were still climbs in its map of the ground, although they no longer cost it any time. So the way across did not count as clear, and it was led over the trench from one exact point to the next. Half a metre beside such a point, it turned round on the spot to get there. Now a climb that costs nothing is ordinary ground (`survey()` in `crates/sim/src/nav.rs`).
+
+**A tank drives over the heads of those in a trench.** Seven riflemen in the trench used to push it aside together, and could hold it there for good. They stand half a metre lower than the banks that carry the tank, so now neither is in the other's way. The tank does not hurt them. On open ground everybody makes way as before.
+
+This is from 110 drives across the trenches of the sandbox for each row. Wasted turning is how far the hull turns beyond what its change of direction takes.
+
+| | Before | Now |
+| --- | --- | --- |
+| Wasted turning, nobody in the trench, half of all drives | up to 128° | up to 48° |
+| The same with soldiers in the trench | up to 182° | up to 48° |
+| The same with soldiers, nine in ten drives | up to 985° | up to 176° |
+| Not there after 45 seconds, of all 330 | 22 | none |
+
+**The scripted player of `gap-held` keeps its first tank behind the trench now.** Its order was to stand 3 m in front of the trench. In 63 of 64 battles the tank never got there: it stood on the trench to the end, held by its own soldiers. Now it gets there every time, and that is a bad place. So the order was changed, not the weapons. The share of battles that has to be won is the same as before. Each row is 240 battles.
+
+| Orders | Battles won |
+| --- | --- |
+| In front of the trench, but stuck on it, as it used to be | 162 |
+| Both tanks in front of the trench | 126 |
+| The first behind it, the second in front, as it is now | 177 |
+| Both behind it | 215 |
 
 **A wreck keeps lying the way the tank lay.** Its cells hide the trench below it, so it cannot be worked out again.
 
