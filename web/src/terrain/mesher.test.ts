@@ -222,4 +222,7 @@ test("the rebuild reach is exactly how far a change can be felt", async () => {
   const next = random(8);
   for (let i = 0; i < field.height.length; i++) field.height[i] = Math.floor(next() * 5) * 90;
   expect(measureReach(field, 150)).toBe(MESH_REACH);
-});
+  // This builds 150 pieces of terrain one after another, about two seconds when nothing
+  // else runs. The usual five are only there to stop a test that hangs, and are too few
+  // on a slower computer beside all the other tests.
+}, 20_000);
