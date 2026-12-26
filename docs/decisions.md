@@ -1683,6 +1683,8 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **Throwing, bursting and hissing are silent for now.** None of the recordings fit. A mortar that fires smoke is heard, and so is a dull thud where it comes down.
 
+**Whoever looks again after a change follows only the rays that go through it.** A cloud spreads and goes in 18 steps, and after each one everybody within reach looked at all their ground again. A crater did the same. Each cell belongs to one ray, so all others can stay as they were. In the battle of 400 with eight screens, a look while smoke spreads or goes took 18.0 ms (median, natively) and 22.0 at most. Now it takes 1.5 and 5.5. In the worker of the page, with the picture that it draws of it, that is 10.7 instead of 30, and 36 at most instead of 75. Without smoke the slowest twentieth fell from 14.1 to 1.2 natively, which is the craters. Smoke that only stands costs nothing, as nobody has to look again. To spread the looks over several ticks was the alternative, but then ground behind new smoke would stay lit for a moment.
+
 **Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
 
 ## Taking the gap

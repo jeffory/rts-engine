@@ -13,6 +13,8 @@ use alloc::vec::Vec;
 const LIT: i32 = 2;
 /// Over so many cells to each side the wide picture is an average.
 const WIDE: usize = 5;
+/// A ray may ask for cells that are this far beside it.
+const ASIDE_CM: i32 = 200;
 /// The soft picture is at least this far on the right side of `SEEN`.
 const SURE: u8 = 12;
 
@@ -58,8 +60,15 @@ impl Part {
         }
     }
 
-    fn contains(self, x: i32, z: i32) -> bool {
-        (self.from.0..self.to.0).contains(&x) && (self.from.1..self.to.1).contains(&z)
+    /// The smallest disc with all of it.
+    fn around(self) -> Disc {
+        let ((ax, az), (bx, bz)) = (self.from, self.to);
+        let [dx, dz] = [(bx - ax) * 50, (bz - az) * 50];
+        [
+            (ax + bx) * 50,
+            (az + bz) * 50,
+            (dx * dx + dz * dz).isqrt() + 1,
+        ]
     }
 }
 
@@ -97,8 +106,8 @@ struct Pace {
 struct Look {
     eyes: Eyes,
     seen: Vec<u8>,
-    /// The ground there has changed since.
-    stale: bool,
+    /// Where the ground or the smoke has changed since.
+    changed: Vec<Disc>,
 }
 
 impl Paths {
@@ -179,7 +188,7 @@ impl KnownGround {
             };
             // What stands close by counts for how high a head is.
             if let Some(changed) = self.survey(part.grown(cover::REACH)) {
-                self.look_again(changed);
+                self.look_again(changed.around());
             }
         }
     }
@@ -191,19 +200,19 @@ impl KnownGround {
             for [x, z] in smoke::cells_in(size, disc) {
                 self.spots[z as usize * size + x as usize].smoke = self.smoke.is_in(x, z);
             }
-            let [x, z, r] = disc;
-            self.look_again(Part {
-                from: ((x - r) / 100, (z - r) / 100),
-                to: ((x + r) / 100 + 1, (z + r) / 100 + 1),
-            });
+            self.look_again(disc);
         }
     }
 
-    /// Everybody who may see something of a part has to look again.
-    fn look_again(&mut self, changed: Part) {
-        for look in &mut self.looks {
-            let Eyes { x, z, .. } = look.eyes;
-            look.stale |= changed.grown(look.eyes.reach()).contains(x, z);
+    /// Everybody who may see something of a disc has to look there again.
+    fn look_again(&mut self, disc: Disc) {
+        for Look { eyes, changed, .. } in &mut self.looks {
+            let [dx, dz, near] = from_eyes(eyes, disc);
+            let far = i64::from(eyes.reach()) * 100 + near;
+            // Rays go to the edges of a square.
+            if dx.abs().max(dz.abs()) <= far {
+                changed.push(disc);
+            }
         }
     }
 
@@ -257,10 +266,15 @@ impl KnownGround {
     }
 
     fn look_with(&mut self, eyes: &[Eyes], met: &[[i32; 2]]) {
-        let wanted = |look: &Look| !look.stale && eyes.contains(&look.eyes);
         let (mut looks, mut spare): (Vec<Look>, Vec<Look>) = core::mem::take(&mut self.looks)
             .into_iter()
-            .partition(wanted);
+            .partition(|look| eyes.contains(&look.eyes));
+        for look in looks.iter_mut().filter(|look| !look.changed.is_empty()) {
+            let changed = core::mem::take(&mut look.changed);
+            let paths = self.paths.iter().find(|p| p.far == look.eyes.far);
+            let paths = paths.expect("they have looked before");
+            self.follow(paths, &look.eyes, Some(&changed), &mut look.seen);
+        }
         for &eyes in eyes {
             if looks.iter().any(|look| look.eyes == eyes) {
                 continue;
@@ -271,11 +285,11 @@ impl KnownGround {
                 self.paths.push(Paths::new(&eyes));
                 self.paths.len() - 1
             });
-            self.follow(&self.paths[paths], &eyes, &mut seen);
+            self.follow(&self.paths[paths], &eyes, None, &mut seen);
             looks.push(Look {
                 eyes,
                 seen,
-                stale: false,
+                changed: Vec::new(),
             });
         }
         self.looks = looks;
@@ -303,15 +317,26 @@ impl KnownGround {
         }
     }
 
-    /// `Lay::sees` for all cells around somebody at once.
-    fn follow(&self, paths: &Paths, eyes: &Eyes, out: &mut Vec<u8>) {
+    /// `Lay::sees` for all cells around somebody at once. If only something in
+    /// some discs has changed since they looked last, only the rays through those
+    /// are followed. That is about a tenth for a cloud 20 metres away. Each cell
+    /// belongs to one ray, so the others can stay as they are.
+    fn follow(&self, paths: &Paths, eyes: &Eyes, changed: Option<&[Disc]>, out: &mut Vec<u8>) {
         let (size, reach) = (self.terrain.size() as i32, paths.reach);
         let side = 2 * reach + 1;
-        out.clear();
-        out.resize((side * side) as usize, 0);
+        if changed.is_none() {
+            out.clear();
+            out.resize((side * side) as usize, 0);
+        }
+        let discs = changed.unwrap_or_default().iter();
+        let discs: Vec<_> = discs.map(|&disc| from_eyes(eyes, disc)).collect();
         let spot = |x: i32, z: i32| self.spots[(z * size + x) as usize];
         let inside = spot(eyes.x, eyes.z).structure;
         for ray in paths.steps.chunks_exact(reach as usize) {
+            let end = ray[ray.len() - 1].at;
+            if changed.is_some() && !discs.iter().any(|&disc| may_meet(end, disc)) {
+                continue;
+            }
             let mut line = Line::from(inside);
             for (pace, away) in ray.iter().zip(1..) {
                 let at = (i32::from(pace.at.0), i32::from(pace.at.1));
@@ -397,6 +422,22 @@ impl KnownGround {
             [soft, (wide >> 8) as u8]
         }));
     }
+}
+
+/// Where the middle of a disc is, as seen from somebody, and how far away from
+/// that a ray may still ask for something in it. In centimetres.
+fn from_eyes(eyes: &Eyes, [x, z, r]: Disc) -> [i64; 3] {
+    let [ex, ez] = [eyes.x, eyes.z].map(|cell| cell * 100 + 50);
+    [x - ex, z - ez, r + ASIDE_CM].map(i64::from)
+}
+
+/// Whether a ray from the eyes to this cell may ask for something in a disc. It
+/// only has to be right if it says no.
+fn may_meet(end: (i16, i16), [dx, dz, near]: [i64; 3]) -> bool {
+    let [wx, wz] = [end.0, end.1].map(i64::from);
+    let (along, aside) = (dx * wx + dz * wz, dx * wz - dz * wx);
+    let beside = along > 0 && aside * aside <= near * near * (wx * wx + wz * wz);
+    beside || dx * dx + dz * dz <= near * near
 }
 
 fn value(line: Slope, rise: i32, away: i32, rim: i32) -> u8 {
@@ -568,6 +609,60 @@ mod tests {
             assert!(fresh.now() == before);
         }
         assert!(before == clear);
+    }
+
+    /// Only what lies behind a change is looked at again, and that has to be enough.
+    #[test]
+    fn whoever_looks_again_sees_the_same_as_whoever_looks_for_the_first_time() {
+        let mut ground = KnownGround::new(rough());
+        let mut dice = Rng::new(4);
+        let all: Vec<_> = (0..12)
+            .map(|i| {
+                let [x, z] = [0, 1].map(|_| dice.below(128) as i32);
+                (x, z, if i % 3 == 0 { 90 } else { FAR })
+            })
+            .collect();
+        let mut discs = clouds(&mut dice, 6);
+        for round in 0..60 {
+            match round % 4 {
+                0 => discs[dice.below(6) as usize] = clouds(&mut dice, 1)[0],
+                1 => discs.iter_mut().for_each(|disc| disc[2] += 50),
+                2 => discs[0][2] = 50,
+                _ => {
+                    let at = [0, 1].map(|_| dice.below(12_800) as i32);
+                    change(&mut ground, |t| t.explode(Vec2::from_cm(at), 350, 120));
+                }
+            }
+            ground.fill(discs.clone());
+            // Whoever stands in a new crater has other eyes, and all others the same.
+            let eyes: Vec<_> = all
+                .iter()
+                .map(|&(x, z, far)| eyes(&ground, x, z, far))
+                .collect();
+            // Not every change is followed by a look.
+            if round % 5 == 0 {
+                continue;
+            }
+            ground.look(Some(&eyes), &[]);
+            let mut fresh = KnownGround::new(ground.terrain.clone());
+            fresh.fill(discs.clone());
+            fresh.look(Some(&eyes), &[]);
+            assert!(fresh.now() == ground.now(), "in round {round}");
+        }
+    }
+
+    #[test]
+    fn a_change_far_to_the_side_is_no_reason_to_look_at_everything_again() {
+        let mut ground = KnownGround::new(rough());
+        let me = [eyes(&ground, 64, 64, FAR)];
+        ground.look(Some(&me), &[]);
+        ground.fill(vec![[9_450, 6_450, 450]]);
+        // Wrong everywhere, to find out where it is put right.
+        ground.looks[0].seen.fill(77);
+        ground.look(Some(&me), &[]);
+        let side = 2 * me[0].reach() as usize + 1;
+        let again = |x: usize| (0..side).any(|z| ground.looks[0].seen[z * side + x] != 77);
+        assert!(!again(20) && !again(side / 2 - 5) && again(side - 20));
     }
 
     #[test]
