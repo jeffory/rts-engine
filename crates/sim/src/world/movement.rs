@@ -64,6 +64,8 @@ struct Mover<'a> {
     /// Where the route ends.
     hub: Vec2,
     route: Option<View<'a>>,
+    /// Whether there is a route at all, even if the way to it is not known yet.
+    routed: bool,
     speed: Fx,
     radius: Fx,
     comfort: Fx,
@@ -104,6 +106,7 @@ impl World {
                     grid,
                     hub: unit.route.map_or(Vec2::ZERO, |(_, hub)| grid.centre(hub)),
                     route,
+                    routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
                     pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
@@ -202,8 +205,10 @@ impl World {
                 detour.clear();
                 let route = unit.route.and_then(|key| self.flows.view(key));
                 let time = route.and_then(|r| r.time(cell));
+                // Without a route they only take a better place nearby.
                 let close = e.below
                     || e.makes_way()
+                    || unit.route.is_none()
                     || time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
                 if !close || self.tick < e.detour_from || searches == DETOURS_PER_TICK {
                     self.entities[i].detour = detour;
@@ -317,7 +322,7 @@ impl World {
         // The field may not have spread this far yet. Set off if the way is
         // clear anyway, so that orders are obeyed at once.
         let straight = match way {
-            None if !me.makes_way() => mover.grid.straight(me.pos, goal, false),
+            None if mover.routed && !me.makes_way() => mover.grid.straight(me.pos, goal, false),
             _ => me.detour.is_empty() && self.sees_place(mover.grid, me, goal),
         };
         let (ahead, left) = if straight {

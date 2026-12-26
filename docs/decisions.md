@@ -993,6 +993,8 @@ With 3.5 and 2 s for the machine gun and 5 and 3 s for the mortar, the player of
 | `even-fight` | 35 to 65% | 47% | 47% |
 | All others | | 100% | 100% |
 
+**Soldiers who stand beside a trench now get into it under fire.** Before, they chose a place in there and then stood still, for as long as nobody gave them an order. A squad without an order has no route, and without one nobody looked for a way that has to be climbed. With guns this became worse, because the gunner packed up for it and never set up again. Such members now look for the way themselves, as all do at the end of a route. When this was measured, the defenders in `gap-held` won 74 of 100 with it, instead of 62, and `hold-the-gap` stayed where it was. The tank there did not stay behind the trench yet.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

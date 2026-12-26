@@ -522,6 +522,37 @@ mod tests {
     }
 
     #[test]
+    fn those_who_stand_beside_a_trench_get_into_it_under_fire() {
+        // Right behind the bank, and a few steps away from it.
+        for z in [13_250, 13_450] {
+            let mut w = world(trench());
+            let squad = spawn(&mut w, 0, "squad", [12_800, z]);
+            for (m, e) in w.entities.iter_mut().enumerate() {
+                e.pos = Vec2::from_cm([12_500 + 200 * m as i32, z]);
+                e.spot = Some(e.pos);
+            }
+            run(&mut w, 40);
+            let enemy = spawn(&mut w, 1, "squad", [12_800, 9_000]);
+            let them = Vec2::from_cm([12_800, 9_000]);
+            for _ in 0..200 {
+                w.notice(usize::from(squad.0), usize::from(enemy.0), them);
+                w.units[usize::from(squad.0)].fired_on = w.tick;
+                for e in &mut w.entities {
+                    e.health = 100;
+                }
+                w.step();
+            }
+            let mine = w.entities().iter().filter(|e| e.unit == squad);
+            let goals: Vec<_> = mine.map(|e| (e.pos.to_cm(), e.goal)).collect();
+            assert!(goals.iter().all(|(_, goal)| goal.is_none()), "{goals:?}");
+            let inside = goals
+                .iter()
+                .filter(|(at, _)| (12_700..12_900).contains(&at[1]));
+            assert_eq!(inside.count(), 4, "{goals:?}");
+        }
+    }
+
+    #[test]
     fn a_preview_is_what_they_then_do() {
         let mut w = world(trench());
         let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
