@@ -711,9 +711,9 @@ impl World {
             } => {
                 let mut units = self.obeying(player, units);
                 units.retain(|&i| self.may_enter(i, *structure));
-                let Some(door) = self
+                let Some((door, _)) = self
                     .structure_or_ruin(*structure)
-                    .map(|s| s.site.door(self.data.structure(s.kind)))
+                    .and_then(|s| s.site.door(self.data.structure(s.kind)))
                 else {
                     return false;
                 };

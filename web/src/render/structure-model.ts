@@ -1,12 +1,12 @@
 /**
- * What a structure looks like, made from its size and ports in the data: log
- * walls with slits where the ports are, a door at the back, and a log roof
- * under earth and sandbags. The front is towards -z.
+ * What a structure looks like, made from its size and openings in the data: log
+ * walls with slits where the ports are, a door, and a log roof under earth and
+ * sandbags. The front is towards -z.
  */
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { StructureKind } from "../sim/module.ts";
+import type { Opening, StructureKind } from "../sim/module.ts";
 import { hash, layeredNoise } from "../terrain/noise.ts";
 
 const LOG_M = 0.155;
@@ -46,7 +46,8 @@ export function drawnAt({ ends }: Piece, done: number): number {
   return ends[step] ?? 0;
 }
 
-type Wall = { length: number; out: number; turn: number; gaps: number[] };
+/** `gaps` are the middles of the slits, and `door` is that of the door if it is here. */
+type Wall = { length: number; out: number; turn: number; gaps: number[]; door?: number };
 
 export function structureModel(kind: StructureKind): StructureModel {
   const [solid, earth] = [new Builder(), new Builder()];
@@ -60,7 +61,8 @@ export function structureModel(kind: StructureKind): StructureModel {
   const walls = wallsOf(kind, hx, hz);
   next();
 
-  earth.earth(skirt(hx, hz));
+  const entrance = walls.find(({ door }) => door !== undefined);
+  earth.earth(skirt(hx, hz, entrance));
   next();
   for (const x of [-hx, hx]) {
     for (const z of [-hz, hz]) solid.log([x, -FOOT_M, z], [x, top, z], LOG_M * 1.25, TIMBER);
@@ -76,7 +78,9 @@ export function structureModel(kind: StructureKind): StructureModel {
     for (const wall of walls) {
       const slit = Math.abs(y - slits) < SLIT_REACH_M;
       const gaps = slit ? wall.gaps.map((at) => ({ at, width: SLIT_WIDTH_M })) : [];
-      if (wall === walls[2] && y < DOOR_HEIGHT_M) gaps.push({ at: 0, width: DOOR_WIDTH_M });
+      if (wall.door !== undefined && y < DOOR_HEIGHT_M) {
+        gaps.push({ at: wall.door, width: DOOR_WIDTH_M });
+      }
       for (const [from, to] of between(wall.length, gaps)) solid.along(wall, from, to, y);
     }
     if (y > 0) next();
@@ -85,7 +89,7 @@ export function structureModel(kind: StructureKind): StructureModel {
     for (const at of wall.gaps) solid.frame(wall, at, slits);
     next();
   }
-  solid.doorway(walls[2], DOOR_WIDTH_M, DOOR_HEIGHT_M);
+  if (entrance) solid.doorway(entrance, DOOR_WIDTH_M, DOOR_HEIGHT_M);
   next();
 
   // The roof: logs from front to back that stick out, then earth on top.
@@ -100,8 +104,8 @@ export function structureModel(kind: StructureKind): StructureModel {
   next();
   solid.pipe(hx * 0.5, top + 0.4, hz * 0.45);
 
-  // Bags along the front, between the slits, and around the edge of the roof.
-  for (const wall of walls.slice(0, 2).concat(walls.slice(3))) {
+  // Bags along the walls without the door, and around the edge of the roof.
+  for (const wall of walls.filter((wall) => wall !== entrance)) {
     for (let row = 0; row < 3; row++) {
       const half = wall.length / 2 + 0.25 - 0.18 * row;
       solid.bags(wall, -half, half, 0.42 - 0.1 * row, 0.1 + 0.2 * row, row);
@@ -119,15 +123,16 @@ export function structureModel(kind: StructureKind): StructureModel {
 
 /** Front, right, back, left. Each is seen from outside, its left at the start. */
 function wallsOf(
-  { ports }: StructureKind,
+  { ports, door }: StructureKind,
   hx: number,
   hz: number,
 ): [front: Wall, right: Wall, back: Wall, left: Wall] {
   const wall = (length: number, out: number, turn: number, [right, front]: number[]): Wall => {
-    const mine = ports.filter(([, , r, f]) => r === right && f === front);
+    const here = ([, , r, f]: Opening) => r === right && f === front;
     // Along the wall, to the right for someone who looks out.
-    const gaps = mine.map(([x, z]) => (x * (front ?? 0) - z * (right ?? 0)) / 100);
-    return { length, out, turn, gaps };
+    const along = ([x, z]: Opening) => (x * (front ?? 0) - z * (right ?? 0)) / 100;
+    const gaps = ports.filter(here).map(along);
+    return { length, out, turn, gaps, ...(door && here(door) && { door: along(door) }) };
   };
   return [
     wall(2 * hx, hz, 0, [0, 1]),
@@ -163,7 +168,7 @@ function onWall({ out, turn }: Wall, along: number, before: number, y: number): 
 }
 
 /** Earth thrown up against the walls, but not in front of the door. */
-function skirt(hx: number, hz: number): THREE.BufferGeometry {
+function skirt(hx: number, hz: number, entrance: Wall | undefined): THREE.BufferGeometry {
   const rings = [
     { out: 1.15, y: -FOOT_M },
     { out: 0.7, y: 0.06 },
@@ -183,7 +188,12 @@ function skirt(hx: number, hz: number): THREE.BufferGeometry {
   for (const { out, y } of rings) {
     for (const [x, z, ox, oz] of around) {
       const lump = (hash(Math.round(x * 9), Math.round(z * 9 + out * 5)) - 0.5) * 0.16;
-      const door = z > hz - 0.01 && Math.abs(x) < DOOR_WIDTH_M ? 0.4 : 0;
+      const [dx, , dz] = entrance ? onWall(entrance, entrance.door ?? 0, 0, 0) : [x, 0, z];
+      const across = entrance && entrance.turn % 2 === 1 ? z - dz : x - dx;
+      const outside = entrance && entrance.turn % 2 === 1 ? x * dx : z * dz;
+      const here =
+        entrance && outside > entrance.out ** 2 - 0.01 && Math.abs(across) < DOOR_WIDTH_M;
+      const door = here ? 0.4 : 0;
       points.push(x + ox * (out + lump), y > 0 ? y + lump * 0.8 - door : y, z + oz * (out + lump));
     }
   }
@@ -308,10 +318,11 @@ export class Builder {
   }
 
   doorway(wall: Wall, width: number, height: number): void {
+    const at = wall.door ?? 0;
     for (const side of [-1, 1]) {
-      this.#beam(wall, (side * width) / 2, 0.1, height / 2 - 0.2, [0.17, height + 0.4, 0.3]);
+      this.#beam(wall, at + (side * width) / 2, 0.1, height / 2 - 0.2, [0.17, height + 0.4, 0.3]);
     }
-    this.#beam(wall, 0, 0.12, height + 0.05, [width + 0.55, 0.2, 0.36]);
+    this.#beam(wall, at, 0.12, height + 0.05, [width + 0.55, 0.2, 0.36]);
   }
 
   /** A row of sandbags along a wall, from one place on it to another. */

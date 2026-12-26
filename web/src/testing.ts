@@ -96,6 +96,7 @@ export const TEST_FILES = {
       port_height_cm: 120,
       port_arc_deg: 90,
       ports: [{ side: "front" }, { side: "left", offset_cm: 50 }, { side: "right" }],
+      door: { side: "back", offset_cm: -40 },
     },
   }),
   weapons: JSON.stringify({

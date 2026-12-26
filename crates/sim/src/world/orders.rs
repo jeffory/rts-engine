@@ -331,10 +331,10 @@ impl World {
                         continue;
                     };
                     let kind = self.data.structure(s.kind);
-                    let at = if matches!(order, Order::Build { .. }) {
-                        s.site.edge(kind, start, Fx::from_int(1))
-                    } else {
-                        s.site.door(kind)
+                    let door = s.site.door(kind);
+                    let at = match door.filter(|_| matches!(order, Order::Enter { .. })) {
+                        Some((door, _)) => door,
+                        None => s.site.edge(kind, start, Fx::from_int(1)),
                     };
                     (at, Vec2::ZERO)
                 }
@@ -689,7 +689,7 @@ impl World {
         let last = last.filter(|_| after_orders);
         let door = || {
             let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
-            Some(s.site.door(kind))
+            Some(s.site.door(kind)?.0)
         };
         last.and_then(|order| self.target(unit.owner, order))
             .or_else(door)
@@ -714,7 +714,9 @@ impl World {
             }
             Order::Build { structure, .. } | Order::Enter { structure, .. } => {
                 let s = self.structure_or_ruin(*structure)?;
-                Some(s.site.door(self.data.structure(s.kind)))
+                let kind = self.data.structure(s.kind);
+                let door = s.site.door(kind).map(|(door, _)| door);
+                Some(door.unwrap_or_else(|| s.site.edge(kind, s.site.at, Fx::from_int(1))))
             }
             // It is carried out from where they are.
             Order::FireAt { .. } | Order::Smoke { .. } => None,

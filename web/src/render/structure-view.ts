@@ -210,14 +210,19 @@ export class StructureView {
       const count = Math.round(2 * half);
       for (let i = 0; i <= count; i++) at(((2 * i) / count - 1) * (half - 0.3));
     };
+    const [doorRight, doorFront, facesRight, facesFront] = kind.door ?? [0, 0, 0, 0];
+    // The gap is the door.
+    const side = (faces: number, right: number, front: number, turn: number) => {
+      const away = turn === 0 ? front - doorFront / 100 : right - doorRight / 100;
+      if (faces !== 1 || Math.abs(away) > 0.8) put(right, front, turn);
+    };
     line(w, (along) => {
-      put(along, d, Math.PI / 2);
-      // The gap is the door.
-      if (Math.abs(along) > 0.8) put(along, -d, Math.PI / 2);
+      side(facesFront, along, d, Math.PI / 2);
+      side(-facesFront, along, -d, Math.PI / 2);
     });
     line(d, (along) => {
-      put(w, along, 0);
-      put(-w, along, 0);
+      side(facesRight, w, along, 0);
+      side(-facesRight, -w, along, 0);
     });
   }
 

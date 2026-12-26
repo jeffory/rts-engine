@@ -8,7 +8,7 @@
 use crate::TICK_RATE;
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Turn, Vec2};
-use crate::hash::Added;
+use crate::hash::{Added, Unhashed};
 use crate::terrain::{Surface, Terrain, cell_centre_cm};
 use alloc::format;
 use alloc::string::String;
@@ -28,6 +28,10 @@ const PORT_CM: i32 = 75;
 /// Outside, and this close to the wall: close enough to fight those inside
 /// through the ports and the door.
 const TOUCHING_CM: i32 = 250;
+/// How far in front of the door people go in and out.
+const DOORSTEP_CM: i32 = 100;
+/// A port on the same wall is at least this far from the middle of the door.
+const BESIDE_DOOR_CM: i32 = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub struct StructureId(pub u16);
@@ -36,7 +40,7 @@ pub struct StructureId(pub u16);
 #[serde(deny_unknown_fields)]
 pub struct StructureDef {
     width_cm: i32,
-    /// From the front to the back, where the door is.
+    /// From the front to the back.
     depth_cm: i32,
     height_cm: i32,
     health: i32,
@@ -49,25 +53,58 @@ pub struct StructureDef {
     port_height_cm: i32,
     port_arc_deg: i32,
     /// One for everyone who fits inside. The first are taken first.
-    ports: Vec<PortDef>,
+    ports: Vec<OpeningDef>,
+    /// The only way in and out. If nothing is said, it is in the middle of the
+    /// back, or missing where there is no room for anybody.
+    #[serde(default)]
+    door: Option<OpeningDef>,
 }
+
+const IN_THE_BACK: OpeningDef = OpeningDef {
+    side: Side::Back,
+    offset_cm: 0,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PortDef {
+struct OpeningDef {
     side: Side,
     /// From the middle of that side, to the right for someone looking out.
     #[serde(default)]
     offset_cm: i32,
 }
 
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Side {
     Front,
     Right,
     Back,
     Left,
+}
+
+impl OpeningDef {
+    /// Where it is, this far in front of the wall, and the way it faces. Seen
+    /// from above with the front at the top, x goes to the right and z to the
+    /// front.
+    fn place(&self, half: Vec2, before: i32) -> (Vec2, Vec2) {
+        let one = Fx::from_int(1);
+        let way = match self.side {
+            Side::Front => Vec2::new(Fx::ZERO, one),
+            Side::Right => Vec2::new(one, Fx::ZERO),
+            Side::Back => Vec2::new(Fx::ZERO, -one),
+            Side::Left => Vec2::new(-one, Fx::ZERO),
+        };
+        let out = match self.side {
+            Side::Front | Side::Back => half.z,
+            Side::Left | Side::Right => half.x,
+        };
+        // The front is up here, so clockwise is the other way round than on the
+        // map.
+        let right = Vec2::new(way.z, -way.x);
+        let at = way * (out + Fx::from_cm(before)) + right * Fx::from_cm(self.offset_cm);
+        (at, way)
+    }
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -85,9 +122,10 @@ pub struct StructureKind {
     /// What someone at a port can see and hit, and the cosine of half of it.
     pub arc_deg: i32,
     arc: Fx,
-    /// Where each is and the way it faces. Seen from above with the front at
-    /// the top, x goes to the right and z to the front.
+    /// See `OpeningDef::place`.
     ports: Vec<(Vec2, Vec2)>,
+    /// The doorstep, and which way somebody faces who comes out.
+    door: Unhashed<Option<(Vec2, Vec2)>>,
 }
 
 impl StructureKind {
@@ -106,25 +144,22 @@ impl StructureKind {
         if !sound {
             return Err(format!("structure data: {name}: out of range"));
         }
+        let door = def.door.or((!def.ports.is_empty()).then_some(IN_THE_BACK));
+        let fits = |door: &OpeningDef| {
+            let wall = match door.side {
+                Side::Front | Side::Back => def.width_cm,
+                Side::Left | Side::Right => def.depth_cm,
+            };
+            let beside = |port: &OpeningDef| {
+                port.side != door.side || (port.offset_cm - door.offset_cm).abs() >= BESIDE_DOOR_CM
+            };
+            door.offset_cm.abs() <= wall / 2 - BESIDE_DOOR_CM / 2 && def.ports.iter().all(beside)
+        };
+        if !door.as_ref().is_none_or(fits) {
+            return Err(format!("structure data: {name}: no room for the door"));
+        }
         let half = Vec2::from_cm([def.width_cm / 2, def.depth_cm / 2]);
-        let one = Fx::from_int(1);
-        let ports = def.ports.iter().map(|port| {
-            let way = match port.side {
-                Side::Front => Vec2::new(Fx::ZERO, one),
-                Side::Right => Vec2::new(one, Fx::ZERO),
-                Side::Back => Vec2::new(Fx::ZERO, -one),
-                Side::Left => Vec2::new(-one, Fx::ZERO),
-            };
-            let out = match port.side {
-                Side::Front | Side::Back => half.z,
-                Side::Left | Side::Right => half.x,
-            };
-            // The front is up here, so clockwise is the other way round than
-            // on the map.
-            let right = Vec2::new(way.z, -way.x);
-            let at = way * (out + Fx::from_cm(PORT_CM)) + right * Fx::from_cm(port.offset_cm);
-            (at, way)
-        });
+        let ports = def.ports.iter().map(|port| port.place(half, PORT_CM));
         let health = Fx::from_int(def.health);
         Ok(StructureKind {
             name,
@@ -138,7 +173,13 @@ impl StructureKind {
             arc_deg: def.port_arc_deg,
             arc: Turn::from_degrees(def.port_arc_deg, 2).cos(),
             ports: ports.collect(),
+            door: Unhashed(door.map(|door| door.place(half, DOORSTEP_CM))),
         })
+    }
+
+    /// The doorstep and the way it faces, to the right and to the front.
+    pub fn door(&self) -> Option<(Vec2, Vec2)> {
+        self.door.0
     }
 
     /// Where each port is and the way it faces, to the right and to the front.
@@ -260,9 +301,10 @@ impl Site {
         places
     }
 
-    /// Just outside the door, which is at the back.
-    pub fn door(self, kind: &StructureKind) -> Vec2 {
-        self.to_map(Vec2::new(Fx::ZERO, -kind.half.z - Fx::from_int(1)))
+    /// Just outside the door, and which way somebody faces who comes out of it.
+    pub fn door(self, kind: &StructureKind) -> Option<(Vec2, Vec2)> {
+        let (at, way) = kind.door()?;
+        Some((self.to_map(at), self.turn(way)))
     }
 
     /// Where someone at a port is, and which way they look.
@@ -352,17 +394,71 @@ mod tests {
     fn its_door_is_behind_it_and_its_ports_look_out() {
         let kind = hut();
         let north = site([5_000, 5_000], [5_000, 0]);
-        assert!(near(north.door(&kind), [5_000, 5_300]));
+        assert!(near(north.door(&kind).unwrap().0, [5_000, 5_300]));
         let (at, way) = north.port(&kind, 0);
         assert!(near(at, [5_000, 4_725]) && way.z < Fx::ZERO, "{at:?}");
         let east = site([5_000, 5_000], [9_000, 5_000]);
-        assert!(near(east.door(&kind), [4_700, 5_000]));
+        assert!(near(east.door(&kind).unwrap().0, [4_700, 5_000]));
         // The second is 1 m to the right of the first, which is south there.
         let (at, way) = east.port(&kind, 1);
         assert!(near(at, [5_275, 5_100]) && way.x > Fx::ZERO, "{at:?}");
         // The last one is on the left, which is north there.
         let (at, way) = east.port(&kind, kind.room() - 1);
         assert!(near(at, [5_000, 4_625]) && way.z < Fx::ZERO, "{at:?}");
+    }
+
+    /// The hut with a door somewhere else.
+    fn with_door(door: &str) -> Result<StructureKind, String> {
+        let door = format!(r#""ports": [{{ "side": "back" }}], "door": {door}"#);
+        let hut = format!(
+            r#"{{ "width_cm": 600, "depth_cm": 400, "height_cm": 210, "health": 400,
+                "armour": 50, "build_s": 40, "protection_percent": 90,
+                "port_height_cm": 120, "port_arc_deg": 90, {door} }}"#
+        );
+        StructureKind::new("hut".into(), serde_json::from_str(&hut).unwrap())
+    }
+
+    #[test]
+    fn its_door_is_where_the_data_says() {
+        let kind = with_door(r#"{ "side": "right", "offset_cm": 100 }"#).unwrap();
+        let north = site([5_000, 5_000], [5_000, 0]);
+        // 1 m in front of the wall, and to the right for who looks out.
+        let (door, way) = north.door(&kind).unwrap();
+        assert!(near(door, [5_400, 5_100]) && way.x > Fx::from_cm(99));
+        let east = site([5_000, 5_000], [9_000, 5_000]);
+        let (door, way) = east.door(&kind).unwrap();
+        assert!(near(door, [4_900, 5_400]) && way.z > Fx::from_cm(99));
+        let behind = with_door(r#"{ "side": "back", "offset_cm": -200 }"#).unwrap();
+        assert!(near(north.door(&behind).unwrap().0, [5_200, 5_300]));
+    }
+
+    #[test]
+    fn only_what_has_room_for_somebody_needs_a_door() {
+        let kind = |ports: &str| {
+            let def = format!(
+                r#"{{ "width_cm": 600, "depth_cm": 400, "height_cm": 210, "health": 400,
+                    "armour": 50, "build_s": 40, "protection_percent": 90,
+                    "port_height_cm": 120, "port_arc_deg": 90, "ports": [{ports}] }}"#
+            );
+            StructureKind::new("shed".into(), serde_json::from_str(&def).unwrap()).unwrap()
+        };
+        let north = site([5_000, 5_000], [5_000, 0]);
+        assert_eq!(kind("").room(), 0);
+        assert!(north.door(&kind("")).is_none());
+        let (door, _) = north.door(&kind(r#"{ "side": "front" }"#)).unwrap();
+        assert!(near(door, [5_000, 5_300]), "in the back if nothing is said");
+    }
+
+    #[test]
+    fn a_door_needs_room_on_its_wall() {
+        for door in [
+            r#"{ "side": "back" }"#,
+            r#"{ "side": "back", "offset_cm": 90 }"#,
+            r#"{ "side": "right", "offset_cm": 160 }"#,
+        ] {
+            assert!(with_door(door).is_err(), "{door}");
+        }
+        assert!(with_door(r#"{ "side": "left" }"#).is_ok());
     }
 
     #[test]
@@ -402,7 +498,8 @@ mod tests {
             let ports = (0..kind.room()).map(|p| site.port(&kind, p).0);
             let around = site.around(&kind, Fx::from_cm(PORT_CM), Fx::from_int(1));
             assert!(around.len() > 15);
-            for p in ports.chain(around).chain([site.door(&kind)]) {
+            let door = site.door(&kind).map(|(door, _)| door);
+            for p in ports.chain(around).chain(door) {
                 let cell = p.to_cm().map(|cm| cm as usize / 100);
                 assert!(!cells.contains(&(cell[0], cell[1])), "{p:?} at {angle}");
                 assert!(site.touches(&kind, p));

@@ -12,7 +12,7 @@ use sim::armour::Side;
 use sim::command::{Action, Command, PlayerId};
 use sim::data::{GameData, UnitKind};
 use sim::effect::Effect;
-use sim::fx::Fx;
+use sim::fx::{Fx, Vec2};
 use sim::known::KnownGround;
 use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
@@ -458,6 +458,12 @@ pub extern "C" fn info() {
             .iter()
             .map(|s| {
                 let [half_width, half_depth] = s.half.to_cm();
+                // To the right and to the front of its middle, then the way it
+                // faces, which is also to the right and the front.
+                let opening = |(at, way): (Vec2, Vec2)| {
+                    let ([x, z], [right, front]) = (at.to_cm(), way.to_cm());
+                    [x, z, right / 100, front / 100]
+                };
                 serde_json::json!({
                     "name": s.name,
                     "width_cm": half_width * 2,
@@ -465,12 +471,8 @@ pub extern "C" fn info() {
                     "height_cm": s.height_cm,
                     "port_height_cm": s.port_height_cm,
                     "port_arc_deg": s.arc_deg,
-                    // To the right and to the front of its middle, then the
-                    // way it faces, which is also to the right and the front.
-                    "ports": s.ports().iter().map(|(at, way)| {
-                        let ([x, z], [right, front]) = (at.to_cm(), way.to_cm());
-                        [x, z, right / 100, front / 100]
-                    }).collect::<Vec<_>>(),
+                    "ports": s.ports().iter().copied().map(opening).collect::<Vec<_>>(),
+                    "door": s.door().map(opening),
                 })
             })
             .collect();

@@ -154,7 +154,10 @@ impl World {
         if self.tick < s.door_from {
             return;
         }
-        let door = s.site.door(self.data.structure(s.kind));
+        let kind = self.data.structure(s.kind);
+        let Some((door, facing)) = s.site.door(kind) else {
+            return;
+        };
         let members = self.units[unit].members.iter().map(|&m| self.index_of(m));
         let inside = |&e: &usize| self.entities[e].berth.is_some_and(|b| b.structure == s.id);
         let mut members = members.filter(inside);
@@ -165,7 +168,6 @@ impl World {
         let Some(e) = members.next() else {
             return;
         };
-        let facing = -s.site.facing;
         let me = &mut self.entities[e];
         (me.berth, me.pos, me.facing) = (None, door, facing);
         (me.burst, me.target) = (0, None);
@@ -175,7 +177,10 @@ impl World {
     fn let_in(&mut self, at: usize, unit: usize) {
         let s = &self.structures[at];
         let kind = self.data.structure(s.kind);
-        let (id, door) = (s.id, s.site.door(kind));
+        let Some((door, _)) = s.site.door(kind) else {
+            return;
+        };
+        let id = s.id;
         for m in 0..self.units[unit].members.len() {
             let e = self.index_of(self.units[unit].members[m]);
             let me = &self.entities[e];
@@ -229,6 +234,9 @@ impl World {
 mod tests {
     use super::*;
     use crate::command::{Action, PlayerId, UnitId};
+    use crate::data::GameData;
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
     use crate::testing::battle::*;
     use alloc::vec;
 
@@ -262,6 +270,68 @@ mod tests {
         ports.dedup();
         assert_eq!(ports.len(), 3);
         assert_eq!(w.shelter(unit), Some(id));
+    }
+
+    #[test]
+    fn a_door_at_the_side_is_used_like_any_other() {
+        let ports = r#""ports": ["#;
+        let data = DATA.replace(
+            ports,
+            &alloc::format!(r#""door": {{ "side": "right" }}, {ports}"#),
+        );
+        let data = data.replace(
+            r#"{ "side": "right" }, { "side": "left" }"#,
+            r#"{ "side": "left" }"#,
+        );
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = World::new(data, Terrain::flat(128), 1);
+        let id = hut(&mut w, [6_000, 6_000]);
+        let unit = spawn(&mut w, 0, "gunners", [6_000, 7_000]);
+        assert!(enter(&mut w, 0, unit, id));
+        let door = Vec2::from_cm([6_400, 6_000]);
+        let from_door = |w: &World| {
+            let all = w.entities().iter().filter(|e| e.berth.is_none());
+            all.map(|e| (e.pos - door).length()).min()
+        };
+        until(&mut w, 400, |w| w.structures()[0].garrison == Some(unit));
+        assert!(from_door(&w).unwrap() < Fx::from_int(4));
+        until(&mut w, 200, |w| w.unit_is_idle(unit));
+        go(&mut w, 0, unit, [9_000, 6_000], false);
+        until(&mut w, 200, |w| {
+            w.entities().iter().any(|e| e.berth.is_none())
+        });
+        assert!(from_door(&w).unwrap() < Fx::from_int(1));
+    }
+
+    #[test]
+    fn one_without_room_is_built_and_falls_but_nobody_goes_in() {
+        // Its name comes first, so the hut is not the first kind any more.
+        let barn = r#""barn": {
+            "width_cm": 600, "depth_cm": 400, "height_cm": 210, "health": 400, "armour": 50,
+            "build_s": 4, "protection_percent": 0, "port_height_cm": 0, "port_arc_deg": 90,
+            "ports": []
+        }, "hut": {"#;
+        let data = GameData::from_json(&DATA.replace(r#""hut": {"#, barn)).unwrap();
+        let mut w = World::new(data, Terrain::flat(128), 1);
+        let builders = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
+        let build = Action::Build {
+            units: vec![builders],
+            kind: "barn".into(),
+            at_cm: [6_000, 6_000],
+            towards_cm: [6_000, 0],
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &build));
+        until(&mut w, 600, |w| w.structures()[0].finished);
+        let barn = w.structures()[0].id;
+        assert!(!enter(&mut w, 0, builders, barn));
+        let hut = hut(&mut w, [9_000, 6_000]);
+        assert!(enter(&mut w, 0, builders, hut));
+        until(&mut w, 600, |w| w.shelter(builders) == Some(hut));
+        w.structures[0].health = Fx::ZERO;
+        run(&mut w, 1);
+        assert_eq!(w.structures().len(), 1);
+        assert_eq!(w.shelter(builders), Some(hut));
     }
 
     #[test]

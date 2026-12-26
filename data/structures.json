@@ -9,6 +9,7 @@
     "protection_percent": 90,
     "port_height_cm": 120,
     "port_arc_deg": 90,
+    "door": { "side": "back", "offset_cm": 0 },
     "ports": [
       { "side": "front", "offset_cm": -60 },
       { "side": "front", "offset_cm": 60 },

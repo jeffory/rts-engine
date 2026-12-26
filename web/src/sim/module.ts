@@ -197,21 +197,26 @@ export interface Target {
   by: { kind: number; effect: Harm; catch: Catch | null }[];
 }
 
+/**
+ * A hole in a wall and where somebody stands at it, in centimetres to the right
+ * and to the front of the middle, and which way they face.
+ */
+export type Opening = [right: number, front: number, facesRight: number, facesFront: number];
+
 export interface StructureKind {
   name: string;
   width_cm: number;
-  /** From the front to the back, where the door is. */
+  /** From the front to the back. */
   depth_cm: number;
   height_cm: number;
   /** Above its floor. */
   port_height_cm: number;
   /** How far round someone at a port can see and hit. */
   port_arc_deg: number;
-  /**
-   * One for everyone who fits inside: where that person is, in centimetres to
-   * the right and to the front of its middle, and which way they face.
-   */
-  ports: [right: number, front: number, facesRight: number, facesFront: number][];
+  /** One for everyone who fits inside. */
+  ports: Opening[];
+  /** Where people go in and out, one step in front of it. Null if nobody can. */
+  door: Opening | null;
 }
 
 /** The place that a player has to hold until all waves are beaten. */

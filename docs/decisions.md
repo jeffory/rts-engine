@@ -212,6 +212,8 @@ Known limits:
 
 **A structure is data (`data/structures.json`).** Size, health, armour, building time and the ports are numbers there. No code mentions a bunker. The page builds the model from the same numbers, so the slits are where the simulation has its ports.
 
+**The door is data as well, on any wall** (`door` in `data/structures.json`). It used to be in the middle of the back, in the simulation and in the model, and other buildings will have theirs elsewhere. There is one for each structure. A second would need a rule for who takes which, and nothing needs that yet. The data is refused if a port is less than a metre beside the door, because the two would be one hole. A structure without room for anybody needs no door and gets none. One with room gets it in the middle of the back if the data does not say. Nothing changes for the bunker, and all scenarios have the same hashes as before.
+
 **Someone inside stands at a port, just outside the wall.** Shots start there and are aimed there. That is what lets the normal rules for sight and hits apply to a garrison. The person takes up no room and is not drawn.
 
 **What protects a garrison:**

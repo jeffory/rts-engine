@@ -44,6 +44,7 @@ const HUT: StructureKind = {
     [-200, 0, -1, 0],
     [200, 0, 1, 0],
   ],
+  door: [0, -300, 0, -1],
 };
 const EAST = Math.PI / 2;
 

@@ -199,7 +199,7 @@ impl World {
         let mut members = self.units[unit].members.iter();
         members.any(|&m| {
             let me = &self.entities[self.index_of(m)];
-            me.berth.is_none() && me.spot == Some(door)
+            me.berth.is_none() && me.spot == door.map(|(door, _)| door)
         })
     }
 }
