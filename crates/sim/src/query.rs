@@ -174,7 +174,9 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             }
         }
         Query::Harm { units, target } => {
-            if let Some((harm, catch)) = world.harm_ahead(units, *target) {
+            let seen = view.is_none_or(|v| world.sees_unit(v.player(), *target));
+            let harm = seen.then(|| world.harm_ahead(units, *target)).flatten();
+            if let Some((harm, catch)) = harm {
                 out.extend([harm as i32, catch as i32]);
             }
         }
@@ -195,7 +197,12 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             }
         }
         Query::OpenTo { units } => {
-            out.extend(world.open_to(units).iter().map(|&cells| cells as i32));
+            // As far as the player knows, or it would give away what nobody has seen.
+            let open = match view.filter(|_| world.has_fog()) {
+                Some(view) => world.open_on(view.ways(), units),
+                None => world.open_to(units),
+            };
+            out.extend(open.iter().map(|&cells| cells as i32));
         }
     }
 }

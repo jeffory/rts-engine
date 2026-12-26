@@ -3,7 +3,7 @@
 use super::{Entity, World};
 use crate::command::UnitId;
 use crate::effect::Effect;
-use crate::nav::{Cell, ClassId};
+use crate::nav::{Cell, ClassId, NavGrid};
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
@@ -112,6 +112,11 @@ impl World {
     /// One bit for each cell of the ground, row by row, that is set where at
     /// least one of these units can get to.
     pub fn open_to(&self, units: &[UnitId]) -> Vec<u32> {
+        self.open_on(&self.grids, units)
+    }
+
+    /// The same on the ground as somebody knows it, with a grid for each class.
+    pub(crate) fn open_on(&self, grids: &[NavGrid], units: &[UnitId]) -> Vec<u32> {
         let cells = self.terrain.size() * self.terrain.size();
         let mut open = alloc::vec![0; cells.div_ceil(32)];
         let known = units.iter().filter_map(|id| {
@@ -123,7 +128,7 @@ impl World {
         known.sort_unstable();
         for of_a_class in known.chunk_by(|a, b| a.0 == b.0) {
             // Bringing the regions up to date would change the state.
-            let mut grid = Cow::Borrowed(&self.grids[usize::from(of_a_class[0].0)]);
+            let mut grid = Cow::Borrowed(&grids[usize::from(of_a_class[0].0)]);
             if grid.regions_outdated() {
                 grid.to_mut().refresh_regions();
             }

@@ -34,7 +34,8 @@ const sign = (page: Page) => page.locator("#sign");
 
 /** Both sides with a ridge between them that nobody can climb. */
 async function battlefield(page: Page): Promise<string[]> {
-  const problems = await openAt(page, "signs", 380);
+  // Nobody could see the enemy across it.
+  const problems = await openAt(page, "signs", 380, { fog: false });
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 136, distance: 105, heading: 0 }));
   await cameraStill(page);
   await page.evaluate(([x, z]) => {

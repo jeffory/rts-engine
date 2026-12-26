@@ -1267,6 +1267,8 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **Some light falls around enemies in sight.** A tank sticks out behind a wall that hides the ground it is on. Without that light it would stand in the dark and be seen.
 
+**The sign "No way there" goes by the ground as the player knows it.** It would otherwise tell of a hidden trench or bunker before anybody was near. The player's view keeps a grid for each way of moving, which starts from the map. A cell is taken over when somebody looks at it, and stays as it was seen last. A sixteenth of the map is looked at in each tick, so the sign is at most a second late. How well units could hurt an enemy is only said of one in sight.
+
 **What still gives something away:** paths avoid trenches, craters and structures that the player has not seen yet, and so do the places shown for soldiers and the line of a planned trench. Enemies who are not seen do not show in any of them. To look for ways on the ground as each player knows it would need a second set of maps for ways, and orders that fail when they meet the real ground.
 
 **`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them. `big-battle-seen` is `big-battle` without fog, to measure both. All other scenarios have fog, so that their gates measure the game as it is played. Browser tests about other things that look at enemies far away turn it off as they load the scenario, which only the development version can do.

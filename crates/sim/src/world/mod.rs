@@ -376,6 +376,10 @@ impl World {
         &self.grids[usize::from(self.data.unit(kind).movement)]
     }
 
+    pub(crate) fn grids(&self) -> &[NavGrid] {
+        &self.grids
+    }
+
     fn index_of(&self, id: EntityId) -> usize {
         self.entities
             .binary_search_by_key(&id, |e| e.id)

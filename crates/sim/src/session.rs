@@ -116,7 +116,8 @@ impl Session {
 
     /// From now on events are only those that this player gets to know of.
     pub fn watch_as(&mut self, player: PlayerId) {
-        self.view = Some(View::new(player, &self.world));
+        let view = View::new(player, &self.world);
+        self.view = Some(view.starting_with(&self.world, &self.map()));
     }
 
     pub fn view(&self) -> Option<&View> {

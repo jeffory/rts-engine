@@ -4,10 +4,11 @@
 
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
+use crate::nav::{Cell, NavGrid};
 use crate::query::{STRUCTURE_WORDS, write_structure};
 use crate::sight::Eyes;
 use crate::structure::{Structure, StructureId};
-use crate::terrain::Surface;
+use crate::terrain::{Surface, Terrain};
 use crate::trench::TrenchId;
 use crate::world::{Entity, EntityId, Event, World, roughly};
 use alloc::collections::BTreeMap;
@@ -18,6 +19,8 @@ use alloc::vec::Vec;
 const LAST_STRETCH_M: i32 = 25;
 /// A unit does not tell more often than this that it is shot at from the dark.
 const ALARM_TICKS: u32 = 10;
+/// Where there is a way is looked at in so many parts, one in each tick.
+const PARTS: usize = 16;
 
 pub struct View {
     player: PlayerId,
@@ -28,6 +31,8 @@ pub struct View {
     /// Broken sections of finished trenches, with how far each has to go down
     /// again. As they were when somebody saw them last.
     damage: BTreeMap<(TrenchId, usize), i32>,
+    /// Where each class can go, on the ground as the player knows it.
+    ways: Vec<NavGrid>,
     alarms: Vec<(UnitId, u32)>,
     /// Vehicles whose end nobody has seen.
     wrecks: Vec<Event>,
@@ -42,17 +47,31 @@ struct Remembered {
 }
 
 impl View {
+    /// The player knows all of the ground as it is now.
     pub fn new(player: PlayerId, world: &World) -> View {
         let mut view = View {
             player,
             eyes: Vec::new(),
             structures: Vec::new(),
             damage: BTreeMap::new(),
+            ways: world.grids().to_vec(),
             alarms: Vec::new(),
             wrecks: Vec::new(),
         };
         view.look(world);
         view
+    }
+
+    /// Before anybody has looked at the ground, all that is known of it is a map.
+    pub fn starting_with(mut self, world: &World, map: &Terrain) -> View {
+        let classes = world.data().classes().iter();
+        self.ways = classes.map(|c| NavGrid::new(c.def.clone(), map)).collect();
+        (0..PARTS).for_each(|part| self.look_for_ways(world, part));
+        self
+    }
+
+    pub(crate) fn ways(&self) -> &[NavGrid] {
+        &self.ways
     }
 
     pub fn player(&self) -> PlayerId {
@@ -99,6 +118,28 @@ impl View {
         }
         self.structures = known;
         self.look_at_trenches(world);
+        self.look_for_ways(world, world.tick() as usize % PARTS);
+    }
+
+    /// Takes note of where the ground in sight is open, in one part of the map.
+    fn look_for_ways(&mut self, world: &World, part: usize) {
+        let Some(size) = world.grids().first().map(|g| g.size() as Cell) else {
+            return;
+        };
+        let all = (size * size) as usize;
+        let mut ways = core::mem::take(&mut self.ways);
+        for cell in (all * part / PARTS) as Cell..(all * (part + 1) / PARTS) as Cell {
+            let mut both = ways.iter().zip(world.grids());
+            if both.all(|(known, now)| known.agrees_with(now, cell)) {
+                continue;
+            }
+            let at = world.grids()[0].centre(cell);
+            if self.sees_ground(world, at) {
+                let both = ways.iter_mut().zip(world.grids());
+                both.for_each(|(known, now)| known.learn(now, cell));
+            }
+        }
+        self.ways = ways;
     }
 
     fn look_at_trenches(&mut self, world: &World) {
@@ -257,7 +298,6 @@ mod tests {
     use crate::query::{Query, answer};
     use crate::sight::SEEN;
     use crate::snapshot::*;
-    use crate::terrain::Terrain;
     use crate::testing::DATA;
     use crate::testing::battle::*;
     use crate::world::EntityId;
@@ -757,6 +797,48 @@ mod tests {
     }
 
     #[test]
+    fn no_way_there_is_only_said_of_ground_that_somebody_has_seen() {
+        let mut map = Terrain::flat(128);
+        for x in 20..108 {
+            map.build_wall(x, 62, 500);
+        }
+        let mut t = map.clone();
+        t.dig_trench(&[[5_000, 3_050], [7_000, 3_050]]);
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), t, 1);
+        w.raise_fog();
+        let truck = spawn(&mut w, 0, "truck", [6_000, 9_000]);
+        run(&mut w, 1);
+        let mut view = View::new(ME, &w).starting_with(&w, &map);
+        let question = alloc::format!(r#"{{"open_to":{{"units":[{}]}}}}"#, truck.0);
+        let is_open = |w: &World, view: Option<&View>, [x, z]: [usize; 2]| {
+            let mut out = Vec::new();
+            let question = serde_json::from_str(&question).unwrap();
+            answer(w, view, &question, &mut out);
+            out[(z * 128 + x) / 32] >> (x % 32) & 1 == 1
+        };
+        let (trench, wall) = ([60, 30], [60, 62]);
+        let look = |w: &mut World, view: &mut View| {
+            for _ in 0..20 {
+                run(w, 1);
+                view.look(w);
+            }
+        };
+        assert!(!is_open(&w, None, trench));
+        look(&mut w, &mut view);
+        assert!(is_open(&w, Some(&view), trench), "nobody knows of it");
+        assert!(!is_open(&w, Some(&view), wall), "it is on the map");
+        let scouts = spawn(&mut w, 0, "squad", [6_000, 1_500]);
+        look(&mut w, &mut view);
+        assert!(!is_open(&w, Some(&view), trench));
+        w.kill(scouts);
+        look(&mut w, &mut view);
+        assert!(!is_open(&w, Some(&view), trench), "they have told of it");
+        w.lift_fog();
+        let fresh = View::new(ME, &w).starting_with(&w, &map);
+        assert!(!is_open(&w, Some(&fresh), trench));
+    }
+
+    #[test]
     fn questions_are_only_answered_about_those_in_sight() {
         let mut w = divided();
         spawn(&mut w, 0, "squad", [6_000, 9_000]);
@@ -772,6 +854,25 @@ mod tests {
         let mut all = Vec::new();
         answer(&w, None, &Query::LinesOfFire, &mut all);
         assert!(!all.is_empty());
+    }
+
+    #[test]
+    fn what_an_attack_would_do_is_only_said_of_enemies_in_sight() {
+        let mut w = divided();
+        spawn(&mut w, 0, "tank", [6_000, 9_000]);
+        spawn(&mut w, 1, "squad", [6_000, 3_000]);
+        spawn(&mut w, 1, "squad", [3_000, 9_000]);
+        run(&mut w, 1);
+        let mut view = View::new(ME, &w);
+        let ask = |w: &World, view: &View, target: u16| {
+            let query = r#"{"harm":{"units":[0],"target":TARGET}}"#;
+            let target = alloc::format!("{target}");
+            asked(w, view, &query.replace("TARGET", &target)).len()
+        };
+        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [0, 2]);
+        w.lift_fog();
+        view.look(&w);
+        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [2, 2]);
     }
 
     #[test]

@@ -215,6 +215,19 @@ impl NavGrid {
         (inside(x) && inside(z)).then(|| (z * self.size + x) as Cell)
     }
 
+    /// Whether another grid for the same class says the same of a cell.
+    pub(crate) fn agrees_with(&self, other: &NavGrid, cell: Cell) -> bool {
+        let of = |grid: &NavGrid| (grid.cost[cell as usize], grid.links[cell as usize]);
+        of(self) == of(other)
+    }
+
+    /// Takes over what another grid for the same class says of a cell.
+    pub(crate) fn learn(&mut self, from: &NavGrid, cell: Cell) {
+        self.cost[cell as usize] = from.cost[cell as usize];
+        self.links[cell as usize] = from.links[cell as usize];
+        self.changes += 1;
+    }
+
     /// Looks again at the ground around every chunk that changed.
     pub fn update(&mut self, terrain: &Terrain) {
         let per_side = terrain.size() / CHUNK;
