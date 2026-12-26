@@ -205,6 +205,8 @@ export class Player {
     this.trenches.reset();
     this.structures.reset();
     this.roster.clear();
+    // The first units may have come before the news that the battle has begun.
+    this.#checked = undefined;
     this.works.clear();
     this.#bench.reset();
     this.#visited = undefined;

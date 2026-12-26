@@ -265,6 +265,37 @@ test("work is reported when all of it is finished", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("the beginning of a battle is no news, however it reaches the page", async ({ page }) => {
+  // The units of a new battle come first, and a moment later that it has begun.
+  await page.addInitScript(() => {
+    const { set } = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage") ?? {};
+    Object.defineProperty(Worker.prototype, "onmessage", {
+      set(listen: (event: MessageEvent) => void) {
+        const late = (event: MessageEvent) =>
+          event.data.value?.map_size_m ? setTimeout(listen, 300, event) : listen(event);
+        set?.call(this, late);
+      },
+    });
+  });
+  const problems = await openAt(page, "sandbox", 1);
+  await look(page, [220, 220]);
+  await step(page, 20);
+  expect(await said(page)).toEqual([]);
+
+  const [between] = await Promise.all([
+    page.evaluate(async () => {
+      await new Promise((done) => setTimeout(done, 200));
+      return window.rts?.alerts().map(({ kind }) => kind);
+    }),
+    page.evaluate(() => window.rts?.load("more-building")),
+  ]);
+  expect(between).toEqual([]);
+  await look(page, [220, 220]);
+  await step(page, 20);
+  expect(await said(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
 test("nobody reports work that they were called away from", async ({ page }) => {
   const problems = await openAt(page, "more-building", 200);
   await look(page, [220, 220]);

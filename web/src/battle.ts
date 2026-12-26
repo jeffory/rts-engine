@@ -45,6 +45,11 @@ export class Battle {
     this.#clear();
   }
 
+  /** Whether it has begun. Until then the units may be those of the next one already. */
+  get begun(): boolean {
+    return this.#loaded === this.#run;
+  }
+
   /** Whether it is won or lost. */
   get over(): boolean {
     return this.#over;
@@ -83,7 +88,7 @@ export class Battle {
 
   /** Call once per drawn frame. */
   frame(now: number): void {
-    if (this.#loaded !== this.#run || this.#over) return;
+    if (!this.begun || this.#over) return;
     if (now < this.#next || !this.#sim.info?.hold) return;
     this.#next = now + REFRESH_MS;
     void this.#refresh(this.#run);

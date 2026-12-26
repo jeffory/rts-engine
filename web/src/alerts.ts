@@ -59,7 +59,7 @@ export class Alerts {
   /** Call once per drawn frame, with the real time that has passed. */
   frame(seconds: number): void {
     if (this.#battle.over) this.log.clear();
-    else this.#look();
+    else if (this.#battle.begun) this.#look();
     const { units } = this.#player.roster;
     const structures = this.#player.structures.all;
     for (const alert of this.log.shown) {
