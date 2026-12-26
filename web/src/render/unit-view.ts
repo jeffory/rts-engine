@@ -121,9 +121,11 @@ const LOOKS: Record<string, Look> = {
   },
 };
 /** How a kind of unit is shown on the page: files in `src/sight/portraits` and `marks`. */
-export const FACES: Readonly<Record<string, { portrait: string; mark: string }>> = {
+export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>> = {
   rifle_squad: { portrait: "rifleman", mark: "rifle" },
   machine_gun_squad: { portrait: "machine-gunner", mark: "machine-gun" },
+  // It is shown with those it belongs to.
+  ammo_drone: { mark: "ammo-drone" },
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },

@@ -4,6 +4,7 @@ import { Gun, Order, type Snapshot } from "../sim/snapshot.ts";
 import {
   aboutHolding,
   arrange,
+  companionOf,
   doing,
   nextArmy,
   nextIdle,
@@ -128,6 +129,20 @@ describe("the roster", () => {
     // Of an enemy, sometimes nothing else can be seen.
     roster.update(snapshot(team.slice(2)), KINDS, 200);
     expect(roster.units.get(3)).toMatchObject({ health: [], companion: 70, x: 90, z: 90 });
+  });
+
+  test("tells what goes along with a unit, and that it was lost", () => {
+    const [person, drone] = [
+      { id: 0, unit: 3, kind: 3 },
+      { id: 1, unit: 3, kind: 3, own: 4, health: 70 },
+    ];
+    const of = (...members: Member[]) => {
+      const state = seen(snapshot(members)).units.values().next().value;
+      return state && companionOf(state, KINDS);
+    };
+    expect(of(person, drone)).toEqual({ name: "ammo_drone", health: 70 });
+    expect(of(person)).toEqual({ name: "ammo_drone", health: 0 });
+    expect(of({ id: 0, unit: 3 })).toBeUndefined();
   });
 
   test("forgets those who are gone", () => {

@@ -15,6 +15,8 @@ import { type OrderName, Orders } from "./orders.ts";
 import { portrait } from "./pictures.ts";
 import {
   arrange,
+  type Companion,
+  companionOf,
   doing,
   type Plight,
   type Progress,
@@ -82,17 +84,27 @@ class PlightMark {
 const strengthIn = (state: UnitState, kind: UnitKind | undefined): number =>
   Math.max(1, Math.round(strengthOf(state.health, kind?.members ?? 1)));
 
-/** "7 of 8 soldiers, 71%" */
-function describeHealth(state: UnitState, kind: UnitKind | undefined): string {
+/** "7 of 8 soldiers, 71%", or "2 of 2 soldiers, 80%. Ammo drone 100%" */
+function describeHealth(
+  state: UnitState,
+  kind: UnitKind | undefined,
+  companion: Companion | undefined,
+): string {
   const members = kind?.members ?? 1;
   const strength = strengthIn(state, kind);
   if (members === 1) return `Hull ${strength}%`;
   const who = kind?.uses_cover ? "soldiers" : "left";
-  return `${state.health.length} of ${members} ${who}, ${strength}%`;
+  const people = `${state.health.length} of ${members} ${who}, ${strength}%`;
+  if (!companion?.health) return people;
+  return `${people}. ${label(companion.name, 1)} ${companion.health}%`;
 }
 
 const ONE: Clicks = { click: "only this one", shift: "leave it out" };
 const SOME: Clicks = { click: "only these", shift: "leave them out" };
+
+/** What it means for a unit that it has lost what goes along with it. */
+const without = (companion: Companion | undefined): string =>
+  companion && companion.health === 0 ? `${label(companion.name, 1)} lost, slow to reload` : "";
 
 /** The only selected unit. */
 class Single {
@@ -103,6 +115,7 @@ class Single {
   readonly #doing = make("span");
   readonly #scale = new HealthScale();
   readonly #count = make("p", "count");
+  readonly #slow = make("p", "slow");
   readonly element = make(
     "div",
     "single",
@@ -114,6 +127,7 @@ class Single {
       make("p", "doing", this.#plight.element, this.#doing),
       this.#scale.element,
       this.#count,
+      this.#slow,
     ),
   );
   #kind = -1;
@@ -127,6 +141,7 @@ class Single {
     state: UnitState,
     kind: UnitKind | undefined,
     progress: Partial<Progress> | undefined,
+    companion: Companion | undefined,
   ): void {
     if (state.kind !== this.#kind) {
       this.#kind = state.kind;
@@ -137,8 +152,10 @@ class Single {
     }
     this.#plight.set(plightOf(state, worksIn(kind)));
     write(this.#doing, doing(state, progress));
-    this.#scale.update(state.health, kind?.members ?? 1);
-    write(this.#count, describeHealth(state, kind));
+    this.#scale.update(state.health, kind?.members ?? 1, companion);
+    write(this.#count, describeHealth(state, kind, companion));
+    write(this.#slow, without(companion));
+    show(this.#slow, companion?.health === 0);
   }
 }
 
@@ -200,13 +217,15 @@ class Card {
     this.#button.classList.toggle("left-out", gone || (picked ?? first.kind) !== first.kind);
     this.#button.classList.toggle("in-use", picked === first.kind);
     if (states.length === 1) {
-      this.#scale.update(first.health, kind?.members ?? 1);
+      const companion = companionOf(first, kinds);
+      this.#scale.update(first.health, kind?.members ?? 1, companion);
       write(this.#name, short(name));
       write(this.#count, "");
       write(this.#afflicted, "");
       const does = doing(first);
-      const health = describeHealth(first, kind);
-      this.#now = `${does}, ${health.toLowerCase()}`;
+      const facts = [describeHealth(first, kind, companion), without(companion)];
+      const health = facts.filter((words) => words).join(". ");
+      this.#now = `${does}, ${health.charAt(0).toLowerCase()}${health.slice(1)}`;
       nameIt(this.#button, `${label(name, 1)}: ${does.toLowerCase()}, ${health}`);
       return;
     }
@@ -218,7 +237,9 @@ class Card {
     const afflicted = plights.filter((plight) => plight === worst).length;
     write(this.#afflicted, worst ? String(afflicted) : "");
     const trouble = worst ? `, ${afflicted} ${STATES[worst]}` : "";
-    const rest = `${mean}%${trouble}`;
+    const lost = states.filter((state) => companionOf(state, kinds)?.health === 0).length;
+    const slow = lost > 0 ? `, ${lost} slow to reload` : "";
+    const rest = `${mean}%${trouble}${slow}`;
     this.#now = `${states.length} of them, ${rest}`;
     const all = `${states.length} ${label(name, states.length).toLowerCase()}`;
     nameIt(this.#button, `${all}, ${rest}`);
@@ -290,7 +311,9 @@ export class Bench {
   ): void {
     if (now >= this.#holdUntil || selection.size === 0) this.#arrange(selection, roster, kinds);
     const alone = this.#alone === undefined ? undefined : roster.units.get(this.#alone);
-    if (alone) this.#single.update(alone, kinds[alone.kind], progress);
+    if (alone) {
+      this.#single.update(alone, kinds[alone.kind], progress, companionOf(alone, kinds));
+    }
     for (const card of this.#row) card.update(roster, kinds, selection);
     const only = kinds[selection.picked ?? -1];
     write(this.#says, only ? `${label(only.name, 2)}. Tab: the next` : this.note);

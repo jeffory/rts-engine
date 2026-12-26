@@ -8,13 +8,14 @@ test("every kind of unit has a portrait and a mark", async () => {
   const units: Record<string, { companion?: { kind: string } }> = JSON.parse(
     await readFile(file, "utf8"),
   );
-  // What goes along with others is shown with them.
+  // What goes along with others is shown with them, and never by itself.
   const along = new Set(Object.values(units).map(({ companion }) => companion?.kind));
-  const kinds = Object.keys(units).filter((kind) => !along.has(kind));
+  const kinds = Object.keys(units);
   expect(kinds.length).toBeGreaterThan(5);
   for (const kind of kinds) {
     const face = FACES[kind];
-    expect(PORTRAITS[`./portraits/${face?.portrait}.webp`], kind).toBeDefined();
+    const portrait = PORTRAITS[`./portraits/${face?.portrait}.webp`];
+    if (!along.has(kind)) expect(portrait, kind).toBeDefined();
     expect(MARKS[`./marks/${face?.mark}.svg`], kind).toContain("<svg");
   }
 });

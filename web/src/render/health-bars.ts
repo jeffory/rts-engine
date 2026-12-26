@@ -28,6 +28,9 @@ const STACKED = 4;
 /** How far above the ground it floats: a person, and more for big vehicles. */
 const [HEADROOM_M, PER_RADIUS] = [2.4, 0.9];
 
+/** The piece of a bar for what goes along with a unit, and the gap before it, as shares. */
+const [ALONG, BEFORE] = [0.2, 0.04];
+
 /** Between the bar and the first number, and between two numbers. */
 const APART = 1;
 
@@ -55,6 +58,8 @@ export interface Bar {
   /** How many it began with, and the health of those left, best first. */
   members: number;
   health: number[];
+  /** Of what goes along with them, or 0 if that is lost. Undefined if nothing does. */
+  companion: number | undefined;
   /** The numbers of the player's groups that it is in. */
   groups: readonly number[];
   kind: number;
@@ -95,6 +100,21 @@ export function segments(
       width: full,
       filled: Math.max(1, Math.round((full * percent) / 100)),
     }));
+}
+
+/** All pieces of a unit's bar: the people, and what goes along with them. */
+export function piecesOf(
+  { members, health, companion }: Pick<Bar, "members" | "health" | "companion">,
+  width: number,
+): { left: number; width: number; filled: number; percent: number }[] {
+  const along = companion === undefined ? 0 : Math.round(ALONG * width);
+  const gap = along && Math.max(2, Math.round(BEFORE * width));
+  const own = strengthOf(health, members);
+  const people = segments(health, members, width - along - gap);
+  const pieces = people.map((piece) => ({ ...piece, percent: own }));
+  if (!companion) return pieces;
+  const filled = Math.max(1, Math.round((along * companion) / 100));
+  return [...pieces, { left: width - along, width: along, filled, percent: companion }];
 }
 
 /** What is left of a unit, in percent of what it began with. */
@@ -190,14 +210,15 @@ export class HealthBars {
       this.#add(left, top, Math.max(1, Math.round((wide * health) / 100)), height, paint.full);
       this.#write([BUILDING], left - border - px(APART), top + height / 2);
     }
-    for (const { owner, x, y, members, health, groups, kind, within } of this.bars) {
+    for (const bar of this.bars) {
+      const { owner, x, y, groups, kind, within } = bar;
       const left = Math.round(x * ratio - width / 2);
       const up = within === undefined ? 0 : height + 2 * border + px(STACKED);
       const top = Math.round(y * ratio) - height - border - up;
       plate(left, top, width);
       if (within !== undefined) this.#name(kind, left + width / 2, top - border);
-      const paint = paintFor(strengthOf(health, members), owner !== this.#player);
-      for (const part of segments(health, members, width)) {
+      for (const part of piecesOf(bar, width)) {
+        const paint = paintFor(part.percent, owner !== this.#player);
         this.#add(left + part.left, top, part.width, height, paint.lost);
         this.#add(left + part.left, top, part.filled, height, paint.full);
       }
@@ -279,6 +300,8 @@ export class HealthBars {
           y: 0,
           members: kind?.members ?? 1,
           health: [],
+          // An enemy's may only be out of sight. Then its place stays empty, too.
+          companion: kind?.companion == null ? undefined : 0,
           groups: shown.groupsOf(unit),
           kind: kindIn(packed),
           within: undefined,
@@ -294,6 +317,7 @@ export class HealthBars {
       const drawn = whereDrawn(frame.ids[i] ?? -1);
       point.set(drawn?.x ?? x, drawn?.y ?? y, drawn?.z ?? z);
       if (isCompanion(packed)) {
+        bar.companion = healthIn(frame.state[i] ?? 0);
         // The people come first, and it is over them if any can be seen.
         if (bar.health.length === 0) bar.sum.copy(point);
         continue;

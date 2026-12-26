@@ -8,6 +8,7 @@ test("kinds of units have names that can be read", () => {
   // These have a better name than the one in the data.
   expect(label("light_vehicle", 1)).toBe("Scout car");
   expect(label("heavy_vehicle", 2)).toBe("Tanks");
+  expect(label("machine_gun_squad", 2)).toBe("Machine gun teams");
   expect(count(2, "heavy_vehicle")).toBe("2 tanks");
 });
 

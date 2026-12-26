@@ -6,6 +6,7 @@ import type { Obstacle } from "./sim/obstacle.ts";
 
 /** Kinds whose name in the data is not what a player would call them. */
 const NAMES: Readonly<Record<string, string>> = {
+  machine_gun_squad: "Machine gun team",
   light_vehicle: "Scout car",
   heavy_vehicle: "Tank",
 };
@@ -17,7 +18,7 @@ export function label(name: string, count: number): string {
 }
 
 /** For where a picture already says that it is a squad. */
-export const short = (name: string): string => label(name, 1).replace(/ (squad|pack)$/, "");
+export const short = (name: string): string => label(name, 1).replace(/ (squad|team|pack)$/, "");
 
 /** "2 rifle squads" */
 export const count = (number: number, name: string): string =>

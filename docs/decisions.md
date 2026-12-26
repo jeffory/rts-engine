@@ -1460,6 +1460,12 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 | `frontal-assault` | 80 to 100% | 96.7% | 83.3% |
 | `flanked` | 80 to 100% | 99.6% | 100% |
 
+**In the health bar the drone has a short part of its own, at the right end behind a gap.** The parts of a bar say how many soldiers there are. A third one of the same length would promise a third soldier. It is empty once the drone is lost, and does not go away, so that it can be seen from the bar what is missing. In the panel the drone stands as a small figure beside the two people and fills up with its health in the same way.
+
+**The panel says in words that the drone is lost and that the gun is slow to reload.** Nobody would find that out by watching the gun, because the pause between two bursts is only 0.9 seconds long and becomes 1.35. The figure is crossed out in the same amber as the line. A mark above the unit was the alternative. There are several of those already, and they are for what somebody has to do something about at once. Nothing can be done about this one.
+
+**It is called a machine gun team now.** Two people are no squad. In the data it is still `machine_gun_squad`, because scenarios and replays name it so.
+
 **Until its model is ready the drone is drawn as boxes** (`web/src/render/drone/model.ts`): a chest on four short legs with a lid in the colour of its army. The file `ammo_drone.glb` takes its place as soon as it is there.
 
 ## Things to remember

@@ -196,6 +196,18 @@ function begin(state: UnitState, packed: number, look: number): void {
   state.gun = Gun.packed;
 }
 
+/** What goes along with a unit. Its health is 0 once it is lost. */
+export interface Companion {
+  name: string;
+  health: number;
+}
+
+/** Undefined for units that have none from the beginning. */
+export function companionOf(state: UnitState, kinds: readonly UnitKind[]): Companion | undefined {
+  const kind = kinds[kinds[state.kind]?.companion ?? -1];
+  return kind && { name: kind.name, health: state.companion ?? 0 };
+}
+
 export const worksIn = (kind: UnitKind | undefined): boolean =>
   kind !== undefined && (kind.digs || kind.can_build);
 

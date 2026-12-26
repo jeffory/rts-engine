@@ -300,9 +300,8 @@ test("the coming wave says which of the player's own units stop it", async ({ pa
   const named = await card(page).locator(".well .seen span").allTextContents();
   expect(named.length).toBeGreaterThan(0);
   for (const name of named) {
-    expect(own).toContain(
-      name.toLowerCase().replace(/s$/, "").replace("scout car", "light vehicle"),
-    );
+    const kind = name.toLowerCase().replace(/s$/, "").replace("scout car", "light vehicle");
+    expect(own).toContain(kind.replace("gun team", "gun squad"));
   }
   expect(problems).toEqual([]);
 });

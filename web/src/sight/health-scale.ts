@@ -1,6 +1,8 @@
 /** The health of a unit as a row of marks, one for each member it began with. */
 
 import { make, measure } from "./dom.ts";
+import { mark } from "./pictures.ts";
+import type { Companion } from "./roster.ts";
 
 export type Level = "dead" | "bad" | "hurt" | "good";
 
@@ -14,10 +16,18 @@ export function levelOf(percent: number): Level {
 export class HealthScale {
   readonly element = make("span", "scale");
   readonly #shown: number[] = [];
+  /** What goes along with them, as a picture that fills up. */
+  #along: { name: string; health: number; element: HTMLElement } | undefined;
 
   /** Health in percent, best first. The dead are those that are missing from it. */
-  update(health: readonly number[], members: number): void {
+  update(health: readonly number[], members: number, companion?: Companion): void {
     if (members !== this.#shown.length) this.#rebuild(members);
+    if (companion?.name !== this.#along?.name) this.#bring(companion);
+    if (companion && this.#along && companion.health !== this.#along.health) {
+      this.#along.health = companion.health;
+      this.#along.element.className = `along ${levelOf(companion.health)}`;
+      measure(this.#along.element, companion.health);
+    }
     for (let i = 0; i < members; i++) {
       const percent = health[i] ?? 0;
       if (percent === this.#shown[i]) continue;
@@ -28,8 +38,19 @@ export class HealthScale {
     }
   }
 
+  #bring(companion: Companion | undefined): void {
+    this.#along?.element.remove();
+    this.#along = undefined;
+    if (!companion) return;
+    // The first one is pale, and the other is as high as its health.
+    const element = make("span", "along", mark(companion.name), mark(companion.name));
+    this.#along = { name: companion.name, health: Number.NaN, element };
+    this.element.append(element);
+  }
+
   #rebuild(members: number): void {
     this.#shown.length = 0;
+    this.#along = undefined;
     // Only vehicles are alone. Theirs lies down, as there is room for it.
     this.element.classList.toggle("alone", members === 1);
     for (let i = 0; i < members; i++) this.#shown.push(Number.NaN);
