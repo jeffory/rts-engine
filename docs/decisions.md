@@ -1647,7 +1647,7 @@ So far they exist only in the simulation: there is a command, but no button and 
 
 **Nobody is told of a wall that they have not seen.** The plan of a player may lie across one. How far it has come and how many metres are left is therefore worked out from the ground as that player last saw it. One thing still shows: an order is refused if all of the line is wall already, also when that is an enemy's wall that nobody has seen. Trenches have the same leak.
 
-**A machine gun rests on it,** and the ammunition drone leaves such places to the others. Nothing had to be done for that.
+**A machine gun rests on it,** and the ammunition drone leaves such places to the others. Those who guard a tank beside a wall stand behind it. Nothing had to be done for either.
 
 **It costs next to nothing while it stands.** A tick of `big-battle` takes 0.89 ms on average, with 300 m of it and without. With eight more squads who lay 240 m at the same time it is 1.7 ms, and 2.3 ms if they dig trenches instead. The slowest single tick took less than 8 ms each time, and it may take 50.
 

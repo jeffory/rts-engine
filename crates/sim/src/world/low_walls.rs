@@ -425,6 +425,75 @@ mod tests {
     }
 
     #[test]
+    fn those_who_guard_something_beside_it_stand_behind_it_and_stay_there() {
+        let sheltered = |mut w: World| {
+            w.step();
+            let tank = spawn(&mut w, 0, "tank", [6_000, 6_350]);
+            let unit = spawn(&mut w, 0, "squad", [6_000, 8_000]);
+            let units = vec![unit];
+            let guard = Action::Guard {
+                units,
+                target: tank,
+                queue: false,
+            };
+            assert!(w.apply(PlayerId(0), &guard));
+            run(&mut w, 400);
+            let at = |w: &World| -> Vec<Vec2> {
+                let all = w.entities().iter().filter(|e| e.unit == unit);
+                all.map(|e| e.pos).collect()
+            };
+            let before = at(&w);
+            for _ in 0..300 {
+                w.step();
+                for (now, before) in at(&w).into_iter().zip(&before) {
+                    assert!(!w.is_on_a_wall(now), "{now:?}");
+                    assert!((now - *before).length() < Fx::from_cm(50), "{now:?}");
+                }
+            }
+            // The tank looks to the south, so that is where they expect the enemy.
+            assert!(w.entities()[0].facing.z > Fx::from_cm(99));
+            w.protection_of_unit(unit, Vec2::from_cm([6_000, 11_000]))
+        };
+        let (open, behind) = (sheltered(field()), sheltered(walled()));
+        assert_eq!(open, Some(0));
+        assert!(behind > Some(35), "{behind:?}");
+    }
+
+    #[test]
+    fn it_stops_nobody_who_guards_a_tank_that_drives_over_it_or_is_on_patrol() {
+        let mut w = walled();
+        w.declare_truce();
+        w.step();
+        let tank = spawn(&mut w, 0, "tank", [6_000, 7_500]);
+        let guards = spawn(&mut w, 0, "squad", [6_000, 8_300]);
+        let watch = spawn(&mut w, 0, "squad", [5_300, 7_500]);
+        let guard = Action::Guard {
+            units: vec![guards],
+            target: tank,
+            queue: false,
+        };
+        let patrol = Action::Patrol {
+            units: vec![watch],
+            to_cm: [5_300, 4_500],
+            queue: false,
+            together: true,
+        };
+        assert!(w.apply(PlayerId(0), &guard) && w.apply(PlayerId(0), &patrol));
+        go(&mut w, 0, tank, [6_000, 4_500], false);
+        let z = |w: &World, unit| w.place_of(unit).unwrap().z;
+        for _ in 0..2 {
+            until(&mut w, 400, |w| z(w, watch) < Fx::from_int(48));
+            until(&mut w, 400, |w| z(w, watch) > Fx::from_int(72));
+        }
+        assert!(z(&w, tank) < Fx::from_int(48));
+        let all = w.entities().iter().filter(|e| e.unit == guards);
+        for e in all {
+            assert!(e.pos.z < Fx::from_int(56) && !w.is_on_a_wall(e.pos));
+        }
+        assert!((15..=17).contains(&whole(&w, 50..70)));
+    }
+
+    #[test]
     fn soldiers_step_off_the_line_and_nobody_is_sent_to_the_top_of_a_wall() {
         let mut w = field();
         let squad = spawn(&mut w, 0, "squad", [6_000, 6_050]);
