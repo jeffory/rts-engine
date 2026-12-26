@@ -4,6 +4,7 @@
  * where digging is possible.
  */
 
+import { make, makeButton, show, write } from "../sight/dom.ts";
 import type { Section } from "../sim/trenches.ts";
 import { Chain, type Point } from "./chain.ts";
 import { DRAG_PX } from "./right-button.ts";
@@ -14,6 +15,11 @@ const SNAP_M = 2.5;
 const CUT_M = 1.5;
 /** The mouse has to move this far before the simulation is asked again. */
 const MOVED_M = 0.05;
+/** Between the bar and the corner below it, or the mouse, in pixels. */
+const APART = 24;
+const EDGE = 12;
+/** The part of the window that is left to the bar. Below it are the selected units. */
+const ABOVE_UNITS = 0.78;
 
 interface Spot {
   x: number;
@@ -45,11 +51,20 @@ export interface TrenchPreview {
 export class TrenchTool {
   readonly #target: TrenchTarget;
   readonly #view: HTMLElement;
-  readonly #bubble = document.createElement("div");
-  readonly #text = document.createElement("span");
-  readonly #hint = document.createElement("small");
-  readonly #confirm = document.createElement("button");
-  readonly #cancel = document.createElement("button");
+  readonly #text = make("b");
+  readonly #hint = make("small");
+  readonly #confirm = makeButton("main", "Dig", make("kbd", "", "Enter"));
+  readonly #back = make("span");
+  readonly #cancel = makeButton("", this.#back, make("kbd", "", "Esc"));
+  readonly #bar = make(
+    "div",
+    "",
+    make("p", "", this.#text, " ", this.#hint),
+    this.#confirm,
+    this.#cancel,
+  );
+  /** Of the bar, in pixels. */
+  #size = { width: 0, height: 0 };
   #active = false;
   /** Where the mouse is on the page, if it is over the battlefield. */
   #pointer: Spot | undefined;
@@ -67,15 +82,16 @@ export class TrenchTool {
   constructor(view: HTMLElement, target: TrenchTarget) {
     this.#target = target;
     this.#view = view;
-    this.#bubble.id = "trench";
-    this.#bubble.hidden = true;
-    this.#confirm.type = "button";
-    this.#confirm.textContent = "Dig (Enter)";
+    this.#bar.id = "trench";
+    this.#bar.hidden = true;
     this.#confirm.addEventListener("click", (event) => this.confirm(event.shiftKey));
-    this.#cancel.type = "button";
     this.#cancel.addEventListener("click", () => this.back());
-    this.#bubble.append(this.#text, this.#hint, this.#confirm, this.#cancel);
-    document.body.append(this.#bubble);
+    document.body.append(this.#bar);
+    // Asking for its size once per frame would have the page laid out each time.
+    new ResizeObserver(([entry]) => {
+      const [box] = entry?.borderBoxSize ?? [];
+      if (box) this.#size = { width: box.inlineSize, height: box.blockSize };
+    }).observe(this.#bar);
 
     // While in use, the tool has the left button to itself.
     const press = (event: PointerEvent) => {
@@ -143,18 +159,18 @@ export class TrenchTool {
   /** Call once per drawn frame. The ground moves below a mouse that rests. */
   frame(): void {
     if (this.#active) this.#follow();
-    const at = this.#active ? this.#anchor() : undefined;
-    this.#bubble.hidden = !at;
-    if (!at) return;
-    const { offsetWidth: width, offsetHeight: height } = this.#bubble;
-    this.#bubble.style.left = `${Math.min(innerWidth - width - 12, Math.max(12, at.x + 18))}px`;
-    this.#bubble.style.top = `${Math.min(innerHeight - height - 12, Math.max(12, at.y + 18))}px`;
-  }
-
-  /** The buttons stay at the last corner, where the mouse can get to them. */
-  #anchor(): Spot | undefined {
+    // The buttons stay above the last corner, where the mouse can get to them.
     const last = this.#chain.pieces > 0 ? this.#chain.placed.at(-1) : undefined;
-    return last ? this.#target.onPage(last[0], last[1]) : this.#pointer;
+    const at = last ? this.#target.onPage(last[0], last[1]) : this.#pointer;
+    show(this.#bar, this.#active && at !== undefined);
+    if (!this.#active || !at) return;
+    const { width, height } = this.#size;
+    const x = last ? at.x - width / 2 : at.x + APART;
+    const y = last ? at.y - height - APART : at.y + APART;
+    const within = (v: number, most: number) => Math.round(Math.min(most, Math.max(EDGE, v)));
+    const right = within(x, innerWidth - width - EDGE);
+    const down = within(y, innerHeight * ABOVE_UNITS - height);
+    this.#bar.style.transform = `translate(${right}px, ${down}px)`;
   }
 
   #clear(): void {
@@ -214,10 +230,12 @@ export class TrenchTool {
   #describe(full = false, fills = false): void {
     const { placed, pieces } = this.#chain;
     const following = pieces === 0;
-    this.#bubble.classList.toggle("following", following);
+    this.#bar.classList.toggle("following", following);
     if (following && this.#sure.length === 0) {
-      this.#text.textContent =
-        placed.length === 0 ? "Click where the trench starts" : "Click where it ends or turns";
+      write(
+        this.#text,
+        placed.length === 0 ? "Click where the trench starts" : "Click where it ends or turns",
+      );
       this.#hint.hidden = this.#confirm.hidden = true;
       return;
     }
@@ -225,19 +243,19 @@ export class TrenchTool {
     const parts = [open > 0 ? `${open} m to dig` : "Nothing to dig here"];
     if (blocked > 0) parts.push(`${blocked} m blocked`);
     if (full) parts.push("as long as one can be");
-    this.#text.textContent = parts.join(", ");
+    write(this.#text, `${parts.join(", ")}${full ? "" : ","}`);
     this.#hint.hidden = full;
-    this.#hint.textContent = following ? "Click where it ends or turns" : this.#offer(fills);
+    write(this.#hint, following ? "click where it ends or turns" : this.#offer(fills));
     this.#confirm.hidden = open === 0;
-    this.#cancel.textContent = pieces > 1 ? "Take back (Esc)" : "Cancel (Esc)";
+    write(this.#back, pieces > 1 ? "Take back" : "Cancel");
   }
 
   /** What the next click would do. */
   #offer(fills: boolean): string {
-    if (this.#next.length === 0) return "Click to add more";
+    if (this.#next.length === 0) return "click to add more";
     const more = count(this.#next, "open");
-    if (more === 0) return "Nothing more to dig there";
-    return `Click to add ${fills ? "the last " : ""}${more} m`;
+    if (more === 0) return "nothing more to dig there";
+    return `click to add ${fills ? "the last " : ""}${more} m`;
   }
 }
 

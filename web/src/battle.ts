@@ -1,45 +1,26 @@
 /** Starts battles, says how they stand, and shows how they ended. */
 
 import { GAME_DATA, scenarioText } from "./content.ts";
-import { label } from "./hud.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
-import { type BattleStatus, decodeBattle } from "./sim/battle.ts";
+import { make, show, write } from "./sight/dom.ts";
+import { EndPanel } from "./sight/end.ts";
+import { PostMark } from "./sight/post.ts";
+import { TimeScale } from "./sight/time-scale.ts";
+import { decodeBattle } from "./sim/battle.ts";
 import type { SimClient } from "./sim/client.ts";
-import type { Report, UnitKind } from "./sim/module.ts";
+import { listed } from "./words.ts";
 
 const REFRESH_MS = 200;
 /** How long it says who has just joined us. */
 const NOTICE_MS = 9_000;
-
-type Named = Pick<UnitKind, "name">;
-type Units = { kind: number; count: number }[];
-
-/** "2 rifle squads, 1 heavy vehicle" */
-function list(units: Units, kinds: readonly Named[]): string {
-  return units
-    .map(({ kind, count }) => `${count} ${label(kinds[kind]?.name ?? "?", count).toLowerCase()}`)
-    .join(", ");
-}
-
-export function describeBattle(
-  { waves, coming, seconds, units }: BattleStatus,
-  kinds: readonly Named[],
-): { title: string; detail: string } {
-  if (coming === 0) return { title: "No more waves", detail: "Destroy everyone who is left" };
-  const number = waves - coming + 1;
-  const name =
-    coming === 1 ? "Last wave" : number === 1 ? "First wave" : `Wave ${number} of ${waves}`;
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return { title: `${name} in ${time}`, detail: list(units, kinds) };
-}
 
 /** Units of a player that were not there before, counted by kind. */
 export function newcomers(
   known: ReadonlySet<number>,
   members: readonly { unit: number; owner: number; kind: number }[],
   player: number,
-): Units {
+): { kind: number; count: number }[] {
   const fresh = new Map<number, number>();
   for (const { unit, owner, kind } of members) {
     if (owner === player && !known.has(unit)) fresh.set(unit, kind);
@@ -56,14 +37,11 @@ export class Battle {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: Player;
-  readonly #banner = document.createElement("section");
-  readonly #title = document.createElement("strong");
-  readonly #detail = document.createElement("span");
-  readonly #briefing = document.createElement("span");
-  readonly #alarm = document.createElement("div");
-  readonly #lost = document.createElement("meter");
-  readonly #notice = document.createElement("p");
-  readonly #end = document.createElement("section");
+  readonly #post = new PostMark();
+  readonly #time = new TimeScale();
+  readonly #notice = make("p", "notice");
+  readonly #banner = make("section", "", this.#post.element, this.#time.element, this.#notice);
+  readonly #end = new EndPanel(() => this.again());
   #name = "";
   /** Counts battles, so that late answers about the last one are ignored. */
   #run = 0;
@@ -76,19 +54,20 @@ export class Battle {
   /** How many waves were still to come. */
   #coming: number | undefined;
 
-  constructor(view: View, sim: SimClient, player: Player) {
+  /** The part of the page that says how it stands goes into `page`. */
+  constructor(view: View, sim: SimClient, player: Player, page: HTMLElement) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
     this.#banner.id = "battle";
-    this.#briefing.className = "briefing";
-    this.#alarm.append("The enemy is taking the post", this.#lost);
-    Object.assign(this.#lost, { min: 0, max: 100 });
     this.#notice.setAttribute("role", "status");
-    this.#banner.append(this.#briefing, this.#title, this.#detail, this.#alarm, this.#notice);
-    this.#end.id = "outcome";
-    this.#end.setAttribute("role", "dialog");
-    this.#end.setAttribute("aria-labelledby", "outcome-title");
-    document.body.append(this.#banner, this.#end);
+    page.append(this.#banner);
+    document.body.append(this.#end.element);
     this.#clear();
+  }
+
+  /** The same battle once more, but not the same luck. */
+  again(): void {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+    void this.start(this.#name, BigInt(seed));
   }
 
   /** Without a seed it is the scenario's own. */
@@ -124,20 +103,19 @@ export class Battle {
     if (status.outcome) {
       this.#over = true;
       const report = await this.#sim.call("report");
-      if (run === this.#run) this.#finish(status.outcome, status.overrun >= 100, report);
+      if (run !== this.#run) return;
+      this.#end.show(status.outcome, status.overrun >= 100, report);
+      show(this.#banner, false);
+      this.#view.commands.alarm = false;
+      this.happened(status.outcome);
       return;
     }
     if (status.coming < (this.#coming ?? 0)) this.happened("wave");
     this.#coming = status.coming;
-    const { title, detail } = describeBattle(status, this.#sim.info?.unit_kinds ?? []);
-    this.#banner.hidden = false;
-    this.#title.textContent = title;
-    this.#detail.textContent = detail;
-    this.#briefing.textContent = this.#sim.info?.briefing ?? "";
-    // Until they know what it is about.
-    this.#briefing.hidden = status.coming < status.waves;
-    this.#alarm.hidden = status.overrun === 0;
-    this.#lost.value = status.overrun;
+    const { info } = this.#sim;
+    this.#post.update(status, info?.hold?.seconds ?? 0, info?.briefing ?? "");
+    this.#time.update(status, info?.unit_kinds ?? []);
+    show(this.#banner, true);
     this.#view.commands.alarm = status.overrun > 0;
   }
 
@@ -155,46 +133,10 @@ export class Battle {
     for (const { unit, owner } of members) if (owner === PLAYER) this.#ours.add(unit);
     if (fresh.length > 0) {
       this.#noticeUntil = now + NOTICE_MS;
-      const who = list(fresh, this.#sim.info?.unit_kinds ?? []);
-      this.#notice.textContent = `Reinforcements have arrived: ${who}`;
+      const who = listed(fresh, this.#sim.info?.unit_kinds ?? []);
+      write(this.#notice, `Reinforcements have arrived: ${who}`);
     }
-    this.#notice.hidden = now >= this.#noticeUntil;
-  }
-
-  #finish(outcome: "won" | "lost", overrun: boolean, { players, tick }: Report): void {
-    const title = document.createElement("h1");
-    title.id = "outcome-title";
-    title.textContent = outcome === "won" ? "You held the post" : "You lost the post";
-    const how = document.createElement("p");
-    how.textContent = {
-      won: "The last wave is beaten.",
-      lost: overrun ? "The enemy took it." : "None of your soldiers are left.",
-    }[outcome];
-    const minutes = Math.round(tick / 20 / 60);
-    const losses = document.createElement("dl");
-    for (const { player, lost, started } of players) {
-      const [who, count] = [document.createElement("dt"), document.createElement("dd")];
-      who.textContent = player === PLAYER ? "Your losses" : "Enemy losses";
-      count.textContent = `${lost} of ${started}`;
-      losses.append(who, count);
-    }
-    const [when, length] = [document.createElement("dt"), document.createElement("dd")];
-    when.textContent = "Length";
-    length.textContent = minutes === 1 ? "1 minute" : `${minutes} minutes`;
-    losses.append(when, length);
-    const again = document.createElement("button");
-    again.type = "button";
-    again.textContent = "Fight again";
-    again.addEventListener("click", () => {
-      const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-      void this.start(this.#name, BigInt(seed));
-    });
-    this.#end.className = outcome;
-    this.#end.replaceChildren(title, how, losses, again);
-    this.#end.hidden = false;
-    this.#banner.hidden = true;
-    this.#view.commands.alarm = false;
-    this.happened(outcome);
+    show(this.#notice, now < this.#noticeUntil);
   }
 
   #clear(): void {
@@ -202,7 +144,9 @@ export class Battle {
     this.#coming = undefined;
     this.#ours = undefined;
     this.#noticeUntil = 0;
-    for (const part of [this.#banner, this.#alarm, this.#notice, this.#end]) part.hidden = true;
+    this.#banner.hidden = this.#notice.hidden = true;
+    this.#time.reset();
+    this.#end.hide();
     this.#view.commands.alarm = false;
   }
 }

@@ -65,7 +65,7 @@ test("clicks, shift-clicks and double-clicks select units", async ({ page }) => 
   };
   await click(first);
   expect(await selected(page)).toEqual([first]);
-  await expect(page.locator("#selection ul")).toHaveText("1 Rifle squad");
+  await expect(page.locator("#selection h2")).toHaveText("Rifle squad");
   await click(tank, true);
   expect(await selected(page)).toEqual([first, tank].sort((a, b) => a - b));
   await click(first, true);

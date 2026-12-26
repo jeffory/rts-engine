@@ -1,5 +1,4 @@
 import { Sound } from "./audio/sound.ts";
-import { showVolumeControl } from "./audio/volume-control.ts";
 import { Battle } from "./battle.ts";
 import { showBuildStamp } from "./build-stamp.ts";
 import { createDebugApi } from "./debug.ts";
@@ -9,6 +8,11 @@ import { RightButton } from "./input/right-button.ts";
 import { Minimap } from "./minimap.ts";
 import { PLAYER, Player } from "./player.ts";
 import { View } from "./render/view.ts";
+import { make } from "./sight/dom.ts";
+import { teachManners } from "./sight/manners.ts";
+import { Menu } from "./sight/menu.ts";
+import { loadPortraits } from "./sight/pictures.ts";
+import { volumeMark } from "./sight/volume-mark.ts";
 import { SimClient } from "./sim/client.ts";
 
 /** A stall longer than this is skipped, not caught up on. */
@@ -22,28 +26,32 @@ function element(id: string): HTMLElement {
 
 const status = element("status");
 const surface = element("view");
+const page = element("sight");
+const portraits = loadPortraits();
+teachManners(document);
 const sim = new SimClient();
 const view = new View(surface, () => sim.info, PLAYER);
 const rightButton = new RightButton(surface);
 const cameraInput = new CameraInput(surface, view, rightButton);
-const player = new Player(view, sim, surface, rightButton);
-const battle = new Battle(view, sim, player);
+const player = new Player(view, sim, surface, rightButton, page);
+const battle = new Battle(view, sim, player, page);
 const minimap = new Minimap(view, sim, player);
-document.body.append(minimap.element);
-cameraInput.zoomOver(minimap.element);
+cameraInput.zoomOver(page);
 cameraInput.resting = () => minimap.pointed;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
 const sound = new Sound(view, sim, player, battle);
-showVolumeControl(sound.volume);
+const menu = new Menu(() => battle.again());
+page.append(minimap.element, make("div", "corner", volumeMark(sound.volume), menu.element));
 showBuildStamp();
 sim.onCrash = (message) => {
   status.textContent = message;
+  status.className = "crash";
   status.hidden = false;
   console.error(message);
 };
 
 const name = new URLSearchParams(location.search).get("scenario") || "hold-the-gap";
-await battle.start(name);
+await Promise.all([battle.start(name), portraits]);
 status.hidden = true;
 sound.load();
 

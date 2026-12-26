@@ -60,6 +60,8 @@ pub struct Coming {
     pub ticks: u32,
     /// How many waves there are from this one on.
     pub waves: u32,
+    /// The ticks until each of those that follow it.
+    pub later: Vec<u32>,
     /// How many units of each kind it has.
     pub units: Vec<(UnitKindId, u32)>,
 }
@@ -101,19 +103,41 @@ impl World {
         let next = waves.first()?;
         let mut units: Vec<(UnitKindId, u32)> = Vec::new();
         let hostile = |a: &&Arrival| a.wave == *next && a.owner != player;
-        let mut ticks = 0;
         for arrival in self.arrivals.iter().filter(hostile) {
-            ticks = arrival.tick.saturating_sub(self.tick);
             match units.iter_mut().find(|(kind, _)| *kind == arrival.kind) {
                 Some((_, count)) => *count += 1,
                 None => units.push((arrival.kind, 1)),
             }
         }
+        let ticks_until = |wave: &u16| {
+            let mut last = self.arrivals.iter().rev();
+            let last = last.find(|a| a.wave == *wave && a.owner != player);
+            last.map_or(0, |a| a.tick.saturating_sub(self.tick))
+        };
         Some(Coming {
-            ticks,
+            ticks: ticks_until(next),
             waves: waves.len() as u32,
+            later: waves[1..].iter().map(ticks_until).collect(),
             units,
         })
+    }
+
+    /// How many people of the player who holds the post are there, and how many
+    /// others.
+    pub fn at_the_post(&self, battle: &Battle) -> (u32, u32) {
+        let (mut mine, mut theirs) = (0, 0);
+        for e in &self.entities {
+            if (e.pos - battle.at).length() > battle.radius {
+                continue;
+            }
+            let owner = self.units[usize::from(e.unit.0)].owner;
+            *(if owner == battle.player {
+                &mut mine
+            } else {
+                &mut theirs
+            }) += 1;
+        }
+        (mine, theirs)
     }
 
     /// Brings those whose time has come to the map, if there is room.
@@ -138,29 +162,23 @@ impl World {
         if battle.outcome.is_some() {
             return;
         }
-        let (mut mine, mut theirs) = ((0, 0), (0, 0));
-        for e in &self.entities {
-            let owner = self.units[usize::from(e.unit.0)].owner;
-            let side = if owner == battle.player {
-                &mut mine
-            } else {
-                &mut theirs
-            };
-            side.0 += 1;
-            side.1 += u32::from((e.pos - battle.at).length() <= battle.radius);
-        }
+        let owner = |e: &super::Entity| self.units[usize::from(e.unit.0)].owner;
+        let mine = self.entities.iter().filter(|e| owner(e) == battle.player);
+        let mine = mine.count();
+        let theirs = self.entities.len() - mine;
+        let present = self.at_the_post(battle);
         let more = !self.waves_against(battle.player).is_empty();
         let Some(battle) = &mut self.battle else {
             return;
         };
-        battle.overrun = match (mine.1, theirs.1) {
+        battle.overrun = match present {
             (_, 0) => battle.overrun.saturating_sub(1),
             (0, _) => battle.overrun + 1,
             _ => battle.overrun,
         };
-        battle.outcome = if mine.0 == 0 || battle.overrun >= battle.limit {
+        battle.outcome = if mine == 0 || battle.overrun >= battle.limit {
             Some(Outcome::Lost)
-        } else if theirs.0 == 0 && !more {
+        } else if theirs == 0 && !more {
             Some(Outcome::Won)
         } else {
             None

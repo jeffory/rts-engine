@@ -27,7 +27,7 @@ GitHub Actions runs `scripts/check.sh` and builds the page for every pull reques
 
 ## The battle
 
-The page opens on `hold-the-gap`: eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The line at the top says what the next wave brings. Help arrives from the south with most waves and walks to the post by itself.
+The page opens on `hold-the-gap`: eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Help arrives from the south with most waves and walks to the post by itself.
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
@@ -51,6 +51,7 @@ Some things that help:
 | Click on the minimap, or drag over it | Move the camera there |
 | Right-click on the minimap | Send the selected units there. With Shift, after the orders already given |
 | Click, or drag a box | Select your units |
+| Click on a portrait | Select only that unit, or all units of that kind if they are put together. With Shift, leave it out. A double click also moves the camera there |
 | Shift with a click or box | Add to the selection. A click on a selected unit removes it |
 | Double-click | Select all units of that type on screen |
 | Shift and 1 to 9 | Save the selection as a group |
@@ -70,8 +71,11 @@ Some things that help:
 | Delete, over an unfinished bunker | Give it up |
 | Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, or clear the selection |
 | M | Sound off, and on again. The speaker at the top right opens a slider for the volume |
+| K, or the mark at the top right | List all keys. R starts the battle again while the list is open, and after the battle |
 
-The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees, and units with a pale border are selected. Your units blink white while they are being shot at. A tool that you are using stays in use when you click there.
+The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
+
+Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died.
 
@@ -79,7 +83,7 @@ Every unfinished trench and bunker of yours has a ring above it that fills up as
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 
-Development builds have a panel at the bottom left with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
+Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state and what is being heard.
 

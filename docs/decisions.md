@@ -391,15 +391,15 @@ Known limits:
 
 **The ground is a picture with one pixel for each cell, painted only where it changed.** The copy of the terrain on the page already says which cells a patch really changed. The picture is then scaled to whatever size the minimap has, so maps of any size work. Taking a picture of the real scene from above was the alternative. It would cost another pass on the graphics card for each change, and trenches two metres wide would be lost in it.
 
-**Heights are shown by light from the north-west, and higher ground is lighter.** Slopes are treated as 3.4 times as steep as they are, or the low hills would not show. The sun of the battlefield also stands in the north-west, so both look alike.
+**The ground is drawn as contour lines, one for every 1.5 metres and a stronger one for every 5.** Trenches and walls are solid marks, and craters are lighter the deeper they are. Before that it was a coloured picture lit from the north-west, but that was a bright patch in the corner of the new interface, and units stood out less. The lines come from the ground as it was before the battle. If each shell moved them, they would twitch, and a crater would be a knot of small rings. Where the ground is almost level there are none, and on a cliff there is a faint tone, because lines would run together.
 
 **It has two layers.** Ground and units are drawn about 15 times a second. The outline of what the camera sees has a layer of its own and is drawn whenever the camera has moved, because at 15 times a second it would lag behind the mouse during a drag.
 
 **The outline is worked out on level ground.** It takes the height that the camera looks at. Following every hill would make the line jump at each cliff. Behind the ridge it can therefore be off by some metres.
 
-**Everybody is a square of their own, not one for each squad.** A squad in a trench then looks like a line, and an army in the gap like a crowd. Vehicles are larger. The size comes from the radius in the unit data, so no unit is named in the code.
+**There is one mark for each unit, in the middle of its people.** One for each person was tried first. Between contour lines those were too small to tell from a dash. Squads are round and vehicles are not, enemies are arrowheads, and selected units are amber, so colour is never the only difference. No unit is named in the code.
 
-**Own units blink white while they are shot at, and so does a bunker that holds them.** Soldiers count as under fire while they are suppressed at all. Nothing frightens a tank, so losing health counts too, for two seconds. Enemies do not blink, as that would only distract.
+**A red ring blinks around own units while they are shot at, and around a bunker that holds them.** Soldiers count as under fire while they are suppressed at all. Nothing frightens a tank, so losing health counts too, for two seconds. Enemies do not blink, as that would only distract.
 
 **A left click never does anything but move the camera.** With attack-move in use, other games send the units to that place. Here a tool that is in use stays in use, and its click still belongs to the field. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag. Here it cannot.
 
@@ -409,9 +409,9 @@ Known limits:
 
 **The wheel zooms over it as well, and the edge of the screen does nothing behind it.** Otherwise the camera would slide away while somebody clicks near the border of the map.
 
-**Its look is one block of CSS at the end of the style sheet in `web/index.html`.** Size, distance from the corner, frame and background are custom properties there, and the code never asks where it is. The interface is being redesigned, so it will move.
+**Its place and frame are one block in `web/src/sight/sight.css`.** The code never asks where it is or how large.
 
-**What it costs, in `big-battle` at 1920x1080 on the computer named above:**
+**What it cost with the coloured ground, in `big-battle` at 1920x1080 on the computer named above:**
 
 | Milliseconds on the main thread | Median | 99th percentile | Worst |
 | --- | --- | --- | --- |
@@ -454,6 +454,36 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 **The preview shows where each one will stand, and which way.** The simulation answers with the function that also carries out the order, so the page works out nothing itself. Vehicles are shown only during such a drag, since they have no cover to compare. Marks for places in a trench hang level with the earth beside it, because its near side would hide them. In a narrow trench soldiers push each other up to a metre away from their marks. That is so without a direction too.
 
 **The preview now knows the cover at the ends of a long line.** It used to look only near the middle and said 0% for anyone further out.
+
+## The interface: Sight
+
+**The whole interface looks like a gun sight: pale marks cut into dark glass, without panels or boxes.** The project owner chose it on 26 December 2026 from three mockups that could be tried in the browser, because it feels the most immersive. So the battlefield stays as clear as possible, and that comes first when things have to be weighed against each other. Amber is only for what is in use. Red is only for danger.
+
+**Its weakness is readability, so the glass is dark right behind the marks, and only while there are any.** With nothing selected the lower edge is clear. Shade over the whole edge would have been simpler, but the picture is what the player came for.
+
+**Portraits stand on the lower edge, large for one unit and in a row for several.** Each soldier has a part of the scale below, a wound shortens it, and a cross is somebody who has died. If they do not fit, they are put together by kind. How many fit is worked out from the width of the window.
+
+**Portraits are files of their own, and which kind of unit has which is beside its other looks** (`FACES` in `web/src/render/unit-view.ts`). All of them are equally high, and the figures stand on the lower edge in the same scale. One size in the styles therefore fits all, and a file with the same name replaces a portrait. They are 464 pixels high, twice what is shown at most on a screen of 1080 lines, and are loaded with the page.
+
+**One picture stands for what a unit is doing, the most urgent one:** pinned down, then under fire, digging, building, idle. Three at once could not be read at this size. A lone unit says it in words as well, with how far its work has come.
+
+**Every snapshot says what each unit was told to do.** The page cannot tell somebody who is walking from somebody on the way to dig. Three bits of a word that was there already are enough, and nothing gets larger. How far the work has come is asked for twice a second, and only while one unit is selected.
+
+**Idle and under fire last two seconds at least.** Between two shots, or between two sections of a trench, a unit has nothing to do for a moment. The words would flicker.
+
+**The time scale is as long as the battle.** All waves are on it from the start, and it is divided into minutes. In the mockup it was always eight minutes long, and the last waves would have been missing.
+
+**Orders that nobody selected can carry out are crossed out and stay in their places.** They used to disappear. Then the ones beside them moved, and a click could hit the wrong one.
+
+**A click on a button leaves the keyboard with the battle.** Otherwise W, A, S and D would do nothing after it, and Enter would press the button again and not dig the trench. The buttons can still be reached with Tab.
+
+**A second click on a portrait does what the first one was for.** The first click of a double click already selects only that unit, and the row would close up under the mouse. It therefore stays as it is for 0.4 seconds.
+
+**K opens the list of all keys, with a way to start again.** Escape was the alternative, but it already takes back a step, puts a tool away and clears the selection. R starts again only while the list is open or the battle is over.
+
+**The page is made once, and afterwards only what has changed is written.** Whatever moves does so with a transform, which needs no layout. What is shown about units is brought up to date about seven times a second.
+
+**The font is D-DIN, under the SIL Open Font License.** It comes from signs and technical drawings. It is in the repository, so the page asks no other server. No text is smaller than 12 pixels.
 
 ## The rifleman of 2150
 

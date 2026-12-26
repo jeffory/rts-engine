@@ -1,0 +1,280 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? []);
+const select = (page: Page, units: readonly number[]) =>
+  page.evaluate((units) => window.rts?.select([...units]), units);
+const camera = (page: Page) => page.evaluate(() => window.rts?.camera({}) ?? { x: 0, z: 0 });
+const step = (page: Page, ticks: number) =>
+  page.evaluate(async (ticks) => {
+    await window.rts?.step(ticks);
+    await window.rts?.rendered();
+  }, ticks);
+/** Long enough for what is shown about units to be brought up to date. */
+const refreshed = (page: Page) => page.waitForTimeout(300);
+
+/** Own units of a kind, or of all kinds. */
+const own = (page: Page, kind = "") =>
+  page.evaluate((kind) => {
+    const all = window.rts?.state().entities ?? [];
+    const ours = all.filter((e) => e.owner === 0 && (kind === "" || e.kind === kind));
+    return [...new Set(ours.map(({ unit }) => unit ?? -1))];
+  }, kind);
+
+/** The middle of some units on the map. */
+const middle = (page: Page, units: readonly number[]) =>
+  page.evaluate((units) => {
+    const all = window.rts?.state().entities.filter((e) => units.includes(e.unit ?? -1)) ?? [];
+    const mean = (of: (e: (typeof all)[number]) => number) =>
+      all.reduce((sum, e) => sum + of(e), 0) / all.length;
+    return { x: mean((e) => e.x ?? 0), z: mean((e) => e.z ?? 0) };
+  }, units);
+
+async function expectCameraAt(page: Page, units: readonly number[]): Promise<void> {
+  const at = await middle(page, units);
+  const away = async () => {
+    const { x, z } = await camera(page);
+    return Math.hypot(x - at.x, z - at.z);
+  };
+  await expect.poll(away).toBeLessThan(2);
+}
+
+/** Sets creatures on a unit, and waits until somebody in it is wounded. */
+async function wound(page: Page, unit: number): Promise<void> {
+  const { x, z } = await middle(page, [unit]);
+  const at_cm: [number, number] = [Math.round(x * 100) + 500, Math.round(z * 100)];
+  await page.evaluate(
+    (at_cm) => window.rts?.command(1, { spawn: { kind: "carver_pack", at_cm } }),
+    at_cm,
+  );
+  const hurt = () =>
+    page.evaluate(async (unit) => {
+      await window.rts?.step(5);
+      const all = window.rts?.state().entities.filter((e) => e.unit === unit) ?? [];
+      return all.some((e) => e.health < 100);
+    }, unit);
+  await expect.poll(hurt, { intervals: [10] }).toBe(true);
+}
+
+const cards = (page: Page) => page.locator("#selection .line button");
+
+test("each selected unit has a portrait, with the health of every soldier", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const [squad = -1, other = -1] = await own(page, "engineer_squad");
+  const [tank = -1] = await own(page, "heavy_vehicle");
+  await wound(page, squad);
+  const health = await page.evaluate((unit) => {
+    const all = window.rts?.state().entities.filter((e) => e.unit === unit) ?? [];
+    return all.map((e) => e.health).sort((a, b) => b - a);
+  }, squad);
+  expect(health.length).toBeGreaterThan(0);
+  expect(Math.min(...health, health.length < 4 ? 0 : 100)).toBeLessThan(100);
+
+  await select(page, [squad, other, tank]);
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator("#selection .line .name")).toHaveText(["Engineer", "Engineer", "Tank"]);
+  const shown = (element: Element) =>
+    [...element.querySelectorAll<HTMLElement>(".scale i")].map((part) =>
+      Number.parseInt(part.style.getPropertyValue("--h"), 10),
+    );
+  const dead = Array.from({ length: 4 - health.length }, () => 0);
+  const hurt = cards(page)
+    .filter({ has: page.locator(".engineer") })
+    .first();
+  await expect.poll(() => hurt.evaluate(shown)).toEqual([...health, ...dead]);
+  await expect(hurt.locator(".scale .dead")).toHaveCount(dead.length);
+  expect(await cards(page).last().evaluate(shown)).toEqual([100]);
+
+  // Alone it is larger, and says it in words.
+  await select(page, [squad]);
+  await expect(page.locator("#selection h2")).toHaveText("Engineer squad");
+  await expect(page.locator("#selection .count")).toContainText(`${health.length} of 4 soldiers`);
+  expect(await page.locator("#selection .single").evaluate(shown)).toEqual([...health, ...dead]);
+  expect(problems).toEqual([]);
+});
+
+test("a portrait can be clicked, left out with Shift, and gone to", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const squads = (await own(page, "rifle_squad")).slice(0, 3);
+  const [first = -1, second = -1, third = -1] = squads;
+  await select(page, squads);
+  await expect(cards(page)).toHaveCount(3);
+
+  await cards(page)
+    .nth(1)
+    .click({ modifiers: ["Shift"] });
+  expect(await selected(page)).toEqual([first, third]);
+  await expect(cards(page)).toHaveCount(2);
+  await cards(page).nth(1).click();
+  expect(await selected(page)).toEqual([third]);
+  await expect(page.locator("#selection .single")).toBeVisible();
+
+  // The first click of the two already leaves only one unit selected.
+  await select(page, squads);
+  await expect(cards(page)).toHaveCount(3);
+  await page.evaluate(() => window.rts?.camera({ x: 30, z: 40 }));
+  await cards(page).nth(1).dblclick();
+  expect(await selected(page)).toEqual([second]);
+  await expectCameraAt(page, [second]);
+  expect(problems).toEqual([]);
+});
+
+test("many units are put together by kind, and a click takes all of one", async ({ page }) => {
+  const problems = await openAt(page, "big-battle", 1);
+  const all = await own(page);
+  const machineGuns = await own(page, "machine_gun_squad");
+  expect(all.length).toBeGreaterThan(20);
+  await select(page, all);
+  const card = cards(page).filter({ hasText: "Machine gun" });
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(`×${machineGuns.length}`);
+  const counts = await page.locator("#selection .over b").allTextContents();
+  const sum = counts.reduce((total, text) => total + Number(text.slice(1)), 0);
+  expect(sum).toBe(all.length);
+
+  await card.click({ modifiers: ["Shift"] });
+  await expect(card).toHaveCount(0);
+  expect((await selected(page)).length).toBe(all.length - machineGuns.length);
+  await select(page, all);
+  await card.click();
+  expect(await selected(page)).toEqual(machineGuns);
+  // Few enough now for one portrait each.
+  await expect(cards(page)).toHaveCount(machineGuns.length);
+  expect(problems).toEqual([]);
+});
+
+test("a unit says what it is doing and suffering", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const [unit = -1, other = -1] = await own(page, "engineer_squad");
+  const doing = page.locator("#selection .doing");
+  await select(page, [unit]);
+  await expect(doing).toHaveText("Waiting for orders");
+  await expect(page.locator('#selection [data-plight="idle"]')).toBeVisible();
+
+  const { x, z } = await middle(page, [unit]);
+  const [left, down] = [Math.round(x * 100), Math.round(z * 100)];
+  const line_cm: [number, number][] = [
+    [left - 300, down + 300],
+    [left + 300, down + 300],
+  ];
+  await page.evaluate(
+    ([unit, line_cm]) => window.rts?.command(0, { dig: { units: [unit], line_cm, queue: false } }),
+    [unit, line_cm] as const,
+  );
+  await step(page, 120);
+  await expect(doing).toHaveText(/^Digging a trench, \d+%$/);
+  await expect(page.locator('#selection [data-plight="dig"]')).toBeVisible();
+  await page.keyboard.press("KeyX");
+  await step(page, 60);
+  await expect(doing).toHaveText("Waiting for orders");
+  if (other >= 0) await select(page, [unit, other]);
+  expect(problems).toEqual([]);
+
+  await openAt(page, "frontal-assault", 440);
+  const pinned = await page.evaluate(
+    () => window.rts?.state().entities.find((e) => e.pinned)?.unit ?? -1,
+  );
+  expect(pinned).toBeGreaterThanOrEqual(0);
+  await select(page, [pinned]);
+  await expect(doing).toHaveText(/^Pinned down/);
+  await expect(page.locator('#selection [data-plight="pinned"]')).toBeVisible();
+});
+
+test("orders can be clicked, and the keyboard stays with the battle", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
+  await page.waitForTimeout(500);
+  const [unit = -1] = await own(page, "rifle_squad");
+  await select(page, [unit]);
+  const order = (name: string) => page.getByRole("button", { name });
+  const target = async () => {
+    const [route] = await page.evaluate(
+      async (unit) => (await window.rts?.routes([unit])) ?? [],
+      unit,
+    );
+    return route?.points.at(-1);
+  };
+  for (const name of ["Move", "Attack-move"]) {
+    const button = order(name === "Move" ? "Move" : name).first();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    const to = await page.evaluate(() => window.rts?.groundAt(800, 220));
+    await page.mouse.click(800, 220);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await step(page, 2);
+    const [x = 0, z = 0] = (await target()) ?? [];
+    expect(Math.hypot(x - (to?.x ?? 0), z - (to?.z ?? 0)), name).toBeLessThan(4);
+    await order("Stop").click();
+    await step(page, 2);
+    expect(await target(), name).toBeUndefined();
+    expect(await selected(page)).toEqual([unit]);
+  }
+
+  // Enter would press the button once more if it had the keyboard.
+  await order("Attack-move").click();
+  await page.keyboard.press("Enter");
+  await expect(order("Attack-move")).toHaveAttribute("aria-pressed", "true");
+  await order("Attack-move").click();
+  await expect(order("Attack-move")).toHaveAttribute("aria-pressed", "false");
+  const before = await camera(page);
+  await page.keyboard.down("KeyD");
+  await page.waitForTimeout(300);
+  await page.keyboard.up("KeyD");
+  expect((await camera(page)).x).toBeGreaterThan(before.x + 1);
+  expect(problems).toEqual([]);
+});
+
+test("the field is reached between the marks, and never through a button", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 118, z: 176, distance: 95, heading: 0 }));
+  await page.waitForTimeout(500);
+  const [unit = -1] = await own(page, "rifle_squad");
+  await select(page, [unit]);
+  const facts = await page.locator("#selection .facts").boundingBox();
+  const stop = await page.getByRole("button", { name: "Stop" }).boundingBox();
+  if (!facts || !stop) throw new Error("nothing is shown");
+  const pings = () => page.evaluate(() => window.rts?.pings() ?? 0);
+  // Neither an order nor a new selection.
+  await page.mouse.click(stop.x + 20, stop.y + 20, { button: "right" });
+  expect(await pings()).toBe(0);
+  await page.mouse.click(stop.x + 20, stop.y + 20);
+  expect(await selected(page)).toEqual([unit]);
+  // The words are only marks on the glass.
+  await page.mouse.click(facts.x + 20, facts.y + 20, { button: "right" });
+  expect(await pings()).toBe(1);
+
+  // A box that is being drawn goes on across the buttons.
+  await page.mouse.move(100, 120);
+  await page.mouse.down();
+  await page.mouse.move(stop.x + 20, stop.y + 20, { steps: 5 });
+  await expect(page.locator("#box")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator("#box")).toBeHidden();
+  expect((await selected(page)).length).toBeGreaterThan(1);
+  expect(problems).toEqual([]);
+});
+
+test("the menu lists the keys and starts the battle again", async ({ page }) => {
+  const problems = await openAt(page, "skirmish", 200);
+  const menu = page.locator("#menu");
+  await select(page, [0]);
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("KeyK");
+  await expect(menu).toBeVisible();
+  for (const key of ["W A S D", "Shift 1–9", "F, click", "T, clicks", "B, drag"]) {
+    await expect(menu.getByText(key, { exact: true }).first()).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  expect(await selected(page), "Escape was for the menu").toEqual([0]);
+  await page.keyboard.press("KeyR");
+  await refreshed(page);
+  expect(await page.evaluate(() => window.rts?.state().tick)).toBeGreaterThanOrEqual(200);
+
+  await page.getByRole("button", { name: "Menu and keys" }).click();
+  await menu.getByRole("button", { name: "Start again" }).click();
+  await expect(menu).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.rts?.state().tick ?? 999)).toBeLessThan(100);
+  await expect(page.locator("#battle")).toContainText("First wave of 2");
+  expect(problems).toEqual([]);
+});

@@ -35,7 +35,9 @@ test("a machine gun pins an assault, and the page shows it", async ({ page }, in
   expect(pinned.length).toBeGreaterThan(4);
   expect(pinned.every((e) => e.suppression >= 50)).toBe(true);
   expect(pinned.filter((e) => e.doing !== "prone" && e.doing !== "crawl")).toEqual([]);
-  await expect(page.locator("#selection")).toContainText("pinned down");
+  const mark = page.locator('#selection button [data-plight="pinned"]');
+  await expect(mark.first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /pinned down/i }).first()).toBeVisible();
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath("pinned.png") });
   // Tracers, flashes, dust and the dead were all ready before the first shot.

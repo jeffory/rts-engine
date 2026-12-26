@@ -104,7 +104,7 @@ test("a trench is planned with clicks, and its end follows the mouse", async ({ 
   await move([105, 180]);
   // Seven more, but they are not part of it before the next click.
   await expect(bubble).toContainText("8 m to dig");
-  await expect(bubble).toContainText("Click to add 7 m");
+  await expect(bubble).toContainText("click to add 7 m");
   await page.screenshot({ path: info.outputPath("next.png") });
   await page.keyboard.press("Enter");
   expect(await planning(page)).toBe(false);
@@ -143,13 +143,14 @@ test("a trench shows how far it has come, and whether the selected units can dig
   await expect.poll(percent).toBeGreaterThan(20);
   expect(await percent()).toBeLessThan(90);
   await expect(offer).toHaveText(`Dig ${await percent()}%`);
-  // The ring fills up as far as the number says, once it has stopped moving.
-  const drawn = () =>
-    badge.evaluate((element) => {
-      const ring = element.querySelector("circle:last-child");
-      return Number.parseFloat(ring ? getComputedStyle(ring).strokeDasharray : "");
-    });
-  await expect.poll(drawn).toBe(await percent());
+  // Of its 40 marks, as many are lit as the number says, from the first one on.
+  const lit = () =>
+    badge
+      .locator("line")
+      .evaluateAll((ticks) => ticks.map((tick) => tick.classList.contains("done")));
+  const marks = Array.from({ length: 40 }, (_, i) => i);
+  const share = Math.round((await percent()) * 0.4);
+  await expect.poll(lit).toEqual(marks.map((i) => i < share));
   const middle = await onPage(page, MIDDLE);
   const box = await badge.boundingBox();
   expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - middle.x)).toBeLessThan(30);
@@ -253,7 +254,7 @@ test("a chain that gets too long says so", async ({ page }, info) => {
   await page.keyboard.press("Escape");
   await expect(bubble).not.toContainText("as long as one can be");
   // The mouse is still where the line got too long.
-  await expect(bubble).toContainText(/Click to add the last \d+ m/);
+  await expect(bubble).toContainText(/click to add the last \d+ m/);
   expect(problems).toEqual([]);
 });
 
@@ -368,8 +369,9 @@ test("units that cannot dig get no trench tool", async ({ page }) => {
     const rifles = window.rts?.state().entities.find((e) => e.kind === "rifle_squad");
     window.rts?.select([rifles?.unit ?? -1]);
   });
-  await expect(page.locator("#selection ul")).toHaveText("1 Rifle squad");
-  await expect(page.getByRole("button", { name: "Dig a trench" })).toBeHidden();
+  await expect(page.locator("#selection h2")).toHaveText("Rifle squad");
+  await expect(page.getByRole("button", { name: "Dig a trench" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Build a bunker" })).toBeDisabled();
   await page.keyboard.press("KeyT");
   expect(await planning(page)).toBe(false);
 });

@@ -5,8 +5,15 @@ test("the page opens on the battle and says what is coming", async ({ page }) =>
   const problems = await open(page, "");
   const banner = page.locator("#battle");
   await expect(banner).toContainText("Hold the post.");
-  await expect(banner).toContainText("First wave in 1:");
+  await expect(banner).toContainText("The post is ours");
+  await expect(banner).toContainText("First wave of 8");
+  await expect(banner.locator(".soon b")).toHaveText(/^1:\d\d$/);
   await expect(banner).toContainText("2 rifle squads");
+  // All waves are on the scale, one after the other.
+  const waves = banner.locator(".wave b");
+  await expect(waves).toHaveText(["1", "2", "3", "4", "5", "6", "7", "8"]);
+  const at = await waves.evaluateAll((all) => all.map((wave) => wave.getBoundingClientRect().x));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(problems).toEqual([]);
 });
 
@@ -14,10 +21,13 @@ test("waves count down, help is announced, and the battle can be won", async ({ 
   const problems = await openAt(page, "skirmish", 20);
   const programs = await page.evaluate(() => window.rts?.cost().programs);
   const banner = page.locator("#battle");
-  await expect(banner).toContainText("First wave in 0:04");
+  const countdown = banner.locator(".soon b");
+  await expect(banner).toContainText("First wave of 2");
+  await expect(countdown).toHaveText("0:04");
   await expect(banner).toContainText("1 carver pack");
   await page.evaluate(() => window.rts?.step(100));
-  await expect(banner).toContainText("Last wave in 0:");
+  await expect(banner).toContainText("Last wave");
+  await expect(countdown).toHaveText(/^0:\d\d$/);
   await page.evaluate(() => window.rts?.step(200));
   await expect(banner).toContainText("No more waves");
   await expect(banner).toContainText("Reinforcements have arrived: 1 engineer squad");
@@ -39,7 +49,7 @@ test("a post left to the enemy is lost, and the battle can be fought again", asy
     await window.rts?.command(0, { move: away });
     await window.rts?.step(330);
   });
-  await expect(page.locator("#battle")).toContainText("The enemy is taking the post");
+  await expect(page.locator("#battle")).toContainText(/Enemy on the post, lost in \d+ s/);
   await page.screenshot({ path: "test-results/battle-overrun.png" });
   await page.evaluate(() => window.rts?.step(300));
   const outcome = page.getByRole("dialog", { name: "You lost the post" });
@@ -56,7 +66,8 @@ test("a post left to the enemy is lost, and the battle can be fought again", asy
   await expect(outcome).toBeHidden();
   await page.waitForTimeout(1200);
   await expect(outcome).toBeHidden();
-  await expect(page.locator("#battle")).toContainText("First wave in 0:0");
+  await expect(page.locator("#battle")).toContainText("First wave of 2");
+  await expect(page.locator("#battle .soon b")).toHaveText(/^0:0\d$/);
   expect(await page.evaluate(() => window.rts?.state().entities.length)).toBe(9);
   expect(problems).toEqual([]);
 });

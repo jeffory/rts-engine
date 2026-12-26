@@ -6,6 +6,11 @@ export class Selection {
   /** Goes up on every change. */
   version = 0;
 
+  /** The numbered groups. Some may be empty. */
+  get groups(): ReadonlyMap<number, readonly number[]> {
+    return this.#groups;
+  }
+
   get units(): number[] {
     return [...this.#units].sort((a, b) => a - b);
   }
@@ -49,6 +54,12 @@ export class Selection {
     if (units.length === 0) return false;
     this.replace(units);
     return true;
+  }
+
+  /** Takes units out of the selection. */
+  remove(units: Iterable<number>): void {
+    for (const unit of units) this.#units.delete(unit);
+    this.version++;
   }
 
   /** Drops units that no longer exist. */

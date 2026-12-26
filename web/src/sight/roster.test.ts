@@ -1,0 +1,198 @@
+import { describe, expect, test } from "vitest";
+import type { UnitKind } from "../sim/module.ts";
+import { Order, type Snapshot } from "../sim/snapshot.ts";
+import { arrange, doing, nextIdle, plightOf, Roster, summarise } from "./roster.ts";
+
+const kind = (name: string, members: number, works = false): UnitKind => ({
+  name,
+  members,
+  radius_cm: 40,
+  digs: works,
+  can_build: works,
+  can_garrison: true,
+  uses_cover: true,
+});
+const KINDS = [kind("rifle_squad", 4), kind("engineer_squad", 2, true), kind("heavy_vehicle", 1)];
+
+interface Member {
+  id: number;
+  unit: number;
+  kind?: number;
+  health?: number;
+  fear?: number;
+  flags?: number;
+  order?: Order;
+}
+
+const FLAG = { working: 1, pinned: 4, target: 8, inside: 16 };
+
+function snapshot(members: readonly Member[], tick = 1): Snapshot {
+  const column = (of: (m: Member) => number) => Int32Array.from(members, of);
+  return {
+    tick,
+    count: members.length,
+    ids: column(({ id }) => id),
+    unitIds: column(({ unit }) => unit),
+    packed: column(
+      ({ kind = 0, flags = 0, order = Order.None }) => kind | (flags << 24) | (order << 29),
+    ),
+    state: column(({ health = 100, fear = 0 }) => health | (fear << 8)),
+  } as Snapshot;
+}
+
+/** A roster that has seen these, one snapshot after the other. */
+function seen(...snapshots: Snapshot[]): Roster {
+  const roster = new Roster();
+  snapshots.forEach((shot, i) => {
+    roster.update(shot, KINDS, i * 100);
+  });
+  return roster;
+}
+
+describe("the roster", () => {
+  test("lists the health of everyone alive, best first", () => {
+    const roster = seen(
+      snapshot([
+        { id: 0, unit: 3, health: 40 },
+        { id: 1, unit: 3, health: 100 },
+        { id: 2, unit: 5, kind: 2, health: 64 },
+      ]),
+    );
+    expect(roster.units.get(3)?.health).toEqual([100, 40]);
+    expect(roster.units.get(5)).toMatchObject({ kind: 2, owner: 0, health: [64] });
+  });
+
+  test("forgets those who are gone", () => {
+    const roster = seen(snapshot([{ id: 0, unit: 3 }]), snapshot([{ id: 7, unit: 4 }]));
+    expect([...roster.units.keys()]).toEqual([4]);
+  });
+
+  test("knows who is under fire: whoever is frightened or has just lost health", () => {
+    const calm = [
+      { id: 0, unit: 0 },
+      { id: 1, unit: 1, kind: 2 },
+      { id: 2, unit: 2 },
+    ];
+    const hit = [{ id: 0, unit: 0, fear: 3 }, { id: 1, unit: 1, kind: 2, health: 90 }, calm[2]];
+    const roster = seen(snapshot(calm), snapshot(hit as Member[]));
+    const struck = [...roster.units.values()].map((unit) => unit.struck);
+    expect(struck).toEqual([true, true, false]);
+  });
+
+  test("engineers have nothing to do once they have had no order and no enemy for a while", () => {
+    const at = (tick: number, how: Partial<Member>) =>
+      snapshot([{ id: 0, unit: 0, kind: 1, ...how }], tick);
+    const roster = seen(at(1, {}));
+    const idle = () => roster.idle(0);
+    // From the start, and not only after a while.
+    expect(idle()).toEqual([0]);
+    roster.update(at(10, { order: Order.Dig }), KINDS, 500);
+    expect(idle()).toEqual([]);
+    roster.update(at(20, {}), KINDS, 1000);
+    expect(idle()).toEqual([]);
+    roster.update(at(60, {}), KINDS, 3000);
+    expect(idle()).toEqual([0]);
+    roster.update(at(61, { flags: FLAG.inside }), KINDS, 3050);
+    expect(idle()).toEqual([]);
+    expect(roster.idle(1), "of another player").toEqual([]);
+  });
+
+  test("only those who dig or build are counted as idle", () => {
+    const roster = seen(
+      snapshot([
+        { id: 0, unit: 0 },
+        { id: 1, unit: 1, kind: 1 },
+      ]),
+    );
+    expect(roster.idle(0)).toEqual([1]);
+  });
+});
+
+test("the idle ones come one after the other", () => {
+  expect(nextIdle([2, 5, 9], undefined)).toBe(2);
+  expect(nextIdle([2, 5, 9], 2)).toBe(5);
+  expect(nextIdle([2, 5, 9], 6)).toBe(9);
+  expect(nextIdle([2, 5, 9], 9)).toBe(2);
+  expect(nextIdle([], 9)).toBeUndefined();
+});
+
+describe("what a unit is said to do", () => {
+  const unit = (how: Partial<Member>) => {
+    const found = seen(snapshot([{ id: 0, unit: 0, kind: 1, ...how }])).units.get(0);
+    if (!found) throw new Error("it is gone");
+    return found;
+  };
+  test.each([
+    [{}, "Waiting for orders", "idle"],
+    [{ flags: FLAG.target }, "Firing", undefined],
+    [{ order: Order.Move }, "Moving", undefined],
+    [{ order: Order.Attack }, "Attacking", undefined],
+    [{ order: Order.Attack, flags: FLAG.target }, "Firing", undefined],
+    [{ order: Order.Enter }, "Going into a bunker", undefined],
+    [{ flags: FLAG.inside }, "In a bunker", undefined],
+    [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
+    [{ order: Order.Build, flags: FLAG.working }, "Building a bunker", "build"],
+    [{ fear: 4, order: Order.Dig }, "Under fire", "fire"],
+    [{ fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
+    [{ fear: 90, flags: FLAG.pinned | FLAG.inside }, "Pinned down in a bunker", "pinned"],
+  ] as const)("%o", (how, words, plight) => {
+    expect(doing(unit(how))).toBe(words);
+    expect(plightOf(unit(how), true)).toBe(plight);
+  });
+
+  test("work has a percentage, and mending has a word of its own", () => {
+    const digging = unit({ order: Order.Dig, flags: FLAG.working });
+    const building = unit({ order: Order.Build, flags: FLAG.working });
+    expect(doing(digging, { percent: 43, mending: false })).toBe("Digging a trench, 43%");
+    expect(doing(building, { percent: 64, mending: true })).toBe("Mending a bunker, 64%");
+  });
+
+  test("riflemen without orders are not idle, they hold their ground", () => {
+    expect(plightOf(unit({}), false)).toBeUndefined();
+  });
+});
+
+describe("the row of selected units", () => {
+  const roster = seen(
+    snapshot([
+      { id: 0, unit: 0, kind: 1 },
+      { id: 1, unit: 1 },
+      { id: 2, unit: 2 },
+      { id: 3, unit: 3 },
+      { id: 4, unit: 4, kind: 2 },
+    ]),
+  );
+  test("has a place for each, in the order of their kinds", () => {
+    expect(arrange([0, 1, 2, 3, 4], roster, 5)).toEqual([[1], [2], [3], [0], [4]]);
+  });
+  test("puts them together by kind when there are too many", () => {
+    expect(arrange([0, 1, 2, 3, 4], roster, 4)).toEqual([[1, 2, 3], [0], [4]]);
+  });
+  test("leaves out whoever is gone", () => {
+    expect(arrange([1, 77], roster, 4)).toEqual([[1]]);
+  });
+});
+
+test("a group is known by its commonest kind and by what is left of it", () => {
+  const roster = seen(
+    snapshot([
+      { id: 0, unit: 0, health: 50 },
+      { id: 1, unit: 0, health: 50 },
+      { id: 2, unit: 1 },
+      { id: 3, unit: 1 },
+      { id: 4, unit: 1 },
+      { id: 5, unit: 1 },
+      { id: 6, unit: 2, kind: 2, health: 85, fear: 1 },
+    ]),
+  );
+  // A quarter, all and 85 percent.
+  expect(summarise([0, 1, 2], roster, KINDS)).toEqual({
+    kind: 0,
+    size: 3,
+    strength: 70,
+    struck: true,
+    pinned: 0,
+  });
+  expect(summarise([1], roster, KINDS)).toMatchObject({ size: 1, strength: 100, struck: false });
+  expect(summarise([99], roster, KINDS)).toBeUndefined();
+});

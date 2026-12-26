@@ -49,6 +49,8 @@ export type Query =
   | "structures"
   /** How the battle stands, for `decodeBattle`. */
   | "battle"
+  /** How far that has come what a unit digs or builds, for `decodeWork`. */
+  | { work: { unit: number } }
   /** Whether a structure can be put here, for `decodeSite`. */
   | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
   /** Where units would take up position at a point, for `decodeWorth`. */

@@ -1,68 +1,130 @@
-/** Paints the ground for the minimap, one pixel for each cell. */
+/**
+ * The ground on the minimap, cut into the glass: contour lines of the hills, and
+ * on them whatever people have built, dug and blown up. One pixel for each cell,
+ * all of one colour and more or less clear.
+ */
 
 import { type Area, Surface, type TerrainField } from "../terrain/field.ts";
 
-/** By number of the surface. Muted, so that units stand out. */
-const COLOURS: Readonly<Record<number, number>> = {
-  [Surface.Soil]: 0x7d6c53,
-  [Surface.Grass]: 0x746a49,
-  [Surface.Rock]: 0x8a7a64,
-  [Surface.Spoil]: 0x816c50,
-  [Surface.Trench]: 0x3a2e22,
-  [Surface.Masonry]: 0xefe4cc,
-  [Surface.Scorched]: 0x5d4d3c,
-  [Surface.Structure]: 0x5a4c3a,
-  [Surface.Wreck]: 0x211c17,
+/** The colour of all marks, `--line` in `sight.css`. */
+const LINE = [246, 241, 226] as const;
+
+/** In metres of height, from one line to the next. Every one of the second kind is strong. */
+const [STEP, STRONG_STEP] = [1.5, 5];
+/** In cells. */
+const [WIDTH, STRONG_WIDTH] = [0.6, 0.9];
+const [CLEAR, STRONG] = [0.45, 0.8];
+/** On ground this level no line is drawn, as it would be a stain. In metres per metre. */
+const LEVEL = 0.11;
+/** Slopes between these two get less and less room for lines, and a tone instead. */
+const [STEEP, SHEER] = [1.1, 2.3];
+const STEEP_TONE = 0.2;
+
+/** How clear each surface is without lines. The marks of units have to stand out. */
+const TONES: Readonly<Record<number, number>> = {
+  [Surface.Rock]: 0.07,
+  [Surface.Spoil]: 0.14,
+  [Surface.Trench]: 1,
+  [Surface.Masonry]: 0.9,
+  [Surface.Scorched]: 0.22,
+  [Surface.Wreck]: 0.45,
 };
-
-/** The light comes from the north-west and falls on slopes as if they were steeper. */
-const [WEST, UP, NORTH] = [0.55, 0.68, 0.49];
-const STEEPER = 3.4;
-/** The height at which half of the possible difference in tone is used up. */
-const HALF_TONE_CM = 700;
-const TONE = 0.5;
-/** A hole this deep loses the most light. */
+/** A hole this deep is the clearest that a crater gets, by so much. */
 const DEEP_CM = 200;
-const DEEP_SHADE = 0.45;
+const DEEP_TONE = 0.4;
 
-/** Cells whose picture depends on the height of the ones in an area. */
-export function grown({ x0, z0, x1, z1 }: Area, size: number): Area {
-  return {
-    x0: Math.max(0, x0 - 1),
-    z0: Math.max(0, z0 - 1),
-    x1: Math.min(size, x1 + 1),
-    z1: Math.min(size, z1 + 1),
-  };
+const limit = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Evens out what is smaller than a line, along one axis. */
+function smooth(from: Float32Array, to: Float32Array, size: number, along: number): void {
+  const across = along === 1 ? size : 1;
+  for (let line = 0; line < size; line++) {
+    const start = line * across;
+    const at = (i: number) => from[start + Math.min(size - 1, Math.max(0, i)) * along] ?? 0;
+    for (let i = 0; i < size; i++) {
+      to[start + i * along] =
+        (at(i - 2) + 4 * at(i - 1) + 6 * at(i) + 4 * at(i + 1) + at(i + 2)) / 16;
+    }
+  }
+}
+
+/** The contour lines of the ground as it was before the battle. */
+export class Contours {
+  /** 0 to 1 for each cell. */
+  clear = new Float32Array(0);
+  #heights = new Int16Array(0);
+  #size = 0;
+
+  /** Returns what has to be painted again: more than `areas` if this is another map. */
+  update({ size, original }: TerrainField, areas: readonly Area[]): readonly Area[] {
+    const known = this.#size === size && areas.every((area) => this.#isKnown(original, area));
+    if (known) return areas;
+    this.#size = size;
+    this.#heights = original.slice();
+    this.#draw();
+    return [{ x0: 0, z0: 0, x1: size, z1: size }];
+  }
+
+  #isKnown(original: Int16Array, { x0, z0, x1, z1 }: Area): boolean {
+    for (let z = z0; z < z1; z++) {
+      for (let cell = z * this.#size + x0; cell < z * this.#size + x1; cell++) {
+        if (original[cell] !== this.#heights[cell]) return false;
+      }
+    }
+    return true;
+  }
+
+  #draw(): void {
+    const size = this.#size;
+    let heights = Float32Array.from(this.#heights, (cm) => cm / 100);
+    let other = new Float32Array(heights.length);
+    for (const along of [1, size, 1, size]) {
+      smooth(heights, other, size, along);
+      [heights, other] = [other, heights];
+    }
+    this.clear = new Float32Array(heights.length);
+    const last = size - 1;
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        const cell = z * size + x;
+        const height = heights[cell] ?? 0;
+        const at = (dx: number, dz: number) =>
+          heights[
+            Math.min(last, Math.max(0, z + dz)) * size + Math.min(last, Math.max(0, x + dx))
+          ] ?? 0;
+        const slope = Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / 2;
+        const line = (step: number, width: number) => {
+          const away =
+            (Math.abs(height / step - Math.round(height / step)) * step) / (slope + 1e-6);
+          return limit(width / 2 + 0.5 - away) * limit(slope / LEVEL);
+        };
+        const steep = limit((slope - STEEP) / (SHEER - STEEP));
+        this.clear[cell] = Math.max(
+          line(STEP, WIDTH) * CLEAR * (1 - 0.7 * steep),
+          line(STRONG_STEP, STRONG_WIDTH) * STRONG,
+          steep * STEEP_TONE,
+        );
+      }
+    }
+  }
 }
 
 /** `pixels` holds the whole map, with red, green, blue and alpha for each cell. */
-export function paintGround(ground: TerrainField, area: Area, pixels: Uint8ClampedArray): void {
-  const last = ground.size - 1;
-  for (let z = area.z0; z < area.z1; z++) {
-    for (let x = area.x0; x < area.x1; x++) {
+export function paintGround(
+  ground: TerrainField,
+  { clear }: Pick<Contours, "clear">,
+  { x0, z0, x1, z1 }: Area,
+  pixels: Uint8ClampedArray,
+): void {
+  for (let z = z0; z < z1; z++) {
+    for (let x = x0; x < x1; x++) {
       const cell = ground.index(x, z);
-      const west = ground.bareHeight(x > 0 ? cell - 1 : cell);
-      const east = ground.bareHeight(x < last ? cell + 1 : cell);
-      const north = ground.bareHeight(z > 0 ? cell - ground.size : cell);
-      const south = ground.bareHeight(z < last ? cell + ground.size : cell);
-      // Metres that it rises over two cells, as steep as it is made to look.
-      const alongX = ((east - west) / 200) * STEEPER;
-      const alongZ = ((south - north) / 200) * STEEPER;
-      const facing = UP + alongX * WEST + alongZ * NORTH;
-      const lit = Math.max(0, facing) / Math.sqrt(1 + alongX * alongX + alongZ * alongZ);
-
-      const height = ground.bareHeight(cell);
-      const tone = 1 + (TONE * height) / (Math.abs(height) + HALF_TONE_CM);
-      const hole = Math.max(0, (ground.original[cell] ?? 0) - height);
-      const shade = 1 - DEEP_SHADE * Math.min(1, hole / DEEP_CM);
-
-      const light = (0.4 + (0.6 * lit) / UP) * tone * shade;
-      const colour = COLOURS[ground.surface[cell] ?? 0] ?? 0;
+      const surface = ground.surface[cell] ?? 0;
+      const hole = Math.max(0, (ground.original[cell] ?? 0) - ground.bareHeight(cell));
+      const deep = surface === Surface.Scorched ? DEEP_TONE * limit(hole / DEEP_CM) : 0;
       const at = cell * 4;
-      pixels[at] = (colour >> 16) * light;
-      pixels[at + 1] = ((colour >> 8) & 0xff) * light;
-      pixels[at + 2] = (colour & 0xff) * light;
-      pixels[at + 3] = 255;
+      [pixels[at], pixels[at + 1], pixels[at + 2]] = LINE;
+      pixels[at + 3] = 255 * Math.max(clear[cell] ?? 0, (TONES[surface] ?? 0) + deep);
     }
   }
 }

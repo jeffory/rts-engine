@@ -1,10 +1,10 @@
 /** Overlays, numbers, and things to drop on the map. Development builds only. */
 
-import { label } from "./hud.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
+import { label } from "./words.ts";
 
 const SHELLS = {
   light: { radius_cm: 180, depth_cm: 60 },

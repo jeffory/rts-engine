@@ -1,17 +1,15 @@
 /**
  * The map in the corner: the ground, who is where, and what the camera sees. A
  * click moves the camera, and a right-click the selected units. Its place on the
- * page and its frame are in `index.html`, and it fills whatever size it has there.
+ * page and its frame are in `sight.css`, and it fills whatever size it has there.
  */
 
-import { grown, paintGround } from "./minimap/ground.ts";
-import { Fill, sortUnits, spotOn, UnderFire } from "./minimap/marks.ts";
+import { Contours, paintGround } from "./minimap/ground.ts";
+import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { PLAYER, type Player } from "./player.ts";
-import { PING_SECONDS, TEAM_MARKS } from "./render/command-view.ts";
-import { ENEMY } from "./render/health-bars.ts";
+import { PING_SECONDS } from "./render/command-view.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
-import { kindIn } from "./sim/snapshot.ts";
 import type { Area } from "./terrain/field.ts";
 
 /** On a screen of 60 Hz, units are drawn in every fourth frame. */
@@ -20,21 +18,20 @@ const REDRAW_MS = 60;
 const BLINK_MS = 250;
 const MOST_PIXELS_RATIO = 2;
 
-const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
+/** The colours of the sight, as in `sight.css`. */
+const [LINE, AMBER, RED, DARK] = ["#f6f1e2", "#ffb52e", "#ff7146", "#0d0b06"] as const;
 
-const EDGE = "#17130e";
-const SELECTED = "#f2ead2";
-/** By `Fill`. */
-const FILLS = ["", css(ENEMY.full), css(TEAM_MARKS[PLAYER]), "#ffffff"] as const;
-const team = (player: number) => FILLS[player === PLAYER ? Fill.Own : Fill.Enemy];
-/** A bunker with nobody inside. */
-const EMPTY = "#c9bb9c";
-const POST = "#f0dca0";
-const ALARM = "#ff4a2a";
-
-/** In pixels of the page. A tank is this much larger for each metre of its radius. */
-const [SMALLEST, PER_RADIUS] = [2, 1.5];
-const BUNKER = 8;
+/** Sizes are in pixels of the page. Own units are round, vehicles are not. */
+const SOLDIERS = 3.5;
+const VEHICLE = { width: 9, height: 6 };
+/** Enemies are arrowheads, so that their colour is not all that tells them apart. */
+const ENEMY = { width: 11, height: 10 };
+const BORDER = 2.2;
+const BUNKER = { width: 9, height: 7 };
+/** A ring around whoever is under fire. */
+const STRUCK = 7.5;
+/** Kept, as this is needed for every frame. */
+const NO_DASHES: number[] = [];
 /** An order is marked by a ring that closes in on the place. */
 const [PING, PING_AT_FIRST] = [2, 9];
 
@@ -59,8 +56,8 @@ export class Minimap {
   /** Real pixels for each one of the page. */
   #ratio = 1;
   #next = 0;
-  readonly #fire = new UnderFire();
-  #fills = new Uint8Array(1024);
+  readonly #contours = new Contours();
+  readonly #marks = new UnitMarks();
   /** What the camera sees, and what is drawn of it. */
   readonly #seen = new Float32Array(8);
   readonly #outlined = new Float32Array(8);
@@ -109,10 +106,9 @@ export class Minimap {
       Object.assign(this.#ground.canvas, { width: size, height: size });
       this.#outlined.fill(Number.NaN);
     }
-    for (const area of areas) {
-      const wider = grown(area, size);
-      const { x0, z0, x1, z1 } = wider;
-      paintGround(ground, wider, this.#pixels.data);
+    for (const area of this.#contours.update(ground, areas)) {
+      const { x0, z0, x1, z1 } = area;
+      paintGround(ground, this.#contours, area, this.#pixels.data);
       this.#ground.putImageData(this.#pixels, 0, 0, x0, z0, x1 - x0, z1 - z0);
     }
   }
@@ -122,7 +118,7 @@ export class Minimap {
     if (this.#view.ground.size === 0 || this.#field.canvas.width === 0) return;
     if (now >= this.#next) {
       this.#next = now + REDRAW_MS;
-      this.#drawField(now);
+      this.#drawField(Math.floor(now / BLINK_MS) % 2 === 0);
     }
     this.#drawGlass();
   }
@@ -155,99 +151,135 @@ export class Minimap {
     return this.#field.canvas.width / this.#view.ground.size;
   }
 
-  #drawField(now: number): void {
+  #drawField(bright: boolean): void {
     const context = this.#field;
     const { width, height } = context.canvas;
-    const bright = Math.floor(now / BLINK_MS) % 2 === 0;
+    context.clearRect(0, 0, width, height);
     context.drawImage(this.#ground.canvas, 0, 0, width, height);
-    this.#drawUnits(context, now, bright);
-    this.#drawStructures(context, bright);
+    context.lineJoin = "round";
     this.#drawPost(context, bright);
+    this.#drawStructures(context, bright);
+    this.#marks.gather(this.#sim.playback.frame, this.#player.roster.fire);
+    this.#drawUnits(context, RED, false, false);
+    this.#drawUnits(context, LINE, true, false);
+    this.#drawUnits(context, AMBER, true, true);
+    if (bright) this.#ringStruck(context);
   }
 
+  /** A flag in a ring. */
   #drawPost(context: CanvasRenderingContext2D, bright: boolean): void {
     const { post, alarm } = this.#view.commands;
     if (!post) return;
-    const scale = this.#scale;
     const px = this.#ratio;
+    const [x, z] = [post.x * this.#scale, post.z * this.#scale];
     context.beginPath();
-    context.arc(post.x * scale, post.z * scale, post.radius * scale, 0, 2 * Math.PI);
-    context.lineWidth = 3 * px;
-    context.strokeStyle = EDGE;
+    context.arc(x, z, post.radius * this.#scale, 0, 2 * Math.PI);
+    context.lineWidth = (alarm ? 4 : 1.2) * px;
+    context.strokeStyle = alarm && bright ? RED : LINE;
+    if (!alarm) context.setLineDash([2 * px, 2 * px]);
     context.stroke();
-    context.lineWidth = 1.5 * px;
-    context.strokeStyle = alarm && bright ? ALARM : POST;
-    context.stroke();
+    context.setLineDash(NO_DASHES);
+
+    context.beginPath();
+    context.rect(x - 0.8 * px, z - 9 * px, 1.6 * px, 12 * px);
+    context.moveTo(x + 0.8 * px, z - 9 * px);
+    context.lineTo(x + 9 * px, z - 6.2 * px);
+    context.lineTo(x + 0.8 * px, z - 3.4 * px);
+    this.#cut(context, LINE);
   }
 
-  #drawUnits(context: CanvasRenderingContext2D, now: number, bright: boolean): void {
-    const { frame } = this.#sim.playback;
-    if (frame.count > this.#fills.length) this.#fills = new Uint8Array(2 * frame.count);
-    this.#fire.update(frame, now);
-    sortUnits(frame, PLAYER, this.#fire, bright, this.#fills);
-    // All borders first, so that a squad has one around it and none inside.
-    this.#addUnits(context, EDGE, 1, undefined, false);
-    this.#addUnits(context, SELECTED, 1, undefined, true);
-    for (let fill = 1; fill < FILLS.length; fill++) {
-      this.#addUnits(context, FILLS[fill] ?? "", 0, fill, undefined);
-    }
-  }
-
-  /** A square for each member, in one go. Without `fill` or `selected`, that makes no difference. */
-  #addUnits(
+  /** All of one colour in one go. */
+  #drawUnits(
     context: CanvasRenderingContext2D,
     colour: string,
-    border: number,
-    fill: number | undefined,
-    selected: boolean | undefined,
+    own: boolean,
+    selected: boolean,
   ): void {
-    const { frame } = this.#sim.playback;
+    const { count, unit, kind, owner, x, z } = this.#marks;
     const kinds = this.#sim.info?.unit_kinds;
     const { selection } = this.#player;
     const scale = this.#scale;
     const px = this.#ratio;
     context.beginPath();
-    for (let i = 0; i < frame.count; i++) {
-      const its = this.#fills[i] ?? Fill.None;
-      if (its === Fill.None || (fill !== undefined && its !== fill)) continue;
-      if (selected !== undefined && selection.has(frame.unitIds[i] ?? -1) !== selected) continue;
-      const radius = (kinds?.[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 40) / 100;
-      const side = Math.round((SMALLEST + PER_RADIUS * radius + 2 * border) * px);
-      const x = Math.round((frame.x[i] ?? 0) * scale - side / 2);
-      const z = Math.round((frame.z[i] ?? 0) * scale - side / 2);
-      context.rect(x, z, side, side);
+    for (let i = 0; i < count; i++) {
+      if ((owner[i] === PLAYER) !== own) continue;
+      if (own && selection.has(unit[i] ?? -1) !== selected) continue;
+      const [atX, atZ] = [(x[i] ?? 0) * scale, (z[i] ?? 0) * scale];
+      if (!own) {
+        const [half, up] = [(ENEMY.width / 2) * px, (ENEMY.height / 2) * px];
+        context.moveTo(atX, atZ + up);
+        context.lineTo(atX - half, atZ - up);
+        context.lineTo(atX + half, atZ - up);
+        context.closePath();
+      } else if (kinds?.[kind[i] ?? 0]?.members === 1) {
+        const { width, height } = VEHICLE;
+        context.rect(atX - (width / 2) * px, atZ - (height / 2) * px, width * px, height * px);
+      } else {
+        context.moveTo(atX + SOLDIERS * px, atZ);
+        context.arc(atX, atZ, SOLDIERS * px, 0, 2 * Math.PI);
+      }
     }
+    this.#cut(context, colour);
+  }
+
+  /** Fills what has just been outlined, with a dark border around it. */
+  #cut(context: CanvasRenderingContext2D, colour: string): void {
+    context.lineWidth = BORDER * this.#ratio;
+    context.strokeStyle = DARK;
+    context.stroke();
     context.fillStyle = colour;
     context.fill();
   }
 
+  #ringStruck(context: CanvasRenderingContext2D): void {
+    const { count, owner, struck, x, z } = this.#marks;
+    const radius = STRUCK * this.#ratio;
+    context.beginPath();
+    for (let i = 0; i < count; i++) {
+      if (owner[i] !== PLAYER || struck[i] !== 1) continue;
+      const [atX, atZ] = [(x[i] ?? 0) * this.#scale, (z[i] ?? 0) * this.#scale];
+      context.moveTo(atX + radius, atZ);
+      context.arc(atX, atZ, radius, 0, 2 * Math.PI);
+    }
+    context.lineWidth = 1.8 * this.#ratio;
+    context.strokeStyle = RED;
+    context.stroke();
+  }
+
+  /** Filled in the colour of whoever is inside. */
   #drawStructures(context: CanvasRenderingContext2D, bright: boolean): void {
     const structures = this.#player.structures.all;
-    const scale = this.#scale;
+    const { selection } = this.#player;
     const px = this.#ratio;
     for (let i = 0; i < structures.length; i++) {
       const structure = structures[i];
       if (!structure) continue;
       const { finished, holder, owner, garrison } = structure;
-      const struck = bright && holder === PLAYER && this.#isUnderFire(garrison);
-      const side = Math.round(BUNKER * px);
-      const x = Math.round(structure.x * scale - side / 2);
-      const z = Math.round(structure.z * scale - side / 2);
-      context.fillStyle = finished ? EDGE : team(owner);
-      context.fillRect(x - px, z - px, side + 2 * px, side + 2 * px);
-      if (struck) context.fillStyle = FILLS[Fill.Struck];
-      else if (!finished) context.fillStyle = EDGE;
-      else context.fillStyle = holder === undefined ? EMPTY : team(holder);
-      context.fillRect(x, z, side, side);
+      const [x, z] = [structure.x * this.#scale, structure.z * this.#scale];
+      const [width, height] = [BUNKER.width * px, BUNKER.height * px];
+      context.beginPath();
+      context.rect(x - width / 2, z - height / 2, width, height);
+      const chosen = garrison !== undefined && selection.has(garrison);
+      const inside = holder === PLAYER ? (chosen ? AMBER : LINE) : RED;
+      this.#cut(context, holder === undefined ? DARK : inside);
+      if (holder === undefined) {
+        context.lineWidth = 1.5 * px;
+        context.strokeStyle = owner === PLAYER ? LINE : RED;
+        if (!finished) context.setLineDash([2 * px, 1.5 * px]);
+        context.stroke();
+        context.setLineDash(NO_DASHES);
+      }
+      if (!bright || holder !== PLAYER || !this.#isUnderFire(garrison)) continue;
+      context.beginPath();
+      context.arc(x, z, (STRUCK + 1) * px, 0, 2 * Math.PI);
+      context.lineWidth = 1.8 * px;
+      context.strokeStyle = RED;
+      context.stroke();
     }
   }
 
   #isUnderFire(unit: number | undefined): boolean {
-    const { frame } = this.#sim.playback;
-    for (let i = 0; i < frame.count; i++) {
-      if (frame.unitIds[i] === unit && this.#fire.has(frame.ids[i] ?? 0)) return true;
-    }
-    return false;
+    return unit !== undefined && this.#player.roster.units.get(unit)?.struck === true;
   }
 
   /** Outlines what the camera sees, and shows where orders have just been given. */
@@ -275,11 +307,11 @@ export class Minimap {
     }
     context.closePath();
     context.lineJoin = "round";
-    context.lineWidth = 3 * px;
-    context.strokeStyle = "rgb(23 19 14 / 0.6)";
+    context.lineWidth = 3.5 * px;
+    context.strokeStyle = "rgb(0 0 0 / 0.6)";
     context.stroke();
-    context.lineWidth = 1.5 * px;
-    context.strokeStyle = SELECTED;
+    context.lineWidth = 1.3 * px;
+    context.strokeStyle = LINE;
     context.stroke();
 
     for (let i = 0; i < live.length; i++) {
@@ -290,7 +322,7 @@ export class Minimap {
       context.beginPath();
       context.arc(ping.x * scale, ping.z * scale, radius, 0, 2 * Math.PI);
       context.lineWidth = 2 * px;
-      context.strokeStyle = ping.attack ? ALARM : SELECTED;
+      context.strokeStyle = ping.attack ? RED : LINE;
       context.stroke();
     }
   }

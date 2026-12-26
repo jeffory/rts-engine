@@ -23,6 +23,9 @@ pub enum Query {
     Structures,
     /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
     Battle,
+    /// How much of what a unit was told to dig or to build is done, in percent,
+    /// and 1 if it was finished before. Nothing if it does neither.
+    Work { unit: UnitId },
     /// Whether a structure can be put here: 1 or 0, then the height of its
     /// floor in centimetres.
     SitePreview {
@@ -84,6 +87,11 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             }
         }
         Query::Battle => write_battle(world, out),
+        Query::Work { unit } => {
+            if let Some((percent, mending)) = world.work_done(*unit) {
+                out.extend([percent, i32::from(mending)]);
+            }
+        }
         Query::SitePreview {
             kind,
             at_cm,
@@ -135,9 +143,10 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
 }
 
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
-/// the enemy needs at the post it has had, in percent, how many waves there are
-/// in all and how many are still to come, and the ticks until the next one.
-/// Then the kind and the number of each sort of unit in that.
+/// the enemy needs at the post it has had, in percent, and whether it is there:
+/// 0 if not, 1 if some of ours are too and 2 if it is alone. Then how many waves
+/// there are in all and how many are still to come, the ticks until each of
+/// those, and the kind and the number of each sort of unit in the next one.
 fn write_battle(world: &World, out: &mut Vec<i32>) {
     let Some(battle) = world.battle() else { return };
     out.push(match battle.outcome {
@@ -146,12 +155,18 @@ fn write_battle(world: &World, out: &mut Vec<i32>) {
         Some(Outcome::Lost) => 2,
     });
     out.push((battle.overrun * 100 / battle.limit.max(1)) as i32);
+    out.push(match world.at_the_post(battle) {
+        (_, 0) => 0,
+        (0, _) => 2,
+        _ => 1,
+    });
     out.push(battle.waves as i32);
     let Some(coming) = world.coming() else {
-        out.extend([0, 0]);
+        out.push(0);
         return;
     };
     out.extend([coming.waves as i32, coming.ticks as i32]);
+    out.extend(coming.later.iter().map(|&ticks| ticks as i32));
     for (kind, count) in coming.units {
         out.extend([i32::from(kind), count as i32]);
     }
@@ -238,7 +253,7 @@ mod tests {
     use alloc::format;
 
     #[test]
-    fn the_battle_is_reported_with_its_next_wave() {
+    fn the_battle_is_reported_with_all_waves_to_come() {
         let ask = |w: &World| {
             let mut out = Vec::new();
             answer(w, &Query::Battle, &mut out);
@@ -268,12 +283,79 @@ mod tests {
             seconds: 10,
         });
         run(&mut w, 30);
-        assert_eq!(ask(&w), [0, 0, 2, 2, 20, i32::from(squad), 1]);
+        assert_eq!(ask(&w), [0, 0, 0, 2, 2, 20, 60, i32::from(squad), 1]);
         run(&mut w, 30);
-        assert_eq!(ask(&w), [0, 0, 2, 1, 30, i32::from(tank), 2]);
+        assert_eq!(ask(&w), [0, 0, 0, 2, 1, 30, i32::from(tank), 2]);
+        run(&mut w, 31);
+        assert_eq!(ask(&w), [0, 0, 0, 2, 0]);
         w.kill(UnitId(0));
         run(&mut w, 1);
         assert_eq!(ask(&w)[0], 2);
+    }
+
+    #[test]
+    fn the_battle_says_whose_the_post_is() {
+        let mut w = field();
+        w.declare_truce();
+        let mine = spawn(&mut w, 0, "squad", [6_000, 9_000]);
+        w.begin_battle(&HoldDef {
+            player: PlayerId(0),
+            at_cm: [6_000, 9_000],
+            radius_cm: 1_000,
+            seconds: 60,
+        });
+        let post = |w: &World| {
+            let mut out = Vec::new();
+            answer(w, &Query::Battle, &mut out);
+            out[2]
+        };
+        run(&mut w, 1);
+        assert_eq!(post(&w), 0);
+        spawn(&mut w, 1, "squad", [6_300, 9_000]);
+        assert_eq!(post(&w), 1);
+        go(&mut w, 0, mine, [6_000, 3_000], false);
+        run(&mut w, 300);
+        assert_eq!(post(&w), 2);
+    }
+
+    #[test]
+    fn work_is_reported_as_far_as_it_has_come() {
+        let mut w = field();
+        let unit = spawn(&mut w, 0, "sappers", [2_000, 2_600]);
+        let ask = |w: &World| {
+            let mut out = Vec::new();
+            answer(w, &Query::Work { unit }, &mut out);
+            out
+        };
+        assert!(ask(&w).is_empty());
+        let units = alloc::vec![unit];
+        let line_cm = alloc::vec![[2_000, 3_050], [2_600, 3_050]];
+        let queue = false;
+        w.apply(
+            PlayerId(0),
+            &Action::Dig {
+                units: units.clone(),
+                line_cm,
+                queue,
+            },
+        );
+        assert_eq!(ask(&w), [0, 0]);
+        run(&mut w, 60);
+        let dug = percent_dug(w.terrain(), &w.trenches()[0].sections);
+        assert!(dug > 0 && ask(&w) == [dug, 0]);
+        let build = Action::Build {
+            units,
+            kind: "hut".into(),
+            at_cm: [6_000, 6_000],
+            towards_cm: [6_000, 0],
+            queue,
+        };
+        w.apply(PlayerId(0), &build);
+        until(&mut w, 800, |w| w.structures()[0].health > Fx::from_int(20));
+        let built = &w.structures()[0];
+        let percent = w.data().structure(built.kind).percent(built.health);
+        assert!(percent > 0 && ask(&w) == [percent, 0]);
+        assert!(ask(&field()).is_empty(), "nobody has this number");
     }
 
     #[test]

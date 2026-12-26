@@ -1,0 +1,81 @@
+/** What the selected units can be told, as buttons with their keys. */
+
+import { type IconName, icon } from "../icons.ts";
+import { explain, make, makeButton, press } from "./dom.ts";
+
+export type OrderName = "move" | "attack" | "stop" | "trench" | "structure";
+
+interface Order {
+  name: OrderName;
+  words: string;
+  picture: IconName;
+  /** Missing if it is given with the right mouse button. */
+  key?: string;
+  about: string;
+}
+
+const ORDERS: readonly Order[] = [
+  { name: "move", words: "Move", picture: "move", about: "Right-click, or click here first" },
+  {
+    name: "attack",
+    words: "Attack-move",
+    picture: "attack",
+    key: "F",
+    about: "They stop to fight whoever they meet on the way",
+  },
+  { name: "stop", words: "Stop", picture: "stop", key: "X", about: "Forget all orders" },
+  {
+    name: "trench",
+    words: "Dig a trench",
+    picture: "spade",
+    key: "T",
+    about: "Click where it starts, turns and ends",
+  },
+  {
+    name: "structure",
+    words: "Build a bunker",
+    picture: "bunker",
+    key: "B",
+    about: "Press where it should stand, and drag towards what it should face",
+  },
+];
+
+const NOT_THEM = "Only engineers can do this";
+
+export class Orders {
+  readonly element = make("div", "orders");
+  readonly count = ORDERS.length;
+  readonly #buttons = new Map<OrderName, HTMLButtonElement>();
+
+  constructor(give: (order: OrderName) => void) {
+    for (const { name, words, picture, key } of ORDERS) {
+      const hint = make("kbd", "", key ?? icon("mouse"));
+      const button = makeButton(
+        "order",
+        icon(picture),
+        make("i", "stroke"),
+        hint,
+        make("span", "name", words),
+      );
+      button.addEventListener("click", () => give(name));
+      this.#buttons.set(name, button);
+      this.element.append(button);
+    }
+  }
+
+  /** The button of the tool in use is lit. */
+  set using(tool: OrderName | undefined) {
+    for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
+  }
+
+  /** Whether anybody selected can dig, and build. */
+  allow(trench: boolean, structure: boolean): void {
+    for (const { name, about } of ORDERS) {
+      const able = name === "trench" ? trench : name === "structure" ? structure : true;
+      const button = this.#buttons.get(name);
+      if (!button) continue;
+      if (button.disabled === able) button.disabled = !able;
+      explain(button, able ? about : NOT_THEM);
+    }
+  }
+}

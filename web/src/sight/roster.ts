@@ -1,0 +1,222 @@
+/** How every unit is doing. Knows nothing about the page. */
+
+import { UnderFire } from "../minimap/marks.ts";
+import { strengthOf } from "../render/health-bars.ts";
+import type { UnitKind } from "../sim/module.ts";
+import {
+  hasTarget,
+  healthIn,
+  isInside,
+  isPinned,
+  isWorking,
+  kindIn,
+  Order,
+  orderIn,
+  ownerIn,
+  type Snapshot,
+} from "../sim/snapshot.ts";
+
+/** What lasts shorter than this is not worth a word, or words would flicker. */
+const CALM_TICKS = 40;
+
+export interface UnitState {
+  unit: number;
+  owner: number;
+  kind: number;
+  /** Of everyone alive, in percent, best first. */
+  health: number[];
+  pinned: boolean;
+  /** It is being shot at. */
+  struck: boolean;
+  inside: boolean;
+  firing: boolean;
+  order: Order;
+  /** It has had nothing to do for a while. */
+  idle: boolean;
+  /** The last ticks at which it had someone to shoot at, and anything to do. */
+  firedAt: number;
+  busyAt: number;
+  /** The last look at which it was there. */
+  seenAt: number;
+}
+
+export type Plight = "pinned" | "fire" | "dig" | "build" | "idle";
+
+/** How far that has come what a unit digs or builds. */
+export interface Progress {
+  percent: number;
+  /** It was finished before. */
+  mending: boolean;
+}
+
+export class Roster {
+  readonly fire = new UnderFire();
+  readonly units = new Map<number, UnitState>();
+  #kinds: readonly UnitKind[] = [];
+  #looks = 0;
+
+  /** Changes what it has instead of making it anew, as this runs all the time. */
+  update(snapshot: Snapshot, kinds: readonly UnitKind[], now: number): void {
+    this.#kinds = kinds;
+    this.fire.update(snapshot, now);
+    const { tick } = snapshot;
+    const look = ++this.#looks;
+    for (let i = 0; i < snapshot.count; i++) {
+      const packed = snapshot.packed[i] ?? 0;
+      const state = this.#stateOf(snapshot.unitIds[i] ?? -1, packed);
+      if (state.seenAt !== look) begin(state, packed, look);
+      state.health.push(healthIn(snapshot.state[i] ?? 0));
+      if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
+      if (isInside(packed)) state.inside = true;
+      if (hasTarget(packed)) state.firedAt = tick;
+      if (isWorking(packed)) state.busyAt = tick;
+    }
+    for (const [unit, state] of this.units) {
+      if (state.seenAt !== look) {
+        this.units.delete(unit);
+        continue;
+      }
+      state.health.sort((a, b) => b - a);
+      state.firing = tick - state.firedAt < CALM_TICKS;
+      if (state.order !== Order.None || state.inside || state.struck) state.busyAt = tick;
+      state.idle = !state.firing && tick - state.busyAt >= CALM_TICKS;
+    }
+  }
+
+  /** Units of a player that could dig or build and have nothing to do. */
+  idle(player: number): number[] {
+    const idle: number[] = [];
+    for (const { unit, owner, kind, idle: resting } of this.units.values()) {
+      if (resting && owner === player && worksIn(this.#kinds[kind])) idle.push(unit);
+    }
+    return idle.sort((a, b) => a - b);
+  }
+
+  /** For a new battle. */
+  clear(): void {
+    this.units.clear();
+  }
+
+  #stateOf(unit: number, packed: number): UnitState {
+    const known = this.units.get(unit);
+    if (known) return known;
+    const [firedAt, busyAt, seenAt] = [-CALM_TICKS, -CALM_TICKS, -1];
+    const made: UnitState = {
+      unit,
+      owner: ownerIn(packed),
+      kind: kindIn(packed),
+      health: [],
+      pinned: false,
+      struck: false,
+      inside: false,
+      firing: false,
+      order: Order.None,
+      idle: false,
+      firedAt,
+      busyAt,
+      seenAt,
+    };
+    this.units.set(unit, made);
+    return made;
+  }
+}
+
+function begin(state: UnitState, packed: number, look: number): void {
+  state.seenAt = look;
+  state.health.length = 0;
+  state.pinned = isPinned(packed);
+  state.order = orderIn(packed);
+  state.struck = state.inside = false;
+}
+
+export const worksIn = (kind: UnitKind | undefined): boolean =>
+  kind !== undefined && (kind.digs || kind.can_build);
+
+/** The next one after the last, and the first again after all of them. */
+export function nextIdle(idle: readonly number[], last: number | undefined): number | undefined {
+  return idle.find((unit) => last !== undefined && unit > last) ?? idle[0];
+}
+
+/** The one thing about a unit that matters most now. `works` is for those who dig or build. */
+export function plightOf(state: UnitState, works: boolean): Plight | undefined {
+  if (state.pinned) return "pinned";
+  if (state.struck) return "fire";
+  if (state.order === Order.Dig) return "dig";
+  if (state.order === Order.Build) return "build";
+  return works && state.idle ? "idle" : undefined;
+}
+
+export function doing(state: UnitState, progress?: Progress): string {
+  const where = state.inside ? " in a bunker" : "";
+  if (state.pinned) return `Pinned down${where}`;
+  if (state.struck) return `Under fire${where}`;
+  const share = progress ? `, ${progress.percent}%` : "";
+  switch (state.order) {
+    case Order.Dig:
+      return `Digging a trench${share}`;
+    case Order.Build:
+      return `${progress?.mending ? "Mending" : "Building"} a bunker${share}`;
+    case Order.Enter:
+      return "Going into a bunker";
+    case Order.Move:
+      return "Moving";
+    case Order.Attack:
+      return state.firing ? "Firing" : "Attacking";
+    default:
+      if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
+      return state.inside ? "In a bunker" : "Waiting for orders";
+  }
+}
+
+/**
+ * The selected units as they are shown in a row: one by one, or by kind if
+ * more than `most` would be needed.
+ */
+export function arrange(units: readonly number[], roster: Roster, most: number): number[][] {
+  const known = units.flatMap((unit) => roster.units.get(unit) ?? []);
+  known.sort((a, b) => a.kind - b.kind || a.unit - b.unit);
+  if (known.length <= most) return known.map(({ unit }) => [unit]);
+  const kinds = new Map<number, number[]>();
+  for (const { kind, unit } of known) {
+    const alike = kinds.get(kind);
+    if (alike) alike.push(unit);
+    else kinds.set(kind, [unit]);
+  }
+  return [...kinds.values()];
+}
+
+export interface Summary {
+  /** The commonest one. */
+  kind: number;
+  size: number;
+  /** What is left of all of them together, in percent. */
+  strength: number;
+  struck: boolean;
+  /** How many are pinned down. */
+  pinned: number;
+}
+
+/** Undefined if none of them is there any more. */
+export function summarise(
+  units: readonly number[],
+  roster: Roster,
+  kinds: readonly UnitKind[],
+): Summary | undefined {
+  const known = units.flatMap((unit) => roster.units.get(unit) ?? []);
+  if (known.length === 0) return undefined;
+  const counts = new Map<number, number>();
+  let [strength, pinned] = [0, 0];
+  for (const state of known) {
+    counts.set(state.kind, (counts.get(state.kind) ?? 0) + 1);
+    strength += strengthOf(state.health, kinds[state.kind]?.members ?? 1);
+    if (state.pinned) pinned++;
+  }
+  const [[kind] = [0]] = [...counts].sort(([a, n], [b, m]) => m - n || a - b);
+  return {
+    kind,
+    size: known.length,
+    strength: Math.max(1, Math.round(strength / known.length)),
+    struck: known.some(({ struck }) => struck),
+    pinned,
+  };
+}

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, test } from "vitest";
 import { TEST_DATA } from "../testing.ts";
+import { decodeBattle } from "./battle.ts";
 import { SimModule } from "./module.ts";
 import { decodeRoutes } from "./routes.ts";
 import {
@@ -9,12 +10,15 @@ import {
   healthIn,
   isInside,
   isWorking,
+  Order,
+  orderIn,
   suppressionIn,
   weaponIn,
 } from "./snapshot.ts";
 import { decodeSite, decodeStructures } from "./structures.ts";
 import { decodeLinesOfFire, decodeWorth } from "./tactics.ts";
 import { decodeTrenches } from "./trenches.ts";
+import { decodeWork } from "./work.ts";
 
 const SCENARIO = JSON.stringify({
   name: "bindings",
@@ -180,9 +184,11 @@ describe("SimModule", () => {
     expect(preview?.sections[9]?.state).toBe("blocked");
 
     const before = decodeSnapshot(sim.snapshot()).trenchChanges;
+    expect(decodeWork(sim.query({ work: { unit: 0 } }))).toBeUndefined();
     sim.command(0, { dig: { units: [0], line_cm } });
     sim.step(150);
     const snapshot = decodeSnapshot(sim.snapshot());
+    expect(Array.from(snapshot.packed, orderIn)).toEqual([Order.Dig, Order.Dig, Order.Dig]);
     expect(snapshot.trenchChanges).toBeGreaterThan(before);
     expect(Array.from(snapshot.packed).some(isWorking)).toBe(true);
     expect(snapshot.ownerOf(0)).toBe(0);
@@ -192,6 +198,56 @@ describe("SimModule", () => {
     expect(preview?.percent).toBe(0);
     expect(plan?.percent).toBeGreaterThan(0);
     expect(plan?.percent).toBeLessThan(50);
+    expect(decodeWork(sim.query({ work: { unit: 0 } }))).toEqual({
+      percent: plan?.percent,
+      mending: false,
+    });
+  });
+
+  test("everyone shows what their unit was told to do", async () => {
+    const sim = await loaded();
+    const orders = () => Array.from(decodeSnapshot(sim.snapshot()).packed, orderIn);
+    const [none, move, attack] = [Order.None, Order.Move, Order.Attack];
+    expect(orders()).toEqual([none, none, none, none]);
+    sim.command(1, { move: { units: [1], to_cm: [9000, 7000] } });
+    sim.step(2);
+    expect(orders()).toEqual([none, move, move, move]);
+    sim.command(1, { attack: { units: [1], target: 0 } });
+    sim.step(2);
+    expect(orders()).toEqual([none, attack, attack, attack]);
+    sim.command(1, { stop: { units: [1] } });
+    sim.step(2);
+    expect(orders()).toEqual([none, none, none, none]);
+  });
+
+  test("a battle tells of all its waves, and whose the post is", async () => {
+    expect(decodeBattle((await loaded()).query("battle"))).toBeUndefined();
+    const sim = await SimModule.create(wasm);
+    const enemies = (...at: [number, number][]) =>
+      at.map((at_cm) => ({ player: 1, kind: "squad", at_cm }));
+    const scenario = {
+      name: "w",
+      seed: 1,
+      ticks: 1,
+      map: { size_m: 96 },
+      hold: { player: 0, at_cm: [4800, 8000], radius_cm: 1000, seconds: 20 },
+      waves: [
+        { tick: 401, units: enemies([2000, 1000], [4000, 1000]) },
+        { tick: 1001, units: enemies([3000, 1000]) },
+      ],
+      units: [{ player: 0, kind: "squad", at_cm: [4800, 8000] }],
+    };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    sim.step(1);
+    expect(decodeBattle(sim.query("battle"))).toEqual({
+      outcome: undefined,
+      overrun: 0,
+      post: "ours",
+      waves: 2,
+      coming: 2,
+      until: [20, 50],
+      units: [{ kind: 1, count: 2 }],
+    });
   });
 
   test("a fight shows up as shots, wounds, fear and deaths", async () => {

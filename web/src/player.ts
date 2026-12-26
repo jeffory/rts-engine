@@ -1,20 +1,23 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
 import { CoverPreview, centimetres } from "./cover-preview.ts";
-import { Hud } from "./hud.ts";
 import { CommandInput, type March } from "./input/command-input.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { Overlays } from "./overlays.ts";
 import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
+import { Bench } from "./sight/bench.ts";
+import type { OrderName } from "./sight/orders.ts";
+import { type Progress, Roster } from "./sight/roster.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
-import type { Snapshot } from "./sim/snapshot.ts";
+import { Order, type Snapshot } from "./sim/snapshot.ts";
+import { decodeWork } from "./sim/work.ts";
 import { type Caller, Structures, type Visit, visit } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
-import { type Work, WorksiteBadges, worksites } from "./worksites.ts";
+import { type Hint, offerOf, type Work, WorksiteBadges, worksites } from "./worksites.ts";
 
 export const PLAYER = 0;
 
@@ -26,11 +29,19 @@ interface Job {
   trench?: number;
 }
 
+const PLACE: Hint = { picture: "bunker", words: "Press here, and drag to where it faces" };
+const NO_ROOM: Hint = { picture: "bunker", words: "It does not fit here" };
+
 /** How often routes are asked for while something is selected. */
 const ROUTES_MS = 120;
+/** How often what is shown about units is brought up to date. */
+const REFRESH_MS = 150;
+/** The same for how far their work has come. */
+const PROGRESS_MS = 500;
 
 export class Player {
   readonly selection = new Selection();
+  readonly roster = new Roster();
   /** Shows where everybody is going, not just the selected units. */
   showAllRoutes = false;
   /** Set by a tool of the developer panel that wants the left button. */
@@ -47,19 +58,11 @@ export class Player {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #input: CommandInput;
-  readonly #hud = new Hud(this.selection, {
-    attack: () => {
-      this.#putAway();
-      this.#input.aim(!this.#input.aiming);
-    },
-    planTrench: () => {
-      this.#input.aim(false);
-      this.#planTrench();
-    },
-    planStructure: () => {
-      this.#input.aim(false);
-      this.#planStructure();
-    },
+  readonly #bench = new Bench({
+    select: (units) => this.selection.replace(units),
+    remove: (units) => this.selection.remove(units),
+    centre: (units) => this.#centre(units),
+    order: (order) => this.#use(order),
   });
   readonly #badges = new WorksiteBadges();
   #sites = worksites([], [], [], PLAYER);
@@ -69,10 +72,22 @@ export class Player {
   #nextRoutes = 0;
   #asking = false;
   #checked: Snapshot | undefined;
-  /** The selection the panel shows. */
+  /** The selection that is shown, and when to look at it again. */
   #listed = -1;
+  #nextRefresh = 0;
+  /** What the only selected unit digs or builds. */
+  #work: { unit: number; progress: Progress | undefined } | undefined;
+  #nextWork = 0;
 
-  constructor(view: View, sim: SimClient, surface: HTMLElement, right: RightButton) {
+  /** What belongs to the selection goes into `page`. */
+  constructor(
+    view: View,
+    sim: SimClient,
+    surface: HTMLElement,
+    right: RightButton,
+    page: HTMLElement,
+  ) {
+    page.append(this.#bench.element);
     this.#view = view;
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
@@ -149,6 +164,8 @@ export class Player {
     this.selection.reset();
     this.trenches.reset();
     this.structures.reset();
+    this.roster.clear();
+    this.#bench.reset();
   }
 
   /**
@@ -166,30 +183,27 @@ export class Player {
     if (newest && newest !== this.#checked) {
       this.#checked = newest;
       this.selection.keep(new Set(newest.unitIds));
-      this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
+      this.roster.update(newest, this.#sim.info?.unit_kinds ?? [], now);
     }
     if (this.selection.version !== this.#listed) {
       this.#listed = this.selection.version;
-      this.#hud.update(newest, this.#sim.info?.unit_kinds ?? []);
+      this.#nextRefresh = 0;
       if (this.#diggers().size === 0) this.trenches.tool.stop();
       if (!this.#canBuild()) this.structures.tool.stop();
       if (this.selection.size === 0) this.#input.aim(false);
     }
-    const [trench, structure] = [this.trenches.tool.active, this.structures.tool.active];
-    this.#hud.using = this.#input.aiming
-      ? "attack"
-      : trench
-        ? "trench"
-        : structure
-          ? "structure"
-          : undefined;
+    if (now >= this.#nextRefresh) {
+      this.#nextRefresh = now + REFRESH_MS;
+      this.#refresh(now);
+    }
+    this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
     this.#markStructures();
     this.#view.hovered = this.#busy() ? undefined : this.#input.hovered;
     this.#job = this.#jobAt(this.#input.pointer);
     this.trenches.pointedAt = this.#job?.trench;
-    this.#badges.offer(this.#job, this.#input.pointer);
+    this.#badges.hint(this.#hint(), this.#input.pointer);
     this.#updateSites();
     this.overlays.frame(now);
     this.#previewPlaces(now);
@@ -197,6 +211,45 @@ export class Player {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
     }
+  }
+
+  /** Shows how units are doing. */
+  #refresh(now: number): void {
+    const [unit, ...others] = this.selection.units;
+    const order = others.length > 0 ? undefined : this.roster.units.get(unit ?? -1)?.order;
+    const works = order === Order.Dig || order === Order.Build;
+    if (!works || this.#work?.unit !== unit) this.#work = undefined;
+    if (works && unit !== undefined && now >= this.#nextWork) {
+      this.#nextWork = now + PROGRESS_MS;
+      void this.#askAbout(unit);
+    }
+    const kinds = this.#sim.info?.unit_kinds ?? [];
+    this.#bench.update(now, this.selection, this.roster, kinds, this.#work?.progress);
+  }
+
+  async #askAbout(unit: number): Promise<void> {
+    const progress = decodeWork(await this.#sim.call("query", { work: { unit } }));
+    this.#work = { unit, progress };
+  }
+
+  get #tool(): OrderName | undefined {
+    if (this.#input.awaiting) return this.#input.awaiting;
+    if (this.trenches.tool.active) return "trench";
+    return this.structures.tool.active ? "structure" : undefined;
+  }
+
+  /** What the buttons do. The one of the tool in use puts it away. */
+  #use(order: OrderName): void {
+    const used = this.#tool === order;
+    if (order === "stop") {
+      this.#order({ stop: { units: this.selection.units } });
+      return;
+    }
+    this.#putAway();
+    this.#input.aim(!used && (order === "attack" || order === "move"), order === "attack");
+    if (used) return;
+    if (order === "trench") this.#planTrench();
+    if (order === "structure") this.#planStructure();
   }
 
   #planTrench(): void {
@@ -255,6 +308,13 @@ export class Player {
         move: { units: move, to_cm: centimetres({ x, z }), queue },
       });
     }
+  }
+
+  /** What a click where the mouse is would do, if that needs saying. */
+  #hint(): Hint | undefined {
+    const { active, ghost } = this.structures.tool;
+    if (active) return ghost?.fits === false ? NO_ROOM : PLACE;
+    return this.#job && offerOf(this.#job.work, this.#job.percent);
   }
 
   /** What a right-click at a point on the page would set selected engineers to. */

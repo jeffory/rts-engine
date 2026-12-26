@@ -1,9 +1,13 @@
 import { describe, expect, test } from "vitest";
 import type { Frame } from "../sim/interpolator.ts";
-import { Fill, sortUnits, spotOn, UnderFire } from "./marks.ts";
+import { spotOn, UnderFire, UnitMarks } from "./marks.ts";
 
 interface Member {
   id?: number;
+  unit?: number;
+  kind?: number;
+  x?: number;
+  z?: number;
   owner?: number;
   health?: number;
   /** In percent. */
@@ -17,11 +21,13 @@ function frameOf(members: Member[]): Frame {
   return {
     count,
     ids: words(({ id }, i) => id ?? i),
-    unitIds: words((_, i) => i),
-    packed: words(({ owner = 0, inside }) => (owner << 16) | (inside ? 16 << 24 : 0)),
+    unitIds: words(({ unit }, i) => unit ?? i),
+    packed: words(
+      ({ kind = 0, owner = 0, inside }) => kind | (owner << 16) | (inside ? 16 << 24 : 0),
+    ),
     state: words(({ health = 100, fear = 0 }) => health | (fear << 8)),
-    x: new Float32Array(count),
-    z: new Float32Array(count),
+    x: Float32Array.from(members, ({ x = 0 }) => x),
+    z: Float32Array.from(members, ({ z = 0 }) => z),
     heading: new Float32Array(count),
     aim: new Float32Array(count),
   };
@@ -77,24 +83,47 @@ describe("UnderFire", () => {
   });
 });
 
-describe("sortUnits", () => {
-  const nobody = new UnderFire();
+describe("UnitMarks", () => {
+  const gather = (members: Member[], fire = new UnderFire()) => {
+    const marks = new UnitMarks();
+    // Twice, as nothing may be left over from the last time.
+    marks.gather(frameOf([{ unit: 900, x: 77 }, ...members]), fire);
+    marks.gather(frameOf(members), fire);
+    return Array.from({ length: marks.count }, (_, i) => ({
+      unit: marks.unit[i],
+      kind: marks.kind[i],
+      owner: marks.owner[i],
+      x: marks.x[i],
+      z: marks.z[i],
+      struck: marks.struck[i] === 1,
+    }));
+  };
 
-  test("tells own units from enemies and leaves out who is in a bunker", () => {
-    const frame = frameOf([{ owner: 1 }, { owner: 0 }, { inside: true }, { owner: 1 }]);
-    const fills = new Uint8Array(4);
-    sortUnits(frame, 0, nobody, false, fills);
-    expect([...fills]).toEqual([Fill.Enemy, Fill.Own, Fill.None, Fill.Enemy]);
+  test("a unit has one, in the middle of its members", () => {
+    const members = [
+      { unit: 5, x: 10, z: 20 },
+      { unit: 700, kind: 2, owner: 1, x: 50, z: 60 },
+      { unit: 5, x: 14, z: 30 },
+    ];
+    expect(gather(members)).toEqual([
+      { unit: 5, kind: 0, owner: 0, x: 12, z: 25, struck: false },
+      { unit: 700, kind: 2, owner: 1, x: 50, z: 60, struck: false },
+    ]);
   });
 
-  test("own units under fire blink, and enemies do not", () => {
-    const frame = frameOf([{ fear: 20 }, { owner: 1, fear: 20 }, {}]);
+  test("whoever is in a bunker is left out", () => {
+    const members = [
+      { unit: 1, inside: true, x: 90 },
+      { unit: 2, inside: true },
+      { unit: 1, x: 10 },
+    ];
+    expect(gather(members)).toMatchObject([{ unit: 1, x: 10 }]);
+  });
+
+  test("it is under fire if one of its members is", () => {
+    const members = [{ unit: 1 }, { unit: 1, fear: 20 }, { unit: 2 }];
     const fire = new UnderFire();
-    fire.update(frame, 0);
-    const fills = new Uint8Array(3);
-    sortUnits(frame, 0, fire, true, fills);
-    expect([...fills]).toEqual([Fill.Struck, Fill.Enemy, Fill.Own]);
-    sortUnits(frame, 0, fire, false, fills);
-    expect([...fills]).toEqual([Fill.Own, Fill.Enemy, Fill.Own]);
+    fire.update(frameOf(members), 0);
+    expect(gather(members, fire).map(({ struck }) => struck)).toEqual([true, false]);
   });
 });

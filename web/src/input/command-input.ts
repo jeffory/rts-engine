@@ -116,8 +116,10 @@ export class CommandInput {
     return body?.unit ?? this.#target.garrisonAt(x, y);
   }
 
-  /** Waiting for a click that says where to attack. */
+  /** Waiting for a click that says where to go. */
   #aiming = false;
+  /** Whether they stop to fight on the way. */
+  #attacks = true;
   readonly #surface: HTMLElement;
 
   constructor(
@@ -153,7 +155,7 @@ export class CommandInput {
     view.addEventListener("pointerdown", (event) => {
       if (this.#aiming && event.button === 0) {
         view.setPointerCapture(event.pointerId);
-        this.#hold(event, 1, true);
+        this.#hold(event, 1, this.#attacks);
         return;
       }
       if (event.button === 0 && !target.claimed()) {
@@ -201,14 +203,21 @@ export class CommandInput {
     });
   }
 
-  /** Starts or stops waiting for a click that says where to attack. */
-  aim(on: boolean): void {
+  /** Starts or stops waiting for a click that says where to go, or to attack. */
+  aim(on: boolean, attack = true): void {
     this.#aiming = on && this.#selection.size > 0;
+    this.#attacks = attack;
     this.#surface.classList.toggle("aiming", this.#aiming);
   }
 
   get aiming(): boolean {
     return this.#aiming;
+  }
+
+  /** The order that the next click completes. */
+  get awaiting(): "attack" | "move" | undefined {
+    if (!this.#aiming) return undefined;
+    return this.#attacks ? "attack" : "move";
   }
 
   #own(): Body[] {

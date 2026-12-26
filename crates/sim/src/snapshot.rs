@@ -2,11 +2,11 @@
 
 use crate::fx::Vec2;
 use crate::terrain::{CHUNK, Terrain};
-use crate::world::{Event, SUPPRESSED, World};
+use crate::world::{Event, Order, SUPPRESSED, World};
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 6;
+pub const SNAPSHOT_VERSION: i32 = 7;
 /// Version, tick, entity count, `World::trench_changes`, event count,
 /// `World::structure_changes`.
 pub const HEADER_WORDS: usize = 6;
@@ -15,7 +15,9 @@ pub const HEADER_WORDS: usize = 6;
 /// Positions are raw 16.16. Facing is x | z << 16, each a signed 16-bit number
 /// where 1 is 16384. The flags are 1 for someone who is digging or building, 2
 /// for being under heavy fire, 4 for being pinned down, 8 for having a target
-/// and 16 for being inside a structure. State is health in percent, rounded up | suppression in percent << 8 | weapon
+/// and 16 for being inside a structure. In the three bits above them is what the
+/// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
+/// build and 5 to go inside a structure. State is health in percent, rounded up | suppression in percent << 8 | weapon
 /// << 16, where 255 is none. Turret is the way it points, written like facing,
 /// and the same as facing for those without one.
 pub const COLUMNS: usize = 8;
@@ -59,7 +61,8 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
             | i32::from(unit.suppression >= SUPPRESSED) << 1
             | i32::from(unit.pinned) << 2
             | i32::from(e.target.is_some()) << 3
-            | i32::from(e.berth.is_some()) << 4;
+            | i32::from(e.berth.is_some()) << 4
+            | order_number(unit.orders.front()) << 5;
         i32::from(unit.kind) | i32::from(unit.owner.0) << 16 | flags << 24
     }));
     out.extend(entities.iter().map(|e| packed_way(e.facing)));
@@ -80,6 +83,17 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
 }
 
 const NO_WEAPON: u8 = 255;
+
+fn order_number(order: Option<&Order>) -> i32 {
+    match order {
+        None => 0,
+        Some(Order::Move { attack: false, .. }) => 1,
+        Some(Order::Move { .. } | Order::Attack { .. }) => 2,
+        Some(Order::Dig { .. }) => 3,
+        Some(Order::Build { .. }) => 4,
+        Some(Order::Enter { .. }) => 5,
+    }
+}
 
 /// A vector of length 1 in one word.
 fn packed_way(way: Vec2) -> i32 {
@@ -176,7 +190,7 @@ mod tests {
     const TERRAIN_HEADER_WORDS: usize = 4;
 
     use super::*;
-    use crate::command::PlayerId;
+    use crate::command::{Action, PlayerId};
     use crate::data::GameData;
     use crate::terrain::{CHUNK, Surface};
     use crate::world::World;
@@ -221,6 +235,45 @@ mod tests {
         let rifle = i32::from(world.entities()[1].weapon.unwrap());
         assert_eq!(column(6)[1], 100 | rifle << 16, "state");
         assert_eq!(column(7), column(5), "nobody here has a turret");
+    }
+
+    #[test]
+    fn everyone_shows_what_their_unit_was_told_to_do() {
+        use crate::testing::battle::*;
+        let mut w = field();
+        let hut = hut(&mut w, [9_000, 9_000]);
+        let units = ["squad", "squad", "sappers", "sappers", "squad", "squad"];
+        let mut row = 0;
+        let ids = units.map(|kind| {
+            row += 1;
+            spawn(&mut w, 0, kind, [1_500 * row, 3_000])
+        });
+        go(&mut w, 0, ids[1], [3_000, 9_000], false);
+        go(&mut w, 0, ids[4], [7_500, 9_000], true);
+        enter(&mut w, 0, ids[5], hut);
+        let units = |i: usize| alloc::vec![ids[i]];
+        let (queue, to) = (false, [4_500, 3_600]);
+        let dig = Action::Dig {
+            units: units(2),
+            line_cm: alloc::vec![to, [4_500, 4_600]],
+            queue,
+        };
+        let build = Action::Build {
+            units: units(3),
+            kind: "hut".into(),
+            at_cm: [6_000, 4_500],
+            towards_cm: [6_000, 0],
+            queue,
+        };
+        assert!(w.apply(PlayerId(0), &dig) && w.apply(PlayerId(0), &build));
+        run(&mut w, 2);
+        let mut out = Vec::new();
+        write_snapshot(&w, &[], &mut out);
+        let n = w.entities().len();
+        let packed = &out[HEADER_WORDS + 4 * n..][..n];
+        let mut told: Vec<u32> = packed.iter().map(|&p| p as u32 >> 29).collect();
+        told.dedup();
+        assert_eq!(told, [0, 1, 3, 4, 2, 5]);
     }
 
     #[test]

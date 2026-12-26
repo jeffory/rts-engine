@@ -95,7 +95,7 @@ test("a bunker is placed, faced, built, entered and left with the mouse", async 
   await click(page, SITE, "right");
   await step(page, 500);
   expect(await structures(page)).toMatchObject([{ garrison: rifles, holder: 0, inside: 8 }]);
-  await expect(page.locator("#selection")).toContainText("in a bunker");
+  await expect(page.locator("#selection")).toContainText(/in a bunker/i);
   await page.mouse.move(400, 60);
   await page.waitForTimeout(300);
   await page.screenshot({ path: info.outputPath("inside.png") });
@@ -112,7 +112,7 @@ test("a bunker is placed, faced, built, entered and left with the mouse", async 
   expect(
     outside.every((e) => !e.inside && Math.hypot((e.x ?? 0) - 136, (e.z ?? 0) - 194) < 9),
   ).toBe(true);
-  await expect(page.locator("#selection")).not.toContainText("in a bunker");
+  await expect(page.locator("#selection")).not.toContainText(/in a bunker/i);
   await page.screenshot({ path: info.outputPath("left.png") });
   expect(await programs(page)).toBe(shaders);
   expect(problems).toEqual([]);

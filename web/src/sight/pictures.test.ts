@@ -1,0 +1,15 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "vitest";
+import { FACES } from "../render/unit-view.ts";
+import { MARKS, PORTRAITS } from "./pictures.ts";
+
+test("every kind of unit has a portrait and a mark", async () => {
+  const file = new URL("../../../data/units.json", import.meta.url);
+  const kinds = Object.keys(JSON.parse(await readFile(file, "utf8")));
+  expect(kinds.length).toBeGreaterThan(5);
+  for (const kind of kinds) {
+    const face = FACES[kind];
+    expect(PORTRAITS[`./portraits/${face?.portrait}.webp`], kind).toBeDefined();
+    expect(MARKS[`./marks/${face?.mark}.svg`], kind).toContain("<svg");
+  }
+});

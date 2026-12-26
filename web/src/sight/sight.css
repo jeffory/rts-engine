@@ -1,0 +1,1082 @@
+/*
+ * The look of the whole page: a gun sight. Pale marks are cut into dark glass,
+ * and there are no panels. Amber is the lamp behind the marks, only for what is
+ * in use. The glass is dark only right behind the marks, and only while there
+ * are any.
+ */
+
+/* biome-ignore-all lint/style/noDescendingSpecificity: it compares parts of the page that share no elements */
+
+@font-face {
+  font-family: "D-DIN";
+  src: url("./fonts/D-DIN.woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "D-DIN";
+  src: url("./fonts/D-DIN-Bold.woff2");
+  font-weight: 700;
+}
+@font-face {
+  font-family: "D-DIN Condensed";
+  src: url("./fonts/D-DINCondensed-Bold.woff2");
+  font-weight: 700;
+}
+
+:root {
+  --line: #f6f1e2;
+  --amber: #ffb52e;
+  --red: #ff7146;
+  --ink: #180d06;
+  --glass: 19 16 10;
+  --cut: 0 1px 1px #000c, 0 0 5px #0009;
+  color: var(--line);
+  /* Everything grows with the window, but no text gets smaller than 12 px. */
+  font:
+    400 clamp(14px, min(1.4815vh, 0.9091vw), 24px) / 1.25 "D-DIN",
+    sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: whatever is hidden stays so, however it is laid out */
+  display: none !important;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #13100a;
+}
+body {
+  font-size: 1.06rem;
+  user-select: none;
+}
+h1,
+h2,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+  font-size: inherit;
+  list-style: none;
+}
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+b,
+strong,
+kbd {
+  font: inherit;
+  font-weight: 700;
+}
+.icon {
+  display: block;
+  width: auto;
+  height: 1.5em;
+  fill: currentColor;
+  filter: drop-shadow(0 1px 1px #000c);
+}
+
+/* The sight itself */
+#sight {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  text-shadow: var(--cut);
+  pointer-events: none;
+}
+
+#battle::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11rem;
+  background: linear-gradient(
+    rgb(var(--glass) / 0.9),
+    rgb(var(--glass) / 0.72) 45%,
+    rgb(var(--glass) / 0)
+  );
+}
+
+/* The post, at the upper left */
+.post {
+  position: absolute;
+  left: 1.4rem;
+  top: 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.8rem;
+  align-items: start;
+  width: 25rem;
+}
+.post > .icon {
+  height: 2.3rem;
+}
+.post b {
+  font-size: 1.3rem;
+  line-height: 1.1;
+}
+.post p {
+  margin-top: 0.15rem;
+  text-wrap: balance;
+}
+.post .drain {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  border: 1px solid;
+}
+.post .drain i {
+  display: block;
+  width: var(--h);
+  height: 100%;
+  background: currentColor;
+}
+.post.worry b,
+.post.worry > .icon {
+  color: var(--red);
+}
+.post.alarm {
+  left: 0.8rem;
+  top: 0.7rem;
+  padding: 0.5rem 0.8rem 0.55rem 0.6rem;
+  width: 26.5rem;
+  background: var(--red);
+  color: var(--ink);
+  text-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8rem), calc(100% - 0.8rem) 100%, 0 100%);
+}
+.post.alarm .icon {
+  filter: none;
+}
+
+/* The time that comes, in the middle at the top */
+.time {
+  position: absolute;
+  left: 50%;
+  top: 2.3rem;
+  translate: -44% 0;
+  width: 42rem;
+  height: 5.5rem;
+}
+.time .ruler {
+  --minutes: 8;
+  height: 1rem;
+  border-bottom: 2px solid;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      var(--line) 0 1.5px,
+      transparent 1.5px calc(100% / var(--minutes) - 0.001px)
+    )
+    0 100% / 100% 100% no-repeat,
+    repeating-linear-gradient(
+      90deg,
+      var(--line) 0 1px,
+      transparent 1px calc(25% / var(--minutes) - 0.001px)
+    )
+    0 100% / 100% 40% no-repeat;
+}
+.time .now {
+  position: absolute;
+  left: 0;
+  top: -0.35rem;
+  height: 1.95rem;
+  border-left: 3px solid var(--amber);
+  color: var(--amber);
+  font-size: 1rem;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.75rem;
+  text-indent: -2.6rem;
+  width: 0;
+  white-space: nowrap;
+}
+/* As wide as the scale, so that moving it by a percentage needs no layout. */
+.time .wave,
+.time .soon,
+.time .until {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  transform: translateX(var(--at));
+  white-space: nowrap;
+}
+.time .wave {
+  top: -1.5rem;
+}
+.time .wave b {
+  position: absolute;
+  translate: -50% 0;
+  padding-bottom: 0.95rem;
+  font-size: 1.12rem;
+  line-height: 1;
+}
+.time .wave b::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  border: 0.38rem solid transparent;
+  border-top: 0.62rem solid var(--line);
+  border-bottom: 0;
+}
+.time .wave:first-child {
+  top: -1.7rem;
+  color: var(--amber);
+}
+.time .wave:first-child b {
+  font-size: 1.3rem;
+}
+.time .wave:first-child b::after {
+  border-top-color: var(--amber);
+}
+.time .soon {
+  top: 1.35rem;
+  display: flex;
+  gap: 0.7rem;
+}
+.time .soon b {
+  color: var(--amber);
+  font:
+    700 2.6rem / 1 "D-DIN Condensed",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.time .soon p {
+  display: grid;
+  padding-top: 0.12rem;
+}
+.time .until {
+  top: -1.5rem;
+  padding-left: 0.75rem;
+  line-height: 1;
+}
+/* Nobody is coming any more. */
+.time.over :is(.ruler, .now, .until, .soon b) {
+  display: none;
+}
+.time.over .soon {
+  top: -0.9rem;
+  justify-content: center;
+  transform: none;
+  text-align: center;
+}
+.time.over strong {
+  font-size: 1.3rem;
+}
+.notice {
+  position: absolute;
+  left: 50%;
+  top: 7.6rem;
+  translate: -50% 0;
+  padding: 0.3rem 1rem;
+  border-bottom: 2px solid var(--line);
+  background: rgb(var(--glass) / 0.78);
+  font-size: 1.12rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Marks for the page itself, at the upper right */
+.corner {
+  position: absolute;
+  right: 1rem;
+  top: 0.8rem;
+  display: flex;
+  gap: 0.4rem;
+}
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2.7rem;
+  padding: 0 0.6rem;
+  background: radial-gradient(closest-side, rgb(var(--glass) / 0.72) 60%, transparent);
+}
+.tool kbd {
+  font-size: 0.95rem;
+}
+.tool:hover {
+  box-shadow: inset 0 -2px 0 var(--line);
+}
+.tool:active,
+.tool[aria-expanded="true"] {
+  color: var(--amber);
+  box-shadow: inset 0 -2px 0 var(--amber);
+}
+/* What opens below them */
+.flap {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  top: 3.2rem;
+  z-index: 1;
+  background: rgb(var(--glass) / 0.9);
+  border-bottom: 2px solid var(--amber);
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 1.2rem;
+  white-space: nowrap;
+}
+.volume label {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-weight: 700;
+}
+.volume output {
+  min-width: 2.6rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.volume.silent :is(label, output) {
+  color: #a9a493;
+}
+.volume button {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.3rem 0.2rem;
+  border-bottom: 2px solid;
+  font-weight: 700;
+}
+.volume button kbd {
+  font-weight: 400;
+}
+.volume button:hover {
+  box-shadow: 0 3px 0 currentColor;
+}
+.volume button[aria-pressed="true"] {
+  color: var(--amber);
+}
+/* A scale with a pointer that slides along it. */
+input[type="range"] {
+  appearance: none;
+  width: 11rem;
+  height: 1.6rem;
+  margin: 0;
+  background:
+    linear-gradient(90deg, var(--line) var(--h), rgb(246 241 226 / 0.35) var(--h)) 0 50% / 100% 3px
+    no-repeat,
+    repeating-linear-gradient(90deg, var(--line) 0 1.5px, transparent 1.5px calc(25% - 0.4px)) 0
+    100% / 100% 0.45rem no-repeat;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.5rem;
+  height: 1.3rem;
+  background: var(--amber);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 0.5rem;
+  height: 1.3rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--amber);
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 4px;
+}
+
+/* Below: whoever is selected stands on the edge, with the orders beside them */
+.bench {
+  --unit: 5.7rem;
+  --order: 5.2rem;
+  --gap: 2.6rem;
+  position: absolute;
+  left: 1.4rem;
+  right: 20rem;
+  bottom: 0;
+  height: 11.5rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#selection {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
+}
+#selection::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -2rem -13rem 0;
+  height: 17rem;
+  top: auto;
+  background: linear-gradient(
+    to top,
+    rgb(var(--glass) / 0.95),
+    rgb(var(--glass) / 0.78) 50%,
+    rgb(var(--glass) / 0)
+  );
+  mask: linear-gradient(
+    90deg,
+    transparent,
+    #0004 4rem,
+    #000b 8.5rem,
+    #000 13rem calc(100% - 13rem),
+    #000b calc(100% - 8.5rem),
+    #0004 calc(100% - 4rem),
+    transparent
+  );
+}
+.bust {
+  display: block;
+  filter: drop-shadow(0 0 7px #0009);
+}
+.scale {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.95rem;
+  width: fit-content;
+  height: 2.6rem;
+  padding: 0 0.5rem;
+  border-bottom: 2px solid;
+}
+.scale i {
+  width: 0.5rem;
+  height: 100%;
+  background:
+    linear-gradient(to top, currentColor var(--h), transparent var(--h)),
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 1px),
+      rgb(246 241 226 / 0.55) calc(50% - 1px) calc(50% + 1px),
+      transparent calc(50% + 1px)
+    );
+}
+.good {
+  color: var(--line);
+}
+.hurt {
+  color: var(--amber);
+}
+.bad {
+  color: var(--red);
+}
+/* A cross for everyone who has died */
+.scale .dead {
+  width: 0.85rem;
+  color: var(--line);
+  background:
+    linear-gradient(52deg, transparent 43%, currentColor 43% 57%, transparent 57%) 50% 100% /
+    0.85rem 0.8rem no-repeat,
+    linear-gradient(-52deg, transparent 43%, currentColor 43% 57%, transparent 57%) 50% 100% /
+    0.85rem 0.8rem no-repeat;
+}
+.scale.alone {
+  height: 1rem;
+  width: 15rem;
+  padding: 0;
+}
+.scale.alone i {
+  width: 100%;
+  background: linear-gradient(90deg, currentColor var(--h), rgb(246 241 226 / 0.2) var(--h));
+}
+
+.single {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.2rem;
+}
+/* The soldiers are cut off straight, which the edge of the screen hides. */
+.stand {
+  position: relative;
+  width: 14.5rem;
+  height: 13.8rem;
+}
+.stand .bust {
+  position: absolute;
+  right: 50%;
+  translate: 50% 0;
+  height: 100%;
+  max-width: none;
+}
+.stand :is(.tank, .scout-car) {
+  bottom: 0.9rem;
+}
+.facts {
+  min-width: 15.5rem;
+  padding-bottom: 1.3rem;
+}
+.facts h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.doing {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.6rem;
+  margin: 0.2rem 0 0.7rem;
+  font-size: 1.12rem;
+}
+.plight .icon {
+  height: 1.45rem;
+}
+.doing:has([data-plight="pinned"]:not([hidden])) {
+  color: var(--red);
+  font-weight: 700;
+}
+.doing:has([data-plight="fire"]:not([hidden])) {
+  color: var(--amber);
+  font-weight: 700;
+}
+.count {
+  margin-top: 0.4rem;
+}
+
+.line {
+  display: flex;
+  align-items: flex-end;
+  /* The camera moves while the mouse is at the edge, so nothing to click is there. */
+  padding-bottom: 14px;
+}
+.line button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  width: var(--unit);
+}
+.line .body {
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  width: 11rem;
+  height: 6.5rem;
+  margin: 0 -2.65rem;
+  pointer-events: none;
+}
+.line .bust {
+  height: 6.6rem;
+}
+/* Nothing stands above a vehicle in its picture. */
+.line .body:has(.tank, .scout-car) {
+  align-content: end;
+  height: 5.1rem;
+}
+/* Pinned down, they duck. */
+.line .pinned .body {
+  height: 5rem;
+}
+.line .left-out {
+  opacity: 0.45;
+}
+.line button:hover .bust {
+  filter: drop-shadow(0 0 7px #0009) brightness(1.25);
+}
+.line button:active .bust {
+  translate: 0 3px;
+}
+.over {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.15rem;
+}
+.over b {
+  font-size: 1.25rem;
+  line-height: 1.6rem;
+}
+.over .icon {
+  height: 1.6rem;
+}
+.over .afflicted {
+  margin-left: -0.2rem;
+  font-size: 1.05rem;
+}
+.over [data-plight="pinned"],
+.over [data-plight="pinned"] + .afflicted {
+  color: var(--red);
+}
+.over [data-plight="fire"],
+.over [data-plight="fire"] + .afflicted {
+  color: var(--amber);
+}
+.line .scale {
+  z-index: 1;
+  gap: 0.16rem;
+  width: calc(var(--unit) - 0.8rem);
+  height: 1.1rem;
+  padding: 0 0.1rem;
+  border-bottom-width: 1.5px;
+}
+.line .scale i {
+  flex: 1;
+}
+.line .scale .dead {
+  background-size: 0.5rem 0.55rem;
+}
+.line .scale.alone {
+  height: 0.5rem;
+  padding: 0;
+}
+.line .name {
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.orders {
+  display: flex;
+  padding-bottom: 14px;
+}
+.order {
+  display: grid;
+  justify-items: center;
+  gap: 0.32rem;
+  width: var(--order);
+  padding: 0.5rem 0.1rem 0;
+}
+.order > .icon {
+  height: 2.1rem;
+}
+.order .stroke {
+  width: 1.2rem;
+  height: 2px;
+  background: currentColor;
+  transition: width 90ms;
+}
+.order kbd {
+  height: 1.3rem;
+  font-size: 1.18rem;
+  line-height: 1;
+}
+.order kbd .icon {
+  height: 1.25rem;
+}
+.order .name {
+  min-height: 2.1em;
+  font-size: 0.95rem;
+  line-height: 1.05;
+}
+.order:hover:not(:disabled) .stroke {
+  width: 4rem;
+}
+.order:active:not(:disabled),
+.order[aria-pressed="true"] {
+  color: var(--amber);
+}
+.order:active:not(:disabled) .stroke,
+.order[aria-pressed="true"] .stroke {
+  width: 4.4rem;
+  height: 5px;
+  margin: -1.5px 0;
+}
+.order:disabled {
+  color: #a9a493;
+}
+.order:disabled .stroke {
+  width: 3.4rem;
+  margin: -1.7rem 0 1.7rem;
+  rotate: -38deg;
+}
+
+/* Opened from the corner */
+#menu {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 1rem 2.2rem;
+  padding: 1rem 1.4rem 1.3rem;
+}
+#menu .again {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.35rem 0;
+  border-bottom: 2px solid;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+#menu .again:hover {
+  box-shadow: 0 3px 0 currentColor;
+}
+#menu .again:active {
+  color: var(--amber);
+}
+#menu .again kbd {
+  font-weight: 400;
+}
+#menu h2 {
+  margin-bottom: 0.3rem;
+  border-bottom: 1px solid rgb(246 241 226 / 0.5);
+  font-weight: 700;
+}
+#menu dl div {
+  display: grid;
+  grid-template-columns: 7rem 17rem;
+  gap: 0.8rem;
+  padding: 0.12rem 0;
+  line-height: 1.2;
+}
+
+/* The map between four corners. It fills whatever size it has, and is square. */
+#minimap {
+  --size: 16.5rem;
+  position: absolute;
+  right: 1.3rem;
+  bottom: 1.3rem;
+  display: grid;
+  width: var(--size);
+  height: var(--size);
+  padding: 0.5rem;
+  background:
+    linear-gradient(var(--line) 0 0) 0 0 / 1.7rem 2px no-repeat,
+    linear-gradient(var(--line) 0 0) 0 0 / 2px 1.7rem no-repeat,
+    linear-gradient(var(--line) 0 0) 100% 0 / 1.7rem 2px no-repeat,
+    linear-gradient(var(--line) 0 0) 100% 0 / 2px 1.7rem no-repeat,
+    linear-gradient(var(--line) 0 0) 0 100% / 1.7rem 2px no-repeat,
+    linear-gradient(var(--line) 0 0) 0 100% / 2px 1.7rem no-repeat,
+    linear-gradient(var(--line) 0 0) 100% 100% / 1.7rem 2px no-repeat,
+    linear-gradient(var(--line) 0 0) 100% 100% / 2px 1.7rem no-repeat,
+    rgb(var(--glass) / 0.8);
+  box-shadow: 0 0 2.5rem 1rem rgb(var(--glass) / 0.55);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+#minimap canvas {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* How it ended */
+#outcome {
+  position: fixed;
+  z-index: 3;
+  inset: 24% 14rem auto;
+  display: grid;
+  justify-items: center;
+  padding: 2.2rem 0 2.4rem;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--glass) / 0),
+    rgb(var(--glass) / 0.88) 22% 78%,
+    rgb(var(--glass) / 0)
+  );
+  text-shadow: var(--cut);
+  pointer-events: none;
+}
+#outcome h1 {
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1;
+}
+#outcome.lost h1 {
+  color: var(--red);
+}
+#outcome > p {
+  margin: 0.5rem 0 1.6rem;
+  font-size: 1.25rem;
+}
+#outcome dl {
+  display: flex;
+  border-top: 2px solid;
+  background:
+    linear-gradient(var(--line) 0 0) 0 0 / 2px 0.8rem no-repeat,
+    linear-gradient(var(--line) 0 0) 100% 0 / 2px 0.8rem no-repeat;
+}
+#outcome dl div {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.8rem 1.7rem 0;
+}
+#outcome dl div + div {
+  background: linear-gradient(var(--line) 0 0) 0 0 / 2px 0.8rem no-repeat;
+}
+#outcome dd {
+  order: -1;
+  font:
+    700 2rem / 1 "D-DIN Condensed",
+    sans-serif;
+}
+.ends {
+  display: flex;
+  gap: 1.6rem;
+  margin-top: 2rem;
+}
+.ends button {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 2px solid;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.ends button:hover {
+  box-shadow: 0 3px 0 currentColor;
+}
+.ends .main,
+.ends button:active {
+  color: var(--amber);
+}
+.ends kbd {
+  font-weight: 400;
+}
+
+/* Before there is anything to see, and if there never will be */
+#status {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  top: 48%;
+  translate: -50% 0;
+  width: 16rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid;
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-align: center;
+}
+#status:not(.crash)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 3rem;
+  height: 6px;
+  background: var(--amber);
+  animation: search 1.6s ease-in-out infinite alternate;
+}
+@keyframes search {
+  to {
+    translate: 13rem 0;
+  }
+}
+#status:not([hidden], .crash) ~ #sight {
+  visibility: hidden;
+}
+#status.crash {
+  width: auto;
+  max-width: 60rem;
+  padding: 0.8rem 1.2rem;
+  border-color: var(--red);
+  background: rgb(var(--glass) / 0.9);
+  font-size: 1.12rem;
+}
+
+/* The battlefield, and what belongs to places on it */
+#view {
+  position: fixed;
+  inset: 0;
+}
+.dragging,
+.dragging canvas {
+  cursor: grabbing;
+}
+.aiming,
+.planning,
+.facing {
+  cursor: crosshair;
+}
+#box {
+  position: fixed;
+  border: 1px solid var(--line);
+  background: rgb(246 241 226 / 0.08);
+  pointer-events: none;
+}
+#sites > div {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  pointer-events: none;
+}
+#sites svg {
+  grid-area: 1 / 1;
+}
+#sites .ring {
+  width: 100%;
+  height: 100%;
+}
+#sites circle {
+  fill: rgb(var(--glass) / 0.74);
+}
+#sites line {
+  stroke: rgb(246 241 226 / 0.32);
+  stroke-width: 1.5;
+}
+#sites .done {
+  stroke: var(--amber);
+  stroke-width: 2.6;
+}
+#work,
+#trench {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  background: rgb(var(--glass) / 0.78);
+  border-bottom: 2px solid var(--amber);
+  text-shadow: var(--cut);
+  white-space: nowrap;
+  /* The ground below can be clicked. Only the buttons are in the way. */
+  pointer-events: none;
+}
+#work {
+  gap: 0.45rem;
+  padding: 0.22rem 0.8rem 0.22rem 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+#trench {
+  gap: 1.2rem;
+  padding: 0.3rem 0.5rem 0.3rem 1.1rem;
+  font-size: 1.12rem;
+}
+#trench.following {
+  padding: 0.5rem 1.1rem;
+}
+#trench.following button {
+  display: none;
+}
+#trench small {
+  font-size: inherit;
+}
+#trench p {
+  display: flex;
+  gap: 0.35em;
+}
+#trench button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  font-weight: 700;
+}
+#trench button + button {
+  margin-left: -1rem;
+}
+#trench .main {
+  color: var(--amber);
+}
+#trench button:hover {
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+#trench button:active {
+  background: rgb(255 181 46 / 0.25);
+}
+#trench kbd {
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+/* When this version was made, in the quiet strip below the map */
+#built {
+  position: fixed;
+  z-index: 1;
+  right: 1.3rem;
+  bottom: 0.2rem;
+  color: rgb(246 241 226 / 0.62);
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--cut);
+  pointer-events: none;
+}
+
+/* Development builds only */
+#dev {
+  position: fixed;
+  z-index: 1;
+  right: 1.3rem;
+  bottom: 20.5rem;
+  display: grid;
+  gap: 0.3rem;
+  width: 16.5rem;
+  padding: 0.6rem 0.7rem;
+  background: rgb(var(--glass) / 0.78);
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+#dev p {
+  margin: 0;
+}
+#dev select {
+  max-width: 100%;
+  border: 1px solid #6b5d4a;
+  background: #13100a;
+  color: inherit;
+  font: inherit;
+}
+
+/* A narrow window: everybody moves closer together. */
+@media (max-width: 1700px) {
+  .bench {
+    --unit: 5rem;
+    --order: 4.5rem;
+    --gap: 1.3rem;
+    right: 18.5rem;
+  }
+  #minimap {
+    --size: 15.5rem;
+  }
+  #dev {
+    bottom: 19rem;
+    width: 15.5rem;
+  }
+  .time {
+    width: 34rem;
+  }
+}
+@media (max-width: 1200px) {
+  .time {
+    translate: -34% 0;
+    width: 26rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: has to win over every rule above */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: the same */
+    transition: none !important;
+  }
+}

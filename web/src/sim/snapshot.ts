@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 export const HEADER_WORDS = 6;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -15,8 +15,15 @@ export const isWorking = (packed: number): boolean => (packed & (1 << 24)) !== 0
 /** Under so much fire that it moves and shoots worse. */
 export const isSuppressed = (packed: number): boolean => (packed & (2 << 24)) !== 0;
 export const isPinned = (packed: number): boolean => (packed & (4 << 24)) !== 0;
+/** Has somebody to shoot at. */
+export const hasTarget = (packed: number): boolean => (packed & (8 << 24)) !== 0;
 /** In a structure, at one of its ports. */
 export const isInside = (packed: number): boolean => (packed & (16 << 24)) !== 0;
+
+/** What a unit was told to do. */
+export const Order = { None: 0, Move: 1, Attack: 2, Dig: 3, Build: 4, Enter: 5 } as const;
+export type Order = (typeof Order)[keyof typeof Order];
+export const orderIn = (packed: number): Order => (packed >>> 29) as Order;
 
 /** What one entry of the `state` column holds. Both are in percent. */
 export const healthIn = (state: number): number => state & 0xff;

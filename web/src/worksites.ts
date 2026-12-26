@@ -5,6 +5,7 @@
 
 import { type IconName, icon } from "./icons.ts";
 import type { Held } from "./render/structure-view.ts";
+import { show } from "./sight/dom.ts";
 import type { StructureKind } from "./sim/module.ts";
 import type { Trench } from "./sim/trenches.ts";
 
@@ -21,9 +22,14 @@ export interface Worksite {
   up: number;
 }
 
+/** Marks around a ring, which light up one after the other. */
+const TICKS = 40;
 const RING =
-  '<circle cx="24" cy="24" r="19" stroke="#5a4e3b"/>' +
-  '<circle cx="24" cy="24" r="19" stroke="#f0c35a" pathLength="100" stroke-dasharray="0 100"/>';
+  '<circle cx="24" cy="24" r="23.5"/>' +
+  Array.from({ length: TICKS }, (_, i) => {
+    const turn = ((i + 0.5) * 360) / TICKS;
+    return `<line x1="24" y1="1.5" x2="24" y2="8" transform="rotate(${turn} 24 24)"/>`;
+  }).join("");
 
 interface Spot {
   x: number;
@@ -55,10 +61,20 @@ export function worksites(
   return sites;
 }
 
+/** What a click would do, said beside the mouse. */
+export interface Hint {
+  picture: IconName;
+  words: string;
+}
+
+export const offerOf = (work: Work, percent: number): Hint => ({
+  picture: ICONS[work],
+  words: `${WORDS[work]} ${percent}%`,
+});
+
 interface Badge {
   element: HTMLElement;
-  /** Its dashes are one line as long as the work has come, of 100. */
-  ring: SVGElement;
+  ticks: NodeListOf<SVGLineElement>;
 }
 
 export class WorksiteBadges {
@@ -84,7 +100,10 @@ export class WorksiteBadges {
     }
     for (const { key, work, percent } of sites) {
       const badge = this.#badges.get(key) ?? this.#add(key, work);
-      badge.ring.setAttribute("stroke-dasharray", `${percent} 100`);
+      const done = Math.round((percent * TICKS) / 100);
+      badge.ticks.forEach((tick, i) => {
+        tick.classList.toggle("done", i < done);
+      });
       badge.element.setAttribute("aria-valuenow", `${percent}`);
     }
   }
@@ -98,20 +117,19 @@ export class WorksiteBadges {
       const badge = this.#badges.get(key);
       if (!badge) continue;
       const at = onPage(x, z, up);
-      badge.element.hidden = !at;
+      show(badge.element, at !== undefined);
       if (at) put(badge.element, at, "translate(-50%, -100%)");
     }
   }
 
   /** Beside the mouse, or nothing if there is nothing to do where it is. */
-  offer(offer: { work: Work; percent: number } | undefined, mouse: Spot | undefined): void {
-    this.#hint.hidden = !offer || !mouse;
-    if (!offer || !mouse) return;
-    const { work, percent } = offer;
-    const words = `${WORDS[work]} ${percent}%`;
+  hint(hint: Hint | undefined, mouse: Spot | undefined): void {
+    show(this.#hint, hint !== undefined && mouse !== undefined);
+    if (!hint || !mouse) return;
+    const { picture, words } = hint;
     if (words !== this.#said) {
       this.#said = words;
-      this.#hint.replaceChildren(icon(ICONS[work]), words);
+      this.#hint.replaceChildren(icon(picture), words);
     }
     put(this.#hint, { x: mouse.x + 16, y: mouse.y + 14 });
   }
@@ -122,10 +140,11 @@ export class WorksiteBadges {
     element.setAttribute("aria-label", WORDS[work]);
     const circles = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     circles.setAttribute("viewBox", "0 0 48 48");
+    circles.setAttribute("class", "ring");
     circles.innerHTML = RING;
     element.append(circles, icon(ICONS[work]));
     this.#all.append(element);
-    const badge = { element, ring: circles.lastElementChild as SVGElement };
+    const badge = { element, ticks: circles.querySelectorAll("line") };
     this.#badges.set(key, badge);
     return badge;
   }

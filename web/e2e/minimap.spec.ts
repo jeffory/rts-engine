@@ -41,29 +41,60 @@ function layer(page: Page, which: "field" | "outline"): Promise<Layer> {
   }, which);
 }
 
-/** Red, green, blue and alpha at a point on the map. */
+/** Red, green, blue and alpha at a point on the map. The ground is clear glass. */
 function pixel({ side, data }: Layer, [x, z]: Point, size = 256): number[] {
   const at = (metres: number) => Math.floor((metres / size) * side);
   return data.slice((at(z) * side + at(x)) * 4, (at(z) * side + at(x)) * 4 + 4);
 }
 
-const isOurs = ([r = 0, , b = 0]: number[]) => b > r + 60;
-const isTheirs = ([r = 0, , b = 0]: number[]) => r > b + 110;
-const light = ([r = 0, g = 0, b = 0]: number[]) => 0.3 * r + 0.6 * g + 0.1 * b;
+/** Pale, or the amber of whoever is selected. No contour line is that solid. */
+const isOurs = ([r = 0, g = 0, , a]: number[]) => r > 220 && g > 160 && a === 255;
+const isSelected = (colour: number[]) => isOurs(colour) && (colour[2] ?? 0) < 90;
+const isTheirs = ([r = 0, g = 0, b = 0]: number[]) => r > 220 && g < 140 && b < 100;
+/** How clear a mark is on the glass. */
+const clear = ([, , , a = 0]: number[]) => a;
 
-test("everybody is where they are on the field, in the colour of their side", async ({ page }) => {
+/** The middle of every unit, with whose it is. Whoever is in a bunker is left out. */
+async function middles(page: Page): Promise<{ unit: number; owner: number; at: Point }[]> {
+  const units = new Map<number, { owner: number; all: Point[] }>();
+  for (const { unit = -1, owner = -1, x = 0, z = 0, inside } of await entities(page)) {
+    if (inside) continue;
+    const known = units.get(unit) ?? { owner, all: [] };
+    known.all.push([x, z]);
+    units.set(unit, known);
+  }
+  const mean = (all: Point[], axis: 0 | 1) =>
+    all.reduce((sum, at) => sum + at[axis], 0) / all.length;
+  return [...units].map(([unit, { owner, all }]) => ({
+    unit,
+    owner,
+    at: [mean(all, 0), mean(all, 1)],
+  }));
+}
+
+test("every unit is where it is on the field, in the colour of its side", async ({ page }) => {
   for (const [scenario, ticks, size] of [
     ["sandbox", 1, 256],
     ["skirmish", 101, 128],
   ] as const) {
     const problems = await openAt(page, scenario, ticks);
     await redrawn(page);
-    const all = await entities(page);
+    const all = await middles(page);
     const shown = await layer(page, "field");
     expect(new Set(all.map(({ owner }) => owner)).size).toBe(2);
-    for (const { owner, kind, x = 0, z = 0 } of all) {
-      const colour = pixel(shown, [x, z], size);
-      expect(owner === 0 ? isOurs(colour) : isTheirs(colour), `${kind}: ${colour}`).toBe(true);
+    for (const { unit, owner, at } of all) {
+      const colour = pixel(shown, at, size);
+      expect(owner === 0 ? isOurs(colour) : isTheirs(colour), `${unit}: ${colour}`).toBe(true);
+      expect(isSelected(colour)).toBe(false);
+    }
+
+    // Whoever is selected is lit up, and nobody else.
+    const [chosen] = all.filter(({ owner }) => owner === 0);
+    await page.evaluate((unit) => window.rts?.select([unit]), chosen?.unit ?? -1);
+    await redrawn(page);
+    const lit = await layer(page, "field");
+    for (const { unit, at } of all) {
+      expect(isSelected(pixel(lit, at, size)), `${unit}`).toBe(unit === chosen?.unit);
     }
     expect(problems).toEqual([]);
   }
@@ -77,20 +108,32 @@ test("a bunker and the post are marked, and whose the bunker is", async ({ page 
   const empty = pixel(await layer(page, "field"), corner);
   expect(isOurs(empty) || isTheirs(empty)).toBe(false);
   await step(page, 400);
-  // Those inside are being shot at, so it blinks between blue and white.
-  const held = async () => pixel(await layer(page, "field"), corner);
-  await expect.poll(async () => isOurs(await held())).toBe(true);
-  await expect.poll(async () => light(await held())).toBeGreaterThan(240);
+  await redrawn(page);
+  const held = async () => layer(page, "field");
+  expect(isOurs(pixel(await held(), corner))).toBe(true);
+  // Those inside are being shot at, so a red ring around it blinks.
+  const ring = async () => {
+    const field = await held();
+    const reach = (8.5 / field.side) * 256;
+    return Array.from({ length: 12 }, (_, i) => {
+      const turn = (i * Math.PI) / 6;
+      return pixel(field, [128 + reach * Math.sin(turn), 128 + reach * Math.cos(turn)]);
+    }).filter(isTheirs).length;
+  };
+  // Looks at another moment of the blinking each time.
+  const blinking = { intervals: [70] };
+  await expect.poll(ring, blinking).toBeGreaterThan(8);
+  await expect.poll(ring, blinking).toBe(0);
 
   await openAt(page, "hold-the-gap", 1);
   await redrawn(page);
   const field = await layer(page, "field");
-  const ring = Array.from({ length: 24 }, (_, i) => {
-    const turn = (i * Math.PI) / 12;
+  // The line is thin and has gaps, so not every point on it is in one.
+  const post = Array.from({ length: 72 }, (_, i) => {
+    const turn = (i * Math.PI) / 36;
     return pixel(field, [128 + 14 * Math.sin(turn), 134 + 14 * Math.cos(turn)]);
   });
-  // The line is thin, so some of the points beside it show its dark border.
-  expect(ring.filter((colour) => light(colour) > 150).length).toBeGreaterThan(12);
+  expect(post.filter((colour) => clear(colour) > 120).length).toBeGreaterThan(20);
 });
 
 test("the ground can be read, and craters and trenches appear on it", async ({ page }) => {
@@ -98,9 +141,19 @@ test("the ground can be read, and craters and trenches appear on it", async ({ p
   await redrawn(page);
   const spot: Point = [60, 215];
   const calm = await layer(page, "field");
-  const ground = light(pixel(calm, spot));
-  expect(light(pixel(calm, [60, 98]))).toBeGreaterThan(1.25 * ground);
-  expect(light(pixel(calm, [94, 165]))).toBeLessThan(0.6 * ground);
+  // Around a point, as lines are thin.
+  const near = (shown: Layer, [x, z]: Point) =>
+    Math.max(
+      ...[-2, -1, 0, 1, 2].flatMap((dx) =>
+        [-2, -1, 0, 1, 2].map((dz) => clear(pixel(shown, [x + dx, z + dz]))),
+      ),
+    );
+  expect(near(calm, spot)).toBeLessThan(20);
+  // Both slopes of the ridge, its level top between them, and a trench.
+  expect(near(calm, [60, 83])).toBeGreaterThan(90);
+  expect(near(calm, [60, 96])).toBeLessThan(45);
+  expect(near(calm, [60, 115])).toBeGreaterThan(90);
+  expect(near(calm, [94, 165])).toBeGreaterThan(230);
 
   await page.evaluate(async ([x, z]) => {
     const at_cm: [number, number] = [x * 100, z * 100];
@@ -108,7 +161,7 @@ test("the ground can be read, and craters and trenches appear on it", async ({ p
   }, spot);
   await step(page, 1);
   await redrawn(page);
-  expect(light(pixel(await layer(page, "field"), spot))).toBeLessThan(0.7 * ground);
+  expect(clear(pixel(await layer(page, "field"), spot))).toBeGreaterThan(90);
 });
 
 test("the outline goes round what the camera sees", async ({ page }) => {
