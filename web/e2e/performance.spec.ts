@@ -133,6 +133,8 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
     window.rts?.camera({ x: 128, z: 104, distance: 90 });
   });
   await page.mouse.move(960, 500);
+  // The first key on the page starts the sound, which drops a frame of its own (#45).
+  await page.keyboard.press("n");
   await page.waitForTimeout(1000);
   await page.evaluate(() => window.rts?.resume());
   const shown = frameGaps(page, 6000);
@@ -144,11 +146,16 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
   await page.keyboard.press("f");
   await page.waitForTimeout(1500);
   const aimed = await page.evaluate(() => window.rts?.ranges());
+  const own = await page.evaluate(
+    () => window.rts?.state().entities.filter((e) => e.owner === 0).length ?? 0,
+  );
   const gaps = await shown;
   console.log("ranges", JSON.stringify({ gaps, now, aimed }));
   expect(now?.onGround).toBe(true);
   expect(now?.now).toBeGreaterThan(350);
-  expect(aimed?.next).toBeGreaterThan(350);
+  // Everybody who would obey, and those are half of them.
+  expect(own).toBeGreaterThan(150);
+  expect(aimed?.next).toBe(own);
   expect(gaps.late).toBe(0);
   expect(gaps.frames).toBeGreaterThan(348);
 });

@@ -401,7 +401,7 @@ test("it always shows how far the selected units can shoot", async ({ page }, in
         const [dx, dz] = [Math.sin(turn / 6.4), Math.cos(turn / 6.4)];
         for (let far = 20; far < 90; far += 0.25) {
           const at: Point = [x + far * dx, z + far * dz];
-          if (Math.abs((window.rts?.outside("now", ...at).page ?? 0) - off) < 0.13) {
+          if (Math.abs((window.rts?.outside("now", ...at) ?? 0) - off) < 0.13) {
             points.push(at);
             break;
           }

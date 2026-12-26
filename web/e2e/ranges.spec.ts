@@ -19,8 +19,7 @@ const said = async (page: Page) => {
 /** How far points are outside of the ranges, as the page works it out. */
 const outside = (page: Page, which: "now" | "next", points: readonly Point[]) =>
   page.evaluate(
-    ([which, points]) =>
-      points.map(([x, z]) => window.rts?.outside(which, x, z).page ?? Number.NaN),
+    ([which, points]) => points.map(([x, z]) => window.rts?.outside(which, x, z) ?? Number.NaN),
     [which, points] as const,
   );
 
@@ -70,7 +69,8 @@ const disagreements = (page: Page, which: "now" | "next") =>
     let inside = 0;
     for (let x = 4.5; x < 256; x += 9) {
       for (let z = 4.5; z < 256; z += 9) {
-        const { page, outside = Number.NaN } = window.rts?.outside(which, x, z) ?? { page: 0 };
+        const page = window.rts?.outside(which, x, z) ?? 0;
+        const outside = window.rts?.painted(which, x, z).outside ?? Number.NaN;
         if (page < 0) inside++;
         // Further out than this it only has to know that it is outside.
         const right = page > 3 ? outside > 2.9 : Math.abs(outside - page) < 0.1;
@@ -152,12 +152,10 @@ test("a mortar shows what is too close for it", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("mortar.png") });
   const tube = (await entities(page)).find((e) => e.weapon === "mortar");
   if (!tube) throw new Error("there is no mortar");
-  const near = await page.evaluate(([x, z]) => window.rts?.outside("now", x, z), [
-    (tube.x ?? 0) + 10,
-    tube.z ?? 0,
-  ] as const);
+  const beside = [(tube.x ?? 0) + 10, tube.z ?? 0] as const;
+  const near = await page.evaluate(([x, z]) => window.rts?.painted("now", x, z), beside);
   // The rifles reach it, the tube does not.
-  expect(near?.page).toBeLessThan(-30);
+  expect((await outside(page, "now", [beside]))[0]).toBeLessThan(-30);
   expect(near?.others).toBeGreaterThan(8);
   expect(near?.close).toBeLessThan(-8);
   expect((await disagreements(page, "now")).wrong).toEqual([]);

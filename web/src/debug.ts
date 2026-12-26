@@ -58,10 +58,12 @@ export function createDebugApi(
       const { now, next, onGround, verdict } = player.ranges;
       return { onGround, now: now.count, next: next.count, verdict };
     },
-    /** How far a point is outside of that, by the page and by the graphics card. */
-    outside(which: "now" | "next", x: number, z: number) {
+    /** How far a point is outside of that, as the page works it out. */
+    outside: (which: "now" | "next", x: number, z: number) => player.ranges[which].outside(x, z),
+    /** The same from the graphics card, which takes much longer to ask. */
+    painted(which: "now" | "next", x: number, z: number) {
       const [outside, others, close] = view.rangeAt(which, x, z);
-      return { page: player.ranges[which].outside(x, z), outside, others, close };
+      return { outside, others, close };
     },
     /** The order that is being drawn with the mouse, if there is one. */
     march: () => view.commands.march,
