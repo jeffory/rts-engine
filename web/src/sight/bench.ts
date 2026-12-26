@@ -167,7 +167,10 @@ class Card {
       "pinned",
       plights.every((plight) => plight === "pinned"),
     );
-    this.#button.classList.toggle("left-out", !this.units.some((unit) => selection.has(unit)));
+    const { picked } = selection;
+    const gone = !this.units.some((unit) => selection.has(unit));
+    this.#button.classList.toggle("left-out", gone || (picked ?? first.kind) !== first.kind);
+    this.#button.classList.toggle("in-use", picked === first.kind);
     if (states.length === 1) {
       this.#scale.update(first.health, kind?.members ?? 1);
       write(this.#name, short(name));
@@ -199,7 +202,10 @@ export class Bench {
   readonly #single = new Single();
   readonly #line = make("ol", "line");
   readonly #orders: Orders;
+  readonly #says = make("p", "says");
   readonly #actions: BenchActions;
+  /** Shown above the orders, unless a kind is picked out. */
+  note = "";
   /** Kept for the whole battle, by unit or kind. */
   readonly #cards = new Map<string, Card>();
   #row: Card[] = [];
@@ -225,7 +231,8 @@ export class Bench {
     this.#panel.id = "selection";
     this.#panel.setAttribute("aria-label", "Selected units");
     this.#panel.hidden = this.#single.element.hidden = this.#line.hidden = true;
-    this.#panel.append(this.#single.element, this.#line, this.#orders.element);
+    const side = make("div", "side", this.#says, this.#orders.element);
+    this.#panel.append(this.#single.element, this.#line, side);
     this.element.append(this.#panel);
     new ResizeObserver(() => this.#measure()).observe(this.element);
   }
@@ -253,12 +260,14 @@ export class Bench {
     const alone = this.#alone === undefined ? undefined : roster.units.get(this.#alone);
     if (alone) this.#single.update(alone, kinds[alone.kind], progress);
     for (const card of this.#row) card.update(roster, kinds, selection);
+    const only = kinds[selection.picked ?? -1];
+    write(this.#says, only ? `${label(only.name, 2)}. Tab: the next` : this.note);
   }
 
   /** Puts others in their places, if others are selected than before. */
   #arrange(selection: Selection, roster: Roster, kinds: Kinds): void {
-    const { units } = selection;
-    const arranged = `${this.#most} ${units.join()}`;
+    const { units, picked } = selection;
+    const arranged = `${this.#most} ${picked} ${units.join()}`;
     if (arranged === this.#arranged) return;
     this.#arranged = arranged;
     const places = arrange(units, roster, this.#most);
@@ -269,10 +278,10 @@ export class Bench {
     show(this.#single.element, this.#alone !== undefined);
     show(this.#line, this.#row.length > 0);
     show(this.#panel, places.length > 0);
-    const present = units.map((unit) => kinds[roster.units.get(unit)?.kind ?? -1]);
+    const present = roster.kindsOf(units).filter((kind) => (picked ?? kind) === kind);
     this.#orders.allow(
-      present.some((kind) => kind?.digs),
-      present.some((kind) => kind?.can_build),
+      present.some((kind) => kinds[kind]?.digs),
+      present.some((kind) => kinds[kind]?.can_build),
     );
   }
 

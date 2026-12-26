@@ -36,6 +36,20 @@ describe("Selection", () => {
     expect(selection.recall(1)).toBe(false);
   });
 
+  test("one kind can be picked out until others are selected", () => {
+    const selection = new Selection();
+    selection.replace([1, 2, 3]);
+    const { version } = selection;
+    selection.pick(4);
+    expect(selection.picked).toBe(4);
+    expect(selection.version).toBeGreaterThan(version);
+    selection.remove([1]);
+    selection.keep(new Set([2]));
+    expect(selection.picked).toBe(4);
+    selection.replace([2]);
+    expect(selection.picked).toBeUndefined();
+  });
+
   test("the version changes only when the selection does", () => {
     const selection = new Selection();
     selection.replace([1]);

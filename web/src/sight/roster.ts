@@ -97,6 +97,24 @@ export class Roster {
     return idle.sort((a, b) => a - b);
   }
 
+  /**
+   * Everybody of a player who fights. Those in a bunker are not among them: any
+   * order to go somewhere would bring them out.
+   */
+  army(player: number): number[] {
+    const army: number[] = [];
+    for (const { unit, owner, kind, inside } of this.units.values()) {
+      if (owner === player && !inside && !worksIn(this.#kinds[kind])) army.push(unit);
+    }
+    return army.sort((a, b) => a - b);
+  }
+
+  /** The kinds of some units, each once. */
+  kindsOf(units: readonly number[]): number[] {
+    const kinds = new Set(units.flatMap((unit) => this.units.get(unit)?.kind ?? []));
+    return [...kinds].sort((a, b) => a - b);
+  }
+
   /** For a new battle. */
   clear(): void {
     this.units.clear();
@@ -140,6 +158,31 @@ export const worksIn = (kind: UnitKind | undefined): boolean =>
 /** The next one after the last, and the first again after all of them. */
 export function nextIdle(idle: readonly number[], last: number | undefined): number | undefined {
   return idle.find((unit) => last !== undefined && unit > last) ?? idle[0];
+}
+
+/**
+ * Whom the key for the whole army selects: everybody, and if they are selected
+ * already, only those who hold no position that they would have to give up.
+ */
+export function nextArmy(
+  selected: readonly number[],
+  army: readonly number[],
+  holding: ReadonlySet<number>,
+): readonly number[] {
+  const free = army.filter((unit) => !holding.has(unit));
+  const all = selected.length === army.length && army.every((unit, i) => unit === selected[i]);
+  return all && free.length > 0 ? free : army;
+}
+
+/** The kind before or after the one picked out. Undefined if there is only one. */
+export function nextKind(
+  kinds: readonly number[],
+  picked: number | undefined,
+  by: 1 | -1,
+): number | undefined {
+  if (kinds.length < 2) return undefined;
+  if (by > 0) return kinds.find((kind) => kind > (picked ?? -1)) ?? kinds[0];
+  return kinds.findLast((kind) => kind < (picked ?? Infinity)) ?? kinds.at(-1);
 }
 
 /** The one thing about a unit that matters most now. `works` is for those who dig or build. */

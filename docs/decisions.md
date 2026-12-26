@@ -710,13 +710,13 @@ Known limits:
 
 **Leaving the tab pauses, and coming back does not go on.** Whoever comes back has to look first. The sign in the middle says which key goes on. It is no button, because it lies over the field, and during a pause orders are given there.
 
-**During a pause the page shows what the battle will look like once the orders are obeyed, and the battle itself does not have them yet.** Orders take effect on the next tick, and during a pause that never comes. So the simulation makes a copy of itself (`Session::foresee`), gives the orders to that one, works out all ways there at once, and answers the page from it. Routes, queued orders, planned trenches and bunkers, and what a unit is about to do all follow from that, without anything on the page that is only there for a pause. The alternative was to obey orders at once in the real battle. Then the order in which two players' commands count would depend on who is paused, and a replay would have to say when somebody paused.
+**During a pause the page shows what the battle will look like once the orders are obeyed, and the battle itself does not have them yet.** Orders take effect on the next tick, and during a pause that never comes. So the simulation makes a copy of itself (`Session::foresee`), gives the orders to that one, works out all ways there at once, and answers the page from it. In `big-battle` the route of a new order for all 34 of our units is there after about 15 ms. Routes, queued orders, planned trenches and bunkers, and what a unit is about to do all follow from that, without anything on the page that is only there for a pause. The alternative was to obey orders at once in the real battle. Then the order in which two players' commands count would depend on who is paused, and a replay would have to say when somebody paused.
 
 **So neither a pause nor the speed is in a replay.** A test gives the same orders with and without a pause, and compares the hashes and the replays.
 
 **Everything that the battle moves stands still, because it runs on the time of the battle.** That was so for effects, for the rocking of a tank and for sounds. Only the mark for being under fire went by the clock, and would have gone out during a pause. A test compares two pictures of a paused battle, and they are the same to the pixel. The camera, the marks for orders and the page go by the clock.
 
-**There are four speeds: half, normal, double and four times, with plus and minus.** SPEEDNUMBERS
+**There are four speeds: half, normal, double and four times, with plus and minus.** Eight times would be next, and nobody could follow that. Four times was only to stay if a battle of 400 is smooth with it, and it is. In `big-battle` at 1920x1080 it runs at the full 80 ticks a second. A tick takes 2.5 ms, and 3.9 ms at the 95th percentile, where 12.5 are allowed. In ten seconds each at normal, double and four times the speed none of 599 frames came late. On a computer that cannot keep up, the battle goes slower than it says and does not stutter.
 
 **The two keys go by what is written on them, not by their place.** Everything else goes by the place, so that W, A, S and D lie together on every keyboard. Plus and minus are somewhere else on most of them. Where plus is above a digit, it stays with the groups, and there is the number pad or the menu.
 
@@ -725,6 +725,26 @@ Known limits:
 **Starting again ends a pause and keeps the speed.** Whoever starts a battle wants it to run.
 
 Things that can still change: the keys, the four speeds, and whether the tab should pause. In a battle between players over a network a pause needs rules of its own.
+
+## Selecting the whole army
+
+**G selects everybody who fights, wherever they are.** The key was free and lies between F and T, so the hand stays where it is. Engineers are left out, because they have other work, and the full stop finds those. "Who fights" is not a list of names: it is whoever can neither dig nor build.
+
+**Whoever is inside a bunker is left out as well.** Any order to go somewhere brings them out, and there they are worth the most.
+
+**Those in a trench are selected, the page says how many they are, and a second G leaves them out.** They are part of the army, and in an emergency everybody is needed. But a single right-click then empties the trenches. The choice was between three things:
+
+- Never selecting them. Then "everybody" is a lie, and a player who wants them has to look for them one by one.
+- Leaving them out first, and taking them with the second press. That is the safest, but in `hold-the-gap` nearly everybody ends up in a trench, and the key would seem to do nothing.
+- Selecting them first, as it is now, and saying so above the orders, right where the player is about to click.
+
+A squad counts as in a trench if at least half of it is. Guns that are set up will belong to the same rule once there are any (`#entrenched` in `web/src/player.ts`).
+
+**Tab picks out one kind of the selected units, then the next, and Shift+Tab goes back.** The portraits of the others are dimmed, and the line above the orders says which kind it is. The buttons and tools that belong to a kind are for that one only, such as digging. Moving, attacking and stopping are still for everybody, as are right-clicks. Escape returns to all of them, and another Escape selects nobody. At first no kind is picked out, because all buttons then work as they always did.
+
+**Tab only does this while units are selected and nothing on the page has the focus.** Otherwise it goes from button to button, as in any page. That holds for an open menu and the panel at the end of a battle too. Whoever plays without a mouse gets to the buttons by pressing Escape first.
+
+Things that can still change: the key, whether the first press takes those in trenches along, and whether the kind that is picked out should be the only one that attacks.
 
 ## Things to remember
 

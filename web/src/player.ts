@@ -10,7 +10,7 @@ import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
 import { Ladder } from "./sight/ladder.ts";
 import type { OrderName } from "./sight/orders.ts";
-import { nextIdle, type Progress, Roster } from "./sight/roster.ts";
+import { nextArmy, nextIdle, nextKind, type Progress, Roster } from "./sight/roster.ts";
 import type { SimClient } from "./sim/client.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
@@ -40,6 +40,13 @@ const ROUTES_MS = 120;
 const REFRESH_MS = 150;
 /** The same for how far their work has come. */
 const PROGRESS_MS = 500;
+
+/** For whoever has just selected the whole army, or all of it but these. */
+function aboutTrenches(count: number, left: boolean): string {
+  return left
+    ? `${count} in trenches left out. G takes them too`
+    : `${count} of them in trenches. G leaves those out`;
+}
 
 export class Player {
   readonly selection = new Selection();
@@ -74,6 +81,8 @@ export class Player {
   });
   /** The unit that was looked for last because it had nothing to do. */
   #visited: number | undefined;
+  /** What there is to say about the selection, for as long as it stays the same. */
+  #note = { version: -1, words: "" };
   readonly #badges = new WorksiteBadges();
   #sites = worksites([], [], [], PLAYER);
   /** What the badges were last made from. */
@@ -101,13 +110,13 @@ export class Player {
     this.#view = view;
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
-      this.#order(action(this.selection.units));
+      this.#order(action([...this.#acting(({ digs }) => digs)]));
     });
     this.structures = new Structures(
       view,
       sim,
       surface,
-      (action) => this.#order(action([...this.#selected(({ can_build }) => can_build)])),
+      (action) => this.#order(action([...this.#acting(({ can_build }) => can_build)])),
       () => this.refused(),
     );
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
@@ -144,6 +153,11 @@ export class Player {
         claimed: () => this.claimed(),
         busy: () => this.#busy(),
         nextIdle: () => this.#nextIdle(),
+        wholeArmy: () => this.#wholeArmy(),
+        nextKind: (by) => {
+          const kinds = this.roster.kindsOf(this.selection.units);
+          this.selection.pick(nextKind(kinds, this.selection.picked, by));
+        },
         planTrench: () => this.#planTrench(),
         planStructure: () => this.#planStructure(),
         confirm: (queue) => tool.confirm(queue),
@@ -151,8 +165,11 @@ export class Player {
           return this.#putAway();
         },
         back: () => {
-          if (!tool.active) return this.#putAway();
-          tool.back();
+          if (tool.active) tool.back();
+          else if (!this.#putAway()) {
+            if (this.selection.picked === undefined) return false;
+            this.selection.pick(undefined);
+          }
           return true;
         },
         abandon: (x, y) => {
@@ -201,7 +218,11 @@ export class Player {
     if (this.selection.version !== this.#listed) {
       this.#listed = this.selection.version;
       this.#nextRefresh = 0;
-      if (this.#diggers().size === 0) this.trenches.tool.stop();
+      // The last of the kind that was picked out may just have died.
+      const { picked } = this.selection;
+      const kinds = this.roster.kindsOf(this.selection.units);
+      if (picked !== undefined && !kinds.includes(picked)) this.selection.pick(undefined);
+      if (!this.#canDig()) this.trenches.tool.stop();
       if (!this.#canBuild()) this.structures.tool.stop();
       if (this.selection.size === 0) this.#input.aim(false);
     }
@@ -237,6 +258,7 @@ export class Player {
       void this.#askAbout(unit);
     }
     const kinds = this.#sim.info?.unit_kinds ?? [];
+    this.#bench.note = this.#note.version === this.selection.version ? this.#note.words : "";
     this.#bench.update(now, this.selection, this.roster, kinds, this.#work?.progress);
     this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
@@ -277,9 +299,37 @@ export class Player {
     this.#centre([this.#visited]);
   }
 
+  /** Selects everybody who fights, and the next time only who holds no trench. */
+  #wholeArmy(): void {
+    const army = this.roster.army(PLAYER);
+    if (army.length === 0) {
+      this.refused();
+      return;
+    }
+    const holding = this.#entrenched(army);
+    const next = nextArmy(this.selection.units, army, holding);
+    this.selection.replace(next);
+    const { version } = this.selection;
+    const left = next.length < army.length;
+    this.#note = { version, words: holding.size > 0 ? aboutTrenches(holding.size, left) : "" };
+  }
+
+  /** Units with at least half of their members in a trench. */
+  #entrenched(units: readonly number[]): Set<number> {
+    const { newest } = this.#sim.playback;
+    const members = new Map(units.map((unit) => [unit, 0]));
+    newest?.unitIds.forEach((unit, i) => {
+      const count = members.get(unit);
+      if (count === undefined) return;
+      const within = this.#view.ground.isTrench(newest.xOf(i), newest.zOf(i));
+      members.set(unit, count + (within ? 1 : -1));
+    });
+    return new Set(units.filter((unit) => (members.get(unit) ?? -1) >= 0));
+  }
+
   #planTrench(): void {
     this.#putAway();
-    if (this.#diggers().size > 0) this.trenches.tool.start();
+    if (this.#canDig()) this.trenches.tool.start();
     else this.refused();
   }
 
@@ -298,8 +348,12 @@ export class Player {
     return active;
   }
 
+  #canDig(): boolean {
+    return this.#acting(({ digs }) => digs).size > 0;
+  }
+
   #canBuild(): boolean {
-    return this.#selected(({ can_build }) => can_build).size > 0;
+    return this.#acting(({ can_build }) => can_build).size > 0;
   }
 
   /** The structure under a point on the page. */
@@ -415,6 +469,13 @@ export class Player {
       if (kind && this.selection.has(unit) && wanted(kind)) units.add(unit);
     });
     return units;
+  }
+
+  /** The same, but only of the kind that is picked out. Buttons and tools are for these. */
+  #acting(wanted: (kind: UnitKind) => boolean): Set<number> {
+    const { picked } = this.selection;
+    const only = picked === undefined ? undefined : this.#sim.info?.unit_kinds[picked];
+    return this.#selected((kind) => (!only || kind === only) && wanted(kind));
   }
 
   /**

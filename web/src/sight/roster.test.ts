@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../sim/module.ts";
 import { Order, type Snapshot } from "../sim/snapshot.ts";
-import { arrange, doing, nextIdle, plightOf, Roster, summarise } from "./roster.ts";
+import {
+  arrange,
+  doing,
+  nextArmy,
+  nextIdle,
+  nextKind,
+  plightOf,
+  Roster,
+  summarise,
+} from "./roster.ts";
 
 const kind = (name: string, members: number, works = false): UnitKind => ({
   name,
@@ -208,4 +217,52 @@ test("a group is known by its commonest kind and by what is left of it", () => {
   });
   expect(summarise([1], roster, KINDS)).toMatchObject({ size: 1, strength: 100, struck: false });
   expect(summarise([99], roster, KINDS)).toBeUndefined();
+});
+
+describe("the whole army", () => {
+  test("is everybody who fights and would not have to leave a bunker", () => {
+    const roster = seen(
+      snapshot([
+        { id: 0, unit: 9 },
+        { id: 1, unit: 3, kind: 2 },
+        { id: 2, unit: 4, kind: 1 },
+        { id: 3, unit: 5, flags: FLAG.inside },
+      ]),
+    );
+    expect(roster.army(0)).toEqual([3, 9]);
+    expect(roster.army(1)).toEqual([]);
+  });
+
+  test("is selected as a whole first, and then without those who hold a trench", () => {
+    const [army, holding] = [[1, 2, 3, 4], new Set([2, 3])];
+    expect(nextArmy([], army, holding)).toEqual(army);
+    expect(nextArmy([1, 4, 7], army, holding)).toEqual(army);
+    expect(nextArmy(army, army, holding)).toEqual([1, 4]);
+    expect(nextArmy([1, 4], army, holding)).toEqual(army);
+  });
+
+  test("stays selected if everybody holds a trench, or nobody does", () => {
+    expect(nextArmy([1, 2], [1, 2], new Set())).toEqual([1, 2]);
+    expect(nextArmy([1, 2], [1, 2], new Set([1, 2]))).toEqual([1, 2]);
+  });
+});
+
+describe("going from one kind to the next", () => {
+  test("begins at either end and goes round", () => {
+    expect(nextKind([0, 2, 5], undefined, 1)).toBe(0);
+    expect(nextKind([0, 2, 5], undefined, -1)).toBe(5);
+    expect(nextKind([0, 2, 5], 2, 1)).toBe(5);
+    expect(nextKind([0, 2, 5], 5, 1)).toBe(0);
+    expect(nextKind([0, 2, 5], 0, -1)).toBe(5);
+  });
+
+  test("picks nobody out of only one kind", () => {
+    expect(nextKind([2], undefined, 1)).toBeUndefined();
+    expect(nextKind([], undefined, 1)).toBeUndefined();
+  });
+
+  test("goes on from a kind that is gone", () => {
+    expect(nextKind([0, 5], 2, 1)).toBe(5);
+    expect(nextKind([0, 5], 2, -1)).toBe(0);
+  });
 });

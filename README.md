@@ -57,6 +57,8 @@ Some things that help:
 | Double-click | Select all units of that type on screen |
 | Shift and 1 to 9 | Save the selection as a group |
 | 1 to 9, or a click on the group at the left | Select a group. Twice in a row also moves the camera there |
+| G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches |
+| Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. With Shift, after the orders already given |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
@@ -71,7 +73,7 @@ Some things that help:
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
-| Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, or clear the selection |
+| Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, return to all kinds of the selected units, or clear the selection |
 | Space | Pause, and go on. Meanwhile the camera moves, and orders can be given and show at once. Leaving the tab pauses too |
 | + and - | Faster and slower: half, normal, double and four times the speed. The mark at the top right shows it while it is not normal, and a click on it goes back |
 | M | Sound off, and on again. The speaker at the top right opens a slider for the volume |

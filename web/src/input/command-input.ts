@@ -64,6 +64,10 @@ export interface CommandTarget extends FacingTarget {
   busy(): boolean;
   /** Goes to the next unit that could work and has nothing to do. */
   nextIdle(): void;
+  /** Selects everybody who fights. */
+  wholeArmy(): void;
+  /** Picks out the next kind of the selected units, or the one before. */
+  nextKind(by: 1 | -1): void;
   planTrench(): void;
   planStructure(): void;
   /** Goes ahead with what the current tool shows. */
@@ -332,7 +336,9 @@ export class CommandInput {
       return;
     }
     const group = /^Digit([1-9])$/.exec(event.code)?.[1];
-    if (group) {
+    if (event.code === "Tab") {
+      this.#tab(event);
+    } else if (group) {
       this.#group(Number(group), event);
     } else if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
       return;
@@ -342,6 +348,8 @@ export class CommandInput {
       this.#giveUp();
       this.#target.cancel();
       this.aim(true);
+    } else if (event.code === "KeyG") {
+      this.#target.wholeArmy();
     } else if (event.code === "Period") {
       this.#target.nextIdle();
     } else if (event.code === "KeyT") {
@@ -362,6 +370,15 @@ export class CommandInput {
     } else if (event.code === "Escape" && !this.#target.back()) {
       this.#selection.clear();
     }
+  }
+
+  /** The key goes from button to button as in any page, unless the units need it. */
+  #tab(event: KeyboardEvent): void {
+    const walking = event.target instanceof Element && event.target.closest("button, a");
+    if (walking || this.#selection.size === 0) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (!event.repeat) this.#target.nextKind(event.shiftKey ? -1 : 1);
   }
 
   #group(group: number, event: KeyboardEvent): void {

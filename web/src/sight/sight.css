@@ -792,6 +792,13 @@ input[type="range"]:focus-visible {
 .line .left-out {
   opacity: 0.45;
 }
+.line .in-use .name {
+  color: var(--amber);
+}
+.line .in-use .scale {
+  border-bottom-color: var(--amber);
+  box-shadow: 0 2px 0 var(--amber);
+}
 .line button:hover .bust {
   filter: drop-shadow(0 0 7px #0009) brightness(1.25);
 }
@@ -852,6 +859,12 @@ input[type="range"]:focus-visible {
   white-space: nowrap;
 }
 
+/* What there is to say about whom the orders are for. */
+.says {
+  min-height: 1.25em;
+  text-align: center;
+  white-space: nowrap;
+}
 .orders {
   display: flex;
   padding-bottom: 14px;

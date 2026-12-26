@@ -22,6 +22,13 @@ class Surface extends EventTarget {
   setPointerCapture(): void {}
 }
 
+/** A button that has the focus. */
+class Control {
+  closest(): Control {
+    return this;
+  }
+}
+
 const ENEMY: Body = { unit: 9, kind: 0, owner: 1, x: 500, y: 500, distance: 50, radius: 12 };
 /** Ten pixels are a metre here. */
 const HUT = { left: 700, right: 760 };
@@ -31,6 +38,7 @@ function player(selected: number[]) {
   const [page, view] = [new Surface(), new Surface()];
   vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
   vi.stubGlobal("document", { createElement: () => new Surface(), body: new Surface() });
+  vi.stubGlobal("Element", Control);
   vi.stubGlobal("HTMLInputElement", class {});
   vi.stubGlobal("HTMLSelectElement", class {});
   const orders: unknown[] = [];
@@ -55,6 +63,8 @@ function player(selected: number[]) {
     claimed: () => false,
     busy: () => state.busy,
     nextIdle: () => {},
+    wholeArmy: () => orders.push("army"),
+    nextKind: (by) => orders.push({ kind: by }),
     planTrench: () => {},
     planStructure: () => {},
     confirm: () => {},
@@ -84,8 +94,15 @@ function player(selected: number[]) {
   };
   const release = (which: typeof LEFT, [x, y]: Place, shiftKey = false) =>
     mouse("pointerup", x, y, { ...which, buttons: 0, shiftKey });
-  const key = (code: string, more: object = {}) =>
-    page.dispatchEvent(Object.assign(new Event("keydown"), { code, ...more }));
+  /** Returns false if the browser is not to do anything with it. */
+  const key = (
+    code: string,
+    { target, ...more }: { target?: unknown; [name: string]: unknown } = {},
+  ) => {
+    const event = Object.assign(new Event("keydown", { cancelable: true }), { code, ...more });
+    if (target) Object.defineProperty(event, "target", { value: target });
+    return page.dispatchEvent(event);
+  };
   return { orders, state, selection, right, input, view, mouse, press, release, key, LEFT, RIGHT };
 }
 
@@ -236,5 +253,24 @@ describe("attack-move", () => {
     expect(input.aiming).toBe(false);
     expect(orders).toEqual([]);
     expect(selection.units).toEqual([1]);
+  });
+});
+
+describe("the Tab key", () => {
+  test("goes through the kinds of the selected units and stays on the page", () => {
+    const { orders, key } = player([1, 2]);
+    expect(key("Tab")).toBe(false);
+    expect(key("Tab", { shiftKey: true })).toBe(false);
+    expect(key("Tab", { repeat: true }), "held down").toBe(false);
+    expect(orders).toEqual([{ kind: 1 }, { kind: -1 }]);
+  });
+
+  test("walks from button to button as usual if nobody needs it", () => {
+    const { orders, key, selection } = player([1, 2]);
+    expect(key("Tab", { target: new Control() }), "from a button").toBe(true);
+    expect(key("Tab", { ctrlKey: true })).toBe(true);
+    selection.clear();
+    expect(key("Tab")).toBe(true);
+    expect(orders).toEqual([]);
   });
 });

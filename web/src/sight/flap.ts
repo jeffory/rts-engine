@@ -24,8 +24,9 @@ export class Flap {
     addEventListener("pointerdown", outside, { capture: true });
     // Before anybody else, as Escape does something else while it is closed.
     const close = (event: KeyboardEvent) => {
-      if (event.code !== "Escape" || !this.isOpen) return;
-      this.open(false);
+      if (!this.isOpen || (event.code !== "Escape" && event.code !== "Tab")) return;
+      // Tab walks to what is in here, and does nothing with the units.
+      if (event.code === "Escape") this.open(false);
       event.stopImmediatePropagation();
     };
     addEventListener("keydown", close, { capture: true });

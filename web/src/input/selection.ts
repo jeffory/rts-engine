@@ -3,8 +3,21 @@
 export class Selection {
   readonly #units = new Set<number>();
   readonly #groups = new Map<number, number[]>();
+  #picked: number | undefined;
   /** Goes up on every change. */
   version = 0;
+
+  /** The only kind that the buttons act on, if one has been picked out. */
+  get picked(): number | undefined {
+    return this.#picked;
+  }
+
+  /** Picks out one kind of the selected units, or none. */
+  pick(kind: number | undefined): void {
+    if (kind === this.#picked) return;
+    this.#picked = kind;
+    this.version++;
+  }
 
   /** The numbered groups. Some may be empty. */
   get groups(): ReadonlyMap<number, readonly number[]> {
@@ -25,6 +38,7 @@ export class Selection {
 
   replace(units: Iterable<number>): void {
     this.#units.clear();
+    this.#picked = undefined;
     this.add(units);
   }
 

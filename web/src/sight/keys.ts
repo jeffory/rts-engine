@@ -21,6 +21,8 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Shift", "With either: add to them, or take one away"],
       ["Shift 1–9", "Save them as a group"],
       ["1–9", "Select a group. Twice goes there"],
+      ["G", "Everybody who fights. Again: without those in trenches"],
+      ["Tab", "One kind of those selected, then the next. Shift: back"],
       ["Esc", "Put a tool away, or select nobody"],
     ],
   },

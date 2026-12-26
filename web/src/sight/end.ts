@@ -21,7 +21,8 @@ export class EndPanel {
         if (this.element.hidden || event.repeat || event.ctrlKey || event.metaKey) return;
         if (event.code === AGAIN) this.#again();
         else if (event.code === "Escape") this.hide();
-        else return;
+        // Tab walks to the buttons in here.
+        else if (event.code !== "Tab") return;
         event.stopImmediatePropagation();
       },
       { capture: true },
