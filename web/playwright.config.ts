@@ -12,9 +12,17 @@ export default defineConfig({
     baseURL: "http://localhost:5199",
     channel: "chromium",
     // Without these, headless Chrome renders in software. With ANGLE's OpenGL
-    // backend instead of Vulkan it stops at 30 fps even on an empty page.
+    // backend instead of Vulkan it stops at 30 fps even on an empty page. Two
+    // minutes after its start Chrome asks once what WebGPU could do here, and
+    // all pages stand still for 150 ms. The timing tests would take that for ours,
+    // so it has to ask at once.
     launchOptions: {
-      args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist"],
+      args: [
+        "--use-angle=vulkan",
+        "--enable-features=Vulkan",
+        "--ignore-gpu-blocklist",
+        "--collect-dawn-info-eagerly",
+      ],
     },
   },
   projects: [
