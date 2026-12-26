@@ -273,7 +273,7 @@ impl World {
             self.go_along(escort, &who);
             return;
         }
-        let lane = self.lane_of(escort.ward);
+        let lane = self.lane_before(escort.ward);
         let aims = lane.is_some() && lane != escort.lane;
         let blocked = aims && self.is_anybody_in(lane, &who);
         if aims {
@@ -308,7 +308,7 @@ impl World {
     /// it points.
     fn way_of(&self, escort: &Escort) -> Vec2 {
         let ward = usize::from(escort.ward.0);
-        if let Some(lane) = self.lane_of(escort.ward) {
+        if let Some(lane) = self.lane_before(escort.ward) {
             return lane.aim;
         }
         if let Some((s, _)) = self.garrisoned(ward) {
@@ -330,7 +330,7 @@ impl World {
     }
 
     /// The gun of a unit that stands set up and can only be fired in an arc.
-    fn lane_of(&self, unit: UnitId) -> Option<Lane> {
+    fn lane_before(&self, unit: UnitId) -> Option<Lane> {
         let members = self.units[usize::from(unit.0)].members.iter();
         let mut members = members.map(|&m| &self.entities[self.index_of(m)]);
         let gun = members.find(|e| {
@@ -448,7 +448,7 @@ impl World {
         if who.len() == escort.guards.len() {
             (escort.stood, escort.placed) = (escort.at, self.tick);
         }
-        escort.lane = self.lane_of(escort.ward);
+        escort.lane = self.lane_before(escort.ward);
         let (circle, who): (Vec<usize>, Vec<usize>) =
             who.iter().partition(|&&i| self.guards_back(escort.ward, i));
         for i in circle {
