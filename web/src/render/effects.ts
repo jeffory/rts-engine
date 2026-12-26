@@ -382,14 +382,15 @@ export class Effects {
       if ((kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) <= 100) continue;
       const [id, x, z] = [frame.ids[i] ?? 0, frame.x[i] ?? 0, frame.z[i] ?? 0];
       const track = this.#tracks.get(id) ?? { x, z, gone: 0, seen: 0 };
-      const moved = Math.hypot(x - track.x, z - track.z);
+      const [dx, dz] = [x - track.x, z - track.z];
+      const moved = Math.hypot(dx, dz);
       track.gone += moved;
       Object.assign(track, { x, z, seen: this.#frame });
       this.#tracks.set(id, track);
       if (moved / seconds < DUSTY_SPEED || track.gone < 0.9) continue;
       track.gone = 0;
-      const heading = frame.heading[i] ?? 0;
-      const [backX, backZ] = [-Math.sin(heading), Math.cos(heading)];
+      // Behind it on its way, which is in front of it if it reverses.
+      const [backX, backZ] = [-dx / moved, -dz / moved];
       const [atX, atZ] = [x + backX * 1.8 + around(0.8), z + backZ * 1.8 + around(0.8)];
       this.#particles.add({
         at: [atX, this.#ground.bridged(atX, atZ) + 0.3, atZ],

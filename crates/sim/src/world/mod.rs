@@ -6,6 +6,7 @@ mod charge;
 mod clearing;
 mod combat;
 mod digging;
+mod driving;
 mod errand;
 mod front;
 mod garrison;
@@ -38,6 +39,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use clearing::Clearing;
 use combat::Shell;
+use driving::Gear;
 use errand::Errand;
 use front::Front;
 use orders::Spot;
@@ -68,6 +70,8 @@ pub struct Entity {
     climbing: u16,
     /// The way it wants to go, with length 1. Zero without a goal.
     ahead: Vec2,
+    /// For what steers, once it knows the way to its goal.
+    gear: Option<Gear>,
     /// Corners to pass on the way round something close to its place, last
     /// one first.
     detour: Vec<Vec2>,
@@ -113,12 +117,14 @@ struct Task {
 }
 
 impl Entity {
-    /// Sends it somewhere, as if it had never been on the way anywhere else.
+    /// Sends it somewhere, as if it had never been on the way anywhere else. A
+    /// vehicle then drives backwards if that gets it there sooner.
     fn head_for(&mut self, goal: Option<Vec2>) {
         self.goal = goal;
         self.spot = goal;
         self.aside = Added(None);
         self.below = false;
+        self.gear = None;
         self.detour.clear();
         self.detour_from = 0;
         self.left = Fx::MAX;
@@ -360,6 +366,7 @@ impl World {
                 velocity: Vec2::ZERO,
                 climbing: 0,
                 ahead: Vec2::ZERO,
+                gear: None,
                 detour: Vec::new(),
                 detour_from: 0,
                 left: Fx::MAX,

@@ -84,6 +84,8 @@ export function createDebugApi(
     pings: () => view.commands.live.length,
     /** Where the sights are on those who are to be attacked, by unit. */
     sights: () => Object.fromEntries(view.commands.targets.shown),
+    /** Where vehicles are shown to be hit where their armour is thin. */
+    weakHits: () => view.weakHits.live.map((hit) => ({ ...hit })),
     /** The health on show, and where it is on the page. */
     bars: () => view.health.bars,
     /** The same for structures. */

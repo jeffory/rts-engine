@@ -4,6 +4,7 @@
 //! applied together, so nobody gains from being listed first.
 
 use super::digging::cell_at;
+use super::driving::{Gear, drive};
 use super::{Entity, SUPPRESSED, Unit, World};
 use crate::TICK_RATE;
 use crate::crowd::{Circle, Crowd};
@@ -90,15 +91,18 @@ impl World {
                 SUPPRESSED.. => SUPPRESSED_SPEED,
                 _ => 100,
             };
-            let speed = kind.speed_per_tick * Fx::from_cm(percent);
             let staying = unit.orders.is_empty() || unit.halted;
             for &index in &members {
+                let speed = match self.entities[index].gear {
+                    Some(Gear::Back) => kind.reverse_per_tick,
+                    _ => kind.speed_per_tick,
+                };
                 let mover = Mover {
                     index,
                     grid,
                     hub: unit.route.map_or(Vec2::ZERO, |(_, hub)| grid.centre(hub)),
                     route,
-                    speed,
+                    speed: speed * Fx::from_cm(percent),
                     pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
@@ -124,26 +128,14 @@ impl World {
                     e.goal = None;
                 }
                 e.ahead = ahead;
+                if let Some(left) = left.filter(|_| kind.steers) {
+                    e.gear = Some(self.choose_gear(&self.entities[index], ahead, left));
+                }
                 self.note_progress(e, left, kind.speed_per_tick);
                 let still = wish == Vec2::ZERO && e.goal.is_none();
                 let look = self.way_to_turn(e, true);
                 if kind.steers {
-                    let aim = if wish == Vec2::ZERO {
-                        look.unwrap_or(e.facing)
-                    } else {
-                        wish
-                    };
-                    let aim = aim.with_length(Fx::from_int(1));
-                    e.facing = kind.turn_per_tick.apply(e.facing, aim);
-                    // It slows down for corners and turns sharp ones on the spot.
-                    let turned = e.facing.dot(aim).max(Fx::ZERO);
-                    let target = wish.length() * turned * turned * turned;
-                    let speed = e.velocity.length();
-                    let speed = target.clamp(
-                        speed - kind.accel_per_tick * Fx::from_int(3),
-                        speed + kind.accel_per_tick,
-                    );
-                    e.velocity = e.facing * speed;
+                    drive(e, kind, wish, look);
                 } else {
                     e.velocity += (wish - e.velocity).at_most(kind.accel_per_tick);
                     if !still && e.velocity.length() > kind.speed_per_tick / Fx::from_int(4) {

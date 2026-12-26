@@ -95,6 +95,7 @@
     "movement": "wheels",
     "steers": true,
     "speed_cm_s": 1100,
+    "reverse_cm_s": 660,
     "accel_cm_s2": 700,
     "turn_deg_s": 150,
     "turret_deg_s": 140,
@@ -102,6 +103,8 @@
     "spacing_cm": 400,
     "health": 320,
     "armour": 12,
+    "side_armour": 11,
+    "back_armour": 9,
     "eyes_cm": 190,
     "weapons": [
       [
@@ -116,6 +119,7 @@
     "movement": "tracks",
     "steers": true,
     "speed_cm_s": 520,
+    "reverse_cm_s": 320,
     "accel_cm_s2": 300,
     "turn_deg_s": 70,
     "turret_deg_s": 50,
@@ -123,6 +127,8 @@
     "spacing_cm": 600,
     "health": 900,
     "armour": 45,
+    "side_armour": 38,
+    "back_armour": 30,
     "eyes_cm": 220,
     "weapons": [
       [

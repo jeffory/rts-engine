@@ -96,7 +96,7 @@
     "far_percent": 75,
     "reload_ms": 800,
     "damage": 38,
-    "penetration": 24,
+    "penetration": 18,
     "suppression": 25,
     "moving_percent": 100,
     "melee": true

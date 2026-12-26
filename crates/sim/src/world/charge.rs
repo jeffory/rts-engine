@@ -69,7 +69,7 @@ impl World {
             if their.owner == unit.owner
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
-                || weapon.effect_on(self.data.unit(their.kind).armour) == 0
+                || !self.data.unit(their.kind).armour.yields_to(weapon)
             {
                 continue;
             }

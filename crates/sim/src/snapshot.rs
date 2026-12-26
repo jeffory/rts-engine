@@ -1,5 +1,6 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
+use crate::armour::Side;
 use crate::fx::Vec2;
 use crate::terrain::{CHUNK, Terrain};
 use crate::world::{Event, Order, SUPPRESSED, World};
@@ -25,11 +26,12 @@ pub const COLUMNS: usize = 8;
 /// entity, then x and z of where it began, x and z of where it ended, all raw
 /// 16.16, and a number.
 ///
-/// Types: 1 a shot. 2 a launch, where the number is the ticks until it lands.
-/// 3 a blast, which begins and ends in the same place. 4 a death, where the end
-/// is the way the entity faced and the number is kind | owner << 16. 5 the
-/// collapse of a structure, where the end is the way it faced and the number is
-/// its kind.
+/// Types: 1 a shot, where the number is 1 if it did more because it hit the side
+/// of a vehicle, 2 if that was its back, and 0 otherwise. 2 a launch, where the
+/// number is the ticks until it lands. 3 a blast, which begins and ends in the
+/// same place. 4 a death, where the end is the way the entity faced and the
+/// number is kind | owner << 16. 5 the collapse of a structure, where the end is
+/// the way it faced and the number is its kind.
 pub const EVENT_WORDS: usize = 8;
 
 /// `web/src/terrain/field.ts` checks this one.
@@ -120,7 +122,16 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             from,
             to,
             hit,
-        } => words(1 | i32::from(hit) << 16, weapon, by.0 as i32, from, to, 0),
+            weak,
+        } => {
+            let head = 1 | i32::from(hit) << 16;
+            let number = match weak {
+                None | Some(Side::Front) => 0,
+                Some(Side::Flank) => 1,
+                Some(Side::Back) => 2,
+            };
+            words(head, weapon, by.0 as i32, from, to, number)
+        }
         Event::Launch {
             by,
             weapon,

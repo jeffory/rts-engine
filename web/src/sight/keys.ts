@@ -31,7 +31,7 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
     about: "Orders",
     keys: [
       ["Right-click", "Move, attack, or enter a bunker"],
-      ["Right drag", "Move, and look the way of the drag"],
+      ["Right drag", "Move and look that way. Vehicles may reverse"],
       ["Shift", "With any order: after those already given"],
       ["F, click", "Attack-move: fight whoever they meet. A drag says where to look"],
       ["X", "Stop"],

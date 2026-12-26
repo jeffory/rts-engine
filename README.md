@@ -34,6 +34,8 @@ The battle is lost when the enemy has had the post to themselves for 20 seconds 
 Some things that help:
 
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
+- Vehicles have thinner armour at the sides and the thinnest at the back, and a hit there does more. An arc on the ground shows it: amber at the side, red at the back. So keep the front of your tanks to the enemy, and send something round to the back of theirs.
+- Vehicles sent a short way back reverse, which is slower than driving ahead. To make one back off further, drag with the right button and point back at the enemy.
 - A trench keeps off most of the fire from the front. It does not stop the creatures, which jump in, so shoot them before they get there.
 - Soldiers who stay in a trench stand on the ledge along its walls and shoot over the edge. Under heavy fire they go below it and hold only their weapons up. On their way they use the floor.
 - Wrecks give cover and block the way like walls do.
@@ -62,7 +64,7 @@ Some things that help:
 | Hold H | Show the health and the group numbers of everybody |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
 | Right-click | Move. With Shift, after the orders already given |
-| Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. With Shift, after the orders already given |
+| Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. A vehicle that is sent back, but is to go on looking ahead, drives there backwards. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | X | Stop |

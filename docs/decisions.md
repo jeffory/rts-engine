@@ -853,6 +853,62 @@ Known limits:
 - Someone who is hemmed in only by other vehicles counts as stuck until those leave. They are not asked to.
 - An enemy who drives over a site, or along a trench, holds up the work for as long as that takes, without a shot.
 
+## Reverse gear and thinner armour behind
+
+**A vehicle takes the way round that gets it there sooner.** It compares two times: turning round and driving ahead, and driving backwards at once. The speed in reverse is `reverse_cm_s` in `data/units.json`, about three fifths of the speed ahead. For a tank the two are even at about 20 metres straight behind it. So a short step back keeps the front to the enemy, and nobody has to learn anything for it. A fixed distance was the other choice, but the right one is another for each vehicle and each angle.
+
+**It chooses once for each place it goes to.** It thinks again only where the way bends so far that it would have to turn by more than 110 degrees. Without that it could go back and forth where both ways take equally long. The project owner had noticed a tank that turned for no reason. So a test sends two vehicles to 70 places each, and allows no change of gear and hardly more turning than the way there needs.
+
+**To back off further, drag with the right button and point back at the enemy.** The order was there already: go there, and look that way. A vehicle that is sent back from where it looks, and is to look there again, now drives there backwards, however far it is. So there is no new key. A key for it was the other choice, but the keyboard is filling up, and the player would have to say the same thing twice. A vehicle that already looks towards the place drives ahead and turns at the end.
+
+**Whoever is sent to attack drives ahead.** A tank would otherwise come backwards at an enemy who is just out of range behind it. An attack-move with a direction is the exception. Dragged backwards, it is a fighting retreat.
+
+**Everything that sends a vehicle somewhere gets this.** The gear is chosen where vehicles are steered (`crates/sim/src/world/driving.rs`), not where orders are given. Tanks that are pushed off their place back up to it too.
+
+**A vehicle has a front, two sides and a back, a quarter of the circle each.** `side_armour` and `back_armour` may be left out, and are then like the front. What counts is where the shot was fired from, and how the hull stands. The turret does not matter. It is the same for shells that fly in a bow, so one that lands behind a tank does not hit its back.
+
+**What gets through a thinner side does more harm, in proportion.** The tank gun and the launcher break the front of a tank already. Thinner sides alone would have changed nothing for them, and they are what tanks die of. So the harm is multiplied by the armour in front, divided by the armour there. The other choice was a front that those guns do not break, and half the health behind it. Then rockets would hardly hurt a tank from in front, and engineers would shoot at soldiers instead.
+
+| Hits until a tank is gone | Front, and before from anywhere | Side | Back |
+| --- | --- | --- | --- |
+| Armour | 45 | 38 | 30 |
+| Tank gun | 7 | 6 | 5 |
+| Launcher | 4 | 4 | 3 |
+| Autocannon | 90 | 43 | 19 |
+
+**Machine guns and rifles still do nothing to a tank from any side.** Machine guns would begin to at a back of less than 28.
+
+**An arc on the ground shows where a hit did more than it would have in front:** amber at a side, wider and red at the back. It jumps out from the hull and is gone after 1.7 seconds. A hit in front shows nothing, since there is nothing to learn from it. Enemies show it too, so the player sees that going round them pays. The side is sent with the shot, in a number that was unused, so the page does not work it out again. A word above the vehicle would say it more plainly, but in a large battle there would be too many of them.
+
+**The sides of the tank are only a little thinner than its front.** Weaker sides help whoever stands and waits, because the attackers show theirs while they drive. With 34 and 28 instead of 38 and 30, `gap-held` went from 46 to 55 of 60 battles won. More health for the tank would have made up for that. But then its front would be better than before, and that is one more thing to balance.
+
+**The blades of the creatures break less armour, 18 instead of 24.** With 24, a pack that got behind a tank destroyed it in ten of ten fights, where it had been none of ten before. Now they do nothing to it in front or at the side, and more than before at the back. Everybody else they strike has so little armour that nothing changes. This is one tank against packs that begin 20 metres away, ten fights for each number.
+
+| Tanks lost | Before | Blades at 24 | Blades at 18 |
+| --- | --- | --- | --- |
+| One pack, from in front | 0 | 0 | 0 |
+| One pack, from behind | 0 | 10 | 3 |
+| Two packs, from in front | 2 | 9 | 0 |
+| Two packs, from behind | 5 | 10 | 7 |
+| Three packs, from in front | 7 | 10 | 5 |
+
+**Who wins does not change by more than chance explains.**
+
+| Scenario | Seeds | Passed before | Passes now |
+| --- | --- | --- | --- |
+| `crossing`, `passing` | 120 each | all | all |
+| `gap-held` | 240 | 177 | 189 |
+| `hold-the-gap` | 240 | 198 | 202 |
+| 13 small battles | 40 each | | the same number in each |
+
+With reverse gear and armour that is even all round, `gap-held` and `hold-the-gap` came out within one battle of 60 of what they were.
+
+Known limits:
+
+- Of several vehicles sent back together, those near the limit of 20 metres may reverse while the others turn round. A drag avoids that.
+- A tank that stands still does not turn its front to an enemy who comes from the side. Only its turret does. The player has to do that.
+- Shells of a mortar do more from behind as well, but show no arc.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

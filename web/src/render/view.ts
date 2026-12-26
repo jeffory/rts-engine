@@ -19,6 +19,7 @@ import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
+import { WeakHits } from "./weak-hits.ts";
 
 /** The camera never gets closer to the ground than this. */
 const CLEARANCE_M = 2.5;
@@ -31,6 +32,7 @@ export class View {
   readonly trenches: TrenchMarks;
   readonly structures: StructureView;
   readonly effects: Effects;
+  readonly weakHits: WeakHits;
   readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
   readonly health: HealthBars;
@@ -68,6 +70,8 @@ export class View {
       (x, z) => this.structures.slitAt(x, z),
       (entity) => this.units.muzzle(entity),
     );
+    const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
+    this.weakHits = new WeakHits(this.ground, radiusOf);
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.trenches = new TrenchMarks(this.ground);
@@ -83,6 +87,7 @@ export class View {
       this.trenches.object,
       this.overlays.object,
       this.commands.object,
+      this.weakHits.object,
       this.effects.object,
       this.health.object,
     );
@@ -113,6 +118,7 @@ export class View {
     this.units.clear();
     this.structures.clear();
     this.effects.clear();
+    this.weakHits.clear();
   }
 
   /** Takes the buffer over. Returns the parts of the ground that changed. */
@@ -217,6 +223,7 @@ export class View {
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
+    this.weakHits.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
     const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
     // A structure and whoever is inside show their health together.

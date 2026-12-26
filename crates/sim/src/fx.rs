@@ -194,6 +194,17 @@ impl Turn {
         }
     }
 
+    /// How many ticks it takes from one unit vector to another.
+    pub fn ticks(self, from: Vec2, to: Vec2) -> i32 {
+        let (mut ticks, mut facing) = (0, from);
+        // Half a turn at a degree a second, which nothing is slower than.
+        while facing != to && ticks < 180 * crate::TICK_RATE {
+            facing = self.apply(facing, to);
+            ticks += 1;
+        }
+        ticks
+    }
+
     /// Turns one unit vector towards another by at most this angle.
     pub fn apply(self, from: Vec2, to: Vec2) -> Vec2 {
         if from.dot(to) >= self.cos {
@@ -315,6 +326,15 @@ mod tests {
             }
             assert!((facing - to).length() < Fx::from_cm(1), "{facing:?}");
         }
+    }
+
+    #[test]
+    fn it_knows_how_long_a_turn_takes() {
+        let turn = Turn::from_degrees(90, 20);
+        let (north, east) = (Vec2::from_cm([0, -100]), Vec2::from_cm([100, 0]));
+        assert_eq!(turn.ticks(north, north), 0);
+        assert!((20..=21).contains(&turn.ticks(north, east)));
+        assert!((40..=41).contains(&turn.ticks(-east, east)));
     }
 
     #[test]

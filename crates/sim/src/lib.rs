@@ -8,6 +8,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+pub mod armour;
 pub mod attacker;
 pub mod command;
 pub mod cover;

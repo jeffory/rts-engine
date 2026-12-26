@@ -42,10 +42,21 @@ interface Happening {
   z: number;
 }
 
+/** A side of a vehicle where its armour is thinner than in front. */
+export type WeakSide = "side" | "back";
+const WEAK: readonly (WeakSide | undefined)[] = [undefined, "side", "back"];
+
 /** Something to see that is over as soon as it has happened. */
 export type BattleEvent = Happening &
   (
-    | { type: "shot"; toX: number; toZ: number; hit: boolean }
+    | {
+        type: "shot";
+        toX: number;
+        toZ: number;
+        hit: boolean;
+        /** Where it hit a vehicle, if it did more harm there than in front. */
+        weak?: WeakSide | undefined;
+      }
     /** A shell on its way, which lands after a number of seconds. */
     | { type: "launch"; toX: number; toZ: number; seconds: number }
     | { type: "blast" }
@@ -131,7 +142,7 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
   const common = { tick, weapon: (head >>> 8) & 0xff, entity, x, z };
   switch (head & 0xff) {
     case 1:
-      return { ...common, type: "shot", toX, toZ, hit: head >>> 16 === 1 };
+      return { ...common, type: "shot", toX, toZ, hit: head >>> 16 === 1, weak: WEAK[number] };
     case 2:
       return { ...common, type: "launch", toX, toZ, seconds: number / 20 };
     case 3:

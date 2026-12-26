@@ -1,6 +1,7 @@
 //! Content definitions, loaded from the JSON files in `data/`.
 
 use crate::TICK_RATE;
+use crate::armour::Armour;
 use crate::fx::{Fx, Turn};
 use crate::hash::Unhashed;
 use crate::map::MapDef;
@@ -43,6 +44,9 @@ struct UnitDef {
     #[serde(default)]
     steers: bool,
     speed_cm_s: i32,
+    /// How fast it drives backwards. Vehicles without this have to turn round.
+    #[serde(default)]
+    reverse_cm_s: i32,
     accel_cm_s2: i32,
     turn_deg_s: i32,
     /// How fast its turret turns. Without one it has to face what it shoots at.
@@ -79,6 +83,9 @@ struct UnitDef {
     /// See `Weapon::effect_on`.
     #[serde(default)]
     armour: i32,
+    /// The same at the sides and at the back, where it can be thinner.
+    side_armour: Option<i32>,
+    back_armour: Option<i32>,
     /// How high it sees and shoots from.
     #[serde(default = "eye_level")]
     eyes_cm: i32,
@@ -110,6 +117,8 @@ pub struct UnitKind {
     pub movement: ClassId,
     pub steers: bool,
     pub speed_per_tick: Fx,
+    /// Zero if it cannot drive backwards.
+    pub reverse_per_tick: Fx,
     /// Most that the speed changes in one tick.
     pub accel_per_tick: Fx,
     pub turn_per_tick: Turn,
@@ -128,7 +137,7 @@ pub struct UnitKind {
     /// Zero if it does not charge.
     pub charge: Fx,
     pub health: i32,
-    pub armour: i32,
+    pub armour: Armour,
     pub eyes_cm: i32,
     pub uses_cover: bool,
     pub suppressible: bool,
@@ -219,9 +228,20 @@ impl GameData {
                     id.ok_or_else(|| format!("unit data: {name}: no weapon called {weapon}"))?;
                 carried.extend((0..*count).map(|_| id as WeaponId));
             }
-            if carried.len() > usize::from(def.members) || !(0..=1_000).contains(&def.armour) {
+            if carried.len() > usize::from(def.members) {
+                return Err(format!("unit data: {name}: more weapons than members"));
+            }
+            let armour = Armour::new(def.armour, def.side_armour, def.back_armour);
+            let armour = armour.ok_or_else(|| {
+                format!(
+                    "unit data: {name}: armour must be 0 to 1000, and side_armour and back_armour between a quarter of it and all of it"
+                )
+            })?;
+            if !(0..=def.speed_cm_s).contains(&def.reverse_cm_s)
+                || def.reverse_cm_s > 0 && !def.steers
+            {
                 return Err(format!(
-                    "unit data: {name}: more weapons than members, or armour out of range"
+                    "unit data: {name}: reverse_cm_s must be 0 to speed_cm_s, and is only for those that steer"
                 ));
             }
             units.push(UnitKind {
@@ -229,6 +249,7 @@ impl GameData {
                 movement: movement as ClassId,
                 steers: def.steers,
                 speed_per_tick: Fx::from_cm(def.speed_cm_s) / Fx::from_int(TICK_RATE),
+                reverse_per_tick: Fx::from_cm(def.reverse_cm_s) / Fx::from_int(TICK_RATE),
                 accel_per_tick: Fx::from_cm(def.accel_cm_s2) / Fx::from_int(TICK_RATE * TICK_RATE),
                 turn_per_tick: Turn::from_degrees(def.turn_deg_s, TICK_RATE),
                 turret_per_tick: (def.turret_deg_s > 0)
@@ -242,7 +263,7 @@ impl GameData {
                 leaves_wreck: def.leaves_wreck,
                 charge: Fx::from_cm(def.charges_cm),
                 health: def.health,
-                armour: def.armour,
+                armour,
                 eyes_cm: def.eyes_cm,
                 uses_cover: def.uses_cover,
                 suppressible: def.suppressible,
@@ -363,6 +384,40 @@ mod tests {
         assert_eq!(turret(slow), Ok(true));
         let bad = r#""members":1,"movement":"foot","turret_deg_s":-1"#;
         assert!(turret(bad).unwrap_err().contains("turret_deg_s"));
+    }
+
+    #[test]
+    fn armour_is_the_same_all_round_unless_the_data_says_otherwise() {
+        let armour = |fields: &str| {
+            let fields = format!(r#""members":1,"movement":"foot",{fields}"#);
+            with_unit(&fields).map(|d| d.unit(0).armour)
+        };
+        let whole = Armour::new(40, None, None).unwrap();
+        assert_eq!(armour(r#""armour":40"#), Ok(whole));
+        let thin = r#""armour":40,"side_armour":30,"back_armour":20"#;
+        assert_eq!(
+            armour(thin),
+            Ok(Armour::new(40, Some(30), Some(20)).unwrap())
+        );
+        let bad = armour(r#""armour":40,"back_armour":41"#);
+        assert!(bad.unwrap_err().contains("back_armour"));
+    }
+
+    #[test]
+    fn only_what_steers_drives_backwards_and_never_faster_than_forwards() {
+        let reverse = |fields: &str| {
+            let fields = format!(r#""members":1,"movement":"foot",{fields}"#);
+            with_unit(&fields).map(|d| d.unit(0).reverse_per_tick)
+        };
+        assert_eq!(reverse(r#""steers":true"#), Ok(Fx::ZERO));
+        let slow = r#""steers":true,"reverse_cm_s":40"#;
+        assert_eq!(reverse(slow), Ok(Fx::from_cm(2)));
+        for bad in [
+            r#""steers":true,"reverse_cm_s":101"#,
+            r#""reverse_cm_s":40"#,
+        ] {
+            assert!(reverse(bad).unwrap_err().contains("reverse_cm_s"), "{bad}");
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! hits are applied afterwards. Nobody gains from being listed first.
 
 use super::{Entity, EntityId, World};
+use crate::armour::Side;
 use crate::command::UnitId;
 use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
@@ -73,6 +74,8 @@ pub enum Event {
         from: Vec2,
         to: Vec2,
         hit: bool,
+        /// Where it hit, if it did more there than it would have in front.
+        weak: Option<Side>,
     },
     Launch {
         by: EntityId,
@@ -297,7 +300,7 @@ impl World {
                 continue;
             }
             let unit = &self.units[usize::from(them.unit.0)];
-            let effect = weapon.effect_on(self.data.unit(unit.kind).armour);
+            let (effect, _) = self.harm_from(weapon, them, me.pos);
             if effect == 0 || !self.in_range(weapon, me, them) {
                 continue;
             }
@@ -341,6 +344,16 @@ impl World {
         }
         let can = |&(_, t): &(i32, usize)| self.can_fire(me, &self.entities[t], &spotted);
         best.iter().find(|b| can(b)).map(|&(_, t)| t)
+    }
+
+    /// How much of its damage a weapon does to someone from a point, in percent,
+    /// and which side they turn to it if that makes it more.
+    fn harm_from(&self, weapon: &Weapon, them: &Entity, from: Vec2) -> (i32, Option<Side>) {
+        let kind = self.data.unit(self.units[usize::from(them.unit.0)].kind);
+        let side = Side::towards(them.facing, from - them.pos);
+        let harm = kind.armour.harm(weapon, side);
+        let more = harm > kind.armour.harm(weapon, Side::Front);
+        (harm, more.then_some(side))
     }
 
     /// How much of the damage goes through the walls that someone is behind, in
@@ -590,12 +603,14 @@ impl World {
             let off = self.scatter(Fx::from_cm(MISS_CM));
             self.clamp_to_map(target + off)
         };
+        let (effect, weak) = self.harm_from(weapon, &self.entities[t], from);
         self.events.push(Event::Shot {
             by,
             weapon: weapon_id,
             from,
             to,
             hit,
+            weak: weak.filter(|_| hit),
         });
         if let Some(blast) = weapon.blast {
             self.go_off(weapon_id, blast, unit, from, to, harm);
@@ -609,9 +624,7 @@ impl World {
             harm.blows.push((shelter, damage));
         }
         if hit {
-            let armour = self.data.unit(self.units[their_unit].kind).armour;
-            harm.wounds
-                .push((t, weapon.damage * weapon.effect_on(armour) / 100));
+            harm.wounds.push((t, weapon.damage * effect / 100));
         }
         harm.alarms.push((their_unit, unit, from));
         self.frighten(weapon, from, to, their_unit, protection, harm);
@@ -699,7 +712,9 @@ impl World {
                 (100 - out * (100 - EDGE_OF_BLAST) / 100) * (100 - shelter) / 100
             };
             if distance <= blast.radius && e.berth.is_none() {
-                let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
+                // Not from where it lands: a shell that goes over a tank does
+                // not hit it from behind.
+                let damage = weapon.damage * self.harm_from(weapon, e, from).0 / 100;
                 harm.wounds.push((i, damage * left(blast.radius) / 100));
             }
             let fright = weapon.suppression * left(reach) / 100;
@@ -951,6 +966,68 @@ mod tests {
         assert!(!shots.is_empty());
         assert_eq!(alive(&w, tank), 1);
         assert!(w.entities().last().unwrap().health == 900);
+    }
+
+    /// What the first hit does to a tank that looks this way, and where the shot
+    /// says that it struck. The gun is north of it.
+    fn first_hit_on(looks: [i32; 2]) -> (i32, Option<Side>) {
+        let mut w = duel("tank", [0, 1]);
+        w.entities[1].facing = Vec2::from_cm(looks);
+        for _ in 0..1_000 {
+            w.step();
+            for e in w.events() {
+                if let Event::Shot { hit, weak, .. } = e {
+                    if *hit {
+                        return (900 - w.entities[1].health, *weak);
+                    }
+                    assert_eq!(*weak, None);
+                }
+            }
+            w.entities[1].health = 900;
+        }
+        panic!("it never hit");
+    }
+
+    #[test]
+    fn a_hit_from_the_side_or_from_behind_does_more_and_the_shot_says_so() {
+        assert_eq!(first_hit_on([0, -100]), (130, None));
+        assert_eq!(first_hit_on([100, 0]), (145, Some(Side::Flank)));
+        assert_eq!(first_hit_on([0, 100]), (195, Some(Side::Back)));
+    }
+
+    #[test]
+    fn a_shell_from_behind_does_more_too_wherever_it_lands() {
+        let harm = |looks: [i32; 2]| {
+            let mut w = world(Terrain::flat(256));
+            spawn(&mut w, 0, "mortars", [10_000, 4_000]);
+            spawn(&mut w, 1, "tank", [10_000, 10_000]);
+            let tank = w.entities.len() - 1;
+            w.entities[tank].facing = Vec2::from_cm(looks);
+            w.entities[tank].weapon = None;
+            run(&mut w, 600);
+            900 - w.entities[tank].health
+        };
+        let (front, back) = (harm([0, -100]), harm([0, 100]));
+        assert!(front > 0 && back > 5 * front, "{front} {back}");
+    }
+
+    #[test]
+    fn a_gun_takes_the_tank_that_shows_its_back() {
+        for back in [0, 1] {
+            let mut w = duel("tank", [0, 1]);
+            w.kill(UnitId(1));
+            w.step();
+            for x in [-1_000, 1_000] {
+                spawn(&mut w, 1, "tank", [12_700 + x, 16_700]);
+            }
+            for i in [0, 1] {
+                let z = if i == back { 100 } else { -100 };
+                w.entities[1 + i].facing = Vec2::from_cm([0, z]);
+                w.entities[1 + i].weapon = None;
+            }
+            run(&mut w, 20);
+            assert_eq!(w.entities[0].target, Some(w.entities[1 + back].id));
+        }
     }
 
     /// Hits per hundred shots by a squad at another that cannot die.
