@@ -190,7 +190,8 @@ impl World {
                 if site.distance(def, me.pos) <= Fx::from_cm(REACH_CM) {
                     me.building = !self.units[i].pinned && !blocked;
                     working += i32::from(me.building);
-                } else if (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS) {
+                } else if !me.is_left_behind() && (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS)
+                {
                     let edge = site.edge(def, me.pos, Fx::from_cm(OUTSIDE_CM));
                     me.head_for(Some(edge));
                 }

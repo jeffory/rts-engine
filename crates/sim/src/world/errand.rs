@@ -200,11 +200,9 @@ impl World {
 
     /// The part of the map that a unit can move about in.
     fn region_of(&mut self, i: usize) -> Option<u32> {
-        let class = self.data.unit(self.units[i].kind).movement;
-        let at = self.position(i, false);
-        let grid = &mut self.grids[usize::from(class)];
-        grid.refresh_regions();
-        grid.region_near(at)
+        self.refresh_grid(i);
+        let grid = self.grid(self.units[i].kind);
+        grid.region_near(self.position(i, false))
     }
 
     /// Where a unit would begin with some work. Nothing if it cannot get there,

@@ -56,10 +56,14 @@ impl World {
             })
     }
 
+    /// Whether everybody is inside who can get there.
     pub(super) fn is_all_inside(&self, unit: usize, id: StructureId) -> bool {
         let inside = |e: &Entity| e.berth.is_some_and(|b| b.structure == id);
         let mut members = self.units[unit].members.iter();
-        members.all(|&m| inside(&self.entities[self.index_of(m)]))
+        members.all(|&m| {
+            let e = &self.entities[self.index_of(m)];
+            inside(e) || e.is_left_behind()
+        })
     }
 
     /// Which way the port of someone inside points.
@@ -129,8 +133,11 @@ impl World {
                 }
             }
             for unit in 0..self.units.len() {
-                let entering = matches!(self.units[unit].orders.front(),
-                    Some(&Order::Enter { structure }) if structure == id);
+                let entering = match self.units[unit].orders.front() {
+                    Some(&Order::Enter { structure }) => structure == id,
+                    None => self.comes_in_later(at, unit),
+                    _ => false,
+                };
                 if entering && self.can_enter(unit, id) {
                     self.let_in(at, unit);
                 }
@@ -172,7 +179,9 @@ impl World {
                 continue;
             }
             if (me.pos - door).length() > Fx::from_cm(AT_DOOR_CM) {
-                let lost = me.goal.is_none() && (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS);
+                let lost = me.goal.is_none()
+                    && !me.is_left_behind()
+                    && (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS);
                 if lost {
                     self.entities[e].head_for(Some(door));
                 }

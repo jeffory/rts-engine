@@ -833,6 +833,10 @@ impl NavGrid {
             || self.drops.0[cell as usize] & SHELF != 0
     }
 
+    pub fn region_size(&self, region: u32) -> usize {
+        self.regions.iter().filter(|&&r| r == region).count()
+    }
+
     pub fn region(&self, cell: Cell) -> u32 {
         self.regions[cell as usize]
     }

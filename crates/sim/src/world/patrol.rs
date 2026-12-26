@@ -93,6 +93,7 @@ impl World {
     /// Sends units back and forth between where they are and a point. Those who
     /// do that already and are to go on with it get one more point.
     pub(super) fn order_patrol(&mut self, units: &[usize], to: Vec2, queue: bool, together: bool) {
+        units.iter().for_each(|&i| self.refresh_grid(i));
         let last = |i: usize| {
             let order = self.units[i].orders.back().filter(|_| queue);
             order?.patrol()?.stops.last()

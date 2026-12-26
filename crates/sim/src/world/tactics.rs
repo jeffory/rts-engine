@@ -333,11 +333,14 @@ impl World {
 
     /// Everyone stops where they are, or gets into cover close by.
     pub(super) fn halt(&mut self, i: usize) {
-        let mut middle = Vec2::ZERO;
-        let count = Fx::from_int(self.units[i].members.len() as i32);
         for m in 0..self.units[i].members.len() {
             let e = self.index_of(self.units[i].members[m]);
             self.entities[e].head_for(None);
+        }
+        let mut middle = Vec2::ZERO;
+        let members = self.together(&self.units[i].members);
+        let count = Fx::from_int(members.clone().count() as i32);
+        for e in members {
             let pos = self.entities[e].pos;
             middle += Vec2::new(pos.x / count, pos.z / count);
         }

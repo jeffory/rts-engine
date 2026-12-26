@@ -255,6 +255,15 @@ impl World {
         self.begin_orders(&starting);
     }
 
+    /// Whether a unit does what it was told to from where it is.
+    fn stays_put(&self, unit: usize) -> bool {
+        match self.units[unit].orders.front() {
+            None | Some(Order::FireAt { .. } | Order::Smoke { .. }) => true,
+            Some(Order::Attack { .. }) => self.garrisoned(unit).is_some(),
+            _ => false,
+        }
+    }
+
     /// Gives every member of these units a place for their current order.
     /// Without an order they stop where they are.
     pub(super) fn begin_orders(&mut self, units: &[usize]) {
@@ -275,6 +284,9 @@ impl World {
                 self.entities[e].head_for(None);
                 self.entities[e].task = None;
             }
+            if !self.stays_put(i) {
+                self.forget_those_behind(i);
+            }
         }
         if units.iter().all(|&i| self.units[i].orders.is_empty()) {
             return;
@@ -294,13 +306,12 @@ impl World {
                 self.stop_for_smoke(i);
                 continue;
             }
-            let class = self.data.unit(self.units[i].kind).movement;
+            self.refresh_grid(i);
             let start = match order {
                 Order::Dig { .. } => self.begin_digging(i),
                 _ => self.position(i, false),
             };
-            self.grids[usize::from(class)].refresh_regions();
-            let grid = &self.grids[usize::from(class)];
+            let grid = self.grid(self.units[i].kind);
             let mut waits = false;
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
@@ -683,8 +694,7 @@ impl World {
 
     /// Where a unit is, unless everyone in it is dead.
     pub(super) fn place_of(&self, id: UnitId) -> Option<Vec2> {
-        let first = self.units[usize::from(id.0)].members.first()?;
-        Some(self.entities[self.index_of(*first)].pos)
+        Some(self.leader(usize::from(id.0))?.pos)
     }
 
     /// Where an order of a player leads. For a trench that is its far end.

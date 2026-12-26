@@ -1524,7 +1524,7 @@ Two orders for units that are to do something without being told again and again
 - The first point is where each unit stands when it gets the order, or where its last order ends. With Shift there can be more. From the last one they come back over all of them, and do not cut across.
 - An order that waits behind a patrol is carried out from the next point on. Without that it would never be its turn.
 - **Those who patrol together turn together.** Whoever is there waits for those who still get nearer. For those who do not get any nearer in 15 seconds, because they are stuck, pinned or fighting, nobody waits. The others go on, and whoever was left behind joins them again at the next turn. A second click on the same place lets each go on its own, as with a move.
-- A drone that cannot come along does not keep its people from turning. They go on, and it follows if it can. With other orders everybody has to be there.
+- A drone that cannot come along does not keep its people from turning. They go on, and it follows if it can. With other orders everybody has to be there who can get there (see "Whoever is cut off").
 
 **Whoever guards has a post in a ring around the other one, and a quarter of the ring stays free in front.** A tank is not to have anybody before its gun or under its tracks. In front is where the hull points, and for a set-up machine gun it is where that points. Around a bunker it is what its ports can see. The turret does not count, because it turns to every new enemy, and they would run round the tank all the time. Each squad gets the part of the ring that it is nearest to. If there are too many for one ring, there are more, and vehicles stand outside.
 
@@ -1654,6 +1654,24 @@ So far they exist only in the simulation: there is a command, but no button and 
 **The snapshot has a number of its own for it, 11.** To the simulation it is an order to dig, and the number is only made for the page. So the line beside the portrait says "Laying sandbags" and not "Digging a trench". Until it has its look, the sign is still the spade.
 
 **It costs next to nothing while it stands.** A tick of `big-battle` takes 0.89 ms on average, with 300 m of it and without. With eight more squads who lay 240 m at the same time it is 1.7 ms, and 2.3 ms if they dig trenches instead. The slowest single tick took less than 8 ms each time, and it may take 50.
+
+## Whoever is cut off
+
+An order ended only when everybody was there. So one soldier or drone without a way, because of a wall, a bunker or a wreck, kept it open for good: the next order never began, a gun was never set up, and a bunker was never "entered" (issue #48). If it was the first of the squad, nobody even set out, because a unit was where its first member was. It also happened without anybody building a wall: in one of 30 battles of `guard-sent` a tank is wrecked beside a soldier, who then stands on the wreck and cannot get off. The rules are in `crates/sim/src/world/left_behind.rs`.
+
+**Whoever has no way at all is left behind after three seconds, and the others go on.** They stay where they are, fight from there, and follow as soon as there is a way, to where the last order led. Each new order tries again with them. Stop ends it, and then they stay.
+
+**Only the ground decides that, never the time.** Somebody who is slow, pinned, held up in a crowd, packing up a gun or letting a vehicle past has a way and is waited for, as long as it takes. The rule for patrols, which gives up on people after 15 seconds without getting nearer, would have been less work. But it gives up on all of those too, and then a squad would dig, build or enter without half of its people. The three seconds are there because something may be in the way for a moment only.
+
+**The check uses what notices people who are stuck** (`stalled` and `settle_or_retry`). Once a second, it now also counts those whom the route does not reach, which is one look at a field that is there already. Only for those who are left does it look at the regions of the map, which have to be up to date for this.
+
+**A unit is where most of its people are.** The first of them leads. If they are split in two halves, those with more room do, so that two people who are walled in do not decide for two in the open. A drone never decides it. Whoever guards the unit, attacks it or measures how far its smoke reaches goes by the same people.
+
+**A unit of one is not left behind.** There is nobody to go on without it, and it is sent as near as it can get, as before. Nobody who guards is either: they look for a new way every few seconds anyway.
+
+**All 44 scenarios keep their hashes.** Among 30 battles of each of them one changes, the one of `guard-sent` above. Among 240 battles each of `frontal-assault`, `gap-held` and `hold-the-gap` two change, both because an attacker stands on thrown-up earth from which no way leads on. As many pass as before: 193, 192 and 186.
+
+**Somebody on top of a wreck stays there.** That is as it was. The others no longer wait for them, but only a shell or another change of the ground sets them free.
 
 ## Things to remember
 

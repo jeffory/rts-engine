@@ -281,11 +281,11 @@ impl World {
         if let Some((s, _)) = self.garrisoned(unit) {
             return Some(s.site.at);
         }
-        let members = self.people(&self.units[unit]);
-        let first = self.entities[self.index_of(*members.first()?)].pos;
-        let count = Fx::from_int(members.len() as i32);
-        let from_first = members.iter().map(|&m| {
-            let way = self.entities[self.index_of(m)].pos - first;
+        let people = self.together(self.people(&self.units[unit]));
+        let first = self.entities[people.clone().next()?].pos;
+        let count = Fx::from_int(people.clone().count() as i32);
+        let from_first = people.map(|e| {
+            let way = self.entities[e].pos - first;
             Vec2::new(way.x / count, way.z / count)
         });
         Some(from_first.fold(first, |sum, way| sum + way))
@@ -694,9 +694,8 @@ impl World {
         if unit.route.is_some() && !(moved && (due || !walks)) {
             return;
         }
-        let class = usize::from(self.data.unit(unit.kind).movement);
-        self.grids[class].refresh_regions();
-        let grid = &self.grids[class];
+        self.refresh_grid(i);
+        let grid = self.grid(self.units[i].kind);
         let Some((route, middle)) = self.route_to(grid, i, escort.at, &mut Vec::new()) else {
             self.units[i].route = None;
             return;

@@ -163,6 +163,12 @@ impl View<'_> {
         (time < self.below).then_some(time)
     }
 
+    /// Whether no way leads from a cell to the destination. As long as the field
+    /// is still being worked out for the first time, nobody knows.
+    pub fn never_reaches(&self, cell: Cell) -> bool {
+        self.below == UNREACHED && self.time(cell).is_none()
+    }
+
     /// The quickest way on from a cell, with length 1. `None` where the field
     /// has not got to, and zero at the destination.
     pub fn direction(&self, grid: &NavGrid, cell: Cell) -> Option<Vec2> {

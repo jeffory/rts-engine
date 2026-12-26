@@ -74,7 +74,9 @@ impl World {
         if !beside {
             route.places = members.clone().filter_map(|e| e.goal).collect();
         }
-        let leader = &self.entities[self.index_of(unit.members[0])];
+        let Some(leader) = self.leader(i) else {
+            return route;
+        };
         route.way.push(leader.pos);
         let mut inside = self.garrisoned(i).is_some();
         for (n, order) in unit.orders.iter().enumerate() {
@@ -142,6 +144,7 @@ impl World {
     /// The same for the current order, which has a route.
     fn follow_route(&self, unit: usize, mut hunt: Option<Hunt>, way: &mut Vec<Vec2>) -> bool {
         const LONGEST: usize = 600;
+        let leader = self.leader(unit);
         let unit = &self.units[unit];
         if let Some(hunt) = &hunt {
             let fires = |&m| self.opens_fire(hunt, &self.entities[self.index_of(m)]);
@@ -149,8 +152,7 @@ impl World {
                 return true;
             }
         }
-        let leader = &self.entities[self.index_of(unit.members[0])];
-        let Some(goal) = leader.goal else {
+        let Some((leader, goal)) = leader.and_then(|e| Some((e, e.goal?))) else {
             return false;
         };
         let grid = self.grid(unit.kind);

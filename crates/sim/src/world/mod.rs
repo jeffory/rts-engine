@@ -15,6 +15,7 @@ mod garrison;
 mod guard;
 mod guns;
 mod lane;
+mod left_behind;
 mod low_walls;
 mod marching;
 mod meeting;
@@ -112,6 +113,8 @@ pub struct Entity {
     left: Fx,
     /// How many checks in a row it had hardly got any nearer.
     stalled: u8,
+    /// It was left behind because no way led to this place. See `left_behind`.
+    behind: Added<Vec2>,
     /// Where it digs, or is going to dig.
     task: Option<Task>,
     /// It is in a trench to dig that further, and does not climb out on the way
@@ -461,6 +464,7 @@ impl World {
                 detour_from: 0,
                 left: Fx::MAX,
                 stalled: 0,
+                behind: Added(None),
                 task: None,
                 below: false,
                 spot: Some(pos),
@@ -591,6 +595,7 @@ impl World {
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
                 for &unit in &units {
+                    self.forget_those_behind(unit);
                     self.units[unit].orders.clear();
                     self.units[unit].front = Added(None);
                     self.units[unit].errand = Added(None);
@@ -789,6 +794,7 @@ impl World {
         self.watch_fronts();
         self.think();
         self.go_on();
+        self.follow_up();
         self.stand_guard();
         self.handle_guns();
         self.use_doors();

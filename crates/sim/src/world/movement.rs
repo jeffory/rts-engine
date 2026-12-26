@@ -534,10 +534,16 @@ impl World {
 
     /// Once a second, notes whether someone got any nearer to their place.
     fn note_progress(&self, e: &mut Entity, left: Option<Fx>, speed: Fx) {
-        let Some(left) = left else { return };
         if !(self.tick + e.id.0).is_multiple_of(CHECK_TICKS) {
             return;
         }
+        let Some(left) = left else {
+            if self.finds_no_way(e) {
+                // Whatever way there may be later is a new one.
+                (e.left, e.stalled) = (Fx::MAX, e.stalled.saturating_add(1));
+            }
+            return;
+        };
         let enough = speed * Fx::from_int(CHECK_TICKS as i32 / 8);
         if e.left == Fx::MAX || left <= e.left - enough {
             e.left = left;
@@ -568,10 +574,16 @@ impl World {
     }
 
     /// Lets those who cannot get to their exact place settle for being near it,
-    /// and looks for new places for units that are stuck elsewhere.
+    /// and looks for new places for units that are stuck elsewhere. Those who are
+    /// cut off stay where they are.
     fn settle_or_retry(&mut self) {
         let (mut stuck, mut missed) = (Vec::new(), Vec::new());
+        let mut cut_off = Vec::new();
         for i in 0..self.entities.len() {
+            if self.seems_cut_off(&self.entities[i]) {
+                cut_off.push(i);
+                continue;
+            }
             let out_of_reach = self.is_out_of_reach(i);
             let e = &mut self.entities[i];
             let waits = e.berth.is_some() || e.lets_others_past();
@@ -596,6 +608,9 @@ impl World {
         }
         for i in missed {
             self.miss(i);
+        }
+        for i in cut_off {
+            self.leave_behind(i);
         }
         stuck.sort_unstable();
         stuck.dedup();
