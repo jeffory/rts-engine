@@ -249,6 +249,21 @@ impl NavGrid {
         self.changes += 1;
     }
 
+    /// Visits every cell whose middle is this close to a point.
+    pub fn each_within(&self, at: Vec2, reach: Fx, mut visit: impl FnMut(Cell)) {
+        let (cx, cz) = self.split(self.cell_at(at));
+        let cells = (reach.raw() >> 16) + 1;
+        for (z, x) in
+            (cz - cells..=cz + cells).flat_map(|z| (cx - cells..=cx + cells).map(move |x| (z, x)))
+        {
+            if let Some(cell) = self.join(x, z)
+                && (self.centre(cell) - at).length() < reach
+            {
+                visit(cell);
+            }
+        }
+    }
+
     /// Looks again at the ground around every chunk that changed.
     pub fn update(&mut self, terrain: &Terrain) {
         let per_side = terrain.size() / CHUNK;
@@ -489,11 +504,13 @@ impl NavGrid {
     }
 
     /// Goes through the cells around a point, those with the shortest way first,
-    /// until one of them is right. Gives up after looking at `limit` cells.
+    /// until one of them is right. The way leads only through some of the cells.
+    /// Gives up after looking at `limit` cells.
     pub fn nearest_by_way(
         &self,
         from: Cell,
         limit: usize,
+        through: impl Fn(Cell) -> bool + Copy,
         mut right: impl FnMut(Cell) -> bool,
     ) -> Option<Cell> {
         let mut best = BTreeMap::from([(from, 0)]);
@@ -506,7 +523,7 @@ impl NavGrid {
             if right(cell) {
                 return Some(cell);
             }
-            for (next, cost) in self.steps(cell, |_, _| true) {
+            for (next, cost) in self.steps(cell, |next, _| through(next)) {
                 let total = so_far + cost;
                 if best.get(&next).is_none_or(|&known| total < known) {
                     best.insert(next, total);

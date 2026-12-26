@@ -13,6 +13,7 @@ mod front;
 mod garrison;
 mod guns;
 mod marching;
+mod meeting;
 mod movement;
 mod orders;
 mod outlook;
@@ -54,6 +55,7 @@ use combat::Shell;
 use driving::Gear;
 use errand::Errand;
 use front::Front;
+use meeting::LetsPast;
 use orders::Spot;
 use tactics::Threat;
 use watch::Fog;
@@ -109,6 +111,8 @@ pub struct Entity {
     /// Where it was told to make way to. The route of its unit does not lead
     /// there.
     aside: Added<Vec2>,
+    /// It has backed out of a place where only one fits.
+    lets_past: Added<LetsPast>,
     pub health: i32,
     pub weapon: Option<WeaponId>,
     /// Whom it is shooting at.
@@ -141,6 +145,7 @@ impl Entity {
         self.goal = goal;
         self.spot = goal;
         self.aside = Added(None);
+        self.lets_past = Added(None);
         self.below = false;
         self.gear = None;
         self.detour.clear();
@@ -425,6 +430,7 @@ impl World {
                 below: false,
                 spot: Some(pos),
                 aside: Added(None),
+                lets_past: Added(None),
                 health,
                 weapon: None,
                 target: None,

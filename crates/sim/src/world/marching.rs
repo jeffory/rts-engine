@@ -142,7 +142,9 @@ impl World {
             .members
             .iter()
             .map(|&m| &self.entities[self.index_of(m)]);
-        members.clone().any(|e| e.berth.is_some())
+        members
+            .clone()
+            .any(|e| e.berth.is_some() || e.lets_others_past())
             || members.all(|e| e.goal.is_none() || e.stalled >= STUCK_AFTER)
     }
 

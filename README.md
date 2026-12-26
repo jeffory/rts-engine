@@ -109,7 +109,7 @@ Selected units stand at the bottom with a portrait, their health and what they a
 
 Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
 
-Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can.
+Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can. When two vehicles meet where only one fits and cannot get past each other, one of them backs out and waits until the other is through.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died. The numbers beside it are the groups that the unit is in. The mouse over a finished bunker shows two bars: the wide one with the small bunker beside it is the health of the bunker, and the one above it is that of the squad inside, with its name.
 

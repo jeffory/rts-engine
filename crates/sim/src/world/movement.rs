@@ -45,7 +45,7 @@ const PINNED_SPEED: i32 = 35;
 const PUSH_AFTER: u8 = 2;
 
 /// How often progress is checked.
-const CHECK_TICKS: u32 = TICK_RATE as u32;
+pub(super) const CHECK_TICKS: u32 = TICK_RATE as u32;
 
 /// What someone wants to do this tick.
 #[derive(Default)]
@@ -82,6 +82,7 @@ struct Mover<'a> {
 
 impl World {
     pub(super) fn move_everyone(&mut self) {
+        self.let_others_past();
         self.plan_detours();
         let crowd = self.crowd();
         let paces = self.paces();
@@ -183,7 +184,7 @@ impl World {
             // Start with someone else each tick, so that everyone gets a turn.
             let i = (i + self.tick as usize) % count;
             let e = &self.entities[i];
-            let Some(goal) = e.goal.filter(|_| e.berth.is_none()) else {
+            let Some(goal) = e.heads_for().filter(|_| e.berth.is_none()) else {
                 continue;
             };
             let unit = &self.units[usize::from(e.unit.0)];
@@ -212,7 +213,7 @@ impl World {
                 let time = route.and_then(|r| r.time(cell));
                 // Without a route they only take a better place nearby.
                 let close = e.below
-                    || e.makes_way()
+                    || e.leaves_route()
                     || unit.route.is_none()
                     || time.is_some_and(|t| metres(t) < Fx::from_int(DETOUR_METRES));
                 if !close || self.tick < e.detour_from || searches == DETOURS_PER_TICK {
@@ -296,7 +297,7 @@ impl World {
         crowd
     }
 
-    fn radius_of(&self, entity: usize) -> Fx {
+    pub(super) fn radius_of(&self, entity: usize) -> Fx {
         let unit = usize::from(self.entities[entity].unit.0);
         self.data.unit(self.units[unit].kind).radius
     }
@@ -317,7 +318,7 @@ impl World {
 
     fn wish(&self, mover: &Mover, crowd: &Crowd) -> Wish {
         let me = &self.entities[mover.index];
-        let Some(goal) = me.goal else {
+        let Some(goal) = me.heads_for() else {
             return Wish::default();
         };
         let cell = mover.grid.cell_at(me.pos);
@@ -326,7 +327,7 @@ impl World {
         let close = if mover.steers { PARKED_CM } else { ARRIVED_CM };
         if distance <= Fx::from_cm(close) {
             return Wish {
-                arrived: true,
+                arrived: !me.lets_others_past(),
                 ..Wish::default()
             };
         }
@@ -350,13 +351,13 @@ impl World {
 
         let speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
         let mut speed = speed.min(mover.pace);
-        let route = mover.route.filter(|_| !me.makes_way());
+        let route = mover.route.filter(|_| !me.leaves_route());
         let way = route.and_then(|r| r.direction(mover.grid, cell));
         let time = route.and_then(|r| r.time(cell));
         // The field may not have spread this far yet. Set off if the way is
         // clear anyway, so that orders are obeyed at once.
         let straight = match way {
-            None if mover.routed && !me.makes_way() => mover.grid.straight(me.pos, goal, false),
+            None if mover.routed && !me.leaves_route() => mover.grid.straight(me.pos, goal, false),
             _ => me.detour.is_empty() && self.sees_place(mover.grid, me, goal),
         };
         let (ahead, left) = if straight {
@@ -565,7 +566,8 @@ impl World {
         for i in 0..self.entities.len() {
             let out_of_reach = self.is_out_of_reach(i);
             let e = &mut self.entities[i];
-            let Some(goal) = e.goal.filter(|_| e.berth.is_none()) else {
+            let waits = e.berth.is_some() || e.lets_others_past();
+            let Some(goal) = e.goal.filter(|_| !waits) else {
                 continue;
             };
             let enough = match e.stalled {

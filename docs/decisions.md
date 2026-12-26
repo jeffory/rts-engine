@@ -1188,7 +1188,6 @@ Known limits:
 - An attack on a chosen enemy is not together. There everybody stops where they can shoot, and that is another place for each.
 - Units that are up to 60 metres apart arrive at the same time. Those who are near the place already go there at half speed.
 - Infantry climbs low walls that vehicles drive round. Then the group splits on the way, and still arrives together.
-- Two vehicles that meet between two craters, where there is room for only one, can hold each other up for good. The rest of the group does not wait for them.
 - Groups are not kept apart from others. Two groups in a narrow gap still push through each other.
 
 ## Firing at a place
@@ -1297,6 +1296,28 @@ A side sees only what its own people see. The project owner chose how that looks
 **A click on an enemy bunker that is remembered sends the units there,** and they fight whoever they meet. Whether anybody is still inside is not known, so there is nobody to attack.
 
 **Marks of lost enemies stand on the page above the ground, not on it.** They have to be found and read from far away and at any turn of the camera. The ring runs out in twelve pieces, so the time can be told without reading the number.
+
+## Meeting where only one fits
+
+**When two vehicles meet where there is room for only one, one of them backs out, with everybody behind it.** Before, both pushed for ever. It happened between two craters, in 2 of 1,920 battles of `passing` and `passing-together`. In a lane between two walls, no two vehicles ever got past each other.
+
+**Only when nothing else has helped.** Both must have got no nearer to their places for eight seconds, and stand nose to nose. In the open they step round each other long before that. Three seconds were tried. Then dozens backed out in the middle of the crowd in every battle of `passing-together`, and the last ones arrived 20 seconds later. After ten seconds each looks for a new place and begins again, as before. Someone who stands nose to nose with another does not do that before the other has had enough too, or the two could miss each other every time. Soldiers can always squeeze past, so this is about vehicles only.
+
+**The one with fewer behind it backs out, or else the smaller one, or else the one that has been on the map longer.** It is the same one whoever is asked first. If it finds no place to wait, the other one looks for one. To go by nothing but their numbers was the other choice. Then a column of five would back out for one car.
+
+**It waits in the nearest place beside the way of the other, and goes on when they are past.** Those right behind the other get past as well. Its orders stay as they are. If either of them gets no further for six seconds, or the other stops for some reason, it goes on too, and they begin again. Its group does not wait for it, as with others who cannot keep up.
+
+**Nobody backs out who is not on the way to where they were sent.** Whoever holds a place, has stopped to fight or is in a bunker is pushed aside a little if at all, as before, and goes back there afterwards. Nor does anybody back out for them. That was tried, and a truck went back and forth in front of a parked tank for ever, because the tank came back to its place each time.
+
+**Each side goes only by what it sees or remembers.** Two vehicles have to see each other. In the row of the other, only those in sight count. Whoever backs out does not avoid an enemy out of sight, so a detour never tells of one. If it waits for an enemy who goes out of sight, it goes on when its side forgets where that was, and not when that enemy dies unseen.
+
+**To keep one lane free, or to let only one side into a narrow place, was not tried.** Somebody would have to know which places are narrow, and every shell changes that.
+
+Known limits:
+
+- It takes its time. Two trucks that meet in a lane of 30 metres are both through after 26 seconds, and one alone after 7. Four tanks and three need almost two minutes.
+- An enemy counts like one of your own. Two tanks that were told to move let each other past even while they shoot at each other.
+- Whoever backs out for an enemy in sight keeps clear of the next 60 metres of that one's way. So the place where it waits can hint at where the enemy is going.
 
 ## Things to remember
 

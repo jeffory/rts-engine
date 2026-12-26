@@ -523,7 +523,7 @@ impl World {
                 && claims.near(at, radius).all(|c| c.tag == e)
                 && !work.any(|&ground| self.is_in_the_way(ground, unit.kind, at, more))
         };
-        let nearest = grid.nearest_by_way(start, MOST_CELLS, free)?;
+        let nearest = grid.nearest_by_way(start, MOST_CELLS, |_| true, free)?;
         let better = outlook().and_then(|outlook| {
             let target = unit
                 .orders
@@ -535,7 +535,8 @@ impl World {
             if good(nearest) {
                 return None;
             }
-            grid.nearest_by_way(start, MOST_CELLS, |cell| good(cell) && free(cell))
+            let fits = |cell| good(cell) && free(cell);
+            grid.nearest_by_way(start, MOST_CELLS, |_| true, fits)
         });
         Some(grid.centre(better.unwrap_or(nearest)))
     }
