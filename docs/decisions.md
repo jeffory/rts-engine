@@ -1623,6 +1623,34 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
 
+## Low walls
+
+So far they exist only in the simulation: there is a command, but no button and no look. A map can have some from the beginning (`low_walls`).
+
+**A low wall is quicker than a trench and worth less.** Engineers lay sandbags along a line, 90 cm high and one cell wide. A squad needs 10 seconds for 10 m, and 20 for as much trench. It protects both sides from each other, through the same rules as all other ground. A rifle squad attacked by two others never wins in the open, 32% of the time behind a wall and 75% in a trench (scenarios `outnumbered-open`, `-wall` and `-trench`, 40 seeds each).
+
+**It is 90 cm high because of who has to get over it.** Light vehicles manage a step of 65 cm and tanks one of 105, so at this height the first go round and the second do not, without a new rule for finding ways. For cover the height matters less. In a trial with one squad on each side, those behind the wall won all 60 battles at 60, 75, 90 and 110 cm, and lost 2, 1.9, 1.4 and 1 of their 8 people.
+
+**It is part of the ground, not a structure.** The surface of a cell says how many of its three layers are left and whether something has hit it (`terrain/low_wall.rs`). So cover, ways, craters and fog of war know about it without a rule of their own: a wall is seen, remembered and forgotten like a crater. As a structure it would have needed health, an owner and a place in every one of those.
+
+**It is planned and laid like a trench.** It is a line cut into metres, and what is done is read from the ground. So several squads can work on it, it can be given up and gone on with, and damage can be mended by those who mend trenches. Both are the same kind of plan with the same numbers (`trench/low_wall.rs`). A kind of plan of its own would have meant every order, every ring and every rule about going on by themselves twice. It also means that engineers who have finished a wall go on to an unfinished trench nearby.
+
+**A wall gives way to everything else.** That is the only rule for lines that cross. A wall leaves out rock, ruins, trenches, bunkers and wrecks, and goes on behind them. Whoever digs a trench or puts up a bunker where a wall stands takes it away there. The bank of a trench is not thrown over it. Nothing has to wait for anything else, and no trench is ever blocked by sandbags. The opposite, a trench that ends at a wall, would leave a gap in the better cover of the two.
+
+**Tanks flatten it, those of its own side as well.** This belongs to the way they move (`flattens_walls` in `movement.json`), and costs them no time. Light vehicles go round. People and creatures climb over it. People lose 0.7 to 0.8 seconds, and creatures 0.3. A tank that spared the walls of its own side would have to go round them, and a long wall would lock it in.
+
+**A side may have 120 m, and what is planned counts.** Without a limit there would soon be a wall everywhere, since they cost nothing. Of a finished wall only what still stands counts. While somebody mends it, all of it does, and gaps that would be too much stay open. Otherwise a side could lay a wall, flatten it, lay another one and mend the first. The numbers are in `data/works.json`.
+
+**Engineers stand beside the wall, on the side they came from.** With a trench they stand on the line, but nobody can lay sandbags under their own feet. They take the far side only where there is no room on the near one.
+
+**Soldiers make way for a wall too.** For a trench only vehicles do. Those of the own side step off the line, and an enemy who stands there, or a vehicle that has no way out, leaves a gap until they go. Nobody is sent to the top of a wall, and whoever comes to a stop there climbs down.
+
+**Nobody is told of a wall that they have not seen.** The plan of a player may lie across one. How far it has come and how many metres are left is therefore worked out from the ground as that player last saw it. One thing still shows: an order is refused if all of the line is wall already, also when that is an enemy's wall that nobody has seen. Trenches have the same leak.
+
+**A machine gun rests on it,** and the ammunition drone leaves such places to the others. Nothing had to be done for that.
+
+**It costs next to nothing while it stands.** A tick of `big-battle` takes 0.89 ms on average, with 300 m of it and without. With eight more squads who lay 240 m at the same time it is 1.7 ms, and 2.3 ms if they dig trenches instead. The slowest single tick took less than 8 ms each time, and it may take 50.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

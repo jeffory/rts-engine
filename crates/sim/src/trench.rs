@@ -307,8 +307,16 @@ impl Section {
         if self.is_wall() {
             return self.missing_cm(terrain).is_none_or(|left| left == 0);
         }
-        let lined = |&(x, z): &(u16, u16)| terrain.surface(x.into(), z.into()) == Surface::Trench;
-        self.floor.iter().all(lined) && self.left_cm(terrain) < STEP_CM
+        self.is_dug(terrain)
+    }
+
+    /// Asked very often, so it looks at every cell only once.
+    fn is_dug(&self, terrain: &Terrain) -> bool {
+        self.floor.iter().all(|&(x, z)| {
+            let (x, z) = (usize::from(x), usize::from(z));
+            let floor = terrain.original_cm(x, z) - TRENCH_DEPTH_CM;
+            terrain.surface(x, z) == Surface::Trench && terrain.height_cm(x, z) - floor < STEP_CM
+        })
     }
 
     /// Whether there is anything for a digger to do.
@@ -316,7 +324,7 @@ impl Section {
         if self.is_wall() {
             return self.to_dig_cm(terrain).is_some_and(|left| left > 0);
         }
-        self.valid && !self.is_done(terrain) && !self.is_built_over(terrain)
+        self.valid && !self.is_dug(terrain) && !self.is_built_over(terrain)
     }
 
     fn is_built_over(&self, terrain: &Terrain) -> bool {

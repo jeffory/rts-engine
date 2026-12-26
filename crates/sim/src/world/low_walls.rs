@@ -149,7 +149,7 @@ impl World {
     pub(super) fn flatten_walls(&mut self) {
         let mut flat = false;
         for e in self.entities.iter().filter(|e| e.velocity != Vec2::ZERO) {
-            let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
+            let kind = self.data.unit(self.kind_of(e));
             let class = &self.data.classes()[usize::from(kind.movement)];
             if !class.def.flattens_walls.0 {
                 continue;
@@ -179,7 +179,7 @@ mod tests {
     use crate::terrain::{LOW_WALL_CM, LowWall, Surface, Terrain, WHOLE};
     use crate::testing::DATA;
     use crate::testing::battle::*;
-    use crate::world::{Entity, World};
+    use crate::world::{Entity, Stage, World};
     use alloc::string::String;
     use alloc::vec;
     use alloc::vec::Vec;
@@ -396,9 +396,39 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_gun_rests_on_it_and_the_drone_leaves_that_place_free() {
+        // From the south, and from the north.
+        for (from, beside, one) in [(9_000, 61, -1), (3_000, 59, 1)] {
+            let mut w = walled();
+            w.step();
+            let unit = spawn(&mut w, 0, "team", [6_000, from]);
+            let to = Vec2::from_cm([6_000, 6_050 - 100 * one]);
+            let preview = w.preview_move(PlayerId(0), &[unit], to, None, false);
+            go(&mut w, 0, unit, to.to_cm(), false);
+            until(&mut w, 400, |w| w.unit_is_idle(unit));
+            run(&mut w, 50);
+            let [gunner, other, drone] = w.entities() else {
+                panic!()
+            };
+            assert!(w.is_resting(gunner) && cell(gunner.pos).1 == beside);
+            assert!(gunner.aim.z * Fx::from_int(one) > Fx::from_cm(70));
+            assert_eq!(w.gun_of(gunner, 100).0, Stage::Ready);
+            assert_eq!(cell(other.pos).1, beside, "he has cover too");
+            assert!(drone.is_companion());
+            let way = Vec2::new(Fx::ZERO, Fx::from_int(one));
+            assert_eq!(w.rest_at(drone.pos, way), None, "{:?}", drone.pos);
+            assert!((gunner.pos - drone.pos).length() < Fx::from_cm(250));
+            let shown = |e: &Entity| preview.iter().find(|p| p.who == e.id).unwrap();
+            assert!(shown(gunner).rests && !shown(drone).rests);
+            assert!((shown(drone).at - drone.pos).length() < Fx::from_cm(50));
+        }
+    }
+
+    #[test]
     fn soldiers_step_off_the_line_and_nobody_is_sent_to_the_top_of_a_wall() {
         let mut w = field();
         let squad = spawn(&mut w, 0, "squad", [6_000, 6_050]);
+        spawn(&mut w, 0, "team", [6_600, 6_050]);
         let sappers = spawn(&mut w, 0, "sappers", [5_500, 7_000]);
         assert!(lay(&mut w, 0, &[sappers], &LINE));
         finish(&mut w, &[sappers], 2_000);
