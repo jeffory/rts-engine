@@ -94,6 +94,11 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
     const arc = arc_deg < 360 ? `, then covers ${arc_deg}°` : "";
     if (setup_ms > 0)
       notes.push(`Takes ${tenths(setup_ms / 1000)} s to set up after every move${arc}`);
+    const along = unit_kinds[unit.companion ?? -1];
+    if (along && unit.unfed_reload_percent > 100) {
+      const [times, it] = [unit.unfed_reload_percent / 100, label(along.name, 1).toLowerCase()];
+      notes.push(`Takes ${tenths(times)} times as long to reload without its ${it}`);
+    }
     if (lobs) notes.push("Fires over walls at whatever others see");
     else if (range_cm > unit.sees_m * 100) {
       notes.push("Shoots further than it sees, so others have to spot for it");

@@ -84,6 +84,7 @@ describe("SimModule", () => {
           armour: [0, 0, 0],
           weapons: [[1, 3]],
           companion: null,
+          unfed_reload_percent: 100,
         },
         {
           name: "squad",
@@ -100,6 +101,7 @@ describe("SimModule", () => {
           armour: [0, 0, 0],
           weapons: [[1, 3]],
           companion: null,
+          unfed_reload_percent: 100,
         },
         {
           name: "truck",
@@ -116,6 +118,7 @@ describe("SimModule", () => {
           armour: [5, 5, 5],
           weapons: [],
           companion: null,
+          unfed_reload_percent: 100,
         },
         {
           name: "wagon",
@@ -132,6 +135,7 @@ describe("SimModule", () => {
           armour: [0, 0, 0],
           weapons: [],
           companion: null,
+          unfed_reload_percent: 100,
         },
         {
           name: "weapon_team",
@@ -151,6 +155,7 @@ describe("SimModule", () => {
             [1, 1],
           ],
           companion: 3,
+          unfed_reload_percent: 200,
         },
       ],
       weapons: [

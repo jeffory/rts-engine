@@ -1403,7 +1403,7 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 
 **All soldiers who can take the same are one target.** They are called "Soldiers" on a card, as long as nobody who takes cover is different. If a kind gets better armour or more health, the simulation makes two targets of them, and the cards name the kinds one by one.
 
-**Nothing on a card names a kind in code.** What a kind is for is one sentence in `data/units.json` (`about`), left out of the hash because it changes no battle. Everything else follows from its numbers. So a new kind has a card as soon as it has data, a portrait and a mark. Even "Only engineer squads can do this" is made from who can.
+**Nothing on a card names a kind in code.** What a kind is for is one sentence in `data/units.json` (`about`), left out of the hash because it changes no battle. Everything else follows from its numbers. So a new kind has a card as soon as it has data, a portrait and a mark. What only goes along with a unit, like the ammunition drone, has none, and no card names it as an enemy or as an answer. The card of its unit says what is lost with it. Even "Only engineer squads can do this" is made from who can.
 
 **How far it sees stands on the same scale as how far it shoots.** Then nobody has to compare two numbers. If the first weapon of a unit reaches further than its eyes, a line says that others have to spot for it.
 

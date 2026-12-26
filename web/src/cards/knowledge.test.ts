@@ -84,6 +84,10 @@ describe("what a card says about a kind", () => {
     const notes = (name: string) => factsOf(kind(name), info).notes;
     expect(notes("squad")).toEqual([]);
     expect(notes("gun_team")).toEqual(["Takes 2 s to set up after every move, then covers 90°"]);
+    expect(notes("weapon_team")).toEqual([
+      "Takes 2 s to set up after every move, then covers 90°",
+      "Takes 2 times as long to reload without its wagon",
+    ]);
     expect(notes("mortar_team")).toEqual(["Fires over walls at whatever others see"]);
     expect(notes("beast_pack")).toEqual([
       "Has to be right beside whoever it attacks",

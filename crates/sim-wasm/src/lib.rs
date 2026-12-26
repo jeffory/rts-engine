@@ -378,6 +378,7 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "uses_cover": unit.uses_cover,
         "members": unit.members,
         "companion": unit.companion.0.as_ref().map(|it| it.kind),
+        "unfed_reload_percent": unit.companion.0.as_ref().map_or(100, |it| it.unfed_reload),
         "can_build": unit.can_build,
         "can_garrison": unit.can_garrison,
         "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),

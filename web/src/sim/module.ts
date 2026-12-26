@@ -123,6 +123,8 @@ export interface UnitKind {
    * of the members, and without it the gun fires more slowly.
    */
   companion: number | null;
+  /** How long that gun takes to reload without it, or 100. */
+  unfed_reload_percent: number;
 }
 
 export interface WeaponKind {

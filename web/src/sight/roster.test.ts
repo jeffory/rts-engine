@@ -30,6 +30,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   uses_cover: true,
   fires_at_places: false,
   companion: null,
+  unfed_reload_percent: 100,
 });
 const KINDS = [
   kind("rifle_squad", 4),
