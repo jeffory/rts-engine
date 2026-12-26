@@ -52,13 +52,14 @@ struct Remembered {
 impl View {
     /// The player knows all of the ground as it is now.
     pub fn new(player: PlayerId, world: &World) -> View {
+        let known = world.landscape();
         let mut view = View {
             player,
             eyes: Vec::new(),
             structures: Vec::new(),
             damage: BTreeMap::new(),
-            terrain: world.terrain().clone(),
-            cover: CoverMap::new(world.terrain()),
+            terrain: known.terrain.clone(),
+            cover: known.cover.clone(),
             ways: world.grids().to_vec(),
             alarms: Vec::new(),
             wrecks: Vec::new(),
@@ -69,9 +70,17 @@ impl View {
 
     /// Before anybody has looked at the ground, all that is known of it is a map.
     pub fn starting_with(mut self, world: &World, map: &Terrain) -> View {
-        let classes = world.data().classes().iter();
-        self.ways = classes.map(|c| NavGrid::new(c.def.clone(), map)).collect();
-        (self.terrain, self.cover) = (map.clone(), CoverMap::new(map));
+        // Most of it is like that already, and to work it all out again would take
+        // as long as loading the battle.
+        let size = map.size();
+        for (x, z) in (0..size).flat_map(|z| (0..size).map(move |x| (x, z))) {
+            self.terrain.copy(map, x, z);
+        }
+        self.cover.update(&self.terrain);
+        for grid in &mut self.ways {
+            grid.close(&[]);
+            grid.update(&self.terrain);
+        }
         (0..PARTS).for_each(|part| self.look_at_ground(world, part));
         self
     }
@@ -824,6 +833,42 @@ mod tests {
         assert_eq!(both.len(), 2);
         assert!(both.iter().all(|(_, sections)| sections.len() > 1));
         assert!(!both.contains(&near[0]));
+    }
+
+    #[test]
+    fn at_the_beginning_the_ground_is_known_as_it_is_on_the_map() {
+        let mut map = Terrain::flat(128);
+        (20..108).for_each(|x| map.build_wall(x, 62, 500));
+        let mut t = map.clone();
+        t.dig_trench(&[[2_000, 3_050], [10_000, 3_050]]);
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), t, 1);
+        w.raise_fog();
+        hut(&mut w, [3_000, 2_000]);
+        // Somebody digs there, so it is closed for vehicles.
+        let sappers = spawn(&mut w, 1, "sappers", [9_000, 1_500]);
+        let units = alloc::vec![sappers];
+        let line_cm = alloc::vec![[8_000, 2_000], [10_000, 2_000]];
+        let (queue, dig) = (false, line_cm);
+        assert!(w.apply(
+            THEM,
+            &Action::Dig {
+                units,
+                line_cm: dig,
+                queue
+            }
+        ));
+        run(&mut w, 40);
+        assert!(!w.terrain().is_like(&map, 60, 30));
+        let view = View::new(ME, &w).starting_with(&w, &map);
+        let cover = CoverMap::new(&map);
+        for (class, known) in w.data().classes().iter().zip(view.ways()) {
+            let grid = NavGrid::new(class.def.clone(), &map);
+            assert!((0..128 * 128).all(|cell| known.agrees_with(&grid, cell)));
+        }
+        for (x, z) in (0..128).flat_map(|z| (0..128).map(move |x| (x, z))) {
+            assert!(view.terrain.is_like(&map, x, z), "{x}, {z}");
+            assert_eq!(view.cover.lookout_in(x, z, 0), cover.lookout_in(x, z, 0));
+        }
     }
 
     #[test]

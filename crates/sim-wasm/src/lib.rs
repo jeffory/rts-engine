@@ -219,8 +219,8 @@ pub extern "C" fn terrain_ptr() -> *const i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn map() -> usize {
     with(|h| {
-        let map = h.session().map();
-        write_terrain(&map, &mut Vec::new(), &mut h.terrain);
+        let session = h.session.as_ref().expect("no scenario loaded");
+        write_terrain(session.map(), &mut Vec::new(), &mut h.terrain);
         h.terrain.len()
     })
 }

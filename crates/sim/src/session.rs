@@ -14,6 +14,7 @@ use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cell::OnceCell;
 use serde::{Deserialize, Serialize};
 
 /// The state is hashed at tick 0 and then every this many ticks.
@@ -31,6 +32,8 @@ pub struct Session {
     hashes: Vec<(u32, u64)>,
     /// What happened since `take_events`. Not part of the state.
     events: Vec<(u32, Event)>,
+    /// Built when somebody asks for it. Not part of the state.
+    map: OnceCell<Terrain>,
     /// Whose battle is shown. Without one everything is. Not part of the state.
     view: Option<View>,
     /// See `foresee`, with the tick and the number of commands it was made for.
@@ -97,6 +100,7 @@ impl Session {
             submitted: 0,
             log: Vec::new(),
             events: Vec::new(),
+            map: OnceCell::new(),
             view: None,
             foreseen: None,
         };
@@ -117,7 +121,7 @@ impl Session {
     /// From now on events are only those that this player gets to know of.
     pub fn watch_as(&mut self, player: PlayerId) {
         let view = View::new(player, &self.world);
-        self.view = Some(view.starting_with(&self.world, &self.map()));
+        self.view = Some(view.starting_with(&self.world, self.map()));
     }
 
     pub fn view(&self) -> Option<&View> {
@@ -126,13 +130,15 @@ impl Session {
 
     /// The ground as it was before anybody dug or built, which is what all sides
     /// know when the battle begins.
-    pub fn map(&self) -> Terrain {
-        let map = MapDef {
-            trenches: Vec::new(),
-            ..self.scenario.map.clone()
-        };
-        let map = map.build(self.world.data().maps());
-        map.expect("it was built before, with trenches")
+    pub fn map(&self) -> &Terrain {
+        self.map.get_or_init(|| {
+            let map = MapDef {
+                trenches: Vec::new(),
+                ..self.scenario.map.clone()
+            };
+            let map = map.build(self.world.data().maps());
+            map.expect("it was built before, with trenches")
+        })
     }
 
     /// What happened since the last time this was asked, each with its tick.
@@ -614,7 +620,7 @@ mod tests {
         let s = Session::from_json(DATA, &json, None).unwrap();
         let depth = |t: &Terrain| t.height_cm(50, 90) - t.original_cm(50, 90);
         assert!(depth(s.world().terrain()) < -50);
-        assert_eq!(depth(&s.map()), 0);
+        assert_eq!(depth(s.map()), 0);
         assert_eq!(s.map().size(), 128);
     }
 }
