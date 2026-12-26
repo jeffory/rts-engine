@@ -1,9 +1,9 @@
 /**
- * Mouse and keyboard for the camera. WASD, the arrow keys and the edges of the
- * screen pan, and Q/E turn. The right button drags the ground along. The other
- * letters are left free for orders.
+ * Mouse and keyboard for the camera. The edges of the screen pan as the keys do.
+ * The right button drags the ground along, and the middle one turns.
  */
 
+import { keys, type Wish } from "../keys.ts";
 import type { CameraDrive, CameraRig } from "../render/camera.ts";
 import type { RightButton } from "./right-button.ts";
 
@@ -22,7 +22,8 @@ export interface CameraTarget {
 }
 
 export class CameraInput {
-  readonly #keys = new Set<string>();
+  /** What the keys that are down are for, by their place on the keyboard. */
+  readonly #keys = new Map<string, Wish>();
   readonly #target: CameraTarget;
   readonly #rig: CameraRig;
   readonly #view: HTMLElement;
@@ -41,12 +42,8 @@ export class CameraInput {
     this.#rig = target.rig;
     this.#right = right;
     addEventListener("keydown", (event) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
-        return;
-      }
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      this.#keys.add(event.code);
-      if (event.code.startsWith("Arrow")) event.preventDefault();
+      const wish = keys.wish(event);
+      if (wish) this.#keys.set(event.code, wish);
     });
     addEventListener("keyup", (event) => this.#keys.delete(event.code));
     addEventListener("blur", () => this.#release());
@@ -88,13 +85,14 @@ export class CameraInput {
   /** Call once per drawn frame. */
   drive(): CameraDrive {
     this.#drag();
-    const held = (...codes: string[]) => Number(codes.some((code) => this.#keys.has(code)));
+    const down = new Set(this.#keys.values());
+    const held = (wish: Wish) => Number(down.has(wish));
     const edge = this.#edge();
     const limit = (v: number) => Math.max(-1, Math.min(1, v));
     return {
-      right: limit(held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft") + edge.right),
-      forward: limit(held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown") + edge.forward),
-      turn: held("KeyE") - held("KeyQ"),
+      right: limit(held("right") - held("left") + edge.right),
+      forward: limit(held("forward") - held("back") + edge.forward),
+      turn: held("turnRight") - held("turnLeft"),
     };
   }
 

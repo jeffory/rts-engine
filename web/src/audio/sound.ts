@@ -2,6 +2,7 @@
 
 import type { Alerts } from "../alerts.ts";
 import type { Battle } from "../battle.ts";
+import { keys } from "../keys.ts";
 import type { Player } from "../player.ts";
 import type { View } from "../render/view.ts";
 import type { SimClient } from "../sim/client.ts";
@@ -82,9 +83,7 @@ export class Sound {
     }
     document.addEventListener("visibilitychange", () => this.#wake());
     addEventListener("keydown", (event) => {
-      if (event.code !== "KeyM" || event.repeat || event.target instanceof HTMLSelectElement)
-        return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.repeat || keys.wish(event) !== "sound") return;
       this.volume.change({ muted: !this.volume.muted });
     });
   }

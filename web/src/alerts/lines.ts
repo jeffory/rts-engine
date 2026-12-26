@@ -2,6 +2,7 @@
 
 import { type IconName, icon } from "../icons.ts";
 import { explain, make, makeButton, show, write } from "../sight/dom.ts";
+import { hint } from "../sight/key-hint.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { counted, listed } from "../words.ts";
 import { type Alert, isGrave } from "./log.ts";
@@ -24,7 +25,7 @@ type Kinds = readonly Pick<UnitKind, "name">[];
 class Line {
   readonly #words = make("b");
   readonly #about = make("span", "about");
-  readonly #key = make("kbd", "", "C");
+  readonly #key = hint("alert");
   readonly element: HTMLButtonElement;
 
   constructor({ kind }: Alert, go: () => void) {

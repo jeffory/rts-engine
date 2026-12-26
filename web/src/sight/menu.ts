@@ -1,14 +1,15 @@
 /** The mark at the upper right: what can be done with the battle, and the list of all keys. */
 
+import { keys } from "../keys.ts";
 import { make, makeButton } from "./dom.ts";
 import { Flap } from "./flap.ts";
-import { KEYS } from "./keys.ts";
+import { hint } from "./key-hint.ts";
+import { LIST, type Row } from "./key-list.ts";
 
-const OPEN = "KeyK";
 export const AGAIN = "KeyR";
 
 export class Menu {
-  readonly #flap = new Flap("Menu and keys", "menu", "K");
+  readonly #flap = new Flap("Menu and keys", "menu", "settings");
   readonly #again: () => void;
   readonly element = this.#flap.element;
 
@@ -23,7 +24,7 @@ export class Menu {
     const all = make(
       "div",
       "list",
-      make("div", "", ...KEYS.map((some) => list(some.about, some.keys))),
+      make("div", "", ...LIST.map(({ about, rows }) => list(about, rows))),
     );
     // The wheel zooms everywhere else.
     all.addEventListener("wheel", (event) => {
@@ -41,10 +42,8 @@ export class Menu {
   }
 
   #key(event: KeyboardEvent): void {
-    const { target } = event;
-    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-    if (event.code === OPEN) this.#flap.open(!this.#flap.isOpen);
+    if (keys.wish(event) === "settings") this.#flap.open(!this.#flap.isOpen);
     else if (event.code === AGAIN && this.#flap.isOpen) this.#restart();
     else return;
     event.stopImmediatePropagation();
@@ -56,10 +55,13 @@ export class Menu {
   }
 }
 
-function list(about: string, keys: readonly [keys: string, does: string][]): HTMLElement {
-  const rows = make("dl");
-  for (const [key, does] of keys) {
-    rows.append(make("div", "", make("dt", "", make("kbd", "", key)), make("dd", "", does)));
-  }
-  return make("section", "", make("h2", "", about), rows);
+function list(about: string, rows: readonly Row[]): HTMLElement {
+  const all = rows.map(({ parts, does }) => {
+    const keys = parts.flatMap((part, i) => {
+      if ("word" in part) return [i === 0 ? part.word : `, ${part.word}`];
+      return [i === 0 ? "" : " ", "wish" in part ? hint(part.wish) : make("kbd", "", part.fixed)];
+    });
+    return make("div", "", make("dt", "", ...keys), make("dd", "", does));
+  });
+  return make("section", "", make("h2", "", about), make("dl", "", ...all));
 }

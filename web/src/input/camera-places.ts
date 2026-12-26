@@ -1,31 +1,19 @@
-/**
- * Views of the battlefield that the player has saved, and the way to the post.
- *
- * The four keys are side by side. They have the same letters on them in all
- * countries, no browser wants them, and they are on every keyboard, which the F
- * keys and Home are not.
- */
+/** Views of the battlefield that the player has saved, and the way to the post. */
 
+import { keys, type Press } from "../keys.ts";
 import type { CameraPose, CameraRig } from "../render/camera.ts";
 import type { Place } from "../works.ts";
 
-const LETTERS = ["U", "I", "O"] as const;
-export type Letter = (typeof LETTERS)[number];
+const VIEWS = ["view1", "view2", "view3"] as const;
+export type Saved = (typeof VIEWS)[number];
 
-type Wish = { save: Letter } | { go: Letter } | "post";
-
-export function placeKey({
-  code,
-  shiftKey,
-  ctrlKey,
-  altKey,
-  metaKey,
-}: Pick<KeyboardEvent, "code" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">): Wish | undefined {
-  if (ctrlKey || altKey || metaKey) return undefined;
-  if (code === "KeyP") return "post";
-  const letter = LETTERS.find((letter) => code === `Key${letter}`);
-  if (!letter) return undefined;
-  return shiftKey ? { save: letter } : { go: letter };
+export function placeKey(
+  event: Press & Pick<KeyboardEvent, "shiftKey">,
+): { save: Saved } | { go: Saved } | "post" | undefined {
+  const wish = keys.wish(event);
+  if (wish === "post") return wish;
+  const view = VIEWS.find((view) => view === wish);
+  return view && (event.shiftKey ? { save: view } : { go: view });
 }
 
 export interface PlacesUse {
@@ -37,14 +25,12 @@ export interface PlacesUse {
 }
 
 export class CameraPlaces {
-  readonly saved = new Map<Letter, CameraPose>();
+  readonly saved = new Map<Saved, CameraPose>();
   readonly #use: PlacesUse;
 
   constructor(use: PlacesUse) {
     this.#use = use;
     addEventListener("keydown", (event) => {
-      const { target } = event;
-      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
       const wish = event.repeat ? undefined : placeKey(event);
       if (wish === "post") this.#toPost();
       else if (wish && "save" in wish) this.#save(wish.save);
@@ -57,16 +43,16 @@ export class CameraPlaces {
     this.saved.clear();
   }
 
-  #save(letter: Letter): void {
-    this.saved.set(letter, this.#use.rig.goal);
-    this.#use.say(`View saved on the key ${letter}`);
+  #save(view: Saved): void {
+    this.saved.set(view, this.#use.rig.goal);
+    this.#use.say(`View saved on the key ${keys.label(view)}`);
   }
 
-  #go(letter: Letter): void {
-    const view = this.saved.get(letter);
-    if (view) this.#use.rig.glideTo(view);
+  #go(view: Saved): void {
+    const pose = this.saved.get(view);
+    if (pose) this.#use.rig.glideTo(pose);
     else {
-      this.#use.say(`Shift and ${letter} saves this view`);
+      this.#use.say(`Shift and ${keys.label(view)} saves this view`);
       this.#use.refused();
     }
   }

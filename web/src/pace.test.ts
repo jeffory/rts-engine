@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { nextSpeed, paceKey, SPEEDS } from "./pace.ts";
 
 const key = (key: string, code: string, more = {}) =>
-  paceKey({ key, code, ctrlKey: false, altKey: false, metaKey: false, ...more });
+  paceKey({ key, code, ctrlKey: false, altKey: false, metaKey: false, target: null, ...more });
 
 describe("how fast a battle goes", () => {
   test("goes through a few steps and no further", () => {

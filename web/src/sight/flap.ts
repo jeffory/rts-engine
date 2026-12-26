@@ -1,7 +1,9 @@
 /** A mark in the corner that opens something below it. */
 
 import { type IconName, icon } from "../icons.ts";
+import { keys, type Wish } from "../keys.ts";
 import { make, makeButton, name, show } from "./dom.ts";
+import { hint } from "./key-hint.ts";
 
 export class Flap {
   readonly #button: HTMLButtonElement;
@@ -9,9 +11,9 @@ export class Flap {
   readonly element: HTMLElement;
   #picture: IconName;
 
-  constructor(label: string, picture: IconName, key: string) {
+  constructor(label: string, picture: IconName, key: Wish) {
     this.#picture = picture;
-    this.#button = makeButton("tool", icon(picture), make("kbd", "", key));
+    this.#button = makeButton("tool", icon(picture), hint(key));
     name(this.#button, label);
     this.#button.title = label;
     this.#button.addEventListener("click", () => this.open(!this.isOpen));
@@ -24,9 +26,10 @@ export class Flap {
     addEventListener("pointerdown", outside, { capture: true });
     // Before anybody else, as Escape does something else while it is closed.
     const close = (event: KeyboardEvent) => {
-      if (!this.isOpen || (event.code !== "Escape" && event.code !== "Tab")) return;
+      const away = keys.wish(event) === "away";
+      if (!this.isOpen || (!away && event.code !== "Tab")) return;
       // Tab walks to what is in here, and does nothing with the units.
-      if (event.code === "Escape") this.open(false);
+      if (away) this.open(false);
       event.stopImmediatePropagation();
     };
     addEventListener("keydown", close, { capture: true });

@@ -1,7 +1,9 @@
 /** What the selected units can be told, as buttons with their keys. */
 
 import { type IconName, icon } from "../icons.ts";
+import type { Wish } from "../keys.ts";
 import { explain, make, makeButton, press } from "./dom.ts";
+import { hint } from "./key-hint.ts";
 
 export type OrderName = "move" | "attack" | "stop" | "trench" | "structure" | "fire";
 
@@ -10,7 +12,7 @@ interface Order {
   words: string;
   picture: IconName;
   /** Missing if it is given with the right mouse button. */
-  key?: string;
+  key?: Wish;
   about: string;
 }
 
@@ -20,22 +22,22 @@ const ORDERS: readonly Order[] = [
     name: "attack",
     words: "Attack-move",
     picture: "attack",
-    key: "F",
+    key: "attack",
     about: "They stop to fight whoever they meet on the way",
   },
-  { name: "stop", words: "Stop", picture: "stop", key: "X", about: "Forget all orders" },
+  { name: "stop", words: "Stop", picture: "stop", key: "stop", about: "Forget all orders" },
   {
     name: "trench",
     words: "Dig a trench",
     picture: "spade",
-    key: "T",
+    key: "trench",
     about: "Click where it starts, turns and ends",
   },
   {
     name: "structure",
     words: "Build a bunker",
     picture: "bunker",
-    key: "B",
+    key: "bunker",
     about: "Press where it should stand, and drag towards what it should face",
   },
   // The last one, as it is hidden from most. Its room stays, or the others would move.
@@ -43,7 +45,7 @@ const ORDERS: readonly Order[] = [
     name: "fire",
     words: "Fire at a place",
     picture: "shell",
-    key: "Z",
+    key: "fire",
     about: "Until they get another order, whether they see anybody there or not",
   },
 ];
@@ -57,12 +59,11 @@ export class Orders {
 
   constructor(give: (order: OrderName) => void) {
     for (const { name, words, picture, key } of ORDERS) {
-      const hint = make("kbd", "", key ?? icon("mouse"));
       const button = makeButton(
         "order",
         icon(picture),
         make("i", "stroke"),
-        hint,
+        key ? hint(key) : make("kbd", "", icon("mouse")),
         make("span", "name", words),
       );
       button.addEventListener("click", () => give(name));

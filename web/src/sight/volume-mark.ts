@@ -3,13 +3,14 @@
 import type { Volume } from "../audio/volume.ts";
 import { make, makeButton, press } from "./dom.ts";
 import { Flap } from "./flap.ts";
+import { hint } from "./key-hint.ts";
 
 export function volumeMark(volume: Volume): HTMLElement {
-  const flap = new Flap("Sound", "speaker", "M");
+  const flap = new Flap("Sound", "speaker", "sound");
   const slider = make("input");
   Object.assign(slider, { type: "range", min: 0, max: 100, step: 1 });
   const share = make("output");
-  const mute = makeButton("mute", "Mute", make("kbd", "", "M"));
+  const mute = makeButton("mute", "Mute", hint("sound"));
   flap.panel.classList.add("volume");
   flap.panel.append(make("label", "", "Volume", slider), share, mute);
 

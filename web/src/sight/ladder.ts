@@ -9,6 +9,7 @@ import type { UnitKind } from "../sim/module.ts";
 import { label } from "../words.ts";
 import { explain, make, makeButton, measure, press, show, write } from "./dom.ts";
 import { levelOf } from "./health-scale.ts";
+import { hint } from "./key-hint.ts";
 import { mark } from "./pictures.ts";
 import { type Roster, type Summary, summarise } from "./roster.ts";
 
@@ -89,7 +90,7 @@ export class Ladder {
       this.#count,
       make("span", "kind", mark("engineer_squad")),
       make("span", "size", "idle"),
-      make("kbd", "", "."),
+      hint("idle", "small"),
     );
     explain(this.#idle, "Engineers with nothing to do. Each click goes to the next ones");
     this.#idle.addEventListener("click", actions.nextIdle);

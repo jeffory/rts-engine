@@ -2,6 +2,7 @@
 
 import { icon } from "../icons.ts";
 import { explain, make, makeButton, name, show, write } from "./dom.ts";
+import { hint } from "./key-hint.ts";
 
 export interface PaceUse {
   pause(): void;
@@ -26,7 +27,7 @@ export class PaceMark {
     "paused",
     icon("pause"),
     make("strong", "", "Paused"),
-    make("span", "", make("kbd", "", "Space"), " goes on"),
+    make("span", "", hint("pause"), " goes on"),
   );
   /** For the menu. */
   readonly buttons: readonly HTMLButtonElement[];
@@ -41,9 +42,9 @@ export class PaceMark {
     this.pause.setAttribute("role", "status");
 
     const says = make("span", "", "Pause");
-    const pause = makeButton("", says, make("kbd", "", "Space"));
-    const slower = makeButton("", "Slower", make("kbd", "", "−"));
-    const faster = makeButton("", "Faster", make("kbd", "", "+"));
+    const pause = makeButton("", says, hint("pause"));
+    const slower = makeButton("", "Slower", hint("slower"));
+    const faster = makeButton("", "Faster", hint("faster"));
     this.#menu = { pause: says, slower, faster };
     this.buttons = [pause, slower, faster];
 

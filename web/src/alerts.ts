@@ -1,6 +1,6 @@
 /**
  * Tells the player what happens elsewhere: with a line above the minimap, a mark
- * on it and a sound. C and a click lead there.
+ * on it and a sound. A key and a click lead there.
  */
 
 import { Calls } from "./alerts/calls.ts";
@@ -8,11 +8,10 @@ import { AlertLines } from "./alerts/lines.ts";
 import { type Alert, AlertLog } from "./alerts/log.ts";
 import { type AlertKind, Lookout } from "./alerts/lookout.ts";
 import type { Battle } from "./battle.ts";
+import { keys } from "./keys.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
-
-const KEY = "KeyC";
 
 export class Alerts {
   readonly log = new AlertLog();
@@ -34,10 +33,7 @@ export class Alerts {
     [this.#view, this.#sim, this.#player, this.#battle] = [view, sim, player, battle];
     page.append(this.#lines.element);
     addEventListener("keydown", (event) => {
-      const { target } = event;
-      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      if (event.code !== KEY) return;
+      if (event.repeat || keys.wish(event) !== "alert") return;
       const { next } = this.log;
       if (next) this.#go(next);
       else player.refused();

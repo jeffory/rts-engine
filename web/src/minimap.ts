@@ -7,6 +7,7 @@
 import { type AlertLog, isGrave } from "./alerts/log.ts";
 import { Again } from "./input/again.ts";
 import type { CameraPlaces } from "./input/camera-places.ts";
+import { keys } from "./keys.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { outline } from "./minimap/outline.ts";
@@ -266,7 +267,7 @@ export class Minimap {
     context.textBaseline = "alphabetic";
     context.lineWidth = px;
     context.strokeStyle = LINE;
-    for (const [letter, place] of this.#places) {
+    for (const [view, place] of this.#places) {
       const [x, z] = this.#within(place, PLACE);
       // Without the disc an I would look like one of the lines of the ground.
       context.beginPath();
@@ -275,7 +276,7 @@ export class Minimap {
       context.fill();
       context.stroke();
       context.fillStyle = LINE;
-      context.fillText(letter, x, z + 4.6 * px);
+      context.fillText(keys.sign(view), x, z + 4.6 * px, 1.7 * PLACE * px);
     }
   }
 

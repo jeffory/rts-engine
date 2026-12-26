@@ -1,8 +1,10 @@
 /** How a battle ended. The field can still be looked at behind it. */
 
+import { keys } from "../keys.ts";
 import { PLAYER } from "../player.ts";
 import type { Report } from "../sim/module.ts";
 import { make, makeButton } from "./dom.ts";
+import { hint } from "./key-hint.ts";
 import { AGAIN } from "./menu.ts";
 
 export class EndPanel {
@@ -20,7 +22,7 @@ export class EndPanel {
       (event) => {
         if (this.element.hidden || event.repeat || event.ctrlKey || event.metaKey) return;
         if (event.code === AGAIN) this.#again();
-        else if (event.code === "Escape") this.hide();
+        else if (keys.wish(event) === "away") this.hide();
         // Tab walks to the buttons in here.
         else if (event.code !== "Tab") return;
         event.stopImmediatePropagation();
@@ -52,7 +54,7 @@ export class EndPanel {
 
     const again = makeButton("main", "Fight again", make("kbd", "", "R"));
     again.addEventListener("click", () => this.#again());
-    const look = makeButton("", "Look at the field", make("kbd", "", "Esc"));
+    const look = makeButton("", "Look at the field", hint("away"));
     look.addEventListener("click", () => this.hide());
     this.element.className = outcome;
     this.element.replaceChildren(

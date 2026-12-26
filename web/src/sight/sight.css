@@ -576,9 +576,9 @@ input[type="range"]:focus-visible {
 .rung.idle {
   grid-template-columns: 1.1rem 3.2rem auto auto;
 }
-/* A full stop alone would look like a speck of dust. */
-.rung.idle kbd {
-  width: 1.3rem;
+/* A full stop alone would look like dust. */
+.rung.idle .speck {
+  min-width: 1.3rem;
   height: 1.3rem;
   border: 1.5px solid;
   font-size: 1.3rem;

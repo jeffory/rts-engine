@@ -8,6 +8,7 @@
  * Shift. Ctrl works too wherever the browser lets it through.
  */
 
+import { keys } from "../keys.ts";
 import { Again, DOUBLE_MS } from "./again.ts";
 import { type FacingTarget, facing, type Ground } from "./facing.ts";
 import { type Body, type Box, bodyAt, boxBetween, EnemyPick, unitsIn } from "./pick-units.ts";
@@ -115,7 +116,7 @@ export class CommandInput {
   #shift = false;
   /** Whether the key that shows the health of everybody is down. */
   asksForAll = false;
-  /** Whether V is. */
+  /** Whether the one that shows how far they shoot is. */
   #asksRange = false;
   readonly #sent = new Again<Sent>();
   #lastClick = { unit: -1, at: 0 };
@@ -268,8 +269,9 @@ export class CommandInput {
     });
     addEventListener("keyup", (event) => {
       this.#shift = event.shiftKey;
-      if (event.code === "KeyH") this.asksForAll = false;
-      if (event.code === "KeyV") this.#asksRange = false;
+      const wish = keys.released(event);
+      if (wish === "health") this.asksForAll = false;
+      if (wish === "range") this.#asksRange = false;
     });
   }
 
@@ -410,59 +412,54 @@ export class CommandInput {
   }
 
   #key(event: KeyboardEvent): void {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
-      return;
-    }
-    const group = /^Digit([1-9])$/.exec(event.code)?.[1];
-    if (event.code === "Tab") {
-      this.#tab(event);
+    const [wish, group] = [keys.wish(event), keys.group(event)];
+    if (wish === "kind") {
+      this.#nextKind(event);
     } else if (group) {
-      this.#group(Number(group), event);
-    } else if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+      this.#group(group, event);
+    } else if (event.repeat) {
       return;
-    } else if (event.code === "KeyX" && this.#selection.size > 0) {
+    } else if (wish === "stop" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
-    } else if (event.code === "KeyF") {
+    } else if (wish === "attack") {
       this.#giveUp();
       this.#target.cancel();
       this.aim(true);
-    } else if (event.code === "KeyG") {
+    } else if (wish === "army") {
       this.#target.wholeArmy();
-    } else if (event.code === "KeyH") {
+    } else if (wish === "health") {
       this.asksForAll = true;
-    } else if (event.code === "KeyV") {
+    } else if (wish === "range") {
       this.#asksRange = true;
-    } else if (event.code === "Period") {
+    } else if (wish === "idle") {
       this.#target.nextIdle();
-    } else if (event.code === "KeyT") {
+    } else if (wish === "trench") {
       this.#giveUp();
       this.aim(false);
       this.#target.planTrench();
-    } else if (event.code === "KeyB") {
+    } else if (wish === "bunker") {
       this.#giveUp();
       this.aim(false);
       this.#target.planStructure();
-    } else if (event.code === "KeyZ") {
+    } else if (wish === "fire") {
       this.#giveUp();
       this.aim(false);
       this.#target.planFire();
-    } else if (event.code === "Enter") {
+    } else if (wish === "dig") {
       this.#target.confirm(event.shiftKey);
-    } else if (event.code === "Delete" || event.code === "Backspace") {
+    } else if (wish === "giveUp") {
       if (this.pointer) this.#target.abandon(this.pointer.x, this.pointer.y);
-    } else if (event.code === "Escape" && (this.#aiming || this.#held)) {
+    } else if (wish === "away" && (this.#aiming || this.#held)) {
       this.#giveUp();
       this.aim(false);
-    } else if (event.code === "Escape" && !this.#target.back()) {
+    } else if (wish === "away" && !this.#target.back()) {
       this.#selection.clear();
     }
   }
 
-  /** The key goes from button to button as in any page, unless the units need it. */
-  #tab(event: KeyboardEvent): void {
-    const walking = event.target instanceof Element && event.target.closest("button, a");
-    if (walking || this.#selection.size === 0) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+  /** Tab goes from button to button as in any page, unless the units need it. */
+  #nextKind(event: KeyboardEvent): void {
+    if (this.#selection.size === 0) return;
     event.preventDefault();
     if (!event.repeat) this.#target.nextKind(event.shiftKey ? -1 : 1);
   }

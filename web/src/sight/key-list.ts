@@ -1,0 +1,75 @@
+/** Everything that keys and the mouse do, in the order of the list. */
+
+import type { Wish } from "../keys.ts";
+
+/** A key that the player can change, or what is always the same. */
+type Part = { wish: Wish } | { fixed: string } | { word: string };
+
+export interface Row {
+  parts: readonly Part[];
+  does: string;
+}
+
+const key = (...wishes: Wish[]): Part[] => wishes.map((wish) => ({ wish }));
+const fixed = (fixed: string): Part => ({ fixed });
+const word = (word: string): Part => ({ word });
+const row = (parts: Part[], does: string): Row => ({ parts, does });
+
+export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
+  {
+    about: "Camera",
+    rows: [
+      row(key("forward", "left", "back", "right"), "Move. So do arrow keys and screen edges"),
+      row(key("turnLeft", "turnRight"), "Turn. So does dragging the wheel"),
+      row([fixed("Wheel")], "Zoom"),
+      row([fixed("Right drag")], "With nobody selected: pull the ground"),
+      row(key("alert"), "To the last alert. Again: the one before"),
+      row(key("post"), "To the post"),
+      row(key("view1", "view2", "view3"), "To a saved view. With Shift: save it"),
+    ],
+  },
+  {
+    about: "Orders",
+    rows: [
+      row([fixed("Right-click")], "Move together, attack, or enter a bunker"),
+      row([fixed("Twice")], "Each goes there as fast as it can"),
+      row([fixed("Right drag")], "Move and look that way. Vehicles may reverse"),
+      row([fixed("Shift")], "With any order: after those already given"),
+      row(
+        [...key("attack"), word("click")],
+        "Attack-move: fight whoever they meet. A drag says where to look",
+      ),
+      row(
+        [...key("fire"), word("click")],
+        "Fire at a place, seen or not. For weapons whose shells burst",
+      ),
+      row(key("stop"), "Stop"),
+      row([word("Hold"), ...key("range")], "How far the selected units can shoot"),
+    ],
+  },
+  {
+    about: "Selecting",
+    rows: [
+      row([fixed("Click, drag")], "Select units"),
+      row([fixed("Double-click")], "All of that kind on the screen"),
+      row([fixed("Shift")], "With either: add to them, or take one away"),
+      row([fixed("Shift 1–9")], "Save them as a group"),
+      row([fixed("1–9")], "Select a group. Twice goes there"),
+      row([word("Hold"), ...key("health")], "Health and group numbers of everybody"),
+      row(key("army"), "All who fight. Again: not those in trenches or at guns"),
+      row(key("kind"), "One kind of those selected. Shift: back"),
+      row(key("away"), "Put a tool away, or select nobody"),
+    ],
+  },
+  {
+    about: "Engineers",
+    rows: [
+      row(key("idle"), "Go to the next ones with nothing to do"),
+      row([...key("trench"), word("clicks")], "Plan a trench"),
+      row(key("dig"), "Dig it"),
+      row([...key("bunker"), word("drag")], "Build a bunker, facing the way of the drag"),
+      row([fixed("Right-click")], "Go on with unfinished or damaged work"),
+      row(key("giveUp"), "Over unfinished work: give it up"),
+    ],
+  },
+];

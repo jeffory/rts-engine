@@ -1,12 +1,14 @@
 /** Pausing a battle, and how fast it goes. */
 
+import { keys, type Press } from "./keys.ts";
 import { PaceMark } from "./sight/pace-mark.ts";
 import type { SimClient } from "./sim/client.ts";
 
 /** How many times as fast as usual. */
 export const SPEEDS: readonly number[] = [0.5, 1, 2, 4];
 
-type Wish = "pause" | "slower" | "faster";
+const WISHES = ["pause", "slower", "faster"] as const;
+type PaceWish = (typeof WISHES)[number];
 
 export function nextSpeed(speed: number, by: 1 | -1): number {
   const next =
@@ -14,23 +16,9 @@ export function nextSpeed(speed: number, by: 1 | -1): number {
   return next ?? speed;
 }
 
-/**
- * What a key asks for. Plus and minus are not in the same place on all
- * keyboards, so they go by what is written on them.
- */
-export function paceKey({
-  key,
-  code,
-  ctrlKey,
-  altKey,
-  metaKey,
-}: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "metaKey">): Wish | undefined {
-  if (ctrlKey || altKey || metaKey) return undefined;
-  if (code === "Space") return "pause";
-  // On some keyboards they are above a digit, and digits are groups.
-  if (code.startsWith("Digit")) return undefined;
-  if (key === "+" || key === "=") return "faster";
-  return key === "-" ? "slower" : undefined;
+export function paceKey(press: Press): PaceWish | undefined {
+  const wish = keys.wish(press);
+  return WISHES.find((some) => some === wish);
 }
 
 export class Pace {
@@ -44,12 +32,7 @@ export class Pace {
 
   constructor(sim: SimClient) {
     this.#sim = sim;
-    // Before anybody else: Space would also press the button that has the focus.
-    // Enter still does.
     addEventListener("keydown", (event) => this.#key(event), { capture: true });
-    addEventListener("keyup", (event) => {
-      if (wishOf(event) === "pause") event.preventDefault();
-    });
     document.addEventListener("visibilitychange", () => this.#look());
     this.#look();
   }
@@ -66,23 +49,15 @@ export class Pace {
   }
 
   #key(event: KeyboardEvent): void {
-    const wish = wishOf(event);
+    const wish = paceKey(event);
     if (!wish) return;
-    event.preventDefault();
     event.stopImmediatePropagation();
     if (!event.repeat) this.#do(wish);
   }
 
-  #do(wish: Wish): void {
+  #do(wish: PaceWish): void {
     const { paused, speed } = this.#sim.pace;
     if (wish === "pause") void this.#sim.setPace({ paused: !paused });
     else void this.#sim.setPace({ speed: nextSpeed(speed, wish === "faster" ? 1 : -1) });
   }
-}
-
-/** Nothing while something is being typed or chosen. */
-function wishOf(event: KeyboardEvent): Wish | undefined {
-  const { target } = event;
-  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return undefined;
-  return paceKey(event);
 }

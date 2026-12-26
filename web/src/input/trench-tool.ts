@@ -5,6 +5,7 @@
  */
 
 import { make, makeButton, show, write } from "../sight/dom.ts";
+import { hint } from "../sight/key-hint.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { stays } from "../sim/obstacle.ts";
 import type { Section } from "../sim/trenches.ts";
@@ -57,9 +58,9 @@ export class TrenchTool {
   readonly #view: HTMLElement;
   readonly #text = make("b");
   readonly #hint = make("small");
-  readonly #confirm = makeButton("main", "Dig", make("kbd", "", "Enter"));
+  readonly #confirm = makeButton("main", "Dig", hint("dig"));
   readonly #back = make("span");
-  readonly #cancel = makeButton("", this.#back, make("kbd", "", "Esc"));
+  readonly #cancel = makeButton("", this.#back, hint("away"));
   readonly #bar = make(
     "div",
     "",
