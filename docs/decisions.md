@@ -525,7 +525,7 @@ Known limits:
 
 **A key that was held before Ctrl is kept from the browser.** Otherwise a tap of Ctrl while D moves the camera sets a bookmark in Firefox, because the D goes on repeating. A shortcut that is really meant begins with Ctrl, and works as always.
 
-Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab without a question.** Firefox takes the repeating W for Ctrl with W, and the next repetition for a second wish to close, which it obeys at once. A page that always wants the question is closed in the same way, so this one can do nothing about it. With Q, Firefox asks whether it should quit. Browsers keep these two for themselves, so the page never hears of them. It was seen on Linux with X11. Chrome does neither. In Firefox, nothing happens to the page while the arrow up is held or the mouse moves the camera at the edge of the screen, and the list opens as it should.
+Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab without a question.** Firefox takes the repeating W for Ctrl with W, and the next repetition for a second wish to close, which it obeys at once. A page that always wants the question is closed in the same way, so this one can do nothing about it. With Q, Firefox asks whether it should quit, and the battle goes on behind that question. Browsers keep these two for themselves, so the page never hears of them. It was seen on Linux with X11. Chrome does neither. In Firefox, nothing happens to the page while the arrow up is held or the mouse moves the camera at the edge of the screen, and the list opens as it should.
 
 **Orders that nobody selected can carry out are crossed out and stay in their places.** They used to disappear. Then the ones beside them moved, and a click could hit the wrong one. The button for firing at a place is hidden instead, but keeps its room (see "Firing at a place").
 
@@ -1349,7 +1349,7 @@ Known limits:
 
 **Escape opens the menu when there is nothing left to put away.** First it takes back a step, puts a tool away and clears the selection, as before. In the sandbox it also puts away what a click would put on the field. Each step needs a press of its own, so nobody who holds the key runs through to the menu. K still leads straight to the settings and the keys.
 
-**The battle stands still behind the menu, and goes on as it was.** Whoever had paused it before finds it paused. While a page is open, no key does anything in the battle: there is one switch for that, in `keys.ts`. Space presses buttons there, although it is the key for a pause.
+**The battle stands still behind the menu, and goes on as it was.** Whoever had paused it before finds it paused. While a page is open, no key does anything in the battle: there is one switch for that, in `keys.ts`. The mouse does not reach the field either, not even beside the settings, where the buttons at the lower edge stay in sight. Space presses buttons there, although it is the key for a pause.
 
 **Starting again and leaving ask once more.** The same button asks, and a second press or click does it. Escape takes the question back. Nothing is asked once the battle is won or lost, because there is nothing to lose any more.
 

@@ -26,7 +26,7 @@ test("Escape opens the menu once there is nothing left to put away", async ({ pa
     "true",
   );
   await page.keyboard.press("Escape");
-  expect(await selected(page)).toEqual([0]);
+  expect.soft(await selected(page)).toEqual([0]);
   await page.keyboard.press("Escape");
   expect(await selected(page)).toEqual([]);
   await expect(menu(page)).toBeHidden();
@@ -109,6 +109,29 @@ test("leaving asks once more, and leads to the start screen", async ({ page }) =
   await page.keyboard.press("Enter");
   await expect(body(page)).toHaveAttribute("data-where", "battle");
   await expectStill(page, false);
+  expect(problems).toEqual([]);
+});
+
+test("the mouse does nothing on the field beside the settings", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.select([0]));
+  const orders = () => page.evaluate(() => window.rts?.replay());
+  const before = await orders();
+  await page.keyboard.press("KeyK");
+  await expect(body(page)).toHaveAttribute("data-where", "settings");
+  // The buttons at the lower edge can still be seen. On one of them, and between them and the map.
+  await expect(page.locator(".bench")).toBeVisible();
+  for (const x of [800, 1250]) {
+    await page.mouse.move(x, 850);
+    await page.waitForTimeout(100);
+    await expect.soft(page.locator("#sign")).toBeHidden({ timeout: 1000 });
+    await page.mouse.click(x, 850, { button: "right" });
+    await page.mouse.click(x, 850);
+  }
+  await page.keyboard.press("Escape");
+  await expect(body(page)).toHaveAttribute("data-where", "battle");
+  expect.soft(await selected(page)).toEqual([0]);
+  expect(await orders()).toBe(before);
   expect(problems).toEqual([]);
 });
 

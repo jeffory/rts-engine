@@ -84,9 +84,10 @@ test("Begin leads straight into the battle that was behind it", async ({ page })
   await expect.poll(async () => (await state(page)).tick).toBeGreaterThan(5);
   await expect(page.locator(".paused")).toBeHidden();
   expect(await closes(page), "now there is something to lose").toBe(false);
-  // The keys belong to the battle now.
-  await page.keyboard.press("Space");
+  // It stands still behind that question, and the keys belong to it now.
   await expect(page.locator(".paused")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".paused")).toBeHidden();
   expect(problems).toEqual([]);
 });
 
