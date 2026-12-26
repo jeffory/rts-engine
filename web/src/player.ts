@@ -1,12 +1,15 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
 import { CoverPreview, centimetres } from "./cover-preview.ts";
-import { CommandInput, type March } from "./input/command-input.ts";
+import { type Deed, deedsOf, type Sent, type Under } from "./deeds.ts";
+import { CommandInput, type Goal, type How } from "./input/command-input.ts";
+import type { Ground } from "./input/facing.ts";
+import type { Body } from "./input/pick-units.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
+import { Outlook } from "./outlook.ts";
 import { Overlays } from "./overlays.ts";
 import { type Plans, Ranges } from "./ranges/ranges.ts";
-import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
 import { Ladder } from "./sight/ladder.ts";
@@ -19,6 +22,7 @@ import {
   type Progress,
   Roster,
 } from "./sight/roster.ts";
+import { type Sign, SignPost, signOf } from "./signs.ts";
 import type { SimClient } from "./sim/client.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
@@ -26,7 +30,7 @@ import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { Order, type Snapshot } from "./sim/snapshot.ts";
 import { decodeWork } from "./sim/work.ts";
-import { type Caller, Structures, type Visit, visit } from "./structures.ts";
+import { Structures } from "./structures.ts";
 import { Trenches } from "./trenches.ts";
 import { inTheWay } from "./words.ts";
 import { type Place, Works } from "./works.ts";
@@ -53,6 +57,34 @@ const ROUTES_MS = 120;
 const REFRESH_MS = 150;
 /** The same for how far their work has come. */
 const PROGRESS_MS = 500;
+
+/**
+ * There is a way to a place if they get this close, in metres. A formation is
+ * wider than that, and a rock or a wall must not make the sign flicker.
+ */
+const CLOSE_M = 3;
+
+function actionOf(deed: Deed, queue: boolean, towards: Ground | undefined): Action {
+  const { units } = deed;
+  switch (deed.does) {
+    case "attack":
+      return { attack: { units, target: deed.target, queue } };
+    case "build":
+    case "repair":
+      return { resume_building: { units, structure: deed.structure.id, queue } };
+    case "enter":
+      return { enter: { units, structure: deed.structure.id, queue } };
+    case "dig":
+    case "mend":
+      return { resume_digging: { units, trench: deed.trench.id, queue } };
+    case "move":
+    case "attack-move": {
+      const way = towards && { towards_cm: centimetres(towards) };
+      const attack = deed.does === "attack-move";
+      return { move: { units, to_cm: centimetres(deed.at), queue, attack, ...way } };
+    }
+  }
+}
 
 export class Player {
   readonly selection = new Selection();
@@ -97,7 +129,14 @@ export class Player {
   #sites = worksites([], [], [], PLAYER);
   /** What the badges were last made from. */
   #built: readonly [Structures["all"], Trenches["plans"]] = [[], []];
+  readonly #signs = new SignPost();
+  readonly #outlook: Outlook;
+  /** What is below the mouse, and what a click there would do. */
+  #under: Under | undefined;
+  #deeds: readonly Deed[] = [];
   #job: Job | undefined;
+  /** What has been looked up for this frame, however often it is asked for. */
+  #seen: { bodies?: Body[]; ground?: { x: number; y: number; at: Ground | undefined } } | undefined;
   #nextRoutes = 0;
   #asking = false;
   #checked: Snapshot | undefined;
@@ -132,6 +171,7 @@ export class Player {
     );
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
+    this.#outlook = new Outlook((query) => sim.call("query", query));
     this.ranges = new Ranges(view, sim, () => this.structures.all, this.cover);
     const { tool } = this.trenches;
     this.#input = new CommandInput(
@@ -139,27 +179,21 @@ export class Player {
       right,
       this.selection,
       {
-        bodies: () => view.bodies(sim.playback.frame),
-        groundAt: (x, y) => view.groundAt(x, y),
+        bodies: () => this.#bodies(),
+        groundAt: (x, y) => this.#groundAt(x, y),
         groundPast: ({ x, z }, pageX, pageY) =>
           view.groundAt(pageX, pageY) ?? view.levelAt(pageX, pageY, view.heightAt(x, z)),
         onPage: (x, z) => view.onPage(x, z),
-        move: (units, order) => this.#move(units, order),
-        attack: (units, target, queue) => {
-          const at = this.#place([target]);
-          if (at) view.commands.ping(at.x, at.z, true);
-          this.#order({ attack: { units, target, queue } });
-        },
-        visit: (units, { x, z }, queue) => {
-          const structure = this.structures.at(x, z);
-          if (structure) this.#visit(structure, units, queue);
-          return structure !== undefined;
-        },
+        send: (units, goal, how) => this.#give(units, this.#lookUnder(goal), how),
         wallAt: (x, y) => {
-          const at = this.#structureAt({ x, y }) && view.groundAt(x, y);
-          return at ? view.distanceTo(at.x, at.z) : Number.POSITIVE_INFINITY;
+          const at = this.#groundAt(x, y);
+          const wall = at && this.structures.at(at.x, at.z);
+          return wall ? view.distanceTo(at.x, at.z) : Number.POSITIVE_INFINITY;
         },
-        garrisonAt: (x, y) => this.#structureAt({ x, y })?.garrison,
+        garrisonAt: (x, y) => {
+          const at = this.#groundAt(x, y);
+          return at && this.structures.at(at.x, at.z)?.garrison;
+        },
         stop: (units) => this.#order({ stop: { units } }),
         centre: (units) => this.#centre(units),
         claimed: () => this.claimed(),
@@ -208,6 +242,7 @@ export class Player {
     // The first units may have come before the news that the battle has begun.
     this.#checked = undefined;
     this.works.clear();
+    this.#outlook.forget();
     this.#bench.reset();
     this.#visited = undefined;
   }
@@ -216,9 +251,15 @@ export class Player {
    * Sends whoever is selected to a point on the map, as a right-click on the
    * ground there would. A tool that is in use stays in use.
    */
-  send(at: { x: number; z: number }, queue: boolean): void {
-    if (this.selection.size > 0)
-      this.#move(this.selection.units, { at, towards: undefined, attack: false, queue });
+  send(at: Ground, queue: boolean): void {
+    const ground = { at, enemy: undefined, structure: undefined };
+    const under = { ...ground, trench: this.trenches.workAt(at.x, at.z) };
+    this.#give(this.selection.units, under, { towards: undefined, attack: false, queue });
+  }
+
+  /** What is said beside the mouse about the next click. */
+  get sign(): Sign | undefined {
+    return this.#signs.shown;
   }
 
   /** Call once per drawn frame. */
@@ -248,17 +289,21 @@ export class Player {
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
+    this.#seen = {};
+    const goal = this.#busy() ? undefined : this.#input.goal;
+    const { units } = this.selection;
+    this.#under = goal && this.#lookUnder(goal);
+    this.#deeds = this.#under ? this.#deedsOf(units, this.#under, goal?.attack ?? false) : [];
     this.#markStructures();
-    const pointer = this.#busy() ? undefined : this.#input.pointer;
-    this.#view.hovered = pointer && this.#input.hovered;
-    this.#view.hoveredStructure = pointer && this.#structureAt(pointer)?.id;
+    this.#view.hovered = goal && this.#input.hovered;
+    this.#view.hoveredStructure = this.#under?.structure?.id;
     this.#view.showsAll = this.#input.asksForAll;
-    this.#job = this.#jobAt(this.#input.pointer);
+    this.#showSign(units);
     this.trenches.pointedAt = this.#job?.trench;
-    this.#badges.hint(this.#hint(), this.#input.pointer);
     this.#updateSites();
     this.overlays.frame(now);
     this.#preview(now);
+    this.#seen = undefined;
     if (now >= this.#nextRoutes && !this.#asking) {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
@@ -375,37 +420,66 @@ export class Player {
     return this.#acting(({ can_build }) => can_build).size > 0;
   }
 
-  /** The structure under a point on the page. */
-  #structureAt({ x, y }: { x: number; y: number }): Held | undefined {
+  #bodies(): Body[] {
+    const { frame } = this.#sim.playback;
+    if (!this.#seen) return this.#view.bodies(frame);
+    this.#seen.bodies ??= this.#view.bodies(frame);
+    return this.#seen.bodies;
+  }
+
+  #groundAt(x: number, y: number): Ground | undefined {
+    const known = this.#seen?.ground;
+    if (known?.x === x && known.y === y) return known.at;
     const at = this.#view.groundAt(x, y);
-    return at && this.structures.at(at.x, at.z);
+    if (this.#seen) this.#seen.ground = { x, y, at };
+    return at;
   }
 
-  #visitors(structure: Held, units: readonly number[]): Visit {
-    const builders = this.#selected(({ can_build }) => can_build);
-    const guests = this.#selected(({ can_garrison }) => can_garrison);
-    const callers = units.map((unit): Caller => {
-      const at = this.#place([unit]) ?? structure;
-      const distance = Math.hypot(at.x - structure.x, at.z - structure.z);
-      return { unit, distance, builds: builders.has(unit), enters: guests.has(unit) };
+  #lookUnder({ at, enemy }: Goal): Under {
+    return {
+      at,
+      enemy,
+      structure: at && this.structures.at(at.x, at.z),
+      trench: at && this.trenches.workAt(at.x, at.z),
+    };
+  }
+
+  /** What a click does. Signs and orders both come from here. */
+  #deedsOf(units: readonly number[], under: Under, attacks: boolean): Deed[] {
+    const kinds = this.#sim.info?.unit_kinds ?? [];
+    const to = under.structure ?? under.at;
+    const sent = units.map((unit): Sent => {
+      const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
+      const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
+      const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
+      return { unit, distance, digs, builds: can_build, enters: can_garrison };
     });
-    return visit(structure, callers, PLAYER);
+    return deedsOf(under, sent, attacks, PLAYER);
   }
 
-  #visit(structure: Held, units: readonly number[], queue: boolean): void {
-    const { attack, build, enter, move } = this.#visitors(structure, units);
-    const { id, garrison, x, z } = structure;
-    this.#view.commands.ping(x, z, attack.length > 0);
-    if (attack.length > 0 && garrison !== undefined) {
-      this.#order({ attack: { units: attack, target: garrison, queue } });
+  /** Shows what a click where the mouse is would do. */
+  #showSign(units: number[]): void {
+    const { pointer } = this.#input;
+    const [deed] = this.#deeds;
+    const enemy = deed?.does === "attack" ? deed.target : undefined;
+    let open = true;
+    if (deed) {
+      const tick = this.#sim.playback.newest?.tick ?? 0;
+      this.#outlook.frame({ units, version: this.selection.version, tick, enemy });
+      open = this.#isOpen();
     }
-    if (build.length > 0) this.#order({ resume_building: { units: build, structure: id, queue } });
-    if (enter.length > 0) this.#order({ enter: { units: enter, structure: id, queue } });
-    if (move.length > 0) {
-      this.#order({
-        move: { units: move, to_cm: centimetres({ x, z }), queue },
-      });
-    }
+    this.#job = deed && open ? this.#jobOf(deed) : undefined;
+    this.#badges.hint(this.#hint(), pointer);
+    const chance = enemy === undefined ? undefined : this.#outlook.against(enemy);
+    this.#signs.frame(deed && !this.#job ? signOf(deed, chance, open) : undefined, pointer);
+  }
+
+  /** Whether they can get to what is below the mouse. */
+  #isOpen(): boolean {
+    const { structure, at } = this.#under ?? {};
+    if (!structure) return !at || this.#outlook.leadsTo(at, CLOSE_M);
+    const { width_cm = 0, depth_cm = 0 } = this.#sim.info?.structures[structure.kind] ?? {};
+    return this.#outlook.leadsTo(structure, CLOSE_M + Math.max(width_cm, depth_cm) / 200);
   }
 
   /** What a click where the mouse is would do, if that needs saying. */
@@ -421,31 +495,15 @@ export class Player {
     return offerOf(work, percent, obstacle && say(obstacle));
   }
 
-  /** What a right-click at a point on the page would set selected engineers to. */
-  #jobAt(pointer: { x: number; y: number } | undefined): Job | undefined {
-    if (!pointer || this.#busy() || this.selection.size === 0) return undefined;
-    // An enemy who stands there would be attacked instead.
-    if (this.#view.hovered !== undefined && this.#ownerOf(this.#view.hovered) !== PLAYER) {
-      return undefined;
+  /** The work that a click would set engineers to. */
+  #jobOf(deed: Deed): Job | undefined {
+    if (deed.does === "build" || deed.does === "repair") {
+      const { health: percent, obstacle } = deed.structure;
+      return { work: deed.does, percent, obstacle };
     }
-    const structure = this.#structureAt(pointer);
-    if (structure) {
-      const { build } = this.#visitors(structure, this.selection.units);
-      const work = structure.finished ? "repair" : "build";
-      const { health: percent, obstacle } = structure;
-      return build.length > 0 ? { work, percent, obstacle } : undefined;
-    }
-    const at = this.#view.groundAt(pointer.x, pointer.y);
-    const trench = at && this.trenches.workAt(at.x, at.z);
-    if (!trench || this.#diggers().size === 0) return undefined;
-    const { id, finished, percent } = trench;
-    return { work: finished ? "mend" : "dig", percent, trench: id };
-  }
-
-  #ownerOf(unit: number): number | undefined {
-    const { newest } = this.#sim.playback;
-    const member = newest?.unitIds.indexOf(unit) ?? -1;
-    return member < 0 ? undefined : newest?.ownerOf(member);
+    if (deed.does !== "dig" && deed.does !== "mend") return undefined;
+    const { id, percent } = deed.trench;
+    return { work: deed.does, percent, trench: id };
   }
 
   /** Shows how far everything unfinished has come. */
@@ -464,15 +522,13 @@ export class Player {
 
   /** Outlines what a click would send the selected units to, or select. */
   #markStructures(): void {
-    const { pointer } = this.#input;
     const { tool } = this.structures;
-    const idle = pointer && !this.#busy();
-    const under = idle ? this.#structureAt(pointer) : undefined;
-    let useful = under?.holder === PLAYER;
-    if (under && !useful && this.selection.size > 0) {
-      const { attack, build, enter } = this.#visitors(under, this.selection.units);
-      useful = attack.length + build.length + enter.length > 0;
-    }
+    const under = this.#under?.structure;
+    const useful =
+      under?.holder === PLAYER ||
+      this.#deeds.some((deed) =>
+        deed.does === "attack" ? deed.target === under?.garrison : "structure" in deed,
+      );
     const ghost = tool.ghost && { kind: 0, ...tool.ghost };
     const attacked = this.#view.commands.targets.units;
     this.#view.structures.mark(this.selection, attacked, useful ? under?.id : undefined, ghost);
@@ -481,11 +537,6 @@ export class Player {
   /** Whether the mouse is in use for something other than orders. */
   #busy(): boolean {
     return this.trenches.tool.active || this.structures.tool.active || this.claimed();
-  }
-
-  /** Selected units that can dig. */
-  #diggers(): Set<number> {
-    return this.#selected(({ digs }) => digs);
   }
 
   /** Selected units of some kinds. */
@@ -516,34 +567,36 @@ export class Player {
     const { pointer, march, asksRange } = this.#input;
     const busy = this.#busy() || this.selection.size === 0;
     const aims = !busy && this.#input.aims(now);
-    const on = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
-    const structure = on && this.structures.at(on.x, on.z);
+    const on = busy ? undefined : this.#under?.at;
+    const structure = this.#under?.structure;
     const at = structure ? undefined : on;
     // Those who would dig there do not look for cover.
-    const digs = this.#job?.trench === undefined ? new Set<number>() : this.#diggers();
+    const digs = this.#deeds.find((deed) => "trench" in deed)?.units ?? [];
     const everyone = march !== undefined || aims;
     const shown = this.#selected(({ uses_cover }) => everyone || uses_cover);
-    const units = at ? [...shown].filter((unit) => !digs.has(unit)) : [];
+    const units = at ? [...shown].filter((unit) => !digs.includes(unit)) : [];
     this.#view.commands.march = units.length > 0 ? march : undefined;
     this.cover.frame(now, units, march ?? (at && { at }));
 
     // An enemy who stands there would be attacked from wherever that works.
-    const { hovered } = this.#view;
-    const goes = aims && (hovered === undefined || this.#ownerOf(hovered) === PLAYER);
+    const goes = aims && this.#deeds[0]?.does !== "attack";
     this.ranges.frame((unit) => this.selection.has(unit), {
       asked: asksRange,
       aims,
       to: goes && at ? { at: march?.at ?? at, towards: march?.towards } : undefined,
-      enters: goes && structure ? this.#guestOf(structure) : this.#newHome(),
+      enters: goes && structure ? this.#guest() : this.#newHome(),
       // While a direction is drawn, the mouse is not where anything is to happen.
       point: on && pointer && !march && !this.#job ? { on, page: pointer } : undefined,
     });
   }
 
   /** The unit that an order would send into a structure. */
-  #guestOf(structure: Held): Plans["enters"] {
-    const [unit] = this.#visitors(structure, this.selection.units).enter;
-    return unit === undefined ? undefined : { unit, structure };
+  #guest(): Plans["enters"] {
+    for (const deed of this.#deeds) {
+      const [unit] = deed.units;
+      if (deed.does === "enter" && unit !== undefined) return { unit, structure: deed.structure };
+    }
+    return undefined;
   }
 
   /** What is about to be built, as if those who build it went in. */
@@ -554,20 +607,16 @@ export class Player {
     return unit === undefined ? undefined : { unit, structure: { kind: 0, ...ghost } };
   }
 
-  /** Those who dig go to work on an unfinished or damaged trench if there is one. */
-  #move(units: number[], { at, towards, attack, queue }: March): void {
-    this.#view.commands.ping(at.x, at.z, attack);
-    const to_cm = centimetres(at);
-    const way = towards && { towards_cm: centimetres(towards) };
-    const trench = this.trenches.workAt(at.x, at.z)?.id;
-    const digs = trench === undefined ? new Set<number>() : this.#diggers();
-    const others = units.filter((unit) => !digs.has(unit));
-    if (others.length > 0) {
-      this.#order({ move: { units: others, to_cm, queue, attack, ...way } });
-    }
-    if (trench !== undefined && digs.size > 0) {
-      this.#order({ resume_digging: { units: [...digs], trench, queue } });
-    }
+  /** Tells units to do what a click there does. */
+  #give(units: readonly number[], under: Under, { towards, attack, queue }: How): void {
+    const deeds = this.#deedsOf(units, under, attack);
+    const [first] = deeds;
+    if (!first) return;
+    const target = first.does === "attack" ? this.#place([first.target]) : undefined;
+    const at = target ?? under.structure ?? under.at;
+    const fights = deeds.some(({ does }) => does === "attack" || does === "attack-move");
+    if (at) this.#view.commands.ping(at.x, at.z, fights);
+    for (const deed of deeds) this.#order(actionOf(deed, queue, towards));
   }
 
   #order(action: Action): void {

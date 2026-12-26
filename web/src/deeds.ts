@@ -1,0 +1,67 @@
+/**
+ * What a click on the battlefield does. The sign beside the mouse and the
+ * orders both come from here, so that they cannot disagree.
+ */
+
+import type { Ground } from "./input/facing.ts";
+import type { Held } from "./render/structure-view.ts";
+import type { Trench } from "./sim/trenches.ts";
+import { type Caller, visit } from "./structures.ts";
+
+/** What there is at the place that a click is about. */
+export interface Under {
+  /** Nothing beside the map. */
+  at: Ground | undefined;
+  enemy: number | undefined;
+  structure: Held | undefined;
+  /** One where there is something to dig or to mend. */
+  trench: Trench | undefined;
+}
+
+/** Somebody who is sent there. */
+export interface Sent extends Caller {
+  digs: boolean;
+}
+
+/** What some of them do there. */
+export type Deed = { units: number[] } & (
+  | { does: "attack"; target: number }
+  | { does: "build" | "repair" | "enter"; structure: Held }
+  | { does: "dig" | "mend"; trench: Trench }
+  | { does: "move" | "attack-move"; at: Ground }
+);
+
+export type Does = Deed["does"];
+
+/**
+ * Everything that a click does, and who does what. The first of these is what
+ * the click is about, and the others are for those who cannot do that. With
+ * `attacks` they stop to fight on their way.
+ */
+export function deedsOf(
+  { at, enemy, structure, trench }: Under,
+  sent: readonly Sent[],
+  attacks: boolean,
+  player: number,
+): Deed[] {
+  const deeds: Deed[] = [];
+  const all = sent.map(({ unit }) => unit);
+  if (enemy !== undefined) {
+    deeds.push({ does: "attack", units: all, target: enemy });
+  } else if (structure) {
+    const { attack, build, enter, move } = visit(structure, sent, player);
+    const { finished, garrison, x, z } = structure;
+    if (garrison !== undefined) deeds.push({ does: "attack", units: attack, target: garrison });
+    deeds.push({ does: finished ? "repair" : "build", units: build, structure });
+    deeds.push({ does: "enter", units: enter, structure });
+    deeds.push({ does: "move", units: move, at: { x, z } });
+  } else if (at) {
+    const others = sent.filter(({ digs }) => !trench || !digs).map(({ unit }) => unit);
+    if (trench) {
+      const units = all.filter((unit) => !others.includes(unit));
+      deeds.push({ does: trench.finished ? "mend" : "dig", units, trench });
+    }
+    deeds.push({ does: attacks ? "attack-move" : "move", units: others, at });
+  }
+  return deeds.filter(({ units }) => units.length > 0);
+}

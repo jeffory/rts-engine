@@ -1081,6 +1081,50 @@ Known limits:
 - Loose earth of less than 20 cm stays in a trench that is mended. The ledge is slightly crooked there.
 - Whoever mends a trench does not make good a bank that was blown away where the floor beside it is whole.
 
+## What a click will do
+
+**One function says what a click means, and both the sign and the orders come from it** (`deedsOf` in `web/src/deeds.ts`). It gets what is below the mouse and who is selected, and returns who does what. The first of these is the sign, and the click orders all of them. Before, only the work of engineers was shared like that. What `CommandInput` does now is to say where the mouse is and whether a click there would be an attack-move.
+
+**The sign is about the button that gives the order.** That is the right one, and after F or a click on Move the left one. With nobody selected, with a tool in use and over the interface there is no sign, because a click gives no order there.
+
+**How well they can hurt an enemy is one rule about the data: the share of its damage that a weapon does.** From half of it on it is "well", anything above nothing is "a little", and nothing is "not at all". These limits are in a file of their own (`crates/sim/src/effect.rs`), so that whatever else speaks about weapons and armour can use the same ones. `harm_ahead()` (`crates/sim/src/world/outlook.rs`) applies them to a selection and an enemy, with the same functions that the shots use, so nothing has to be kept in step. No unit or weapon is named.
+
+- The side counts that the enemy turns to the shooter now. A tank that turns its back can change the answer.
+- The best weapon of all selected units counts, against the member of the enemy that it hurts most.
+- A weapon that the enemy is too close for does not count, as nobody backs off for it.
+- Units inside a bunker shoot from there. An enemy whom no opening shows them is "not from where they are".
+- Behind walls, weapons that break walls are measured by the walls. Units without one run right up to them, so theirs is measured by the people inside, and the sign says "only up close". Shells do not count for that.
+- It is about armour, and not about cover, distance or numbers. Those change all the time, and the preview of cover and the ranges show them already.
+
+With the present army this gives:
+
+| | Soldiers | Scout car, from the front, the side, behind | Tank, from the front, the side, behind |
+|---|---|---|---|
+| Rifle | well | a little, a little, well | not at all |
+| Machine gun | well | well | not at all |
+| Mortar | well | well | a little, a little, well |
+| Autocannon | well | well | a little, well, well |
+| Launcher, tank gun | well | well | well |
+
+Half was chosen because it lies in a gap of the present numbers: 49% is the most of the lower ones, and 68% the least of the upper ones. The alternative was how long it takes to destroy them. That depends on cover, on distance and on how many are left, so it would change all the time, and a player could not learn it.
+
+**An attack that does nothing is still carried out.** The sign says so before the click. Refusing the order would take away a feint, and somebody else in the group may be able to hurt them later.
+
+**The answer is asked for when the enemy or the selection changes, and then every five ticks.** It is kept together with the enemy it is about. Until the answer about another enemy is there, which takes a frame or two, only the sight is shown. If the answer for the same enemy changes, it has to come twice in a row. A tank that turns its hull to and fro would make it flicker otherwise.
+
+**While the mouse rests, the enemy below it stays the same for as long as he can.** Soldiers walk, and there are gaps between them. So he still counts when his nearest soldier is up to two and a half times as far away as a first hit needs. The click uses the same choice, so it is also easier to hit somebody who walks. As soon as the mouse moves by more than four pixels, only what is really below it counts.
+
+**"No way there" is asked for the whole map at once.** The simulation keeps a number for every connected piece of ground, for each way of moving. An order to a place on another piece ends at the nearest cell of the own one. So the sign asks for the cells of the own piece, as one bit each. That is 8 KB, and the answer for any place below the mouse is then there at once. It is asked for again every second, because shells and spades change the ground. Finding a way for every place would be the same answer for much more work.
+
+- There is a way if they get within 3 m of the place, or within 3 m of a bunker's walls. A formation is wider than that, and the sign would flicker at every rock and wall.
+- With several units selected there is a way if one of them has one.
+- The sign is not shown over an enemy. Weapons reach over what nobody can cross.
+- The click still sends them, as near as they can get, as it always did.
+
+**What this costs.** With 200 units selected, the answer about an enemy takes the simulation up to 0.013 ms, and the one about the ground 0.6 to 2 ms, once a second. On the page a frame has become cheaper, although it does more: with 372 soldiers and vehicles and 34 squads selected, the work for the mouse and the selection takes 0.7 ms instead of 0.9. What is below the mouse was looked up up to five times in every frame, and now it is once.
+
+**The signs follow the hammer and the spade: a pale picture on dark glass with an amber line.** A sign that is there all the time has to be small, so move and attack-move are pictures without words. The line is red where a click achieves nothing. For the effect there is a shot at an armour plate beside the sight: it goes through, gets stuck or bounces off. Words stand beside it only if something is wrong. Three ways were built in the browser to compare: this one, three bars like those for a signal, and a sight that is full, half full or struck through. The shot says what happens, and not only how much. The bars look like a number of something. The sight is the smallest of them, but at that size full and half full are hard to tell apart without the words.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

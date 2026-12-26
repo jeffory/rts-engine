@@ -65,6 +65,14 @@ pub enum Query {
     /// Who aims at whom: x and z of both in centimetres, the owner of the first
     /// and how much of the fire the ground keeps off the second, in percent.
     LinesOfFire,
+    /// How well units could hurt an enemy: 0 for not at all, 1 for a little and
+    /// 2 for well. Then what there is to say about it: 1 if they have to go right
+    /// up to the walls that it is behind, and 2 if they could from somewhere
+    /// else, but would not go there. Nothing if there is no such enemy.
+    Harm { units: Vec<UnitId>, target: UnitId },
+    /// Where at least one of these units can get to: a bit for each cell of the
+    /// ground, row by row, beginning with the lowest bit of each word.
+    OpenTo { units: Vec<UnitId> },
 }
 
 /// The largest reach of `Query::Cover`, in metres.
@@ -157,6 +165,14 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
                 out.extend(to.to_cm());
                 out.extend([i32::from(owner), protection]);
             }
+        }
+        Query::Harm { units, target } => {
+            if let Some((harm, catch)) = world.harm_ahead(units, *target) {
+                out.extend([harm as i32, catch as i32]);
+            }
+        }
+        Query::OpenTo { units } => {
+            out.extend(world.open_to(units).iter().map(|&cells| cells as i32));
         }
     }
 }
@@ -795,5 +811,24 @@ mod tests {
             world.step();
         }
         assert_eq!(owners(numbers(&world, r#""lines_of_fire""#), 6, 4), both);
+    }
+
+    #[test]
+    fn the_page_is_told_what_an_attack_would_do_and_where_the_way_is_open() {
+        let mut w = field();
+        for (player, kind, z) in [(0, "squad", 3_000), (0, "tank", 3_000), (1, "tank", 9_000)] {
+            spawn(&mut w, player, kind, [6_000, z]);
+        }
+        assert_eq!(numbers(&w, r#"{"harm":{"units":[0],"target":2}}"#), [0, 0]);
+        assert_eq!(
+            numbers(&w, r#"{"harm":{"units":[0,1],"target":2}}"#),
+            [2, 0]
+        );
+        assert!(numbers(&w, r#"{"harm":{"units":[0],"target":7}}"#).is_empty());
+        let open = numbers(&w, r#"{"open_to":{"units":[0]}}"#);
+        // The outermost cells are closed to a tank, and nothing is to a soldier.
+        assert_eq!(open, [-1; 128 * 128 / 32]);
+        let open = numbers(&w, r#"{"open_to":{"units":[1]}}"#);
+        assert_eq!((open[0], open[4]), (0, -2));
     }
 }

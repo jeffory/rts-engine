@@ -80,6 +80,8 @@ export function createDebugApi(
         return { outside, others, close };
       };
     },
+    /** What the sign beside the mouse says, if there is one. */
+    sign: () => player.sign,
     /** The order that is being drawn with the mouse, if there is one. */
     march: () => view.commands.march,
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),

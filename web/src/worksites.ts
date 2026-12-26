@@ -170,6 +170,6 @@ export class WorksiteBadges {
 }
 
 /** Whole pixels, or the letters would blur. */
-function put({ style }: HTMLElement, { x, y }: Spot, then = ""): void {
+export function put({ style }: HTMLElement, { x, y }: Spot, then = ""): void {
   style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) ${then}`;
 }

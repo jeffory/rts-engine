@@ -1,0 +1,65 @@
+{
+  "name": "signs",
+  "seed": 1,
+  "seeds": 4,
+  "ticks": 400,
+  "sandbox": true,
+  "map": {
+    "size_m": 256,
+    "ridges": [
+      {
+        "line_cm": [[7000, 12800], [18600, 12800]],
+        "height_cm": 900,
+        "width_cm": 2400,
+        "flank_cm": 300
+      }
+    ],
+    "trenches": [[[17200, 14800], [18400, 14800]]]
+  },
+  "structures": [
+    { "player": 1, "kind": "bunker", "at_cm": [15400, 9800], "towards_cm": [15400, 20000] },
+    { "player": 0, "kind": "bunker", "at_cm": [9600, 15600], "towards_cm": [9600, 0] },
+    {
+      "player": 0,
+      "kind": "bunker",
+      "at_cm": [15800, 15600],
+      "towards_cm": [15800, 0],
+      "percent": 60
+    }
+  ],
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [10800, 16000] },
+    { "player": 0, "kind": "engineer_squad", "at_cm": [12200, 16200] },
+    { "player": 0, "kind": "mortar_squad", "at_cm": [13400, 16800] },
+    { "player": 0, "kind": "heavy_vehicle", "at_cm": [14500, 16400] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [10800, 9800] },
+    { "player": 1, "kind": "heavy_vehicle", "at_cm": [12400, 9800] },
+    { "player": 1, "kind": "light_vehicle", "at_cm": [13800, 9800] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [15400, 10700] }
+  ],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [7], "structure": 0 } } },
+    {
+      "tick": 0,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [1],
+          "kind": "bunker",
+          "at_cm": [12800, 15400],
+          "towards_cm": [12800, 0]
+        }
+      }
+    },
+    {
+      "tick": 200,
+      "player": 0,
+      "action": { "dig": { "units": [1], "line_cm": [[10600, 14800], [11800, 14800]] } }
+    },
+    { "tick": 360, "player": 0, "action": { "stop": { "units": [1] } } }
+  ],
+  "assertions": [
+    { "garrisoned": { "units": [7] } },
+    { "alive": { "units": [0, 1, 2, 3, 4, 5, 6, 7], "min": 8 } }
+  ]
+}

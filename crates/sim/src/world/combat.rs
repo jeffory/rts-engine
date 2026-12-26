@@ -270,7 +270,7 @@ impl World {
         Some(target)
     }
 
-    fn in_range(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> bool {
+    pub(super) fn in_range(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> bool {
         let distance = (them.pos - me.pos).length();
         distance <= weapon.range && distance >= weapon.min_range
     }
@@ -349,7 +349,12 @@ impl World {
 
     /// How much of its damage a weapon does to someone from a point, in percent,
     /// and which side they turn to it if that makes it more.
-    fn harm_from(&self, weapon: &Weapon, them: &Entity, from: Vec2) -> (i32, Option<Side>) {
+    pub(super) fn harm_from(
+        &self,
+        weapon: &Weapon,
+        them: &Entity,
+        from: Vec2,
+    ) -> (i32, Option<Side>) {
         let kind = self.data.unit(self.units[usize::from(them.unit.0)].kind);
         let side = Side::towards(them.facing, from - them.pos);
         let harm = kind.armour.harm(weapon, side);
@@ -359,7 +364,7 @@ impl World {
 
     /// How much of the damage goes through the walls that someone is behind, in
     /// percent, if this weapon is used on those and not on the people.
-    fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
+    pub(super) fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
         let (s, kind) = self.host_of(them)?;
         let effect = weapon.effect_on(kind.armour);
         (effect > 0 && !s.site.touches(kind, me.pos)).then_some(effect)

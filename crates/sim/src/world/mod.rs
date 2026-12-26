@@ -13,6 +13,7 @@ mod garrison;
 mod guns;
 mod movement;
 mod orders;
+mod outlook;
 mod rests;
 mod route;
 mod tactics;
@@ -25,6 +26,7 @@ pub use front::way_towards;
 pub use garrison::Berth;
 pub use guns::Stage;
 pub use orders::Offer;
+pub use outlook::Catch;
 pub use route::Route;
 
 use crate::command::{Action, PlayerId, UnitId};

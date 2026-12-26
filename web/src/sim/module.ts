@@ -75,7 +75,11 @@ export type Query =
   /** Everyone's place and whose it is, for `decodeWorth`. */
   | "claims"
   /** Who aims at whom, for `decodeLinesOfFire`. */
-  | "lines_of_fire";
+  | "lines_of_fire"
+  /** How well units could hurt an enemy, for `decodeChance`. */
+  | { harm: { units: number[]; target: number } }
+  /** Where units can get to, for `OpenGround`. */
+  | { open_to: { units: number[] } };
 
 export interface UnitKind {
   name: string;

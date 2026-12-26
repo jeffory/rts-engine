@@ -49,12 +49,11 @@ function player(selected: number[]) {
     groundAt: (x, y) => ({ x: x / 10, z: y / 10 }),
     groundPast: (_, x, y) => ({ x: x / 10, z: y / 10 }),
     onPage: (x, z) => ({ x: x * 10 + state.off, y: z * 10 }),
-    move: (units, march) => orders.push({ move: units, ...march }),
-    attack: (units, enemy, queue) => orders.push({ attack: enemy, units, queue }),
-    visit: (units, { x }, queue) => {
-      const there = x * 10 >= HUT.left && x * 10 <= HUT.right;
-      if (there) orders.push({ visit: units, queue });
-      return there;
+    send: (units, { at, enemy }, { queue, ...how }) => {
+      const x = (at?.x ?? 0) * 10;
+      if (enemy !== undefined) orders.push({ attack: enemy, units, queue });
+      else if (x >= HUT.left && x <= HUT.right) orders.push({ visit: units, queue });
+      else if (at) orders.push({ move: units, at, queue, ...how });
     },
     wallAt: (x) => (x >= HUT.left && x <= HUT.right ? 40 : Number.POSITIVE_INFINITY),
     garrisonAt: () => undefined,
@@ -258,6 +257,51 @@ describe("attack-move", () => {
     expect(input.aiming).toBe(false);
     expect(orders).toEqual([]);
     expect(selection.units).toEqual([1]);
+  });
+});
+
+describe("what a click would be about", () => {
+  test("is what is below the mouse, and then what the click is about", () => {
+    const { orders, input, mouse, press, release, RIGHT } = player([1]);
+    expect(input.goal).toBeUndefined();
+    const places: Place[] = [FROM, [500, 500], [505, 503], [720, 300]];
+    for (const [x, y] of places) {
+      mouse("pointermove", x, y, { button: -1, buttons: 0 });
+      const before = input.goal;
+      expect(before).toMatchObject({ at: { x: x / 10, z: y / 10 }, attack: false });
+      press(RIGHT, [[x, y]]);
+      expect(input.goal).toMatchObject({ ...before });
+      release(RIGHT, [x, y]);
+      const order = before?.enemy === undefined ? {} : { attack: before.enemy };
+      expect(orders.pop()).toMatchObject(order);
+    }
+    mouse("pointerleave", 0, 0, {});
+    expect(input.goal).toBeUndefined();
+  });
+
+  test("is nothing while a box is drawn, for that gives no order", () => {
+    const { input, press, release, LEFT } = player([1]);
+    press(LEFT, [FROM, [202, 200]]);
+    expect(input.goal, "it could still be a click").toBeDefined();
+    press(LEFT, [FROM, FAR]);
+    expect(input.goal).toBeUndefined();
+    release(LEFT, FAR);
+    expect(input.goal).toBeDefined();
+  });
+
+  test("stays the place where the button went down", () => {
+    const { input, press, RIGHT } = player([1]);
+    press(RIGHT, [FROM, [500, 500]]);
+    expect(input.goal).toMatchObject({ at, enemy: undefined });
+  });
+
+  test("is what the left button does while that has to say where", () => {
+    const { input, mouse, key } = player([1]);
+    mouse("pointermove", 200, 200, { button: -1, buttons: 0 });
+    key("KeyF");
+    expect(input.goal?.attack).toBe(true);
+    input.aim(true, false);
+    expect(input.goal?.attack).toBe(false);
   });
 });
 

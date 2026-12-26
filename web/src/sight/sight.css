@@ -1237,6 +1237,7 @@ input[type="range"]:focus-visible {
   color: var(--red);
 }
 #work,
+#sign,
 #trench {
   position: fixed;
   z-index: 2;
@@ -1270,11 +1271,30 @@ input[type="range"]:focus-visible {
 #finder.no b {
   color: var(--red);
 }
-#work {
+#work,
+#sign {
   gap: 0.45rem;
   padding: 0.22rem 0.8rem 0.22rem 0.5rem;
   font-size: 1.15rem;
   font-weight: 700;
+}
+#sign[data-says="move"],
+#sign[data-says="attack-move"],
+#sign[data-harm="well"],
+#sign[data-says="attack"][data-harm=""] {
+  padding-right: 0.5rem;
+}
+#sign[data-says="no-way"],
+#sign[data-harm="nothing"] {
+  border-color: var(--red);
+}
+#sign[data-says="no-way"] .icon,
+#sign[data-harm="nothing"] .icon + .icon {
+  color: var(--red);
+}
+/* How far away it is stands below what a click does. */
+#sign:not([hidden]) ~ #finder {
+  margin-top: 2.5rem;
 }
 #trench {
   gap: 1.2rem;
