@@ -1,7 +1,7 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
 import { Gun } from "../../sim/snapshot.ts";
-import type { Actor, Ledge, Situation } from "../figures.ts";
+import type { Actor, Ledge, Situation, Step } from "../figures.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
@@ -62,8 +62,9 @@ const limit = (most: number, x: number): number => Math.min(most, Math.max(-most
 const wrap = (angle: number): number => angle - TURN * Math.round(angle / TURN);
 const liesDown = (pose: Pose): boolean => pose.pitch > 1;
 const isAtGun = (doing: Doing): boolean => doing === "mount" || doing === "ready";
-const stanceIn = ({ dugIn, pinned }: Situation): moves.Stance =>
-  dugIn ? "upright" : pinned ? "lying" : "down";
+/** An edge is one stance, wherever exactly it is. */
+const alike = (a: moves.Stance, b: moves.Stance): boolean =>
+  a === b || (typeof a === "object" && typeof b === "object");
 
 export class Soldier implements Actor<Pose> {
   readonly #id: number;
@@ -88,6 +89,8 @@ export class Soldier implements Actor<Pose> {
   /** How far the gun is set up. */
   #gunUp = 0;
   #stance: moves.Stance = "down";
+  readonly #edge: moves.Edge = { right: 0, ahead: 0, high: 0 };
+  readonly #step: Step = { right: 0, ahead: 0, high: 0 };
   /** Where the last target was, in the same terms as the heading. */
   #target = 0;
   #shots: number;
@@ -114,6 +117,17 @@ export class Soldier implements Actor<Pose> {
 
   get turned(): number {
     return this.#turned;
+  }
+
+  /** To see over an edge that is too high for them. */
+  get step(): Step | undefined {
+    // The ledge in a trench is one already.
+    if (this.#ledge || typeof this.#stance !== "object") return undefined;
+    const high = moves.stepFor(this.#stance);
+    if (high === 0) return undefined;
+    // It is there before anyone climbs onto it.
+    this.#step.high = high * Math.min(1, this.#gunUp / 0.12);
+    return moves.rimOf(this.#step, this.#stance);
   }
 
   fire(bearing: number): void {
@@ -149,10 +163,11 @@ export class Soldier implements Actor<Pose> {
     this.#ledge = around.ledge;
     this.#suppressed = around.suppressed;
     this.#gunUp = around.gunUp;
-    const [doing, stance] = [this.#choose(around, aimed), stanceIn(around)];
+    const stance = this.#stanceIn(around);
+    const doing = this.#choose(around, aimed, stance);
     // From setting up to ready, the gun only goes further up. That is no change.
     const same = isAtGun(doing)
-      ? isAtGun(this.#doing) && stance === this.#stance
+      ? isAtGun(this.#doing) && alike(stance, this.#stance)
       : doing === this.#doing;
     if (!same) {
       this.#before = last;
@@ -172,10 +187,23 @@ export class Soldier implements Actor<Pose> {
     }
   }
 
-  #choose(around: Situation, aimed: boolean): Doing {
+  /** How they would handle a gun here. */
+  #stanceIn(around: Situation): moves.Stance {
+    const { gun, rests, dugIn, pinned } = around;
+    if (gun !== Gun.packed && rests && this.#findEdge(around)) return this.#edge;
+    return dugIn ? "upright" : pinned ? "lying" : "down";
+  }
+
+  #findEdge({ heading, aim, ground, ledge }: Situation): boolean {
+    if (!ledge) return moves.findEdge(this.#edge, ground, aim - heading);
+    return ledgeMoves.findBank(this.#edge, this.#rig, this.#manner, ground);
+  }
+
+  #choose(around: Situation, aimed: boolean, stance: moves.Stance): Doing {
     const { suppressed, pinned, working, dugIn, gun, ledge } = around;
     const atGun = gun !== Gun.packed && this.#manner.setsUp;
     const handles = gun === Gun.ready ? "ready" : "mount";
+    const ducks = dugIn || typeof stance === "object";
     if (ledge && ledge.climbed > 0) {
       if (ledge.climbed < 1) return "climb";
       if (atGun && !pinned && !ledge.below) return handles;
@@ -183,8 +211,8 @@ export class Soldier implements Actor<Pose> {
     }
     // With a ledge, only those who stay on the floor set it up down there.
     if (atGun && (!ledge || this.#manner.planted)) {
-      if (pinned) return dugIn || gun !== Gun.ready ? "huddle" : "prone";
-      return handles;
+      if (pinned && ducks) return "huddle";
+      return pinned && handles === "ready" ? "prone" : handles;
     }
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
@@ -204,8 +232,11 @@ export class Soldier implements Actor<Pose> {
     const reloads = this.#shots % every === 0 && ago > from && ago < to;
     if (!below && !reloads && aimed) return pinned ? "blind" : "brace";
     if (!below && !reloads && !suppressed && !pinned) return "watch";
+    // Nobody sits down next to a gun that stays up there.
+    const besideGun = typeof this.#stance === "object";
+    const all: Hiding[] = besideGun ? ["crouch"] : ["crouch", "sit", "along"];
     // Whatever is on the back would show over the edge.
-    const ways: Hiding[] = this.#manner.pack > 0.2 ? ["along"] : ["crouch", "sit", "along"];
+    const ways: Hiding[] = this.#manner.pack > 0.2 ? ["along"] : all;
     if (this.#doing !== "hide") {
       this.#hiding = (reloads ? ways[0] : ways[this.#id % ways.length]) ?? "along";
     }
@@ -276,6 +307,9 @@ export class Soldier implements Actor<Pose> {
       case "kneel":
         return moves.kneel(rig, manner, moment);
       case "huddle":
+        if (typeof this.#stance === "object") {
+          return moves.shelter(rig, manner, this.#stance, moment);
+        }
         return { ...moves.huddle(rig, manner, seconds), bipod: up };
       case "prone":
         return moves.prone(rig, manner, moment);
@@ -290,23 +324,32 @@ export class Soldier implements Actor<Pose> {
       case "brace":
         return ledgeMoves.brace(rig, manner, moment, this.#suppressed);
       case "blind":
-        return { ...ledgeMoves.blind(rig, manner, moment), bipod: up };
+        return this.#atBank({ ...ledgeMoves.blind(rig, manner, moment), bipod: up });
       case "hide": {
         const p =
           this.#hiding === "crouch"
             ? ledgeMoves.crouch(rig, manner, seconds)
             : ledgeMoves.sit(rig, manner, seconds, this.#hiding === "along");
-        return { ...p, bipod: up };
+        const hidden = this.#atBank({ ...p, bipod: up });
+        // Lets go of a gun that stays up there, and covers the head instead.
+        hidden.cover = hidden.rest;
+        return hidden;
       }
       case "mount":
       case "ready":
         if (this.#ledge?.climbed === 1) {
-          return ledgeMoves.mount(rig, manner, up, moment, this.#suppressed);
+          return this.#atBank(ledgeMoves.mount(rig, manner, up, moment, this.#suppressed));
         }
         return this.#doing === "ready"
           ? moves.man(rig, manner, this.#stance, moment)
           : moves.mount(rig, manner, up, this.#stance, moment);
     }
+  }
+
+  /** On the ledge the gun stands on the bank, if there is one. */
+  #atBank(p: Pose): Pose {
+    if (typeof this.#stance !== "object") return p;
+    return ledgeMoves.restOn(p, this.#stance, this.#turned, this.#gunUp);
   }
 
   die({ dugIn }: Situation): (age: number) => Pose {

@@ -41,7 +41,9 @@ pub enum Query {
     /// Where units of a player would take up position if they were sent
     /// somewhere: x and z in centimetres and the protection there in percent,
     /// or -1 for those who do not use cover, then the id of who would stand
-    /// there. The rest is as in `Action::Move`.
+    /// there. Then the way that a gun with an arc would be set up, as x and z in
+    /// hundredths or twice 0, and whether it would rest on an edge. The rest is
+    /// as in `Action::Move`.
     Places {
         player: PlayerId,
         units: Vec<UnitId>,
@@ -125,9 +127,11 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             queue,
         } => {
             let (to, facing) = (Vec2::from_cm(*to_cm), way_towards(*to_cm, *towards_cm));
-            for (at, protection, who) in world.preview_move(*player, units, to, facing, *queue) {
-                out.extend(at.to_cm());
-                out.extend([protection.unwrap_or(-1), who.0 as i32]);
+            for place in world.preview_move(*player, units, to, facing, *queue) {
+                out.extend(place.at.to_cm());
+                out.extend([place.protection.unwrap_or(-1), place.who.0 as i32]);
+                out.extend(place.gun.unwrap_or(Vec2::ZERO).to_cm());
+                out.push(place.rests.into());
             }
         }
         Query::Cover { unit, at_cm, reach } => {
@@ -663,8 +667,12 @@ mod tests {
 
         let ask = r#"{"places":{"player":0,"units":[0,1],"to_cm":[4500,4300]}}"#;
         let places = numbers(&world, ask);
-        let protection: Vec<i32> = places.chunks(4).map(|p| p[2]).collect();
-        assert_eq!(places.len(), 5 * 4);
+        let protection: Vec<i32> = places.chunks(7).map(|p| p[2]).collect();
+        assert_eq!(places.len(), 5 * 7);
+        assert!(
+            places.chunks(7).all(|p| p[4..] == [0, 0, 0]),
+            "they have no gun"
+        );
         assert!(protection[..4].iter().all(|p| *p > 50), "{protection:?}");
         assert_eq!(protection[4], -1, "tanks do not use cover");
         let others = r#"{"places":{"player":1,"units":[0],"to_cm":[4500,4300]}}"#;
@@ -690,9 +698,9 @@ mod tests {
             let ask =
                 format!(r#"{{"places":{{"player":0,"units":[0],"to_cm":[4500,4500]{more}}}}}"#);
             let places = numbers(&world, &ask);
-            assert_eq!(places.len(), 4 * 4);
+            assert_eq!(places.len(), 4 * 7);
             [0, 1].map(|axis| {
-                let at = || places.chunks(4).map(|p| p[axis]);
+                let at = || places.chunks(7).map(|p| p[axis]);
                 at().max().unwrap() - at().min().unwrap()
             })
         };
@@ -730,8 +738,8 @@ mod tests {
                 towards_cm,
             };
             assert!(w.apply(PlayerId(0), &order));
-            assert_eq!(shown.len(), 4 * w.entities().len());
-            for place in shown.chunks(4) {
+            assert_eq!(shown.len(), 7 * w.entities().len());
+            for place in shown.chunks(7) {
                 let who = w.entities().iter().find(|e| e.id.0 as i32 == place[3]);
                 assert_eq!(who.unwrap().goal.unwrap().to_cm(), place[..2]);
             }

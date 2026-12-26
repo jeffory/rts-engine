@@ -67,7 +67,8 @@ pub const DATA: &str = r#"{
             "range_cm": 6000, "near_percent": 35, "far_percent": 10, "burst": 12,
             "burst_gap_ms": 100, "reload_ms": 1000, "damage": 25, "penetration": 14,
             "suppression": 40, "suppression_radius_cm": 600, "setup_ms": 2000,
-            "pack_ms": 1000, "arc_deg": 90
+            "pack_ms": 1000, "arc_deg": 90,
+            "rest": { "setup_percent": 50, "hit_percent": 150 }
         },
         "cannon": {
             "range_cm": 6000, "near_percent": 80, "far_percent": 50, "reload_ms": 4000,

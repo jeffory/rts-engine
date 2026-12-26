@@ -19,10 +19,11 @@ pub const HEADER_WORDS: usize = 6;
 /// and 16 for being inside a structure. In the three bits above them is what the
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
 /// build and 5 to go inside a structure. State is health in percent, rounded up |
-/// suppression in percent << 8 | weapon << 16, where 255 is none | how far that
-/// is set up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points,
-/// written like facing. For a gun that is not packed it is the middle of its
-/// arc, and for everyone else the same as facing.
+/// suppression in percent << 8 | 1 << 15 if their gun rests on an edge | weapon
+/// << 16, where 255 is none | how far that is set up, from 0 to 63, << 24 |
+/// `Stage` << 30. Turret is the way it points, written like facing. For a gun
+/// that is not packed it is the middle of its arc, and for everyone else the same
+/// as facing.
 pub const COLUMNS: usize = 8;
 /// The events come after the columns: type | weapon << 8 | hit << 16, tick,
 /// entity, then x and z of where it began, x and z of where it ended, all raw
@@ -77,6 +78,7 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
         let (stage, done) = world.gun_of(e, 63);
         health
             | (unit.suppression / 10) << 8
+            | i32::from(world.is_resting(e)) << 15
             | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16
             | i32::from(done) << 24
             | (stage as i32) << 30
@@ -338,6 +340,29 @@ mod tests {
         crate::testing::battle::go(&mut world, 0, unit, [9_000, 5_000], false);
         let (stage, done, _) = after(&mut world, 10);
         assert_eq!((stage, done), (3, 31));
+    }
+
+    #[test]
+    fn a_gun_that_rests_on_an_edge_has_a_flag() {
+        for (height, rests) in [(0, false), (120, true)] {
+            let data = GameData::from_json(crate::testing::DATA).unwrap();
+            let gunners = data.find_unit("gunners").unwrap();
+            let mut terrain = Terrain::flat(128);
+            for x in 50..70 {
+                terrain.build_wall(x, 51, height);
+            }
+            let mut world = World::new(data, terrain, 1);
+            world.spawn_unit(PlayerId(0), gunners, Vec2::from_cm([6_050, 5_050]));
+            let mut out = Vec::new();
+            for _ in 0..5 {
+                world.step();
+            }
+            write_snapshot(&world, &[], &mut out);
+            let n = world.entities().len();
+            let state = &out[HEADER_WORDS + 6 * n..][..n];
+            let flags: Vec<bool> = state.iter().map(|s| s & 1 << 15 != 0).collect();
+            assert_eq!(flags, [rests, false, false]);
+        }
     }
 
     #[test]

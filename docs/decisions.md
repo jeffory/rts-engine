@@ -788,7 +788,7 @@ It works for every kind of structure, as all of them have a height and a health 
 
 **Before an order, a second line in amber shows how far they could shoot from there.** The present one stays, but weaker. The places are those that the simulation answers for the cover preview, and it now says who would get which. That matters because a machine gunner reaches further than the riflemen beside him. The next answer takes up to 60 milliseconds, and meanwhile the outline moves along with the mouse. Over an enemy there is no such line, since a click there attacks.
 
-**A machine gun's arc points the way of the drag, or else the way that the squad comes.** This is also what the simulation does.
+**A machine gun's arc points the way in which the gun will be set up.** The simulation says that with the places: towards the drag, or the last enemy, or the way that the squad comes, and a little aside where the gun can be rested on an edge. The page only turns it along with the drag until the next answer is there. A test compares the answer with where the gun points in the end, also round a wall and after orders that were already given.
 
 **In a bunker every weapon counts from its own opening and from every free one,** because whoever has nobody to shoot at goes to another opening. This replaces the arc that was always drawn 11 metres from the walls, which was only good for the direction. A bunker that is about to be built shows it for the weapons of the engineers who are selected, as nobody else is known to go in.
 
@@ -817,8 +817,6 @@ With no range on the ground, the difference is smaller than that between two run
 Known limits:
 
 - The line is only about distance and arc. Ground behind a ridge or a wall lies inside of it, even if nobody can hit it from there.
-- Without a drag the arc of a machine gun is shown for the straight way to the place. If the route goes round something, the gun ends up looking another way.
-- With Shift, the arc still starts from where they are now, and not from where the orders before it end.
 
 ## Making way for bunkers and trenches
 
@@ -996,6 +994,44 @@ With 3.5 and 2 s for the machine gun and 5 and 3 s for the mortar, the player of
 | All others | | 100% | 100% |
 
 **Soldiers who stand beside a trench now get into it under fire.** Before, they chose a place in there and then stood still, for as long as nobody gave them an order. A squad without an order has no route, and without one nobody looked for a way that has to be climbed. With guns this became worse, because the gunner packed up for it and never set up again. Such members now look for the way themselves, as all do at the end of a route. When this was measured, the defenders in `gap-held` won 74 of 100 with it, instead of 62, and `hold-the-gap` stayed where it was. The tank there did not stay behind the trench yet.
+
+### Guns on edges
+
+**A machine gun rests on whatever edge is in front of its gunner.** An edge is where the ground rises by 0.5 to 2.4 m within a metre, and then no further. So the banks of trenches, ruins, wrecks and the roofs of bunkers are all found in the same way, as cover is, and no map marks any place (`edge_cm` in `cover.rs`). A wall that goes on rising is no edge, because nobody could look over it.
+
+**The gun is ready in 60% of the time there, and hits 1.2 times as often** (`rest` in `data/weapons.json`). Both can be felt: 1.8 s instead of 3 s to set up. It does not reach further, and does not protect its gunner better, since the edge itself already does that. What it gains is lost as soon as the edge is blown away.
+
+**The player's direction comes first, and the edge second.** The gun is turned aside by up to 22 degrees to lie on an edge. It was 40 at first. Then an enemy a little to the other side was outside its arc, and the gun had to be set up again in the open while he came closer.
+
+**The gunner gets the best place for the gun, and the others stand round him.** An edge is worth as much as 25% more protection when he chooses. He looks for one towards the front that the player chose by dragging, or else towards the last enemy, or else ahead. A squad therefore remembers which way that was, also long after a fight. With engineers or riflemen nothing changes.
+
+**When the enemy comes from the other side, the gunner goes to the edge there.** Nobody leaves a gun that is ready for a slightly better place. But a gun that has to be turned round starts again anyway, so that is the moment to go. The longer he has worked on it, the more another place must offer. Before, he turned the gun where he stood and fired from the wrong bank, without an edge.
+
+**A step of up to 5 m does not change where the enemy is expected.** Otherwise somebody who is moved a little to the back of the trench would look backwards from then on.
+
+**The preview shows a short bar on the edge and a line the way the gun will point.** It takes the place of the arrow for that one soldier. The dots alone cannot say it, because two places with the same cover differ in this. A picture of a gun was the alternative, but it hides the ground that the player is judging.
+
+**In a trench the gunner uses the ledge like everybody else.** He climbs up with the gun and stands it on the bank, 1.3 m above his feet. When he is pinned down or a vehicle drives over him he goes below the edge, and the gun stays up there and points where it did. The picture measures the edge from where he is drawn, because that is up to 0.9 m beside the place that the simulation has for him. Handling the gun comes before the poses of the ledge, and ducking under a vehicle before both.
+
+**A wooden box is only there where nobody could reach the top.** That is a trench one cell wide, which has no room for a ledge, or the wall of a ruin that is higher than 1.45 m. The box is as high as he needs, is drawn only while somebody uses it, and all of them are one draw call. In five scenarios that ran for 100 seconds each there was not a single one. The alternatives were to make trenches shallower, which changes cover for everybody, or to lift him without a reason that can be seen. Behind a wreck he reaches the top from the ground, and behind something low he bends his knees or kneels. The simulation knows nothing of the box.
+
+**The figure looks for the edge in the same heights as the simulation.** So the legs of the gun stand on it wherever it is and however high. When he is pinned down he ducks behind it and leaves the gun up there.
+
+**One bit in the snapshot says that a gun is on an edge.** The flags are all in use, so it took the highest bit beside suppression, which is a percentage and never needs it.
+
+**The advantage was chosen by measuring.** The duel is a machine gun squad in a trench against rifle squads that attack it from the front over 87 m of open ground. "Before" is the game before guns had to be set up, and "without" is this version without any gain from an edge:
+
+| Scenario | Wanted | Before | Without | Hits x 1.2 | Hits x 1.3 |
+| --- | --- | --- | --- | --- | --- |
+| `hold-the-gap`, 300 seeds | 70 to 100% | 82% | 82% | 81% | 81% |
+| `gap-held`, 200 seeds | 60 to 100% | 73% | 81% | 78% | 84% |
+| Duel with 2 squads, 200 seeds | | | 78% | 99% | 100% |
+| Duel with 3 squads, 200 seeds | | | 2% | 28% | 51% |
+| Duel with 4 squads, 200 seeds | | | 0% | 2% | 7% |
+
+In a large battle the edge decides little, and the differences there are hardly more than chance. For the one gun in front of which the enemy runs it decides a lot, and that is what it is for. It took 1.2 because one squad should not hold off three of them every other time. With 1.3 the 20 seeds that `check.sh` uses for `hold-the-gap` also gave only 60%, although 300 others gave 81%. The other sixteen scenarios of combat and movement give the same results as before over 40 seeds, but for `frontal-assault` with 97% instead of 100%.
+
+These battles were fought before vehicles could reverse and had thinner armour behind. With that and with making way for sites, two of them were measured again over 240 seeds, without anything about guns and with all of it. The player of `gap-held` won 177 and now wins 192. The idle player of `hold-the-gap` lost 202 and now loses 182, which is 76%. So guns now help whoever defends a little. Both are within what is wanted, but `check.sh` looks at only 20 seeds of `hold-the-gap`, and with 76% these can fall below 70% by chance after some other change.
 
 ## Things to remember
 

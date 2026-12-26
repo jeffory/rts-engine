@@ -63,7 +63,7 @@ export class View {
     });
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
-    this.units = new UnitView(kinds, weapons, this.terrain.ledges);
+    this.units = new UnitView(kinds, weapons, this.terrain);
     this.effects = new Effects(
       this.ground,
       SUN_DIRECTION,

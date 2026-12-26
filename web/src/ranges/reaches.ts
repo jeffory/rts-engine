@@ -179,15 +179,15 @@ export function membersOf(frame: Frame, unit: number): Member[] {
 
 /**
  * What units would reach from their places after an order. The mouse may have
- * moved on `by` some way since the simulation was asked for them. They look
- * `towards` some heading, or the way that they come from here.
+ * moved on `by` some way since the simulation was asked for them, and `turn` is
+ * how far the direction that it draws has turned meanwhile, in radians.
  */
 export function addPlaces(
   out: Reaches,
   frame: Frame,
   weapons: readonly WeaponKind[],
-  places: readonly Pick<Place, "x" | "z" | "who">[],
-  { by, towards }: { by: Ground; towards: number | undefined },
+  places: readonly Pick<Place, "x" | "z" | "who" | "gun">[],
+  { by, turn }: { by: Ground; turn: number },
 ): void {
   const placeOf = new Map(places.map((place) => [place.who, place]));
   for (let i = 0; i < frame.count; i++) {
@@ -195,10 +195,8 @@ export function addPlaces(
     const weapon = weaponIn(frame.state[i] ?? 0);
     const kind = weapons[weapon];
     if (!place || !canShoot(kind)) continue;
-    const [x, z] = [place.x + by.x, place.z + by.z];
     out.carry(weapon);
-    const come = Math.atan2(x - (frame.x[i] ?? 0), (frame.z[i] ?? 0) - z);
-    out.add(kind, weapon, x, z, towards ?? come);
+    out.add(kind, weapon, place.x + by.x, place.z + by.z, (place.gun ?? 0) + turn);
   }
 }
 

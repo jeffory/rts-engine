@@ -1,6 +1,6 @@
 /** What soldiers do, as poses that depend on time or on the distance gone. */
 
-import { type Changes, type Foot, mix, type Pose, pose } from "./pose.ts";
+import { type Changes, type Foot, legsUnder, mix, mixFeet, type Pose, pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
 
 const clamp = (x: number): number => Math.min(1, Math.max(0, x));
@@ -353,11 +353,46 @@ export function prone(rig: Rig, manner: Manner, { shot, seconds, up = 0 }: Momen
   return p;
 }
 
+/** Where a gun stands on an edge: metres from its gunner, and above their feet. */
+export interface Edge {
+  right: number;
+  ahead: number;
+  high: number;
+}
+
+/** Like `edge_cm` in `crates/sim/src/cover.rs`, but for the ground as it is drawn. */
+const [LEAST_EDGE_M, EDGE_REACH_M, LOOKS_EVERY_M] = [0.45, 1.6, 0.05];
+/** So far from the rim the legs of the gun stand on it. */
+const ON_EDGE_M = 0.25;
+
+/** Looks for an edge in some direction, in radians to the right of ahead. */
+export function findEdge(
+  out: Edge,
+  ground: (right: number, ahead: number) => number,
+  way: number,
+): boolean {
+  const [sin, cos] = [Math.sin(way), Math.cos(way)];
+  for (let far = LOOKS_EVERY_M; far < EDGE_REACH_M; far += LOOKS_EVERY_M) {
+    if (ground(sin * far, cos * far) < LEAST_EDGE_M) continue;
+    [out.right, out.ahead] = [sin * (far + ON_EDGE_M), cos * (far + ON_EDGE_M)];
+    out.high = ground(out.right, out.ahead);
+    return out.high >= LEAST_EDGE_M;
+  }
+  return false;
+}
+
+/** Puts something at the rim, below where the gun stands. */
+export function rimOf<T extends { right: number; ahead: number }>(out: T, edge: Edge): T {
+  const share = 1 - ON_EDGE_M / Math.hypot(edge.right, edge.ahead);
+  [out.right, out.ahead] = [edge.right * share, edge.ahead * share];
+  return out;
+}
+
 /**
- * How someone handles a gun: they lie down behind it, lie there already, or stay
- * on their feet because there is no room for that.
+ * How someone handles a gun: they lie down behind it, lie there already, stay on
+ * their feet because there is no room for that, or stand it on an edge.
  */
-export type Stance = "down" | "lying" | "upright";
+export type Stance = "down" | "lying" | "upright" | Edge;
 
 /** Metres from the middle of someone who lies behind a gun to its legs. */
 const GUN_AHEAD_M = 0.95;
@@ -403,6 +438,7 @@ export function mount(
     p.bend += 0.12 * smooth(0.65, 0.75, done) * (1 - smooth(0.88, 1, done));
     return p;
   }
+  if (typeof stance === "object") return putUp(rig, manner, done, stance, moment);
   const lying = (bipod: number, rest: number) => () => behind(rig, manner, bipod, rest);
   if (stance === "lying") {
     return through(done, [0, lying(0, 0)], [0.45, lying(1, 0)], [0.8, lying(1, 1)]);
@@ -425,6 +461,7 @@ export function mount(
 /** Behind a gun that is set up. */
 export function man(rig: Rig, manner: Manner, stance: Stance, moment: Moment): Pose {
   if (manner.planted) return kneel(rig, manner, moment);
+  if (typeof stance === "object") return atEdge(rig, manner, stance, moment);
   if (stance === "upright") return { ...aim(rig, manner, moment), bipod: 1 };
   const p = behind(rig, manner, 1, 1);
   const { shot, seconds } = moment;
@@ -432,6 +469,96 @@ export function man(rig: Rig, manner: Manner, stance: Stance, moment: Moment): P
   p.nod += 0.015 * Math.sin(seconds * 1.7);
   p.back += 0.05 * kick;
   p.ahead -= 0.025 * kick;
+  return p;
+}
+
+/** Where the legs of the gun are for someone who holds it to the shoulder. */
+const shouldered = new WeakMap<Rig, Edge>();
+function atShoulder(rig: Rig, manner: Manner): Edge {
+  let legs = shouldered.get(rig);
+  if (!legs) {
+    legs = legsUnder(rig, aim(rig, manner, { shot: NO_SHOT, seconds: 0 }));
+    shouldered.set(rig, legs);
+  }
+  return legs;
+}
+
+/** They can shoot over something this high. It is the bank above the ledge in a trench. */
+const REACH_M = 1.3;
+/** For less than this nobody builds a step. They hold the gun a little higher. */
+const LEAST_STEP_M = 0.15;
+
+/** How high a step has to be for someone to see over an edge, in metres. */
+export function stepFor({ high }: Edge): number {
+  const step = high - REACH_M;
+  return step < LEAST_STEP_M ? 0 : step;
+}
+
+/** Nobody can go lower than this without lifting their feet. */
+const LOWEST_M = 0.4;
+
+/** Moves someone over, feet and all. */
+function shift(p: Pose, right: number, ahead: number, up: number): Pose {
+  p.side += right;
+  p.ahead += ahead;
+  p.up += up;
+  for (const foot of [p.left, p.right]) {
+    foot.x += right;
+    foot.ahead += ahead;
+    foot.lift += up;
+  }
+  return p;
+}
+
+/** Goes to where the gun is that stands on an edge, and up onto a step for it. */
+function goBehind(rig: Rig, manner: Manner, edge: Edge, p: Pose, up: number): Pose {
+  const legs = atShoulder(rig, manner);
+  [p.restRight, p.restAhead, p.restHigh] = [edge.right, edge.ahead, edge.high];
+  return shift(p, edge.right - legs.right, edge.ahead - legs.ahead, up);
+}
+
+/** Behind a gun that stands on an edge, however high that is. */
+function atEdge(rig: Rig, manner: Manner, edge: Edge, moment: Moment, onStep = 1): Pose {
+  const p = aim(rig, manner, moment);
+  const step = stepFor(edge);
+  const higher = edge.high - step - atShoulder(rig, manner).high;
+  const low = Math.min(LOWEST_M, Math.max(0, -higher));
+  // Straightens up behind something high, and brings the gun up to it.
+  const tall = Math.min(1, Math.max(0, higher) / 0.3);
+  p.up += 0.05 * tall;
+  p.heave += manner.low * tall;
+  const bent = knees(rig);
+  p.up -= low;
+  p.left = mixFeet(p.left, bent.left, low / LOWEST_M);
+  p.right = mixFeet(p.right, bent.right, low / LOWEST_M);
+  // There is a wall in front of the knee.
+  p.left.ahead -= 0.25 * low;
+  [p.bipod, p.rest] = [1, 1];
+  return goBehind(rig, manner, edge, p, onStep * step);
+}
+
+/** Puts a gun up on an edge, or takes it down again. */
+function putUp(rig: Rig, manner: Manner, done: number, edge: Edge, moment: Moment): Pose {
+  const there = atEdge(rig, manner, edge, moment, 0);
+  const p = mix(stand(rig, manner, 0), there, smooth(0.25, 0.9, done));
+  [p.restRight, p.restAhead, p.restHigh] = [edge.right, edge.ahead, edge.high];
+  [p.bipod, p.rest] = [smooth(0.4, 0.65, done), smooth(0.6, 0.9, done)];
+  // Up onto the step, one foot after the other.
+  const step = stepFor(edge);
+  p.up += step * smooth(0.15, 0.55, done);
+  p.left.lift += step * smooth(0.12, 0.32, done);
+  p.right.lift += step * smooth(0.32, 0.55, done);
+  return p;
+}
+
+/** Head down behind an edge, while the gun stays up there. */
+export function shelter(rig: Rig, manner: Manner, edge: Edge, moment: Moment): Pose {
+  const { seconds, up = 1 } = moment;
+  const step = stepFor(edge) * smooth(0.15, 0.55, up);
+  const p = goBehind(rig, manner, edge, huddle(rig, manner, seconds), step);
+  [p.bipod, p.rest] = [smooth(0.4, 0.65, up), smooth(0.6, 0.9, up)];
+  // Lets go of it, and covers the head instead.
+  p.cover = p.rest;
   return p;
 }
 

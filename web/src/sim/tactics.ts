@@ -21,13 +21,21 @@ export function decodeWorth(buffer: ArrayBuffer): Worth[] {
 export interface Place extends Worth {
   /** The id of the entity. */
   who: number;
+  /** Which way their gun would be set up, in radians, if it has an arc. */
+  gun?: number | undefined;
+  /** Whether it would rest on an edge. */
+  rests: boolean;
 }
 
 export function decodePlaces(buffer: ArrayBuffer): Place[] {
   const words = new Int32Array(buffer);
-  return Array.from({ length: words.length / 4 }, (_, i) => {
-    const [x = 0, z = 0, value = 0, who = 0] = words.subarray(4 * i, 4 * i + 4);
-    return { x: x / 100, z: z / 100, value, who };
+  return Array.from({ length: words.length / 7 }, (_, i) => {
+    const [x = 0, z = 0, value = 0, who = 0, east = 0, south = 0, rests = 0] = words.subarray(
+      7 * i,
+      7 * i + 7,
+    );
+    const gun = east === 0 && south === 0 ? undefined : Math.atan2(east, -south);
+    return { x: x / 100, z: z / 100, value, who, gun, rests: rests === 1 };
   });
 }
 

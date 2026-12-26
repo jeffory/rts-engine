@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
-import { incline, place, tilt, underfoot, uneven } from "./place.ts";
+import { around, incline, place, tilt, underfoot, uneven } from "./place.ts";
 
 /** Ground whose height is a function of the place. */
 const ground = (height: (x: number, z: number) => number) => ({
@@ -39,6 +39,14 @@ describe("placing something", () => {
       expect(Math.abs(matrix.elements[13] ?? 9)).toBeLessThan(0.05);
     }
   });
+});
+
+test("how high the ground is around someone counts from where they stand", () => {
+  // On a ledge 1 m above the floor of the trench, looking west to its wall.
+  const higher = around(TRENCH, -EAST, 10.4, 5, -0.6);
+  expect(higher(0, 0.2)).toBeCloseTo(-1, 6);
+  expect(higher(0, 0.5)).toBeCloseTo(0.6, 6);
+  expect(around(TRENCH, -EAST, 10.4, 5)(0, 0.5)).toBeCloseTo(1.6, 6);
 });
 
 describe("a foot", () => {

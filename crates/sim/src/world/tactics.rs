@@ -1,11 +1,13 @@
 //! What squads do without being told: stopping to fight, and taking cover.
 
+use super::guns::READY;
 use super::orders::heading;
 use super::{Order, Unit, World};
 use crate::command::{PlayerId, UnitId};
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::nav::NavGrid;
 use alloc::vec::Vec;
 
@@ -16,7 +18,7 @@ pub(super) const POST_REACH: i32 = 6;
 const PER_METRE: i32 = 4;
 /// Nobody moves again for an improvement smaller than this.
 const WORTH_MOVING: i32 = 12;
-/// Nor does anyone pack up a gun for one smaller than this.
+/// Nor does anyone leave a gun that is ready for one smaller than this.
 const WORTH_PACKING: i32 = 40;
 /// How often a squad looks for better places.
 const COVER_TICKS: u32 = 40;
@@ -44,6 +46,17 @@ pub(super) struct Threat {
 /// The protection each cell around a point gives from what is known.
 pub(super) struct Ground {
     cells: Vec<(Vec2, i32)>,
+}
+
+/// Someone who looks for a place.
+pub(super) struct Seeker {
+    pub kind: UnitKindId,
+    /// It has to be possible to walk there straight from here.
+    pub from: Vec2,
+    /// Their number, if they are there already. Their own claim is no obstacle.
+    pub me: Option<usize>,
+    /// The way to cover with a gun, if they have one that likes an edge.
+    pub rest: Option<Vec2>,
 }
 
 impl Unit {
@@ -149,32 +162,38 @@ impl World {
         self.judge_ground(unit, at, ahead, reach).cells
     }
 
-    /// The best free place near an ideal one that can be walked to straight
-    /// from a point, and what it is worth. A claim of `me` is no obstacle.
+    /// The best free place near an ideal one, and what it is worth.
     pub(super) fn best_place(
         &self,
         ground: &Ground,
-        kind: UnitKindId,
         ideal: Vec2,
-        from: Vec2,
         claims: &Crowd,
-        me: Option<usize>,
+        seeker: &Seeker,
     ) -> Option<(Vec2, i32)> {
+        let &Seeker {
+            kind,
+            from,
+            me,
+            rest,
+        } = seeker;
         let grid = self.grid(kind);
         let radius = self.data.unit(kind).radius;
         let mut choice: Vec<(i32, usize)> = Vec::new();
+        // The ideal place itself need not be in the middle of its cell.
+        let exact = |centre: Vec2| {
+            let own = grid.cell_at(centre) == grid.cell_at(ideal);
+            if own { ideal } else { centre }
+        };
         for (k, &(at, protection)) in ground.cells.iter().enumerate() {
             let away = (at - ideal).length();
             if away <= Fx::from_int(POST_REACH) {
-                choice.push((worth(protection, away), k));
+                let edge = rest.map_or(0, |way| self.edge_worth(exact(at), way));
+                choice.push((worth(protection, away) + edge, k));
             }
         }
         choice.sort_unstable_by_key(|&(worth, k)| (core::cmp::Reverse(worth), k));
         choice.into_iter().find_map(|(worth, k)| {
-            // The ideal place itself need not be in the middle of its cell.
-            let centre = ground.cells[k].0;
-            let own = grid.cell_at(centre) == grid.cell_at(ideal);
-            let at = if own { ideal } else { centre };
+            let at = exact(ground.cells[k].0);
             let good = grid.fits(grid.cell_at(at))
                 && claims.near(at, radius).all(|c| Some(c.tag) == me)
                 && grid.straight(from, at, true)
@@ -222,8 +241,13 @@ impl World {
         let gone: Vec<bool> = units.iter().map(|u| u.members.is_empty()).collect();
         let now = self.tick;
         for unit in &mut self.units {
+            let last = unit.last_threat();
             unit.threats
                 .retain(|t| !gone[usize::from(t.unit.0)] && t.seen + FORGET_TICKS > now);
+            // The next ones will probably come from there as well.
+            if let (true, Some(at), Some(_)) = (unit.threats.is_empty(), last, unit.ahead.0) {
+                unit.ahead = Added(Some(heading(unit.post, at)));
+            }
         }
     }
 
@@ -307,14 +331,20 @@ impl World {
             let e = self.index_of(self.units[i].members[m]);
             let me = &self.entities[e];
             let now = me.goal.or(me.spot).unwrap_or(me.pos);
-            let here = self.protection_at(now, &dangers);
-            let better = self.best_place(&ground, kind, now, me.pos, &claims, Some(e));
-            let worth_it = here
-                + if me.set_up > 0 {
-                    WORTH_PACKING
-                } else {
-                    WORTH_MOVING
-                };
+            let gun = self.can_rest(me);
+            let rest = gun.then(|| self.front_for_gun(i, now).unwrap_or(ahead));
+            let here =
+                self.protection_at(now, &dangers) + rest.map_or(0, |way| self.edge_worth(now, way));
+            let seeker = Seeker {
+                kind,
+                from: me.pos,
+                me: Some(e),
+                rest,
+            };
+            let better = self.best_place(&ground, now, &claims, &seeker);
+            // What they have done to set it up would be lost.
+            let lost = (WORTH_PACKING - WORTH_MOVING) * i32::from(me.set_up) / i32::from(READY);
+            let worth_it = here + WORTH_MOVING + lost;
             if let Some((at, _)) = better.filter(|(_, worth)| *worth >= worth_it) {
                 self.entities[e].head_for(Some(at));
                 claims.add(Circle {
@@ -436,13 +466,14 @@ mod tests {
         let squad = spawn(&mut w, 0, "squad", [12_800, 20_000]);
         let to = [12_800, 13_200];
         let ask = |w: &World| w.preview_move(PlayerId(0), &[squad], Vec2::from_cm(to), None, false);
-        let before = ask(&w);
+        let before: Vec<Vec2> = ask(&w).iter().map(|p| p.at).collect();
         for x in [12_300, 12_800, 13_300] {
             let enemy = spawn(&mut w, 1, "squad", [x, 2_000]);
             go(&mut w, 1, enemy, [x, 12_800], false);
         }
         run(&mut w, 1);
-        assert_eq!(before, ask(&w));
+        let after: Vec<Vec2> = ask(&w).iter().map(|p| p.at).collect();
+        assert_eq!(before, after);
     }
 
     #[test]
@@ -575,20 +606,16 @@ mod tests {
         let to = Vec2::from_cm([12_800, 13_100]);
         let mut preview = w.preview_move(PlayerId(0), &[squad], to, None, false);
         assert_eq!(preview.len(), 4);
-        assert!(
-            preview
-                .iter()
-                .all(|(_, protection, _)| protection.unwrap() > 60)
-        );
+        assert!(preview.iter().all(|place| place.protection.unwrap() > 60));
         go(&mut w, 0, squad, [12_800, 13_100], false);
         let mut goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
         goals.sort_by_key(|p| p.to_cm());
-        preview.sort_by_key(|(p, ..)| p.to_cm());
-        assert_eq!(goals, preview.iter().map(|p| p.0).collect::<Vec<_>>());
+        preview.sort_by_key(|p| p.at.to_cm());
+        assert_eq!(goals, preview.iter().map(|p| p.at).collect::<Vec<_>>());
         // In the open there is nothing to show.
         let to = Vec2::from_cm([12_800, 18_000]);
         let open = w.preview_move(PlayerId(0), &[squad], to, None, false);
-        assert!(open.iter().all(|(_, protection, _)| *protection == Some(0)));
+        assert!(open.iter().all(|place| place.protection == Some(0)));
     }
 
     #[test]

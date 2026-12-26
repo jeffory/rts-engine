@@ -22,7 +22,8 @@
     "suppression_radius_cm": 700,
     "setup_ms": 3000,
     "pack_ms": 1500,
-    "arc_deg": 90
+    "arc_deg": 90,
+    "rest": { "setup_percent": 60, "hit_percent": 120 }
   },
   "autocannon": {
     "range_cm": 5500,

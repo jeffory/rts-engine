@@ -11,6 +11,7 @@ import {
   gunUpIn,
   isInside,
   isPinned,
+  isResting,
   isSuppressed,
   isWorking,
   kindIn,
@@ -20,6 +21,7 @@ import {
 import type { TerrainField } from "../terrain/field.ts";
 import { CreatureFigures } from "./creature/figures.ts";
 import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
+import { FiringSteps } from "./firing-steps.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
 import { around, place } from "./place.ts";
@@ -192,21 +194,25 @@ export class UnitView {
   readonly #frustum = new THREE.Frustum();
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
+  readonly #steps: FiringSteps;
   readonly #fallen: Fallen[] = [];
   readonly #ledges: Ledges;
   readonly #places: TrenchPlaces;
   readonly #vehicles: { x: number; z: number }[] = [];
   #frame = 0;
 
+  /** What the terrain knows of the timber in trenches. */
   constructor(
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
-    ledges: Ledges,
+    { ledges, wood }: { ledges: Ledges; wood: THREE.Material },
   ) {
     this.#ledges = ledges;
     this.#places = new TrenchPlaces(ledges);
     this.#kinds = kinds;
     this.#weapons = weapons;
+    this.#steps = new FiringSteps(wood);
+    this.object.add(this.#steps.mesh);
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
@@ -288,6 +294,7 @@ export class UnitView {
     for (const { mesh } of this.#figures.values()) mesh.count = 0;
     this.#places.start();
     this.#findVehicles(frame);
+    this.#steps.start();
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
@@ -320,9 +327,9 @@ export class UnitView {
       const { actor, figures } = this.#cast(id, walker, look);
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
-        const ledge = stay?.between ? this.#ledgeOf(stay) : undefined;
-        const around = situation(ground, x, z, heading, aim, packed, state, ledge);
-        actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
+        const now = situation(ground, x, z, heading, aim, packed, state, stay, walker.y);
+        if (stay?.between) now.ledge = this.#ledgeOf(stay);
+        actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
         walker.rest = undefined;
@@ -337,6 +344,7 @@ export class UnitView {
       const { rest } = walker;
       const above = rest ? 0 : walker.y - height;
       if (actor && figures) {
+        this.#standOn(actor, x, height, z, heading);
         const standing = { x, z, above, heading: heading + (actor.turned ?? 0), rest };
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
         walker.copy = figures.show(at, actor.pose(), ground, colour);
@@ -347,6 +355,7 @@ export class UnitView {
     }
     this.#drawFallen(ground, seconds);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
+    this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
     for (const [id, walker] of this.#walkers) {
       if (walker.seen !== this.#frame) this.#walkers.delete(id);
@@ -383,6 +392,20 @@ export class UnitView {
     if (!place?.between || !walker) return undefined;
     return { x: place.x, y: walker.y, z: place.z };
   };
+
+  /** Puts the step there that someone needs to see over an edge. */
+  #standOn({ step }: Actor<unknown>, x: number, y: number, z: number, heading: number): void {
+    if (!step) return;
+    const { right, ahead, high } = step;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const [dx, dz] = [right * cos + ahead * sin, right * sin - ahead * cos];
+    this.#steps.add(x + dx, y, z + dz, heading + Math.atan2(right, ahead), high);
+  }
+
+  /** Steps that gunners stand on now, for tests. */
+  get steps(): number {
+    return this.#steps.mesh.count;
+  }
 
   /** What someone is seen doing, for tests. */
   doing(entity: number): string | undefined {
@@ -514,8 +537,13 @@ function situation(
   aim: number,
   packed = 0,
   state = 0,
-  ledge?: Ledge,
+  stay?: Readonly<Place>,
+  y = 0,
 ): Situation {
+  // What someone rests a gun on is measured from where they are seen.
+  const higher = stay?.between
+    ? around(field, heading, stay.x, stay.z, y)
+    : around(field, heading, x, z);
   return {
     heading,
     aim,
@@ -523,9 +551,9 @@ function situation(
     pinned: isPinned(packed),
     working: isWorking(packed),
     dugIn: field.dugAt(x, z) > DUG_IN_M,
-    ledge,
     gun: gunIn(state),
     gunUp: gunUpIn(state),
-    ground: around(field, heading, x, z),
+    rests: isResting(state),
+    ground: higher,
   };
 }

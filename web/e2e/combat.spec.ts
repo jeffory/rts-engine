@@ -147,7 +147,50 @@ test("guns are seen being set up, and packed up before their team leaves", async
   expect((await guns()).map(({ x, z }) => [x, z])).toEqual(before.map(({ x, z }) => [x, z]));
   await step(page, 60);
   await all("packed", "run");
-  expect(await marks()).toEqual({ rings: 0 });
+  expect((await marks())?.rings).toBe(0);
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("a machine gun is rested on the edge of a trench", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 0);
+  const spawn = { kind: "machine_gun_squad", at_cm: [11800, 17500] as [number, number] };
+  await page.evaluate((spawn) => window.rts?.command(0, { spawn }), spawn);
+  await step(page, 1);
+  const shaders = await page.evaluate(() => window.rts?.cost().programs);
+  const gunner = async () => {
+    const all = await entities(page);
+    return all.filter(({ owner, weapon }) => owner === 0 && weapon === "machine_gun").at(-1);
+  };
+  const unit = (await gunner())?.unit ?? -1;
+  await page.evaluate((unit) => window.rts?.select([unit]), unit);
+  await page.evaluate(() => window.rts?.camera({ x: 118, z: 162, distance: 42, heading: 0 }));
+  // Only now is it known where that is on the page.
+  await page.evaluate(() => window.rts?.rendered());
+
+  // The edge is marked at the cursor before anybody goes there.
+  const there = await page.evaluate(() => window.rts?.onPage(118, 162));
+  await page.mouse.move(there?.x ?? 0, there?.y ?? 0);
+  const marks = () => page.evaluate(() => window.rts?.guns());
+  await expect.poll(async () => (await marks())?.edges).toBe(1);
+  const [first, ...others] = (await page.evaluate(() => window.rts?.coverPreview())) ?? [];
+  expect([first?.rests, others.some(({ rests }) => rests)]).toEqual([true, false]);
+  // The front is in the north.
+  expect(Math.abs(first?.gun ?? 9)).toBeLessThan(0.6);
+  await page.screenshot({ path: info.outputPath("edge-at-the-cursor.png") });
+
+  await page.mouse.click(there?.x ?? 0, there?.y ?? 0, { button: "right" });
+  for (let i = 0; i < 30 && (await gunner())?.gun !== "ready"; i++) await step(page, 20);
+  const seen = await gunner();
+  expect(seen).toMatchObject({ gun: "ready", doing: "ready", resting: true });
+  expect(
+    Math.hypot((seen?.x ?? 0) - (first?.x ?? 0), (seen?.z ?? 0) - (first?.z ?? 0)),
+  ).toBeLessThan(0.5);
+  // On the ledge he needs nothing else to stand on, and the bank is 1.3 m above it.
+  expect((seen?.muzzle.y ?? 0) - (seen?.drawn?.y ?? 9)).toBeGreaterThan(1.3);
+  expect((await marks())?.steps).toBe(0);
+  await expect(page.locator("#selection .doing")).toContainText("Gun ready on an edge");
+  await page.screenshot({ path: info.outputPath("rested.png") });
   expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
   expect(problems).toEqual([]);
 });

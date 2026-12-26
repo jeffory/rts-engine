@@ -27,7 +27,9 @@ export const orderIn = (packed: number): Order => (packed >>> 29) as Order;
 
 /** What one entry of the `state` column holds. The first two are in percent. */
 export const healthIn = (state: number): number => state & 0xff;
-export const suppressionIn = (state: number): number => (state >>> 8) & 0xff;
+export const suppressionIn = (state: number): number => (state >>> 8) & 0x7f;
+/** With their gun on the edge of a trench, a wall or the like. */
+export const isResting = (state: number): boolean => (state & (1 << 15)) !== 0;
 /** Index into `BattleInfo.weapons`, or 255 for nobody's. */
 export const weaponIn = (state: number): number => (state >>> 16) & 0xff;
 /** What is being done about a gun that has to be set up. */

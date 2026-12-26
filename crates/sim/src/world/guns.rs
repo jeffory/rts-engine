@@ -49,16 +49,24 @@ impl World {
             let target = me.target.map(|t| self.entities[self.index_of(t)].pos);
             let target = target.map(|at| heading(me.pos, at));
             let (look, aim) = self.stance(me, weapon, target);
-            let covered = me.berth.is_some() || weapon.covers(me.aim, look);
-            let step = step(weapon.setup);
-            let turn = self.data.unit(self.units[usize::from(me.unit.0)].kind);
-            let turn = turn.turn_per_tick;
+            let kind = self.units[usize::from(me.unit.0)].kind;
+            let (turn, setup) = (self.data.unit(kind).turn_per_tick, weapon.setup);
+            let likes_edges = weapon.rest.is_some();
             let me = &mut self.entities[i];
-            if me.aim == Vec2::ZERO || !covered {
+            let moved = me.aim != aim;
+            if moved {
                 // It is lifted round, and that means starting again.
                 (me.set_up, me.aim, me.burst) = (0, aim, 0);
             }
-            me.set_up = (me.set_up + step).min(READY);
+            let rest = self.resting(&self.entities[i]);
+            let me = &mut self.entities[i];
+            if moved && likes_edges && rest.is_none() && target.is_some() {
+                // If there is an edge for that, now is the time to go there.
+                let unit = &mut self.units[usize::from(me.unit.0)];
+                (unit.arrived, unit.cover_from) = (true, 0);
+            }
+            let ticks = rest.map_or(setup, |rest| rest.setup);
+            me.set_up = (me.set_up + step(ticks)).min(READY);
             if me.target.is_none() {
                 me.facing = turn.apply(me.facing, look);
             }
@@ -258,19 +266,20 @@ mod tests {
 
     #[test]
     fn a_gunner_does_not_leave_his_gun_for_slightly_better_cover() {
-        // A step of 60 cm between them and the enemy, two metres away.
-        let bank = |w: &mut World| {
-            for x in 55..65 {
-                w.terrain.shape(x, 57, 60, crate::terrain::Surface::Soil);
-            }
-        };
         let mut w = field();
-        bank(&mut w);
         spawn(&mut w, 0, "gunners", [6_000, 6_150]);
         run(&mut w, SETUP);
         let at = w.entities()[0].pos;
         assert!(at.z > Fx::from_int(60), "{at:?}");
-        spawn(&mut w, 1, "squad", [6_000, 1_500]);
+        // A bank between them and the enemy, two metres away. No step of it is
+        // high enough to rest the gun on, which would be worth leaving for.
+        for x in 55..65 {
+            for (z, height) in [(67, 45), (68, 90), (69, 90)] {
+                w.terrain.shape(x, z, height, crate::terrain::Surface::Soil);
+            }
+        }
+        // The gun points there, or he would have to start again anyway.
+        spawn(&mut w, 1, "squad", [6_000, 10_980]);
         for _ in 0..200 {
             for e in &mut w.entities {
                 e.health = 100;

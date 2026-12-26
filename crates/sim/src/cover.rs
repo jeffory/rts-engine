@@ -1,7 +1,7 @@
 //! What the ground protects from and who can see whom, worked out from its
 //! shape alone. Trenches, craters, banks and walls all count the same way.
 
-use crate::fx::Vec2;
+use crate::fx::{Fx, Vec2};
 use crate::terrain::{CHUNK, Terrain};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -23,6 +23,13 @@ const REACH: i32 = 3;
 const STRIDE: i64 = 8;
 /// Rises are kept in bytes, so in steps of 2 cm.
 const STEP_CM: i32 = 2;
+
+/// Behind anything lower, a gun stands on the ground just as well.
+const LEAST_EDGE_CM: i32 = 50;
+/// How close in front of someone an edge has to be to rest a gun on it, and how
+/// far beyond that the ground may not rise again.
+const EDGE_REACH_CM: i32 = 100;
+const BEYOND_CM: i32 = 300;
 
 /// Clockwise from east, seen from above with north up.
 const WAYS: [(i32, i32); 8] = [
@@ -158,6 +165,23 @@ impl CoverMap {
     }
 }
 
+/// How high an edge right in front of someone is above their feet, if they can
+/// rest a gun on it and fire over it. Any ground will do that rises at once and
+/// then no further: the edge of a trench, a wreck, or a broken wall.
+pub fn edge_cm(terrain: &Terrain, at: Vec2, way: Vec2) -> Option<i32> {
+    let last = terrain.size() as i32 - 1;
+    let height = |p: Vec2| {
+        let [x, z] = [p.x, p.z].map(|v| (v.raw() >> 16).clamp(0, last) as usize);
+        terrain.height_cm(x, z)
+    };
+    let feet = height(at);
+    let rise = |cm: i32| height(at + way.with_length(Fx::from_cm(cm))) - feet;
+    let near = (25..=EDGE_REACH_CM).step_by(25);
+    let edge = near.map(rise).find(|&r| r >= LEAST_EDGE_CM)?;
+    let mut all = (25..=BEYOND_CM).step_by(25);
+    (edge <= LOOK_OVER_CM && all.all(|cm| rise(cm) <= edge + HEAD_CM)).then_some(edge)
+}
+
 fn rises(terrain: &Terrain, x: i32, z: i32) -> [u8; 8] {
     let size = terrain.size() as i32;
     let own = terrain.height_cm(x as usize, z as usize);
@@ -244,6 +268,45 @@ mod tests {
         // Half round the corner, half the cover.
         let slanting = against(&t, soldier, [6_050, 2_150]);
         assert!((20..60).contains(&slanting), "{slanting}");
+    }
+
+    #[test]
+    fn a_gun_rests_on_edges_of_the_right_height_and_nothing_else() {
+        let edge = |t: &Terrain, at: [i32; 2], way: [i32; 2]| {
+            edge_cm(t, Vec2::from_cm(at), Vec2::from_cm(way))
+        };
+        let [north, south, east] = [[0, -100], [0, 100], [100, 0]];
+        // Its floor is two cells wide.
+        let t = trench();
+        let whole = TRENCH_DEPTH_CM + PARAPET_CM;
+        assert_eq!(edge(&t, [3_050, 3_150], north), Some(whole));
+        assert_eq!(edge(&t, [3_050, 3_150], [70, -70]), Some(whole));
+        assert_eq!(edge(&t, [3_050, 3_150], south), None, "too far away");
+        assert_eq!(edge(&t, [3_050, 3_250], south), Some(whole));
+        assert_eq!(edge(&t, [3_050, 3_150], east), None, "along the trench");
+        assert_eq!(edge(&t, [3_050, 1_000], north), None, "open ground");
+
+        for (height, wanted) in [(30, None), (90, Some(90)), (230, Some(230)), (300, None)] {
+            let mut t = Terrain::flat(64);
+            t.build_wall(30, 30, height);
+            assert_eq!(
+                edge(&t, [3_050, 3_150], north),
+                wanted,
+                "a wall of {height}"
+            );
+        }
+        let mut t = Terrain::flat(64);
+        t.leave_wreck(30, 30);
+        assert_eq!(edge(&t, [3_050, 3_150], north), Some(130));
+        // Something higher right behind it is in the way.
+        t.build_wall(30, 28, 250);
+        assert_eq!(edge(&t, [3_050, 3_150], north), None);
+        // A slope is no edge.
+        let mut t = Terrain::flat(64);
+        for step in 0..5 {
+            t.shape(30, 30 - step, 60 * (step as i32 + 1), Surface::Soil);
+        }
+        assert_eq!(edge(&t, [3_050, 3_150], north), None);
     }
 
     #[test]

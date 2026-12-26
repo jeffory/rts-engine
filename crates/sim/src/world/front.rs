@@ -72,15 +72,22 @@ impl World {
         let told = self.front_of(e).map(|front| front.way);
         let idle = if e.aim == Vec2::ZERO {
             // Those who were told nothing expect the enemy where he was last.
-            let enemy = || self.unit_of(e).last_threat();
-            told.or_else(|| enemy().map(|at| heading(e.pos, at)))
-                .unwrap_or(e.facing)
+            let unit = self.unit_of(e);
+            let enemy = || unit.last_threat().map(|at| heading(e.pos, at));
+            told.or_else(enemy).or(unit.ahead.0).unwrap_or(e.facing)
         } else {
             self.way_to_turn(e, false).unwrap_or(e.aim)
         };
         let way = target.unwrap_or(idle);
+        if e.aim != Vec2::ZERO && weapon.covers(e.aim, way) {
+            return (way, e.aim);
+        }
         let aim = told.filter(|&told| weapon.covers(told, way));
-        (way, aim.unwrap_or(way))
+        let aim = aim.unwrap_or(way);
+        // Next to an edge it is turned aside a little to rest on that.
+        let edge = weapon.rest.and_then(|_| self.rest_at(e.pos, aim));
+        let edge = edge.filter(|&edge| weapon.covers(edge, way));
+        (way, edge.unwrap_or(aim))
     }
 
     /// Which way a weapon is set up, or is going to be.
@@ -439,8 +446,8 @@ mod tests {
         give(&mut w, &order(&units, to_cm, Some(EAST)));
         let mut goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
         goals.sort_by_key(|p| p.to_cm());
-        shown.sort_by_key(|(p, ..)| p.to_cm());
-        assert_eq!(goals, shown.iter().map(|p| p.0).collect::<Vec<_>>());
+        shown.sort_by_key(|place| place.at.to_cm());
+        assert_eq!(goals, shown.iter().map(|p| p.at).collect::<Vec<_>>());
     }
 
     #[test]
@@ -456,9 +463,10 @@ mod tests {
         let to = Vec2::from_cm([6_000, 6_000]);
         let north = Some(Vec2::from_cm([0, -100]));
         let shown = w.preview_move(PlayerId(0), &units, to, north, false);
-        for (i, (a, ..)) in shown.iter().enumerate() {
-            for (b, ..) in &shown[..i] {
-                assert!((*a - *b).length() > Fx::from_cm(50), "{a:?} {b:?}");
+        for (i, a) in shown.iter().enumerate() {
+            for b in &shown[..i] {
+                let (a, b) = (a.at, b.at);
+                assert!((a - b).length() > Fx::from_cm(50), "{a:?} {b:?}");
             }
         }
     }
@@ -473,12 +481,10 @@ mod tests {
         let north = Some(Vec2::from_cm([0, -100]));
         let shown = w.preview_move(PlayerId(0), &[squad], to, north, false);
         let dug = |at: Vec2| w.ground_cm(at) < -100;
-        let inside: Vec<_> = shown.into_iter().filter(|(at, ..)| dug(*at)).collect();
-        assert!(inside.iter().any(|(at, ..)| at.x - to.x > Fx::from_int(7)));
-        assert!(
-            inside.iter().all(|(_, safe, _)| safe.unwrap() > 40),
-            "{inside:?}"
-        );
+        let inside: Vec<_> = shown.iter().filter(|p| dug(p.at)).collect();
+        assert!(inside.iter().any(|p| p.at.x - to.x > Fx::from_int(7)));
+        let safe: Vec<_> = inside.iter().map(|p| p.protection.unwrap()).collect();
+        assert!(safe.iter().all(|&safe| safe > 40), "{safe:?}");
     }
 
     #[test]
@@ -492,10 +498,10 @@ mod tests {
         let ask = |queue| w.preview_move(PlayerId(0), &units, Vec2::from_cm(to_cm), way, queue);
         let (now, shown) = (ask(false), ask(true));
         // The tank will be on the right by then, and is not yet.
-        assert!(now[0].0.x < now[1].0.x && shown[0].0.x > shown[1].0.x);
+        assert!(now[0].at.x < now[1].at.x && shown[0].at.x > shown[1].at.x);
         give(&mut w, &queued(order(&units, to_cm, Some(NORTH))));
         settle(&mut w, &units);
-        assert!((members(&w, units[0])[0].pos - shown[0].0).length() < Fx::from_int(1));
+        assert!((members(&w, units[0])[0].pos - shown[0].at).length() < Fx::from_int(1));
     }
 
     #[test]

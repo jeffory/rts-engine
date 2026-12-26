@@ -368,6 +368,14 @@ describe("SimModule", () => {
     expect(decodeWorth(sim.query("claims"))).toHaveLength(4);
   });
 
+  test("a place says who takes it, and which way their gun is set up there", () => {
+    const words = new Int32Array([8050, 7000, 60, 12, 100, 0, 1, 8150, 7000, 40, 13, 0, 0, 0]);
+    expect(decodePlaces(words.buffer)).toEqual([
+      { x: 80.5, z: 70, value: 60, who: 12, gun: Math.PI / 2, rests: true },
+      { x: 81.5, z: 70, value: 40, who: 13, gun: undefined, rests: false },
+    ]);
+  });
+
   test("told which way to look, they line up across it, as the preview says", async () => {
     const sim = await loaded();
     const order = {

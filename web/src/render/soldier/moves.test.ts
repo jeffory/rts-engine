@@ -208,6 +208,120 @@ describe.each(CREWS)("the gun of the %s", (model) => {
   });
 });
 
+describe("a gun on an edge", () => {
+  /** Of a hole in the ground, a low wall, a wreck, and a trench from inside. */
+  const HEIGHTS = [0.5, 0.7, 0.9, 1.05, 1.3, 1.8, 2.3];
+  const WALL_AHEAD = 0.5;
+  const edgeOf = (high: number, turn = 0): moves.Edge => {
+    const edge = { right: 0, ahead: 0, high: 0 };
+    const wall = (right: number, ahead: number) =>
+      right * Math.sin(turn) + ahead * Math.cos(turn) >= WALL_AHEAD ? high : 0;
+    expect(moves.findEdge(edge, wall, turn)).toBe(true);
+    return edge;
+  };
+  const feet = (pose: Pose) => {
+    const { body, rig } = cast("gunner");
+    if (!rig.bipod) throw new Error("no legs");
+    const [x, y, z] = body.joint(TOOL, rig.bipod.feet, pose);
+    return { x, y, ahead: -z };
+  };
+  const gunner = () => cast("gunner");
+
+  test("is found where the ground rises, and only there", () => {
+    const edge = { right: 0, ahead: 0, high: 0 };
+    expect(moves.findEdge(edge, () => 0, 0)).toBe(false);
+    const slope = (_: number, ahead: number) => 0.2 * ahead;
+    expect(moves.findEdge(edge, slope, 0)).toBe(false);
+    const { right, ahead, high } = edgeOf(1.2, 0.6);
+    expect(high).toBeCloseTo(1.2);
+    expect(Math.atan2(right, ahead)).toBeCloseTo(0.6);
+    expect(Math.hypot(right, ahead)).toBeGreaterThan(WALL_AHEAD);
+  });
+
+  test("stands on it with both legs, level, and with the gunner's head above it", () => {
+    const { body, rig, manner } = gunner();
+    // On the ground it is level too, and this model looks up a little then.
+    const level = pointing(body, moves.man(rig, manner, "down", CALM)).up;
+    for (const high of HEIGHTS) {
+      const edge = edgeOf(high);
+      const pose = moves.man(rig, manner, edge, CALM);
+      const at = feet(pose);
+      expect(at.y, `${high} m`).toBeCloseTo(high, 1);
+      expect(at.ahead, `${high} m`).toBeCloseTo(edge.ahead, 1);
+      expect(pointing(body, pose).up).toBeCloseTo(level);
+      expect(body.joint(HEAD, [0, 1.65, 0], pose)[1], `${high} m`).toBeGreaterThan(high + 0.25);
+    }
+  });
+
+  test("has its gunner on both feet, on the ground or on a step", () => {
+    const { rig, manner } = gunner();
+    for (const high of HEIGHTS) {
+      const edge = edgeOf(high);
+      const step = moves.stepFor(edge);
+      const { left, right } = moves.man(rig, manner, edge, CALM);
+      expect(left.lift).toBeCloseTo(step);
+      expect(right.lift).toBeCloseTo(step);
+      // Behind a wreck he reaches up to it, as on the ledge in a trench.
+      expect(step, `${high} m`).toBeCloseTo(high > 1.5 ? high - 1.3 : 0);
+    }
+  });
+
+  test("has nobody stand inside the wall", () => {
+    const { body, rig, manner } = gunner();
+    for (const high of HEIGHTS) {
+      const points = body.points(moves.man(rig, manner, edgeOf(high), CALM));
+      for (const part of ["legs", "body"] as const) {
+        const inside = points.filter(
+          (p) => p.part === part && p.y < high - 0.05 && -p.z > WALL_AHEAD + 0.02,
+        );
+        expect(inside.length, `${high} m, ${part}`).toBe(0);
+      }
+    }
+  });
+
+  test("stays where it stands while the gunner turns to a target", () => {
+    const { rig, manner } = gunner();
+    for (const turn of [-0.7, -0.3, 0.3, 0.7]) {
+      const edge = edgeOf(1.2, turn);
+      const at = feet(moves.man(rig, manner, edge, CALM));
+      expect(Math.hypot(at.x - edge.right, at.ahead - edge.ahead), `${turn}`).toBeLessThan(0.05);
+    }
+  });
+
+  test("gets there little by little, and without a jump", () => {
+    const { body, rig, manner } = gunner();
+    const steps = 60;
+    for (const high of HEIGHTS) {
+      const edge = edgeOf(high);
+      const all = Array.from({ length: steps + 1 }, (_, i) => {
+        const pose = moves.mount(rig, manner, i / steps, edge, CALM);
+        return { foot: feet(pose), head: body.joint(HEAD, [0, 2, 0], pose)[1] };
+      });
+      expect(all[0]?.head).toBeCloseTo(body.joint(HEAD, [0, 2, 0], moves.stand(rig, manner, 0))[1]);
+      for (let i = 1; i <= steps; i++) {
+        const [a, b] = [all[i - 1], all[i]];
+        if (!a || !b) continue;
+        const { x, y, ahead } = a.foot;
+        const moved = Math.hypot(x - b.foot.x, y - b.foot.y, ahead - b.foot.ahead);
+        expect(moved, `${high} m, ${i}`).toBeLessThan(0.14);
+        expect(Math.abs(a.head - b.head), `${high} m, ${i}`).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  test("stays up there while its gunner ducks behind it", () => {
+    const { body, rig, manner } = gunner();
+    for (const high of HEIGHTS) {
+      const edge = edgeOf(high);
+      const pose = moves.shelter(rig, manner, edge, { ...CALM, up: 1 });
+      expect(feet(pose).y).toBeCloseTo(high, 1);
+      const head = (p: Pose) => body.joint(HEAD, [0, 2, 0], p)[1];
+      const before = head(moves.man(rig, manner, edge, CALM));
+      expect(head(pose), `${high} m`).toBeLessThan(before - (high > 0.8 ? 0.2 : 0));
+    }
+  });
+});
+
 /** Everyone with a weapon that they hold while they fire it. */
 const GUNNERS = MODELS.filter((model) => !MANNERS[model]?.planted);
 

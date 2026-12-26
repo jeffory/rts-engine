@@ -551,6 +551,9 @@ impl World {
         if moving {
             chance = chance * weapon.moving_percent / 100;
         }
+        if let Some(rest) = self.resting(me) {
+            chance = chance * rest.hit_percent / 100;
+        }
         if blind {
             chance = chance * BLIND_AIM / 100;
         }

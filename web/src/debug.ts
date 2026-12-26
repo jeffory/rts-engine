@@ -21,6 +21,7 @@ import {
   healthIn,
   isInside,
   isPinned,
+  isResting,
   suppressionIn,
   weaponIn,
 } from "./sim/snapshot.ts";
@@ -105,7 +106,12 @@ export function createDebugApi(
     /** The same for structures. */
     roofs: () => view.health.roofs,
     /** How many guns have a ring over them. */
-    guns: () => ({ rings: view.guns.rings }),
+    guns: () => ({
+      rings: view.guns.rings,
+      /** Edges marked in the cover preview, and steps that gunners stand on. */
+      edges: view.commands.restsShown,
+      steps: view.units.steps,
+    }),
     /** Where units are on the page, in pixels. */
     bodies: () => view.bodies(sim.playback.frame),
     async routes(units: number[]) {
@@ -137,6 +143,8 @@ export function createDebugApi(
         suppression: suppressionIn(now?.state[i] ?? 0),
         pinned: isPinned(now?.packed[i] ?? 0),
         inside: isInside(now?.packed[i] ?? 0),
+        /** With their gun on an edge. */
+        resting: isResting(now?.state[i] ?? 0),
         /** Which way it faces and which way its turret points, in degrees. */
         facing: degrees(now?.facingXOf(i), now?.facingZOf(i)),
         turret: degrees(now?.turretXOf(i), now?.turretZOf(i)),

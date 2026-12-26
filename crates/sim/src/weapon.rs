@@ -47,6 +47,9 @@ pub struct WeaponDef {
     pack_ms: i32,
     #[serde(default = "all_round")]
     arc_deg: i32,
+    /// For guns that can be rested on an edge: what that is good for.
+    #[serde(default)]
+    rest: Option<RestDef>,
     #[serde(default)]
     blast: Option<BlastDef>,
     #[serde(default)]
@@ -55,6 +58,14 @@ pub struct WeaponDef {
     /// body, and only what can be walked up to can be reached.
     #[serde(default)]
     melee: bool,
+}
+
+/// Both in percent of what they are without an edge.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestDef {
+    setup_percent: i32,
+    hit_percent: i32,
 }
 
 /// For shells that go off where they land.
@@ -111,9 +122,18 @@ pub struct Weapon {
     pub arc: Fx,
     /// The same arc for the page, whole and in degrees.
     pub arc_deg: Unhashed<i32>,
+    pub rest: Option<Rest>,
     pub blast: Option<Blast>,
     pub lob: Option<Lob>,
     pub melee: bool,
+}
+
+/// What resting it on an edge is good for.
+#[derive(Clone, Copy, Hash, Debug)]
+pub struct Rest {
+    /// In ticks, instead of `Weapon::setup`.
+    pub setup: u16,
+    pub hit_percent: i32,
 }
 
 #[derive(Clone, Copy, Hash, Debug)]
@@ -146,6 +166,9 @@ impl Weapon {
             && (0..=60_000).contains(&def.burst_gap_ms)
             && (0..=60_000).contains(&def.setup_ms)
             && (0..=60_000).contains(&def.pack_ms)
+            && def.rest.as_ref().is_none_or(|r| {
+                (1..=100).contains(&r.setup_percent) && (100..=1_000).contains(&r.hit_percent)
+            })
             // Half of it is worked out with `Turn`, which ends at 45 degrees.
             && ((1..=90).contains(&def.arc_deg) || def.arc_deg == 360)
             && (0..=100_000).contains(&def.damage)
@@ -181,6 +204,10 @@ impl Weapon {
             moving_percent: def.moving_percent,
             setup: ticks(def.setup_ms),
             pack: ticks(def.pack_ms),
+            rest: def.rest.map(|r| Rest {
+                setup: ticks(def.setup_ms * r.setup_percent / 100),
+                hit_percent: r.hit_percent,
+            }),
             arc: if def.arc_deg == 360 {
                 Fx::from_int(-2)
             } else {
@@ -204,6 +231,11 @@ impl Weapon {
     pub fn chance_at(&self, distance: Fx) -> i32 {
         let part = (distance * Fx::from_int(100) / self.range).raw() >> 16;
         self.near_percent + (self.far_percent - self.near_percent) * part.clamp(0, 100) / 100
+    }
+
+    /// Whether it has to be turned round to fire to the side.
+    pub fn has_arc(&self) -> bool {
+        self.arc >= Fx::from_int(-1)
     }
 
     /// Whether it can fire in some direction while the middle of its arc is

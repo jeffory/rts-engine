@@ -8,7 +8,7 @@ import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind } from "../sim/module.ts";
 import type { Route } from "../sim/routes.ts";
 import { isInside, isPinned, isSuppressed, kindIn } from "../sim/snapshot.ts";
-import type { Worth } from "../sim/tactics.ts";
+import type { Place } from "../sim/tactics.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, headShape, ringShape } from "./ground-marks.ts";
 import { flag } from "./structure-view.ts";
@@ -46,6 +46,10 @@ interface Ping {
   attack: boolean;
 }
 
+/** The bar on the edge that a gun would rest on, and the way it would point. */
+const REST = 0xf2ead2;
+const [REST_AHEAD_M, REST_WIDE_M, REST_THICK_M, REST_WAY_M] = [0.75, 1.3, 0.2, 1.5];
+
 /** Colour of a place by how well it is protected, in percent. */
 export function coverColour(protection: number): number {
   if (protection >= 45) return 0x8fd06a;
@@ -62,6 +66,7 @@ export class CommandView {
   readonly #pings: GroundMarks;
   readonly #cover: GroundMarks;
   readonly #coverRims: GroundMarks;
+  readonly #rests: GroundMarks;
   readonly #post: GroundMarks;
   /** Which way those in the marked places would look. */
   readonly #ways: GroundMarks;
@@ -92,6 +97,7 @@ export class CommandView {
     this.#pings = new GroundMarks(ringShape(0.78, 1), ground, 32, 0.95);
     this.#cover = new GroundMarks(ringShape(0, 1), ground, 1024, 0.85);
     this.#coverRims = new GroundMarks(ringShape(0.8, 1), ground, 1024, 0.85);
+    this.#rests = new GroundMarks(dashShape(), ground, 128, 0.95);
     this.#post = new GroundMarks(dashShape(), ground, 256, 0.75);
     this.#ways = new GroundMarks(headShape(), ground, 1024, 0.95);
     this.#shaft = new GroundMarks(dashShape(), ground, 64, 0.95);
@@ -106,6 +112,7 @@ export class CommandView {
       this.#ways,
       this.#shaft,
       this.#head,
+      this.#rests,
       this.#rings,
       this.#pings,
     ]) {
@@ -121,13 +128,16 @@ export class CommandView {
   /**
    * Where the selected soldiers would take up position. The better protected,
    * the greener and fuller the dot. With a `heading`, in radians, vehicles are
-   * there as well and everyone shows which way they would look.
+   * there as well and everyone shows which way they would look. A bar lies where
+   * a gun would rest on an edge, with a line the way it would point.
    */
-  showCover(places: readonly Worth[], heading?: number): void {
+  showCover(places: readonly Place[], heading?: number): void {
     this.#cover.start();
     this.#coverRims.start();
     this.#ways.start();
-    for (const { x, z, value } of places) {
+    this.#rests.start();
+    for (const { x, z, value, gun, rests } of places) {
+      if (rests) this.#markRest(x, z, gun ?? 0);
       const vehicle = value < 0;
       if (vehicle && heading === undefined) continue;
       const hex = vehicle ? SELECTED : coverColour(value);
@@ -137,7 +147,7 @@ export class CommandView {
       this.#coverRims.add(x, z, 0, radius, radius, hex, y);
       const filled = SOLDIER_M * Math.sqrt(value / 100);
       if (value > 0) this.#cover.add(x, z, 0, filled, filled, hex, y);
-      if (heading === undefined) continue;
+      if (heading === undefined || rests) continue;
       const [size, ahead] = vehicle ? [1.5, VEHICLE_M + 1.1] : [0.62, SOLDIER_M + 0.62];
       const [dx, dz] = [Math.sin(heading) * ahead, -Math.cos(heading) * ahead];
       this.#ways.add(x + dx, z + dz, heading, size, size, hex, y);
@@ -145,11 +155,25 @@ export class CommandView {
     this.#cover.finish();
     this.#coverRims.finish();
     this.#ways.finish();
+    this.#rests.finish();
   }
 
   /** Places in the cover preview now. */
   get coverShown(): number {
     return this.#coverRims.object.count;
+  }
+
+  #markRest(x: number, z: number, way: number): void {
+    const [sin, cos] = [Math.sin(way), Math.cos(way)];
+    const mark = (far: number, wide: number, long: number) =>
+      this.#rests.add(x + sin * far, z - cos * far, way, wide, long, REST);
+    mark(REST_AHEAD_M, REST_WIDE_M, REST_THICK_M);
+    mark(REST_AHEAD_M + REST_WAY_M / 2, REST_THICK_M, REST_WAY_M);
+  }
+
+  /** Places in it where a gun could be rested on an edge. */
+  get restsShown(): number {
+    return this.#rests.object.count / 2;
   }
 
   /** Order markers on show at this moment. */

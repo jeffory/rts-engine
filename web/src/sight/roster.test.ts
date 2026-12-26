@@ -35,6 +35,7 @@ interface Member {
   flags?: number;
   order?: Order;
   gun?: Gun;
+  resting?: boolean;
 }
 
 const FLAG = { working: 1, pinned: 4, target: 8, inside: 16 };
@@ -50,7 +51,8 @@ function snapshot(members: readonly Member[], tick = 1): Snapshot {
       ({ kind = 0, flags = 0, order = Order.None }) => kind | (flags << 24) | (order << 29),
     ),
     state: column(
-      ({ health = 100, fear = 0, gun = Gun.packed }) => health | (fear << 8) | (gun << 30),
+      ({ health = 100, fear = 0, resting = false, gun = Gun.packed }) =>
+        health | (fear << 8) | (Number(resting) << 15) | (gun << 30),
     ),
     xOf: (i: number) => members[i]?.at?.[0] ?? 0,
     zOf: (i: number) => members[i]?.at?.[1] ?? 0,
@@ -180,6 +182,7 @@ describe("what a unit is said to do", () => {
     [{ gun: Gun.settingUp }, "Setting up the gun", "idle"],
     [{ gun: Gun.settingUp, flags: FLAG.target }, "Setting up the gun", undefined],
     [{ gun: Gun.ready }, "Gun ready", "idle"],
+    [{ gun: Gun.ready, resting: true }, "Gun ready on an edge", "idle"],
     [{ gun: Gun.ready, flags: FLAG.target }, "Firing", undefined],
     [{ gun: Gun.ready, flags: FLAG.inside }, "In a bunker", undefined],
     [{ gun: Gun.packingUp, order: Order.Move }, "Packing up the gun", undefined],

@@ -172,18 +172,19 @@ test("after an order they reach as far from the places that they would get", () 
     { unit: 2, weapon: RIFLE, x: 0, z: 0 },
   ];
   const places = [
-    { who: 11, x: 200, z: 100 },
+    { who: 11, x: 200, z: 100, gun: EAST },
     { who: 10, x: 204, z: 100 },
     { who: 99, x: 300, z: 100 },
   ];
   const there = new Reaches();
-  addPlaces(there, frame(soldiers), WEAPONS, places, { by: { x: 0, z: 10 }, towards: undefined });
+  addPlaces(there, frame(soldiers), WEAPONS, places, { by: { x: 0, z: 10 }, turn: 0 });
   expect(there.count).toBe(2);
-  // The gun looks the way that they come.
+  // The simulation says which way the gun is set up.
   expect(words(there, 264, 110)).toBe("only machine gun");
   expect(words(there, 156, 110)).toBe("only rifle");
   there.clear();
-  addPlaces(there, frame(soldiers), WEAPONS, places, { by: { x: 0, z: 0 }, towards: 0 });
+  // The mouse has turned to the north since it was asked.
+  addPlaces(there, frame(soldiers), WEAPONS, places, { by: { x: 0, z: 0 }, turn: -EAST });
   expect(words(there, 200, 40)).toBe("only machine gun");
 });
 

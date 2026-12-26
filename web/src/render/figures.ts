@@ -25,6 +25,8 @@ export interface Situation {
   /** What it does with a gun that has to be set up, and how far that is, from 0 to 1. */
   gun: Gun;
   gunUp: number;
+  /** Whether that gun rests on an edge in front of them, or will. */
+  rests: boolean;
   /** How much higher the ground is to the right and ahead. */
   ground: (right: number, ahead: number) => number;
 }
@@ -39,11 +41,20 @@ export interface Ledge {
   below: boolean;
 }
 
+/** Something that somebody has to stand on, in front of a wall. */
+export interface Step {
+  /** Where that wall is, in metres from them. */
+  right: number;
+  ahead: number;
+  high: number;
+}
+
 /** What somebody with joints does, in poses of some kind. */
 export interface Actor<P> {
   readonly doing: string;
   /** How far they have turned from the way that the simulation says. */
   readonly turned?: number;
+  readonly step?: Step | undefined;
   /** It has just fired or struck in some direction. */
   fire(bearing: number): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */

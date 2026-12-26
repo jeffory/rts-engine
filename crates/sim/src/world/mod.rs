@@ -13,6 +13,7 @@ mod garrison;
 mod guns;
 mod movement;
 mod orders;
+mod rests;
 mod route;
 mod tactics;
 mod wrecks;
@@ -23,6 +24,7 @@ pub use combat::{Event, PINNED, SUPPRESSED};
 pub use front::way_towards;
 pub use garrison::Berth;
 pub use guns::Stage;
+pub use orders::Offer;
 pub use route::Route;
 
 use crate::command::{Action, PlayerId, UnitId};
@@ -199,6 +201,9 @@ pub struct Unit {
     post: Vec2,
     front: Added<Front>,
     errand: Added<Errand>,
+    /// Which way was ahead when it was sent there, or where the last enemy was
+    /// since. Only those with a gun that can be rested on an edge need it.
+    ahead: Added<Vec2>,
     /// How frightened it is, from 0 to 1000. See `SUPPRESSED` and `PINNED`.
     pub suppression: i32,
     pub pinned: bool,
@@ -399,6 +404,7 @@ impl World {
             post: at,
             front: Added(None),
             errand: Added(None),
+            ahead: Added(None),
             suppression: 0,
             pinned: false,
             fired_on: 0,
@@ -452,6 +458,7 @@ impl World {
                     self.units[unit].orders.clear();
                     self.units[unit].front = Added(None);
                     self.units[unit].errand = Added(None);
+                    self.units[unit].ahead = Added(None);
                 }
                 self.begin_orders(&units);
                 !units.is_empty()

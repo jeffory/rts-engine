@@ -35,8 +35,9 @@ export class CoverPreview {
   #asked = { x: 0, z: 0, heading: 0, key: "", at: 0 };
   #asking = false;
   places: readonly Place[] = [];
-  /** Where the mouse was when the simulation was asked for these. */
+  /** Where the mouse was when the simulation was asked for these, and what way it drew. */
   at: Ground | undefined;
+  heading: number | undefined;
 
   constructor(view: View, sim: SimClient, player: number) {
     this.#view = view;
@@ -79,7 +80,7 @@ export class CoverPreview {
   }
 
   #show(places: readonly Place[], at: Ground | undefined, heading?: number): void {
-    [this.places, this.at] = [places, at];
+    [this.places, this.at, this.heading] = [places, at, heading];
     this.#view.commands.showCover(places, heading);
   }
 }

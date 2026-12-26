@@ -14,6 +14,7 @@ const CALM: Situation = {
   dugIn: false,
   gun: Gun.packed,
   gunUp: 0,
+  rests: false,
   ground: () => 0,
 };
 

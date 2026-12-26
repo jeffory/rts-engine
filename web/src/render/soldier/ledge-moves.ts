@@ -3,8 +3,8 @@
  * edge that they look and shoot over is 1.3 m above their feet.
  */
 
-import { aimed, type Manner, type Moment, stand } from "./moves.ts";
-import { mix, type Pose, pose } from "./pose.ts";
+import { aimed, type Edge, type Manner, type Moment, NO_SHOT, stand } from "./moves.ts";
+import { legsUnder, mix, type Pose, pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
 
 /** How high the bank is above the ledge, in metres. */
@@ -46,6 +46,40 @@ export function mount(rig: Rig, manner: Manner, done: number, moment: Moment, lo
   p.bipod = smooth(0.15, 0.5, done);
   // Looks at what the hands do.
   p.nod += 0.4 * smooth(0.05, 0.2, done) * smooth(0.65, 0.45, done);
+  return p;
+}
+
+/** So much higher or lower than usual a gun can be held to stand on the bank, in metres. */
+const GIVES_M = 0.4;
+const legs = new WeakMap<Rig, Edge>();
+
+/** Finds out whether a gun would stand on the bank, where its gunner holds it anyway. */
+export function findBank(
+  out: Edge,
+  rig: Rig,
+  manner: Manner,
+  ground: (right: number, ahead: number) => number,
+): boolean {
+  let held = legs.get(rig);
+  if (!held) {
+    held = legsUnder(rig, brace(rig, manner, { shot: NO_SHOT, seconds: 0 }));
+    legs.set(rig, held);
+  }
+  [out.right, out.ahead] = [held.right, held.ahead];
+  out.high = ground(held.right, held.ahead);
+  return Math.abs(out.high - held.high) < GIVES_M;
+}
+
+/**
+ * Stands a gun on the bank, as far as it is set up. It stays where it is and
+ * points where it did while its gunner has `turned` by some angle to duck.
+ */
+export function restOn(p: Pose, bank: Edge, turned: number, done: number): Pose {
+  const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+  p.restRight = bank.right * cos - bank.ahead * sin;
+  p.restAhead = bank.ahead * cos + bank.right * sin;
+  [p.restHigh, p.restAcross] = [bank.high, -turned];
+  p.rest = smooth(0.6, 0.95, done);
   return p;
 }
 

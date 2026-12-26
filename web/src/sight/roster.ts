@@ -10,6 +10,7 @@ import {
   healthIn,
   isInside,
   isPinned,
+  isResting,
   isWorking,
   kindIn,
   Order,
@@ -36,6 +37,8 @@ export interface UnitState {
   inside: boolean;
   /** What is done about the gun of its team, or packed for those without one. */
   gun: Gun;
+  /** That gun rests on the edge of something. */
+  resting: boolean;
   firing: boolean;
   order: Order;
   /** It has had nothing to do for a while. */
@@ -81,6 +84,7 @@ export class Roster {
       if (state.seenAt !== look) begin(state, packed, look);
       state.health.push(healthIn(snapshot.state[i] ?? 0));
       state.gun ||= gunIn(snapshot.state[i] ?? 0);
+      state.resting ||= isResting(snapshot.state[i] ?? 0);
       state.x += snapshot.xOf(i);
       state.z += snapshot.zOf(i);
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
@@ -157,6 +161,7 @@ export class Roster {
       struck: false,
       inside: false,
       gun: Gun.packed,
+      resting: false,
       firing: false,
       order: Order.None,
       idle: false,
@@ -174,7 +179,7 @@ function begin(state: UnitState, packed: number, look: number): void {
   state.health.length = state.x = state.z = 0;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
-  state.struck = state.inside = false;
+  state.struck = state.inside = state.resting = false;
   state.gun = Gun.packed;
 }
 
@@ -259,7 +264,8 @@ export function doing(state: UnitState, progress?: Progress): string {
     default:
       if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
       if (state.inside) return "In a bunker";
-      return state.gun === Gun.ready ? "Gun ready" : "Waiting for orders";
+      if (state.gun !== Gun.ready) return "Waiting for orders";
+      return `Gun ready${state.resting ? " on an edge" : ""}`;
   }
 }
 

@@ -74,14 +74,15 @@ export const STEEPEST = 1;
 
 type Around = (right: number, ahead: number) => number;
 
-/** How much higher the ground is to the right and ahead of a place than there. */
+/** How much higher the ground is to the right and ahead of someone than where they stand. */
 export function around(
   ground: Pick<TerrainField, "heightAt">,
   heading: number,
   x: number,
   z: number,
+  here = ground.heightAt(x, z),
 ): Around {
-  const [sin, cos, here] = [Math.sin(heading), Math.cos(heading), ground.heightAt(x, z)];
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   return (right, ahead) =>
     ground.heightAt(x + right * cos + ahead * sin, z + right * sin - ahead * cos) - here;
 }

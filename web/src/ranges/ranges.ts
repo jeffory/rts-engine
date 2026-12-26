@@ -71,14 +71,15 @@ export class Ranges {
     addUnits(this.now, frame, selected, weapons, (unit) => this.#hostOf(unit));
 
     this.next.clear();
-    const { at: from, places } = this.#cover;
+    const { at: from, heading, places } = this.#cover;
     if (enters) {
       const site = this.#siteOf(enters.structure);
       if (site) addGarrison(this.next, weapons, site, membersOf(frame, enters.unit));
     } else if (to && from) {
       const by = { x: to.at.x - from.x, z: to.at.z - from.z };
-      const towards = to.towards && headingTo(to.at, to.towards);
-      addPlaces(this.next, frame, weapons, places, { by, towards });
+      const now = to.towards && headingTo(to.at, to.towards);
+      const turn = now !== undefined && heading !== undefined ? now - heading : 0;
+      addPlaces(this.next, frame, weapons, places, { by, turn });
     }
 
     this.onGround = (asked || aims) && this.now.count > 0;
