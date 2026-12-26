@@ -1551,7 +1551,7 @@ Two orders for units that are to do something without being told again and again
 
 **Against four packs straight from the front, guards make it worse.** Blades do nothing to the front of a tank. Alone, 50% of the creatures next to it stand there and achieve nothing. With guards beside it they spread around it, only 13% are in front, and the others get at its thin sides. The tank also holds its fire when a guard is within 3.2 metres of its target, because its shells burst. So guards belong to a tank whose sides or back are open.
 
-**What it costs.** 20 tanks with 40 squads around them and 5 packs, 400 altogether: a tick takes 0.97 ms on average, against 0.94 when all of them march together. In a battle it is 1.08 ms both ways. The slowest hundredth takes 2.6 ms instead of 2.1, and 3.1 instead of 2.2 in the battle.
+**What it costs.** 20 tanks with 40 squads around them and 5 packs, 400 altogether: a tick takes 0.99 ms on average, against 0.91 when all of them march together. In a battle it is 1.05 ms both ways. The slowest hundredth takes 3.2 ms instead of 1.6, and 3.1 instead of 2.1 in the battle. The slowest tick of all takes 6 ms, and 13 on the march.
 
 **On the page both are clicks after a key, like attack-move.** J and N were free, and the player can change both. The sign beside the mouse says whom a click would guard. Over anything else it says "Click on another unit of yours", and the click does nothing and is still waited for. There is a little room around the soldiers of a squad for that, since nothing else can be meant.
 
