@@ -1,10 +1,14 @@
-/** Runs a scenario through the WASM build in Node and prints its report. */
+/**
+ * Runs a scenario through the WASM build in Node and prints its report. With
+ * `--watch` also how long it takes to tell player 0 about it, tick by tick.
+ */
 
 import { readdir, readFile } from "node:fs/promises";
-import { completeScenario, joinData, SimModule } from "../src/sim/module.ts";
+import { completeScenario, GroundModule, joinData, SimModule } from "../src/sim/module.ts";
 
-const [path] = process.argv.slice(2);
-if (!path) throw new Error("usage: wasm-run <scenario.json>");
+const [path, option] = process.argv.slice(2);
+if (!path) throw new Error("usage: wasm-run <scenario.json> [--watch]");
+const watch = option === "--watch";
 
 const root = new URL("../../", import.meta.url);
 const dataFiles = (await readdir(new URL("data/", root))).filter((f) => f.endsWith(".json"));
@@ -21,14 +25,39 @@ const { ticks } = JSON.parse(scenario) as { ticks: number };
 
 const sim = await SimModule.create(new Uint8Array(wasm));
 sim.load(data, scenario);
-const micros: number[] = [];
-for (let i = 0; i < ticks; i++) {
+const ground = watch ? await GroundModule.create(new Uint8Array(wasm)) : undefined;
+if (watch) sim.watchAs(0);
+ground?.begin(sim.map());
+
+const timed = <T>(into: number[], work: () => T): T => {
   const start = performance.now();
-  sim.step(1);
-  micros.push((performance.now() - start) * 1000);
+  const result = work();
+  into.push((performance.now() - start) * 1000);
+  return result;
+};
+const steps: number[] = [];
+const snapshots: number[] = [];
+const looks: number[] = [];
+for (let i = 0; i < ticks; i++) {
+  timed(steps, () => sim.step(1));
+  if (!ground) continue;
+  const { eyes, terrain } = timed(snapshots, () => {
+    sim.snapshot();
+    return { eyes: sim.eyes(), terrain: sim.terrain() };
+  });
+  timed(looks, () => {
+    if (terrain) ground.change(terrain);
+    ground.look(eyes);
+    ground.terrain();
+    ground.picture();
+  });
 }
-const total = micros.reduce((sum, us) => sum + us, 0);
-micros.sort((a, b) => a - b);
-const at = (share: number) => Math.round(micros[Math.round((ticks - 1) * share)] ?? 0);
-const timings = { mean_us: Math.round(total / ticks), p99_us: at(0.99), max_us: at(1) };
-console.log(JSON.stringify({ ...sim.report(), timings }));
+
+function timings(micros: number[]) {
+  const total = micros.reduce((sum, us) => sum + us, 0);
+  micros.sort((a, b) => a - b);
+  const at = (share: number) => Math.round(micros[Math.round((ticks - 1) * share)] ?? 0);
+  return { mean_us: Math.round(total / ticks), p99_us: at(0.99), max_us: at(1) };
+}
+const more = watch && { snapshots: timings(snapshots), looks: timings(looks) };
+console.log(JSON.stringify({ ...sim.report(), timings: timings(steps), ...more }));

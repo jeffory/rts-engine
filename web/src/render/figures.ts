@@ -84,6 +84,8 @@ export abstract class Figures<P> {
   /** Seconds after which the dead no longer move. */
   abstract readonly stillAfter: number;
   readonly #skeletons: Skeletons;
+  /** How much of each copy is there, from 0 to 1. */
+  readonly #there: THREE.InstancedBufferAttribute;
 
   constructor(
     geometry: THREE.BufferGeometry,
@@ -96,6 +98,9 @@ export abstract class Figures<P> {
     this.mesh = new THREE.InstancedMesh(geometry, unitMaterial(map, paint, this.#skeletons), most);
     this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);
     prepareInstances(this.mesh);
+    this.#there = new THREE.InstancedBufferAttribute(new Float32Array(most).fill(1), 1);
+    this.#there.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("shown", this.#there);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
@@ -116,21 +121,23 @@ export abstract class Figures<P> {
   protected abstract bend(out: Float32Array, offset: number, pose: P, under: Under): void;
 
   /**
-   * Adds a copy, with bones from an earlier one if there are any. Returns its
-   * number, or nothing if there is no room.
+   * Adds a copy, with bones from an earlier one if there are any. Of somebody
+   * who comes or goes there is only a part. Returns the number of the copy, or
+   * nothing if there is no room.
    */
   show(
     standing: Standing,
     pose: P,
     ground: TerrainField,
     colour: THREE.Color,
-    ready?: Float32Array,
+    { ready, part = 1 }: { ready?: Float32Array | undefined; part?: number } = {},
   ): number | undefined {
     const copy = this.mesh.count;
     if (copy === this.mesh.instanceMatrix.count) return undefined;
     const under = this.settle(placed, ground, standing, pose);
     this.mesh.setMatrixAt(copy, placed);
     this.mesh.setColorAt(copy, colour);
+    this.#there.setX(copy, part);
     if (ready) this.#skeletons.numbers.set(ready, this.#skeletons.at(copy));
     else this.bend(this.#skeletons.numbers, this.#skeletons.at(copy), pose, under);
     this.mesh.count++;
@@ -139,6 +146,7 @@ export abstract class Figures<P> {
 
   upload(): void {
     uploadInstances(this.mesh);
+    if (this.mesh.count > 0) this.#there.needsUpdate = true;
     this.#skeletons.upload(this.mesh.count);
   }
 

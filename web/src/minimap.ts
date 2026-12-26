@@ -10,9 +10,11 @@ import type { CameraPlaces } from "./input/camera-places.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { outline } from "./minimap/outline.ts";
+import { paintVeil } from "./minimap/veil.ts";
 import { PLAYER, type Player } from "./player.ts";
 import { PING_SECONDS } from "./render/command-view.ts";
 import type { View } from "./render/view.ts";
+import { leftOf } from "./sight/last-seen.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Area } from "./terrain/field.ts";
 
@@ -70,6 +72,10 @@ export class Minimap {
   /** One pixel for each cell. Not on the page, as it is scaled. */
   readonly #ground = layer();
   #pixels = new ImageData(1, 1);
+  /** The same for what is seen, and the version of that. */
+  readonly #veil = layer();
+  #veiled = new ImageData(1, 1);
+  #veilVersion = -1;
   /** The ground with everybody on it. */
   readonly #field = layer();
   /** For making outlines, which are drawn on the field in one piece. */
@@ -199,17 +205,57 @@ export class Minimap {
     const { width, height } = context.canvas;
     context.clearRect(0, 0, width, height);
     context.drawImage(this.#ground.canvas, 0, 0, width, height);
+    this.#drawVeil(context);
     context.lineJoin = "round";
     this.#drawPost(context, bright);
     this.#drawRanges(context);
     this.#drawStructures(context, bright);
     this.#drawPlaces(context);
+    this.#drawLastSeen(context);
     this.#marks.gather(this.#sim.playback.frame, this.#player.roster.fire);
     this.#drawUnits(context, RED, false, false);
     this.#drawUnits(context, LINE, true, false);
     this.#drawUnits(context, AMBER, true, true);
     if (bright) this.#ringStruck(context);
     this.#drawAlerts(context);
+  }
+
+  #drawVeil(context: CanvasRenderingContext2D): void {
+    const { foggy, settled, shown, size, version } = this.#view.terrain.seen;
+    if (!foggy && settled) return;
+    if (version !== this.#veilVersion) {
+      this.#veilVersion = version;
+      if (this.#veiled.width !== size) {
+        this.#veiled = new ImageData(size, size);
+        Object.assign(this.#veil.canvas, { width: size, height: size });
+      }
+      paintVeil(shown, this.#veiled.data);
+      this.#veil.putImageData(this.#veiled, 0, 0);
+    }
+    context.drawImage(this.#veil.canvas, 0, 0, context.canvas.width, context.canvas.height);
+  }
+
+  /** Where enemies were before they went out of sight: arrowheads that are empty. */
+  #drawLastSeen(context: CanvasRenderingContext2D): void {
+    const { newest } = this.#sim.playback;
+    const px = this.#ratio;
+    const [half, up] = [(ENEMY.width / 2) * px, (ENEMY.height / 2) * px];
+    for (const mark of newest?.marks ?? []) {
+      const [x, z] = [mark.x * this.#scale, mark.z * this.#scale];
+      context.globalAlpha = 0.4 + 0.6 * leftOf(mark, newest?.tick ?? 0);
+      context.beginPath();
+      context.moveTo(x, z + up);
+      context.lineTo(x - half, z - up);
+      context.lineTo(x + half, z - up);
+      context.closePath();
+      context.lineWidth = 3.4 * px;
+      context.strokeStyle = DARK;
+      context.stroke();
+      context.lineWidth = 1.5 * px;
+      context.strokeStyle = RED;
+      context.stroke();
+    }
+    context.globalAlpha = 1;
   }
 
   /** The letter of the key at each saved view, below everybody who is there. */

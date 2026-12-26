@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { type Deed, deedsOf, firesAt, type Sent, type Under } from "./deeds.ts";
-import type { Held } from "./render/structure-view.ts";
+import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 
 const at = { x: 20, z: 30 };
 const ground: Under = { at, enemy: undefined, structure: undefined, trench: undefined };
-const bunker = (more: Partial<Held> = {}): Held => ({
+const bunker = (more: Partial<Structure> = {}): Structure => ({
   id: 3,
   owner: 0,
   kind: 0,
@@ -90,6 +90,13 @@ describe("a click", () => {
     const structure = bunker({ garrison: 7, holder: 1 });
     expect(deedsOf({ ...ground, structure }, ALL, false, 0)).toEqual([
       { does: "attack", units: [1, 2, 3], target: 7 },
+    ]);
+  });
+
+  test("on one where an enemy was seen goes there and fights whoever is met", () => {
+    const structure = bunker({ garrison: 7, holder: 1 });
+    expect(deedsOf({ ...ground, structure, isRemembered: true }, ALL, false, 0)).toEqual([
+      { does: "attack-move", units: [1, 2, 3], at: { x: 21, z: 31 } },
     ]);
   });
 

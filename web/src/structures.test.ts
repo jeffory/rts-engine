@@ -14,11 +14,10 @@ const BUNKER: Structure = {
   finished: true,
   garrison: undefined,
   inside: 0,
+  holder: undefined,
   obstacle: undefined,
 };
-const held = (more: Partial<Structure & { holder: number }> = {}) => {
-  return { ...BUNKER, holder: undefined, ...more };
-};
+const held = (more: Partial<Structure> = {}): Structure => ({ ...BUNKER, ...more });
 const rifles = (unit: number, distance: number): Caller => {
   return { unit, distance, builds: false, enters: true };
 };

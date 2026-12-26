@@ -25,6 +25,7 @@ import { FiringSteps } from "./firing-steps.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
 import { around, place } from "./place.ts";
+import type { SeenGround } from "./seen-ground.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
@@ -128,6 +129,8 @@ const FILES = import.meta.glob<string>("../models/*.glb", {
  * climbing out of a trench would otherwise be a jump.
  */
 const CLIMB_RATE = 4;
+/** How long it takes to appear or to vanish at the edge of what is seen. */
+const FADE_SECONDS = 0.22;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
@@ -140,6 +143,8 @@ const VEHICLE_RADIUS_CM = 100;
 
 const FALLING_SECONDS = 0.45;
 const LYING_SECONDS = 26;
+/** How old a wreck is at least that somebody comes across. */
+const FOUND_SECONDS = 10;
 const SINKING_SECONDS = 4;
 /** More bodies than this and the oldest go early. */
 const MOST_FALLEN = 260;
@@ -154,8 +159,12 @@ interface Walker {
   /** Who it looks like, and which copy of that is in the picture. */
   figures: Figures<unknown> | undefined;
   copy: number | undefined;
-  /** How it lies on its tracks. Forgotten while it is out of sight. */
+  /** How it lies on its tracks. Forgotten while it is out of the picture. */
   rest: Ride | undefined;
+  /** How it was drawn last, if it was in the picture. */
+  last: { standing: Standing; colour: THREE.Color } | undefined;
+  /** How much of it is there, from 0 to 1. */
+  part: number;
   seen: number;
 }
 
@@ -199,14 +208,19 @@ export class UnitView {
   readonly #ledges: Ledges;
   readonly #places: TrenchPlaces;
   readonly #vehicles: { x: number; z: number }[] = [];
+  readonly #player: number;
   #frame = 0;
+  /** The frame in which everybody was new. */
+  #first = 1;
 
-  /** What the terrain knows of the timber in trenches. */
+  /** What the terrain knows of the timber in trenches, and of what is seen. */
   constructor(
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
-    { ledges, wood }: { ledges: Ledges; wood: THREE.Material },
+    { ledges, seen, wood }: { ledges: Ledges; seen: SeenGround; wood: THREE.Material },
+    player: number,
   ) {
+    this.#player = player;
     this.#ledges = ledges;
     this.#places = new TrenchPlaces(ledges);
     this.#kinds = kinds;
@@ -223,6 +237,7 @@ export class UnitView {
         const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
         const { map } = mesh.material as THREE.MeshStandardMaterial;
         const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
+        seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(model, figures);
         this.object.add(figures.mesh);
       }),
@@ -239,7 +254,12 @@ export class UnitView {
       if (event.type === "shot" || event.type === "launch") {
         walker?.actor?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
       }
-      if (event.type !== "death" || atPort(event.x, event.z)) continue;
+      // It was there all the time, and does not burst now.
+      const found = event.type === "wreck";
+      if (event.type !== "death" && !found) continue;
+      // They fall, and do not fade.
+      this.#walkers.delete(event.entity);
+      if (atPort(event.x, event.z)) continue;
       const { owner, entity } = event;
       const look = this.#lookOf(event.kind, event.weapon);
       const figures = this.#figures.get(look.model);
@@ -258,7 +278,7 @@ export class UnitView {
         z,
         heading,
         turn: fall?.turn ?? (look.body === "vehicle" ? 0 : luck - 0.5),
-        age: 0,
+        age: found ? FOUND_SECONDS : 0,
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
         death: undefined,
@@ -279,6 +299,7 @@ export class UnitView {
     this.#fallen.length = 0;
     this.#walkers.clear();
     this.#places.clear();
+    this.#first = this.#frame + 1;
   }
 
   #lookOf(kind: number, weapon: number): Look {
@@ -286,7 +307,14 @@ export class UnitView {
     return carrier ?? LOOKS[this.#kinds()[kind]?.name ?? ""] ?? UNKNOWN;
   }
 
-  update(frame: Frame, seconds: number, ground: TerrainField, lens: THREE.Camera): void {
+  /** `seconds` are those of the battle, and `real` ones go by during a pause too. */
+  update(
+    frame: Frame,
+    seconds: number,
+    ground: TerrainField,
+    lens: THREE.Camera,
+    real: number,
+  ): void {
     this.#frame++;
     this.#matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
     this.#frustum.setFromProjectionMatrix(this.#matrix);
@@ -298,9 +326,12 @@ export class UnitView {
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
-      if (isInside(packed)) continue;
-      const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const [id, heading] = [frame.ids[i] ?? 0, frame.heading[i] ?? 0];
+      if (isInside(packed)) {
+        this.#walkers.delete(id);
+        continue;
+      }
+      const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const state = frame.state[i] ?? 0;
       const aim = frame.aim[i] ?? heading;
       const look = this.#lookOf(kindIn(packed), weaponIn(state));
@@ -325,6 +356,9 @@ export class UnitView {
             );
       const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
       const { actor, figures } = this.#cast(id, walker, look);
+      const whole = owner === this.#player || this.#frame === this.#first;
+      walker.part = whole ? 1 : Math.min(1, walker.part + real / FADE_SECONDS);
+      walker.last = undefined;
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
         const now = situation(ground, x, z, heading, aim, packed, state, stay, walker.y);
@@ -347,18 +381,29 @@ export class UnitView {
         this.#standOn(actor, x, height, z, heading);
         const standing = { x, z, above, heading: heading + (actor.turned ?? 0), rest };
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
-        walker.copy = figures.show(at, actor.pose(), ground, colour);
+        walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
+        walker.last = { standing: at, colour };
         continue;
       }
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
       this.#draw(look, colour);
     }
     this.#drawFallen(ground, seconds);
+    this.#drawLeaving(ground, real);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
+  }
+
+  /** Whoever is no longer there has gone out of sight, and fades. */
+  #drawLeaving(ground: TerrainField, real: number): void {
     for (const [id, walker] of this.#walkers) {
-      if (walker.seen !== this.#frame) this.#walkers.delete(id);
+      if (walker.seen === this.#frame) continue;
+      const { actor, figures, last } = walker;
+      walker.part -= real / FADE_SECONDS;
+      walker.copy = undefined;
+      if (!last || !actor || !figures || walker.part <= 0) this.#walkers.delete(id);
+      else figures.show(last.standing, actor.pose(), ground, last.colour, { part: walker.part });
     }
   }
 
@@ -489,7 +534,7 @@ export class UnitView {
     const colour = look.body === "vehicle" ? BURNT : own;
     const { rest } = body;
     const standing = { x, z, above: above + (down?.above ?? 0), heading, rest };
-    const copy = figures.show(standing, pose, ground, colour, still?.bones);
+    const copy = figures.show(standing, pose, ground, colour, { ready: still?.bones });
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
     }
@@ -507,6 +552,8 @@ export class UnitView {
         figures: undefined,
         copy: undefined,
         rest: undefined,
+        last: undefined,
+        part: 0,
         seen: 0,
       };
       this.#walkers.set(id, walker);

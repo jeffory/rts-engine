@@ -81,6 +81,8 @@ export type BattleEvent = Happening &
     | { type: "death"; kind: number; owner: number; heading: number }
     /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
     | { type: "collapse"; kind: number; heading: number }
+    /** Somebody has come across the wreck of a vehicle that nobody saw go. */
+    | { type: "wreck"; kind: number; owner: number; heading: number }
     /** One of our units is shot at by somebody out of sight. The heading is roughly where from. */
     | { type: "alarm"; unit: number; heading: number }
   );
@@ -188,9 +190,11 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
       return { ...common, type: "blast" };
     case 5:
       return { ...common, type: "collapse", kind: number, heading: Math.atan2(toX, -toZ) };
-    case 4: {
+    case 4:
+    case 7: {
+      const type = (head & 0xff) === 4 ? "death" : "wreck";
       const heading = Math.atan2(toX, -toZ);
-      return { ...common, type: "death", kind: kindIn(number), owner: ownerIn(number), heading };
+      return { ...common, type, kind: kindIn(number), owner: ownerIn(number), heading };
     }
     case 6:
       return { ...common, type: "alarm", unit: entity, heading: Math.atan2(toX, -toZ) };

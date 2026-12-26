@@ -103,7 +103,7 @@ test("every unit is where it is on the field, in the colour of its side", async 
     ["sandbox", 1, 256],
     ["skirmish", 101, 128],
   ] as const) {
-    const problems = await openAt(page, scenario, ticks);
+    const problems = await openAt(page, scenario, ticks, { fog: false });
     await redrawn(page);
     const all = await middles(page);
     const shown = await layer(page, "field");

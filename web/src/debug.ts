@@ -34,18 +34,20 @@ export function createDebugApi(
   alerts: Alerts,
   sound: Sound,
 ) {
-  /** Resolves once the newest snapshot and terrain are on screen. */
+  /** Resolves once the newest snapshot and terrain are on screen, and what is seen of it. */
   async function rendered(): Promise<void> {
     await view.units.ready;
     do await new Promise((done) => requestAnimationFrame(done));
-    while (!sim.playback.settled || !view.terrain.settled);
+    while (!sim.playback.settled || !sim.looked || !view.terrain.settled);
+    view.terrain.seen.finish();
     await new Promise((done) => requestAnimationFrame(done));
   }
 
   return {
     scenarios: scenarioNames,
-    load: (name: string, seed?: number | bigint) =>
-      battle.start(name, seed === undefined ? undefined : BigInt(seed)),
+    /** Without `fog` everybody sees everything, which is for tests about other things. */
+    load: (name: string, seed?: number | bigint, { fog = true } = {}) =>
+      battle.start(name, seed === undefined ? undefined : BigInt(seed), fog),
     pause: () => sim.setPace({ paused: true }),
     resume: (speed = 1) => sim.setPace({ paused: false, speed }),
     async step(ticks = 1): Promise<number> {
@@ -105,6 +107,12 @@ export function createDebugApi(
     sights: () => Object.fromEntries(view.commands.targets.shown),
     /** Where vehicles are shown to be hit where their armour is thin. */
     weakHits: () => view.weakHits.live.map((hit) => ({ ...hit })),
+    /** The same for shots from out of sight. */
+    alarms: () => view.alarms.live.map((alarm) => ({ ...alarm })),
+    /** How well a place is seen, from 0 to 1, as it is on the screen. The edge is at a half. */
+    seen: (x: number, z: number) => view.terrain.seen.at(x, z),
+    /** Where enemies were before they went out of sight. */
+    marks: () => sim.playback.newest?.marks ?? [],
     /** The health on show, and where it is on the page. */
     bars: () => view.health.bars,
     /** The same for structures. */
@@ -164,7 +172,7 @@ export function createDebugApi(
         /** How it lies as it is drawn, if it is on tracks and in the picture. */
         rest: { ...view.units.rest(now?.ids[i] ?? -1) },
       }));
-      return { tick: now?.tick ?? 0, tickMs: sim.tickMs, entities };
+      return { tick: now?.tick ?? 0, tickMs: sim.tickMs, lookMs: sim.lookMs, entities };
     },
   };
 }

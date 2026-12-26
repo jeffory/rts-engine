@@ -69,7 +69,7 @@ test("a tank drives one way and aims another", async ({ page }, info) => {
 });
 
 test("soldiers are seen doing what they do", async ({ page }) => {
-  const problems = await openAt(page, "frontal-assault", 90);
+  const problems = await openAt(page, "frontal-assault", 90, { fog: false });
   await step(page, 5);
   const seen = async (owner: number) => {
     const doing = (await entities(page)).filter((e) => e.owner === owner).map((e) => e.doing);
@@ -196,7 +196,7 @@ test("a machine gun is rested on the edge of a trench", async ({ page }, info) =
 });
 
 test("mortar shells break up a trench and those in it", async ({ page }, info) => {
-  const problems = await openAt(page, "siege-mortar", 279);
+  const problems = await openAt(page, "siege-mortar", 279, { fog: false });
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 126, distance: 40 }));
   await page.waitForTimeout(700);
   const before = await entities(page);
@@ -254,7 +254,7 @@ test("the cover preview shows the places that soldiers then take", async ({ page
 });
 
 test("F and a click attack, and so does a right-click on an enemy", async ({ page }) => {
-  const problems = await openAt(page, "frontal-assault", 1);
+  const problems = await openAt(page, "frontal-assault", 1, { fog: false });
   await page.evaluate(() => {
     window.rts?.select([0]);
     window.rts?.camera({ x: 128, z: 70, distance: 95 });

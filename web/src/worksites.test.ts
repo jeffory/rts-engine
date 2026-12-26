@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { Held } from "./render/structure-view.ts";
+import type { Structure } from "./sim/structures.ts";
 import type { Section, Trench } from "./sim/trenches.ts";
 import { offerOf, worksites } from "./worksites.ts";
 
-const bunker = (more: Partial<Held> = {}): Held => ({
+const bunker = (more: Partial<Structure> = {}): Structure => ({
   id: 3,
   owner: 0,
   kind: 0,
@@ -55,7 +55,8 @@ describe("work that is not finished", () => {
   });
 
   test("is held up only by those who will not leave", () => {
-    const held = (structure: Partial<Held>) => worksites([bunker(structure)], [], [], 0)[0]?.held;
+    const held = (structure: Partial<Structure>) =>
+      worksites([bunker(structure)], [], [], 0)[0]?.held;
     expect(held({ obstacle: leaving })).toBe(false);
     expect(held({ obstacle: enemy })).toBe(true);
   });

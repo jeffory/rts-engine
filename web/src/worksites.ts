@@ -4,10 +4,10 @@
  */
 
 import { type IconName, icon } from "./icons.ts";
-import type { Held } from "./render/structure-view.ts";
 import { show } from "./sight/dom.ts";
 import type { StructureKind } from "./sim/module.ts";
 import { stays } from "./sim/obstacle.ts";
+import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 
 export type Work = "build" | "repair" | "dig" | "mend";
@@ -55,7 +55,7 @@ const WORDS: Record<Work, string> = {
 
 /** Everything of one player's that is not finished. */
 export function worksites(
-  structures: readonly Held[],
+  structures: readonly Structure[],
   kinds: readonly Pick<StructureKind, "height_cm">[],
   trenches: readonly Trench[],
   player: number,

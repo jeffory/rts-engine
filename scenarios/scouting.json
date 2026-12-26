@@ -1,0 +1,43 @@
+{
+  "name": "scouting",
+  "seed": 1,
+  "ticks": 700,
+  "sandbox": true,
+  "truce": true,
+  "map": {
+    "base": "broken_ridge",
+    "trenches": [
+      [[11800, 13900], [14200, 13900]],
+      [[11200, 6900], [12600, 7200], [14400, 7000]]
+    ]
+  },
+  "structures": [
+    { "player": 0, "kind": "bunker", "at_cm": [15200, 13900], "towards_cm": [15200, 0] },
+    { "player": 1, "kind": "bunker", "at_cm": [15800, 7300], "towards_cm": [14600, 13900] }
+  ],
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [10700, 12500] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [5600, 19900] },
+    { "player": 0, "kind": "machine_gun_squad", "at_cm": [12600, 14100] },
+    { "player": 0, "kind": "light_vehicle", "at_cm": [14000, 15000] },
+    { "player": 0, "kind": "heavy_vehicle", "at_cm": [11200, 16200] },
+    { "player": 0, "kind": "machine_gun_squad", "at_cm": [15200, 14700] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [8800, 7800] },
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12000, 7000] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [13600, 7100] },
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [15800, 6900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [9200, 17100] },
+    { "player": 1, "kind": "heavy_vehicle", "at_cm": [17600, 6000] }
+  ],
+  "commands": [
+    { "tick": 0, "player": 0, "action": { "enter": { "units": [5], "structure": 0 } } },
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [9], "structure": 1 } } },
+    { "tick": 0, "player": 0, "action": { "move": { "units": [3], "to_cm": [13100, 10600] } } },
+    {
+      "tick": 0,
+      "player": 0,
+      "action": { "move": { "units": [3], "to_cm": [15200, 17200], "queue": true } }
+    }
+  ],
+  "assertions": [{ "units_near": { "units": [3], "at_cm": [15200, 17200], "radius_cm": 300 } }]
+}

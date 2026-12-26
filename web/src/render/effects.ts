@@ -129,7 +129,7 @@ export class Effects {
       else if (event.type === "blast")
         this.#blast(event.x, event.z, (weapon?.blast_cm ?? 300) / 100);
       else if (event.type === "collapse") this.#fall(event.x, event.z);
-      else if (event.type === "alarm") continue;
+      else if (event.type !== "death") continue;
       else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });

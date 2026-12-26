@@ -32,7 +32,8 @@ export type ToWorker =
 
 interface Look {
   battle: number;
-  tick: number;
+  /** Counts them. */
+  look: number;
   /** `SimModule.eyes`. */
   eyes: ArrayBuffer;
   /** `SimModule.terrain`, if any has changed. */
@@ -45,7 +46,8 @@ export type ToGround = (Look & { type: "begin"; map: ArrayBuffer }) | (Look & { 
 /** From the ground worker to the page. */
 export interface GroundNews {
   battle: number;
-  tick: number;
+  /** The last look that it is the answer to. */
+  look: number;
   /** Without fog everything is seen. */
   foggy: boolean;
   /** `GroundModule.picture`. */
@@ -60,5 +62,8 @@ export type FromWorker =
   | { type: "reply"; id: number; value: unknown }
   | { type: "failed"; id: number; message: string }
   | { type: "crashed"; message: string }
-  /** `tickMs` is how long the newest tick took to simulate. */
-  | { type: "snapshot"; buffer: ArrayBuffer; tickMs: number };
+  /**
+   * `tickMs` is how long the newest tick took to simulate, and `looks` the last
+   * look that the ground worker was asked for.
+   */
+  | { type: "snapshot"; buffer: ArrayBuffer; tickMs: number; looks: number };

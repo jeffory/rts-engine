@@ -3,7 +3,7 @@
  * screen. Knows nothing about the page. All times are those of the battle.
  */
 
-import type { Held } from "../render/structure-view.ts";
+import type { Structure } from "../sim/structures.ts";
 import type { Place } from "../works.ts";
 
 export type AlertKind = "attack" | "lost" | "bunker" | "fallen" | "post" | "help" | "work";
@@ -33,7 +33,10 @@ export interface Watched extends Member, Place {
 
 export interface Scene {
   units: Iterable<Watched>;
-  structures: readonly Pick<Held, "id" | "owner" | "holder" | "finished" | "health" | "x" | "z">[];
+  structures: readonly Pick<
+    Structure,
+    "id" | "owner" | "holder" | "finished" | "health" | "x" | "z"
+  >[];
   /** The post, while the enemy has it to themselves. */
   taken: Place | undefined;
   /** Units that have just finished all their work. */

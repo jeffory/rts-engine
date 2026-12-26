@@ -16,13 +16,12 @@ export interface Pace {
 
 /** Which ground the player sees, and how well. */
 export interface Sight {
-  tick: number;
+  /** The first of a battle. */
+  first: boolean;
   /** Without fog everything is seen. */
   foggy: boolean;
   /** Two bytes for each cell. Only good until `onSight` returns. */
   picture: Uint8Array;
-  /** How long it took to find out. */
-  ms: number;
 }
 
 /** The page's side of the worker: sends requests, plays back snapshots. */
@@ -30,6 +29,8 @@ export class SimClient {
   readonly playback = new Interpolator();
   info: BattleInfo | undefined;
   tickMs = 0;
+  /** How long the last look at the ground took. */
+  lookMs = 0;
   onCrash: (message: string) => void = (message) => console.error(message);
   /** Gets every change of the terrain that the player knows of. The buffer is the receiver's to keep. */
   onTerrain: (patch: ArrayBuffer) => void = () => {};
@@ -45,7 +46,10 @@ export class SimClient {
   /** Counts the battles, so that nothing of the one before gets into the next. */
   #battle = 0;
   /** Waits for the first look at the ground of a battle. */
-  #begun: () => void = () => {};
+  #begun: (() => void) | undefined;
+  /** The last look that was asked for, and the last that was answered. */
+  #looks = 0;
+  #looked = 0;
   #nextId = 1;
   #pace: Pace = { paused: false, speed: 1 };
 
@@ -65,7 +69,7 @@ export class SimClient {
     this.playback.reset();
     const battle = ++this.#battle;
     // Whoever still waits for the battle before waits no longer.
-    this.#begun();
+    this.#begun?.();
     const begun = new Promise<void>((resolve) => {
       this.#begun = resolve;
     });
@@ -79,6 +83,11 @@ export class SimClient {
     // Without its ground there is nothing to show.
     await begun;
     return this.info;
+  }
+
+  /** Whether what the page knows of the ground is as new as the newest snapshot. */
+  get looked(): boolean {
+    return this.#looked >= this.#looks;
   }
 
   get pace(): Readonly<Pace> {
@@ -107,19 +116,24 @@ export class SimClient {
     this.#worker.postMessage(message, transfer);
   }
 
-  #hear({ battle, terrain, ...sight }: GroundNews): void {
+  #hear({ battle, look, foggy, picture, terrain, ms }: GroundNews): void {
     if (battle === this.#battle) {
+      this.#looked = look;
+      this.lookMs = ms;
       if (terrain) this.onTerrain(terrain);
-      this.onSight({ ...sight, picture: new Uint8Array(sight.picture) });
-      this.#begun();
+      const first = this.#begun !== undefined;
+      this.onSight({ first, foggy, picture: new Uint8Array(picture) });
+      this.#begun?.();
+      this.#begun = undefined;
     }
-    this.#ground.postMessage({ spare: sight.picture }, [sight.picture]);
+    this.#ground.postMessage({ spare: picture }, [picture]);
   }
 
   #receive(message: FromWorker): void {
     switch (message.type) {
       case "snapshot": {
         this.tickMs = message.tickMs;
+        this.#looks = message.looks;
         const buffers = this.playback.push(decodeSnapshot(message.buffer));
         if (buffers.length > 0) this.#post({ type: "recycle", buffers }, buffers);
         return;

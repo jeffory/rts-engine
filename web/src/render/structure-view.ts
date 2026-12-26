@@ -23,11 +23,6 @@ const FITS = 0xffe9a8;
 const BLOCKED = 0xe0452c;
 const ATTACKED = 0xe2583a;
 
-/** A structure, and the player whose unit is inside. */
-export interface Held extends Structure {
-  holder: number | undefined;
-}
-
 export interface Ghost {
   kind: number;
   x: number;
@@ -64,7 +59,7 @@ export class StructureView {
   });
   /** Always in the scene, so that its shader is ready. */
   readonly #ghost = new THREE.Mesh(new THREE.BoxGeometry(), this.#ghostPaint);
-  #structures: readonly Held[] = [];
+  #structures: readonly Structure[] = [];
   /** Where people inside stand, and how high the slit in front of them is. */
   #slits: { x: number; z: number; y: number }[] = [];
 
@@ -90,12 +85,12 @@ export class StructureView {
     return this.#slits.find((slit) => Math.hypot(slit.x - x, slit.z - z) < 0.2)?.y;
   }
 
-  get finished(): readonly Held[] {
+  get finished(): readonly Structure[] {
     return this.#structures.filter(({ finished }) => finished);
   }
 
   /** Finished ones that are half broken. */
-  get damaged(): readonly Held[] {
+  get damaged(): readonly Structure[] {
     return this.finished.filter(({ health }) => health < 50);
   }
 
@@ -108,7 +103,7 @@ export class StructureView {
   }
 
   /** Call when anything about them has changed. */
-  show(structures: readonly Held[]): void {
+  show(structures: readonly Structure[]): void {
     this.#structures = structures;
     this.#slits = structures.flatMap(({ kind, x, z, heading, floor, finished }) => {
       const def = finished ? this.#kinds()[kind] : undefined;

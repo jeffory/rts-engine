@@ -10,11 +10,11 @@ import { outline } from "../icons.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind, UnitKind } from "../sim/module.ts";
 import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
+import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { label } from "../words.ts";
 import { Glyphs } from "./glyphs.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
-import type { Held } from "./structure-view.ts";
 import type { WhereDrawn } from "./trench-places.ts";
 
 /** Two for each of 400 members, a plate for every unit, and three for a structure. */
@@ -77,7 +77,7 @@ export interface Shown {
   has(unit: number): boolean;
   groupsOf(unit: number): readonly number[];
   /** Finished ones. */
-  structures: readonly Held[];
+  structures: readonly Structure[];
 }
 
 /** One part of the bar for everyone alive. The dead leave the end of it empty. */
@@ -236,7 +236,7 @@ export class HealthBars {
 
   /** One bar above the roof of each structure. */
   #over(
-    structures: readonly Held[],
+    structures: readonly Structure[],
     lens: THREE.PerspectiveCamera,
     size: { width: number; height: number },
   ): Roof[] {

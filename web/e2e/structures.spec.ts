@@ -214,7 +214,7 @@ test("a tank gun brings a bunker down", async ({ page }, info) => {
 });
 
 test("a swarm runs into a trench", async ({ page }, info) => {
-  const problems = await openAt(page, "swarm-trench", 260);
+  const problems = await openAt(page, "swarm-trench", 260, { fog: false });
   const shaders = await programs(page);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 123, distance: 34, heading: 15 }));
   await page.waitForTimeout(600);

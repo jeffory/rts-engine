@@ -21,18 +21,21 @@ export interface Structure {
   /** The unit that holds it, and how many of that are inside by now. */
   garrison: number | undefined;
   inside: number;
+  /** The player whose unit is inside. */
+  holder: number | undefined;
   /** Who keeps those who are there from building it. */
   obstacle: Obstacle | undefined;
 }
 
-const WORDS = 12;
+const WORDS = 13;
 
 export function decodeStructures(buffer: ArrayBuffer): Structure[] {
   const words = new Int32Array(buffer);
   return Array.from({ length: words.length / WORDS }, (_, i) => {
     const row = words.subarray(i * WORDS, (i + 1) * WORDS);
     const [id = 0, owner = 0, kind = 0, x = 0, z = 0, facing = 0, floor = 0] = row;
-    const [health = 0, finished = 0, garrison = -1, inside = 0, inTheWay = 0] = row.subarray(7);
+    const [health = 0, finished = 0, garrison = -1, inside = 0] = row.subarray(7);
+    const [inTheWay = 0, holder = -1] = row.subarray(11);
     return {
       id,
       owner,
@@ -45,6 +48,7 @@ export function decodeStructures(buffer: ArrayBuffer): Structure[] {
       finished: finished === 1,
       garrison: garrison < 0 ? undefined : garrison,
       inside,
+      holder: holder < 0 ? undefined : holder,
       obstacle: obstacleIn(inTheWay),
     };
   });

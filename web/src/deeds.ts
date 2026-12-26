@@ -4,7 +4,7 @@
  */
 
 import type { Ground } from "./input/facing.ts";
-import type { Held } from "./render/structure-view.ts";
+import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 import { type Caller, visit } from "./structures.ts";
 
@@ -13,7 +13,9 @@ export interface Under {
   /** Nothing beside the map. */
   at: Ground | undefined;
   enemy: number | undefined;
-  structure: Held | undefined;
+  structure: Structure | undefined;
+  /** An enemy was seen inside of it, and nobody can see now who is there. */
+  isRemembered?: boolean;
   /** One where there is something to dig or to mend. */
   trench: Trench | undefined;
 }
@@ -26,7 +28,7 @@ export interface Sent extends Caller {
 /** What some of them do there. */
 export type Deed = { units: number[] } & (
   | { does: "attack"; target: number }
-  | { does: "build" | "repair" | "enter"; structure: Held }
+  | { does: "build" | "repair" | "enter"; structure: Structure }
   | { does: "dig" | "mend"; trench: Trench }
   | { does: "move" | "attack-move" | "fire-at"; at: Ground }
 );
@@ -39,7 +41,7 @@ export type Does = Deed["does"];
  * `attacks` they stop to fight on their way.
  */
 export function deedsOf(
-  { at, enemy, structure, trench }: Under,
+  { at, enemy, structure, isRemembered, trench }: Under,
   sent: readonly Sent[],
   attacks: boolean,
   player: number,
@@ -51,7 +53,9 @@ export function deedsOf(
   } else if (structure) {
     const { attack, build, enter, move } = visit(structure, sent, player);
     const { finished, garrison, x, z } = structure;
-    if (garrison !== undefined) deeds.push({ does: "attack", units: attack, target: garrison });
+    if (isRemembered) deeds.push({ does: "attack-move", units: attack, at: { x, z } });
+    else if (garrison !== undefined)
+      deeds.push({ does: "attack", units: attack, target: garrison });
     deeds.push({ does: finished ? "repair" : "build", units: build, structure });
     deeds.push({ does: "enter", units: enter, structure });
     deeds.push({ does: "move", units: move, at: { x, z } });

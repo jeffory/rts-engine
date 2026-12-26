@@ -215,6 +215,16 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             i32::from(kind) | i32::from(owner) << 16,
         ),
         Event::Alarm { unit, at, way } => words(6, NO_WEAPON, unit.0.into(), at, way, 0),
+        Event::Wreck {
+            entity,
+            at,
+            facing,
+            kind,
+            owner,
+        } => {
+            let number = i32::from(kind) | i32::from(owner) << 16;
+            words(7, NO_WEAPON, entity.0 as i32, at, facing, number)
+        }
     }
 }
 

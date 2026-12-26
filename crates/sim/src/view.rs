@@ -7,6 +7,7 @@ use crate::fx::{Fx, Vec2};
 use crate::query::{STRUCTURE_WORDS, write_structure};
 use crate::sight::Eyes;
 use crate::structure::{Structure, StructureId};
+use crate::terrain::Surface;
 use crate::trench::TrenchId;
 use crate::world::{Entity, EntityId, Event, World, roughly};
 use alloc::collections::BTreeMap;
@@ -28,6 +29,8 @@ pub struct View {
     /// again. As they were when somebody saw them last.
     damage: BTreeMap<(TrenchId, usize), i32>,
     alarms: Vec<(UnitId, u32)>,
+    /// Vehicles whose end nobody has seen.
+    wrecks: Vec<Event>,
 }
 
 struct Remembered {
@@ -46,6 +49,7 @@ impl View {
             structures: Vec::new(),
             damage: BTreeMap::new(),
             alarms: Vec::new(),
+            wrecks: Vec::new(),
         };
         view.look(world);
         view
@@ -151,6 +155,27 @@ impl View {
         }
     }
 
+    /// Wrecks that somebody sees now for the first time. The ground alone does
+    /// not say whose they were.
+    pub fn find_wrecks(&mut self, world: &World) -> Vec<Event> {
+        let mut found = Vec::new();
+        for wreck in core::mem::take(&mut self.wrecks) {
+            let Event::Wreck { at, .. } = wreck else {
+                continue;
+            };
+            let [x, z] = [at.x, at.z].map(|v| (v.raw() >> 16) as usize);
+            if world.terrain().surface(x, z) != Surface::Wreck {
+                continue;
+            }
+            let list = match self.sees_ground(world, at) {
+                true => &mut found,
+                false => &mut self.wrecks,
+            };
+            list.push(wreck);
+        }
+        found
+    }
+
     /// What the player gets to know of something that has just happened.
     pub fn tell(&mut self, world: &World, event: &Event) -> Option<Event> {
         let told = match *event {
@@ -162,7 +187,27 @@ impl View {
                 return self.sees_ground(world, to).then(|| whistle(event));
             }
             Event::Launch { .. } => true,
-            Event::Death { entity, .. } => world.is_known(self.player, entity),
+            Event::Death {
+                entity,
+                at,
+                facing,
+                kind,
+                owner,
+                ..
+            } => {
+                let known = world.is_known(self.player, entity);
+                if !known && world.data().unit(kind).wreck.is_some() {
+                    self.wrecks.push(Event::Wreck {
+                        entity,
+                        at,
+                        facing,
+                        kind,
+                        owner,
+                    });
+                }
+                known
+            }
+            Event::Wreck { .. } => true,
             Event::Blast { at, .. } | Event::Collapse { at, .. } => self.sees_ground(world, at),
             Event::Alarm { unit, .. } => self.owns(world, unit) && self.is_due(unit, world.tick()),
         };
@@ -212,7 +257,7 @@ mod tests {
     use crate::query::{Query, answer};
     use crate::sight::SEEN;
     use crate::snapshot::*;
-    use crate::terrain::{Surface, Terrain};
+    use crate::terrain::Terrain;
     use crate::testing::DATA;
     use crate::testing::battle::*;
     use crate::world::EntityId;
@@ -476,6 +521,33 @@ mod tests {
     }
 
     #[test]
+    fn a_wreck_is_told_of_when_somebody_finds_it() {
+        let mut w = divided();
+        spawn(&mut w, 0, "squad", [2_000, 9_000]);
+        let tank = spawn(&mut w, 1, "tank", [6_000, 3_000]);
+        w.declare_truce();
+        let mut view = View::new(ME, &w);
+        w.kill(tank);
+        let mut listen = |w: &mut World, ticks: u32| {
+            let mut told = Vec::new();
+            for _ in 0..ticks {
+                told.extend(w.events().iter().filter_map(|e| view.tell(w, e)));
+                w.step();
+                view.look(w);
+                told.extend(view.find_wrecks(w));
+            }
+            told
+        };
+        assert_eq!(listen(&mut w, 20), []);
+        spawn(&mut w, 0, "truck", [9_000, 2_000]);
+        let told = listen(&mut w, 20);
+        let [Event::Wreck { at, owner: 1, .. }] = told[..] else {
+            panic!("{told:?}");
+        };
+        assert!((at - Vec2::from_cm([6_000, 3_000])).length() < Fx::from_int(2));
+    }
+
+    #[test]
     fn structures_stay_as_they_were_seen_last() {
         let mut w = divided();
         w.declare_truce();
@@ -490,7 +562,7 @@ mod tests {
         let there = spawn(&mut w, 1, "truck", [9_000, 2_000]);
         listen(&mut w, &mut view, 1);
         let seen = ask(&w, &view);
-        assert_eq!((seen[0], seen[7], seen[10]), (0, 100, 0));
+        assert_eq!((seen[0], seen[7], seen[10], seen[12]), (0, 100, 0, -1));
         assert_ne!(told(&w, &view).structures, unknown);
         w.kill(there);
         let before = told(&w, &view).structures;
@@ -503,7 +575,7 @@ mod tests {
         spawn(&mut w, 1, "truck", [9_000, 2_000]);
         listen(&mut w, &mut view, 1);
         let now = ask(&w, &view);
-        assert_eq!((now[7], now[10]), (40, 4));
+        assert_eq!((now[7], now[10], now[12]), (40, 4, 0));
         assert_ne!(told(&w, &view).structures, before);
         assert!(!w.sees_unit(PlayerId(0), scout));
     }
@@ -523,7 +595,7 @@ mod tests {
         let told = listen(&mut w, &mut view, 400);
         assert!(w.structures().is_empty());
         assert!(!told.iter().any(|e| matches!(e, Event::Collapse { .. })));
-        assert_eq!(asked(&w, &view, r#""structures""#).len(), 12);
+        assert_eq!(asked(&w, &view, r#""structures""#).len(), STRUCTURE_WORDS);
         w.kill(gun);
         spawn(&mut w, 1, "truck", [9_000, 2_000]);
         view.look(&w);

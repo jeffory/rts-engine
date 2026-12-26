@@ -976,6 +976,55 @@ input[type="range"]:focus-visible {
   line-height: 1.2;
 }
 
+/* Where enemies were before they went out of sight. Below everything else. */
+#last-seen {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.last {
+  position: absolute;
+  left: -23px;
+  top: -23px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--red);
+}
+.last::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--glass) / 0.62) 45%, transparent 72%);
+}
+.last .ring {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.last .over {
+  opacity: 0.16;
+}
+.last .icon {
+  position: relative;
+  width: 22px;
+  height: 22px;
+}
+.last span {
+  position: absolute;
+  top: 48px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgb(var(--glass) / 0.62);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 /* What happens elsewhere, above the map with the last of it at the bottom */
 #alerts {
   position: absolute;

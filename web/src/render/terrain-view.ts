@@ -8,6 +8,7 @@ import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
 import { Ledges } from "./ledges.ts";
 import { RangeField } from "./range-field.ts";
+import { SeenGround } from "./seen-ground.ts";
 import { detailTexture, soilMaterial } from "./soil.ts";
 
 const REBUILT_SECONDS = 1.2;
@@ -18,9 +19,11 @@ export class TerrainView {
   readonly rebuilt = new THREE.Group();
 
   readonly ledges = new Ledges();
+  readonly #detail = detailTexture();
   /** Painted on the ground. */
   readonly ranges = new RangeField();
-  readonly soil = soilMaterial(detailTexture(), this.ranges);
+  readonly seen = new SeenGround(this.#detail);
+  readonly soil = soilMaterial(this.#detail, this.ranges);
   readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
 
   readonly #chunkRoot = new THREE.Group();
@@ -42,6 +45,9 @@ export class TerrainView {
 
   constructor() {
     this.rebuilt.visible = false;
+    for (const material of [this.soil, this.wood, this.#straw, this.#stone]) {
+      this.seen.cover(material);
+    }
     this.object.add(this.#chunkRoot, this.#specks());
     this.#worker.onmessage = ({ data }: MessageEvent<MeshBatch>) => this.#show(data);
     this.#worker.onerror = (event) => console.error(`terrain worker: ${event.message}`);
@@ -58,8 +64,12 @@ export class TerrainView {
     this.#worker.postMessage(patch, [patch]);
   }
 
-  /** Fades the outlines of rebuilt chunks. */
-  advance(seconds: number): void {
+  /**
+   * What is seen, and the outlines of rebuilt chunks, which fade. `elapsed` is
+   * the time of the battle.
+   */
+  advance(seconds: number, elapsed: number): void {
+    this.seen.advance(seconds, elapsed);
     if (!this.rebuilt.visible) return;
     for (const chunk of this.#chunks) {
       chunk.age += seconds;

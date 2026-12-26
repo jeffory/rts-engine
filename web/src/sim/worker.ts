@@ -19,6 +19,8 @@ let stale = false;
 let tickMs = 0;
 let battle = 0;
 let wasClear = false;
+/** How often the ground worker has been told to look. */
+let looks = 0;
 /** Resolves to the way to the ground worker. */
 let connect: (port: MessagePort) => void = () => {};
 const ground = new Promise<MessagePort>((resolve) => {
@@ -45,18 +47,19 @@ function sendSnapshot(target: SimModule): void {
   stale = false;
   lookAround(target);
   const buffer = target.snapshot(spare.pop());
-  send({ type: "snapshot", buffer, tickMs }, [buffer]);
+  send({ type: "snapshot", buffer, tickMs, looks }, [buffer]);
 }
 
 /** Lets the ground worker find out what of the ground is seen now. */
 function lookAround(target: SimModule, map?: ArrayBuffer): void {
-  const look = { battle, tick: target.tick, eyes: target.eyes(), terrain: target.terrain() };
-  const clear = new Int32Array(look.eyes)[0] === 0;
+  const [eyes, terrain] = [target.eyes(), target.terrain()];
+  const clear = new Int32Array(eyes)[0] === 0;
   // Without fog everything is seen, and goes on being seen.
-  if (clear && wasClear && !look.terrain && !map) return;
+  if (clear && wasClear && !terrain && !map) return;
   wasClear = clear;
+  const look = { battle, look: ++looks, eyes, terrain };
   const message: ToGround = map ? { type: "begin", map, ...look } : { type: "look", ...look };
-  const all = [look.eyes, look.terrain, map];
+  const all = [eyes, terrain, map];
   toGround?.postMessage(
     message,
     all.filter((buffer) => buffer !== undefined),

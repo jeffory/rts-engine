@@ -321,16 +321,18 @@ fn write_battle(world: &World, out: &mut Vec<i32>) {
 }
 
 /// See `write_structure`.
-pub const STRUCTURE_WORDS: usize = 12;
+pub const STRUCTURE_WORDS: usize = 13;
 
 /// Its id, owner and kind, x and z in centimetres, the way it faces as
 /// x | z << 16 where 1 is 16384, the height of its floor in centimetres, its
 /// health in percent, 1 if it is finished, the unit inside or -1, how many of
-/// that are inside, and what keeps people from building it.
+/// that are inside, what keeps people from building it, and whose unit is
+/// inside or -1.
 pub fn write_structure(world: &World, structure: &Structure) -> [i32; STRUCTURE_WORDS] {
     let kind = world.data().structure(structure.kind);
     let Site { at, facing } = structure.site;
     let inside = |e: &&Entity| e.berth.is_some_and(|b| b.structure == structure.id);
+    let owner_of = |unit: UnitId| world.units()[usize::from(unit.0)].owner;
     let [x, z] = at.to_cm();
     [
         i32::from(structure.id.0),
@@ -345,6 +347,7 @@ pub fn write_structure(world: &World, structure: &Structure) -> [i32; STRUCTURE_
         structure.garrison.map_or(-1, |unit| i32::from(unit.0)),
         world.entities().iter().filter(inside).count() as i32,
         pack_obstacle(world.obstacle_to_building(structure.id)),
+        (structure.garrison).map_or(-1, |unit| i32::from(owner_of(unit).0)),
     ]
 }
 

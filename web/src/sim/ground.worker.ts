@@ -9,14 +9,14 @@ import { GroundModule } from "./module.ts";
 import type { GroundNews, ToGround } from "./protocol.ts";
 
 /** Milliseconds from one look to the next, at least. */
-const BETWEEN_MS = 90;
+const BETWEEN_MS = 45;
 
 const module = fetch(wasmUrl)
   .then((response) => response.arrayBuffer())
   .then((bytes) => GroundModule.create(bytes));
 const spare: ArrayBuffer[] = [];
 /** The newest thing to look at, once the ground it goes with has been changed. */
-let next: { tick: number; eyes: ArrayBuffer } | undefined;
+let next: { look: number; eyes: ArrayBuffer } | undefined;
 let ground: GroundModule | undefined;
 let battle = 0;
 let looked = Number.NEGATIVE_INFINITY;
@@ -26,7 +26,7 @@ let waiting = false;
 function look(): void {
   waiting = false;
   if (!ground || !next) return;
-  const { tick, eyes } = next;
+  const { look, eyes } = next;
   next = undefined;
   const from = performance.now();
   looked = from;
@@ -34,7 +34,7 @@ function look(): void {
   const terrain = ground.terrain();
   const picture = ground.picture(spare.pop());
   const foggy = new Int32Array(eyes)[0] !== 0;
-  const news: GroundNews = { battle, tick, foggy, picture, ms: performance.now() - from, terrain };
+  const news: GroundNews = { battle, look, foggy, picture, ms: performance.now() - from, terrain };
   self.postMessage(news, { transfer: terrain ? [picture, terrain] : [picture] });
 }
 
@@ -47,7 +47,7 @@ function receive(message: ToGround, loaded: GroundModule): void {
   }
   if (message.battle !== battle) return;
   if (message.terrain) loaded.change(message.terrain);
-  next = { tick: message.tick, eyes: message.eyes };
+  next = { look: message.look, eyes: message.eyes };
   if (waiting) return;
   waiting = true;
   setTimeout(look, Math.max(0, looked + BETWEEN_MS - performance.now()));

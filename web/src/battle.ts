@@ -67,12 +67,13 @@ export class Battle {
     void this.#sim.setPace({ paused: false });
   }
 
-  /** Without a seed it is the scenario's own. */
-  async start(name: string, seed?: bigint): Promise<void> {
+  /** Without a seed it is the scenario's own. Only tests turn the fog off. */
+  async start(name: string, seed?: bigint, fog = true): Promise<void> {
     const run = ++this.#run;
     this.#name = name;
     this.#clear();
-    const { hold, map_size_m } = await this.#sim.load(GAME_DATA, await scenarioText(name), seed);
+    const text = await scenarioText(name, fog);
+    const { hold, map_size_m } = await this.#sim.load(GAME_DATA, text, seed);
     this.#loaded = run;
     this.#view.setMap(map_size_m);
     this.#player.reset();

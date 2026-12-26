@@ -15,9 +15,11 @@ export function scenarioNames(): string[] {
   return Object.keys(files).map((path) => path.replace(/^.*\/|\.json$/g, ""));
 }
 
-export async function scenarioText(name: string): Promise<string> {
+/** Everybody sees everything without `fog`, whatever the scenario says. */
+export async function scenarioText(name: string, fog = true): Promise<string> {
   const file = files[`../../scenarios/${name}.json`];
   if (!file)
     throw new Error(`no scenario called ${name}. There are: ${scenarioNames().join(", ")}`);
-  return completeScenario(await file(), scenarioText);
+  const text = await completeScenario(await file(), (name) => scenarioText(name));
+  return fog ? text : JSON.stringify({ ...JSON.parse(text), fog });
 }

@@ -104,6 +104,15 @@ pub enum Event {
         owner: u8,
         weapon: Option<WeaponId>,
     },
+    /// Somebody has come across the wreck of a vehicle, and nobody on their side
+    /// had seen it go. Only a `View` tells this.
+    Wreck {
+        entity: EntityId,
+        at: Vec2,
+        facing: Vec2,
+        kind: u16,
+        owner: u8,
+    },
     /// Someone was shot at whose side does not see by whom.
     Alarm {
         unit: UnitId,

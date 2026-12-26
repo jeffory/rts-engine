@@ -8,6 +8,7 @@ import type { BattleInfo } from "../sim/module.ts";
 import { type BattleEvent, kindIn, ownerIn } from "../sim/snapshot.ts";
 import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
+import { Alarms } from "./alarms.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
@@ -38,6 +39,7 @@ export class View {
   readonly structures: StructureView;
   readonly effects: Effects;
   readonly weakHits: WeakHits;
+  readonly alarms: Alarms;
   readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
   readonly health: HealthBars;
@@ -67,7 +69,7 @@ export class View {
     });
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
-    this.units = new UnitView(kinds, weapons, this.terrain);
+    this.units = new UnitView(kinds, weapons, this.terrain, player);
     this.effects = new Effects(
       this.ground,
       SUN_DIRECTION,
@@ -78,6 +80,7 @@ export class View {
     );
     const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
     this.weakHits = new WeakHits(this.ground, radiusOf);
+    this.alarms = new Alarms(this.ground);
     this.overlays = new OverlayView(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.firing = new FireMarks(this.ground);
@@ -99,6 +102,7 @@ export class View {
       this.firing.object,
       this.aiming.object,
       this.weakHits.object,
+      this.alarms.object,
       this.effects.object,
       this.health.object,
       this.guns.object,
@@ -131,6 +135,7 @@ export class View {
     this.structures.clear();
     this.effects.clear();
     this.weakHits.clear();
+    this.alarms.clear();
   }
 
   /** Takes the buffer over. Returns the parts of the ground that changed. */
@@ -235,15 +240,16 @@ export class View {
     drive: CameraDrive,
   ): void {
     this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
-    this.terrain.advance(seconds);
+    this.terrain.advance(seconds, elapsed);
     this.#aim();
     this.structures.collapse(events);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
-    this.units.update(frame, elapsed, this.ground, this.#lens);
+    this.units.update(frame, elapsed, this.ground, this.#lens, seconds);
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
     this.weakHits.update(frame, events, elapsed);
+    this.alarms.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
     const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
     // A structure and whoever is inside show their health together.

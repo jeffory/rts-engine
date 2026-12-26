@@ -231,9 +231,8 @@ pub extern "C" fn map() -> usize {
 pub extern "C" fn eyes() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.eyes);
-        let session = h.session();
-        let player = session.view().expect("nobody watches").player();
-        write_eyes(session.world(), player, &mut out);
+        let (world, view) = h.shown();
+        write_eyes(world, view.expect("nobody watches").player(), &mut out);
         h.eyes = out;
         h.eyes.len()
     })

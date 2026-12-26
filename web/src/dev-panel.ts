@@ -24,6 +24,7 @@ export class DevPanel {
   readonly #sim: SimClient;
   readonly #numbers = document.createElement("p");
   readonly #drop = document.createElement("select");
+  readonly #fog: HTMLInputElement;
   /** What a click does for each choice in the list. */
   readonly #drops = new Map<string, { player: number; action: (at: At) => Action }>();
   #hasUnits = false;
@@ -35,9 +36,14 @@ export class DevPanel {
     this.#sim = sim;
     const panel = document.createElement("form");
     panel.id = "dev";
+    const fog = this.#overlay("Fog of war", (on) => {
+      sim.call("command", { player: PLAYER, action: { fog: { on } } });
+    });
+    this.#fog = fog.querySelector("input") as HTMLInputElement;
     panel.append(
       this.#numbers,
       this.#dropPicker(),
+      fog,
       this.#overlay("Show all routes and places", (on) => {
         player.showAllRoutes = on;
       }),
@@ -64,10 +70,12 @@ export class DevPanel {
     const { triangles, calls } = this.#view.cost;
     this.#numbers.textContent =
       `${Math.round((this.#frames * 1000) / elapsed)} fps, tick ${this.#sim.tickMs.toFixed(2)} ms, ` +
+      `sight ${this.#sim.lookMs.toFixed(2)} ms, ` +
       `${Math.round(triangles / 1000)}k triangles, ${calls} draws`;
     this.#frames = 0;
     this.#since = now;
-    this.#drop.disabled = !this.#sim.info?.sandbox;
+    this.#drop.disabled = this.#fog.disabled = !this.#sim.info?.sandbox;
+    this.#fog.checked = this.#view.terrain.seen.foggy;
     if (this.#sim.info && !this.#hasUnits) this.#addUnits(this.#sim.info.unit_kinds);
   }
 

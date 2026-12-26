@@ -86,19 +86,29 @@ export function unitMaterial(
     bendByBones(shader, skeletons, true);
     if (snout) darken(shader, snout);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vPaint;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float shown;\nvarying float vPaint;\nvarying float vShown;",
+      )
       .replace(
         "#include <project_vertex>",
         // By the shape of the model at rest, so that it stays where it was put.
         `#include <project_vertex>
+        vShown = shown;
         vPaint = smoothstep(0.25, 0.6, normal.y) * step(${paintFrom.toFixed(2)}, position.y)
           * step(abs(position.x), ${paintWidth.toFixed(2)}) * step(position.z, ${paintBack.toFixed(2)});`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vPaint;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying float vPaint;\nvarying float vShown;",
+      )
       .replace(
         "#include <color_fragment>",
-        `float worn = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+        // Whoever comes into sight or goes out of it does so in grains.
+        `float grain = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))));
+        if (vShown < 0.99 && vShown <= grain) discard;
+        float worn = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
         // Paint that has worn through where the texture is dark or rusty.
         vec3 paint = vColor.rgb * (0.35 + worn * 3.2);
         // Wrecks are given a colour close to black, and soot is everywhere.
@@ -132,7 +142,16 @@ function darken(shader: Shader, { above, from, to }: Snout): void {
 /** Shadows are drawn by a shader of their own, which has to bend the same way. */
 export function shadowMaterial(skeletons: Skeletons): THREE.Material {
   const material = new THREE.MeshDepthMaterial();
-  material.onBeforeCompile = (shader) => bendByBones(shader, skeletons, false);
+  material.onBeforeCompile = (shader) => {
+    bendByBones(shader, skeletons, false);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float shown;")
+      .replace(
+        "#include <project_vertex>",
+        // A shadow is there or not.
+        "#include <project_vertex>\nif (shown < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+      );
+  };
   material.customProgramCacheKey = () => "shadow of bones";
   return material;
 }

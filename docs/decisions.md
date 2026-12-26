@@ -1263,13 +1263,23 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **Whoever is shot at from the dark calls out.** The page gets an alarm with the unit and the way to the shooter, rounded to one of 16 directions. It comes at most every half second for each unit. The shot itself is told as well if it ends on ground in sight, but it begins 25 metres before its end, in that same rounded direction, and nobody's number is in it. So there are tracers coming out of the dark, and nobody can follow them back to a place. A shell can be heard coming in, but is not seen before it lands.
 
-**Which ground is seen is worked out in a second worker, by the same Rust code.** To look at all of it takes one or two milliseconds, and no tick should wait for that. The simulation sends it the eyes of the player and what has changed of the ground. It answers the page with a picture of what is seen, ten times a second, and with the ground as the player knows it. The page never gets the real ground. A copy of the rule in TypeScript or in a shader would have been the other way. Then there would be two of them to keep the same. A test lets both sides of the rule run through a battle with hills, ruins and craters, and compares them every tick for everybody.
+**Which ground is seen is worked out in a second worker, by the same Rust code.** To look at all of it takes one or two milliseconds, and no tick should wait for that. The simulation sends it the eyes of the player and what has changed of the ground. It answers the page with a picture of what is seen, up to twenty times a second, and with the ground as the player knows it. The page never gets the real ground. A copy of the rule in TypeScript or in a shader would have been the other way. Then there would be two of them to keep the same. A test lets both sides of the rule run through a battle with hills, ruins and craters, and compares them every tick for everybody.
 
 **Some light falls around enemies in sight.** A tank sticks out behind a wall that hides the ground it is on. Without that light it would stand in the dark and be seen.
 
 **What still gives something away:** paths avoid trenches, craters and structures that the player has not seen yet, and so do the places shown for soldiers and the line of a planned trench. Enemies who are not seen do not show in any of them. To look for ways on the ground as each player knows it would need a second set of maps for ways, and orders that fail when they meet the real ground.
 
-**`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them.
+**`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them. `big-battle-seen` is `big-battle` without fog, to measure both. All other scenarios have fog, so that their gates measure the game as it is played. Browser tests about other things that look at enemies far away turn it off as they load the scenario, which only the development version can do.
+
+**The look goes into the shaders of everything that stays where it is.** Ground, trench walls, stones and structures ask the same small picture of what is seen, so shade falls on all of them alike. It takes the sunlight away, and most of the colour. A dark veil over the whole picture was simpler, but made ground out of sight hard to read, and this game needs orders into it all the time. The thin line shows the edge where the ground is dark anyway. The clouds come from a texture that is there already.
+
+**Ground comes into sight in a sixth of a second and leaves it in about half of one.** The picture comes once a tick in steps of a metre, and that would look like a flickering staircase. Every change is over after 0.7 seconds of real time, also during a pause, so that the picture stands still then and the edge is where it belongs. The clouds drift with the time of the battle. Enemies appear and vanish in a fifth of a second, in grains. Transparent figures would have to be drawn in order, and shadows would shine through them.
+
+**A wreck that nobody saw burn is told of when somebody finds it.** The page draws wrecks from the events of battle, and the end of that vehicle was left out. Otherwise there would be an invisible obstacle.
+
+**A click on an enemy bunker that is remembered sends the units there,** and they fight whoever they meet. Whether anybody is still inside is not known, so there is nobody to attack.
+
+**Marks of lost enemies stand on the page above the ground, not on it.** They have to be found and read from far away and at any turn of the camera. The ring runs out in twelve pieces, so the time can be told without reading the number.
 
 ## Things to remember
 

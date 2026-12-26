@@ -487,10 +487,14 @@ export class Player {
   }
 
   #lookUnder({ at, enemy }: Pick<Goal, "at" | "enemy">): Under {
+    const structure = at && this.structures.at(at.x, at.z);
+    const { holder, garrison = -1 } = structure ?? {};
+    const isKnown = this.#sim.playback.newest?.unitIds.includes(garrison);
     return {
       at,
       enemy,
-      structure: at && this.structures.at(at.x, at.z),
+      structure,
+      isRemembered: holder !== undefined && holder !== PLAYER && !isKnown,
       trench: at && this.trenches.workAt(at.x, at.z),
     };
   }
@@ -595,6 +599,7 @@ export class Player {
     const useful =
       under?.holder === PLAYER ||
       this.fire.active ||
+      (this.#under?.isRemembered && this.#deeds.length > 0) ||
       this.#deeds.some((deed) =>
         deed.does === "attack" ? deed.target === under?.garrison : "structure" in deed,
       );

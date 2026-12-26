@@ -16,17 +16,25 @@ export async function open(page: Page, scenario: string): Promise<string[]> {
   return problems;
 }
 
-/** Opens a scenario, paused after so many ticks and with everything drawn. */
-export async function openAt(page: Page, scenario: string, ticks: number): Promise<string[]> {
+/**
+ * Opens a scenario, paused after so many ticks and with everything drawn. Without
+ * `fog` everybody sees everything, for tests that look at enemies far away.
+ */
+export async function openAt(
+  page: Page,
+  scenario: string,
+  ticks: number,
+  { fog = true } = {},
+): Promise<string[]> {
   const problems = await open(page, scenario);
   await page.evaluate(
-    async ([scenario, ticks]) => {
+    async ([scenario, ticks, fog]) => {
       await window.rts?.pause();
-      await window.rts?.load(scenario);
+      await window.rts?.load(scenario, undefined, { fog });
       if (ticks > 0) await window.rts?.step(ticks);
       await window.rts?.rendered();
     },
-    [scenario, ticks] as const,
+    [scenario, ticks, fog] as const,
   );
   return problems;
 }

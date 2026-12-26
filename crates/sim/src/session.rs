@@ -217,7 +217,8 @@ impl Session {
         let events = self.world.events().iter();
         if let Some(view) = &mut self.view {
             view.look(&self.world);
-            let told = events.filter_map(|e| view.tell(&self.world, e));
+            let told: Vec<Event> = events.filter_map(|e| view.tell(&self.world, e)).collect();
+            let told = told.into_iter().chain(view.find_wrecks(&self.world));
             self.events.extend(told.map(|e| (tick, e)));
         } else {
             self.events.extend(events.map(|e| (tick, e.clone())));

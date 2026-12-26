@@ -111,7 +111,8 @@ export class Interpolator {
     // After a jump only the last moments are shown, and what is still there to
     // see: the dead and the ruins.
     const recent = next.tick - MAX_LAG_TICKS * Math.max(1, this.speed);
-    const stays = (type: BattleEvent["type"]) => type === "death" || type === "collapse";
+    const stays = (type: BattleEvent["type"]) =>
+      type === "death" || type === "collapse" || type === "wreck";
     this.#due.push(...due.filter(({ tick, type }) => tick > recent || stays(type)));
     this.#blend(previous, next, span === 0 ? 1 : (this.#clock - previous.tick) / span);
     const elapsed = (this.#clock - this.#shown) / TICKS_PER_SECOND;

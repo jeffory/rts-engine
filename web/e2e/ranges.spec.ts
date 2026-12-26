@@ -123,7 +123,7 @@ test("V shows how far the selected units can shoot, at once", async ({ page }, i
 });
 
 test("the distance at the mouse is told while ranges are shown", async ({ page }) => {
-  const problems = await openAt(page, "siege-mortar", 1);
+  const problems = await openAt(page, "siege-mortar", 1, { fog: false });
   const finder = page.locator("#finder");
   // Beside the tube are two who only have rifles.
   await look(page, [2], [128, 60]);
@@ -146,7 +146,7 @@ test("the distance at the mouse is told while ranges are shown", async ({ page }
 });
 
 test("a mortar shows what is too close for it", async ({ page }, info) => {
-  const problems = await openAt(page, "siege-mortar", 1);
+  const problems = await openAt(page, "siege-mortar", 1, { fog: false });
   await look(page, [2], [128, 60]);
   await page.keyboard.down("v");
   await expect.poll(() => onGround(page)).toBe(true);

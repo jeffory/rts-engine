@@ -31,6 +31,14 @@ The page opens on `hold-the-gap`: eight waves come from the north, and the marke
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
+You see only what your own people see. The sun falls on that ground, and a thin pale line goes round it. The rest lies in cool shade, and enemies there are not shown. Hills, ruins, wrecks and bunkers block the view the way they block shots. The computer opponent has to go by the same rule.
+
+- Soldiers see 65 metres, scout cars 90 and tanks 50. A tank shoots 60 metres, so it needs others who spot for it.
+- Everybody shoots at whatever one of you sees, as long as they have a clear shot themselves.
+- An enemy who goes out of sight leaves a mark with what it is and how long ago that was. It runs out after half a minute, and goes at once when somebody looks at the place again.
+- Ground, trenches and bunkers out of sight are shown the way you saw them last.
+- A red arc beside your units, with an arrowhead, means that they are shot at from out of sight, from about there.
+
 Some things that help:
 
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
@@ -91,7 +99,7 @@ Some things that help:
 | M | Sound off, and on again. The speaker at the top right opens a slider for the volume |
 | K, or the mark at the top right | List all keys. R starts the battle again while the list is open, and after the battle |
 
-The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
+The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Ground that you see is lighter. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads, and hollow ones are where enemies were lost out of sight. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
 
 While V is held or an order is aimed, a pale outline on the ground goes round everything that the selected units can shoot at. An order is aimed after F or a click on Move, or while the right button is held. Then an amber outline shows how far they could shoot from where the mouse is. Below the sign beside the mouse is how far away that is from the nearest of them, and whether they can shoot that far. Units in a bunker shoot only where it has openings, and a machine gun only in its arc. A fainter ring round a mortar is where the enemy is too close for it. The minimap has the same outlines for as long as units are selected.
 
@@ -117,7 +125,7 @@ Your vehicles and soldiers make way by themselves when engineers arrive to build
 
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 
-Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.
+Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land. The sandbox starts without fog of war, and a tick in the panel turns it on.
 
 In development builds, `window.rts` in the browser console loads scenarios, pauses, steps, sends commands, moves the camera, and reads state, the alerts and what is being heard.
 

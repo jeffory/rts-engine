@@ -1,11 +1,10 @@
 /** Everything the page does about structures: the tool, what stands, and visits. */
 
 import { BuildTool } from "./input/build-tool.ts";
-import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action, StructureKind } from "./sim/module.ts";
-import { decodeSite, decodeStructures } from "./sim/structures.ts";
+import { decodeSite, decodeStructures, type Structure } from "./sim/structures.ts";
 
 /** The models are a little larger than the walls in the data. */
 const EASY_M = 0.4;
@@ -31,7 +30,7 @@ export interface Visit {
  * Works out what a player wants by clicking on a structure. Only one unit fits
  * inside, so the nearest goes in and the others take up position beside it.
  */
-export function visit(structure: Held, callers: readonly Caller[], player: number): Visit {
+export function visit(structure: Structure, callers: readonly Caller[], player: number): Visit {
   const { finished, garrison, health, holder, owner } = structure;
   const units = callers.map(({ unit }) => unit);
   if (holder !== undefined && holder !== player) {
@@ -46,7 +45,7 @@ export function visit(structure: Held, callers: readonly Caller[], player: numbe
   return { attack: [], build, enter, move: units.filter((unit) => !busy.has(unit)) };
 }
 
-export function structureUnder<T extends Held>(
+export function structureUnder<T extends Structure>(
   structures: readonly T[],
   kinds: readonly Pick<StructureKind, "width_cm" | "depth_cm">[],
   x: number,
@@ -69,7 +68,7 @@ export class Structures {
   readonly tool: BuildTool;
   readonly #view: View;
   readonly #sim: SimClient;
-  #all: readonly Held[] = [];
+  #all: readonly Structure[] = [];
   /** `structureChanges` of the snapshot they were last asked for. */
   #known = -1;
   #asking = false;
@@ -108,17 +107,17 @@ export class Structures {
     });
   }
 
-  get all(): readonly Held[] {
+  get all(): readonly Structure[] {
     return this.#all;
   }
 
   /** The one at a point on the ground. */
-  at(x: number, z: number): Held | undefined {
+  at(x: number, z: number): Structure | undefined {
     return structureUnder(this.#all, this.#sim.info?.structures ?? [], x, z);
   }
 
   /** The one that a unit is inside. */
-  heldBy(unit: number): Held | undefined {
+  heldBy(unit: number): Structure | undefined {
     return this.#all.find(({ garrison }) => garrison === unit);
   }
 
@@ -144,12 +143,7 @@ export class Structures {
     try {
       const all = decodeStructures(await this.#sim.call("query", "structures"));
       if (battle !== this.#battle) return;
-      const { newest } = this.#sim.playback;
-      this.#all = all.map((structure) => {
-        const { garrison } = structure;
-        const member = garrison === undefined ? -1 : (newest?.unitIds.indexOf(garrison) ?? -1);
-        return { ...structure, holder: member < 0 ? undefined : newest?.ownerOf(member) };
-      });
+      this.#all = all;
       this.#view.structures.show(this.#all);
     } finally {
       this.#asking = false;
