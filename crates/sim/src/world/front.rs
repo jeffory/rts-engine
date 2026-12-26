@@ -433,7 +433,7 @@ mod tests {
         give(&mut w, &order(&units, to_cm, Some(EAST)));
         let mut goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
         goals.sort_by_key(|p| p.to_cm());
-        shown.sort_by_key(|(p, _)| p.to_cm());
+        shown.sort_by_key(|(p, ..)| p.to_cm());
         assert_eq!(goals, shown.iter().map(|p| p.0).collect::<Vec<_>>());
     }
 
@@ -450,8 +450,8 @@ mod tests {
         let to = Vec2::from_cm([6_000, 6_000]);
         let north = Some(Vec2::from_cm([0, -100]));
         let shown = w.preview_move(PlayerId(0), &units, to, north, false);
-        for (i, (a, _)) in shown.iter().enumerate() {
-            for (b, _) in &shown[..i] {
+        for (i, (a, ..)) in shown.iter().enumerate() {
+            for (b, ..) in &shown[..i] {
                 assert!((*a - *b).length() > Fx::from_cm(50), "{a:?} {b:?}");
             }
         }
@@ -467,10 +467,10 @@ mod tests {
         let north = Some(Vec2::from_cm([0, -100]));
         let shown = w.preview_move(PlayerId(0), &[squad], to, north, false);
         let dug = |at: Vec2| w.ground_cm(at) < -100;
-        let inside: Vec<_> = shown.into_iter().filter(|(at, _)| dug(*at)).collect();
-        assert!(inside.iter().any(|(at, _)| at.x - to.x > Fx::from_int(7)));
+        let inside: Vec<_> = shown.into_iter().filter(|(at, ..)| dug(*at)).collect();
+        assert!(inside.iter().any(|(at, ..)| at.x - to.x > Fx::from_int(7)));
         assert!(
-            inside.iter().all(|(_, safe)| safe.unwrap() > 40),
+            inside.iter().all(|(_, safe, _)| safe.unwrap() > 40),
             "{inside:?}"
         );
     }

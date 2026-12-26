@@ -515,17 +515,17 @@ mod tests {
         assert!(
             preview
                 .iter()
-                .all(|(_, protection)| protection.unwrap() > 60)
+                .all(|(_, protection, _)| protection.unwrap() > 60)
         );
         go(&mut w, 0, squad, [12_800, 13_100], false);
         let mut goals: Vec<Vec2> = w.entities().iter().filter_map(|e| e.goal).collect();
         goals.sort_by_key(|p| p.to_cm());
-        preview.sort_by_key(|(p, _)| p.to_cm());
+        preview.sort_by_key(|(p, ..)| p.to_cm());
         assert_eq!(goals, preview.iter().map(|p| p.0).collect::<Vec<_>>());
         // In the open there is nothing to show.
         let to = Vec2::from_cm([12_800, 18_000]);
         let open = w.preview_move(PlayerId(0), &[squad], to, None, false);
-        assert!(open.iter().all(|(_, protection)| *protection == Some(0)));
+        assert!(open.iter().all(|(_, protection, _)| *protection == Some(0)));
     }
 
     #[test]

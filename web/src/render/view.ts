@@ -109,6 +109,7 @@ export class View {
   /** For a new battle. */
   setMap(size: number): void {
     this.rig.setMap(size);
+    this.terrain.ranges.setMap(size);
     this.units.clear();
     this.structures.clear();
     this.effects.clear();
@@ -237,7 +238,13 @@ export class View {
       this.#renderer.getPixelRatio(),
       this.units.whereDrawn,
     );
+    this.terrain.ranges.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
+  }
+
+  /** What the graphics card knows about the ranges at a point. For tests. */
+  rangeAt(which: "now" | "next", x: number, z: number): number[] {
+    return this.terrain.ranges.read(this.#renderer, which, x, z);
   }
 
   #aim(): void {

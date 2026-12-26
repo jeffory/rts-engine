@@ -98,12 +98,17 @@ function player(selected: number[]) {
   const key = (
     code: string,
     { target, ...more }: { target?: unknown; [name: string]: unknown } = {},
+    type = "keydown",
   ) => {
-    const event = Object.assign(new Event("keydown", { cancelable: true }), { code, ...more });
+    const event = Object.assign(new Event(type, { cancelable: true }), { code, ...more });
     if (target) Object.defineProperty(event, "target", { value: target });
     return page.dispatchEvent(event);
   };
-  return { orders, state, selection, right, input, view, mouse, press, release, key, LEFT, RIGHT };
+  const blur = () => page.dispatchEvent(new Event("blur"));
+  return {
+    ...{ orders, state, selection, right, input, view },
+    ...{ mouse, press, release, key, blur, LEFT, RIGHT },
+  };
 }
 
 type Place = [x: number, y: number];
@@ -272,5 +277,54 @@ describe("the Tab key", () => {
     selection.clear();
     expect(key("Tab")).toBe(true);
     expect(orders).toEqual([]);
+  });
+});
+
+describe("how far they can shoot", () => {
+  const now = () => performance.now();
+
+  test("is shown for as long as V is down", () => {
+    const { input, key, blur } = player([1]);
+    expect(input.asksRange).toBe(false);
+    key("KeyV");
+    key("KeyV", { repeat: true });
+    expect(input.asksRange).toBe(true);
+    // Shift may go down or up meanwhile, as orders are given.
+    key("KeyV", { shiftKey: true }, "keyup");
+    expect(input.asksRange).toBe(false);
+    key("KeyV", { ctrlKey: true });
+    expect(input.asksRange).toBe(false);
+    // Nobody says that a key was let go in another window.
+    key("KeyV");
+    blur();
+    expect(input.asksRange).toBe(false);
+  });
+
+  test("is asked for by aiming an order, from the first moment on", () => {
+    const { input, press, release, key, LEFT } = player([1]);
+    expect(input.aims(now())).toBe(false);
+    key("KeyF");
+    expect(input.aims(now())).toBe(true);
+    press(LEFT, [FROM]);
+    expect(input.aims(now())).toBe(true);
+    release(LEFT, FROM);
+    expect(input.aims(now())).toBe(false);
+  });
+
+  test("does not flash at a quick right-click", () => {
+    const { input, press, release, RIGHT } = player([1]);
+    press(RIGHT, [FROM]);
+    expect(input.aims(now())).toBe(false);
+    expect(input.aims(now() + 500)).toBe(true);
+    release(RIGHT, FROM);
+    expect(input.aims(now() + 500)).toBe(false);
+    press(RIGHT, [FROM, FAR]);
+    expect(input.aims(now())).toBe(true);
+  });
+
+  test("is not asked for by a right button that moves the camera", () => {
+    const { input, press, RIGHT } = player([]);
+    press(RIGHT, [FROM, FAR]);
+    expect(input.aims(now() + 500)).toBe(false);
   });
 });

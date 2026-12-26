@@ -1184,6 +1184,25 @@ input[type="range"]:focus-visible {
   /* The ground below can be clicked. Only the buttons are in the way. */
   pointer-events: none;
 }
+#finder {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-shadow: var(--cut), var(--cut);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#finder b {
+  display: block;
+  font-size: 1.5rem;
+}
+#finder.no b {
+  color: var(--red);
+}
 #work {
   gap: 0.45rem;
   padding: 0.22rem 0.8rem 0.22rem 0.5rem;

@@ -53,7 +53,7 @@ export type Query =
   | { work: { unit: number } }
   /** Whether a structure can be put here, for `decodeSite`. */
   | { site_preview: { kind: string; at_cm: [number, number]; towards_cm: [number, number] } }
-  /** Where units would take up position at a point, for `decodeWorth`. */
+  /** Where units would take up position at a point, for `decodePlaces`. */
   | {
       places: {
         player: number;
@@ -89,6 +89,10 @@ export interface UnitKind {
 export interface WeaponKind {
   name: string;
   range_cm: number;
+  /** It cannot hit anything closer than this. */
+  min_range_cm: number;
+  /** How far round it can fire without being turned, or 360. */
+  arc_deg: number;
   /** Radius of its explosion, or 0. */
   blast_cm: number;
   /** Only reaches those who are right next to it. */

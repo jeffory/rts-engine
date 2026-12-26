@@ -53,6 +53,16 @@ export function createDebugApi(
     },
     /** Where the selected soldiers would go, as shown at the cursor now. */
     coverPreview: () => player.cover.places,
+    /** How far the selected units can shoot, as shown now, and after an order. */
+    ranges() {
+      const { now, next, onGround, verdict } = player.ranges;
+      return { onGround, now: now.count, next: next.count, verdict };
+    },
+    /** How far a point is outside of that, by the page and by the graphics card. */
+    outside(which: "now" | "next", x: number, z: number) {
+      const [outside, others, close] = view.rangeAt(which, x, z);
+      return { page: player.ranges[which].outside(x, z), outside, others, close };
+    },
     /** The order that is being drawn with the mouse, if there is one. */
     march: () => view.commands.march,
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),

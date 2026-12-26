@@ -264,6 +264,8 @@ pub extern "C" fn info() {
                 serde_json::json!({
                     "name": w.name,
                     "range_cm": w.range.to_cm(),
+                    "min_range_cm": w.min_range.to_cm(),
+                    "arc_deg": w.arc_deg.0,
                     "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
                     "melee": w.melee,
                 })

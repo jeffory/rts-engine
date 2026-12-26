@@ -13,8 +13,6 @@ import { TEAM_COLOURS } from "./unit-view.ts";
 
 /** Damage takes this share of the model away, from the top. */
 const BREAKABLE = 0.14;
-/** Fire arcs are drawn this far from the walls. */
-const ARC_M = 11;
 const MOST_WRECKS = 24;
 
 const SELECTED = 0xf2ead2;
@@ -172,7 +170,6 @@ export class StructureView {
       else if (garrison !== undefined && attacked.has(garrison))
         this.#outline(def, x, z, heading, ATTACKED);
       else if (!finished) this.#outline(def, x, z, heading, PLANNED);
-      if (held) this.#arcs(def, x, z, heading, SELECTED);
     }
     this.#showGhost(ghost);
     this.#lines.finish();
@@ -194,10 +191,7 @@ export class StructureView {
     this.#ghost.position.set(x, floor + h / 2, z);
     this.#ghost.rotation.y = -heading;
     this.#outline(def, x, z, heading, fits ? FITS : BLOCKED);
-    if (fits) {
-      this.#arcs(def, x, z, heading, FITS);
-      return;
-    }
+    if (fits) return;
     // A cross as well as a colour, for those who cannot tell red from yellow.
     for (const turn of [-1, 1]) {
       this.#crosses.add(x, z, heading + turn * Math.atan2(w, d), 0.3, Math.hypot(w, d), BLOCKED);
@@ -224,31 +218,6 @@ export class StructureView {
       put(w, along, 0);
       put(-w, along, 0);
     });
-  }
-
-  /** Where those inside can shoot, for each side that has ports. */
-  #arcs(kind: StructureKind, x: number, z: number, heading: number, hex: number): void {
-    const half = THREE.MathUtils.degToRad(kind.port_arc_deg / 2);
-    const sides = new Set(kind.ports.map(([, , right, front]) => Math.atan2(right, front)));
-    const reach = ARC_M + kind.width_cm / 200;
-    for (const side of sides) {
-      const count = Math.round((2 * half * reach) / 1.5);
-      for (let i = 0; i <= count; i++) {
-        const way = heading + side + ((2 * i) / count - 1) * half;
-        const [px, pz] = [x + Math.sin(way) * reach, z - Math.cos(way) * reach];
-        this.#lines.add(px, pz, way + Math.PI / 2, 0.14, 0.8, hex);
-      }
-      // The edges, where nobody at the next side goes on.
-      for (const edge of [-half, half]) {
-        const beyond = side + 2 * edge;
-        const joined = [...sides].some((other) => Math.cos(other - beyond) > 0.99);
-        if (joined) continue;
-        for (let out = kind.width_cm / 200 + 1.5; out < reach; out += 1.7) {
-          const way = heading + side + edge;
-          this.#lines.add(x + Math.sin(way) * out, z - Math.cos(way) * out, way, 0.14, 0.9, hex);
-        }
-      }
-    }
   }
 
   #modelOf(kind: number): StructureModel | undefined {

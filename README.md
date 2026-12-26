@@ -66,11 +66,12 @@ Some things that help:
 | Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
 | X | Stop |
+| V, held | Show on the ground how far the selected units can shoot |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug |
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
 | Right-click on an unfinished trench | Send the selected engineers to go on with it |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
-| B, then press, drag and let go | Build a bunker, with engineers selected. Drag towards what it should face. The dashed line shows where those inside can shoot |
+| B, then press, drag and let go | Build a bunker, with engineers selected. Drag towards what it should face. The amber outline shows what these engineers could shoot at from inside |
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
 | Delete, over an unfinished bunker | Give it up |
@@ -81,6 +82,8 @@ Some things that help:
 | K, or the mark at the top right | List all keys. R starts the battle again while the list is open, and after the battle |
 
 The minimap at the bottom right shows the ground, everybody on it, bunkers and the post. The pale frame is what the camera sees. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
+
+While V is held or an order is aimed, a pale outline on the ground goes round everything that the selected units can shoot at. An order is aimed after F or a click on Move, or while the right button is held. Then an amber outline shows how far they could shoot from where the mouse is. Beside the mouse is how far away that is from the nearest of them, and whether they can shoot that far. Units in a bunker shoot only where it has openings, and a machine gun only in its arc. A fainter ring round a mortar is where the enemy is too close for it. The minimap has the same outlines for as long as units are selected.
 
 Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
 

@@ -1,7 +1,7 @@
 //! Turning a player's order into a route and a place for every member.
 
 use super::tactics::POST_REACH;
-use super::{Front, Order, UnitId, World};
+use super::{EntityId, Front, Order, UnitId, World};
 use crate::command::PlayerId;
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
@@ -91,7 +91,7 @@ impl World {
 
     /// Where the members of these units would take up position if they were sent
     /// somewhere, and how well protected they would be there, in percent. That
-    /// is nothing for those who do not use cover.
+    /// is nothing for those who do not use cover. Then who it is.
     pub fn preview_move(
         &self,
         player: PlayerId,
@@ -99,7 +99,7 @@ impl World {
         to: Vec2,
         facing: Option<Vec2>,
         queue: bool,
-    ) -> Vec<(Vec2, Option<i32>)> {
+    ) -> Vec<(Vec2, Option<i32>, EntityId)> {
         let units = self.obeying(player, ids);
         let to = self.clamp_to_map(to);
         let offsets = self.formation(&units, to, facing, queue);
@@ -126,9 +126,11 @@ impl World {
             };
             let count = unit.members.len();
             let dangers = self.dangers(Some(i), spot.centre, ahead);
-            for place in self.places(Some(i), unit.id, unit.kind, count, &spot, &mut claims) {
+            let places = self.places(Some(i), unit.id, unit.kind, count, &spot, &mut claims);
+            for (who, place) in self.share_out(i, &places) {
                 let covered = self.data.unit(unit.kind).uses_cover;
-                preview.push((place, covered.then(|| self.protection_at(place, &dangers))));
+                let protection = covered.then(|| self.protection_at(place, &dangers));
+                preview.push((place, protection, self.entities[who].id));
             }
         }
         preview
@@ -389,19 +391,28 @@ impl World {
         places
     }
 
-    /// Shares out the places so that nobody walks further than they need to.
     fn assign(&mut self, unit: usize, places: &[Vec2]) {
+        for (who, place) in self.share_out(unit, places) {
+            self.entities[who].head_for(Some(place));
+        }
+    }
+
+    /// Which member gets which of the places, so that nobody walks further than
+    /// they need to.
+    fn share_out(&self, unit: usize, places: &[Vec2]) -> Vec<(usize, Vec2)> {
         let mut free: Vec<usize> = (0..self.units[unit].members.len())
             .map(|m| self.index_of(self.units[unit].members[m]))
             .collect();
+        let mut shared = Vec::new();
         for &place in places {
             let nearest = (0..free.len()).min_by_key(|&f| {
                 let e = &self.entities[free[f]];
                 ((e.pos - place).length(), e.id)
             });
             let Some(nearest) = nearest else { break };
-            self.entities[free.swap_remove(nearest)].head_for(Some(place));
+            shared.push((free.swap_remove(nearest), place));
         }
+        shared
     }
 
     /// After a field was finished: sends units somewhere else if it does not

@@ -6,6 +6,7 @@
 
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
+import { outline } from "./minimap/outline.ts";
 import { PLAYER, type Player } from "./player.ts";
 import { PING_SECONDS } from "./render/command-view.ts";
 import type { View } from "./render/view.ts";
@@ -51,6 +52,8 @@ export class Minimap {
   #pixels = new ImageData(1, 1);
   /** The ground with everybody on it. */
   readonly #field = layer();
+  /** For making outlines, which are drawn on the field in one piece. */
+  readonly #scratch = layer();
   /** On top of that, what has to keep up with the camera and the mouse. */
   readonly #glass = layer();
   /** Real pixels for each one of the page. */
@@ -136,7 +139,7 @@ export class Minimap {
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.#field.canvas;
     this.#ratio = Math.min(devicePixelRatio, MOST_PIXELS_RATIO);
-    for (const { canvas } of [this.#field, this.#glass]) {
+    for (const { canvas } of [this.#field, this.#scratch, this.#glass]) {
       canvas.width = Math.round(width * this.#ratio);
       canvas.height = Math.round(height * this.#ratio);
     }
@@ -158,12 +161,25 @@ export class Minimap {
     context.drawImage(this.#ground.canvas, 0, 0, width, height);
     context.lineJoin = "round";
     this.#drawPost(context, bright);
+    this.#drawRanges(context);
     this.#drawStructures(context, bright);
     this.#marks.gather(this.#sim.playback.frame, this.#player.roster.fire);
     this.#drawUnits(context, RED, false, false);
     this.#drawUnits(context, LINE, true, false);
     this.#drawUnits(context, AMBER, true, true);
     if (bright) this.#ringStruck(context);
+  }
+
+  /** How far the selected units can shoot, and how far after an order. */
+  #drawRanges(context: CanvasRenderingContext2D): void {
+    const { now, next } = this.#player.ranges;
+    for (const reaches of [now, next]) {
+      if (reaches.count === 0) continue;
+      outline(this.#scratch, reaches, this.#scale, this.#ratio, AMBER);
+      context.globalAlpha = reaches === now && next.count > 0 ? 0.4 : 0.85;
+      context.drawImage(this.#scratch.canvas, 0, 0);
+    }
+    context.globalAlpha = 1;
   }
 
   /** A flag in a ring. */

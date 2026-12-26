@@ -5,6 +5,7 @@ import { CommandInput, type March } from "./input/command-input.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { Overlays } from "./overlays.ts";
+import { type Plans, Ranges } from "./ranges/ranges.ts";
 import type { Held } from "./render/structure-view.ts";
 import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
@@ -63,6 +64,7 @@ export class Player {
   readonly structures: Structures;
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
+  readonly ranges: Ranges;
 
   readonly #view: View;
   readonly #sim: SimClient;
@@ -121,6 +123,7 @@ export class Player {
     );
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
+    this.ranges = new Ranges(view, sim, () => this.structures.all, this.cover);
     const { tool } = this.trenches;
     this.#input = new CommandInput(
       surface,
@@ -243,7 +246,7 @@ export class Player {
     this.#badges.hint(this.#hint(), this.#input.pointer);
     this.#updateSites();
     this.overlays.frame(now);
-    this.#previewPlaces(now);
+    this.#preview(now);
     if (now >= this.#nextRoutes && !this.#asking) {
       this.#nextRoutes = now + ROUTES_MS;
       void this.#showRoutes();
@@ -483,19 +486,49 @@ export class Player {
 
   /**
    * Soldiers show what they would find where the mouse is. While an order is
-   * drawn with it, everyone shows where they would stand.
+   * drawn with it, everyone shows where they would stand, and while one is
+   * aimed how far they could shoot from there.
    */
-  #previewPlaces(now: number): void {
-    const { pointer, march } = this.#input;
+  #preview(now: number): void {
+    const { pointer, march, asksRange } = this.#input;
     const busy = this.#busy() || this.selection.size === 0;
-    const under = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
-    const at = under && !this.structures.at(under.x, under.z) ? under : undefined;
+    const aims = !busy && this.#input.aims(now);
+    const on = pointer && !busy ? this.#view.groundAt(pointer.x, pointer.y) : undefined;
+    const structure = on && this.structures.at(on.x, on.z);
+    const at = structure ? undefined : on;
     // Those who would dig there do not look for cover.
     const digs = this.#job?.trench === undefined ? new Set<number>() : this.#diggers();
-    const shown = this.#selected(({ uses_cover }) => march !== undefined || uses_cover);
+    const everyone = march !== undefined || aims;
+    const shown = this.#selected(({ uses_cover }) => everyone || uses_cover);
     const units = at ? [...shown].filter((unit) => !digs.has(unit)) : [];
     this.#view.commands.march = units.length > 0 ? march : undefined;
     this.cover.frame(now, units, march ?? (at && { at }));
+
+    // An enemy who stands there would be attacked from wherever that works.
+    const { hovered } = this.#view;
+    const goes = aims && (hovered === undefined || this.#ownerOf(hovered) === PLAYER);
+    this.ranges.frame((unit) => this.selection.has(unit), {
+      asked: asksRange,
+      aims,
+      to: goes && at ? { at: march?.at ?? at, towards: march?.towards } : undefined,
+      enters: goes && structure ? this.#guestOf(structure) : this.#newHome(),
+      // While a direction is drawn, the mouse is not where anything is to happen.
+      point: on && pointer && !march && !this.#job ? { on, page: pointer } : undefined,
+    });
+  }
+
+  /** The unit that an order would send into a structure. */
+  #guestOf(structure: Held): Plans["enters"] {
+    const [unit] = this.#visitors(structure, this.selection.units).enter;
+    return unit === undefined ? undefined : { unit, structure };
+  }
+
+  /** What is about to be built, as if those who build it went in. */
+  #newHome(): Plans["enters"] {
+    const { ghost } = this.structures.tool;
+    if (!ghost?.fits) return undefined;
+    const [unit] = this.#selected(({ can_build, can_garrison }) => can_build && can_garrison);
+    return unit === undefined ? undefined : { unit, structure: { kind: 0, ...ghost } };
   }
 
   /** Those who dig go on with an unfinished trench if there is one. */

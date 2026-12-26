@@ -2,6 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::fx::{Fx, Turn};
+use crate::hash::Unhashed;
 use alloc::format;
 use alloc::string::String;
 use serde::Deserialize;
@@ -104,6 +105,8 @@ pub struct Weapon {
     pub setup: u16,
     /// Cosine of half its arc.
     pub arc: Fx,
+    /// The same arc for the page, whole and in degrees.
+    pub arc_deg: Unhashed<i32>,
     pub blast: Option<Blast>,
     pub lob: Option<Lob>,
     pub melee: bool,
@@ -177,6 +180,7 @@ impl Weapon {
             } else {
                 Turn::from_degrees(def.arc_deg, 2).cos()
             },
+            arc_deg: Unhashed(def.arc_deg),
             blast: def.blast.map(|b| Blast {
                 radius: Fx::from_cm(b.radius_cm),
                 crater_radius_cm: b.crater_radius_cm,

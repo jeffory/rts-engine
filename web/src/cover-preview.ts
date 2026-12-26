@@ -6,7 +6,7 @@
 import { type Ground, headingTo } from "./input/facing.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
-import { decodeWorth, type Worth } from "./sim/tactics.ts";
+import { decodePlaces, type Place } from "./sim/tactics.ts";
 
 /** Asked again this often while the cursor moves... */
 const MOVING_MS = 60;
@@ -34,7 +34,9 @@ export class CoverPreview {
   readonly #player: number;
   #asked = { x: 0, z: 0, heading: 0, key: "", at: 0 };
   #asking = false;
-  places: readonly Worth[] = [];
+  places: readonly Place[] = [];
+  /** Where the mouse was when the simulation was asked for these. */
+  at: Ground | undefined;
 
   constructor(view: View, sim: SimClient, player: number) {
     this.#view = view;
@@ -45,7 +47,7 @@ export class CoverPreview {
   /** Call once per drawn frame, without a destination if there is nothing to show. */
   frame(now: number, units: number[], to: Destination | undefined): void {
     if (!to || units.length === 0) {
-      if (this.places.length > 0) this.#show([]);
+      if (this.places.length > 0) this.#show([], undefined);
       this.#asked.key = "";
       return;
     }
@@ -68,16 +70,16 @@ export class CoverPreview {
     const way = towards && { towards_cm: centimetres(towards) };
     try {
       const places = { player: this.#player, units, to_cm: centimetres(at), ...way, queue };
-      const answer = decodeWorth(await this.#sim.call("query", { places }));
+      const answer = decodePlaces(await this.#sim.call("query", { places }));
       // The cursor may have left, or something else been selected, meanwhile.
-      if (this.#asked.key === key) this.#show(answer, heading);
+      if (this.#asked.key === key) this.#show(answer, at, heading);
     } finally {
       this.#asking = false;
     }
   }
 
-  #show(places: readonly Worth[], heading?: number): void {
-    this.places = places;
+  #show(places: readonly Place[], at: Ground | undefined, heading?: number): void {
+    [this.places, this.at] = [places, at];
     this.#view.commands.showCover(places, heading);
   }
 }

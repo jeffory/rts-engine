@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { hash, layeredNoise, noise } from "../terrain/noise.ts";
+import { RANGE_FUNCTIONS, type RangeField } from "./range-field.ts";
 
 /** Pixels along a side of the detail texture. */
 const SIZE = 512;
@@ -65,9 +66,12 @@ const COLOURS = {
   masonry: 0x958d80,
 } as const;
 
-export function soilMaterial(detail: THREE.Texture): THREE.Material {
+export function soilMaterial(detail: THREE.Texture, ranges: RangeField): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0 });
-  const uniforms: Record<string, THREE.IUniform> = { detail: { value: detail } };
+  const uniforms: Record<string, THREE.IUniform> = {
+    detail: { value: detail },
+    ...ranges.uniforms,
+  };
   for (const [name, hex] of Object.entries(COLOURS)) {
     uniforms[name] = { value: new THREE.Color(hex) };
   }
@@ -102,7 +106,14 @@ export function soilMaterial(detail: THREE.Texture): THREE.Material {
           tilt -= slope * strength;
           return mix(beside.r, above.r, isFlat);
         }
-        vec3 groundTilt = vec3(0.0);`,
+        vec3 groundTilt = vec3(0.0);
+        ${RANGE_FUNCTIONS}`,
+      )
+      .replace(
+        "#include <dithering_fragment>",
+        `#include <dithering_fragment>
+        // Last, so that neither the light nor the haze changes it.
+        if (rangesShown.x + rangesShown.y > 0.0) paintRanges(gl_FragColor.rgb);`,
       )
       .replace(
         "#include <color_fragment>",

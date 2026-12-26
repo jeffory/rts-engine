@@ -122,6 +122,37 @@ test("400 units pushing through the gap drop no frames", async ({ page }) => {
   expect(moving.frames).toBeGreaterThan(290);
 });
 
+test("the ranges of 400 units on the move drop no frames, from the first press on", async ({
+  page,
+}) => {
+  await expectQuietMachine(page);
+  await openAt(page, "passing", 700);
+  await page.evaluate(() => {
+    const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
+    window.rts?.select([...new Set(units)]);
+    window.rts?.camera({ x: 128, z: 104, distance: 90 });
+  });
+  await page.mouse.move(960, 500);
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => window.rts?.resume());
+  const shown = frameGaps(page, 6000);
+  await page.waitForTimeout(500);
+  await page.keyboard.down("v");
+  await page.waitForTimeout(2500);
+  const now = await page.evaluate(() => window.rts?.ranges());
+  await page.keyboard.up("v");
+  await page.keyboard.press("f");
+  await page.waitForTimeout(1500);
+  const aimed = await page.evaluate(() => window.rts?.ranges());
+  const gaps = await shown;
+  console.log("ranges", JSON.stringify({ gaps, now, aimed }));
+  expect(now?.onGround).toBe(true);
+  expect(now?.now).toBeGreaterThan(350);
+  expect(aimed?.next).toBeGreaterThan(350);
+  expect(gaps.late).toBe(0);
+  expect(gaps.frames).toBeGreaterThan(348);
+});
+
 test("a battle of 400 drops no frames while shells tear up the ground", async ({ page }) => {
   await expectQuietMachine(page);
   await openAt(page, "big-battle", 420);

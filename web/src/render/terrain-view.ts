@@ -7,6 +7,7 @@ import type { MeshBatch } from "../terrain/mesh.worker.ts";
 import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
 import { Ledges } from "./ledges.ts";
+import { RangeField } from "./range-field.ts";
 import { detailTexture, soilMaterial } from "./soil.ts";
 
 const REBUILT_SECONDS = 1.2;
@@ -17,7 +18,9 @@ export class TerrainView {
   readonly rebuilt = new THREE.Group();
 
   readonly ledges = new Ledges();
-  readonly soil = soilMaterial(detailTexture());
+  /** Painted on the ground. */
+  readonly ranges = new RangeField();
+  readonly soil = soilMaterial(detailTexture(), this.ranges);
   readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
 
   readonly #chunkRoot = new THREE.Group();

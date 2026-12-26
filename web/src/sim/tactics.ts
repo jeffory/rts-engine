@@ -17,6 +17,20 @@ export function decodeWorth(buffer: ArrayBuffer): Worth[] {
   }));
 }
 
+/** Where someone would take up position. The value is the protection there. */
+export interface Place extends Worth {
+  /** The id of the entity. */
+  who: number;
+}
+
+export function decodePlaces(buffer: ArrayBuffer): Place[] {
+  const words = new Int32Array(buffer);
+  return Array.from({ length: words.length / 4 }, (_, i) => {
+    const [x = 0, z = 0, value = 0, who = 0] = words.subarray(4 * i, 4 * i + 4);
+    return { x: x / 100, z: z / 100, value, who };
+  });
+}
+
 export interface LineOfFire {
   from: [number, number];
   to: [number, number];

@@ -16,7 +16,7 @@ import {
   weaponIn,
 } from "./snapshot.ts";
 import { decodeSite, decodeStructures } from "./structures.ts";
-import { decodeLinesOfFire, decodeWorth } from "./tactics.ts";
+import { decodeLinesOfFire, decodePlaces, decodeWorth } from "./tactics.ts";
 import { decodeTrenches } from "./trenches.ts";
 import { decodeWork } from "./work.ts";
 
@@ -93,8 +93,30 @@ describe("SimModule", () => {
         },
       ],
       weapons: [
-        { name: "mortar", range_cm: 9000, blast_cm: 400, melee: false },
-        { name: "rifle", range_cm: 5000, blast_cm: 0, melee: false },
+        {
+          name: "mortar",
+          range_cm: 9000,
+          min_range_cm: 1500,
+          arc_deg: 360,
+          blast_cm: 400,
+          melee: false,
+        },
+        {
+          name: "rifle",
+          range_cm: 5000,
+          min_range_cm: 0,
+          arc_deg: 360,
+          blast_cm: 0,
+          melee: false,
+        },
+        {
+          name: "support_gun",
+          range_cm: 6000,
+          min_range_cm: 0,
+          arc_deg: 90,
+          blast_cm: 0,
+          melee: false,
+        },
       ],
       structures: [
         {
@@ -333,7 +355,7 @@ describe("SimModule", () => {
   test("places tell where soldiers would stand, and how safe that is", async () => {
     const sim = await loaded();
     const ask = (player: number, units: number[]) =>
-      decodeWorth(sim.query({ places: { player, units, to_cm: [8000, 7000] } }));
+      decodePlaces(sim.query({ places: { player, units, to_cm: [8000, 7000] } }));
     const places = ask(1, [1]);
     expect(places).toHaveLength(3);
     for (const { x, z, value } of places) {
@@ -352,7 +374,7 @@ describe("SimModule", () => {
       to_cm: [8000, 7000] as [number, number],
       towards_cm: [9000, 7000] as [number, number],
     };
-    const places = decodeWorth(sim.query({ places: { player: 1, ...order } }));
+    const places = decodePlaces(sim.query({ places: { player: 1, ...order } }));
     const across = places.map(({ z }) => z).sort((a, b) => a - b);
     expect((across[2] ?? 0) - (across[0] ?? 0)).toBeGreaterThan(2.3);
     for (const { x } of places) expect(Math.abs(x - 80)).toBeLessThan(0.6);

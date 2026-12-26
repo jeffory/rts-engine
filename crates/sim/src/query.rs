@@ -36,7 +36,8 @@ pub enum Query {
     },
     /// Where units of a player would take up position if they were sent
     /// somewhere: x and z in centimetres and the protection there in percent,
-    /// or -1 for those who do not use cover. The rest is as in `Action::Move`.
+    /// or -1 for those who do not use cover, then the id of who would stand
+    /// there. The rest is as in `Action::Move`.
     Places {
         player: PlayerId,
         units: Vec<UnitId>,
@@ -47,7 +48,7 @@ pub enum Query {
         queue: bool,
     },
     /// What the ground around a point is worth to a unit, or to someone who
-    /// expects the enemy in the north. The same three numbers for each cell.
+    /// expects the enemy in the north. The first three numbers for each cell.
     Cover {
         unit: Option<UnitId>,
         at_cm: [i32; 2],
@@ -114,9 +115,9 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
             queue,
         } => {
             let (to, facing) = (Vec2::from_cm(*to_cm), way_towards(*to_cm, *towards_cm));
-            for (at, protection) in world.preview_move(*player, units, to, facing, *queue) {
+            for (at, protection, who) in world.preview_move(*player, units, to, facing, *queue) {
                 out.extend(at.to_cm());
-                out.push(protection.unwrap_or(-1));
+                out.extend([protection.unwrap_or(-1), who.0 as i32]);
             }
         }
         Query::Cover { unit, at_cm, reach } => {
@@ -536,8 +537,8 @@ mod tests {
 
         let ask = r#"{"places":{"player":0,"units":[0,1],"to_cm":[4500,4300]}}"#;
         let places = numbers(&world, ask);
-        let protection: Vec<i32> = places.chunks(3).map(|p| p[2]).collect();
-        assert_eq!(places.len(), 5 * 3);
+        let protection: Vec<i32> = places.chunks(4).map(|p| p[2]).collect();
+        assert_eq!(places.len(), 5 * 4);
         assert!(protection[..4].iter().all(|p| *p > 50), "{protection:?}");
         assert_eq!(protection[4], -1, "tanks do not use cover");
         let others = r#"{"places":{"player":1,"units":[0],"to_cm":[4500,4300]}}"#;
@@ -563,9 +564,9 @@ mod tests {
             let ask =
                 format!(r#"{{"places":{{"player":0,"units":[0],"to_cm":[4500,4500]{more}}}}}"#);
             let places = numbers(&world, &ask);
-            assert_eq!(places.len(), 4 * 3);
+            assert_eq!(places.len(), 4 * 4);
             [0, 1].map(|axis| {
-                let at = || places.chunks(3).map(|p| p[axis]);
+                let at = || places.chunks(4).map(|p| p[axis]);
                 at().max().unwrap() - at().min().unwrap()
             })
         };
@@ -575,6 +576,41 @@ mod tests {
         assert!(x > 3 * z, "{x} {z}");
         // The same point says nothing about a direction.
         assert_eq!(spread(r#","towards_cm":[4500,4500]"#), spread(""));
+    }
+
+    #[test]
+    fn places_say_who_would_take_them() {
+        let mut w = field();
+        let units = ["gunners", "tank", "squad"].map(|kind| spawn(&mut w, 0, kind, [3_000, 9_000]));
+        run(&mut w, 1);
+        for (to_cm, towards_cm) in [
+            ([8_000, 4_000], None),
+            ([5_000, 6_000], Some([9_000, 6_000])),
+        ] {
+            let query = Query::Places {
+                player: PlayerId(0),
+                units: units.to_vec(),
+                to_cm,
+                towards_cm,
+                queue: false,
+            };
+            let mut shown = Vec::new();
+            answer(&w, &query, &mut shown);
+            let order = Action::Move {
+                units: units.to_vec(),
+                to_cm,
+                queue: false,
+                attack: false,
+                towards_cm,
+            };
+            assert!(w.apply(PlayerId(0), &order));
+            assert_eq!(shown.len(), 4 * w.entities().len());
+            for place in shown.chunks(4) {
+                let who = w.entities().iter().find(|e| e.id.0 as i32 == place[3]);
+                assert_eq!(who.unwrap().goal.unwrap().to_cm(), place[..2]);
+            }
+            run(&mut w, 40);
+        }
     }
 
     #[test]

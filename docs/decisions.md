@@ -770,6 +770,52 @@ Things that can still change: the key, and whether the enemy's bars should show 
 
 It works for every kind of structure, as all of them have a height and a health in the data. The same sign is used for all of them until there is a second kind.
 
+## How far they can shoot
+
+**A pale line on the ground goes round everything that the selected units can shoot at, with a soft glow on the inside.** The project owner chose this look from five in a mockup in the real game: dashes, this one, a tint over the whole area, the scale of a gun sight, and dark ground outside. The glow says which side is inside when only a piece of the line is in view.
+
+**It is on the ground only while V is held or an order is aimed, and on the minimap for as long as anybody is selected.** This too is the owner's choice. The minimap shows it in amber, like the units that it belongs to. A right button that is held counts as aiming, but only after 150 milliseconds or once it is dragged. Otherwise every right-click would flash.
+
+**All units have one line together, and so have all weapons of a squad.** Inside of it at least somebody can shoot. The mockup also had a line for each weapon. With five units it was hard to tell which line was whose. What the line leaves out is said beside the mouse: "32 m, only rifles".
+
+**A mortar has a second, weaker ring round what is too close for it.** The soldiers beside the tube have rifles and cover that ground, so it does not lie outside of the range. But whoever places a mortar wants to know where its shells cannot go.
+
+**The range counts from each soldier who carries the weapon,** as an attack does (see "Where an attack ends"). A circle round the middle of the squad would be simpler and wrong by several metres.
+
+**Before an order, a second line in amber shows how far they could shoot from there.** The present one stays, but weaker. The places are those that the simulation answers for the cover preview, and it now says who would get which. That matters because a machine gunner reaches further than the riflemen beside him. The next answer takes up to 60 milliseconds, and meanwhile the outline moves along with the mouse. Over an enemy there is no such line, since a click there attacks.
+
+**A machine gun's arc points the way of the drag, or else the way that the squad comes.** This is also what the simulation does.
+
+**In a bunker every weapon counts from its own opening and from every free one,** because whoever has nobody to shoot at goes to another opening. This replaces the arc that was always drawn 11 metres from the walls, which was only good for the direction. A bunker that is about to be built shows it for the weapons of the engineers who are selected, as nobody else is known to go in.
+
+**The distance beside the mouse is there only together with the line on the ground,** and not while a direction is drawn, as the mouse is somewhere else then. It says "in range", "only rifles", "out of range", "too close" or "outside the arc". It is hidden where the hammer or the spade is beside the mouse.
+
+**The page has no numbers of its own.** The simulation gives the range, the shortest range and the arc of every weapon, and the openings of every structure. The arc in degrees is kept only for the page and does not count in the hash, so old replays stay valid.
+
+**The graphics card works the outline out once, into a small texture.** There is one point for each metre of the map, with how far it is to the edge. Everybody's range is drawn into it so that the nearest edge wins, and the ground's shader paints line and glow from that. It is drawn again only if somebody has moved. A line of small marks, like the rings under units, cannot follow a cliff, and it would first have to find out which edges lie inside of other ranges. A list of ranges in the ground's shader was good enough for the mockup, but there every pixel of the ground pays for every soldier.
+
+**What it costs, in `big-battle` at 1080p with all 372 people selected:**
+
+| Milliseconds for each frame, median | Graphics card | The page |
+| --- | --- | --- |
+| Before, all standing still | 5.8 | 5.5 |
+| Now, nothing shown on the ground | 5.7 | 5.2 |
+| V held | 5.9 | 5.6 |
+| Before, in battle | 5.9 | 5.6 |
+| Now, in battle, nothing shown on the ground | 5.8 | 5.7 |
+| V held in battle, so the texture is new in every frame | 6.1 | 6.0 |
+| The same with an order aimed for all of one's own | 6.4 | 6.2 |
+
+With no range on the ground, the difference is smaller than that between two runs. The shader and the texture are used once while the battle loads, so that V needs nothing new the first time.
+
+**The formula exists twice,** for the page in `web/src/ranges/reaches.ts` and for the graphics card in `web/src/render/range-field.ts`. The page needs it for the words beside the mouse. A browser test compares them at more than 700 points for a squad, several units, a mortar, a bunker and an order.
+
+Known limits:
+
+- The line is only about distance and arc. Ground behind a ridge or a wall lies inside of it, even if nobody can hit it from there.
+- Without a drag the arc of a machine gun is shown for the straight way to the place. If the route goes round something, the gun ends up looking another way.
+- With Shift, the arc still starts from where they are now, and not from where the orders before it end.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

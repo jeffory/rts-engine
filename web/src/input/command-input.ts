@@ -12,6 +12,8 @@ import { DRAG_PX, type RightButton, type Spot } from "./right-button.ts";
 import type { Selection } from "./selection.ts";
 
 const DOUBLE_MS = 320;
+/** A right button that is let go sooner was a click, for which nothing is shown. */
+const AIMING_MS = 150;
 
 /** An order to go somewhere. */
 export interface March {
@@ -38,6 +40,8 @@ interface Held extends Goal {
   attack: boolean;
   /** Whether it began on a structure. */
   structure: boolean;
+  /** By the clock of the page. */
+  since: number;
 }
 
 export interface CommandTarget extends FacingTarget {
@@ -92,6 +96,8 @@ export class CommandInput {
   #shift = false;
   /** Whether the key that shows the health of everybody is down. */
   asksForAll = false;
+  /** Whether V is. */
+  #asksRange = false;
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
   #mouse: Spot | undefined;
@@ -114,6 +120,18 @@ export class CommandInput {
     if (!at || enemy !== undefined || structure) return undefined;
     const towards = facing(this.#target, at, this.#mouse);
     return towards && { at, towards, attack, queue: this.#shift };
+  }
+
+  /** Whether the player holds the key that shows how far they can shoot. */
+  get asksRange(): boolean {
+    return this.#asksRange;
+  }
+
+  /** Whether an order is being thought about, rather than given in one click. */
+  aims(now: number): boolean {
+    if (this.#aiming) return true;
+    if (!this.#held) return false;
+    return now - this.#held.since >= AIMING_MS || this.march !== undefined;
   }
 
   /** The unit under the mouse, whoever it belongs to. */
@@ -200,7 +218,7 @@ export class CommandInput {
     });
     addEventListener("blur", () => {
       this.#held = undefined;
-      this.#shift = this.asksForAll = false;
+      this.#shift = this.asksForAll = this.#asksRange = false;
     });
     addEventListener("keydown", (event) => {
       this.#shift = event.shiftKey;
@@ -209,6 +227,7 @@ export class CommandInput {
     addEventListener("keyup", (event) => {
       this.#shift = event.shiftKey;
       if (event.code === "KeyH") this.asksForAll = false;
+      if (event.code === "KeyV") this.#asksRange = false;
     });
   }
 
@@ -303,7 +322,8 @@ export class CommandInput {
   #hold(event: PointerEvent, button: number, attack: boolean): void {
     this.#mouse = { x: event.clientX, y: event.clientY };
     const structure = this.#target.wallAt(event.clientX, event.clientY) < Number.POSITIVE_INFINITY;
-    this.#held = { ...this.#goalAt(event), button, attack, structure };
+    const since = performance.now();
+    this.#held = { ...this.#goalAt(event), button, attack, structure, since };
   }
 
   /** Gives the order that the button was held down for. */
@@ -355,6 +375,8 @@ export class CommandInput {
       this.#target.wholeArmy();
     } else if (event.code === "KeyH") {
       this.asksForAll = true;
+    } else if (event.code === "KeyV") {
+      this.#asksRange = true;
     } else if (event.code === "Period") {
       this.#target.nextIdle();
     } else if (event.code === "KeyT") {

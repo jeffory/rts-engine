@@ -387,3 +387,48 @@ test("screenshots", async ({ page }, info) => {
     expect(problems).toEqual([]);
   }
 });
+
+test("it always shows how far the selected units can shoot", async ({ page }, info) => {
+  const problems = await openAt(page, "sandbox", 1);
+  const unit = 3;
+  const own = (await entities(page)).filter((e) => e.unit === unit);
+  /** Points this far outside of what they reach, or inside, all round them. */
+  const around = (off: number) =>
+    page.evaluate((off) => {
+      const [x, z] = [126, 190];
+      const points: Point[] = [];
+      for (let turn = 0; turn < 40; turn++) {
+        const [dx, dz] = [Math.sin(turn / 6.4), Math.cos(turn / 6.4)];
+        for (let far = 20; far < 90; far += 0.25) {
+          const at: Point = [x + far * dx, z + far * dz];
+          if (Math.abs((window.rts?.outside("now", ...at).page ?? 0) - off) < 0.13) {
+            points.push(at);
+            break;
+          }
+        }
+      }
+      return points.filter(([x, z]) => x > 2 && z > 2 && x < 254 && z < 254);
+    }, off);
+  /** How many of some points are amber. */
+  const lit = async (points: Point[]) => {
+    const field = await layer(page, "field");
+    return points.filter((at) => {
+      const [r = 0, , b = 0] = pixel(field, at);
+      return r > 150 && b < 110;
+    }).length;
+  };
+  expect(own).toHaveLength(8);
+  await page.evaluate((unit) => window.rts?.select([unit]), unit);
+  await redrawn(page);
+  const [edge, inside, outside] = [await around(0.6), await around(-8), await around(8)];
+  expect(edge.length).toBeGreaterThan(30);
+  expect(await lit(edge)).toBeGreaterThan(edge.length * 0.9);
+  expect(await lit(inside)).toBeLessThan(3);
+  expect(await lit(outside)).toBeLessThan(3);
+  await page.locator("#minimap").screenshot({ path: info.outputPath("range.png") });
+
+  await page.evaluate(() => window.rts?.select([]));
+  await redrawn(page);
+  expect(await lit(edge)).toBeLessThan(3);
+  expect(problems).toEqual([]);
+});
