@@ -565,14 +565,6 @@
           ]
         },
         {
-          "player": 1,
-          "kind": "heavy_vehicle",
-          "at_cm": [
-            20800,
-            800
-          ]
-        },
-        {
           "player": 0,
           "kind": "rifle_squad",
           "at_cm": [

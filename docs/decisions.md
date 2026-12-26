@@ -1294,7 +1294,7 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them. `big-battle-seen` is `big-battle` without fog, to measure both. All other scenarios have fog, so that their gates measure the game as it is played. Browser tests about other things that look at enemies far away turn it off as they load the scenario, which only the development version can do.
 
-**The waves of `hold-the-gap` are larger by three units.** With fog, a player who does nothing lost only 28% of the battles instead of 76%, and one who digs in won nearly all. The enemy used to know where everybody is. Now a tank with nobody in front of it shoots at nothing, and a mortar waits until somebody sees for it. The 5th wave has a second tank, the 6th a third scout car and the 7th a second mortar squad. These are kinds that the waves have already, so what is learnt about them stays true, and the list at the top says what comes. `gap-held` gives the same squads the same orders as before. Only the numbers of those who come later have moved.
+**The waves of `hold-the-gap` are larger by three units.** With fog, a player who does nothing lost only 28% of the battles instead of 76%, and one who digs in won nearly all. The enemy used to know where everybody is. Now a tank with nobody in front of it shoots at nothing, and a mortar waits until somebody sees for it. The 5th wave has a second tank, the 6th a third scout car and the 7th a second mortar squad. These are kinds that the waves have already, so what is learnt about them stays true, and the list at the top says what comes. Later the 8th lost a tank, see "The machine gun team and its drone". `gap-held` gives the same squads the same orders as before. Only the numbers of those who come later have moved.
 
 | 240 seeds, the first is 1001 | Before the fog | Fog, same waves | Fog, new waves |
 | --- | --- | --- | --- |
@@ -1455,14 +1455,18 @@ A known limit: in 2 of 24 battles of `hold-the-gap` one person stays close besid
 
 **The gun fires twice as fast, and each bullet does less.** It is a rotary gun now and has to look like one. A burst is 24 bullets in 1.2 seconds instead of 12, with 15 damage each instead of 26, and 28 suppression instead of 55. That is a sixth more damage in a second if everything hits, and as much suppression as before. What it can go through has not changed.
 
-**Two people are weaker than four, and the gun does not make up for it.** The project owner decided that the waves should, if it is necessary. Each over 240 seeds, the first of which is 1001:
+**Two people are weaker than four, and the gun does not make up for it.** The project owner decided that the waves should. Each over 240 seeds, the first of which is 1001:
 
 | Scenario | Wanted | Four people | Two and the drone |
 | --- | --- | --- | --- |
-| `gap-held`, a player who digs in wins | 60 to 100% | 77.5% | 65.4% |
-| `hold-the-gap`, an idle player loses | 70 to 100% | 84.6% | 86.3% |
+| `gap-held`, a player who digs in wins | 60 to 100% | 77.5% | 63.8% |
+| `hold-the-gap`, an idle player loses | 70 to 100% | 84.6% | 83.3% |
 | `frontal-assault` | 80 to 100% | 96.7% | 83.3% |
 | `flanked` | 80 to 100% | 99.6% | 100% |
+
+**So the 8th wave of `hold-the-gap` has one tank instead of two.** Of 72 lost battles of `gap-held`, 56 were lost after that wave, 11 after the 7th and 5 after the 6th. So only the last waves were looked at. Two carver packs fewer there made 66.7%, and a rifle squad fewer in the 7th together with a pack fewer in the 8th made 71.3%. The last tank of the wave is gone, and everything else stands where it was.
+
+The change was then played once with 240 seeds that nothing had been chosen by, the first of which is 3001. A player who digs in wins 75.8% of `gap-held`, and an idle one loses 81.3% of `hold-the-gap`. With that many battles, both numbers can be off by about 5 points either way.
 
 **In `frontal-assault` the two people who are missing make the difference, not the drone.** One gun has to stop two rifle squads there. The same 240 battles with one thing changed after the other:
 
