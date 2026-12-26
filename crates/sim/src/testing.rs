@@ -76,7 +76,8 @@ pub const DATA: &str = r#"{
             "blast": {
                 "radius_cm": 300, "crater_radius_cm": 180, "crater_depth_cm": 50,
                 "cover_percent": 60
-            }
+            },
+            "at_places": true
         },
         "mortar": {
             "range_cm": 10000, "min_range_cm": 2000, "near_percent": 100, "far_percent": 100,
@@ -86,7 +87,8 @@ pub const DATA: &str = r#"{
                 "radius_cm": 400, "crater_radius_cm": 240, "crater_depth_cm": 80,
                 "cover_percent": 50
             },
-            "lob": { "shell_cm_s": 3500, "scatter_cm": 400 }
+            "lob": { "shell_cm_s": 3500, "scatter_cm": 400 },
+            "at_places": true
         }
     },
     "structures": {
@@ -161,6 +163,15 @@ pub mod battle {
             queue: false,
         };
         w.apply(PlayerId(player), &action)
+    }
+
+    pub fn fire_at(w: &mut World, unit: UnitId, at_cm: [i32; 2], queue: bool) -> bool {
+        let action = Action::FireAt {
+            units: vec![unit],
+            at_cm,
+            queue,
+        };
+        w.apply(w.units()[usize::from(unit.0)].owner, &action)
     }
 
     pub fn run(w: &mut World, ticks: u32) {

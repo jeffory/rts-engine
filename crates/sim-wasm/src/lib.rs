@@ -248,12 +248,16 @@ pub extern "C" fn hash() {
 pub extern "C" fn info() {
     with(|h| {
         let session = h.session();
+        let fires_at_places = |weapons: &[u8]| {
+            let data = session.world().data();
+            weapons.iter().any(|&w| data.weapon(w).at_places.0)
+        };
         let kinds: Vec<_> = session
             .world()
             .data()
             .units()
             .iter()
-            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members, "can_build": u.can_build, "can_garrison": u.can_garrison }))
+            .map(|u| serde_json::json!({ "name": u.name, "radius_cm": u.radius.to_cm(), "digs": u.digs_per_tick > sim::fx::Fx::ZERO, "uses_cover": u.uses_cover, "members": u.members, "can_build": u.can_build, "can_garrison": u.can_garrison, "fires_at_places": fires_at_places(&u.weapons) }))
             .collect();
         let weapons: Vec<_> = session
             .world()
@@ -268,6 +272,7 @@ pub extern "C" fn info() {
                     "arc_deg": w.arc_deg.0,
                     "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
                     "melee": w.melee,
+                    "at_places": w.at_places.0,
                 })
             })
             .collect();

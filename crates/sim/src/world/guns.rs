@@ -46,8 +46,7 @@ impl World {
             if self.truce {
                 continue;
             }
-            let target = me.target.map(|t| self.entities[self.index_of(t)].pos);
-            let target = target.map(|at| heading(me.pos, at));
+            let target = self.aims_at(me).map(|at| heading(me.pos, at));
             let (look, aim) = self.stance(me, weapon, target);
             let kind = self.units[usize::from(me.unit.0)].kind;
             let (turn, setup) = (self.data.unit(kind).turn_per_tick, weapon.setup);
@@ -67,7 +66,7 @@ impl World {
             }
             let ticks = rest.map_or(setup, |rest| rest.setup);
             me.set_up = (me.set_up + step(ticks)).min(READY);
-            if me.target.is_none() {
+            if target.is_none() {
                 me.facing = turn.apply(me.facing, look);
             }
         }

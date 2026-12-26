@@ -243,7 +243,10 @@ impl World {
             unit.waiting = false;
             // Without another order they go on looking the way they were told.
             if let Some(order) = unit.orders.front() {
-                unit.front = Added(Front::of(order));
+                // Whoever stays where they are goes on looking that way too.
+                if !matches!(order, Order::FireAt { .. }) {
+                    unit.front = Added(Front::of(order));
+                }
             }
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
@@ -261,6 +264,10 @@ impl World {
             let Some(order) = self.units[i].orders.front().cloned() else {
                 continue;
             };
+            if let Order::FireAt { .. } = order {
+                self.stop_to_fire(i);
+                continue;
+            }
             let (id, kind) = (self.units[i].id, self.units[i].kind);
             let class = self.data.unit(kind).movement;
             let start = match order {
@@ -272,6 +279,7 @@ impl World {
             let mut waits = false;
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
+                Order::FireAt { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
                 Order::Attack { target } => match self.place_of(target) {
@@ -571,6 +579,7 @@ impl World {
                 None => false,
                 Some(&Order::Attack { target }) => self.place_of(target).is_none(),
                 Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
+                Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
@@ -598,7 +607,9 @@ impl World {
     /// Where a unit is, or where its last order will take it.
     pub(super) fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
         let unit = &self.units[unit];
-        let last = unit.orders.back().filter(|_| after_orders);
+        let mut leading = unit.orders.iter().rev();
+        let last = leading.find(|order| !matches!(order, Order::FireAt { .. }));
+        let last = last.filter(|_| after_orders);
         let door = || {
             let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
             Some(s.site.door(kind))
@@ -625,6 +636,8 @@ impl World {
                 let s = self.structure(*structure)?;
                 Some(s.site.door(self.data.structure(s.kind)))
             }
+            // It is carried out from where they are.
+            Order::FireAt { .. } => None,
         }
     }
 

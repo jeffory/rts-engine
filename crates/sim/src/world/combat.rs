@@ -11,7 +11,7 @@ use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
 use crate::structure::{StructureId, StructureKindId};
 use crate::trench::TrenchPlan;
-use crate::weapon::{Blast, Weapon, WeaponId};
+use crate::weapon::{Blast, Lob, Weapon, WeaponId};
 use alloc::vec::Vec;
 
 /// How often everyone thinks again about whom to shoot at.
@@ -43,13 +43,13 @@ const EDGE_OF_BLAST: i32 = 25;
 /// Those inside a structure see little of who is right outside the wall.
 const BLIND_AIM: i32 = 40;
 /// Shells for a wall go off this far in front of it. See `PORT_CM`.
-const WALL_CM: i32 = 75;
+pub(super) const WALL_CM: i32 = 75;
 /// Where a direct shell lands if it misses.
-const MISS_CM: i32 = 250;
+pub(super) const MISS_CM: i32 = 250;
 /// With at least this much protection, in percent, it hits the cover instead,
 /// which is this far in front of the target.
-const COVERED: i32 = 30;
-const BANK_CM: i32 = 200;
+pub(super) const COVERED: i32 = 30;
+pub(super) const BANK_CM: i32 = 200;
 /// A turret fires once it points this close to the target: the cosine of 8
 /// degrees, in percent.
 const TURRET_ON_TARGET: i32 = 99;
@@ -108,7 +108,7 @@ pub enum Event {
 
 /// What one tick of shooting does, until it is applied.
 #[derive(Default)]
-struct Harm {
+pub(super) struct Harm {
     /// Entity, and health it loses.
     wounds: Vec<(usize, i32)>,
     /// Unit, and how much more frightened it gets.
@@ -241,12 +241,18 @@ impl World {
         if !(self.tick + self.entities[i].id.0).is_multiple_of(LOOK_TICKS) {
             return;
         }
+        let me = &self.entities[i];
         let target = if charge > Fx::ZERO {
-            self.choose_prey(&self.entities[i])
+            self.choose_prey(me).or_else(|| self.try_other_ports(i))
+        } else if self.place_to_hit(me).is_some() {
+            let attacker = self.choose_attacker(me);
+            if attacker.is_none() {
+                self.go_to_port(i);
+            }
+            attacker
         } else {
-            self.choose_target(&self.entities[i])
+            self.choose_target(me).or_else(|| self.try_other_ports(i))
         };
-        let target = target.or_else(|| self.try_other_ports(i));
         self.entities[i].target = target.map(|t| self.entities[t].id);
         if let Some(t) = target {
             let them = &self.entities[t];
@@ -440,8 +446,9 @@ impl World {
             && (me.goal.is_some() || me.climbing > 0 || me.velocity.length() > Fx::from_cm(2))
     }
 
-    /// Turrets follow their target. Without one they look ahead on the way, and
-    /// stay as they are when parked, as that is where the last enemy was.
+    /// Turrets follow what they aim at. With nothing to aim at they look ahead on
+    /// the way, and stay as they are when parked, as that is where the last enemy
+    /// was.
     fn turn_turrets(&mut self) {
         for i in 0..self.entities.len() {
             let me = &self.entities[i];
@@ -449,9 +456,9 @@ impl World {
             let (Some(turn), Some(turret)) = (kind.turret_per_tick, me.turret) else {
                 continue;
             };
-            let target = me.target.filter(|_| !self.truce).map(|t| self.index_of(t));
-            let to = match target {
-                Some(t) => (self.entities[t].pos - me.pos).with_length(Fx::from_int(1)),
+            let aim = (!self.truce).then(|| self.aims_at(me)).flatten();
+            let to = match aim {
+                Some(at) => (at - me.pos).with_length(Fx::from_int(1)),
                 None if self.on_the_move(me) => me.facing,
                 None => match self.way_to_turn(me, false) {
                     Some(way) => way,
@@ -475,7 +482,7 @@ impl World {
         let (steers, turn) = (kind.steers, kind.turn_per_tick);
         let target = me.target.map(|t| self.index_of(t));
         let one = Fx::from_int(1);
-        let way = target.map(|t| (self.entities[t].pos - pos).with_length(one));
+        let way = self.aims_at(me).map(|at| (at - pos).with_length(one));
         let moving = self.on_the_move(me);
         let look = self.stance(me, &weapon, way).0;
         let ready = way.is_none_or(|way| self.is_ready(me, &weapon, way));
@@ -486,17 +493,17 @@ impl World {
             me.burst = 0;
             return;
         }
-        if target.is_some() && !moving && me.turret.is_none() {
+        if way.is_some() && !moving && me.turret.is_none() {
             me.facing = turn.apply(me.facing, look);
         }
         if !ready {
             return;
         }
-        let (Some(target), Some(way)) = (target, way) else {
+        let Some(way) = way else {
             me.burst = 0;
             return;
         };
-        if weapon.melee {
+        if let Some(target) = target.filter(|_| weapon.melee) {
             // It may be ready long before it gets there.
             let (me, them) = (&self.entities[i], &self.entities[target]);
             if me.reload > 0 || !self.reaches(me, them) {
@@ -515,13 +522,20 @@ impl World {
         }
         if me.burst == 0 {
             // It may have got behind something since it was chosen.
-            if !self.can_fire_at(&self.entities[i], &self.entities[target]) {
+            let can = match target {
+                Some(target) => self.can_fire_at(me, &self.entities[target]),
+                None => self.may_fire_there(me),
+            };
+            if !can {
                 self.entities[i].target = None;
                 return;
             }
             self.entities[i].burst = weapon.burst;
         }
-        self.fire(i, target, &weapon, moving, harm);
+        match target {
+            Some(target) => self.fire(i, target, &weapon, moving, harm),
+            None => self.fire_at_place(i, &weapon, moving, harm),
+        }
         // Reloading takes a little longer or shorter each time, so that a
         // squad does not fire like one man.
         let uneven = self.rng.below(u32::from(weapon.reload) / 2 + 1) as u16;
@@ -553,20 +567,11 @@ impl World {
         let protection = self.protection_of(them, self.eyes(me));
         let mut chance =
             weapon.chance_at(distance) * (100 - protection * weapon.cover_percent() / 100);
-        if moving {
-            chance = chance * weapon.moving_percent / 100;
-        }
-        if let Some(rest) = self.resting(me) {
-            chance = chance * rest.hit_percent / 100;
-        }
+        chance = self.steady(me, weapon, moving, chance);
         if blind {
             chance = chance * BLIND_AIM / 100;
         }
-        chance = match self.units[unit].suppression {
-            _ if self.units[unit].pinned => chance * PINNED_AIM / 100,
-            SUPPRESSED.. => chance * SUPPRESSED_AIM / 100,
-            _ => chance,
-        };
+        chance = self.shaken(unit, chance);
         if self.units[their_unit].pinned {
             chance = chance * PINNED_TARGET / 100;
         }
@@ -575,23 +580,7 @@ impl World {
         if let Some(lob) = weapon.lob {
             let off = lob.scatter * (distance / weapon.range);
             let off = self.scatter(off);
-            let to = self.clamp_to_map(target + off);
-            let ticks = ((distance / lob.speed_per_tick).raw() >> 16) as u32 + 1;
-            self.shells.push(Shell {
-                weapon: weapon_id,
-                by,
-                unit,
-                from,
-                to,
-                lands: self.tick + ticks,
-            });
-            self.events.push(Event::Launch {
-                by,
-                weapon: weapon_id,
-                from,
-                to,
-                ticks,
-            });
+            self.launch(i, lob, target, self.clamp_to_map(target + off));
             return;
         }
         let to = if hit || weapon.blast.is_none() {
@@ -630,7 +619,53 @@ impl World {
         self.frighten(weapon, from, to, their_unit, protection, harm);
     }
 
-    fn scatter(&mut self, most: Fx) -> Vec2 {
+    /// What is left of the chance to hit something for someone who may be on
+    /// the move or have their gun on an edge.
+    pub(super) fn steady(&self, me: &Entity, weapon: &Weapon, moving: bool, chance: i32) -> i32 {
+        let mut chance = chance;
+        if moving {
+            chance = chance * weapon.moving_percent / 100;
+        }
+        if let Some(rest) = self.resting(me) {
+            chance = chance * rest.hit_percent / 100;
+        }
+        chance
+    }
+
+    /// The same for members of a unit that may be under heavy fire.
+    pub(super) fn shaken(&self, unit: usize, chance: i32) -> i32 {
+        match self.units[unit].suppression {
+            _ if self.units[unit].pinned => chance * PINNED_AIM / 100,
+            SUPPRESSED.. => chance * SUPPRESSED_AIM / 100,
+            _ => chance,
+        }
+    }
+
+    /// Fires a shell over everything in between. It comes down at `to`, but takes
+    /// as long as to what it was aimed at.
+    pub(super) fn launch(&mut self, i: usize, lob: Lob, aim: Vec2, to: Vec2) {
+        let me = &self.entities[i];
+        let (by, from, unit) = (me.id, me.pos, usize::from(me.unit.0));
+        let weapon = me.weapon.expect("it is firing one");
+        let ticks = (((aim - from).length() / lob.speed_per_tick).raw() >> 16) as u32 + 1;
+        self.shells.push(Shell {
+            weapon,
+            by,
+            unit,
+            from,
+            to,
+            lands: self.tick + ticks,
+        });
+        self.events.push(Event::Launch {
+            by,
+            weapon,
+            from,
+            to,
+            ticks,
+        });
+    }
+
+    pub(super) fn scatter(&mut self, most: Fx) -> Vec2 {
         Vec2::new(self.rng.spread(most), self.rng.spread(most))
     }
 
@@ -681,7 +716,7 @@ impl World {
     }
 
     /// An explosion hurts everyone near it, whichever side they are on.
-    fn go_off(
+    pub(super) fn go_off(
         &mut self,
         id: WeaponId,
         blast: Blast,

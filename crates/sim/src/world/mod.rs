@@ -8,6 +8,7 @@ mod combat;
 mod digging;
 mod driving;
 mod errand;
+mod fire_at;
 mod front;
 mod garrison;
 mod guns;
@@ -23,6 +24,7 @@ mod wrecks;
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
+pub use fire_at::{Firing, Verdict};
 pub use front::way_towards;
 pub use garrison::Berth;
 pub use guns::Stage;
@@ -186,6 +188,13 @@ pub enum Order {
     },
     Enter {
         structure: StructureId,
+    },
+    FireAt {
+        at: Vec2,
+        /// Shells that it has fired there.
+        fired: u16,
+        /// Ticks for which it has not been able to, up to now.
+        held: u16,
     },
 }
 
@@ -473,6 +482,20 @@ impl World {
                 self.give(&units, *queue, |_| Order::Attack { target: *target });
                 true
             }
+            Action::FireAt {
+                units,
+                at_cm,
+                queue,
+            } => {
+                let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
+                let units = self.able_to_fire(self.obeying(player, units), at, *queue);
+                self.give(&units, *queue, |_| Order::FireAt {
+                    at,
+                    fired: 0,
+                    held: 0,
+                });
+                !units.is_empty()
+            }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
                 for &unit in &units {
@@ -656,6 +679,7 @@ impl World {
         self.dig_everyone();
         self.build_everyone();
         self.fight();
+        self.watch_places();
         self.finish_orders();
         self.judge();
         self.tick += 1;

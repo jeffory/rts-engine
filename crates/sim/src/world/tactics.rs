@@ -214,7 +214,8 @@ impl World {
                 continue;
             }
             let unit = &self.units[i];
-            let staying = unit.orders.is_empty() || unit.halted;
+            let fires = matches!(unit.orders.front(), Some(Order::FireAt { .. }));
+            let staying = unit.orders.is_empty() || unit.halted || fires;
             if self.data.unit(unit.kind).charge > Fx::ZERO {
                 if staying {
                     self.charge(i);
@@ -305,7 +306,7 @@ impl World {
     }
 
     /// Everyone stops where they are, or gets into cover close by.
-    fn halt(&mut self, i: usize) {
+    pub(super) fn halt(&mut self, i: usize) {
         let mut middle = Vec2::ZERO;
         let count = Fx::from_int(self.units[i].members.len() as i32);
         for m in 0..self.units[i].members.len() {
@@ -342,6 +343,7 @@ impl World {
                 rest,
             };
             let better = self.best_place(&ground, now, &claims, &seeker);
+            let better = better.filter(|&(at, _)| self.keeps_in_reach(me, at));
             // What they have done to set it up would be lost.
             let lost = (WORTH_PACKING - WORTH_MOVING) * i32::from(me.set_up) / i32::from(READY);
             let worth_it = here + WORTH_MOVING + lost;

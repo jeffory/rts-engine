@@ -1,0 +1,26 @@
+{
+  "name": "bunker-emptied",
+  "seed": 1,
+  "seeds": 20,
+  "ticks": 2000,
+  "map": { "size_m": 256 },
+  "structures": [
+    { "player": 1, "kind": "bunker", "at_cm": [12800, 9800], "towards_cm": [12800, 20000] },
+    { "player": 1, "kind": "bunker", "at_cm": [14400, 9800], "towards_cm": [14400, 20000] }
+  ],
+  "units": [
+    { "player": 0, "kind": "heavy_vehicle", "at_cm": [12800, 14800] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [11600, 14800] }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 0,
+      "action": { "fire_at": { "units": [0, 1], "at_cm": [12800, 9800] } }
+    }
+  ],
+  "assertions": [
+    { "standing": { "at_cm": [12800, 9800], "standing": false } },
+    { "whole": { "at_cm": [14400, 9800], "whole": true } }
+  ]
+}

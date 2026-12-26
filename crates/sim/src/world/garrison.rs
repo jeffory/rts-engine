@@ -103,7 +103,7 @@ impl World {
                 let going = match self.units[unit].orders.front() {
                     Some(Order::Move { .. } | Order::Dig { .. } | Order::Build { .. }) => true,
                     Some(&Order::Enter { structure }) => structure != id,
-                    Some(Order::Attack { .. }) | None => false,
+                    Some(Order::Attack { .. } | Order::FireAt { .. }) | None => false,
                 };
                 if going {
                     self.let_out(at, unit);

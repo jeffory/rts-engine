@@ -1,11 +1,11 @@
 //! Questions the page can ask. Answering one never changes anything.
 
 use crate::command::{PlayerId, UnitId};
-use crate::fx::Vec2;
+use crate::fx::{Fx, Vec2};
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
 use crate::trench::{Section, TrenchPlan, lay_out, percent_dug};
-use crate::world::{Entity, Obstacle, Outcome, Route, World, way_towards};
+use crate::world::{Entity, Firing, Obstacle, Outcome, Route, Verdict, World, way_towards};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -70,6 +70,17 @@ pub enum Query {
     /// up to the walls that it is behind, and 2 if they could from somewhere
     /// else, but would not go there. Nothing if there is no such enemy.
     Harm { units: Vec<UnitId>, target: UnitId },
+    /// What an order to fire at a place would come to for each unit that has a
+    /// weapon for it. See `write_firing`. The rest is as in `Action::FireAt`.
+    FireAt {
+        player: PlayerId,
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        #[serde(default)]
+        queue: bool,
+    },
+    /// The same for the places that units have been told to fire at.
+    FiredAt { units: Vec<UnitId> },
     /// Where at least one of these units can get to: a bit for each cell of the
     /// ground, row by row, beginning with the lowest bit of each word.
     OpenTo { units: Vec<UnitId> },
@@ -171,6 +182,22 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
                 out.extend([harm as i32, catch as i32]);
             }
         }
+        Query::FireAt {
+            player,
+            units,
+            at_cm,
+            queue,
+        } => {
+            let at = Vec2::from_cm(*at_cm);
+            for firing in world.preview_fire(*player, units, at, *queue) {
+                write_firing(&firing, out);
+            }
+        }
+        Query::FiredAt { units } => {
+            for firing in world.fired_at(units) {
+                write_firing(&firing, out);
+            }
+        }
         Query::OpenTo { units } => {
             out.extend(world.open_to(units).iter().map(|&cells| cells as i32));
         }
@@ -189,6 +216,33 @@ fn pack_obstacle(obstacle: Option<Obstacle>) -> i32 {
         Some(Obstacle::Wreck) => (4, None),
     };
     why | kind.map_or(0, |kind| i32::from(kind) + 1) << 3
+}
+
+/// The unit, whether it fires at the place: 0 if it does, 1 if it does but
+/// something stops the shells on the way, 2 if not while its own side is in
+/// danger, 3 if that is too close, 4 if it is too far and 5 if something right in
+/// front of it is in the way. Then the kind of unit that is in danger or -1,
+/// and 1 if other orders come first. Then in centimetres where it fires from, x
+/// and z, the middle of where the shells land, x and z, how far from there they
+/// land at most, and how far from there they do harm. Last what they do to the
+/// walls that stand there: -1 if there are none, 0 for nothing, 1 for a little
+/// and 2 for a lot.
+fn write_firing(firing: &Firing, out: &mut Vec<i32>) {
+    let (verdict, kind) = match firing.verdict {
+        Verdict::Fires => (0, None),
+        Verdict::FallsShort => (1, None),
+        Verdict::OwnSide(kind) => (2, Some(kind)),
+        Verdict::TooClose => (3, None),
+        Verdict::TooFar => (4, None),
+        Verdict::Blocked => (5, None),
+    };
+    out.extend([i32::from(firing.unit.0), verdict]);
+    out.push(kind.map_or(-1, i32::from));
+    out.push(i32::from(firing.queued));
+    out.extend(firing.from.to_cm());
+    out.extend(firing.landing.at.to_cm());
+    out.extend([firing.landing.spread, firing.landing.danger].map(Fx::to_cm));
+    out.push(firing.walls.map_or(-1, |effect| effect as i32));
 }
 
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
@@ -303,10 +357,10 @@ mod tests {
     use super::*;
     use crate::command::Action;
     use crate::data::GameData;
-    use crate::fx::Fx;
     use crate::terrain::TRENCH_DEPTH_CM;
+    use crate::testing::DATA;
     use crate::testing::battle::*;
-    use crate::world::{Arrival, HoldDef};
+    use crate::world::{Arrival, Event, HoldDef};
     use alloc::format;
 
     #[test]
@@ -373,6 +427,131 @@ mod tests {
         go(&mut w, 0, mine, [6_000, 3_000], false);
         run(&mut w, 300);
         assert_eq!(post(&w), 2);
+    }
+
+    /// Each unit's answer to being asked about firing at a place.
+    fn aimed(w: &World, units: &[UnitId], at_cm: [i32; 2], queue: bool) -> Vec<Vec<i32>> {
+        let query = Query::FireAt {
+            player: PlayerId(0),
+            units: units.into(),
+            at_cm,
+            queue,
+        };
+        let mut out = Vec::new();
+        answer(w, &query, &mut out);
+        out.chunks(11).map(Vec::from).collect()
+    }
+
+    #[test]
+    fn firing_at_a_place_is_answered_for_each_unit_that_can() {
+        let mut w = field();
+        let units = [
+            spawn(&mut w, 0, "mortars", [6_000, 1_000]),
+            spawn(&mut w, 0, "squad", [2_000, 6_000]),
+            spawn(&mut w, 0, "tank", [6_000, 6_000]),
+        ];
+        let [gun, tank] = [0, 6].map(|e: usize| w.entities()[e].pos.to_cm());
+        // Half way to full range, half of the 4 m of scatter are left.
+        let at = [gun[0], gun[1] + 5_000];
+        let mortar = [0, 3, -1, 0, gun[0], gun[1], at[0], at[1], 200, 600, -1];
+        let answers = aimed(&w, &units, at, false);
+        assert_eq!(answers.len(), 2);
+        // The tank stands there itself.
+        let own = i32::from(w.data().find_unit("tank").unwrap());
+        assert_eq!(answers[0][..3], [0, 2, own]);
+        assert_eq!(answers[0][3..], mortar[3..]);
+        assert_eq!(answers[1][..3], [2, 3, -1]);
+
+        let at = [6_000, 11_500];
+        let answers = aimed(&w, &units, at, false);
+        assert_eq!(answers[0][1], 4, "too far for the mortar");
+        assert_eq!(
+            answers[1],
+            [2, 0, -1, 0, tank[0], tank[1], at[0], at[1], 250, 550, -1]
+        );
+        // After going closer it could.
+        go(&mut w, 0, units[0], [6_000, 4_000], false);
+        let answers = aimed(&w, &units, at, true);
+        assert_eq!((answers[0][1], answers[0][3]), (0, 1));
+        let from = Vec2::from_cm([answers[0][4], answers[0][5]]);
+        assert!((from - Vec2::from_cm([6_000, 4_000])).length() < Fx::from_int(2));
+        assert_eq!(answers[1][3], 0);
+    }
+
+    #[test]
+    fn walls_and_whatever_stops_a_shell_are_in_the_answer() {
+        let mut w = field();
+        hut(&mut w, [6_000, 6_000]);
+        let units = [
+            spawn(&mut w, 0, "mortars", [2_000, 2_000]),
+            spawn(&mut w, 0, "tank", [2_000, 6_000]),
+        ];
+        let answers = aimed(&w, &units, [6_000, 6_000], false);
+        // Mortars do nothing to it, and the tank hits the wall towards it.
+        assert_eq!((answers[0][1], answers[0][10]), (0, 0));
+        assert_eq!((answers[1][1], answers[1][10]), (0, 2));
+        assert_eq!(answers[1][6..8], [5_625, 6_000]);
+        let behind = aimed(&w, &units, [6_800, 6_000], false);
+        assert_eq!((behind[0][1], behind[1][1]), (0, 1));
+        assert!(behind[1][6] < 5_700, "{behind:?}");
+    }
+
+    #[test]
+    fn no_shell_lands_outside_of_the_area_that_was_shown() {
+        for (kind, at) in [
+            ("mortars", [6_000, 10_900]),
+            ("tank", [6_000, 6_500]),
+            // A trench, where most of them hit the bank.
+            ("tank", [6_000, 5_050]),
+            // The side of a hut, which many go past.
+            ("tank", [9_250, 1_600]),
+        ] {
+            let mut ground = Terrain::flat(128);
+            ground.dig_trench(&[[4_000, 5_050], [8_000, 5_050]]);
+            let mut w = World::new(GameData::from_json(DATA).unwrap(), ground, 1);
+            hut(&mut w, [9_000, 1_500]);
+            let unit = spawn(&mut w, 0, kind, [6_000, 1_500]);
+            assert!(fire_at(&mut w, unit, at, false));
+            let (mut shells, mut furthest, mut spread) = (0, 0, 0);
+            while shells < 60 {
+                // Until the hut falls down, its wall is in the way.
+                let answer = &aimed(&w, &[unit], at, false)[0];
+                let middle = Vec2::from_cm([answer[6], answer[7]]);
+                spread = answer[8];
+                assert_eq!(answer[9], spread + if kind == "tank" { 300 } else { 400 });
+                w.step();
+                for event in w.events() {
+                    if let Event::Blast { at, .. } = event {
+                        shells += 1;
+                        furthest = furthest.max((*at - middle).length().to_cm());
+                    }
+                }
+            }
+            assert!(furthest <= spread + 1, "{kind}: {furthest} of {spread}");
+            assert!(furthest * 3 > spread * 2, "{kind}: {furthest} of {spread}");
+        }
+    }
+
+    #[test]
+    fn places_that_are_fired_at_are_listed_with_what_keeps_them_from_it() {
+        let mut w = field();
+        let mortars = spawn(&mut w, 0, "mortars", [6_000, 1_000]);
+        let ask = |w: &World| {
+            let mut out = Vec::new();
+            let units = alloc::vec![mortars, UnitId(9)];
+            answer(w, &Query::FiredAt { units }, &mut out);
+            out.chunks(11).map(Vec::from).collect::<Vec<_>>()
+        };
+        assert!(ask(&w).is_empty());
+        assert!(fire_at(&mut w, mortars, [6_000, 6_000], false));
+        assert!(fire_at(&mut w, mortars, [6_000, 8_000], true));
+        let told = ask(&w);
+        assert_eq!([told[0][1], told[0][3], told[1][3]], [0, 0, 1]);
+        assert_eq!([told[0][7], told[1][7]], [6_000, 8_000]);
+        spawn(&mut w, 0, "squad", [6_000, 6_300]);
+        let kind = i32::from(w.data().find_unit("squad").unwrap());
+        assert_eq!(ask(&w)[0][1..3], [2, kind]);
+        assert_eq!(ask(&w)[1][1..3], [0, -1]);
     }
 
     #[test]

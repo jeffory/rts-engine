@@ -54,6 +54,10 @@ pub struct WeaponDef {
     blast: Option<BlastDef>,
     #[serde(default)]
     lob: Option<LobDef>,
+    /// Can be ordered to fire at a place where nobody is. Only for shells that
+    /// go off there.
+    #[serde(default)]
+    at_places: bool,
     /// Claws and the like. The range counts from the edge of the target's
     /// body, and only what can be walked up to can be reached.
     #[serde(default)]
@@ -125,6 +129,7 @@ pub struct Weapon {
     pub rest: Option<Rest>,
     pub blast: Option<Blast>,
     pub lob: Option<Lob>,
+    pub at_places: Unhashed<bool>,
     pub melee: bool,
 }
 
@@ -180,6 +185,7 @@ impl Weapon {
                     && (0..=250).contains(&b.crater_depth_cm)
             })
             && !(def.melee && (def.blast.is_some() || def.lob.is_some()))
+            && !(def.at_places && def.blast.is_none())
             && def.lob.as_ref().is_none_or(|l| {
                 (100..=20_000).contains(&l.shell_cm_s) && (0..=2_000).contains(&l.scatter_cm)
             });
@@ -190,6 +196,7 @@ impl Weapon {
         Ok(Weapon {
             name,
             melee: def.melee,
+            at_places: Unhashed(def.at_places),
             range: Fx::from_cm(def.range_cm),
             min_range: Fx::from_cm(def.min_range_cm),
             near_percent: def.near_percent,
@@ -300,6 +307,7 @@ mod tests {
             r#""range_cm":5000,"arc_deg":0"#,
             r#""range_cm":5000,"arc_deg":120"#,
             r#""range_cm":5000,"moving_percent":120"#,
+            r#""range_cm":5000,"at_places":true"#,
         ] {
             assert!(weapon(bad).unwrap_err().contains("gun"), "{bad}");
         }

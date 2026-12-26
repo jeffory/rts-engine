@@ -18,7 +18,8 @@ pub const HEADER_WORDS: usize = 6;
 /// for being under heavy fire, 4 for being pinned down, 8 for having a target
 /// and 16 for being inside a structure. In the three bits above them is what the
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
-/// build and 5 to go inside a structure. State is health in percent, rounded up |
+/// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
+/// while something keeps it from that. State is health in percent, rounded up |
 /// suppression in percent << 8 | 1 << 15 if their gun rests on an edge | weapon
 /// << 16, where 255 is none | how far that is set up, from 0 to 63, << 24 |
 /// `Stage` << 30. Turret is the way it points, written like facing. For a gun
@@ -102,6 +103,8 @@ fn order_number(order: Option<&Order>) -> i32 {
         Some(Order::Dig { .. }) => 3,
         Some(Order::Build { .. }) => 4,
         Some(Order::Enter { .. }) => 5,
+        Some(Order::FireAt { held: 0, .. }) => 6,
+        Some(Order::FireAt { .. }) => 7,
     }
 }
 
@@ -261,7 +264,9 @@ mod tests {
         use crate::testing::battle::*;
         let mut w = field();
         let hut = hut(&mut w, [9_000, 9_000]);
-        let units = ["squad", "squad", "sappers", "sappers", "squad", "squad"];
+        let units = [
+            "squad", "squad", "sappers", "sappers", "squad", "squad", "mortars", "mortars",
+        ];
         let mut row = 0;
         let ids = units.map(|kind| {
             row += 1;
@@ -270,6 +275,9 @@ mod tests {
         go(&mut w, 0, ids[1], [3_000, 9_000], false);
         go(&mut w, 0, ids[4], [7_500, 9_000], true);
         enter(&mut w, 0, ids[5], hut);
+        fire_at(&mut w, ids[6], [11_500, 8_000], false);
+        // Their own squad stands there.
+        fire_at(&mut w, ids[7], [3_000, 3_000], false);
         let units = |i: usize| alloc::vec![ids[i]];
         let (queue, to) = (false, [4_500, 3_600]);
         let dig = Action::Dig {
@@ -292,7 +300,7 @@ mod tests {
         let packed = &out[HEADER_WORDS + 4 * n..][..n];
         let mut told: Vec<u32> = packed.iter().map(|&p| p as u32 >> 29).collect();
         told.dedup();
-        assert_eq!(told, [0, 1, 3, 4, 2, 5]);
+        assert_eq!(told, [0, 1, 3, 4, 2, 5, 6, 7]);
     }
 
     #[test]

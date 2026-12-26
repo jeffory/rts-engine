@@ -198,28 +198,81 @@ fn rises(terrain: &Terrain, x: i32, z: i32) -> [u8; 8] {
     })
 }
 
+/// A straight line between two points at some heights, and the ground below.
+struct Line<'a> {
+    terrain: &'a Terrain,
+    start: [i64; 2],
+    way: [i64; 2],
+    start_cm: i64,
+    climb: i64,
+    /// Two looks per metre, so that thin walls are not missed.
+    steps: i64,
+}
+
+impl Line<'_> {
+    fn new(terrain: &Terrain, a: (Vec2, i32), b: (Vec2, i32)) -> Line<'_> {
+        let start = [a.0.x.raw(), a.0.z.raw()].map(i64::from);
+        let end = [b.0.x.raw(), b.0.z.raw()].map(i64::from);
+        let way = [end[0] - start[0], end[1] - start[1]];
+        Line {
+            terrain,
+            start,
+            way,
+            start_cm: i64::from(a.1),
+            climb: i64::from(b.1 - a.1),
+            steps: (way[0].abs().max(way[1].abs()) >> 15) + 1,
+        }
+    }
+
+    fn point(&self, step: i64) -> [i64; 2] {
+        [0, 1].map(|k| self.start[k] + self.way[k] * step / self.steps)
+    }
+
+    fn cell(&self, step: i64) -> [usize; 2] {
+        let last = self.terrain.size() as i64 - 1;
+        self.point(step).map(|v| (v >> 16).clamp(0, last) as usize)
+    }
+
+    /// Whether it is above the ground at a step. The cells that it begins and
+    /// ends in do not count.
+    fn is_clear(&self, step: i64, ends: [[usize; 2]; 2]) -> bool {
+        let at = self.cell(step);
+        let line = self.start_cm + self.climb * step / self.steps;
+        ends.contains(&at) || i64::from(self.terrain.height_cm(at[0], at[1])) <= line
+    }
+
+    fn ends(&self) -> [[usize; 2]; 2] {
+        [self.cell(0), self.cell(self.steps)]
+    }
+}
+
 /// Whether the ground leaves a clear line between two points at these heights.
 /// It is the same in both directions.
 pub fn clear_line(terrain: &Terrain, a: (Vec2, i32), b: (Vec2, i32)) -> bool {
     // Always from the same end, so that rounding cannot make a difference.
     let key = |p: &(Vec2, i32)| (p.0.x.raw(), p.0.z.raw(), p.1);
     let (a, b) = if key(&a) <= key(&b) { (a, b) } else { (b, a) };
-    let start = [a.0.x.raw(), a.0.z.raw()].map(i64::from);
-    let end = [b.0.x.raw(), b.0.z.raw()].map(i64::from);
-    let way = [end[0] - start[0], end[1] - start[1]];
-    // Two looks per metre, so that thin walls are not missed.
-    let steps = (way[0].abs().max(way[1].abs()) >> 15) + 1;
-    let last = terrain.size() as i64 - 1;
-    let cell = |v: i64| (v >> 16).clamp(0, last) as usize;
-    let (first, final_cell) = (start.map(cell), end.map(cell));
-    let climb = i64::from(b.1 - a.1);
-    let clear = |i: i64| {
-        let at = [0, 1].map(|k| cell(start[k] + way[k] * i / steps));
-        let line = i64::from(a.1) + climb * i / steps;
-        at == first || at == final_cell || i64::from(terrain.height_cm(at[0], at[1])) <= line
-    };
+    let line = Line::new(terrain, a, b);
+    let ends = line.ends();
     // A hill is found much sooner by big strides than step by step.
-    (1..=STRIDE).all(|first| (first..steps).step_by(STRIDE as usize).all(clear))
+    (1..=STRIDE).all(|first| {
+        let mut steps = (first..line.steps).step_by(STRIDE as usize);
+        steps.all(|step| line.is_clear(step, ends))
+    })
+}
+
+/// Where something ends up that flies straight from one point towards another:
+/// there, or right in front of the first thing in the way.
+pub fn first_hit(terrain: &Terrain, from: (Vec2, i32), to: (Vec2, i32)) -> Vec2 {
+    let line = Line::new(terrain, from, to);
+    let ends = line.ends();
+    match (1..line.steps).find(|&step| !line.is_clear(step, ends)) {
+        Some(step) => {
+            let [x, z] = line.point(step - 1).map(|v| Fx::from_raw(v as i32));
+            Vec2::new(x, z)
+        }
+        None => to.0,
+    }
 }
 
 #[cfg(test)]

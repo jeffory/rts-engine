@@ -52,7 +52,8 @@
       "crater_radius_cm": 180,
       "crater_depth_cm": 55,
       "cover_percent": 85
-    }
+    },
+    "at_places": true
   },
   "launcher": {
     "range_cm": 6200,
@@ -68,7 +69,8 @@
       "crater_radius_cm": 90,
       "crater_depth_cm": 15,
       "cover_percent": 90
-    }
+    },
+    "at_places": true
   },
   "mortar": {
     "range_cm": 10000,
@@ -91,7 +93,8 @@
     "lob": {
       "shell_cm_s": 3500,
       "scatter_cm": 450
-    }
+    },
+    "at_places": true
   },
   "blades": {
     "range_cm": 170,

@@ -49,6 +49,15 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Fires at a place, whether anybody is there or not, until there is another
+    /// order. Units do not go anywhere for it: those without a weapon for that,
+    /// and those who are too far away or too close, ignore this.
+    FireAt {
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        #[serde(default)]
+        queue: bool,
+    },
     Stop {
         units: Vec<UnitId>,
     },
@@ -167,6 +176,16 @@ mod tests {
             }
         ));
         assert_eq!(serde_json::to_string(&action).unwrap(), plain);
+    }
+
+    #[test]
+    fn an_order_to_fire_at_a_place_is_written_down_like_the_others() {
+        let json = r#"{"fire_at":{"units":[2],"at_cm":[100,-200],"queue":true}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = json.replace(r#","queue":true"#, "");
+        let action: Action = serde_json::from_str(&plain).unwrap();
+        assert!(matches!(action, Action::FireAt { queue: false, .. }));
     }
 
     #[test]
