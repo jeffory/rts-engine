@@ -392,13 +392,16 @@ impl World {
         for class in guards.chunk_by(|&a, &b| kind(a).radius == kind(b).radius) {
             let radius = kind(class[0]).radius;
             let wide = radius + radius + Fx::from_cm(ELBOWS_CM);
-            let wide = wide.max(kind(class[0]).spacing);
+            let loose = kind(class[0]).spacing;
             let count: usize = class.iter().map(|&i| self.units[i].members.len()).sum();
             let mut posts = Vec::new();
             let mut reach = edge + Fx::from_cm(GAP_CM) + radius;
             while posts.len() < count {
                 let length = reach * Fx::from_cm(ARC_PERCENT);
-                let room = ((length / wide).raw() >> 16).max(1) as usize;
+                let fit = |width: Fx| ((length / width).raw() >> 16) as usize;
+                // One more than fit at their usual distance: fewer in the
+                // outer ring held a tank more often.
+                let room = fit(wide).min(fit(loose) + 1).max(1);
                 let here = room.min(count - posts.len());
                 posts.extend((0..here).map(|k| on_ring(k, here) * reach));
                 edge = reach + radius;
