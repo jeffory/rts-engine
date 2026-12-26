@@ -268,6 +268,75 @@ for (const [scenario, met, how] of [
   });
 }
 
+for (const [how, camera] of [
+  ["over the battle", { x: 130, z: 128, distance: 105 }],
+  ["when it fills the picture", { x: 128, z: 128, distance: 42 }],
+] as const) {
+  test(`smoke of everybody at once drops no frames, ${how}`, async ({ page }) => {
+    await expectQuietMachine(page);
+    await openAt(page, "big-battle-seen", 420);
+    const { hands, mortars } = await page.evaluate((camera) => {
+      const { entities } = window.rts?.state() ?? { entities: [] };
+      const of = (name: string) => [
+        ...new Set(entities.filter(({ kind }) => kind === name).map(({ unit }) => unit ?? 0)),
+      ];
+      window.rts?.select(of("rifle_squad"));
+      window.rts?.camera(camera);
+      return { hands: of("rifle_squad"), mortars: of("mortar_squad") };
+    }, camera);
+    await page.mouse.move(960, 700);
+    await page.waitForTimeout(1000);
+    const programs = () => page.evaluate(() => window.rts?.cost().programs);
+    const compiled = await programs();
+    await page.evaluate(() => window.rts?.resume());
+    const shown = frameGaps(page, 12_000);
+    await page.waitForTimeout(500);
+    // The tool is in use as well, and shows a place that moves.
+    await page.keyboard.press("r");
+    const laid = page.evaluate(
+      async ({ hands, mortars, x, z }) => {
+        const { entities } = window.rts?.state() ?? { entities: [] };
+        const own = (unit: number) => entities.find((it) => it.unit === unit);
+        const lay = (unit: number, at: readonly [number, number]) =>
+          window.rts?.command(own(unit)?.owner ?? 0, {
+            smoke: { units: [unit], at_cm: [Math.round(at[0] * 100), Math.round(at[1] * 100)] },
+          });
+        // In rows over the middle of the picture. Whoever is too far away puts it nearby.
+        await Promise.all([
+          ...mortars.map((unit, i) => lay(unit, [x - 16 + 11 * (i % 4), z - 8 + 12 * (i >> 2)])),
+          ...hands.map((unit) => {
+            const { x: ux = 0, z: uz = 0 } = own(unit) ?? {};
+            const far = Math.hypot(x - ux, z - uz) || 1;
+            const part = Math.min(1, 24 / far);
+            return lay(unit, [ux + (x - ux) * part, uz + (z - uz) * part]);
+          }),
+        ]);
+      },
+      { hands, mortars, ...camera },
+    );
+    for (let i = 0; i < 20; i++) await page.mouse.move(700 + 25 * i, 700 - 12 * i);
+    await laid;
+    const gaps = await shown;
+    const { clouds, white, tick } = await page.evaluate(() => {
+      const drawn = window.rts?.smoke().drawn ?? [];
+      let white = 0;
+      for (let y = 0; y < 27; y++) {
+        for (let x = 0; x < 48; x++) {
+          const at = window.rts?.groundAt((x + 0.5) * 40, (y + 0.5) * 40);
+          if (at && drawn.some((it) => Math.hypot(it.x - at.x, it.z - at.z) < it.radius)) white++;
+        }
+      }
+      return { clouds: drawn.length, white: white / (27 * 48), tick: window.rts?.state().tick };
+    });
+    console.log("smoke", how, JSON.stringify({ gaps, clouds, white, tick }));
+    expect(clouds).toBeGreaterThan(20);
+    if (camera.distance < 60) expect(white).toBeGreaterThan(0.6);
+    expect(gaps.late).toBe(0);
+    expect(gaps.frames).toBeGreaterThan(696);
+    expect(await programs(), "a shader was compiled in the battle").toBe(compiled);
+  });
+}
+
 test("cards that open and change drop no frames, with 400 in battle", async ({ page }) => {
   await expectQuietMachine(page);
   await openAt(page, "big-battle", 300);
