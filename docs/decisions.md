@@ -523,6 +523,10 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **How it lies is mixed with how it would lie a little further ahead and back.** A stiff body tips over an edge in no time at all, which looks like a fault. A short delay of 0.05 seconds takes out what is left of the rattle, and when the ground below it is blown away, it drops at a limited speed. The alternative was the delay alone, but one long enough to hide the tipping also lets the tracks sink into the bank.
 
+**It rocks on the way over.** The project owner liked the speed of the crossing, and asked for a bumpier one that explains why the tank slows down. A stiff body as long as a tank crosses a trench without a stir, because its nose is on the far bank before its middle leaves the near one. So it is tipped towards the half that hangs over the trench: five to six degrees nose down, and about four nose up once the tail hangs there. Its tilt also swings past the end a little before it stops. Only the picture changes, and the simulation does not know about it.
+
+**Springs below every wheel were tried and dropped.** They rocked as much, but the tracks sank more than 20 cm into the banks, or jumped by 6 to 8 cm within a frame when stops held them up.
+
 **How long the tracks are and how far apart is written with the look of the unit** (`tracks` in `web/src/render/unit-view.ts`). A new model of a tank may need other numbers. Whatever has none, such as the light vehicle, is placed as before.
 
 **A tank no longer stops at a trench, and drives over it at half speed.** It used to stand still for 0.55 seconds at each wall, as infantry do when they climb, and went at a quarter of its speed in between. The standing still was what looked stuck. `climb_cost_cm` is now 0 for tracks, and `trench_speed_percent` is 50 where it was 25. At 60 or 70 the trench costs hardly more than its banks do.

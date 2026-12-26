@@ -20,7 +20,7 @@ import type { Actor, Figures, Situation } from "./figures.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { around, place } from "./place.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
-import { lie, type Rest, settle, type Tracks } from "./tracks.ts";
+import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import type { Paint } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 
@@ -141,7 +141,7 @@ interface Walker {
   figures: Figures<unknown> | undefined;
   copy: number | undefined;
   /** How it lies on its tracks. Forgotten while it is out of sight. */
-  rest: Rest | undefined;
+  rest: Ride | undefined;
   seen: number;
 }
 

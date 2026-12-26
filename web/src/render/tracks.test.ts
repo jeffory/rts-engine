@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Surface, type TerrainField } from "../terrain/field.ts";
 import { explode, simulate } from "../terrain/testing.ts";
-import { lie, type Rest, settle } from "./tracks.ts";
+import { lie, type Rest, type Ride, settle } from "./tracks.ts";
 
 const TANK = { length: 5.2, apart: 2.1 };
 const EAST = Math.PI / 2;
@@ -11,11 +11,11 @@ const STRIDE = 3.2 * FRAME;
 
 type Height = (x: number, z: number) => number;
 const on = (height: Height, heading: number, x: number, z: number) =>
-  lie({ bridged: height }, TANK, heading, x, z);
+  lie({ bridged: height, heightAt: height }, TANK, heading, x, z);
 
 /** Drives straight ahead and says how it lies in every frame, as it is drawn. */
 function drive(
-  field: Pick<TerrainField, "bridged">,
+  field: TerrainField,
   heading: number,
   from: readonly [number, number],
   metres: number,
@@ -128,6 +128,24 @@ describe("something on tracks", () => {
     expect(frames.at(-1)?.y).toBeCloseTo(0, 1);
   });
 
+  test("dips its nose into a trench, is thrown up on the far bank, and soon lies still", async () => {
+    const trenches = [
+      [
+        [1000, 4800],
+        [8600, 4800],
+      ],
+    ];
+    const { field } = await simulate({ size_m: 96, trenches });
+    const frames = drive(field, 0, [48, 59], 26);
+    const tilt = (from: number, to: number) =>
+      frames.filter(({ z }) => z <= from && z > to).map((f) => f.climb);
+    // The nose drops into the gap before the middle is there, and is thrown up
+    // on the other side while the tail drops. 0.07 is four degrees.
+    expect(Math.min(...tilt(50, 48))).toBeLessThan(-0.07);
+    expect(Math.max(...tilt(48, 46))).toBeGreaterThan(0.07);
+    expect(Math.max(...tilt(35, 33).map(Math.abs))).toBeLessThan(0.003);
+  });
+
   test("drives along the edge of a trench without falling in", async () => {
     const trenches = [
       [
@@ -157,6 +175,20 @@ describe("something on tracks", () => {
     const small = drive(field, 0, [20, 58], 20);
     expectSmooth(field, 0, small);
     expect(Math.min(...small.map((f) => f.y))).toBeGreaterThan(-0.3);
+  });
+
+  test("goes on rocking after a frame in which no time went by", () => {
+    const to = { y: 0, climb: 0.1, bank: 0 };
+    const [now, other]: [Ride, Ride] = [
+      { y: 0, climb: 0, bank: 0 },
+      { y: 0, climb: 0, bank: 0 },
+    ];
+    for (let i = 0; i < 12; i++) {
+      settle(now, to, 0, FRAME);
+      settle(other, to, 0, FRAME);
+      settle(other, to, 0, 0);
+    }
+    expect(other).toEqual(now);
   });
 
   test("comes down gradually when the ground below it is blown away", () => {
