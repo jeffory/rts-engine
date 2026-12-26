@@ -4,7 +4,7 @@
 //! hits are applied afterwards. Nobody gains from being listed first.
 
 use super::wrecks::Hull;
-use super::{Entity, EntityId, World};
+use super::{Entity, EntityId, Landscape, World};
 use crate::armour::Side;
 use crate::command::UnitId;
 use crate::cover::clear_line;
@@ -179,16 +179,21 @@ impl World {
 
     /// Where someone looks and shoots from: the point and its height.
     pub(super) fn eyes(&self, e: &Entity) -> (Vec2, i32) {
+        self.eyes_on(self.landscape(), e)
+    }
+
+    /// The same on the ground as somebody knows it.
+    pub(super) fn eyes_on(&self, land: Landscape, e: &Entity) -> (Vec2, i32) {
         if let Some((s, kind)) = self.host_of(e) {
             return (e.pos, s.floor_cm + kind.port_height_cm);
         }
         let kind = self.data.unit(self.units[usize::from(e.unit.0)].kind);
         let up = if kind.uses_cover {
-            self.cover.lookout_cm(e.pos, kind.eyes_cm)
+            land.cover.lookout_cm(e.pos, kind.eyes_cm)
         } else {
             kind.eyes_cm
         };
-        (e.pos, self.cover.ground_cm(&self.terrain, e.pos) + up)
+        (e.pos, land.cover.ground_cm(land.terrain, e.pos) + up)
     }
 
     /// How much of the fire from a point is kept off someone, in percent.

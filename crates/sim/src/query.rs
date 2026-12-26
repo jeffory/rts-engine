@@ -95,6 +95,9 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
     out.clear();
     let owns = |unit: UnitId| view.is_none_or(|v| v.owns(world, unit));
     let sees = |e: &Entity| view.is_none_or(|v| v.sees(world, e));
+    // Answers about the ground go by what the player knows, or they would give
+    // away what nobody has seen.
+    let known = view.filter(|_| world.has_fog());
     match query {
         Query::Routes { units } => {
             let units = units.iter().copied().filter(|&unit| owns(unit));
@@ -186,19 +189,24 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             at_cm,
             queue,
         } => {
+            let walls = known.map(|v| v.structures()).unwrap_or_default();
+            let land = known.map_or(world.landscape(), |v| v.landscape(world, &walls));
             let at = Vec2::from_cm(*at_cm);
-            for firing in world.preview_fire(*player, units, at, *queue) {
+            let units: Vec<_> = units.iter().copied().filter(|&unit| owns(unit)).collect();
+            for firing in world.preview_fire(land, *player, &units, at, *queue) {
                 write_firing(&firing, out);
             }
         }
         Query::FiredAt { units } => {
-            for firing in world.fired_at(units) {
+            let walls = known.map(|v| v.structures()).unwrap_or_default();
+            let land = known.map_or(world.landscape(), |v| v.landscape(world, &walls));
+            let units = units.iter().copied().filter(|&unit| owns(unit));
+            for firing in world.fired_at(land, units) {
                 write_firing(&firing, out);
             }
         }
         Query::OpenTo { units } => {
-            // As far as the player knows, or it would give away what nobody has seen.
-            let open = match view.filter(|_| world.has_fog()) {
+            let open = match known {
                 Some(view) => world.open_on(view.ways(), units),
                 None => world.open_to(units),
             };

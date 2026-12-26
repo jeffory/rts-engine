@@ -25,7 +25,7 @@ mod wrecks;
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
-pub use fire_at::{Firing, Verdict};
+pub use fire_at::{Firing, Landscape, Verdict};
 pub use front::way_towards;
 pub use garrison::Berth;
 pub use guns::Stage;

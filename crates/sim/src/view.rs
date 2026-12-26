@@ -3,6 +3,7 @@
 //! of `KnownGround`.
 
 use crate::command::{PlayerId, UnitId};
+use crate::cover::CoverMap;
 use crate::fx::{Fx, Vec2};
 use crate::nav::{Cell, NavGrid};
 use crate::query::{STRUCTURE_WORDS, write_structure};
@@ -10,7 +11,7 @@ use crate::sight::Eyes;
 use crate::structure::{Structure, StructureId};
 use crate::terrain::{Surface, Terrain};
 use crate::trench::TrenchId;
-use crate::world::{Entity, EntityId, Event, World, roughly};
+use crate::world::{Entity, EntityId, Event, Landscape, World, roughly};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
@@ -19,7 +20,7 @@ use alloc::vec::Vec;
 const LAST_STRETCH_M: i32 = 25;
 /// A unit does not tell more often than this that it is shot at from the dark.
 const ALARM_TICKS: u32 = 10;
-/// Where there is a way is looked at in so many parts, one in each tick.
+/// The ground is looked at in so many parts, one in each tick.
 const PARTS: usize = 16;
 
 pub struct View {
@@ -31,7 +32,10 @@ pub struct View {
     /// Broken sections of finished trenches, with how far each has to go down
     /// again. As they were when somebody saw them last.
     damage: BTreeMap<(TrenchId, usize), i32>,
-    /// Where each class can go, on the ground as the player knows it.
+    /// The ground as the player knows it, and where each class can go on it.
+    /// The page draws it from `KnownGround`, which is not there to be asked.
+    terrain: Terrain,
+    cover: CoverMap,
     ways: Vec<NavGrid>,
     alarms: Vec<(UnitId, u32)>,
     /// Vehicles whose end nobody has seen.
@@ -39,8 +43,7 @@ pub struct View {
 }
 
 struct Remembered {
-    id: StructureId,
-    at: Vec2,
+    seen: Structure,
     /// Nobody has to look at what their own side plans to build.
     own_plan: bool,
     words: [i32; STRUCTURE_WORDS],
@@ -54,6 +57,8 @@ impl View {
             eyes: Vec::new(),
             structures: Vec::new(),
             damage: BTreeMap::new(),
+            terrain: world.terrain().clone(),
+            cover: CoverMap::new(world.terrain()),
             ways: world.grids().to_vec(),
             alarms: Vec::new(),
             wrecks: Vec::new(),
@@ -66,8 +71,28 @@ impl View {
     pub fn starting_with(mut self, world: &World, map: &Terrain) -> View {
         let classes = world.data().classes().iter();
         self.ways = classes.map(|c| NavGrid::new(c.def.clone(), map)).collect();
-        (0..PARTS).for_each(|part| self.look_for_ways(world, part));
+        (self.terrain, self.cover) = (map.clone(), CoverMap::new(map));
+        (0..PARTS).for_each(|part| self.look_at_ground(world, part));
         self
+    }
+
+    /// The structures that the player knows of, as they were seen last.
+    pub(crate) fn structures(&self) -> Vec<Structure> {
+        self.structures.iter().map(|k| k.seen.clone()).collect()
+    }
+
+    /// What the player knows of the ground, with those structures on it.
+    pub(crate) fn landscape<'a>(
+        &'a self,
+        world: &'a World,
+        structures: &'a [Structure],
+    ) -> Landscape<'a> {
+        Landscape {
+            data: world.data(),
+            terrain: &self.terrain,
+            cover: &self.cover,
+            structures,
+        }
     }
 
     pub(crate) fn ways(&self) -> &[NavGrid] {
@@ -97,7 +122,9 @@ impl View {
         self.eyes = world.lookouts(self.player);
         let mut known = core::mem::take(&mut self.structures);
         let exists = |id: StructureId| world.structures().iter().any(|s| s.id == id);
-        known.retain(|k| exists(k.id) || !k.own_plan && !self.sees_ground(world, k.at));
+        known.retain(|k| {
+            exists(k.seen.id) || !k.own_plan && !self.sees_ground(world, k.seen.site.at)
+        });
         for s in world.structures() {
             // Nothing of a plan is on the ground yet.
             let begun = s.finished || s.health > Fx::ZERO || !world.has_fog();
@@ -106,40 +133,43 @@ impl View {
                 continue;
             }
             let now = Remembered {
-                id: s.id,
-                at: s.site.at,
+                seen: s.clone(),
                 own_plan: s.owner == self.player && !s.finished,
                 words: write_structure(world, s),
             };
-            match known.binary_search_by_key(&s.id, |k| k.id) {
+            match known.binary_search_by_key(&s.id, |k| k.seen.id) {
                 Ok(at) => known[at] = now,
                 Err(at) => known.insert(at, now),
             }
         }
         self.structures = known;
         self.look_at_trenches(world);
-        self.look_for_ways(world, world.tick() as usize % PARTS);
+        self.look_at_ground(world, world.tick() as usize % PARTS);
     }
 
-    /// Takes note of where the ground in sight is open, in one part of the map.
-    fn look_for_ways(&mut self, world: &World, part: usize) {
-        let Some(size) = world.grids().first().map(|g| g.size() as Cell) else {
-            return;
-        };
-        let all = (size * size) as usize;
+    /// Takes note of the ground in sight and of where it is open, in one part of
+    /// the map.
+    fn look_at_ground(&mut self, world: &World, part: usize) {
+        let (now, size) = (world.terrain(), world.terrain().size());
+        let all = size * size;
         let mut ways = core::mem::take(&mut self.ways);
-        for cell in (all * part / PARTS) as Cell..(all * (part + 1) / PARTS) as Cell {
+        for cell in all * part / PARTS..all * (part + 1) / PARTS {
+            let (x, z) = (cell % size, cell / size);
             let mut both = ways.iter().zip(world.grids());
-            if both.all(|(known, now)| known.agrees_with(now, cell)) {
+            if self.terrain.is_like(now, x, z)
+                && both.all(|(known, now)| known.agrees_with(now, cell as Cell))
+            {
                 continue;
             }
-            let at = world.grids()[0].centre(cell);
-            if self.sees_ground(world, at) {
+            let [x_cm, z_cm] = [x, z].map(|v| v as i32 * 100 + 50);
+            if self.sees_ground(world, Vec2::from_cm([x_cm, z_cm])) {
+                self.terrain.copy(now, x, z);
                 let both = ways.iter_mut().zip(world.grids());
-                both.for_each(|(known, now)| known.learn(now, cell));
+                both.for_each(|(known, now)| known.learn(now, cell as Cell));
             }
         }
         self.ways = ways;
+        self.cover.update(&self.terrain);
     }
 
     fn look_at_trenches(&mut self, world: &World) {
@@ -181,10 +211,10 @@ impl View {
     pub fn write_structures(&self, world: &World, out: &mut Vec<i32>) {
         let mut known = self.structures.iter().peekable();
         for s in world.structures() {
-            while let Some(gone) = known.next_if(|k| k.id < s.id) {
+            while let Some(gone) = known.next_if(|k| k.seen.id < s.id) {
                 out.extend(gone.words.iter().filter(|_| !gone.own_plan));
             }
-            let known = known.next_if(|k| k.id == s.id);
+            let known = known.next_if(|k| k.seen.id == s.id);
             if self.always_knows(world, s) {
                 out.extend(write_structure(world, s));
             } else if let Some(known) = known {
@@ -873,6 +903,87 @@ mod tests {
         w.lift_fog();
         view.look(&w);
         assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [2, 2]);
+    }
+
+    /// How a unit's shells would come down at a place: whether they get there,
+    /// how far to the east, and what they do to walls.
+    fn landing(w: &World, view: &View, query: &str) -> Vec<[i32; 3]> {
+        let words = asked(w, view, query);
+        words.chunks(11).map(|f| [f[1], f[6], f[10]]).collect()
+    }
+
+    #[test]
+    fn firing_at_a_place_goes_by_what_the_player_knows_of_it() {
+        let map = Terrain::flat(128);
+        let mut t = map.clone();
+        (20..40).for_each(|z| t.build_wall(56, z, 500));
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), t, 1);
+        w.raise_fog();
+        let tank = spawn(&mut w, 0, "tank", [1_000, 6_000]);
+        hut(&mut w, [6_500, 6_000]);
+        run(&mut w, 1);
+        let mut view = View::new(ME, &w).starting_with(&w, &map);
+        let look = |w: &mut World, view: &mut View| {
+            for _ in 0..20 {
+                run(w, 1);
+                view.look(w);
+            }
+        };
+        let at_hut = r#"{"fire_at":{"player":0,"units":[0],"at_cm":[6500,6000]}}"#;
+        let behind_wall = r#"{"fire_at":{"player":0,"units":[0],"at_cm":[6000,3500]}}"#;
+        let told = r#"{"fired_at":{"units":[0]}}"#;
+        let ask = |w: &World, view: &View| {
+            let all = [at_hut, told, behind_wall].map(|query| landing(w, view, query));
+            all.concat()
+        };
+        assert!(fire_at(&mut w, tank, [6_500, 6_000], false));
+        let nothing = [[0, 6_500, -1], [0, 6_500, -1], [0, 6_000, -1]];
+        assert_eq!(ask(&w, &view), nothing, "nobody has seen any walls");
+        look(&mut w, &mut view);
+        assert_eq!(ask(&w, &view), nothing, "it is still out of sight");
+
+        let scout = spawn(&mut w, 0, "truck", [6_500, 9_000]);
+        look(&mut w, &mut view);
+        let seen = ask(&w, &view);
+        assert!((6_120..=6_130).contains(&seen[0][1]), "{seen:?}");
+        assert_eq!((seen[0], seen[0][2]), (seen[1], 2));
+        assert_eq!((seen[2][0], seen[2][2]), (1, -1));
+        assert!((5_500..5_600).contains(&seen[2][1]), "{seen:?}");
+
+        w.kill(scout);
+        while !w.structures().is_empty() {
+            look(&mut w, &mut view);
+        }
+        assert_eq!(ask(&w, &view), seen, "nobody saw it fall");
+        spawn(&mut w, 0, "truck", [6_500, 9_000]);
+        look(&mut w, &mut view);
+        assert_eq!(ask(&w, &view)[..2], nothing[..2]);
+    }
+
+    #[test]
+    fn nobody_is_told_what_the_enemy_fires_at() {
+        let mut w = divided();
+        spawn(&mut w, 0, "squad", [6_000, 9_000]);
+        let guns = spawn(&mut w, 1, "mortars", [2_000, 2_000]);
+        let at = [2_000, 6_000];
+        let units = alloc::vec![guns];
+        let order = Action::FireAt {
+            units,
+            at_cm: at,
+            queue: false,
+        };
+        assert!(w.apply(THEM, &order));
+        let told = r#"{"fired_at":{"units":[1]}}"#;
+        let ahead = r#"{"fire_at":{"player":1,"units":[1],"at_cm":[2000,6000]}}"#;
+        let ask = |w: &World| [told, ahead].map(|query| asked(w, &View::new(ME, w), query));
+        assert_eq!(ask(&w), [NOTHING; 2]);
+        w.lift_fog();
+        assert_eq!(ask(&w), [NOTHING; 2]);
+        let theirs = View::new(THEM, &w);
+        assert_eq!(
+            asked(&w, &theirs, r#"{"fired_at":{"units":[1]}}"#).len(),
+            11
+        );
     }
 
     #[test]

@@ -17,8 +17,11 @@ const sign = (page: Page) => page.locator("#sign");
 const button = (page: Page) => page.getByRole("button", { name: "Fire at a place" });
 const fired = (page: Page) => page.evaluate(() => window.rts?.fire());
 
-async function battlefield(page: Page, scenario = "signs", ticks = 380): Promise<string[]> {
-  const problems = await openAt(page, scenario, ticks);
+async function battlefield(
+  page: Page,
+  { scenario = "signs", ticks = 380, fog = true } = {},
+): Promise<string[]> {
+  const problems = await openAt(page, scenario, ticks, { fog });
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 136, distance: 105, heading: 0 }));
   await cameraStill(page);
   return problems;
@@ -40,7 +43,8 @@ async function orders(page: Page): Promise<Record<string, unknown>[]> {
 }
 
 test("a mortar fires at a place behind a ridge until it is stopped", async ({ page }) => {
-  const problems = await battlefield(page);
+  // This is about where the shells land. With fog nobody would see the craters.
+  const problems = await battlefield(page, { fog: false });
   const height = () =>
     page.evaluate(() => {
       const near = [-3, -2, -1, 0, 1, 2, 3];
@@ -173,7 +177,7 @@ test("it holds its fire while its own side is there, and says why", async ({ pag
 });
 
 test("a tank breaks an empty bunker, whose walls stop its shells", async ({ page }) => {
-  await battlefield(page, "bunker-emptied", 5);
+  await battlefield(page, { scenario: "bunker-emptied", ticks: 5 });
   const [, bunker] = await page.evaluate(() => window.rts?.structures() ?? []);
   if (!bunker) throw new Error("there is no bunker");
   await select(page, 0);

@@ -1209,7 +1209,7 @@ A player can order fire at a place, whether anybody is there or not. This is for
 - With several units selected, those who can do it do, and the others go on with what they were told before. The sign says "Only 2 of 3".
 - If their own side is there, the order is given and they wait. The others can still leave. The sign names them before the click.
 
-**They fire until they get another order.** That is also so when a bunker has fallen, since they are not told what they hit. With fog of war this must stay that way. If other orders wait behind it, they go on after five shells, or when they could not fire for five seconds. Without these limits a queue would never go on. Five is about 20 seconds for a mortar.
+**They fire until they get another order.** That is also so when a bunker has fallen, since they are not told what they hit. With fog of war it has to be so, since nobody may be there to see it fall. If other orders wait behind it, they go on after five shells, or when they could not fire for five seconds. Without these limits a queue would never go on. Five is about 20 seconds for a mortar.
 
 **The gun stays on the place when an enemy comes near, unless nobody else in the unit can do anything about him.** The two riflemen of a mortar squad shoot at whoever comes, and the mortar goes on. A tank has only its gun. It answers an enemy who can hurt it from where he is, such as a tank or a launcher, and then goes on with the place. Riflemen do nothing to a tank, so it does not turn to them. The alternatives were to let the gun always go on, which would let a tank be shot to pieces while it fires at an empty bunker, and to let it always break off, so that one rifleman could keep a mortar from its work.
 
@@ -1225,7 +1225,7 @@ A player can order fire at a place, whether anybody is there or not. This is for
 
 **A second click on the same place soon after the first does nothing.** After an order to move, a second click lets each go as fast as it can. Here nobody goes anywhere, so there is nothing for it to mean. But the tool is put away after the first click, and the second one would select somebody or nobody. With Shift it would queue the same place twice. So the tool keeps it, by the same time and distance as for a move (`web/src/input/again.ts`).
 
-**What still has to be done when fog of war comes in.** `preview_fire()` and `fired_at()` use the real ground and the real walls. With fog they would give something away: the ring for a tank would jump to a bunker that the player has never seen, or go on through one that has fallen unseen. They have to ask what the player knows. The shells themselves must go on using what is really there.
+**The player is told by what they know, and the shells go by what is there.** `firing()` gets the ground and the walls to go by as an argument (`Landscape`). For the order and the gun these are the real ones. For the signs and the rings they are the ones that the player has seen. Otherwise the ring for a tank would jump to a bunker that nobody has seen, or go on through one that has fallen unseen. See "Fog of war".
 
 **What it costs.** With 400 people on the map, asking what an order would come to takes the simulation 0.02 ms for 34 selected units. The page asks at most every 60 ms while the mouse moves. With every gun of one side firing at a place, a tick takes as long as before.
 
@@ -1268,6 +1268,8 @@ A side sees only what its own people see. The project owner chose how that looks
 **Some light falls around enemies in sight.** A tank sticks out behind a wall that hides the ground it is on. Without that light it would stand in the dark and be seen.
 
 **The sign "No way there" goes by the ground as the player knows it.** It would otherwise tell of a hidden trench or bunker before anybody was near. The player's view keeps a grid for each way of moving, which starts from the map. A cell is taken over when somebody looks at it, and stays as it was seen last. A sixteenth of the map is looked at in each tick, so the sign is at most a second late. How well units could hurt an enemy is only said of one in sight.
+
+**The rings for fire at a place go by the ground and the walls as the player knows them, too.** The view of the player keeps a copy of the ground for that, and takes it over in the same sixteenths. A bunker that fell unseen keeps its ring until somebody looks. What another player's units fire at is never told. The order itself goes by what is really there. So near the end of a gun's range, at a bunker that nobody has seen or that has fallen unseen, an order can be refused although the ring was there. That is a matter of the last few metres.
 
 **What still gives something away:** paths avoid trenches, craters and structures that the player has not seen yet, and so do the places shown for soldiers and the line of a planned trench. Enemies who are not seen do not show in any of them. To look for ways on the ground as each player knows it would need a second set of maps for ways, and orders that fail when they meet the real ground.
 

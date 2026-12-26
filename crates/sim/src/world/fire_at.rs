@@ -1,16 +1,18 @@
 //! Orders to fire at a place, whether anybody is there or not.
 //!
 //! What such an order comes to is worked out once, in `firing`: for giving it,
-//! for telling the player, and for the gun before each shell.
+//! for telling the player, and for the gun before each shell. The player is told
+//! by the `Landscape` as they know it, and the others go by what is there.
 
 use super::combat::{BANK_CM, COVERED, Harm, MISS_CM, WALL_CM};
 use super::{Entity, Event, Order, World};
 use crate::command::{PlayerId, UnitId};
-use crate::cover::first_hit;
-use crate::data::UnitKindId;
+use crate::cover::{CoverMap, first_hit};
+use crate::data::{GameData, UnitKindId};
 use crate::effect::Effect;
 use crate::fx::{Fx, Vec2};
 use crate::structure::{Structure, StructureKind};
+use crate::terrain::Terrain;
 use crate::weapon::Weapon;
 use alloc::vec::Vec;
 
@@ -74,7 +76,49 @@ impl Verdict {
     }
 }
 
+/// What shells can hit: all that is there, or what a player knows of it.
+#[derive(Clone, Copy)]
+pub struct Landscape<'a> {
+    pub data: &'a GameData,
+    pub terrain: &'a Terrain,
+    pub cover: &'a CoverMap,
+    pub structures: &'a [Structure],
+}
+
+impl Landscape<'_> {
+    /// The structure that a place is on, if it is finished.
+    fn walls_at(&self, at: Vec2) -> Option<(&Structure, &StructureKind)> {
+        let all = self.structures.iter().filter(|s| s.finished);
+        let mut all = all.map(|s| (s, self.data.structure(s.kind)));
+        all.find(|(s, kind)| s.site.distance(kind, at) == Fx::ZERO)
+    }
+
+    /// The point to aim at from another one to hit a place, and its height. The
+    /// inside of a structure is behind its walls for whatever flies straight.
+    fn mark(&self, weapon: &Weapon, from: Vec2, at: Vec2) -> (Vec2, i32) {
+        let walls = self.walls_at(at).filter(|_| weapon.lob.is_none());
+        if let Some((s, kind)) = walls {
+            let wall = s.site.met(kind, from, at, Fx::from_cm(WALL_CM));
+            return (wall, s.floor_cm + kind.port_height_cm);
+        }
+        (at, self.standing_cm(at))
+    }
+
+    fn standing_cm(&self, at: Vec2) -> i32 {
+        self.cover.ground_cm(self.terrain, at) + self.cover.lookout_cm(at, STANDING_CM)
+    }
+}
+
 impl World {
+    pub(crate) fn landscape(&self) -> Landscape<'_> {
+        Landscape {
+            data: &self.data,
+            terrain: &self.terrain,
+            cover: &self.cover,
+            structures: &self.structures,
+        }
+    }
+
     /// Lets units begin with firing at a place, which they do from where they
     /// are.
     pub(super) fn stop_to_fire(&mut self, unit: usize) {
@@ -104,14 +148,15 @@ impl World {
         let target = me.target.map(|t| self.entities[self.index_of(t)].pos);
         target.or_else(|| {
             let at = self.place_to_hit(me)?;
-            Some(self.mark(self.weapon_of(me)?, me.pos, at).0)
+            Some(self.landscape().mark(self.weapon_of(me)?, me.pos, at).0)
         })
     }
 
     /// Those of a player's units that have a weapon for it, and what the order
-    /// would come to for each.
+    /// would come to for each, on the ground as it is or as the player knows it.
     pub fn preview_fire(
         &self,
+        land: Landscape,
         player: PlayerId,
         ids: &[UnitId],
         at: Vec2,
@@ -120,14 +165,14 @@ impl World {
         let at = self.clamp_to_map(at);
         let units = self.obeying(player, ids).into_iter();
         units
-            .filter_map(|i| self.fire_ahead(i, at, queue))
+            .filter_map(|i| self.fire_ahead(land, i, at, queue))
             .collect()
     }
 
     /// The units among some that can carry out the order.
     pub(super) fn able_to_fire(&self, mut units: Vec<usize>, at: Vec2, queue: bool) -> Vec<usize> {
         units.retain(|&i| {
-            let firing = self.fire_ahead(i, at, queue);
+            let firing = self.fire_ahead(self.landscape(), i, at, queue);
             firing.is_some_and(|firing| firing.verdict.allows())
         });
         units
@@ -135,7 +180,7 @@ impl World {
 
     /// The places that units were told to fire at, also those they come to
     /// later, and what becomes of it.
-    pub fn fired_at(&self, ids: &[UnitId]) -> Vec<Firing> {
+    pub fn fired_at(&self, land: Landscape, ids: impl Iterator<Item = UnitId>) -> Vec<Firing> {
         let mut all = Vec::new();
         for id in ids {
             let Some(unit) = self.units.get(usize::from(id.0)) else {
@@ -149,7 +194,7 @@ impl World {
                 match *order {
                     Order::FireAt { at, .. } => all.push(Firing {
                         queued: n > 0,
-                        ..self.firing_from(me, at, stands)
+                        ..self.firing_from(land, me, at, stands)
                     }),
                     _ => stands = self.target(unit.owner, order).or(stands),
                 }
@@ -168,26 +213,26 @@ impl World {
         })
     }
 
-    fn fire_ahead(&self, unit: usize, at: Vec2, queue: bool) -> Option<Firing> {
+    fn fire_ahead(&self, land: Landscape, unit: usize, at: Vec2, queue: bool) -> Option<Firing> {
         let me = self.gun_for_places(unit)?;
         let unit = &self.units[unit];
         // Those who are told to go somewhere first fire from there.
         let stands = queue.then(|| self.route_ahead(unit.id).way.last().copied());
         Some(Firing {
             queued: queue && !unit.orders.is_empty(),
-            ..self.firing_from(me, at, stands.flatten())
+            ..self.firing_from(land, me, at, stands.flatten())
         })
     }
 
     /// What comes of an order for someone who is sent somewhere else first, or
     /// who is there already.
-    fn firing_from(&self, me: &Entity, at: Vec2, stands: Option<Vec2>) -> Firing {
+    fn firing_from(&self, land: Landscape, me: &Entity, at: Vec2, stands: Option<Vec2>) -> Firing {
         let Some(stands) = stands else {
-            return self.firing(me, at);
+            return self.firing(land, me, at);
         };
         let mut then = me.clone();
         (then.pos, then.berth) = (stands, None);
-        let mut firing = self.firing(&then, at);
+        let mut firing = self.firing(land, &then, at);
         // Nobody knows yet where exactly they are going to stand.
         let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
         let off = Fx::from_cm(if kind.uses_cover { SEEKS_CM } else { STOPS_CM });
@@ -207,26 +252,26 @@ impl World {
 
     /// The same for someone who fires from where they are. Those inside a
     /// structure go to another port if they have to.
-    fn firing(&self, me: &Entity, at: Vec2) -> Firing {
-        let here = self.firing_here(me, at);
+    fn firing(&self, land: Landscape, me: &Entity, at: Vec2) -> Firing {
+        let here = self.firing_here(land, me, at);
         if here.verdict != Verdict::Blocked || me.berth.is_none() {
             return here;
         }
-        let other = self.port_for(me, at);
-        other.map_or(here, |there| self.firing_here(&there, at))
+        let other = self.port_for(land, me, at);
+        other.map_or(here, |there| self.firing_here(land, &there, at))
     }
 
     /// Someone at another port, from which they can fire at a place.
-    fn port_for(&self, me: &Entity, at: Vec2) -> Option<Entity> {
+    fn port_for(&self, land: Landscape, me: &Entity, at: Vec2) -> Option<Entity> {
         let others = self.free_ports(me).map(|port| self.moved_to_port(me, port));
         let mut others = others.collect::<Vec<_>>().into_iter();
-        others.find(|there| self.firing_here(there, at).verdict.allows())
+        others.find(|there| self.firing_here(land, there, at).verdict.allows())
     }
 
-    fn firing_here(&self, me: &Entity, at: Vec2) -> Firing {
+    fn firing_here(&self, land: Landscape, me: &Entity, at: Vec2) -> Firing {
         let weapon = self.weapon_of(me).expect("it is a gun for places");
-        let (mark, _) = self.mark(weapon, me.pos, at);
-        let landing = self.landing(me, weapon, at);
+        let (mark, _) = land.mark(weapon, me.pos, at);
+        let landing = self.landing(land, me, weapon, at);
         let distance = (mark - me.pos).length();
         let through_the_roof = me.berth.is_some() && weapon.lob.is_some();
         let verdict = match () {
@@ -240,7 +285,7 @@ impl World {
                 None => Verdict::Fires,
             },
         };
-        let there = self.structures.iter().find(|s| {
+        let there = land.structures.iter().find(|s| {
             let kind = self.data.structure(s.kind);
             s.site.distance(kind, at) == Fx::ZERO
         });
@@ -274,34 +319,12 @@ impl World {
         near.min().map(|(.., kind)| kind)
     }
 
-    /// The structure that a place is on, if it is finished.
-    fn walls_at(&self, at: Vec2) -> Option<(&Structure, &StructureKind)> {
-        let all = self.structures.iter().filter(|s| s.finished);
-        let mut all = all.map(|s| (s, self.data.structure(s.kind)));
-        all.find(|(s, kind)| s.site.distance(kind, at) == Fx::ZERO)
-    }
-
-    /// The point to aim at from another one to hit a place, and its height. The
-    /// inside of a structure is behind its walls for whatever flies straight.
-    fn mark(&self, weapon: &Weapon, from: Vec2, at: Vec2) -> (Vec2, i32) {
-        let walls = self.walls_at(at).filter(|_| weapon.lob.is_none());
-        if let Some((s, kind)) = walls {
-            let wall = s.site.met(kind, from, at, Fx::from_cm(WALL_CM));
-            return (wall, s.floor_cm + kind.port_height_cm);
-        }
-        (at, self.standing_cm(at))
-    }
-
-    fn standing_cm(&self, at: Vec2) -> i32 {
-        self.cover.ground_cm(&self.terrain, at) + self.cover.lookout_cm(at, STANDING_CM)
-    }
-
-    fn landing(&self, me: &Entity, weapon: &Weapon, at: Vec2) -> Landing {
-        let mark = self.mark(weapon, me.pos, at);
+    fn landing(&self, land: Landscape, me: &Entity, weapon: &Weapon, at: Vec2) -> Landing {
+        let mark = land.mark(weapon, me.pos, at);
         let (at, spread) = match weapon.lob {
             Some(lob) => (at, lob.scatter * ((at - me.pos).length() / weapon.range)),
             None => (
-                first_hit(&self.terrain, self.eyes(me), mark),
+                first_hit(land.terrain, self.eyes_on(land, me), mark),
                 Fx::from_cm(MISS_CM),
             ),
         };
@@ -320,7 +343,7 @@ impl World {
                 continue;
             };
             let gun = self.gun_for_places(i);
-            let fires = gun.is_some_and(|me| self.firing(me, at).verdict.fires());
+            let fires = gun.is_some_and(|me| self.firing(self.landscape(), me, at).verdict.fires());
             if let Some(Order::FireAt { held, .. }) = self.units[i].orders.front_mut() {
                 *held = if fires { 0 } else { held.saturating_add(1) };
             }
@@ -369,8 +392,8 @@ impl World {
         let Some(at) = self.place_to_hit(me).filter(|_| me.berth.is_some()) else {
             return;
         };
-        if self.firing_here(me, at).verdict == Verdict::Blocked
-            && let Some(there) = self.port_for(me, at)
+        if self.firing_here(self.landscape(), me, at).verdict == Verdict::Blocked
+            && let Some(there) = self.port_for(self.landscape(), me, at)
         {
             self.entities[i] = there;
         }
@@ -380,7 +403,7 @@ impl World {
     /// into it since the last shell.
     pub(super) fn may_fire_there(&self, me: &Entity) -> bool {
         let at = self.place_to_hit(me);
-        at.is_some_and(|at| self.firing_here(me, at).verdict.fires())
+        at.is_some_and(|at| self.firing_here(self.landscape(), me, at).verdict.fires())
     }
 
     /// Whether someone could still fire at their place from somewhere else.
@@ -388,7 +411,9 @@ impl World {
         self.place_to_hit(me).is_none_or(|at| {
             let mut then = me.clone();
             then.pos = stands;
-            self.firing_here(&then, at).verdict.allows()
+            self.firing_here(self.landscape(), &then, at)
+                .verdict
+                .allows()
         })
     }
 
@@ -405,7 +430,7 @@ impl World {
         };
         let (by, from, unit) = (me.id, me.pos, usize::from(me.unit.0));
         let id = me.weapon.expect("it is firing one");
-        let landing = self.landing(me, weapon, at);
+        let landing = self.landing(self.landscape(), me, weapon, at);
         if let Some(Order::FireAt { fired, .. }) = self.units[unit].orders.front_mut() {
             *fired = fired.saturating_add(1);
         }
@@ -443,8 +468,11 @@ impl World {
         const TRIES: usize = 8;
         let me = &self.entities[i];
         let (from, eyes, unit) = (me.pos, self.eyes(me), usize::from(me.unit.0));
-        let (mark, mark_cm) = self.mark(weapon, from, at);
-        let walls = self.walls_at(at).map(|(_, kind)| kind.protection);
+        let (mark, mark_cm) = self.landscape().mark(weapon, from, at);
+        let walls = self
+            .landscape()
+            .walls_at(at)
+            .map(|(_, kind)| kind.protection);
         let kept_off =
             walls.unwrap_or_else(|| self.cover.protection(&self.terrain, mark, from, eyes.1));
         let chance = weapon.chance_at((mark - from).length())
@@ -460,7 +488,7 @@ impl World {
             } else {
                 mark + self.scatter_within(Fx::from_cm(MISS_CM))
             };
-            let cm = walls.map_or_else(|| self.standing_cm(aim), |_| mark_cm);
+            let cm = walls.map_or_else(|| self.landscape().standing_cm(aim), |_| mark_cm);
             let to = first_hit(&self.terrain, eyes, (aim, cm));
             if (to - landing.at).length() <= landing.spread {
                 return to;
