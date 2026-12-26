@@ -1,9 +1,9 @@
 //! The computer opponent: it sends whoever has nothing to do at the enemy.
-//! It sees what a player sees and gives the same commands.
+//! It knows what a player in its place would know and gives the same commands.
 
 use crate::command::{Action, PlayerId, no};
 use crate::fx::{Fx, Vec2};
-use crate::world::{Entity, World};
+use crate::world::World;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -29,16 +29,10 @@ pub struct AttackerDef {
 
 impl AttackerDef {
     /// Idle units go to the goal together. From there, each goes on to the
-    /// nearest enemy if that is close.
+    /// nearest enemy if that is close, or to where one was seen last.
     pub fn orders(&self, world: &World) -> Vec<Action> {
         let goal = Vec2::from_cm(self.goal_cm);
-        let owner = |e: &Entity| world.units()[usize::from(e.unit.0)].owner;
-        let enemies: Vec<Vec2> = world
-            .entities()
-            .iter()
-            .filter(|e| owner(e) != self.player)
-            .map(|e| e.pos)
-            .collect();
+        let enemies = world.whereabouts(self.player);
         let (mut orders, mut fresh) = (Vec::new(), Vec::new());
         for unit in world.units() {
             if unit.owner != self.player || unit.members.is_empty() || !unit.orders.is_empty() {
@@ -80,6 +74,9 @@ fn attack_move(units: Vec<crate::command::UnitId>, to_cm: [i32; 2], together: bo
 mod tests {
     use super::*;
     use crate::command::UnitId;
+    use crate::data::GameData;
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
     use crate::testing::battle::*;
 
     const ATTACKER: AttackerDef = AttackerDef {
@@ -137,6 +134,35 @@ mod tests {
             };
             assert_eq!(together, asked);
         }
+    }
+
+    #[test]
+    fn it_only_goes_for_those_it_sees_or_has_seen() {
+        let mut terrain = Terrain::flat(128);
+        for x in 30..128 {
+            terrain.build_wall(x, 100, 500);
+        }
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), terrain, 1);
+        w.raise_fog();
+        w.declare_truce();
+        let squad = spawn(&mut w, 1, "squad", [6_000, 9_000]);
+        let car = spawn(&mut w, 0, "truck", [7_000, 11_000]);
+        run(&mut w, 5);
+        assert_eq!(sent(&w), [], "it is behind the wall");
+        go(&mut w, 0, car, [2_700, 9_000], false);
+        until(&mut w, 400, |w| w.sees_unit(PlayerId(1), car));
+        until(&mut w, 400, |w| w.unit_is_idle(car));
+        let there = w.entities().iter().find(|e| e.unit == car).unwrap();
+        assert_eq!(sent(&w), [(alloc::vec![squad], there.pos.to_cm())]);
+        // It is gone, but nobody has looked behind the wall yet.
+        go(&mut w, 0, car, [2_700, 11_500], false);
+        until(&mut w, 400, |w| w.unit_is_idle(car));
+        go(&mut w, 0, car, [11_000, 12_000], false);
+        until(&mut w, 400, |w| !w.sees_unit(PlayerId(1), car));
+        let last = w.lost(PlayerId(1)).next().unwrap().at.to_cm();
+        assert_eq!(sent(&w), [(alloc::vec![squad], last)]);
+        run(&mut w, 620);
+        assert_eq!(sent(&w), [], "that was too long ago");
     }
 
     #[test]

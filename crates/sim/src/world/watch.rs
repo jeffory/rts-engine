@@ -105,6 +105,15 @@ impl World {
         (!self.saw_the_last_of(known)).then_some(known.at)
     }
 
+    /// Where a player sees enemies, and where they saw those they have lost sight
+    /// of.
+    pub fn whereabouts(&self, of: PlayerId) -> Vec<Vec2> {
+        let hostile =
+            |e: &&Entity| self.units[usize::from(e.unit.0)].owner != of && self.is_seen(of, e);
+        let seen = self.entities.iter().filter(hostile).map(|e| e.pos);
+        seen.chain(self.lost(of).map(|k| k.at)).collect()
+    }
+
     /// The enemies that a player has lost sight of.
     pub fn lost(&self, by: PlayerId) -> impl Iterator<Item = &Known> {
         let side = self.fog.0.as_ref().and_then(|fog| fog.side(by));

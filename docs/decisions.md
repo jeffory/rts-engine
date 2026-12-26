@@ -1253,6 +1253,8 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **All of this belongs to the state and to its hash.** Who is seen decides who is shot at. A battle without fog has the same hashes as before. Replays from before can only be played with the version that they are from.
 
+**The computer opponent goes by what its people see, too.** Around the place that it wants, it goes for enemies in sight and for the marks of those who were, and has no other source. Before, it went through walls straight at whoever was nearest. It has no memory of its own: the marks are the same that a player gets, and its orders are in the replay like those of any player.
+
 **`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them.
 
 ## Things to remember
