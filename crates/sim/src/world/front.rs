@@ -58,6 +58,9 @@ impl World {
     /// The way to turn when there is nobody to shoot at, and has not been for a
     /// moment. Hulls with a turret on them need not wait for that.
     pub(super) fn way_to_turn(&self, e: &Entity, hull: bool) -> Option<Vec2> {
+        if let Some(way) = self.looks_out(e) {
+            return Some(way);
+        }
         let front = self.front_of(e)?;
         let free = hull && e.turret.is_some() || self.tick >= front.quiet_from;
         free.then_some(front.way)

@@ -58,6 +58,13 @@ impl Ground {
     }
 }
 
+impl Threat {
+    /// Whether nobody has seen it for so long.
+    pub(super) fn is_over(&self, now: u32, ticks: u32) -> bool {
+        self.seen + ticks <= now
+    }
+}
+
 /// Someone who looks for a place.
 pub(super) struct Seeker {
     pub kind: UnitKindId,
@@ -225,9 +232,13 @@ impl World {
             }
             let unit = &self.units[i];
             let fires = matches!(unit.orders.front(), Some(Order::FireAt { .. }));
-            let staying = unit.orders.is_empty() || unit.halted || fires;
+            let staying = unit.orders.is_empty() || unit.halted || fires || self.holds_post(i);
+            let unit = &self.units[i];
             if self.data.unit(unit.kind).charge > Fx::ZERO {
-                if staying {
+                let guards = self.holds_post(i);
+                let hunts = |&m| self.entities[self.index_of(m)].target.is_some();
+                // Whoever guards somebody goes to a place when there is no prey.
+                if staying && (!guards || unit.members.iter().any(hunts)) {
                     self.charge(i);
                 }
                 continue;
@@ -337,7 +348,9 @@ impl World {
         let unit = &self.units[i];
         let post = unit.post;
         let ahead = self.entities[self.index_of(unit.members[0])].facing;
-        let ground = self.judge_ground(Some(i), post, ahead, POST_REACH);
+        let reach = self.cover_reach(i).unwrap_or(POST_REACH);
+        let mut ground = self.judge_ground(Some(i), post, ahead, reach);
+        ground.keep(|at| self.may_guard_from(i, at));
         let dangers = self.dangers(Some(i), post, ahead);
         let mut claims = self.claims(self.units[i].owner, &[]);
         for m in 0..self.units[i].members.len() {

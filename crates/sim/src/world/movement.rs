@@ -98,6 +98,7 @@ impl World {
                 _ => 100,
             };
             let staying = unit.orders.is_empty() || unit.halted;
+            let beside = self.walks_beside(usize::from(unit.id.0));
             let packing = |e: &usize| self.is_packing(&self.entities[*e]);
             let waiting = !staying && members.iter().any(packing);
             for &index in &members {
@@ -106,6 +107,7 @@ impl World {
                     Some(Gear::Back) => kind.reverse_per_tick,
                     _ => kind.speed_per_tick,
                 };
+                let beside = beside.and_then(|b| self.pace_beside(b, &self.entities[index]));
                 let mover = Mover {
                     index,
                     grid,
@@ -113,7 +115,7 @@ impl World {
                     route,
                     routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
-                    pace: pace.unwrap_or(Fx::MAX),
+                    pace: pace.or(beside).unwrap_or(Fx::MAX),
                     pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),

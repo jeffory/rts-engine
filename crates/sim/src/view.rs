@@ -925,7 +925,7 @@ mod tests {
         assert_eq!(asked(&w, &view, r#""claims""#).len(), 4 * 3);
         assert_eq!(asked(&w, &view, r#""lines_of_fire""#), NOTHING);
         assert_eq!(asked(&w, &view, r#"{"routes":{"units":[1]}}"#), NOTHING);
-        assert_eq!(asked(&w, &view, r#"{"routes":{"units":[0]}}"#).len(), 4);
+        assert_eq!(asked(&w, &view, r#"{"routes":{"units":[0]}}"#).len(), 6);
         let mut all = Vec::new();
         answer(&w, None, &Query::LinesOfFire, &mut all);
         assert!(!all.is_empty());

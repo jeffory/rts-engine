@@ -67,7 +67,7 @@ impl Patrol {
 }
 
 impl Order {
-    pub(super) fn patrol(&self) -> Option<&Patrol> {
+    pub(crate) fn patrol(&self) -> Option<&Patrol> {
         match self {
             Order::Move { patrol, .. } => patrol.0.as_ref(),
             _ => None,

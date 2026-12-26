@@ -55,6 +55,15 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "no")]
         together: bool,
     },
+    /// Stays close to another unit of the player's and fights what threatens it,
+    /// until there is another order or that unit is dead.
+    Guard {
+        units: Vec<UnitId>,
+        /// If it is one of `units` itself, only the others do it.
+        target: UnitId,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Goes after one enemy unit until it is destroyed.
     Attack {
         units: Vec<UnitId>,
@@ -222,6 +231,16 @@ mod tests {
             together,
         };
         assert_eq!(action, same);
+    }
+
+    #[test]
+    fn an_order_to_guard_is_written_down_like_the_others() {
+        let json = r#"{"guard":{"units":[2],"target":3,"queue":true}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = json.replace(r#","queue":true"#, "");
+        let action: Action = serde_json::from_str(&plain).unwrap();
+        assert!(matches!(action, Action::Guard { queue: false, .. }));
     }
 
     #[test]

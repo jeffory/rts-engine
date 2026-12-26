@@ -1,0 +1,12 @@
+{
+  "name": "guard-sent",
+  "like": "guard-tank",
+  "commands": [
+    { "tick": 5, "player": 0, "action": { "move": { "units": [1, 2], "to_cm": [12800, 18000] } } },
+    { "tick": 60, "player": 0, "action": { "move": { "units": [0], "to_cm": [12800, 11000], "towards_cm": [5000, 11000] } } },
+    { "tick": 400, "player": 1, "action": { "move": { "units": [3, 4, 5, 6], "to_cm": [12800, 11000], "attack": true } } }
+  ],
+  "assertions": [
+    { "destroyed": { "units": [0] } }
+  ]
+}

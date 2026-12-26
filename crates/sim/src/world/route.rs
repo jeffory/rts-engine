@@ -20,6 +20,10 @@ pub struct Route {
     pub places: Vec<Vec2>,
     /// Whom it was told to attack, the next one first.
     pub targets: Vec<Target>,
+    /// The points between which it goes back and forth.
+    pub stops: Vec<Vec2>,
+    /// Whom it guards.
+    pub ward: Option<UnitId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,7 +62,15 @@ impl World {
             .members
             .iter()
             .map(|&m| &self.entities[self.index_of(m)]);
-        route.places = members.clone().filter_map(|e| e.goal).collect();
+        let patrol = unit.orders.iter().find_map(Order::patrol);
+        let stops = patrol.iter().flat_map(|p| p.places());
+        route.stops = stops.map(|at| self.clamp_to_map(at)).collect();
+        route.ward = self.ward_of(id);
+        // Beside another, their goals are only points on the way.
+        let beside = self.walks_beside(i).is_some();
+        if !beside {
+            route.places = members.clone().filter_map(|e| e.goal).collect();
+        }
         let leader = &self.entities[self.index_of(unit.members[0])];
         route.way.push(leader.pos);
         let mut inside = self.garrisoned(i).is_some();
@@ -71,7 +83,9 @@ impl World {
                 _ => None,
             };
             let hunt = target.and_then(|t| self.hunt(i, t));
-            let stops = if n == 0 {
+            let stops = if n == 0 && beside {
+                false
+            } else if n == 0 {
                 let stops = self.follow_route(i, hunt, &mut route.way);
                 if stops && !unit.halted {
                     // Their places are around the enemy. Nobody gets there.

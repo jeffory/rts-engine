@@ -71,6 +71,7 @@ impl World {
             if their.owner == unit.owner
                 || them.is_stowed()
                 || !self.is_seen(unit.owner, them)
+                || !self.is_on_leash(me.unit, them)
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
                 || !self.data.unit(self.kind_of(them)).armour.yields_to(weapon)

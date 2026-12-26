@@ -1,0 +1,26 @@
+{
+  "name": "patrol",
+  "seed": 1,
+  "seeds": 20,
+  "pass_percent": [80, 100],
+  "ticks": 2300,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [5500, 12200] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [5500, 13400] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [4500, 12800] },
+    { "player": 1, "kind": "engineer_squad", "at_cm": [15500, 12800] }
+  ],
+  "waves": [
+    { "tick": 600, "units": [{ "player": 1, "kind": "engineer_squad", "at_cm": [3000, 12800] }] }
+  ],
+  "commands": [
+    { "tick": 5, "player": 0, "action": { "patrol": { "units": [0, 1, 2], "to_cm": [15500, 12800], "together": true } } }
+  ],
+  "assertions": [
+    { "destroyed": { "units": [3, 4] } },
+    { "alive": { "units": [0, 1, 2], "min": 8 } }
+  ]
+}

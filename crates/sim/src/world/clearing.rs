@@ -420,6 +420,10 @@ impl World {
                 unit.orders.front(),
                 Some(Order::Move { .. } | Order::Attack { .. })
             );
+            if e.goal.is_some() && self.goes_along(usize::from(unit.id.0)) {
+                // That is only a point on its way.
+                continue;
+            }
             if e.goal.is_some() && moves && !unit.halted {
                 others.push((i, Some(usize::from(unit.id.0))));
             } else {

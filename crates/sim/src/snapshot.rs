@@ -13,7 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 10;
+pub const SNAPSHOT_VERSION: i32 = 11;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, and
 /// the number of marks.
@@ -27,7 +27,8 @@ pub const HEADER_WORDS: usize = 7;
 /// and 16 for being inside a structure. In the three bits above them is what the
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
 /// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
-/// while something keeps it from that. State is health in percent, rounded up |
+/// while something keeps it from that. The highest bit of the owner stands for 8
+/// more, which makes 8 to patrol and 9 to guard another unit. State is health in percent, rounded up |
 /// suppression in percent << 8 | 1 << 15 if their gun rests on an edge | weapon
 /// << 16, where 255 is none | how far that is set up, from 0 to 63, << 24 |
 /// `Stage` << 30. Turret is the way it points, written like facing. For a gun
@@ -100,16 +101,18 @@ pub fn write_snapshot(
             // Nobody can tell that of an enemy.
             view.is_none_or(|v| v.player() == unit.owner)
         });
+        let order = order_number(told);
         let flags = i32::from(e.is_working())
             | i32::from(unit.suppression >= SUPPRESSED) << 1
             | i32::from(unit.pinned) << 2
             | i32::from(e.target.is_some()) << 3
             | i32::from(e.berth.is_some()) << 4
-            | order_number(told) << 5;
+            | (order & 7) << 5;
         let companion = e.is_companion().then(|| world.kind_of(e) + 1);
         i32::from(unit.kind)
             | i32::from(companion.unwrap_or(0)) << 8
             | i32::from(unit.owner.0) << 16
+            | (order >> 3) << 23
             | flags << 24
     }));
     out.extend(entities.iter().map(|e| packed_way(e.facing)));
@@ -148,6 +151,8 @@ const NO_WEAPON: u8 = 255;
 fn order_number(order: Option<&Order>) -> i32 {
     match order {
         None => 0,
+        Some(order) if order.patrol().is_some() => 8,
+        Some(Order::Guard { .. }) => 9,
         Some(Order::Move { attack: false, .. }) => 1,
         Some(Order::Move { .. } | Order::Attack { .. }) => 2,
         Some(Order::Dig { .. }) => 3,
@@ -421,6 +426,36 @@ mod tests {
         let mut told: Vec<u32> = packed.iter().map(|&p| p as u32 >> 29).collect();
         told.dedup();
         assert_eq!(told, [0, 1, 3, 4, 2, 5, 6, 7]);
+    }
+
+    #[test]
+    fn it_says_who_patrols_and_who_guards_and_the_owner_stays_readable() {
+        use crate::testing::battle::{field, spawn};
+        let mut w = field();
+        let [one, two] = [3_000, 6_000].map(|x| spawn(&mut w, 1, "squad", [x, 3_000]));
+        let patrol = Action::Patrol {
+            units: alloc::vec![one],
+            to_cm: [3_000, 9_000],
+            queue: false,
+            together: false,
+        };
+        let guard = Action::Guard {
+            units: alloc::vec![two],
+            target: one,
+            queue: false,
+        };
+        for action in [patrol, guard] {
+            assert!(w.apply(PlayerId(1), &action));
+        }
+        let mut out = Vec::new();
+        write_snapshot(&w, None, &[], &mut out);
+        let n = w.entities().len();
+        let packed = &out[HEADER_WORDS + 4 * n..][..n];
+        for (&packed, order) in packed.iter().zip([8, 8, 8, 8, 9, 9, 9, 9]) {
+            let packed = packed as u32;
+            assert_eq!(packed >> 29 | packed >> 20 & 8, order);
+            assert_eq!(packed >> 16 & 127, 1, "the owner");
+        }
     }
 
     #[test]

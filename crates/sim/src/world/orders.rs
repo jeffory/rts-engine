@@ -207,7 +207,7 @@ impl World {
 
     /// The route that takes a unit to a point, or as near as it can get, and
     /// the point that it really leads to.
-    fn route_to(
+    pub(super) fn route_to(
         &self,
         grid: &NavGrid,
         unit: usize,
@@ -299,7 +299,7 @@ impl World {
             let mut waits = false;
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
-                Order::FireAt { .. } => continue,
+                Order::FireAt { .. } | Order::Guard { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
                 Order::Attack { target } => {
@@ -383,6 +383,7 @@ impl World {
             self.units[i].diverted = middle != to;
             self.flows.request(route);
         }
+        self.begin_guarding(units);
     }
 
     /// The places of a player's own soldiers, except of the units about to be
@@ -620,6 +621,7 @@ impl World {
                 Some(&Order::Attack { target }) => self.known_place(unit.owner, target).is_none(),
                 Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
+                Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
@@ -674,6 +676,7 @@ impl World {
         match order {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.known_place(owner, *target),
+            Order::Guard { ward } => self.place_of(*ward),
             Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
             Order::Build { structure, .. } | Order::Enter { structure } => {
                 let s = self.structure(*structure)?;
@@ -706,7 +709,7 @@ impl World {
 }
 
 /// Columns in a block of this many: nearly square, and wider than it is deep.
-fn block_width(members: usize) -> usize {
+pub(super) fn block_width(members: usize) -> usize {
     (members.max(1) - 1).isqrt() + 1
 }
 

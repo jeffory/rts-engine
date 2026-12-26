@@ -12,6 +12,7 @@ mod errand;
 mod fire_at;
 mod front;
 mod garrison;
+mod guard;
 mod guns;
 mod lane;
 mod marching;
@@ -58,6 +59,7 @@ use combat::Shell;
 use driving::Gear;
 use errand::Errand;
 use front::Front;
+use guard::Escort;
 use meeting::LetsPast;
 use orders::Spot;
 use patrol::Patrol;
@@ -218,6 +220,10 @@ pub enum Order {
         /// Ticks for which it has not been able to, up to now.
         held: u16,
     },
+    /// Stays with a unit of its own side.
+    Guard {
+        ward: UnitId,
+    },
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -298,6 +304,8 @@ pub struct World {
     next_structure: u16,
     structure_changes: u32,
     clearing: Added<Clearing>,
+    /// By the number of whom they guard.
+    escorts: Added<Vec<Escort>>,
     fog: Added<Fog>,
     /// Oldest first.
     wrecks: VecDeque<Wreck>,
@@ -335,6 +343,7 @@ impl World {
             next_structure: 0,
             structure_changes: 0,
             clearing: Added(None),
+            escorts: Added(None),
             fog: Added(None),
             wrecks: VecDeque::new(),
             arrivals: VecDeque::new(),
@@ -510,6 +519,20 @@ impl World {
                 let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
                 self.order_patrol(&units, to, *queue, *together);
                 !units.is_empty()
+            }
+            Action::Guard {
+                units,
+                target,
+                queue,
+            } => {
+                let mut units = self.obeying(player, units);
+                units.retain(|&i| i != usize::from(target.0));
+                let own = !self.obeying(player, &[*target]).is_empty();
+                if units.is_empty() || !own {
+                    return false;
+                }
+                self.give(&units, *queue, |_| Order::Guard { ward: *target });
+                true
             }
             Action::Attack {
                 units,
@@ -727,6 +750,7 @@ impl World {
         self.watch_fronts();
         self.think();
         self.go_on();
+        self.stand_guard();
         self.handle_guns();
         self.use_doors();
         self.make_way();

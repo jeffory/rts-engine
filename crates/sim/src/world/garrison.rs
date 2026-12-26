@@ -110,7 +110,12 @@ impl World {
             if let Some(unit) = self.structures[at].garrison {
                 let unit = usize::from(unit.0);
                 let going = match self.units[unit].orders.front() {
-                    Some(Order::Move { .. } | Order::Dig { .. } | Order::Build { .. }) => true,
+                    Some(
+                        Order::Move { .. }
+                        | Order::Dig { .. }
+                        | Order::Build { .. }
+                        | Order::Guard { .. },
+                    ) => true,
                     Some(&Order::Enter { structure }) => structure != id,
                     Some(Order::Attack { .. } | Order::FireAt { .. }) | None => false,
                 };

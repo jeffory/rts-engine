@@ -307,7 +307,7 @@ impl World {
     }
 
     /// The enemy it can do the most to.
-    fn choose_target(&self, me: &Entity) -> Option<usize> {
+    pub(super) fn choose_target(&self, me: &Entity) -> Option<usize> {
         let wanted = self.attack_target(usize::from(me.unit.0));
         let spotted = |them: &Entity, seen| self.is_spotted(me, them, seen);
         self.choose_among(0..self.entities.len(), me, wanted, spotted)
@@ -324,6 +324,7 @@ impl World {
     ) -> Option<usize> {
         let weapon = self.weapon_of(me)?;
         let (owner, eyes) = (self.owner(me), self.eyes(me));
+        let ward = self.whom_guards(me.unit);
         let mut best: Vec<(i32, usize)> = Vec::new();
         for t in enemies {
             let them = &self.entities[t];
@@ -370,6 +371,9 @@ impl World {
             }
             if wanted == Some(them.unit) {
                 score *= 8;
+            }
+            if let Some(ward) = ward {
+                score *= self.threat_to(ward, them);
             }
             let at = best.partition_point(|&(s, _)| s >= score);
             if at < LOOKS {

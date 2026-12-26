@@ -368,9 +368,11 @@ pub fn write_structure(world: &World, structure: &Structure) -> [i32; STRUCTURE_
 }
 
 /// Per unit: its id, the number of points on its way, of places its members are
-/// making for and of units it was told to attack, then x and z of each point
-/// and each place in centimetres. Then for each of those units its id, and at
-/// which of the points it opens fire at them, or -1.
+/// making for, of units it was told to attack and of points between which it goes
+/// back and forth, and the unit that it guards or -1. Then x and z of each of
+/// these points and places in centimetres, those of the way first and those of
+/// the patrol last. Then for each unit to attack its id, and at which point of
+/// the way it opens fire at them, or -1.
 fn write_routes(world: &World, units: impl Iterator<Item = UnitId>, out: &mut Vec<i32>) {
     let known = |id: &UnitId| usize::from(id.0) < world.units().len();
     for id in units.filter(known) {
@@ -378,10 +380,15 @@ fn write_routes(world: &World, units: impl Iterator<Item = UnitId>, out: &mut Ve
             way,
             places,
             targets,
+            stops,
+            ward,
         } = world.route_ahead(id);
         out.push(i32::from(id.0));
-        out.extend([way.len(), places.len(), targets.len()].map(|count| count as i32));
-        out.extend(way.iter().chain(&places).flat_map(|p| p.to_cm()));
+        let counts = [way.len(), places.len(), targets.len(), stops.len()];
+        out.extend(counts.map(|count| count as i32));
+        out.push(ward.map_or(-1, |ward| i32::from(ward.0)));
+        let points = way.iter().chain(&places).chain(&stops);
+        out.extend(points.flat_map(|p| p.to_cm()));
         for target in targets {
             let from = target.from.map_or(-1, |point| point as i32);
             out.extend([i32::from(target.unit.0), from]);
@@ -710,8 +717,8 @@ mod tests {
 
         let (points, places) = (out[1] as usize, out[2] as usize);
         assert_eq!((out[0], places, out[3]), (0, 4, 0));
-        assert_eq!(out.len(), 4 + 2 * (points + places), "nothing for unit 99");
-        let route: Vec<&[i32]> = out[4..4 + 2 * points].chunks(2).collect();
+        assert_eq!(out.len(), 6 + 2 * (points + places), "nothing for unit 99");
+        let route: Vec<&[i32]> = out[6..6 + 2 * points].chunks(2).collect();
         assert!(
             route.iter().any(|p| p[0] > 4_900),
             "round the wall: {route:?}"
@@ -747,7 +754,59 @@ mod tests {
         assert!(points > 2);
         // The one that is next comes first, and nobody else goes anywhere.
         let last = points as i32 - 1;
-        assert_eq!(out[4 + 2 * points..], [2, last - 1, 1, last, 1, 0, 0, 0]);
+        let nobody_else = [1, 0, 0, 0, 0, -1];
+        assert_eq!(out[6 + 2 * points..][..4], [2, last - 1, 1, last]);
+        assert_eq!(out[10 + 2 * points..], nobody_else);
+    }
+
+    #[test]
+    fn a_route_says_between_which_points_it_goes_back_and_forth() {
+        let mut w = field();
+        let tank = spawn(&mut w, 0, "tank", [6_000, 2_000]);
+        for (to_cm, queue) in [([6_000, 9_000], false), ([9_000, 9_000], true)] {
+            let units = alloc::vec![tank];
+            let patrol = Action::Patrol {
+                units,
+                to_cm,
+                queue,
+                together: false,
+            };
+            assert!(w.apply(PlayerId(0), &patrol));
+        }
+        run(&mut w, 3);
+        let out = numbers(&w, r#"{"routes":{"units":[0]}}"#);
+        let (points, places) = (out[1] as usize, out[2] as usize);
+        assert_eq!((places, out[3], out[4], out[5]), (1, 0, 3, -1));
+        let stops = [6_000, 2_000, 6_000, 9_000, 9_000, 9_000];
+        assert_eq!(out[6 + 2 * (points + places)..], stops);
+    }
+
+    #[test]
+    fn a_route_says_whom_a_unit_guards() {
+        let mut w = field();
+        let squad = spawn(&mut w, 0, "squad", [6_000, 2_000]);
+        let tank = spawn(&mut w, 0, "tank", [6_000, 6_000]);
+        let units = alloc::vec![squad];
+        let guard = Action::Guard {
+            units,
+            target: tank,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &guard));
+        // Before anything has moved, as it can be told that during a pause.
+        let ask = |w: &World| numbers(w, r#"{"routes":{"units":[0]}}"#);
+        let out = ask(&w);
+        assert!(out[1] >= 2 && out[2] == 4, "{out:?}");
+        assert_eq!(out[3..6], [0, 0, 1]);
+        run(&mut w, 400);
+        assert_eq!(ask(&w), [0, 0, 0, 0, 0, 1]);
+        go(&mut w, 0, tank, [6_000, 11_000], false);
+        run(&mut w, 100);
+        assert_eq!(
+            ask(&w),
+            [0, 0, 0, 0, 0, 1],
+            "only while it has to get there"
+        );
     }
 
     #[test]

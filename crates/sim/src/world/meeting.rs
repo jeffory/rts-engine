@@ -96,6 +96,7 @@ impl World {
             unit.orders.front(),
             Some(Order::Move { .. } | Order::Attack { .. })
         );
+        let sent = sent || self.goes_along(usize::from(unit.id.0));
         e.goal.is_some() && sent && !unit.halted
     }
 
