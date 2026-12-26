@@ -442,6 +442,52 @@ test("no portrait reaches into the words beside it", async ({ page }) => {
   expect(found).toEqual([]);
 });
 
+test("the list of keys has room for more than fits on the screen", async ({ page }, info) => {
+  const problems = await openAt(page, "skirmish", 200);
+  await page.keyboard.press("KeyK");
+  const menu = page.locator("#menu");
+  await page.setViewportSize({ width: 911, height: 512 });
+  const size = await menu
+    .locator("dd")
+    .first()
+    .evaluate((dd) => getComputedStyle(dd).fontSize);
+  // Lower than any that we support, as if there were many more keys.
+  await page.setViewportSize({ width: 911, height: 380 });
+  const box = await menu.boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(380);
+  const rows = menu.locator("dl div");
+  const shown = () =>
+    rows.evaluateAll((all) => {
+      const list = all[0]?.closest(".list")?.getBoundingClientRect();
+      return all.flatMap((row) => {
+        const { top, bottom } = row.getBoundingClientRect();
+        const within = list && top >= list.top - 1 && bottom <= list.bottom + 1;
+        return within ? [row.textContent ?? ""] : [];
+      });
+    });
+  const seen = new Set(await shown());
+  expect(seen.size).toBeLessThan(await rows.count());
+  await page.screenshot({ path: info.outputPath("list.png") });
+  const before = await page.evaluate(() => window.rts?.camera({}).distance);
+  await page.mouse.move((box?.x ?? 0) + 200, (box?.y ?? 0) + 200);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(150);
+    for (const row of await shown()) seen.add(row);
+  }
+  expect(seen.size).toBe(await rows.count());
+  expect(await page.evaluate(() => window.rts?.camera({}).distance), "no zoom").toBe(before);
+  // The buttons above it stay where they are, and the text is as large as ever.
+  await expect(menu.getByRole("button", { name: "Start again" })).toBeInViewport();
+  expect(
+    await rows
+      .locator("dd")
+      .first()
+      .evaluate((dd) => getComputedStyle(dd).fontSize),
+  ).toBe(size);
+  expect(problems).toEqual([]);
+});
+
 test("the menu lists the keys and starts the battle again", async ({ page }) => {
   const problems = await openAt(page, "skirmish", 200);
   const menu = page.locator("#menu");

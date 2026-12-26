@@ -5,6 +5,7 @@ import { showBuildStamp } from "./build-stamp.ts";
 import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
+import { CameraPlaces } from "./input/camera-places.ts";
 import { RightButton } from "./input/right-button.ts";
 import { Minimap } from "./minimap.ts";
 import { Pace } from "./pace.ts";
@@ -38,8 +39,17 @@ const cameraInput = new CameraInput(surface, view, rightButton);
 const player = new Player(view, sim, surface, rightButton, page);
 const battle = new Battle(view, sim, player, page);
 const alerts = new Alerts(view, sim, player, battle, page);
-battle.began = () => alerts.clear();
-const minimap = new Minimap(view, sim, player, alerts.log);
+const places = new CameraPlaces({
+  rig: view.rig,
+  post: () => view.commands.post,
+  say: (words) => alerts.say(words),
+  refused: () => player.refused(),
+});
+battle.began = () => {
+  alerts.clear();
+  places.clear();
+};
+const minimap = new Minimap(view, sim, player, alerts.log, places.saved);
 cameraInput.zoomOver(page);
 cameraInput.resting = () => minimap.pointed;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));

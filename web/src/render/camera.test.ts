@@ -88,6 +88,25 @@ describe("CameraRig", () => {
     expect(rig.pose).toMatchObject({ x: 10, distance: 300, pitch: 89 });
   });
 
+  test("glides to a whole view, and turns the shorter way round", () => {
+    rig.jump({ x: 128, z: 128, distance: 60, heading: 350 + 720 });
+    const view = { x: 40, z: 50, distance: 90, heading: 20, pitch: 48 };
+    rig.glideTo(view);
+    expect(rig.pose).toMatchObject({ x: 128, heading: 1070 });
+    run(2);
+    expect(rig.pose.heading).toBeCloseTo(1100, 1);
+    expect(rig.pose.x).toBeCloseTo(40, 1);
+    expect(rig.pose.distance).toBeCloseTo(90, 1);
+    expect(rig.pose.pitch).toBeCloseTo(48, 1);
+  });
+
+  test("says where it is going to, which is what is worth saving", () => {
+    rig.glide(20, 30);
+    expect(rig.goal).toMatchObject({ x: 20, z: 30, distance: 60 });
+    rig.goal.x = 99;
+    expect(rig.goal.x).toBe(20);
+  });
+
   test("can be pulled along, which is immediate and ends any glide", () => {
     rig.glide(20, 20);
     rig.pull(3, -4);

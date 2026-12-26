@@ -16,6 +16,8 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   help: { picture: "arrive", words: "Reinforcements" },
   work: { picture: "hammer", words: "Work finished" },
 };
+/** For how many seconds an answer of the page can be read. */
+const SAID = 4;
 
 type Kinds = readonly Pick<UnitKind, "name">[];
 
@@ -48,19 +50,31 @@ class Line {
 export class AlertLines {
   readonly element = make("section");
   readonly #list = make("div", "all");
+  /** What the page answers when there is nothing on the field to see of it. */
+  readonly #said = make("p", "said");
   readonly #lines = new Map<number, Line>();
   readonly #go: (alert: Alert) => void;
+  #left = 0;
 
   constructor(go: (alert: Alert) => void) {
     this.#go = go;
     this.element.id = "alerts";
     this.element.setAttribute("aria-label", "Alerts");
     this.#list.setAttribute("role", "log");
-    this.element.append(this.#list);
+    this.#said.setAttribute("role", "status");
+    this.#said.hidden = true;
+    this.element.append(this.#list, this.#said);
+  }
+
+  say(words: string): void {
+    write(this.#said, words);
+    this.#left = SAID;
   }
 
   /** `next` is where the key leads. */
-  update(shown: readonly Alert[], next: Alert | undefined, kinds: Kinds): void {
+  update(seconds: number, shown: readonly Alert[], next: Alert | undefined, kinds: Kinds): void {
+    this.#left -= seconds;
+    show(this.#said, this.#left > 0);
     const ids = new Set(shown.map(({ id }) => id));
     for (const [id, { element }] of this.#lines) {
       if (ids.has(id)) continue;

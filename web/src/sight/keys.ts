@@ -12,6 +12,19 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Wheel", "Zoom"],
       ["Right drag", "With nobody selected: pull the ground"],
       ["C", "To the last alert. Again: the one before"],
+      ["P", "To the post"],
+      ["U I O", "To a saved view. With Shift: save it"],
+    ],
+  },
+  {
+    about: "Orders",
+    keys: [
+      ["Right-click", "Move, attack, or enter a bunker"],
+      ["Right drag", "Move and look that way. Vehicles may reverse"],
+      ["Shift", "With any order: after those already given"],
+      ["F, click", "Attack-move: fight whoever they meet. A drag says where to look"],
+      ["X", "Stop"],
+      ["V", "Held: how far the selected units can shoot"],
     ],
   },
   {
@@ -29,24 +42,13 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
     ],
   },
   {
-    about: "Orders",
-    keys: [
-      ["Right-click", "Move, attack, or enter a bunker"],
-      ["Right drag", "Move and look that way. Vehicles may reverse"],
-      ["Shift", "With any order: after those already given"],
-      ["F, click", "Attack-move: fight whoever they meet. A drag says where to look"],
-      ["X", "Stop"],
-      ["V", "Held: how far the selected units can shoot"],
-    ],
-  },
-  {
     about: "Engineers",
     keys: [
       ["Full stop", "Go to the next ones with nothing to do"],
       ["T, clicks", "Plan a trench"],
       ["Enter", "Dig it"],
       ["B, drag", "Build a bunker, facing the way of the drag"],
-      ["Right-click", "On unfinished or damaged work: go on with it"],
+      ["Right-click", "Go on with unfinished or damaged work"],
       ["Delete", "Over unfinished work: give it up"],
     ],
   },

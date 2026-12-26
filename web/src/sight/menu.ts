@@ -20,7 +20,22 @@ export class Menu {
     const { panel } = this.#flap;
     panel.id = "menu";
     const deeds = make("div", "deeds", start, ...buttons);
-    panel.append(deeds, make("div", "list", ...KEYS.map(({ about, keys }) => list(about, keys))));
+    const all = make(
+      "div",
+      "list",
+      make("div", "", ...KEYS.map((some) => list(some.about, some.keys))),
+    );
+    // The wheel zooms everywhere else.
+    all.addEventListener("wheel", (event) => {
+      if (all.scrollHeight > all.clientHeight) event.stopPropagation();
+    });
+    const more = () => {
+      const below = all.scrollHeight - all.scrollTop - all.clientHeight;
+      all.classList.toggle("more", below > 1);
+    };
+    all.addEventListener("scroll", more);
+    new ResizeObserver(more).observe(all);
+    panel.append(deeds, all);
     // Before anybody else, as these keys may mean something else while it is closed.
     addEventListener("keydown", (event) => this.#key(event), { capture: true });
   }

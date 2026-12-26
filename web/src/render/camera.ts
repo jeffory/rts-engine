@@ -55,6 +55,18 @@ export class CameraRig {
     this.pose = { ...this.#goal };
   }
 
+  /** Where it is going to. */
+  get goal(): CameraPose {
+    return { ...this.#goal };
+  }
+
+  /** Takes up a whole view smoothly, and turns the shorter way round. */
+  glideTo(view: CameraPose): void {
+    const turn = (view.heading - this.#goal.heading) % 360;
+    const heading = this.#goal.heading + ((turn + 540) % 360) - 180;
+    this.#goal = { ...view, heading };
+  }
+
   /** Goes there smoothly. */
   glide(x: number, z: number): void {
     [this.#goal.x, this.#goal.z] = [x, z];

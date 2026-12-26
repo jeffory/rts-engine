@@ -54,6 +54,9 @@ Some things that help:
 | Click on the minimap, or drag over it | Move the camera there |
 | Right-click on the minimap | Send the selected units there. With Shift, after the orders already given |
 | C, or a click on the line of an alert | Move the camera to where the last alert came from. C again goes to the one before |
+| P | Move the camera to the post |
+| Shift with U, I or O | Save the view, with its direction and zoom. Three can be saved, until the next battle |
+| U, I and O | Go back to a saved view. The minimap shows the letters where they are |
 | Click, or drag a box | Select your units |
 | Click on a portrait | Select only that unit, or all units of that kind if they are put together. With Shift, leave it out. A double click also moves the camera there |
 | Shift with a click or box | Add to the selection. A click on a selected unit removes it |

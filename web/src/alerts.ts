@@ -44,6 +44,11 @@ export class Alerts {
     });
   }
 
+  /** Says something that is about no place, where the alerts are. */
+  say(words: string): void {
+    this.#lines.say(words);
+  }
+
   /** For a new battle. */
   clear(): void {
     this.log.clear();
@@ -69,7 +74,7 @@ export class Alerts {
       (unit) => units.get(unit),
     );
     this.#calls.pass(seconds);
-    this.#lines.update(this.log.shown, this.log.next, this.#sim.info?.unit_kinds ?? []);
+    this.#lines.update(seconds, this.log.shown, this.log.next, this.#sim.info?.unit_kinds ?? []);
   }
 
   #look(): void {

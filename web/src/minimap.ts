@@ -5,6 +5,7 @@
  */
 
 import { type AlertLog, isGrave } from "./alerts/log.ts";
+import type { CameraPlaces } from "./input/camera-places.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { outline } from "./minimap/outline.ts";
@@ -32,6 +33,8 @@ const BORDER = 2.2;
 const BUNKER = { width: 9, height: 7 };
 /** A ring around whoever is under fire. */
 const STRUCK = 7.5;
+/** Half of the disc behind the letter of a saved view. */
+const PLACE = 8.5;
 /** Half of an alert, how thick its corners are, and how long those are. A ring fits inside. */
 const ALERT = { half: 12, line: 2, corner: 6 };
 /** An important one is a filled square on its point. */
@@ -62,6 +65,7 @@ export class Minimap {
   readonly #sim: SimClient;
   readonly #player: Player;
   readonly #alerts: AlertLog;
+  readonly #places: CameraPlaces["saved"];
   /** One pixel for each cell. Not on the page, as it is scaled. */
   readonly #ground = layer();
   #pixels = new ImageData(1, 1);
@@ -82,9 +86,15 @@ export class Minimap {
   #pinged = false;
   #pointed = false;
 
-  constructor(view: View, sim: SimClient, player: Player, alerts: AlertLog) {
+  constructor(
+    view: View,
+    sim: SimClient,
+    player: Player,
+    alerts: AlertLog,
+    places: CameraPlaces["saved"],
+  ) {
     [this.#view, this.#sim, this.#player] = [view, sim, player];
-    this.#alerts = alerts;
+    [this.#alerts, this.#places] = [alerts, places];
     const { element } = this;
     element.id = "minimap";
     element.setAttribute("role", "img");
@@ -179,12 +189,34 @@ export class Minimap {
     this.#drawPost(context, bright);
     this.#drawRanges(context);
     this.#drawStructures(context, bright);
+    this.#drawPlaces(context);
     this.#marks.gather(this.#sim.playback.frame, this.#player.roster.fire);
     this.#drawUnits(context, RED, false, false);
     this.#drawUnits(context, LINE, true, false);
     this.#drawUnits(context, AMBER, true, true);
     if (bright) this.#ringStruck(context);
     this.#drawAlerts(context);
+  }
+
+  /** The letter of the key at each saved view, below everybody who is there. */
+  #drawPlaces(context: CanvasRenderingContext2D): void {
+    const px = this.#ratio;
+    context.font = `700 ${13 * px}px "D-DIN", sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "alphabetic";
+    context.lineWidth = px;
+    context.strokeStyle = LINE;
+    for (const [letter, place] of this.#places) {
+      const [x, z] = this.#within(place, PLACE);
+      // Without the disc an I would look like one of the lines of the ground.
+      context.beginPath();
+      context.arc(x, z, PLACE * px, 0, 2 * Math.PI);
+      context.fillStyle = DARK;
+      context.fill();
+      context.stroke();
+      context.fillStyle = LINE;
+      context.fillText(letter, x, z + 4.6 * px);
+    }
   }
 
   /** Where to draw a mark for a place, so that all of it is on the map. */

@@ -939,6 +939,18 @@ Known limits:
 
 Things that can still change: the times, whether an attack needs a sound at all, and sounds of their own. The buzz also means that an order cannot be carried out, and the horn that a wave comes.
 
+## Saved views
+
+**U, I and O go back to a saved view, and with Shift they save one.** It keeps the place, the direction and the zoom. The camera glides there, and turns the shorter way round. The letters stand on the minimap where the views are, each on a dark disc, or an I would look like a line of the ground. A key without a view does not move anything and says how to save one.
+
+**P goes to the post, without anything saved.** It keeps the direction and the zoom, because it is only about the place. Four keys in a row are easy to find, and P is the letter of the post.
+
+**These four letters are in the same place on English, German and French keyboards, and no browser wants them.** They are used without Ctrl, Alt or the key for commands, so they work the same in Chrome and Firefox on Linux, Windows and Mac. The F keys are what other games use. On a Mac and on many laptops they change the brightness and the volume, F5 loads the page again, F11 fills the screen, and F3, F6, F7 and F12 belong to the browser too. Ctrl with digits changes the tab, and digits alone are the groups. Home and End are missing on small keyboards.
+
+**Three views are enough, and a new battle forgets them.** The post, the groups, the alerts and the minimap lead to all else that matters. A view of one map means nothing on another.
+
+**The list of keys scrolls when it does not fit.** It had room for one more row in a window of 911x512. Now there is always room, without smaller letters. The buttons above stay in place, the last rows fade while there are more below, and the wheel moves the list and not the camera. The alternatives were pages, which hide what is on the others, and a third column, for which there is no room in a small window.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
