@@ -19,13 +19,27 @@ export interface Situation {
   working: boolean;
   /** In a trench or a deep crater, where there is no room to lie down. */
   dugIn: boolean;
+  /** For those who are on the ledge in a trench, or on their way up or down. */
+  ledge?: Ledge | undefined;
   /** How much higher the ground is to the right and ahead. */
   ground: (right: number, ahead: number) => number;
+}
+
+export interface Ledge {
+  /** From 0 to 1, by the time it takes and by the height. */
+  climbed: number;
+  up: number;
+  /** The way to the wall, in the same terms as `heading`. */
+  wall: number;
+  /** Whether something drives over their heads. */
+  below: boolean;
 }
 
 /** What somebody with joints does, in poses of some kind. */
 export interface Actor<P> {
   readonly doing: string;
+  /** How far they have turned from the way that the simulation says. */
+  readonly turned?: number;
   /** It has just fired or struck in some direction. */
   fire(bearing: number): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
@@ -42,6 +56,8 @@ export interface Standing {
   /** Over the ground. */
   above: number;
   heading: number;
+  /** On something level that the ground knows nothing of. */
+  level?: boolean;
   /** How it lies, for those on tracks. Then `above` is over that. */
   rest?: Rest | undefined;
 }

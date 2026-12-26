@@ -35,6 +35,7 @@ Some things that help:
 
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
 - A trench keeps off most of the fire from the front. It does not stop the creatures, which jump in, so shoot them before they get there.
+- Soldiers who stay in a trench stand on the ledge along its walls and shoot over the edge. Under heavy fire they go below it and hold only their weapons up. On their way they use the floor.
 - Wrecks give cover and block the way like walls do.
 - A trench stops light vehicles. Tanks drive over it, and only lose about a second.
 

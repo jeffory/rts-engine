@@ -6,6 +6,7 @@ import { CHUNK, chunkArea } from "../terrain/field.ts";
 import type { MeshBatch } from "../terrain/mesh.worker.ts";
 import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
+import { Ledges } from "./ledges.ts";
 import { detailTexture, soilMaterial } from "./soil.ts";
 
 const REBUILT_SECONDS = 1.2;
@@ -15,6 +16,7 @@ export class TerrainView {
   /** Outlines each chunk, brightest just after it was rebuilt. */
   readonly rebuilt = new THREE.Group();
 
+  readonly ledges = new Ledges();
   readonly soil = soilMaterial(detailTexture());
   readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
 
@@ -98,6 +100,7 @@ export class TerrainView {
       (outline.material as THREE.Material).dispose();
     }
     this.#chunks.length = 0;
+    this.ledges.clear();
     this.#chunkRoot.clear();
     this.rebuilt.clear();
     for (let i = 0; i < (size / CHUNK) ** 2; i++) {
@@ -116,6 +119,7 @@ export class TerrainView {
     if (!chunk) return;
     clear(chunk.group);
     chunk.age = 0;
+    this.ledges.replace(mesh.chunk, mesh.ledge);
 
     const { position, normal, soil, cover, index } = mesh.ground;
     const ground = new THREE.BufferGeometry();

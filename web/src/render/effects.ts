@@ -76,6 +76,9 @@ const GUNS: Record<string, GunLook> = {
   },
 };
 
+/** How far above the edge in front of someone a shot goes when the gun is below it. */
+const LIP_M = 0.25;
+
 export class Effects {
   readonly object = new THREE.Group();
   readonly #particles: Particles;
@@ -414,7 +417,8 @@ export class Effects {
     const length = Math.hypot(dx, dz) || 1;
     const lip = () => this.#lip(x, z, toX, toZ);
     const gun = this.#muzzleOf(entity);
-    if (gun) return [gun.x, Math.max(gun.y, lip()), gun.z];
+    // What sticks out over the edge is seen, and the flash has to be there.
+    if (gun) return [gun.x, gun.y > lip() - LIP_M ? gun.y : lip(), gun.z];
     const y = this.#slitAt(x, z) ?? Math.max(this.#ground.heightAt(x, z) + height, lip());
     return [x + (dx / length) * 0.7, y, z + (dz / length) * 0.7];
   }
@@ -423,7 +427,7 @@ export class Effects {
   #lip(x: number, z: number, toX: number, toZ: number): number {
     const [dx, dz] = [toX - x, toZ - z];
     const length = Math.hypot(dx, dz) || 1;
-    return this.#ground.heightAt(x + (dx / length) * 1.3, z + (dz / length) * 1.3) + 0.25;
+    return this.#ground.heightAt(x + (dx / length) * 1.3, z + (dz / length) * 1.3) + LIP_M;
   }
 }
 

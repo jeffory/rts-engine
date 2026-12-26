@@ -1,11 +1,16 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
-import type { Actor, Situation } from "../figures.ts";
+import type { Actor, Ledge, Situation } from "../figures.ts";
+import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
 
-type Doing = "stand" | "aim" | "run" | "duck" | "kneel" | "huddle" | "prone" | "crawl" | "dig";
+type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
+type Doing =
+  "stand" | "aim" | "run" | "duck" | "kneel" | "huddle" | "prone" | "crawl" | "dig" | OnLedge;
+/** How they hide on the ledge: on their feet, or sitting there with the legs over the side or not. */
+type Hiding = "crouch" | "sit" | "along";
 
 /**
  * Faster than the first, in metres per second, they take steps, and slower than
@@ -22,6 +27,12 @@ const CHANGE_SECONDS = 0.45;
 const AIM_SECONDS = 0.15;
 /** Down to the ground or up again, by way of the knees. */
 const LIE_SECONDS = 0.75;
+/** From below the edge of a trench up to it. */
+const UP_SECONDS = 0.25;
+/** How fast they turn to the wall or away from it: at most, and for each radian left. */
+const [TURN_RATE, TURN_SHARE] = [6, 9];
+/** How far whoever shoots without looking turns away from the target. */
+const ASIDE = 0.8;
 /** How fast the weapon goes from one target to the next, in radians per second. */
 const SWING_RATE = 8;
 
@@ -32,6 +43,8 @@ const TURN = 2 * Math.PI;
 
 const smooth = (t: number): number => t * t * t * (t * (6 * t - 15) + 10);
 const limit = (most: number, x: number): number => Math.min(most, Math.max(-most, x));
+/** The same angle, but less than half a turn. */
+const wrap = (angle: number): number => angle - TURN * Math.round(angle / TURN);
 const liesDown = (pose: Pose): boolean => pose.pitch > 1;
 
 export class Soldier implements Actor<Pose> {
@@ -54,6 +67,12 @@ export class Soldier implements Actor<Pose> {
   #wasAiming = false;
   /** Where the last target was, in the same terms as the heading. */
   #target = 0;
+  #shots: number;
+  #heading: number | undefined;
+  #turned = 0;
+  #ledge: Ledge | undefined;
+  #hiding: Hiding = "crouch";
+  #suppressed = false;
 
   constructor(id: number, rig: Rig, manner: moves.Manner) {
     this.#id = id;
@@ -62,14 +81,20 @@ export class Soldier implements Actor<Pose> {
     // Nobody marches in time, or breathes in time either.
     this.#phase = id * 0.37;
     this.#seconds = id * 1.37;
+    this.#shots = id;
   }
 
   get doing(): Doing {
     return this.#doing;
   }
 
+  get turned(): number {
+    return this.#turned;
+  }
+
   fire(bearing: number): void {
     this.#target = bearing;
+    this.#shots++;
     this.#shot.ago = 0;
   }
 
@@ -87,14 +112,15 @@ export class Soldier implements Actor<Pose> {
 
     const shot = this.#shot;
     const aimed = shot.ago < AIMING_SECONDS;
-    const off = this.#target - around.heading;
-    const side = off - TURN * Math.round(off / TURN);
+    const side = wrap(this.#target - around.heading - this.#turned);
     // Whoever only now raises the weapon does so in the right direction.
     if (shot.ago === 0 && !this.#wasAiming) shot.side = side;
     else shot.side += limit(SWING_RATE * seconds, side - shot.side);
     this.#wasAiming = aimed;
     shot.ago += seconds;
 
+    this.#ledge = around.ledge;
+    this.#suppressed = around.suppressed;
     const doing = this.#choose(around, aimed);
     if (doing !== this.#doing) {
       this.#doing = doing;
@@ -103,20 +129,70 @@ export class Soldier implements Actor<Pose> {
       const down = doing === "prone" || doing === "crawl";
       const lies = last !== undefined && down !== liesDown(last);
       this.#change = lies ? LIE_SECONDS : doing === "aim" ? AIM_SECONDS : CHANGE_SECONDS;
+      if (doing === "brace" || doing === "blind") this.#change = UP_SECONDS;
     }
+    this.#turn(around.heading, seconds);
     if (known) {
       const stride = doing === "crawl" ? moves.CRAWL_STRIDE : moves.strideAt(this.#speed);
       this.#phase += moved / stride;
     }
   }
 
-  #choose({ suppressed, pinned, working, dugIn }: Situation, aimed: boolean): Doing {
+  #choose(around: Situation, aimed: boolean): Doing {
+    const { suppressed, pinned, working, dugIn, ledge } = around;
+    if (ledge && ledge.climbed < 1) return "climb";
+    if (ledge && !this.#moving) return this.#chooseOnLedge(ledge, around, aimed);
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
     if (pinned) return "huddle";
     if (working && this.#manner.digs) return "dig";
     if (suppressed) return "kneel";
     return aimed ? "aim" : "stand";
+  }
+
+  #chooseOnLedge(
+    { below }: Ledge,
+    { suppressed, pinned }: Situation,
+    aimed: boolean,
+  ): "watch" | "brace" | "blind" | "hide" {
+    const [every, from, to] = this.#manner.reloads ?? [1, 0, 0];
+    const { ago } = this.#shot;
+    const reloads = this.#shots % every === 0 && ago > from && ago < to;
+    if (!below && !reloads && aimed) return pinned ? "blind" : "brace";
+    if (!below && !reloads && !suppressed && !pinned) return "watch";
+    // Whatever is on the back would show over the edge.
+    const ways: Hiding[] = this.#manner.pack > 0.2 ? ["along"] : ["crouch", "sit", "along"];
+    if (this.#doing !== "hide") {
+      this.#hiding = (reloads ? ways[0] : ways[this.#id % ways.length]) ?? "along";
+    }
+    return "hide";
+  }
+
+  /** Turns to where they have to face for what they do, or back to where they should. */
+  #turn(heading: number, seconds: number): void {
+    const wanted = this.#facing(heading);
+    if (wanted !== undefined)
+      this.#turned = wrap(this.#turned - heading + (this.#heading ?? heading));
+    this.#heading = heading;
+    const left = wrap((wanted ?? heading) - heading - this.#turned);
+    this.#turned += limit(TURN_RATE * seconds, left * Math.min(1, TURN_SHARE * seconds));
+    if (Math.abs(this.#turned) < 0.001) this.#turned = 0;
+  }
+
+  #facing(heading: number): number | undefined {
+    if (!this.#ledge) return undefined;
+    const { wall } = this.#ledge;
+    const off = wrap(heading - wall);
+    // Nobody has to turn further than necessary.
+    const side = Math.abs(off) > 0.15 ? Math.sign(off) : this.#id % 2 === 0 ? 1 : -1;
+    if (this.#doing === "blind") {
+      // With the left arm ahead, and the knees not in the wall.
+      const aims = wrap(this.#target - wall);
+      return wall + (Math.abs(aims) < TURN / 4 ? Math.max(0.6, aims + ASIDE) : aims + ASIDE);
+    }
+    if (this.#doing !== "hide") return undefined;
+    if (this.#hiding === "sit") return wall + 0.94 * Math.PI * side;
+    return wall + (this.#hiding === "along" ? Math.PI / 2 : 1.35) * side;
   }
 
   pose(): Pose {
@@ -147,6 +223,18 @@ export class Soldier implements Actor<Pose> {
         return moves.crawl(rig, manner, phase);
       case "dig":
         return moves.dig(rig, seconds);
+      case "climb":
+        return ledgeMoves.climb(rig, manner, this.#ledge?.climbed ?? 1, this.#ledge?.up ?? 1);
+      case "watch":
+        return ledgeMoves.watch(rig, manner, seconds);
+      case "brace":
+        return ledgeMoves.brace(rig, manner, moment, this.#suppressed);
+      case "blind":
+        return ledgeMoves.blind(rig, manner, moment);
+      case "hide":
+        return this.#hiding === "crouch"
+          ? ledgeMoves.crouch(rig, manner, seconds)
+          : ledgeMoves.sit(rig, manner, seconds, this.#hiding === "along");
     }
   }
 

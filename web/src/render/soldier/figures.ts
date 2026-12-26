@@ -40,14 +40,14 @@ export class SoldierFigures extends Figures<Pose> {
   protected settle(
     out: THREE.Matrix4,
     ground: TerrainField,
-    { x, z, above, heading }: Standing,
+    { x, z, above, heading, level }: Standing,
     { pitch }: Pose,
   ): (right: number, ahead: number) => number {
     // Whoever lies down lies along the slope, so to them the ground is level.
     const lying = Math.min(1, Math.max(0, Math.abs(pitch) - 0.4) / 0.9);
     const stance = { footing: lying > 0 ? LYING_FOOTING : 0, share: lying, wall: WALL_M };
     place(out, ground, stance, heading, x, above, z);
-    return underfoot(ground, heading, x, z, 1 - lying);
+    return underfoot(ground, heading, x, z, level ? 0 : 1 - lying);
   }
 
   protected bend(

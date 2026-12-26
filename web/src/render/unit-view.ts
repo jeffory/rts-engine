@@ -16,11 +16,14 @@ import {
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { CreatureFigures } from "./creature/figures.ts";
-import type { Actor, Figures, Situation } from "./figures.ts";
+import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import type { Ledges } from "./ledges.ts";
 import { around, place } from "./place.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
+import { during, type Fall, fallFrom } from "./trench-fall.ts";
+import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
 import type { Paint } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 
@@ -36,6 +39,8 @@ interface Look extends Paint {
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
+  /** Has no use for the ledge in a trench. */
+  staysDown?: boolean;
 }
 
 const JOINTED = { soldier: SoldierFigures, creature: CreatureFigures, vehicle: VehicleFigures };
@@ -48,7 +53,7 @@ const soldier = (model: string, paintBack?: number): Look => {
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
   machine_gun: soldier("gunner"),
-  mortar: soldier("mortar", 0.2),
+  mortar: { ...soldier("mortar", 0.2), staysDown: true },
   launcher: soldier("launcher", 0.2),
 };
 /** Everyone else, by kind of unit. */
@@ -123,6 +128,10 @@ const SHADOW_REACH_M = 8;
 
 /** Ground this far below its old height leaves no room to lie down. */
 const DUG_IN_M = 0.6;
+/** Whoever is this close to the middle of a vehicle that crosses a trench ducks. */
+const OVERHEAD_M = 4.4;
+/** Kinds of unit with members wider than this are vehicles. */
+const VEHICLE_RADIUS_CM = 100;
 
 const FALLING_SECONDS = 0.45;
 const LYING_SECONDS = 26;
@@ -162,6 +171,8 @@ interface Fallen {
   still: { pose: unknown; bones: Float32Array } | undefined;
   /** How it lies on its tracks, which nothing changes any more. */
   rest: Rest | undefined;
+  /** For those who fell in a trench with a ledge. */
+  fall: Fall | undefined;
 }
 
 export class UnitView {
@@ -179,9 +190,18 @@ export class UnitView {
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
   readonly #fallen: Fallen[] = [];
+  readonly #ledges: Ledges;
+  readonly #places: TrenchPlaces;
+  readonly #vehicles: { x: number; z: number }[] = [];
   #frame = 0;
 
-  constructor(kinds: () => readonly UnitKind[], weapons: () => readonly WeaponKind[]) {
+  constructor(
+    kinds: () => readonly UnitKind[],
+    weapons: () => readonly WeaponKind[],
+    ledges: Ledges,
+  ) {
+    this.#ledges = ledges;
+    this.#places = new TrenchPlaces(ledges);
     this.#kinds = kinds;
     this.#weapons = weapons;
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
@@ -211,22 +231,31 @@ export class UnitView {
         walker?.actor?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
       }
       if (event.type !== "death" || atPort(event.x, event.z)) continue;
-      const { x, z, heading, owner, entity } = event;
+      const { owner, entity } = event;
       const look = this.#lookOf(event.kind, event.weapon);
       const figures = this.#figures.get(look.model);
+      const luck = ((entity * 37) % 100) / 100;
+      const place = this.#places.of(entity);
+      const { x, z } = place?.between ? place : event;
+      const heading = event.heading + (walker?.actor?.turned ?? 0);
+      const fall =
+        place?.between && look.body === "soldier"
+          ? fallFrom(place, place.floor, heading, this.#ledges, luck)
+          : undefined;
       this.#fallen.push({
         look,
         owner,
         x,
         z,
         heading,
-        turn: look.body === "vehicle" ? 0 : ((entity * 37) % 100) / 100 - 0.5,
+        turn: fall?.turn ?? (look.body === "vehicle" ? 0 : luck - 0.5),
         age: 0,
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
         death: undefined,
         still: undefined,
         rest: walker?.rest,
+        fall,
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
@@ -240,6 +269,7 @@ export class UnitView {
   clear(): void {
     this.#fallen.length = 0;
     this.#walkers.clear();
+    this.#places.clear();
   }
 
   #lookOf(kind: number, weapon: number): Look {
@@ -253,6 +283,8 @@ export class UnitView {
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const mesh of this.#meshes.values()) mesh.count = 0;
     for (const { mesh } of this.#figures.values()) mesh.count = 0;
+    this.#places.start();
+    this.#findVehicles(frame);
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
@@ -263,11 +295,27 @@ export class UnitView {
       const height = ground.heightAt(x, z);
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
-      const walker = this.#ease(id, x, height, z, seconds);
+      const stay =
+        look.body === "vehicle"
+          ? undefined
+          : this.#places.advance(
+              id,
+              {
+                x,
+                z,
+                ground: height,
+                heading,
+                inTrench: ground.isTrench(x, z),
+                climbs: look.body === "soldier" && !look.staysDown && !isWorking(packed),
+              },
+              seconds,
+            );
+      const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
       const { actor, figures } = this.#cast(id, walker, look);
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
-        const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed);
+        const ledge = stay && stay.climbed > 0 ? this.#onLedge(stay) : undefined;
+        const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed, ledge);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
@@ -283,7 +331,9 @@ export class UnitView {
       const { rest } = walker;
       const above = rest ? 0 : walker.y - height;
       if (actor && figures) {
-        walker.copy = figures.show({ x, z, above, heading, rest }, actor.pose(), ground, colour);
+        const standing = { x, z, above, heading: heading + (actor.turned ?? 0), rest };
+        const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
+        walker.copy = figures.show(at, actor.pose(), ground, colour);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
@@ -296,6 +346,36 @@ export class UnitView {
       if (walker.seen !== this.#frame) this.#walkers.delete(id);
     }
   }
+
+  #findVehicles(frame: Frame): void {
+    this.#vehicles.length = 0;
+    const kinds = this.#kinds();
+    for (let i = 0; i < frame.count; i++) {
+      if ((kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) <= VEHICLE_RADIUS_CM) continue;
+      this.#vehicles.push({ x: frame.x[i] ?? 0, z: frame.z[i] ?? 0 });
+    }
+  }
+
+  #onLedge({ x, z, climbed, up, wall }: Readonly<Place>): Ledge {
+    const below = this.#vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < OVERHEAD_M);
+    return { climbed, up, wall, below };
+  }
+
+  /** In a trench they stand where there is room for them. */
+  #aside(standing: Standing, { x, z }: Readonly<Place>, y: number, ground: TerrainField): Standing {
+    return { ...standing, x, z, above: y - ground.heightAt(x, z), level: true };
+  }
+
+  /**
+   * Where someone is drawn, if that is not where the simulation has them: on the
+   * ledge in a trench, or on the floor between both.
+   */
+  readonly whereDrawn: WhereDrawn = (entity) => {
+    const place = this.#places.of(entity);
+    const walker = this.#walkers.get(entity);
+    if (!place?.between || !walker) return undefined;
+    return { x: place.x, y: walker.y, z: place.z };
+  };
 
   /** What someone is seen doing, for tests. */
   doing(entity: number): string | undefined {
@@ -311,6 +391,14 @@ export class UnitView {
   muzzle(entity: number): THREE.Vector3 | undefined {
     const { figures, copy } = this.#walkers.get(entity) ?? {};
     return copy === undefined ? undefined : figures?.muzzle(copy);
+  }
+
+  /** Where the dead are drawn, for tests. */
+  fallen(ground: TerrainField): { x: number; y: number; z: number; age: number }[] {
+    return this.#fallen.map(({ fall, age, ...body }) => {
+      const { x, z, above } = fall ? during(fall, age) : { ...body, above: 0 };
+      return { x, y: ground.heightAt(x, z) + above, z, age };
+    });
   }
 
   /** Finds out who plays someone. That changes when they pick up another weapon. */
@@ -358,16 +446,20 @@ export class UnitView {
 
   /** Someone with joints, who falls and then lies there. */
   #drawBody(ground: TerrainField, body: Fallen, above: number): void {
-    const { figures, actor, x, z, age, turn, still, look } = body;
+    const { figures, actor, age, turn, still, look, fall } = body;
     if (!figures || !actor) return;
-    if (look.tracks) body.rest ??= lie(ground, look.tracks, body.heading, x, z);
-    body.death ??= actor.die(situation(ground, x, z, body.heading + turn, body.heading + turn));
+    if (look.tracks) body.rest ??= lie(ground, look.tracks, body.heading, body.x, body.z);
+    const lies = body.heading + turn;
+    body.death ??= actor.die(situation(ground, body.x, body.z, lies, lies));
     const pose = still?.pose ?? body.death(age);
-    const heading = body.heading + turn * Math.min(1, age / FALLING_SECONDS) ** 2;
+    const down = fall && during(fall, age);
+    const { x, z } = down ?? body;
+    const heading = body.heading + (down?.turned ?? turn * Math.min(1, age / FALLING_SECONDS) ** 2);
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
     const colour = look.body === "vehicle" ? BURNT : own;
     const { rest } = body;
-    const copy = figures.show({ x, z, above, heading, rest }, pose, ground, colour, still?.bones);
+    const standing = { x, z, above: above + (down?.above ?? 0), heading, rest };
+    const copy = figures.show(standing, pose, ground, colour, still?.bones);
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
     }
@@ -414,6 +506,7 @@ function situation(
   heading: number,
   aim: number,
   packed = 0,
+  ledge?: Ledge,
 ): Situation {
   return {
     heading,
@@ -422,6 +515,7 @@ function situation(
     pinned: isPinned(packed),
     working: isWorking(packed),
     dugIn: field.dugAt(x, z) > DUG_IN_M,
+    ledge,
     ground: around(field, heading, x, z),
   };
 }

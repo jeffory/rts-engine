@@ -29,6 +29,16 @@ export interface Manner {
   digs: boolean;
   /** Whether the weapon stands on the ground unless its carrier walks. */
   planted: boolean;
+  /** How far below that of a rifle the muzzle is when it aims. */
+  low: number;
+  /** How far it can be held over the head, in metres. */
+  over: number;
+  /** How far what is on the back reaches past it, in metres. */
+  pack: number;
+  /** Holds the weapon in the lap: raised, and pointed to the right. */
+  sits: readonly [raise: number, across: number];
+  /** After how many shots, and from when to when after the last of them, in seconds. */
+  reloads?: readonly [shots: number, from: number, to: number];
 }
 
 const RIFLE: Manner = {
@@ -41,11 +51,16 @@ const RIFLE: Manner = {
   kick: 1,
   digs: false,
   planted: false,
+  low: 0,
+  over: 0.62,
+  pack: 0.04,
+  sits: [1.35, 0.25],
+  reloads: [5, 0.3, 1],
 };
 /** By the name of the model. */
 export const MANNERS: Record<string, Manner> = {
   rifleman: RIFLE,
-  engineer: { ...RIFLE, digs: true },
+  engineer: { ...RIFLE, digs: true, pack: 0.24 },
   launcher: {
     ...RIFLE,
     aim: [0.05, 0.05, 0.12],
@@ -54,6 +69,10 @@ export const MANNERS: Record<string, Manner> = {
     dropped: [1.3, 0.5],
     kick: 1.3,
     digs: true,
+    pack: 0.24,
+    over: 0.38,
+    sits: [0.75, 0.2],
+    reloads: [1, 0.8, 5.2],
   },
   gunner: {
     ...RIFLE,
@@ -64,6 +83,11 @@ export const MANNERS: Record<string, Manner> = {
     // The box with the belt.
     thick: 0.12,
     kick: 0.5,
+    low: 0.14,
+    over: 0.8,
+    pack: 0.18,
+    // The belt lasts.
+    reloads: [Number.POSITIVE_INFINITY, 0, 0],
   },
   mortar: {
     ...RIFLE,
@@ -213,7 +237,7 @@ const kickOf = ({ kick }: Manner, { ago }: Shot): number =>
   kick * Math.exp(-ago * 11) * smooth(0, 0.03, ago);
 
 /** Brings the weapon up to the target by some share, and adds the kick of a shot. */
-function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
+export function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
   if (share === 0) return p;
   const kick = kickOf(manner, shot);
   const side = Math.min(MOST_SIDE, Math.max(-MOST_SIDE, shot.side));

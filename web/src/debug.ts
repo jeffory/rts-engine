@@ -81,6 +81,8 @@ export function createDebugApi(
     },
     /** What can be heard now, and how often each sound was in this battle. */
     sounds: () => sound.state,
+    /** Where the dead lie. */
+    fallen: () => view.units.fallen(view.ground),
     /** What the last frame cost to draw. */
     cost: () => view.cost,
     rendered,
@@ -107,6 +109,9 @@ export function createDebugApi(
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
         /** What it is seen doing. */
         doing: view.units.doing(now?.ids[i] ?? -1),
+        /** Where it is drawn if that is somewhere else, and the muzzle of its gun. */
+        drawn: view.units.whereDrawn(now?.ids[i] ?? -1),
+        muzzle: { ...view.units.muzzle(now?.ids[i] ?? -1) },
         /** How it lies as it is drawn, if it is on tracks and in the picture. */
         rest: { ...view.units.rest(now?.ids[i] ?? -1) },
       }));

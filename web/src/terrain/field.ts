@@ -213,6 +213,11 @@ export class TerrainField {
     return top / 100;
   }
 
+  /** Whether a point is on the floor of a finished trench. */
+  isTrench(x: number, z: number): boolean {
+    return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Trench;
+  }
+
   /** Whether there is a wreck at a point. */
   isWreck(x: number, z: number): boolean {
     return this.surface[this.index(Math.floor(x), Math.floor(z))] === Surface.Wreck;

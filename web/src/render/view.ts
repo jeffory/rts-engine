@@ -55,7 +55,7 @@ export class View {
     });
     container.append(this.#renderer.domElement);
     this.atmosphere = new Atmosphere(this.#scene, this.#renderer);
-    this.units = new UnitView(kinds, weapons);
+    this.units = new UnitView(kinds, weapons, this.terrain.ledges);
     this.effects = new Effects(
       this.ground,
       SUN_DIRECTION,
@@ -173,7 +173,8 @@ export class View {
       const kind = kindIn(frame.packed[i] ?? 0);
       const wide = (kinds[kind]?.radius_cm ?? 0) > 100;
       const y = wide ? this.ground.bridged(x, z) : this.ground.heightAt(x, z);
-      point.set(x, y + 1, z);
+      const drawn = this.units.whereDrawn(frame.ids[i] ?? -1);
+      point.set(drawn?.x ?? x, (drawn?.y ?? y) + 1, drawn?.z ?? z);
       const distance = point.distanceTo(this.#lens.position);
       point.project(this.#lens);
       if (point.z > 1) continue;
@@ -211,7 +212,7 @@ export class View {
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
-    this.commands.update(frame, selection, seconds);
+    this.commands.update(frame, selection, seconds, this.units.whereDrawn);
     const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
     this.health.update(
       frame,
@@ -219,6 +220,7 @@ export class View {
       this.#lens,
       { width, height },
       this.#renderer.getPixelRatio(),
+      this.units.whereDrawn,
     );
     this.#renderer.render(this.#scene, this.#lens);
   }

@@ -13,6 +13,7 @@ import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks, headShape, ringShape } from "./ground-marks.ts";
 import { flag } from "./structure-view.ts";
 import { TargetMarks } from "./target-marks.ts";
+import type { WhereDrawn } from "./trench-places.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
 const SELECTED = 0xf2ead2;
@@ -156,7 +157,7 @@ export class CommandView {
     return this.#live;
   }
 
-  update(frame: Frame, selection: Selection, seconds: number): void {
+  update(frame: Frame, selection: Selection, seconds: number, whereDrawn: WhereDrawn): void {
     const kinds = this.#kinds();
     this.#rings.start();
     for (let i = 0; i < frame.count; i++) {
@@ -167,7 +168,9 @@ export class CommandView {
       // The structure they are in is outlined instead.
       if (isInside(packed)) continue;
       const hex = isPinned(packed) ? PINNED : isSuppressed(packed) ? SUPPRESSED : SELECTED;
-      this.#rings.add(frame.x[i] ?? 0, frame.z[i] ?? 0, 0, radius, radius, hex);
+      const drawn = whereDrawn(frame.ids[i] ?? -1);
+      const [x, z] = [drawn?.x ?? frame.x[i] ?? 0, drawn?.z ?? frame.z[i] ?? 0];
+      this.#rings.add(x, z, 0, radius, radius, hex, drawn?.y);
     }
     this.#rings.finish();
     this.targets.update(frame, (kind) => (kinds[kind]?.radius_cm ?? 40) / 100, seconds, ATTACK);

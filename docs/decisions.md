@@ -625,6 +625,22 @@ Known limits:
 
 **The floor between both sides is about 0.75 m wide, and 0.4 m beside a low step.** That is enough for one at a time. Making trenches wider would change cover and what fits over them.
 
+**The simulation knows nothing of the ledge.** It has no heights for people, and its rules for cover already say that someone in a trench can shoot over the bank. So only the picture was wrong, and only the picture is changed. State hashes and the results of all scenarios stay as they were.
+
+**Whoever stays in a trench stands on the ledge, also when nothing happens.** Then they are up there in time for the first shot, and the player can see that a trench is manned. They get up after a third of a second without moving, which takes 0.8 seconds in two steps. Whoever sets off gets down, because the floor is where there is room to pass others. Only those who go over the top climb out straight from the ledge. Engineers who dig, carriers of a mortar and creatures stay on the floor.
+
+**They choose the wall in front of them, but not at any price.** Nearer is better, looking towards it is better, and somebody else in that place is worse. In a trench of the usual width that puts most of a squad at the front, and the rest shoot across from the ledge behind. They ask again once a second and go over by way of the floor, so a new target on the other side is no jump.
+
+**They are drawn a little beside the place that the simulation has for them.** On the ledge that is towards the wall, and along it by up to 0.9 m if two would stand in the same place. In `big-battle` it is 0.3 m for half of them and less than 1.2 m for nearly all. Everything that belongs to someone therefore asks where they are drawn: rings, health bars, clicks, muzzle flashes and tracers.
+
+**Pinned soldiers stay up there, crouch or sit below the edge, and hold only the weapon over it to shoot.** In `big-battle` seven of ten shots from trenches come from pinned soldiers, so this is what is seen most. Climbing down and up again for each would take longer than the pause between two shots. For the same reason those who reload only duck: with a launcher after every shot, with a rifle after every fifth.
+
+**They duck while a vehicle drives over them.** A tank crosses a trench at the height of the banks, and someone standing on the ledge would stick out of its floor. Everyone within 4.4 m of the middle of a vehicle goes below the edge until it is past.
+
+**The dead slide down to the floor.** They come to rest against the front of the ledge with the legs along the trench. Left on the ledge, they would hang in the air as soon as a shell takes it away.
+
+**The flash is at the muzzle whenever that is above the bank.** Before, a shot from a trench began 25 cm above the edge whatever the figure did. That remains only for those who are seen to shoot from further down, on their way up for example.
+
 ## Sound
 
 **The sounds are generated, by three models.** The project owner asked for Comfy Cloud. Four models made the same rifle shot, tank gun and explosion, and they were compared by measuring and by looking at their spectra. Pika SFX makes the cleanest single shots, impacts and cries. ElevenLabs v3 lets a sound die away naturally, and is best at spades, hammers and anything that goes on. Mirelo SFX 2.0 made one good tank gun and one good explosion. Stable Audio 3 cost least, but its shots were clipped or cut off, so none of it is used.

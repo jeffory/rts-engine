@@ -9,6 +9,7 @@ import type { UnitKind } from "../sim/module.ts";
 import { healthIn, isInside, kindIn, ownerIn } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import type { WhereDrawn } from "./trench-places.ts";
 
 /** Two for each of 400 members, and a plate for every unit. */
 const MOST_RECTANGLES = 1536;
@@ -116,8 +117,9 @@ export class HealthBars {
     lens: THREE.PerspectiveCamera,
     size: { width: number; height: number },
     ratio: number,
+    whereDrawn: WhereDrawn,
   ): void {
-    this.bars = this.#gather(frame, shown, lens, size);
+    this.bars = this.#gather(frame, shown, lens, size, whereDrawn);
     this.object.count = 0;
     this.#page.set(size.width * ratio, size.height * ratio);
     const px = (length: number) => Math.max(1, Math.round(length * ratio));
@@ -141,6 +143,7 @@ export class HealthBars {
     shown: (unit: number) => boolean,
     lens: THREE.PerspectiveCamera,
     size: { width: number; height: number },
+    whereDrawn: WhereDrawn,
   ): Bar[] {
     const units = new Map<number, Bar & { sum: THREE.Vector3; radius: number; inside: boolean }>();
     for (let i = 0; i < frame.count; i++) {
@@ -166,7 +169,8 @@ export class HealthBars {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
       // Only vehicles are this wide, and they drive over trenches.
       const y = bar.radius > 1 ? this.#ground.bridged(x, z) : this.#ground.belowWreck(x, z);
-      bar.sum.add(point.set(x, y, z));
+      const drawn = whereDrawn(frame.ids[i] ?? -1);
+      bar.sum.add(point.set(drawn?.x ?? x, drawn?.y ?? y, drawn?.z ?? z));
       bar.health.push(healthIn(frame.state[i] ?? 0));
     }
     const bars: Bar[] = [];
