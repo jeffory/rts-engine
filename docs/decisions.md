@@ -1588,7 +1588,11 @@ So far this is the simulation only (issue #24). The rules are in `crates/sim/src
 
 **Whoever has found an enemy in smoke does not take cover where the smoke hides them again.** A machine gun squad did. It stopped, went two metres back to the edge of a crater, saw nobody from there, packed up, went on, and began again, without end. Now units go in until they see somebody and fight there. This was watched with rifles, machine guns, tanks and creatures among craters, with orders and with the computer in command. In smoke that stays, nobody turns back more than once.
 
+**Guards stay at their posts when smoke comes between them and the enemy.** They shoot at somebody else whom they see, even if the hidden one threatens more, and go back to that one when it clears. Nobody leaves a patrol or a guard to lay smoke.
+
 **The computer does not use smoke yet.**
+
+The snapshot tells of an order for smoke as number 10. That is only there while a unit waits for its turn, since smoke that is ordered directly is no order in the list.
 
 What it is worth, in 60 battles each. Both rows of a pair have the same orders except for the smoke.
 

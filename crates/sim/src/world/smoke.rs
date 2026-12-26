@@ -278,7 +278,11 @@ mod tests {
     use super::*;
     use crate::attacker::{AttackerDef, THINK_TICKS};
     use crate::command::{Action, PlayerId};
+    use crate::data::GameData;
     use crate::hash::state_hash;
+    use crate::rng::Rng;
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
     use crate::testing::battle::*;
     use crate::world::Event;
     use alloc::vec;
@@ -668,19 +672,24 @@ mod tests {
         unit
     }
 
+    /// Flat ground with many craters, which are good cover, and dice for more.
+    fn cratered(seed: u64) -> (World, Rng) {
+        let mut dice = Rng::new(seed);
+        let mut ground = Terrain::flat(128);
+        for _ in 0..90 {
+            let at = [0, 1].map(|_| dice.below(12_800) as i32);
+            ground.explode(Vec2::from_cm(at), 240, 80);
+        }
+        let data = GameData::from_json(DATA).unwrap();
+        (World::new(data, ground, seed), dice)
+    }
+
     /// Smoke lies in front of an enemy, with craters in it that are good cover
     /// and from which nobody sees them. Returns how often a unit stopped to fight
     /// on its way there and how many shots it fired. A player gives it one order,
     /// or the computer all the time.
     fn attack_through_smoke(kind: &str, seed: u64, computer: bool) -> (u32, u32) {
-        let mut dice = crate::rng::Rng::new(seed);
-        let mut ground = crate::terrain::Terrain::flat(128);
-        for _ in 0..90 {
-            let at = [0, 1].map(|_| dice.below(12_800) as i32);
-            ground.explode(Vec2::from_cm(at), 240, 80);
-        }
-        let data = crate::data::GameData::from_json(crate::testing::DATA).unwrap();
-        let mut w = World::new(data, ground, seed);
+        let (mut w, mut dice) = cratered(seed);
         w.raise_fog();
         let unit = spawn(&mut w, 0, kind, [6_400, 8_500]);
         target(&mut w, [6_400, 4_000]);
@@ -720,5 +729,101 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn guard(w: &mut World, unit: UnitId, target: UnitId) {
+        let action = Action::Guard {
+            units: vec![unit],
+            target,
+            queue: false,
+        };
+        assert!(w.apply(ME, &action));
+        run(w, 200);
+    }
+
+    #[test]
+    fn guards_keep_their_posts_when_smoke_comes_and_goes_before_the_enemy() {
+        for kind in ["squad", "gunners", "tank"] {
+            for seed in 0..4 {
+                let (mut w, _) = cratered(seed);
+                w.raise_fog();
+                let ward = spawn(&mut w, 0, "truck", [6_400, 8_500]);
+                let unit = spawn(&mut w, 0, kind, [6_000, 9_500]);
+                spawn(&mut w, 1, "squad", [6_400, 5_000]);
+                for e in &mut w.entities {
+                    e.health = 1_000_000;
+                }
+                guard(&mut w, unit, ward);
+                let (mut last, mut walked) = (at(&w, unit), 0);
+                let (mut hidden, mut clear) = (0, 0);
+                for i in 0..16 {
+                    let there = i % 2 == 0;
+                    let row = [5_200, 6_000, 6_800, 7_600].map(|x| [x, 6_700, 450]);
+                    stand(&mut w, if there { &row } else { &[] });
+                    // What is in the air does not count.
+                    run(&mut w, 5);
+                    let fired = if there { &mut hidden } else { &mut clear };
+                    for _ in 0..11 {
+                        *fired += shots(&mut w, unit, 5).0;
+                        let now = at(&w, unit);
+                        walked += (now[0] - last[0]).abs().max((now[1] - last[1]).abs());
+                        last = now;
+                    }
+                }
+                assert!(walked < 300, "{kind} {seed}: {walked}");
+                assert!(clear > 5 && hidden * 10 < clear, "{kind}: {hidden} {clear}");
+            }
+        }
+    }
+
+    #[test]
+    fn those_on_patrol_or_on_guard_lay_it_and_go_on() {
+        let mut w = field();
+        let ward = spawn(&mut w, 0, "truck", [3_000, 8_000]);
+        let units = [3_000, 9_000].map(|x| spawn(&mut w, 0, "squad", [x, 9_000]));
+        guard(&mut w, units[0], ward);
+        let patrol = Action::Patrol {
+            units: vec![units[1]],
+            to_cm: [9_000, 4_000],
+            queue: false,
+            together: false,
+        };
+        assert!(w.apply(ME, &patrol));
+        run(&mut w, 40);
+        for (unit, place) in units.into_iter().zip([[3_000, 7_000], [9_000, 6_000]]) {
+            assert!(smoke(&mut w, &[unit], place, false));
+        }
+        run(&mut w, 60);
+        assert_eq!(places(&w, ME).len(), 4);
+        assert_eq!(w.ward_of(units[0]), Some(ward));
+        assert!(
+            w.units[usize::from(units[1].0)].orders[0]
+                .patrol()
+                .is_some()
+        );
+        until(&mut w, 600, |w| at(w, units[1])[1] < 4_300);
+        until(&mut w, 600, |w| at(w, units[1])[1] > 8_700);
+    }
+
+    #[test]
+    fn guards_turn_to_an_enemy_they_see_if_smoke_hides_a_worse_one() {
+        let mut w = field();
+        let ward = spawn(&mut w, 0, "truck", [6_400, 8_000]);
+        let unit = spawn(&mut w, 0, "squad", [6_400, 9_000]);
+        guard(&mut w, unit, ward);
+        let near = target(&mut w, [6_400, 6_500]);
+        let far = target(&mut w, [9_500, 6_000]);
+        let aimed_at = |w: &World| {
+            let who = w.entities.iter().find(|e| e.unit == unit).unwrap().target;
+            who.map(|t| w.entities[w.index_of(t)].unit)
+        };
+        run(&mut w, 40);
+        assert_eq!(aimed_at(&w), Some(near));
+        stand(&mut w, &[[6_400, 7_100, 350]]);
+        run(&mut w, 40);
+        assert_eq!(aimed_at(&w), Some(far));
+        stand(&mut w, &[]);
+        run(&mut w, 60);
+        assert_eq!(aimed_at(&w), Some(near), "it is the worse one again");
     }
 }

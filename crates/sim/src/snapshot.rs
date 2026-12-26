@@ -450,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn it_says_who_patrols_and_who_guards_and_the_owner_stays_readable() {
+    fn it_says_who_patrols_guards_or_lays_smoke_and_the_owner_stays_readable() {
         use crate::testing::battle::{field, spawn};
         let mut w = field();
         let [one, two] = [3_000, 6_000].map(|x| spawn(&mut w, 1, "squad", [x, 3_000]));
@@ -477,6 +477,13 @@ mod tests {
             assert_eq!(packed >> 29 | packed >> 20 & 8, order);
             assert_eq!(packed >> 16 & 127, 1, "the owner");
         }
+        let smoke = Order::Smoke {
+            at: Vec2::ZERO,
+            way: None,
+            held: 0,
+            over: false,
+        };
+        assert_eq!(order_number(Some(&smoke)), 10);
     }
 
     #[test]
