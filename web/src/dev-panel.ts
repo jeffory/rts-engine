@@ -3,7 +3,7 @@
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
-import type { Action } from "./sim/module.ts";
+import type { Action, BattleInfo } from "./sim/module.ts";
 import { label } from "./words.ts";
 
 const SHELLS = {
@@ -25,6 +25,8 @@ export class DevPanel {
   readonly #numbers = document.createElement("p");
   readonly #drop = document.createElement("select");
   readonly #fog: HTMLInputElement;
+  /** What the fog was set to, in which battle. Until it is so, the box says it anyway. */
+  #asked: { on: boolean; in: BattleInfo | undefined } | undefined;
   /** What a click does for each choice in the list. */
   readonly #drops = new Map<string, { player: number; action: (at: At) => Action }>();
   #hasUnits = false;
@@ -37,6 +39,7 @@ export class DevPanel {
     const panel = document.createElement("form");
     panel.id = "dev";
     const fog = this.#overlay("Fog of war", (on) => {
+      this.#asked = { on, in: sim.info };
       sim.call("command", { player: PLAYER, action: { fog: { on } } });
     });
     this.#fog = fog.querySelector("input") as HTMLInputElement;
@@ -75,7 +78,9 @@ export class DevPanel {
     this.#frames = 0;
     this.#since = now;
     this.#drop.disabled = this.#fog.disabled = !this.#sim.info?.sandbox;
-    this.#fog.checked = this.#view.terrain.seen.foggy;
+    const { foggy } = this.#view.terrain.seen;
+    if (this.#asked?.on === foggy || this.#asked?.in !== this.#sim.info) this.#asked = undefined;
+    this.#fog.checked = this.#asked?.on ?? foggy;
     if (this.#sim.info && !this.#hasUnits) this.#addUnits(this.#sim.info.unit_kinds);
   }
 

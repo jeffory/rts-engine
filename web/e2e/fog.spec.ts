@@ -155,7 +155,18 @@ test("the fog can be lifted in the sandbox, and only there", async ({ page }) =>
   const problems = await openAt(page, "scouting", 1);
   const box = page.getByLabel("Fog of war");
   await expect(box).toBeChecked();
+  // The answer takes a while. The box must not jump back until then.
+  const busy = page.evaluate(async () => {
+    const from = performance.now();
+    await window.rts?.step(8000);
+    return performance.now() - from;
+  });
   await box.uncheck();
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(100);
+    await expect(box).not.toBeChecked({ timeout: 1 });
+  }
+  expect(await busy, "this was too short to tell").toBeGreaterThan(900);
   await step(page, 1);
   expect(await page.evaluate(() => window.rts?.seen(128, 20))).toBe(1);
   await box.check();
