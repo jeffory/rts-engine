@@ -42,7 +42,7 @@ export interface Place {
   /** From 0 on the floor to 1 on the ledge, by height and by the time it takes. */
   up: number;
   climbed: number;
-  /** The way to the wall that they stand at, in radians, or were at. */
+  /** The way to the wall that they stand at, in radians, or else to the nearest. */
   wall: number;
   /** Whether they are between ledges, and not on open ground. */
   between: boolean;
@@ -161,6 +161,7 @@ export class TrenchPlaces {
     if (!wants && stay.climbed === 0) [stay.chosen, stay.leaves, stay.slide] = [false, false, 0];
     stay.up = rise(stay.climbed);
 
+    if (!stay.chosen) stay.wall = wallAt(nearest(feet));
     if (stay.climbed < 1) squeeze(wish.x, wish.z, feet, wish.climbs ? WALKS_M : CRAWLS_M);
     let y = wish.ground;
     const { spotX, spotZ } = stay;
@@ -335,7 +336,7 @@ export class TrenchPlaces {
       if (room > 0) [spotX, spotZ] = [spotX + side.outX * room, spotZ + side.outZ * room];
     }
     [stay.outX, stay.outZ, stay.spotX, stay.spotZ] = [wayX, wayZ, spotX, spotZ];
-    stay.wall = Math.atan2(-wayX, wayZ);
+    stay.wall = wallAt(stay);
     return floor;
   }
 
@@ -375,6 +376,11 @@ export class TrenchPlaces {
 }
 
 const point = { x: 0, z: 0 };
+
+const wallAt = ({ outX, outZ }: { outX: number; outZ: number }): number => Math.atan2(-outX, outZ);
+
+const nearest = (feet: readonly Foot[]): Foot =>
+  feet.reduce((best, foot) => (foot.away < best.away ? foot : best));
 
 /** Finds the nearest place that is this far from the walls, or in the middle. Into `point`. */
 function squeeze(x: number, z: number, feet: readonly Foot[], room: number): void {

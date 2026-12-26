@@ -19,14 +19,14 @@ export interface Situation {
   working: boolean;
   /** In a trench or a deep crater, where there is no room to lie down. */
   dugIn: boolean;
-  /** For those who are on the ledge in a trench, or on their way up or down. */
+  /** For those who are in a trench that has one, even if they are on the floor. */
   ledge?: Ledge | undefined;
   /** How much higher the ground is to the right and ahead. */
   ground: (right: number, ahead: number) => number;
 }
 
 export interface Ledge {
-  /** From 0 to 1, by the time it takes and by the height. */
+  /** From 0 on the floor to 1 on the ledge, by the time it takes and by the height. */
   climbed: number;
   up: number;
   /** The way to the wall, in the same terms as `heading`. */

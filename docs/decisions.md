@@ -627,7 +627,9 @@ Known limits:
 
 **The simulation knows nothing of the ledge.** It has no heights for people, and its rules for cover already say that someone in a trench can shoot over the bank. So only the picture was wrong, and only the picture is changed. State hashes and the results of all scenarios stay as they were.
 
-**Whoever stays in a trench stands on the ledge, also when nothing happens.** Then they are up there in time for the first shot, and the player can see that a trench is manned. They get up after a third of a second without moving, which takes 0.8 seconds in two steps. Whoever sets off gets down, because the floor is where there is room to pass others. Only those who go over the top climb out straight from the ledge. Engineers who dig, carriers of a mortar and creatures stay on the floor.
+**Whoever stays in a trench stands on the ledge, also when nothing happens.** Then they are up there in time for the first shot, and the player can see that a trench is manned. They get up after a third of a second without moving, which takes 0.8 seconds in two steps, and turn to the wall for it. Without that turn they rose sideways and seemed to float. Whoever sets off gets down, because the floor is where there is room to pass others. Only those who go over the top climb out straight from the ledge. Engineers who dig, carriers of a mortar and creatures stay on the floor.
+
+**A mortar stands on the floor along the trench.** Its plate is beside the front knee, so whoever knelt towards the target had it inside the ledge. Now the carrier kneels lengthwise, whichever way round is nearer to the target.
 
 **They choose the wall in front of them, but not at any price.** Nearer is better, looking towards it is better, and somebody else in that place is worse. In a trench of the usual width that puts most of a squad at the front, and the rest shoot across from the ledge behind. They ask again once a second and go over by way of the floor, so a new target on the other side is no jump.
 

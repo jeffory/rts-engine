@@ -31,6 +31,8 @@ const LIE_SECONDS = 0.75;
 const UP_SECONDS = 0.25;
 /** How fast they turn to the wall or away from it: at most, and for each radian left. */
 const [TURN_RATE, TURN_SHARE] = [6, 9];
+/** How far from the wall they may look when they get up there. */
+const FACES_WALL = 0.5;
 /** How far whoever shoots without looking turns away from the target. */
 const ASIDE = 0.8;
 /** How fast the weapon goes from one target to the next, in radians per second. */
@@ -71,6 +73,7 @@ export class Soldier implements Actor<Pose> {
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;
+  #rises = false;
   #hiding: Hiding = "crouch";
   #suppressed = false;
 
@@ -119,6 +122,7 @@ export class Soldier implements Actor<Pose> {
     this.#wasAiming = aimed;
     shot.ago += seconds;
 
+    this.#rises = (around.ledge?.climbed ?? 0) > (this.#ledge?.climbed ?? 0);
     this.#ledge = around.ledge;
     this.#suppressed = around.suppressed;
     const doing = this.#choose(around, aimed);
@@ -140,8 +144,10 @@ export class Soldier implements Actor<Pose> {
 
   #choose(around: Situation, aimed: boolean): Doing {
     const { suppressed, pinned, working, dugIn, ledge } = around;
-    if (ledge && ledge.climbed < 1) return "climb";
-    if (ledge && !this.#moving) return this.#chooseOnLedge(ledge, around, aimed);
+    if (ledge && ledge.climbed > 0) {
+      if (ledge.climbed < 1) return "climb";
+      if (!this.#moving) return this.#chooseOnLedge(ledge, around, aimed);
+    }
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
     if (pinned) return "huddle";
@@ -181,8 +187,10 @@ export class Soldier implements Actor<Pose> {
 
   #facing(heading: number): number | undefined {
     if (!this.#ledge) return undefined;
-    const { wall } = this.#ledge;
+    const { wall, climbed } = this.#ledge;
+    if (climbed === 0) return this.#facingOnFloor(heading, wall);
     const off = wrap(heading - wall);
+    if (climbed < 1) return this.#rises ? wall + limit(FACES_WALL, off) : undefined;
     // Nobody has to turn further than necessary.
     const side = Math.abs(off) > 0.15 ? Math.sign(off) : this.#id % 2 === 0 ? 1 : -1;
     if (this.#doing === "blind") {
@@ -193,6 +201,18 @@ export class Soldier implements Actor<Pose> {
     if (this.#doing !== "hide") return undefined;
     if (this.#hiding === "sit") return wall + 0.94 * Math.PI * side;
     return wall + (this.#hiding === "along" ? Math.PI / 2 : 1.35) * side;
+  }
+
+  /** What stands on the ground ahead of them on the right needs the middle of the trench. */
+  #facingOnFloor(heading: number, wall: number): number | undefined {
+    const { stands } = this.#rig;
+    if (!stands || (this.#doing !== "aim" && this.#doing !== "kneel")) return undefined;
+    const right = Math.atan2(stands.aside, stands.ahead);
+    const now = heading + this.#turned;
+    // They stay the way they are if the other one is hardly better.
+    const cost = (way: number) => Math.abs(wrap(way - heading)) + 0.3 * Math.abs(wrap(way - now));
+    const ways = [wall + TURN / 4 - right, wall - TURN / 4 - right] as const;
+    return cost(ways[0]) < cost(ways[1]) ? ways[0] : ways[1];
   }
 
   pose(): Pose {

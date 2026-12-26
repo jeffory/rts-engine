@@ -122,6 +122,10 @@ describe("whoever stays in a trench", () => {
     expect(digger?.up).toBe(0);
     expect(digger?.y).toBeCloseTo(floor, 1);
     expect(digger?.z).toBeCloseTo(48, 0);
+    // Which way the trench runs is known on the floor as well.
+    const [other] = new Scene(field).end(1, [{ x: 40, z: 48.6, climbs: false }]);
+    expect(Math.cos(digger?.wall ?? 9)).toBeCloseTo(1, 1);
+    expect(Math.cos(other?.wall ?? 9)).toBeCloseTo(-1, 1);
   });
 });
 

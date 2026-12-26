@@ -314,7 +314,7 @@ export class UnitView {
       const { actor, figures } = this.#cast(id, walker, look);
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
-        const ledge = stay && stay.climbed > 0 ? this.#onLedge(stay) : undefined;
+        const ledge = stay?.between ? this.#ledgeOf(stay) : undefined;
         const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed, ledge);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
@@ -356,8 +356,9 @@ export class UnitView {
     }
   }
 
-  #onLedge({ x, z, climbed, up, wall }: Readonly<Place>): Ledge {
-    const below = this.#vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < OVERHEAD_M);
+  #ledgeOf({ x, z, climbed, up, wall }: Readonly<Place>): Ledge {
+    const over = (v: { x: number; z: number }) => Math.hypot(v.x - x, v.z - z) < OVERHEAD_M;
+    const below = climbed > 0 && this.#vehicles.some(over);
     return { climbed, up, wall, below };
   }
 

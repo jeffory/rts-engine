@@ -18,7 +18,7 @@ const CALM: Situation = {
 };
 const rigs = new Map<string, Rig>();
 beforeAll(async () => {
-  for (const model of ["rifleman", "engineer", "launcher"]) {
+  for (const model of ["rifleman", "engineer", "launcher", "mortar"]) {
     rigs.set(model, giveJoints(model, await loadGeometry(model)));
   }
 });
@@ -238,6 +238,22 @@ describe("on the ledge in a trench, a soldier", () => {
     expect(new Actor().live(0.5, 4, { dugIn: true }).doing).toBe("run");
   });
 
+  test("turns to the wall to get up, and climbs down the way it wants to go", () => {
+    const actor = new Actor().live(1, 0, { dugIn: true });
+    const climb = (from: number, to: number) => {
+      for (let i = 0; i <= 30; i++) {
+        const climbed = from + ((to - from) * i) / 30;
+        // The wall is to the right of where they look.
+        const ledge = { ...UP, climbed, up: climbed, wall: 1.5 };
+        actor.live(FRAME, 0, { ...on, ledge });
+      }
+      return actor.soldier.turned;
+    };
+    expect(climb(0.02, 0.98)).toBeGreaterThan(0.8);
+    expect(actor.live(1, 0, { ...on, ledge: { ...UP, wall: 1.5 } }).soldier.turned).toBe(0);
+    expect(Math.abs(climb(0.98, 0.02))).toBeLessThan(0.05);
+  });
+
   test("ducks as long as a vehicle is above, even with a target", () => {
     const below = { ...on, ledge: { ...UP, below: true } };
     const actor = new Actor().live(1, 0, on);
@@ -279,6 +295,27 @@ describe("on the ledge in a trench, a soldier", () => {
       actor.soldier.fire(0);
       expect(turn(on)).toBeLessThan(0.05);
       expect(most).toBeLessThan(0.11);
+    }
+  });
+
+  test("puts a mortar on the floor along the trench, and turns the tube to the target", () => {
+    const floor = { climbed: 0, up: 0, below: false };
+    for (const wall of [0, 2, -2.5]) {
+      for (const off of [0, 0.4, Math.PI]) {
+        const heading = wall + off;
+        const around = { dugIn: true, heading, ledge: { ...floor, wall } };
+        const { soldier } = new Actor("mortar").live(0.5, 0, around);
+        expect(soldier.turned).toBe(0);
+        soldier.fire(heading);
+        for (let i = 0; i < 60; i++) soldier.advance(0, { ...CALM, ...around }, FRAME);
+        expect(soldier.doing).toBe("aim");
+        const { stands } = rigs.get("mortar") ?? {};
+        const right = Math.atan2(stands?.aside ?? 0, stands?.ahead ?? 1);
+        // Neither on one ledge nor on the other.
+        const tube = heading + soldier.turned + right - wall;
+        expect(Math.abs(Math.cos(tube))).toBeLessThan(0.05);
+        expect(Math.cos(soldier.turned + soldier.pose().across)).toBeCloseTo(1, 1);
+      }
     }
   });
 
