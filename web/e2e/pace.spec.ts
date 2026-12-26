@@ -56,6 +56,7 @@ test("Space pauses the battle and lets it go on", async ({ page }) => {
 
   // A pause ends with the battle that it was for.
   await page.keyboard.press("KeyR");
+  await page.waitForFunction(() => window.rts?.begun());
   await expectStill(page, false);
   await page.keyboard.press("Space");
   await expectStill(page, true);

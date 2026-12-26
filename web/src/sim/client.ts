@@ -132,6 +132,12 @@ export class SimClient {
   #receive(message: FromWorker): void {
     switch (message.type) {
       case "snapshot": {
+        // Until the next battle has loaded, the last one goes on. What happened in
+        // it would keep back everything that happens in the next until as late.
+        if (message.battle !== this.#battle) {
+          this.#post({ type: "recycle", buffers: [message.buffer] }, [message.buffer]);
+          return;
+        }
         this.tickMs = message.tickMs;
         this.#looks = message.looks;
         const buffers = this.playback.push(decodeSnapshot(message.buffer));

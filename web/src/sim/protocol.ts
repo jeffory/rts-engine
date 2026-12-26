@@ -63,7 +63,7 @@ export type FromWorker =
   | { type: "failed"; id: number; message: string }
   | { type: "crashed"; message: string }
   /**
-   * `tickMs` is how long the newest tick took to simulate, and `looks` the last
-   * look that the ground worker was asked for.
+   * `battle` is the number it was loaded with, `tickMs` how long the newest tick
+   * took to simulate, and `looks` the last look that the ground worker was asked for.
    */
-  | { type: "snapshot"; buffer: ArrayBuffer; tickMs: number; looks: number };
+  | { type: "snapshot"; battle: number; buffer: ArrayBuffer; tickMs: number; looks: number };

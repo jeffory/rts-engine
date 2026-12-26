@@ -48,6 +48,8 @@ export function createDebugApi(
     /** Without `fog` everybody sees everything, which is for tests about other things. */
     load: (name: string, seed?: number | bigint, { fog = true } = {}) =>
       battle.start(name, seed === undefined ? undefined : BigInt(seed), fog),
+    /** Whether the battle that was started last is the one that is shown. */
+    begun: () => battle.begun,
     pause: () => sim.setPace({ paused: true }),
     resume: (speed = 1) => sim.setPace({ paused: false, speed }),
     async step(ticks = 1): Promise<number> {

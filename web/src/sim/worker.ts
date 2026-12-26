@@ -47,7 +47,7 @@ function sendSnapshot(target: SimModule): void {
   stale = false;
   lookAround(target);
   const buffer = target.snapshot(spare.pop());
-  send({ type: "snapshot", buffer, tickMs, looks }, [buffer]);
+  send({ type: "snapshot", battle, buffer, tickMs, looks }, [buffer]);
 }
 
 /** Lets the ground worker find out what of the ground is seen now. */
