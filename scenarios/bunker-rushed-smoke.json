@@ -1,0 +1,17 @@
+{
+  "name": "bunker-rushed-smoke",
+  "like": "bunker-rushed",
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } },
+    {
+      "tick": 240,
+      "player": 0,
+      "action": {
+        "smoke": { "units": [3], "at_cm": [12800, 10600], "towards_cm": [12800, 9600] }
+      }
+    },
+    { "tick": 300, "player": 0, "action": { "move": { "units": [1, 2], "to_cm": [12800, 10600] } } },
+    { "tick": 540, "player": 0, "action": { "attack": { "units": [1, 2], "target": 0 } } }
+  ],
+  "assertions": [{ "destroyed": { "units": [0] } }, { "alive": { "units": [1, 2], "min": 6 } }]
+}

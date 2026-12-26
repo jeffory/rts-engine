@@ -1,0 +1,26 @@
+{
+  "name": "gun-crossing-smoke",
+  "like": "gun-crossing",
+  "commands": [
+    {
+      "tick": 60,
+      "player": 0,
+      "action": { "move": { "units": [1, 2], "to_cm": [12800, 9600], "attack": true } }
+    },
+    {
+      "tick": 190,
+      "player": 0,
+      "action": {
+        "smoke": { "units": [1], "at_cm": [12800, 12600], "towards_cm": [12800, 9600] }
+      }
+    },
+    {
+      "tick": 400,
+      "player": 0,
+      "action": {
+        "smoke": { "units": [2], "at_cm": [12800, 10800], "towards_cm": [12800, 9600] }
+      }
+    }
+  ],
+  "assertions": [{ "destroyed": { "units": [0] } }, { "alive": { "units": [1, 2], "min": 6 } }]
+}

@@ -218,7 +218,7 @@ impl World {
         lookouts
     }
 
-    fn cell_of(&self, at: Vec2) -> [i32; 2] {
+    pub(super) fn cell_of(&self, at: Vec2) -> [i32; 2] {
         let last = self.terrain.size() as i32 - 1;
         [at.x, at.z].map(|v| (v.raw() >> 16).clamp(0, last))
     }

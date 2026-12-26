@@ -9,7 +9,7 @@ use crate::cover::clear_line;
 use crate::fx::{Fx, Vec2};
 use crate::hash::{Added, Unhashed};
 use crate::sight::Eyes;
-use crate::smoke::{Cloud, DEEP, Disc, SmokeKind, SmokeMap, TOP_CM, cells_in};
+use crate::smoke::{Cloud, DEEP, Disc, SmokeKind, SmokeMap, TOP_CM};
 use alloc::vec::Vec;
 
 /// Units with something else to do after it do not wait any longer than this
@@ -258,11 +258,20 @@ impl World {
     /// is in sight.
     pub(crate) fn is_smoke_seen(&self, eyes: &[Eyes], disc: Disc) -> bool {
         let lay = self.lay();
-        let mut cells = cells_in(self.terrain.size(), disc);
-        // Every second one, in both directions.
-        cells.any(|[x, z]| {
-            let top = || self.terrain.height_cm(x as usize, z as usize) + TOP_CM;
-            x % 2 == 0 && z % 2 == 0 && eyes.iter().any(|eyes| lay.sees(eyes, x, z, top()))
+        let [x, z, radius] = disc;
+        // The middle and eight points at the rim. Of a cloud one sees the near
+        // side, and what is behind that may be too deep in it.
+        let rim = (radius - 50).max(0);
+        let slant = rim * 7 / 10;
+        let mut points = [-1, 0, 1]
+            .into_iter()
+            .flat_map(|i| [-1, 0, 1].map(|j| (i, j)));
+        points.any(|(i, j)| {
+            let far = if i == 0 || j == 0 { rim } else { slant };
+            let at = Vec2::from_cm([x + i * far, z + j * far]);
+            let [x, z] = self.cell_of(at);
+            let top = self.terrain.height_cm(x as usize, z as usize) + TOP_CM;
+            eyes.iter().any(|eyes| lay.sees(eyes, x, z, top))
         })
     }
 }

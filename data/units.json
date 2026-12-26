@@ -127,12 +127,12 @@
     ],
     "smoke": {
       "reach_cm": 10000,
-      "clouds": 4,
-      "apart_cm": 750,
-      "radius_cm": 600,
+      "clouds": 3,
+      "apart_cm": 650,
+      "radius_cm": 500,
       "every_ms": 2000,
       "flight_ms": 3000,
-      "lasts_s": 35,
+      "lasts_s": 25,
       "wait_s": 75,
       "stands": true
     }

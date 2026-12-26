@@ -1,0 +1,21 @@
+{
+  "name": "gun-crossing",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [90, 100],
+  "ticks": 2400,
+  "map": { "base": "broken_ridge" },
+  "units": [
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12800, 9600] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [12100, 17000] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [13500, 17000] }
+  ],
+  "commands": [
+    {
+      "tick": 60,
+      "player": 0,
+      "action": { "move": { "units": [1, 2], "to_cm": [12800, 9600], "attack": true } }
+    }
+  ],
+  "assertions": [{ "alive": { "units": [0], "min": 1 } }, { "destroyed": { "units": [1, 2] } }]
+}

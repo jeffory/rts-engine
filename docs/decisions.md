@@ -1570,6 +1570,55 @@ Known limits:
 - Guards go by the hull of a tank. When it turns its turret to somebody behind it, they stand between the two. Nobody's shots are stopped by their own side, but it looks odd.
 - Against mortars it is bad to stand close to a tank.
 
+## Smoke that blocks the view
+
+So far this is the simulation only (issue #24). The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/smoke.rs`. How it looks and how the player gives the order come later.
+
+**Smoke hides, and does not protect.** A cloud is a disc on the ground, 4.5 metres high. Three metres of it can be seen through and no more, in both directions, for sight and for the line of fire. Whoever shoots through less has a fifth less chance to hit for each metre. Shells, blasts and fire at a place need no aim, so nothing changes for them. A cloud spreads in 2.5 seconds, stays where it is, and goes in the last five. There is no wind, because nobody could plan with it.
+
+**The line between two people is the same from both ends.** Whoever can shoot at somebody can be shot at by them. The three metres are what makes an edge of smoke worth something: whoever stands in it there sees out, and is hard to hit.
+
+**Who carries smoke is data.** Any kind of unit gets it with `smoke` in `data/units.json`: how far, how many clouds, how large, for how long, and how long until the next time. No code names a unit. `stands` is for a mortar, which has to stay until the last shell has left. For now these are rifle squads and mortar squads.
+
+**The nearest unit that is ready lays it, and the others keep theirs.** A place that is too far away is refused and nobody goes closer, as with fire at a place and for the same reason. With Shift the range is counted from where the earlier orders end.
+
+**It interrupts nothing.** A squad throws while it runs, while it is pinned and out of a bunker. The moment when smoke is needed most is the one when nobody can move. Behind other orders it waits for its turn, for at most five seconds.
+
+**The page is told of the smoke that the player's side sees, and of all its own.** Smoke of others that is still in the air is never told, and neither is how long theirs is going to last. Every cloud is looked for twice a second, at its middle and at eight points of its rim, and counts as seen for a second. To look at every second cell in every tick took 23 ms if a ridge hides 48 clouds from 270 people. Now it takes 0.8. To look at every third cell missed the near side of small clouds, and they flickered.
+
+**Whoever has found an enemy in smoke does not take cover where the smoke hides them again.** A machine gun squad did. It stopped, went two metres back to the edge of a crater, saw nobody from there, packed up, went on, and began again, without end. Now units go in until they see somebody and fight there. This was watched with rifles, machine guns, tanks and creatures among craters, with orders and with the computer in command. In smoke that stays, nobody turns back more than once.
+
+**The computer does not use smoke yet.**
+
+What it is worth, in 60 battles each. Both rows of a pair have the same orders except for the smoke.
+
+| Two rifle squads against a machine gun | It is taken | Lost of 16 |
+| --- | --- | --- |
+| In the open, attacking all the way (`gun-crossing`) | 3% | 15.6 |
+| The same with one throw of each squad (`gun-crossing-smoke`) | 100% | 4.9 |
+| In the open, running up to 27 metres first | 100% | 2.4 |
+| The same with smoke | 100% | 4.7 |
+| In a bunker, running up (`bunker-rushed`) | 0% | 15.8 |
+| The same with smoke of a mortar (`bunker-rushed-smoke`) | 100% | 0.4 |
+
+- In the open, smoke saves an attack that is ordered from far away. Whoever runs up first does not need it, and loses a few more with it.
+- Against a bunker neither running up nor the shells of the mortar help.
+- Smoke helps creatures, who need no line of fire. Two squads hold against two packs in 82% of 60 battles, and in 2% with smoke 20 metres in front of them.
+
+**The screen of the mortar has three clouds of 5 metres for 25 seconds,** and not four of 6 metres for 35 as at first. That is 23 metres wide instead of 34. It is no weaker for that. Each row is 240 battles against a bunker, half of them with a rifle squad beside it, with six combinations of place and time. The one without smoke is 40:
+
+| Clouds | Taken | Lost of 19 |
+| --- | --- | --- |
+| None | 0% | 15.9 |
+| 4 of 6 m, 35 s | 71% | 6.6 |
+| 3 of 5 m, 25 s | 70% | 6.2 |
+| 3 of 5 m, 18 s | 66% | 7.2 |
+| 2 of 4 m, 25 s | 61% | 8.1 |
+
+Size and time matter little. The place decides: 6 metres in front of the bunker works nearly always and 17 metres in front mostly fails, whatever the size. So numbers alone do not make it weak, only a rule would.
+
+**Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

@@ -24,6 +24,9 @@ const ALARM_TICKS: u32 = 10;
 /// Smoke that was seen counts as seen for so many ticks, so that none flickers
 /// at the edge of what somebody sees.
 const CLOUD_TICKS: u32 = 20;
+/// Each cloud is looked for only this often. That takes long if a ridge hides
+/// many of them from many people.
+const CLOUD_LOOK_TICKS: u32 = 10;
 /// The ground is looked at in so many parts, one in each tick.
 const PARTS: usize = 16;
 
@@ -172,7 +175,8 @@ impl View {
             let Some(disc) = cloud.disc(now) else {
                 continue;
             };
-            if world.has_fog() && !world.is_smoke_seen(&self.eyes, disc) {
+            let its_turn = (now - cloud.from).is_multiple_of(CLOUD_LOOK_TICKS);
+            if world.has_fog() && !(its_turn && world.is_smoke_seen(&self.eyes, disc)) {
                 continue;
             }
             let until = now + CLOUD_TICKS;
@@ -1155,6 +1159,29 @@ mod tests {
             4,
             "without fog everything is known"
         );
+    }
+
+    #[test]
+    fn smoke_in_sight_is_told_soon_and_does_not_flicker() {
+        for i in 0..10 {
+            let place = [4_000 + i * 430, 7_400 + i % 3 * 350];
+            let mut w = divided();
+            w.declare_truce();
+            spawn(&mut w, 0, "squad", [6_000, 9_000]);
+            let theirs = spawn(&mut w, 1, "squad", [place[0], 5_500]);
+            let mut view = View::new(ME, &w);
+            assert!(smoke(&mut w, &[theirs], place, false));
+            let mut late = 0;
+            for _ in 0..500 {
+                listen(&mut w, &mut view, 1);
+                let there = w.clouds().filter(|c| c.disc(w.tick()).is_some()).count();
+                let known = clouds(&w, &view).len();
+                late += there - known;
+                assert!(known == there || w.tick() < 80, "{place:?} {}", w.tick());
+            }
+            assert!((1..=2 * 15).contains(&late), "{place:?} {late}");
+            assert_eq!(w.clouds().count(), 0);
+        }
     }
 
     #[test]
