@@ -278,7 +278,7 @@ Known limits:
 
 All scenarios of milestones 5 and 6 were measured again and still hold.
 
-**How hard it is.** Three scripted players who never react to anything:
+**How hard it is.** Three scripted players who never react to anything. These numbers are from before the fog of war, and its section has newer ones:
 
 | Player | Wins |
 | --- | --- |
@@ -1263,7 +1263,7 @@ A side sees only what its own people see. The project owner chose how that looks
 
 **Whoever is shot at from the dark calls out.** The page gets an alarm with the unit and the way to the shooter, rounded to one of 16 directions. It comes at most every half second for each unit. The shot itself is told as well if it ends on ground in sight, but it begins 25 metres before its end, in that same rounded direction, and nobody's number is in it. So there are tracers coming out of the dark, and nobody can follow them back to a place. A shell can be heard coming in, but is not seen before it lands.
 
-**Which ground is seen is worked out in a second worker, by the same Rust code.** To look at all of it takes one or two milliseconds, and no tick should wait for that. The simulation sends it the eyes of the player and what has changed of the ground. It answers the page with a picture of what is seen, up to twenty times a second, and with the ground as the player knows it. The page never gets the real ground. A copy of the rule in TypeScript or in a shader would have been the other way. Then there would be two of them to keep the same. A test lets both sides of the rule run through a battle with hills, ruins and craters, and compares them every tick for everybody.
+**Which ground is seen is worked out in a second worker, by the same Rust code.** No tick and no frame should wait for that. In `big-battle` one look takes 4.6 ms on average and 31 in the worst hundredth, and with 400 people on the player's own side 17 and 65. Ticks took 2.3 and 3.3 ms on average in the same battles, and no frame was late. The simulation sends it the eyes of the player and what has changed of the ground. It answers the page with a picture of what is seen, up to twenty times a second, and with the ground as the player knows it. The page never gets the real ground. A copy of the rule in TypeScript or in a shader would have been the other way. Then there would be two of them to keep the same. A test lets both sides of the rule run through a battle with hills, ruins and craters, and compares them every tick for everybody.
 
 **Some light falls around enemies in sight.** A tank sticks out behind a wall that hides the ground it is on. Without that light it would stand in the dark and be seen.
 
@@ -1274,6 +1274,15 @@ A side sees only what its own people see. The project owner chose how that looks
 **What still gives something away:** paths avoid trenches, craters and structures that the player has not seen yet, and so do the places shown for soldiers and the line of a planned trench. Enemies who are not seen do not show in any of them. To look for ways on the ground as each player knows it would need a second set of maps for ways, and orders that fail when they meet the real ground.
 
 **`"fog": false` in a scenario turns it off,** and then everybody knows everything, as before. In a sandbox an order does the same, so that it is in the replay too. The sandbox starts without fog: people drop enemies there to look at them. `big-battle-seen` is `big-battle` without fog, to measure both. All other scenarios have fog, so that their gates measure the game as it is played. Browser tests about other things that look at enemies far away turn it off as they load the scenario, which only the development version can do.
+
+**The waves of `hold-the-gap` are larger by three units.** With fog, a player who does nothing lost only 28% of the battles instead of 76%, and one who digs in won nearly all. The enemy used to know where everybody is. Now a tank with nobody in front of it shoots at nothing, and a mortar waits until somebody sees for it. The 5th wave has a second tank, the 6th a third scout car and the 7th a second mortar squad. These are kinds that the waves have already, so what is learnt about them stays true, and the list at the top says what comes. `gap-held` gives the same squads the same orders as before. Only the numbers of those who come later have moved.
+
+| 240 seeds, the first is 1001 | Before the fog | Fog, same waves | Fog, new waves |
+| --- | --- | --- | --- |
+| `hold-the-gap`, an idle player loses | 76% | 28% (60 seeds) | 84% |
+| `gap-held`, a player who digs in wins | 80% | 100% (60 seeds) | 77% |
+
+**Whoever is added to a wave starts in the same row as the first of its kind.** At first the second tank stood 8 metres further forward and in the middle. It drove in two seconds before the other one, met all of the defenders alone, and was dead after 39 seconds instead of 70. The third scout car did the same. That made 70% where another place a few metres away made 90%, which a battle with a real player would not repeat. In one row with the others the place matters little. Three sets of places, as far apart as the rows allow, gave 87, 84 and 81% in `hold-the-gap` and 79, 80 and 86% in `gap-held`, each over 120 seeds.
 
 **The attackers in `bunker-stormed` start 5 metres nearer, 67 metres from the bunker instead of 72.** The scenario tests whether a squad storms a bunker, and not whether it sees one from far away. The order to attack comes after one second. The squad was about 66 metres from the garrison then, and soldiers see 65. In 45 of 240 battles nobody had seen the garrison by then, so the order was refused and the squad stood still. That made 81%, and from 5 metres further away it would have been 0%. The gate is the same as before. From the new place the bunker is stormed in all of 40 battles, as it was without fog.
 
