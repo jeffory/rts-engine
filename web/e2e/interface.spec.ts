@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { openAt } from "./battle.ts";
 
@@ -383,6 +384,60 @@ test("nothing covers anything else, on small and large screens", async ({ page }
       await expect.poll(wrong, `${width}x${height}`).toEqual([]);
     }
   }
+});
+
+test("no portrait reaches into the words beside it", async ({ page }) => {
+  await openAt(page, "sandbox", 1);
+  const kinds = Object.keys(
+    JSON.parse(await readFile(new URL("../../data/units.json", import.meta.url), "utf8")),
+  );
+  await page.evaluate(async (kinds) => {
+    for (const [i, kind] of [...kinds, ...kinds].entries()) {
+      const at_cm: [number, number] = [6_000 + 800 * i, 20_000];
+      await window.rts?.command(0, { spawn: { kind, at_cm } });
+    }
+    await window.rts?.step(1);
+  }, kinds);
+  /** How far the pictures reach past the left edge of the words, in pixels. */
+  const reach = (pictures: string, words: string) =>
+    page.evaluate(
+      ([pictures, words]) => {
+        const shown = (name: string) =>
+          [...document.querySelectorAll(name)].filter((part) => part.checkVisibility());
+        // In a row they are cut off where their place ends.
+        const ends = shown(pictures).map((picture) =>
+          Math.min(
+            picture.getBoundingClientRect().right,
+            picture.closest(".body")?.getBoundingClientRect().right ?? innerWidth,
+          ),
+        );
+        const starts = shown(words).map((part) => part.getBoundingClientRect().left);
+        return Math.max(...ends) - Math.min(...starts);
+      },
+      [pictures, words] as const,
+    );
+  const found: string[] = [];
+  for (const [width, height] of [
+    [1600, 900],
+    [911, 512],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const kind of kinds) {
+      const units = (await own(page, kind)).slice(-2);
+      expect(units, kind).toHaveLength(2);
+      for (const some of [units, units.slice(1)]) {
+        await select(page, some);
+        await refreshed(page);
+        const alone = some.length === 1;
+        const over = await (alone
+          ? reach(".stand .bust", ".facts")
+          : reach(".line .bust", ".order .icon, .order .name"));
+        expect(over, "something is there to be measured").toBeGreaterThan(-300);
+        if (over > 0) found.push(`${kind}, ${some.length} of them, at ${width}: ${over} px`);
+      }
+    }
+  }
+  expect(found).toEqual([]);
 });
 
 test("the menu lists the keys and starts the battle again", async ({ page }) => {

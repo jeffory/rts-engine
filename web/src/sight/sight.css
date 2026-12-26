@@ -709,19 +709,17 @@ input[type="range"]:focus-visible {
 }
 /* The soldiers are cut off straight, which the edge of the screen hides. */
 .stand {
-  position: relative;
-  width: 14.5rem;
+  min-width: 14.5rem;
   height: 13.8rem;
 }
+/* The words begin where the picture ends, however wide it is. */
 .stand .bust {
-  position: absolute;
-  right: 50%;
-  translate: 50% 0;
+  display: block;
   height: 100%;
-  max-width: none;
+  margin: 0 auto;
 }
 .stand :is(.tank, .scout-car) {
-  bottom: 0.9rem;
+  translate: 0 -0.9rem;
 }
 .facts {
   min-width: 15.5rem;
@@ -1327,7 +1325,7 @@ input[type="range"]:focus-visible {
     right: 14rem;
   }
   .stand {
-    width: 8.5rem;
+    min-width: 8.5rem;
     height: 8.5rem;
   }
   .single {

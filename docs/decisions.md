@@ -491,7 +491,7 @@ Known limits:
 
 **Portraits stand on the lower edge, large for one unit and in a row for several.** Each soldier has a part of the scale below, a wound shortens it, and a cross is somebody who has died. If they do not fit, they are put together by kind. How many fit is worked out from the width of the window.
 
-**Portraits are files of their own, and which kind of unit has which is beside its other looks** (`FACES` in `web/src/render/unit-view.ts`). All of them are equally high, and the figures stand on the lower edge in the same scale. One size in the styles therefore fits all, and a file with the same name replaces a portrait. They are 464 pixels high, twice what is shown at most on a screen of 1080 lines, and are loaded with the page.
+**Portraits are files of their own, and which kind of unit has which is beside its other looks** (`FACES` in `web/src/render/unit-view.ts`). All of them are equally high, and the figures stand on the lower edge in the same scale. One size in the styles therefore fits all, and a file with the same name replaces a portrait. They are 464 pixels high, twice what is shown at most on a screen of 1080 lines, and are loaded with the page. They are not equally wide. The words beside a lone portrait begin where the picture ends, because a fixed place for it let the machine gunner cover their first letters.
 
 **One picture stands for what a unit is doing, the most urgent one:** pinned down, then under fire, digging, building, idle. Three at once could not be read at this size. A lone unit says it in words as well, with how far its work has come.
 
