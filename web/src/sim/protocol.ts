@@ -50,8 +50,8 @@ export interface GroundNews {
   look: number;
   /** Without fog everything is seen. */
   foggy: boolean;
-  /** `GroundModule.picture`. */
-  picture: ArrayBuffer;
+  /** `GroundModule.picture`. Its buffer may be longer, from a battle on a larger map. */
+  picture: Uint8Array<ArrayBuffer>;
   /** What has changed of the ground as the player knows it. */
   terrain: ArrayBuffer | undefined;
   /** How long it took. */

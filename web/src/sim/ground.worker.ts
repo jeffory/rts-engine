@@ -35,7 +35,8 @@ function look(): void {
   const picture = ground.picture(spare.pop());
   const foggy = new Int32Array(eyes)[0] !== 0;
   const news: GroundNews = { battle, look, foggy, picture, ms: performance.now() - from, terrain };
-  self.postMessage(news, { transfer: terrain ? [picture, terrain] : [picture] });
+  const { buffer } = picture;
+  self.postMessage(news, { transfer: terrain ? [buffer, terrain] : [buffer] });
 }
 
 function receive(message: ToGround, loaded: GroundModule): void {

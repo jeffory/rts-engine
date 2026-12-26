@@ -193,6 +193,7 @@ export class SeenGround {
 
   #resize(size: number): void {
     this.size = this.#how.x = size;
+    this.version++;
     this.#goal = new Uint8Array(VALUES * size * size);
     this.#exact = new Float32Array(this.#goal.length);
     this.shown = new Uint8Array(this.#goal.length);

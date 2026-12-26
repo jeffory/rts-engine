@@ -20,6 +20,14 @@ describe("which ground is shown as seen", () => {
     expect(seen.at(-3, 0.5)).toBe(1);
   });
 
+  test("a map of another size is a change, also if nothing of it is seen", () => {
+    seen.take(picture(255), true, true);
+    const { version } = seen;
+    seen.take(picture(0, 0, 0, 0), true, true);
+    expect(all()).toEqual([0, 0, 0, 0]);
+    expect(seen.version).toBeGreaterThan(version);
+  });
+
   test("ground comes into sight quickly and leaves it slowly", () => {
     seen.take(picture(255, 0, 0, 255), true, true);
     seen.take(picture(0, 255, 0, 255), true, false);

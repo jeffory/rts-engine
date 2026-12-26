@@ -274,7 +274,7 @@ class Instance {
     }
   }
 
-  /** A copy of what the module has written, in `reuse` if that is large enough. */
+  /** A copy of what the module has written, in `reuse` if that is large enough. It may be longer. */
   copy(address: number, bytes: number, reuse?: ArrayBuffer): ArrayBuffer {
     const buffer = reuse && reuse.byteLength >= bytes ? reuse : new ArrayBuffer(bytes);
     new Uint8Array(buffer).set(new Uint8Array(this.wasm.memory.buffer, address, bytes));
@@ -471,10 +471,12 @@ export class GroundModule {
   }
 
   /** Two bytes for each cell: how well it is seen, and the ground around it. */
-  picture(reuse?: ArrayBuffer): ArrayBuffer {
+  picture(reuse?: ArrayBuffer): Uint8Array<ArrayBuffer> {
     return this.#module.guard(() => {
       const bytes = this.#module.wasm.picture();
-      return this.#module.copy(this.#module.wasm.picture_ptr(), bytes, reuse);
+      const buffer = this.#module.copy(this.#module.wasm.picture_ptr(), bytes, reuse);
+      // The size of the map is worked out from the length.
+      return new Uint8Array(buffer, 0, bytes);
     });
   }
 }

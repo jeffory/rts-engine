@@ -74,6 +74,28 @@ test("enemies are there exactly where the ground is drawn as seen", async ({ pag
   expect(problems).toEqual([]);
 });
 
+test("a battle on a small map is seen right after one on a large map", async ({ page }) => {
+  const problems = await openAt(page, "scouting", 20);
+  await page.evaluate(async () => {
+    await window.rts?.load("skirmish");
+    await window.rts?.step(20);
+    await window.rts?.rendered();
+  });
+  const seen = () =>
+    page.evaluate(() => {
+      const at = (x: number, z: number) => window.rts?.seen(x, z) ?? 0;
+      const own = (window.rts?.state().entities ?? []).filter(({ owner }) => owner === 0);
+      const places = Array.from({ length: 1024 }, (_, i) => at(4 * (i % 32), 4 * (i >> 5)));
+      return { own: own.map(({ x = 0, z = 0 }) => at(x, z)), places };
+    });
+  const after = await seen();
+  expect(after.own.length).toBeGreaterThan(0);
+  expect(Math.min(...after.own)).toBe(1);
+  await openAt(page, "skirmish", 20);
+  expect(after).toEqual(await seen());
+  expect(problems).toEqual([]);
+});
+
 test("an enemy out of sight cannot be found with the mouse or on the minimap", async ({ page }) => {
   await openAt(page, "scouting", 0);
   await fog(page, false);

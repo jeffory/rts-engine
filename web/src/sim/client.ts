@@ -122,11 +122,11 @@ export class SimClient {
       this.lookMs = ms;
       if (terrain) this.onTerrain(terrain);
       const first = this.#begun !== undefined;
-      this.onSight({ first, foggy, picture: new Uint8Array(picture) });
+      this.onSight({ first, foggy, picture });
       this.#begun?.();
       this.#begun = undefined;
     }
-    this.#ground.postMessage({ spare: picture }, [picture]);
+    this.#ground.postMessage({ spare: picture.buffer }, [picture.buffer]);
   }
 
   #receive(message: FromWorker): void {

@@ -41,7 +41,7 @@ function look({ sim, ground }: { sim: SimModule; ground: GroundModule }, field: 
   ground.look(sim.eyes());
   const known = ground.terrain();
   if (known) field.apply(known);
-  const picture = new Uint8Array(ground.picture());
+  const picture = ground.picture();
   return (x: number, z: number) => (picture[2 * (z * SIZE + x)] ?? 0) / 255;
 }
 
@@ -90,6 +90,19 @@ describe("what a player can know", () => {
     battle.sim.step(1);
     seen = look(battle, field);
     expect(seen(100, 64)).toBe(1);
+  });
+
+  test("a picture is as long as its map, also in the buffer of a larger one", async () => {
+    const { sim, ground } = await begun({ map: { size_m: 2 * SIZE } });
+    ground.look(sim.eyes());
+    const large = ground.picture();
+    expect(large.byteLength).toBe(2 * (2 * SIZE) ** 2);
+    sim.load(TEST_DATA, JSON.stringify(SCENARIO));
+    sim.watchAs(0);
+    ground.begin(sim.map());
+    ground.look(sim.eyes());
+    const small = ground.picture(large.buffer);
+    expect(small.byteLength).toBe(2 * SIZE ** 2);
   });
 
   test("ground and structures stay as they were seen last", async () => {
