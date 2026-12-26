@@ -21,6 +21,8 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
   trench: () =>
     `Click where it starts, at every corner and where it ends. ${keys.label("dig")} digs it.`,
   structure: () => "Press where it should stand, and drag towards what it should face.",
+  smoke: () =>
+    "For some 20 seconds nobody sees or aims through it, on either side. Good for crossing open ground and for blinding a gun. Bad against creatures: they need no aim, and come out of it at once. Drag to turn it.",
   fire: () =>
     "They fire there until they get another order, whether they see anybody there or not.",
 };

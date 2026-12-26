@@ -75,6 +75,8 @@ export class Sound {
     this.volume.watch(() => this.#adjust());
     player.ordered = (action) => this.#answers.ordered(action);
     player.refused = () => this.#answer("ui-refused");
+    // Only the thud. There is no recording of what it does next.
+    player.smoke.landed = (x, z) => this.#say("impact", x, z, 0, 1);
     battle.happened = (what) => this.#answer(`ui-${what}`);
     alerts.raised = (kind) => this.#answer(ALERT_SOUNDS[kind]);
 

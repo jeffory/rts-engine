@@ -3,6 +3,7 @@
 import type { Firing } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
+import type { SmokePlan } from "./sim/smoke.ts";
 
 /** Kinds whose name in the data is not what a player would call them. */
 const NAMES: Readonly<Record<string, string>> = {
@@ -76,6 +77,20 @@ export function whyNot({ verdict, whom }: Firing, kinds: readonly Named[]): stri
       return "Too far";
     case "blocked":
       return "No clear shot";
+  }
+}
+
+/** Why nobody lays smoke at a place, or not yet. Empty if somebody does. */
+export function whyNoSmoke({ laying, waits }: Pick<SmokePlan, "laying" | "waits">): string {
+  switch (laying) {
+    case "ready":
+      return "";
+    case "waits":
+      return waits > 0 ? `Ready in ${Math.ceil(waits)} s` : "Has other smoke to lay first";
+    case "moves":
+      return "Has to stand still first";
+    case "too-far":
+      return "Too far away";
   }
 }
 

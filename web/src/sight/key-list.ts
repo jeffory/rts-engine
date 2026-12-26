@@ -55,6 +55,10 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
         [...key("fire"), word("click")],
         "Fire at a place, seen or not. For weapons whose shells burst",
       ),
+      row(
+        [...key("smoke"), word("click")],
+        "Lay smoke that nobody sees or aims through. A drag turns it",
+      ),
       row(key("stop"), "Stop"),
       row(
         [word("Hold"), ...key("range")],

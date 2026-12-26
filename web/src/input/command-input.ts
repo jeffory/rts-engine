@@ -106,6 +106,8 @@ export interface CommandTarget extends FacingTarget {
   planStructure(): void;
   /** Chooses a place to fire at. */
   planFire(): void;
+  /** Chooses a place for smoke. */
+  planSmoke(): void;
   /** Goes ahead with what the current tool shows. */
   confirm(queue: boolean): void;
   /** Puts the current tool away. Returns false if there is none. */
@@ -476,6 +478,10 @@ export class CommandInput {
       this.#giveUp();
       this.aim(undefined);
       this.#target.planFire();
+    } else if (wish === "smoke") {
+      this.#giveUp();
+      this.aim(undefined);
+      this.#target.planSmoke();
     } else if (wish === "dig") {
       this.#target.confirm(event.shiftKey);
     } else if (wish === "giveUp") {

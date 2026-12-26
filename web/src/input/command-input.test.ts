@@ -70,6 +70,7 @@ function player(selected: number[]) {
     planTrench: () => {},
     planStructure: () => {},
     planFire: () => orders.push("fire"),
+    planSmoke: () => orders.push("smoke"),
     confirm: () => {},
     cancel: () => false,
     back: () => false,

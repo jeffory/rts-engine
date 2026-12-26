@@ -51,6 +51,7 @@ Some things that help:
 - Soldiers who stay in a trench stand on the ledge along its walls and shoot over the edge. Under heavy fire they go below it and hold only their weapons up. On their way they use the floor.
 - Wrecks give cover and block the way like walls do.
 - A trench stops light vehicles. Tanks drive over it, and only lose about a second.
+- Smoke blocks the view for both sides, and so all aimed fire. Rifle squads throw it 30 metres and are ready again after a minute, and mortars fire a wider screen from far away. Put it in front of a gun and cross behind it. A white line on the ground shows where it ends. It stops no shells, and it helps creatures, who need no line of fire.
 - Machine guns and mortars have to be set up before they fire, and packed up before their team can leave. A ring over the gun shows how far that is. Under heavy fire, or with an enemy close by, packing goes three times as fast. Hold V to see the arc that a selected machine gun covers.
 - A machine gun team is two people and a drone with the ammunition. The second person has a rifle, and takes over the gun if the first one falls. Without the drone the gun takes one and a half times as long to reload. Without its people the drone shuts down.
 - Send machine guns to the edge of a trench, a ruin or a wreck. They rest on it, are ready sooner and hit more often. The preview marks that edge with a short bar.
@@ -90,6 +91,7 @@ Some things that help:
 | J, then click | Patrol: go back and forth between here and there until another order, and fight whoever they meet. With Shift, one more point for each click, and they come back over all of them. The route shows while they are selected |
 | N, then click on one of your units | Guard it: stand around it, go where it goes and shoot first at what threatens it. That ends when it is lost. The sign beside the mouse names the unit, and four arcs lie around it while its guards are selected |
 | Z, then click | Fire at a place, whether anybody is seen there or not, until the next order. For mortars, tanks and engineers, who have a launcher. The inner ring is where the shells land, and the dashed one is how far they do harm. With Shift, after the orders already given |
+| R, then click | Lay smoke across the way there, with rifle squads or mortars selected. Drag to turn it. The nearest unit that is ready does it. The sign beside the mouse says if it is too far away, or how long they still have to wait. With Shift, after the orders already given, and the tool stays for the next one |
 | X | Stop |
 | V, held | Show on the ground how far the selected units can shoot. Over a portrait, a kind in the next wave or an order, open its card at once |
 | T, then click | Plan a trench, with engineers selected. The first click sets its start and each further one a corner or the end. Red crosses mark what cannot be dug, or not yet |

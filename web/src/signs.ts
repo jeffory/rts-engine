@@ -7,11 +7,12 @@ import { make, show } from "./sight/dom.ts";
 import { type Firing, isAllowed } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
-import { label, whyNot } from "./words.ts";
+import type { SmokePlan } from "./sim/smoke.ts";
+import { label, whyNoSmoke, whyNot } from "./words.ts";
 import { type Hint, put } from "./worksites.ts";
 
 export interface Sign extends Hint {
-  says: Deed["does"] | "no-way" | "hold-fire";
+  says: Deed["does"] | "smoke" | "no-way" | "hold-fire";
   /** How well they can hurt the enemy, and the picture for that. */
   harm?: Harm | undefined;
   effect?: IconName | undefined;
@@ -79,6 +80,15 @@ export function fireSign(
   if (harm) return { ...sign, harm, effect: EFFECTS[harm], words: HARMS[harm] };
   const some = able.length < firings.length;
   return { ...sign, words: some ? `Only ${able.length} of ${firings.length}` : "" };
+}
+
+/** What a click does that lays smoke, or letting go of the button if that is `pressed`. */
+export function smokeSign(plan: SmokePlan | undefined, pressed: boolean): Sign {
+  const picture = "cloud";
+  if (plan && plan.laying !== "ready") {
+    return { says: "no-way", picture, words: whyNoSmoke(plan) };
+  }
+  return { says: "smoke", picture, words: pressed ? "Let go" : "Drag to turn" };
 }
 
 export class SignPost {

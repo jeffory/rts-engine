@@ -45,7 +45,8 @@ describe("which key does what", () => {
     expect(keys.wish(event("KeyF", { key: "F", shiftKey: true }))).toBe("attack");
     expect(keys.wish(event("Period"))).toBe("idle");
     expect(keys.wish(event("Escape"))).toBe("away");
-    expect(keys.wish(event("KeyR"))).toBeUndefined();
+    expect(keys.wish(event("KeyR"))).toBe("smoke");
+    expect(keys.wish(event("KeyL"))).toBeUndefined();
   });
 
   test("goes by what is written for plus and minus", () => {

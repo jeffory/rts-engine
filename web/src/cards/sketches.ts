@@ -58,6 +58,13 @@ export const SKETCHES: Readonly<Record<OrderName, () => string>> = {
     words(76, 94, "Press") +
     words(106, 20, "Drag", "start") +
     last(66, `${keys.label("bunker")} first`),
+  smoke: () =>
+    `${SQUAD}<path class="way far" d="M38 72H80"/>` +
+    '<path class="cloud" d="M96 86a12 12 0 0 1-5-22 11 11 0 0 1 3-19 11 11 0 0 1 12-15 12 12 0 0 1 20 6 11 11 0 0 1 4 18 12 12 0 0 1-2 22c-2 7-8 10-14 10Z"/>' +
+    '<path class="foe" d="M186 34h16l-8 13Z"/><path class="shot" d="M184 44 140 56M186 50 142 66"/>' +
+    `${ring(110, 58)}<path class="drag" d="M119 58h22m-8-6 9 6-9 6"/>` +
+    last(94, `${keys.label("smoke")}, then click`) +
+    words(152, 24, "Drag"),
   fire: () =>
     `${SQUAD}<path class="solid" d="M92 44h12v36H92Z"/>` +
     '<path class="way" d="M34 58C60 4 132 2 164 48"/>' +

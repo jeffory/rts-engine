@@ -8,6 +8,7 @@ import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import type { UnitKind } from "../sim/module.ts";
+import type { Wait } from "../sim/smoke.ts";
 import { label, short } from "../words.ts";
 import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
 import { HealthScale } from "./health-scale.ts";
@@ -292,6 +293,11 @@ export class Bench {
 
   set using(tool: OrderName | undefined) {
     this.#orders.using = tool;
+  }
+
+  /** How long those of the selected units who can lay smoke have to wait. */
+  set smoke(waits: readonly Wait[]) {
+    this.#orders.smoke = waits;
   }
 
   /** For a new battle. */

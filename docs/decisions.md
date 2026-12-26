@@ -1610,7 +1610,7 @@ Known limits:
 
 ## Smoke that blocks the view
 
-So far this is the simulation only (issue #24). The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/smoke.rs`. How it looks and how the player gives the order come later.
+Issue #24. The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/smoke.rs`, the look in `web/src/render/smoke/`, and the order in `web/src/input/smoke-tool.ts`.
 
 **Smoke hides, and does not protect.** A cloud is a disc on the ground, 4.5 metres high. Three metres of it can be seen through and no more, in both directions, for sight and for the line of fire. Whoever shoots through less has a fifth less chance to hit for each metre. Shells, blasts and fire at a place need no aim, so nothing changes for them. A cloud spreads in 2.5 seconds, stays where it is, and goes in the last five. There is no wind, because nobody could plan with it.
 
@@ -1658,6 +1658,28 @@ What it is worth, in 60 battles each. Both rows of a pair have the same orders e
 | 2 of 4 m, 25 s | 61% | 8.1 |
 
 Size and time matter little. The place decides: 6 metres in front of the bunker works nearly always and 17 metres in front mostly fails, whatever the size. So numbers alone do not make it weak, only a rule would.
+
+**It is a thick white bank with a line on the ground.** The project owner chose it from three looks in a mockup that could be played. The line is exactly where the smoke of the simulation ends, because the lumps above it cannot say that to half a metre. Smoke opens above our own people and above enemies whom we see, so nobody gets lost in it.
+
+**One picture of the map from above says where smoke is** (`field.ts`). The graphics card paints it anew in every frame: how far each point is inside the edge, how much is left in the air, and who shows through. The ground takes the line from it, and the bank its shape. So twenty clouds that spread at once cost the page twenty rows of numbers. The bank is one rectangle around all smoke on the screen, and each point of it looks for the smoke along its own line. Many soft discs, as for dust, would have been simpler. But they have no edge, and they cost most where they lie on top of each other, which is when smoke fills the screen.
+
+**Smoke lies on smoothed ground.** On the real ground it would sink into every trench and jump over every wall. The smoothing is done again piece by piece after a change, never all at once.
+
+**Its shaders are compiled while the page loads.** The bank and its shadow are drawn from the first frame on, without any size.
+
+**Smoke, the smoke of wrecks, dust and ground out of sight look different.** Ours is white and thick, stays low and has an edge. A wreck gives off a thin black column. Dust is brown and gone after a second. Ground out of sight is grey and has no height. This was looked at with all four in one picture.
+
+**The key is R, for squads and mortars alike,** and the button is in the lower row with the other orders. While a unit waits, its picture on the button fills up and the seconds count down beside it. With several units selected it says how many are ready instead, because the next one that is ready does it. The key works while all of them wait. Then the sign at the mouse says when, as the player may be looking for the place already.
+
+**A click that is refused keeps the tool.** The sign says why before the click: "Ready in 54 s" or "Too far away". With Shift the tool stays as well, for the next squad to lay the next piece of the screen.
+
+**The simulation is asked where the clouds would stand** (`smoke_at`), and the page only draws the answer. A second copy of those rules in the page would be wrong sooner or later. The question and the one about waiting (`smoke_waits`) change nothing and are about the player's own units only. Both are asked at most 20 and 4 times a second.
+
+**The page makes up the throw and the shot.** The simulation knows no more than who lays a cloud, where it lands and when. From that the nearest of the squad throws, in time for it to land when it should. This is known of our own units only. The smoke of an enemy begins where it lands, as the player is not told of it before. Whoever is not drawn, such as a squad in a bunker, does not throw.
+
+**On the minimap smoke is a pale disc.** It has no line and lies below all marks. It shows the same clouds as the field does.
+
+**Throwing, bursting and hissing are silent for now.** None of the recordings fit. A mortar that fires smoke is heard, and so is a dull thud where it comes down.
 
 **Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
 

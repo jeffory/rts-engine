@@ -21,6 +21,8 @@ import type { Area } from "./terrain/field.ts";
 
 /** On a screen of 60 Hz, units are drawn in every fourth frame. */
 const REDRAW_MS = 60;
+/** Of smoke. Quieter than the marks, and paler than ground that is seen. */
+const SMOKE = "rgb(233 226 212 / 0.5)";
 /** Twice this is how long it takes to blink once. */
 const BLINK_MS = 250;
 const MOST_PIXELS_RATIO = 2;
@@ -207,6 +209,7 @@ export class Minimap {
     context.clearRect(0, 0, width, height);
     context.drawImage(this.#ground.canvas, 0, 0, width, height);
     this.#drawVeil(context);
+    this.#drawSmoke(context);
     context.lineJoin = "round";
     this.#drawPost(context, bright);
     this.#drawRanges(context);
@@ -234,6 +237,20 @@ export class Minimap {
       this.#veil.putImageData(this.#veiled, 0, 0);
     }
     context.drawImage(this.#veil.canvas, 0, 0, context.canvas.width, context.canvas.height);
+  }
+
+  /** As pale as on the battlefield, but below everything that is marked. */
+  #drawSmoke(context: CanvasRenderingContext2D): void {
+    context.beginPath();
+    for (const { x, z, radius } of this.#view.smoke.clouds) {
+      if (radius <= 0) continue;
+      const [cx, cz, r] = [x * this.#scale, z * this.#scale, radius * this.#scale];
+      context.moveTo(cx + r, cz);
+      context.arc(cx, cz, r, 0, 2 * Math.PI);
+    }
+    // All at once, so that nothing shows where two of them overlap.
+    context.fillStyle = SMOKE;
+    context.fill();
   }
 
   /** Where enemies were before they went out of sight: arrowheads that are empty. */

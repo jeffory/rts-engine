@@ -4,11 +4,12 @@ import { cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Wish } from "../keys.ts";
 import type { UnitKind } from "../sim/module.ts";
-import { make, makeButton, press } from "./dom.ts";
+import type { Wait } from "../sim/smoke.ts";
+import { make, makeButton, press, write } from "./dom.ts";
 import { hint } from "./key-hint.ts";
 
 export type OrderName =
-  "move" | "attack" | "patrol" | "guard" | "stop" | "trench" | "structure" | "fire";
+  "move" | "attack" | "patrol" | "guard" | "stop" | "trench" | "structure" | "smoke" | "fire";
 
 interface Order {
   name: OrderName;
@@ -41,6 +42,13 @@ export const ORDERS: readonly Order[] = [
     key: "bunker",
     able: ({ can_build }) => can_build,
   },
+  {
+    name: "smoke",
+    words: "Lay smoke",
+    picture: "cloud",
+    key: "smoke",
+    able: ({ smoke }) => smoke !== null,
+  },
   // The last one, as it is hidden from most. Its room stays, or the others would move.
   {
     name: "fire",
@@ -51,22 +59,51 @@ export const ORDERS: readonly Order[] = [
   },
 ];
 
+/** Its picture fills up while they wait until they can do it again. */
+class Refill {
+  readonly element: HTMLElement;
+  readonly #full: HTMLElement;
+  readonly #words = make("b", "wait");
+  #button: HTMLElement | undefined;
+
+  constructor(picture: IconName) {
+    this.#full = make("span", "full", icon(picture));
+    this.element = make("span", "refill", icon(picture), this.#full, this.#words);
+  }
+
+  set button(button: HTMLElement) {
+    this.#button = button;
+  }
+
+  show(waits: readonly Wait[]): void {
+    const ready = waits.filter(({ left }) => left <= 0).length;
+    const [next] = waits.toSorted((a, b) => a.left - b.left);
+    const share = next && ready === 0 ? 1 - next.left / next.all : 1;
+    this.#full.style.setProperty("--full", `${Math.round(100 * share)}%`);
+    const some = waits.length > 1 ? `${ready}/${waits.length}` : "";
+    write(this.#words, next && ready === 0 ? `${Math.ceil(next.left)} s` : some);
+    this.#button?.classList.toggle("waits", next !== undefined && ready === 0);
+  }
+}
+
 export class Orders {
   readonly element = make("div", "orders");
   readonly count = ORDERS.length;
   readonly #buttons = new Map<OrderName, HTMLButtonElement>();
+  readonly #smoke = new Refill("cloud");
 
   constructor(give: (order: OrderName) => void) {
     for (const { name, words, picture, key } of ORDERS) {
       const button = makeButton(
         "order",
-        icon(picture),
+        name === "smoke" ? this.#smoke.element : icon(picture),
         make("i", "stroke"),
         key ? hint(key) : make("kbd", "", icon("mouse")),
         make("span", "name", words),
       );
       button.addEventListener("click", () => give(name));
       cardFor(button, () => ({ about: "order", order: name, able: !button.disabled }));
+      if (name === "smoke") this.#smoke.button = button;
       this.#buttons.set(name, button);
       this.element.append(button);
     }
@@ -75,6 +112,11 @@ export class Orders {
   /** The button of the tool in use is lit. */
   set using(tool: OrderName | undefined) {
     for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
+  }
+
+  /** How long those who can lay smoke have to wait. */
+  set smoke(waits: readonly Wait[]) {
+    this.#smoke.show(waits);
   }
 
   /** Offers what any of these can do. */

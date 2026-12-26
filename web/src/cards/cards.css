@@ -362,6 +362,10 @@
 .sketch .wall {
   fill: rgb(246 241 226 / 0.25);
 }
+.sketch .cloud {
+  fill: rgb(246 241 226 / 0.55);
+  stroke-linejoin: round;
+}
 .sketch .arc {
   fill: rgb(246 241 226 / 0.14);
   stroke-dasharray: 3 3;

@@ -37,7 +37,7 @@ export function createDebugApi(
 ) {
   /** Resolves once the newest snapshot and terrain are on screen, and what is seen of it. */
   async function rendered(): Promise<void> {
-    await view.units.ready;
+    await Promise.all([view.units.ready, view.smoke.ready]);
     do await new Promise((done) => requestAnimationFrame(done));
     while (!sim.playback.settled || !sim.looked || !view.terrain.settled);
     view.terrain.seen.finish();
@@ -87,6 +87,15 @@ export function createDebugApi(
     },
     /** The places that are fired at, or would be after a click, as they are marked. */
     fire: () => ({ ordered: view.firing.shown, aimed: view.aiming.shown }),
+    /** Smoke as it is drawn, who has to wait for more, and where it would be after a click. */
+    smoke: () => ({
+      known: player.smoke.clouds.map((cloud) => ({ ...cloud })),
+      drawn: Array.from(view.smoke.clouds, (cloud) => ({ ...cloud })),
+      waits: player.smoke.waits.map((wait) => ({ ...wait })),
+      plan: view.smokePlan.shown,
+    }),
+    /** What the graphics card has of it at this moment, for any point. */
+    smokeAt: (x: number, z: number) => view.readSmoke(x, z),
     /** What the sign beside the mouse says, if there is one. */
     sign: () => player.sign,
     /** The order that is being drawn with the mouse, if there is one. */
