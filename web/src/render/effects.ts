@@ -7,6 +7,7 @@ import { type BattleEvent, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { Particles } from "./particles.ts";
+import type { SmokeField } from "./smoke/field.ts";
 import { Tracers } from "./tracers.ts";
 
 type Point = readonly [x: number, y: number, z: number];
@@ -20,6 +21,9 @@ const DIRT = colour(0x5c4630);
 const SMOKE = colour(0x4d463d);
 const SOOT = colour(0x1d1a17);
 const BLOOD = colour(0x3a0d08);
+/** Of smoke that blocks the view, and what it comes out of. */
+const WHITE = colour(0xd8cbb8);
+const CAN = colour(0x3b3a34);
 
 /** Events that happen in the same tick are spread over its length. */
 const TICK_SECONDS = 0.05;
@@ -97,6 +101,7 @@ export class Effects {
   constructor(
     ground: TerrainField,
     sun: THREE.Vector3,
+    smoke: SmokeField,
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
     slitAt: (x: number, z: number) => number | undefined,
@@ -107,7 +112,7 @@ export class Effects {
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
-    this.#particles = new Particles(sun);
+    this.#particles = new Particles(sun, smoke);
     this.object.add(this.#particles.object, this.#tracers.object);
   }
 
@@ -143,6 +148,61 @@ export class Effects {
     this.#smokeWrecks(seconds);
     this.#smokeStructures(damaged, seconds);
     if (seconds > 0) this.#raiseDust(frame, seconds);
+  }
+
+  /** Somebody throws a can with smoke in it, which leaves a thin thread behind. */
+  hurl(from: Point, { x, z }: { x: number; z: number }, seconds: number): void {
+    const gravity = 9.8;
+    const speed: Point = [
+      (x - from[0]) / seconds,
+      (this.#ground.heightAt(x, z) - from[1]) / seconds + (gravity * seconds) / 2,
+      (z - from[2]) / seconds,
+    ];
+    const can = { at: from, speed, seconds, colour: CAN, opacity: 1, size: 0.42, gravity };
+    this.#particles.add(can);
+    for (let i = 1; i < 14; i++) {
+      const t = (i / 14) * seconds;
+      const [at, up] = [(k: 0 | 1 | 2) => from[k] + speed[k] * t, (gravity * t * t) / 2];
+      this.#particles.add({
+        at: [at(0), at(1) - up, at(2)],
+        speed: [0.3, 0.1, 0.2],
+        seconds: 1.1,
+        colour: WHITE,
+        opacity: 0.7,
+        size: 0.32,
+        grows: 0.5,
+        delay: t,
+      });
+    }
+  }
+
+  /** It comes down, bursts and gives off smoke that spreads `wide` metres. */
+  pop(x: number, z: number, wide: number): void {
+    const at: Point = [x, this.#ground.heightAt(x, z) + 0.3, z];
+    this.#particles.add({
+      at,
+      speed: [0, 0, 0],
+      seconds: 0.09,
+      colour: FLASH,
+      opacity: 0.8,
+      size: 1,
+      grows: 9,
+      glows: true,
+    });
+    for (let i = 0; i < 14; i++) {
+      const turn = ((i + Math.random()) / 14) * 2 * Math.PI;
+      const out = wide * (1.5 + Math.random());
+      this.#particles.add({
+        at,
+        speed: [Math.cos(turn) * out, 1.4 + 2 * Math.random(), Math.sin(turn) * out],
+        seconds: 1.6 + Math.random(),
+        colour: WHITE,
+        opacity: 0.75,
+        size: 0.5,
+        grows: 2,
+        drag: 2.6,
+      });
+    }
   }
 
   #shot(

@@ -18,11 +18,19 @@ import { footprint } from "./footprint.ts";
 import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
 import { OverlayView } from "./overlay-view.ts";
+import { SmokeMarks } from "./smoke-marks.ts";
+import { SmokeView } from "./smoke-view.ts";
 import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
 import { WeakHits } from "./weak-hits.ts";
+
+/** A place on the map. */
+interface Spot {
+  x: number;
+  z: number;
+}
 
 /** The camera never gets closer to the ground than this. */
 const CLEARANCE_M = 2.5;
@@ -38,6 +46,9 @@ export class View {
   readonly trenches: TrenchMarks;
   readonly structures: StructureView;
   readonly effects: Effects;
+  /** Smoke that blocks the view, and where some would stand after a click. */
+  readonly smoke: SmokeView;
+  readonly smokePlan: SmokeMarks;
   readonly weakHits: WeakHits;
   readonly alarms: Alarms;
   readonly overlays: OverlayView;
@@ -73,6 +84,7 @@ export class View {
     this.effects = new Effects(
       this.ground,
       SUN_DIRECTION,
+      this.terrain.smoke,
       kinds,
       weapons,
       (x, z) => this.structures.slitAt(x, z),
@@ -82,6 +94,8 @@ export class View {
     this.weakHits = new WeakHits(this.ground, radiusOf);
     this.alarms = new Alarms(this.ground);
     this.overlays = new OverlayView(this.ground);
+    this.smoke = new SmokeView(this.terrain.smoke, this.ground, kinds);
+    this.smokePlan = new SmokeMarks(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
@@ -104,6 +118,8 @@ export class View {
       this.weakHits.object,
       this.alarms.object,
       this.effects.object,
+      this.smoke.object,
+      this.smokePlan.object,
       this.health.object,
       this.guns.object,
     );
@@ -131,6 +147,7 @@ export class View {
   setMap(size: number): void {
     this.rig.setMap(size);
     this.terrain.ranges.setMap(size);
+    this.smoke.setMap(size);
     this.units.clear();
     this.structures.clear();
     this.effects.clear();
@@ -141,6 +158,7 @@ export class View {
   /** Takes the buffer over. Returns the parts of the ground that changed. */
   updateTerrain(patch: ArrayBuffer): Area[] {
     const areas = this.ground.apply(patch);
+    this.smoke.changed(areas);
     this.terrain.update(patch);
     return areas;
   }
@@ -169,6 +187,20 @@ export class View {
     const y = 1 - ((clientY - box.top) / box.height) * 2;
     this.#ray.setFromCamera(new THREE.Vector2(x, y), this.#lens);
     return this.#ray.ray;
+  }
+
+  /** For tests: metres inside of smoke, how much of it is left, and who shows through. */
+  readSmoke(x: number, z: number): { inside: number; wisps: number; open: number } {
+    const [inside, wisps, open] = this.smoke.read(this.#renderer, x, z);
+    return { inside, wisps, open };
+  }
+
+  /** Somebody throws something that lands after so many seconds. */
+  hurl(entity: number, { x, z }: Spot, to: Spot, seconds: number): void {
+    const hand = this.units.hand(entity);
+    // Whoever is inside does it through the slit.
+    const height = this.structures.slitAt(x, z) ?? this.ground.heightAt(x, z) + 1.5;
+    this.effects.hurl(hand ? [hand.x, hand.y, hand.z] : [x, height, z], to, seconds);
   }
 
   /** From the camera to a point on the ground. */
@@ -243,6 +275,7 @@ export class View {
     this.rig.advance(seconds, drive, (x, z) => this.ground.heightAt(x, z));
     this.terrain.advance(seconds, elapsed);
     this.#aim();
+    this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
     this.units.update(frame, elapsed, this.ground, this.#lens, seconds);
@@ -276,6 +309,7 @@ export class View {
     );
     this.guns.update(frame, this.#lens, size, ratio, whereDrawn);
     this.terrain.ranges.draw(this.#renderer);
+    this.smoke.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
   }
 

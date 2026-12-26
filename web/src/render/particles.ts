@@ -1,9 +1,17 @@
-/** Smoke, dust, flying dirt and flashes. All of it is one draw call. */
+/**
+ * Smoke, dust, flying dirt and flashes. All of it is one draw call, or two while
+ * there is smoke that blocks the view: what is behind that comes before it, and
+ * the rest after it.
+ */
 
 import * as THREE from "three";
 import { BurstBuffer } from "./burst-buffer.ts";
+import { FIELD_FUNCTIONS, type SmokeField } from "./smoke/field.ts";
 
 const CAPACITY = 6144;
+const ORDER = 3;
+/** Right after `SmokeBank`. */
+const ORDER_OVER_SMOKE = 4.6;
 
 export interface Particle {
   at: readonly [x: number, y: number, z: number];
@@ -28,6 +36,8 @@ export interface Particle {
 
 const VERTEX = /* glsl */ `
 uniform float uTime;
+/** 1 for what is not behind smoke, and 0 for what is. */
+uniform float uFront;
 attribute vec4 aStart;
 attribute vec4 aSpeed;
 attribute vec4 aColour;
@@ -36,7 +46,17 @@ varying vec2 vAt;
 varying vec4 vColour;
 varying float vGlow;
 varying float vSeed;
+${FIELD_FUNCTIONS}
 #include <fog_pars_vertex>
+/** Whether some smoke lies between a place and the eye. It is never far above the ground. */
+bool isBehindSmoke(vec3 at) {
+  vec3 way = normalize(cameraPosition - at);
+  for (float far = 0.0; far < 6.0; far += 1.5) {
+    vec3 p = at + way * far;
+    if (smokeAt(p.xz).x > 0.0 && p.y - smokeGroundAt(p.xz) < SMOKE_TOP - 0.5) return true;
+  }
+  return false;
+}
 void main() {
   float age = uTime - aStart.w;
   float life = aSpeed.w;
@@ -49,6 +69,10 @@ void main() {
   float reach = drag > 0.0 ? (1.0 - exp(-drag * age)) / drag : age;
   vec3 at = aStart.xyz + aSpeed.xyz * reach;
   at.y -= 0.5 * aShape.z * age * age;
+  if ((smokeHow.y > 0.0 && isBehindSmoke(at)) == (uFront > 0.5)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vGlow = step(aColour.w, 0.0);
   float opacity = abs(aColour.w);
   // Dust comes up quickly and thins out slowly.
@@ -102,35 +126,48 @@ void main() {
 }`;
 
 export class Particles {
-  readonly object: THREE.Mesh;
+  readonly object = new THREE.Group();
+  readonly #front: THREE.Mesh;
+  readonly #behind: THREE.Mesh;
+  readonly #smoke: SmokeField;
   readonly #sun: THREE.Vector3;
   readonly #buffer: BurstBuffer;
   readonly #time = { value: 0 };
   readonly #sunInView = { value: new THREE.Vector3() };
 
-  constructor(sun: THREE.Vector3) {
+  constructor(sun: THREE.Vector3, smoke: SmokeField) {
     this.#sun = sun;
+    this.#smoke = smoke;
     this.#buffer = new BurstBuffer(
       new THREE.PlaneGeometry(1, 1),
       ["aStart", "aSpeed", "aColour", "aShape"],
       CAPACITY,
     );
+    this.#front = this.#mesh(1);
+    this.#behind = this.#mesh(0);
+    this.object.add(this.#front, this.#behind);
+  }
+
+  #mesh(front: 0 | 1): THREE.Mesh {
     const material = new THREE.ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        ...this.#smoke.uniforms,
         uTime: this.#time,
         uSun: this.#sunInView,
+        uFront: { value: front },
       },
       fog: true,
       transparent: true,
       premultipliedAlpha: true,
       depthWrite: false,
     });
-    this.object = new THREE.Mesh(this.#buffer.geometry, material);
-    this.object.frustumCulled = false;
-    this.object.renderOrder = 3;
+    const mesh = new THREE.Mesh(this.#buffer.geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = ORDER;
+    return mesh;
   }
 
   add({ at, speed, seconds, colour, opacity, size, ...rest }: Particle): void {
@@ -146,6 +183,9 @@ export class Particles {
   advance(seconds: number, lens: THREE.Camera): void {
     this.#time.value += seconds;
     this.#sunInView.value.copy(this.#sun).transformDirection(lens.matrixWorldInverse);
+    const smoky = this.#smoke.uniforms.smokeHow.value.y > 0;
+    this.#behind.visible = smoky;
+    this.#front.renderOrder = smoky ? ORDER_OVER_SMOKE : ORDER;
   }
 
   clear(): void {

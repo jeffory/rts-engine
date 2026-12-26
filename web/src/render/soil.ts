@@ -3,6 +3,16 @@
 import * as THREE from "three";
 import { hash, layeredNoise, noise } from "../terrain/noise.ts";
 import { RANGE_FUNCTIONS, type RangeField } from "./range-field.ts";
+import { FIELD_FUNCTIONS, type SmokeField } from "./smoke/field.ts";
+
+/** Smoke ends here for the simulation as well, however it rolls. */
+const SMOKE_EDGE = /* glsl */ `
+${FIELD_FUNCTIONS}
+void paintSmokeEdge(inout vec3 ground) {
+  float inside = smokeAt(vGround.xz).x, pixel = max(fwidth(inside), 1e-4);
+  float line = 1.0 - smoothstep(0.05, 0.05 + 1.5 * pixel, abs(inside));
+  ground = mix(ground, vec3(0.99, 0.97, 0.92), 0.92 * line);
+}`;
 
 /** Pixels along a side of the detail texture. */
 const SIZE = 512;
@@ -66,11 +76,16 @@ const COLOURS = {
   masonry: 0x958d80,
 } as const;
 
-export function soilMaterial(detail: THREE.Texture, ranges: RangeField): THREE.Material {
+export function soilMaterial(
+  detail: THREE.Texture,
+  ranges: RangeField,
+  smoke: SmokeField,
+): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0 });
   const uniforms: Record<string, THREE.IUniform> = {
     detail: { value: detail },
     ...ranges.uniforms,
+    ...smoke.uniforms,
   };
   for (const [name, hex] of Object.entries(COLOURS)) {
     uniforms[name] = { value: new THREE.Color(hex) };
@@ -107,13 +122,15 @@ export function soilMaterial(detail: THREE.Texture, ranges: RangeField): THREE.M
           return mix(beside.r, above.r, isFlat);
         }
         vec3 groundTilt = vec3(0.0);
-        ${RANGE_FUNCTIONS}`,
+        ${RANGE_FUNCTIONS}
+        ${SMOKE_EDGE}`,
       )
       .replace(
         "#include <dithering_fragment>",
         `#include <dithering_fragment>
         // Last, so that neither the light nor the haze changes it.
-        if (rangesShown.x + rangesShown.y > 0.0) paintRanges(gl_FragColor.rgb);`,
+        if (rangesShown.x + rangesShown.y > 0.0) paintRanges(gl_FragColor.rgb);
+        if (smokeHow.y > 0.0) paintSmokeEdge(gl_FragColor.rgb);`,
       )
       .replace(
         "#include <color_fragment>",
