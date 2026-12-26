@@ -1443,6 +1443,10 @@ A machine gun squad is two people and a drone that carries the ammunition (issue
 
 **It walks with the people and stands behind the gunner,** 1.7 m from him, on the side away from the second person. It looks for cover there as the people do. It moves like somebody on foot, so slopes and craters are the same to it as to the people. On the way through a field of craters it was never further than 1.7 m from the gunner.
 
+**Nobody of the team stands in front of the barrels.** When the gunner turned to an enemy at the side, the second person stayed where he was, and the gun fired through him. Squads of four did that too, with one bullet in twenty in `hold-the-gap`. Now whoever is in the strip in front of the muzzle steps aside while the gun is being set up. The strip is four metres long and one person wide on both sides. The new place is outside of everything that the gun can hit without being turned round. So they move once, and not again for every target. The drone does the same (`lane.rs`). Nobody climbs for this. In a trench they only go along it, and where there is no room they stay. It is for the eye only: shots still pass through friends, as they do everywhere.
+
+A known limit: in 2 of 24 battles of `hold-the-gap` one person stays close beside the gunner, in front of the muzzle. They probably cannot get out without climbing, which is not proved.
+
 **In a trench it stands on the floor and leaves the edge to the people.** It would otherwise take the place of somebody who can shoot. From the side of its own army it is hidden by the bank then. The panel and the health bar still show it.
 
 **People on their way step over it in a trench.** A trench is two metres wide at its narrowest. A squad of four came past an ordinary squad there in about 190 ticks, and past a team with a drone in about 270, because there was no way round it. With this rule it takes as long as past two people without a drone. In the open they walk around it.

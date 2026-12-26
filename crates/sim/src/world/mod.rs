@@ -13,6 +13,7 @@ mod fire_at;
 mod front;
 mod garrison;
 mod guns;
+mod lane;
 mod marching;
 mod meeting;
 mod movement;

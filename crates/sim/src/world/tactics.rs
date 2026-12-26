@@ -10,6 +10,7 @@ use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::nav::NavGrid;
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 /// Soldiers look for cover this far from where they were sent, in cells.
@@ -45,8 +46,16 @@ pub(super) struct Threat {
 }
 
 /// The protection each cell around a point gives from what is known.
+#[derive(Clone)]
 pub(super) struct Ground {
     cells: Vec<(Vec2, i32)>,
+}
+
+impl Ground {
+    /// Leaves only some of the places.
+    pub(super) fn keep(&mut self, mut which: impl FnMut(Vec2) -> bool) {
+        self.cells.retain(|&(at, _)| which(at));
+    }
 }
 
 /// Someone who looks for a place.
@@ -231,6 +240,7 @@ impl World {
                 {
                     self.take_cover(i);
                 }
+                self.clear_lane(i);
                 self.go_back(i);
                 let unit = &mut self.units[i];
                 (unit.cover_from, unit.arrived) = (self.tick + COVER_TICKS, false);
@@ -353,7 +363,11 @@ impl World {
                 me: Some(e),
                 edge,
             };
-            let better = self.best_place(&ground, ideal, &claims, &seeker);
+            let mut free = Cow::Borrowed(&ground);
+            if let Some(lane) = self.lane_of(i).filter(|lane| lane.gunner != e) {
+                free.to_mut().keep(|at| !lane.is_in_front(at));
+            }
+            let better = self.best_place(&free, ideal, &claims, &seeker);
             let better = better.filter(|&(at, _)| self.keeps_in_reach(me, at));
             // What they have done to set it up would be lost.
             let lost = (WORTH_PACKING - WORTH_MOVING) * i32::from(me.set_up) / i32::from(READY);
