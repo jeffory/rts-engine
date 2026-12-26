@@ -70,9 +70,9 @@ struct UnitDef {
     /// Can go into structures.
     #[serde(default)]
     can_garrison: bool,
-    /// Leaves something behind that gives cover.
+    /// How long and wide its hull is, if that stays behind and gives cover.
     #[serde(default)]
-    leaves_wreck: bool,
+    wreck_cm: Option<[i32; 2]>,
     /// Goes after enemies this close by itself, until its weapon reaches them.
     /// Units without this stay where they are and shoot.
     #[serde(default)]
@@ -133,7 +133,8 @@ pub struct UnitKind {
     /// Zero if it does not go on to more work by itself.
     pub goes_on: Unhashed<Fx>,
     pub can_garrison: bool,
-    pub leaves_wreck: bool,
+    /// Length and width of what it leaves behind.
+    pub wreck: Option<[Fx; 2]>,
     /// Zero if it does not charge.
     pub charge: Fx,
     pub health: i32,
@@ -260,7 +261,7 @@ impl GameData {
                 can_build: def.can_build,
                 goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
-                leaves_wreck: def.leaves_wreck,
+                wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
                 charge: Fx::from_cm(def.charges_cm),
                 health: def.health,
                 armour,

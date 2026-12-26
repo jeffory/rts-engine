@@ -8,9 +8,6 @@ use alloc::vec::Vec;
 
 /// When there are more than this, the oldest is gone.
 const MOST_WRECKS: usize = 16;
-/// The share of the body that is still solid, in percent.
-const SOLID_PERCENT: i32 = 80;
-
 /// Nobody has to step back further than this.
 const REACH_M: i32 = 8;
 
@@ -20,13 +17,37 @@ pub struct Wreck {
     cells: Vec<(u16, u16)>,
 }
 
+/// The body of a vehicle.
+pub(super) struct Hull {
+    at: Vec2,
+    ahead: Vec2,
+    /// Half its length and half its width.
+    half: Vec2,
+}
+
+impl Hull {
+    pub(super) fn new(at: Vec2, ahead: Vec2, [length, width]: [Fx; 2]) -> Hull {
+        let half = |all: Fx| all / Fx::from_int(2);
+        let half = Vec2::new(half(length), half(width));
+        Hull { at, ahead, half }
+    }
+
+    /// How far outside a point is.
+    fn away(&self, point: Vec2) -> Fx {
+        let off = point - self.at;
+        let out = |far: Fx, half: Fx| (far.max(-far) - half).max(Fx::ZERO);
+        let (along, across) = (off.dot(self.ahead), off.dot(self.ahead.right()));
+        Vec2::new(out(along, self.half.x), out(across, self.half.z)).length()
+    }
+}
+
 impl World {
-    pub(super) fn leave_wreck(&mut self, at: Vec2, radius: Fx) {
-        let solid = radius * Fx::from_int(SOLID_PERCENT) / Fx::from_int(100);
+    pub(super) fn leave_wreck(&mut self, hull: &Hull) {
         let mut cells = Vec::new();
-        for (x, z) in self.terrain.cells_around(&[at.to_cm()], solid.to_cm()) {
-            let away = Vec2::from_cm(cell_centre_cm(x, z)) - at;
-            if away.length() <= solid && self.terrain.leave_wreck(x, z) {
+        let reach = hull.half.length().to_cm();
+        for (x, z) in self.terrain.cells_around(&[hull.at.to_cm()], reach) {
+            let centre = Vec2::from_cm(cell_centre_cm(x, z));
+            if hull.away(centre) == Fx::ZERO && self.terrain.leave_wreck(x, z) {
                 cells.push((x as u16, z as u16));
             }
         }
@@ -45,11 +66,11 @@ impl World {
             }
             let kind = self.units[usize::from(e.unit.0)].kind;
             // Vehicles are wider than a cell.
-            let clear = solid + self.data.unit(kind).radius;
+            let clear = self.data.unit(kind).radius;
             let grid = self.grid(kind);
             let free = grid.nearest(e.pos, REACH_M, |cell| {
                 let there = grid.centre(cell);
-                grid.fits(cell) && !covered(there) && (there - at).length() >= clear
+                grid.fits(cell) && !covered(there) && hull.away(there) >= clear
             });
             if let Some(cell) = free {
                 let there = grid.centre(cell);
@@ -95,6 +116,23 @@ mod tests {
             }
         }
         assert!(w.unit_is_idle(squad));
+    }
+
+    /// Otherwise soldiers would stand in the hull that the player sees.
+    #[test]
+    fn it_is_as_long_and_wide_as_the_hull_and_lies_the_same_way() {
+        for (ahead, long) in [([100, 0], [2, 0]), ([0, 100], [0, 2])] {
+            let mut w = field();
+            let tank = spawn(&mut w, 1, "tank", [6_050, 6_050]);
+            w.entities[0].facing = Vec2::from_cm(ahead);
+            w.kill(tank);
+            let solid = |x: i32, z: i32| {
+                w.terrain().surface((60 + x) as usize, (60 + z) as usize) == Surface::Wreck
+            };
+            let [x, z] = long;
+            assert!(solid(x, z) && solid(-x, -z) && solid(1, 1) && solid(-1, -1));
+            assert!(!solid(z, x) && !solid(-z, -x), "{long:?}");
+        }
     }
 
     #[test]
@@ -143,7 +181,9 @@ mod tests {
             spawn(&mut w, 0, "squad", [6_000, 6_000]);
             run(&mut w, 1);
             for at in [[6_000 + dx, 6_000 + dz], [6_000, 6_000]] {
-                w.leave_wreck(Vec2::from_cm(at), Fx::from_int(2));
+                let north = Vec2::new(Fx::ZERO, Fx::from_int(-1));
+                let size = [560, 280].map(Fx::from_cm);
+                w.leave_wreck(&Hull::new(Vec2::from_cm(at), north, size));
             }
             for e in w.entities() {
                 let [x, z] = e.pos.to_cm().map(|cm| (cm / 100) as usize);

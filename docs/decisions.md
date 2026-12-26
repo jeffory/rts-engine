@@ -256,6 +256,8 @@ Known limits:
 
 **A wreck is part of the ground, like a structure.** The brief wants wrecks to give cover through the same system as trenches, so the cells under a dead vehicle rise by 1.3 m and get a surface of their own. Cover, sight and routes needed no other change. Nothing can dig a wreck up or blow it away. After 16 wrecks the oldest is cleared, so that a long battle cannot close the gap. The model is drawn at the height of the ground below, and the drawn terrain leaves the raised cells out.
 
+**A wreck is as long and wide as the hull that the player sees,** and lies the same way (`wreck_cm` in `data/units.json`). At first it was round, with 80% of the radius that the vehicle needs to drive. A tank is 5.6 m long, so soldiers who took cover behind a wreck stood in its ends.
+
 **Waves, the post and the end of a battle are part of the simulation.** They have to be in the state hash and in replays. A scenario lists its waves with a tick and the units they bring, for either side. `hold` names the post and how long the enemy may have it. Alternatives were a script on the page, which could not be replayed, or in the runner, which would have to exist twice.
 
 **The computer opponent sits outside the state and gives normal commands.** Once a second it sends whoever has nothing to do at the post, and from there at enemies within 40 m. Its orders go into the command log like a player's, and a replay plays them from there. This is where a better opponent would go later. It has no plan, no reserves and no retreat, as the brief asks.

@@ -3,6 +3,7 @@
 //! Everyone shoots at the state as it was at the start of the tick, and all
 //! hits are applied afterwards. Nobody gains from being listed first.
 
+use super::wrecks::Hull;
 use super::{Entity, EntityId, World};
 use crate::armour::Side;
 use crate::command::UnitId;
@@ -755,13 +756,13 @@ impl World {
     /// Takes the dead off the map and hands their weapons on.
     pub(super) fn bury_the_dead(&mut self) {
         let mut thinned: Vec<usize> = Vec::new();
-        let mut wrecks: Vec<(Vec2, Fx)> = Vec::new();
+        let mut wrecks: Vec<Hull> = Vec::new();
         for e in self.entities.iter().filter(|e| e.health <= 0) {
             let unit = usize::from(e.unit.0);
             thinned.push(unit);
             let kind = self.data.unit(self.units[unit].kind);
-            if kind.leaves_wreck {
-                wrecks.push((e.pos, kind.radius));
+            if let Some(size) = kind.wreck {
+                wrecks.push(Hull::new(e.pos, e.facing, size));
             }
             self.events.push(Event::Death {
                 entity: e.id,
@@ -776,8 +777,8 @@ impl World {
             return;
         }
         self.entities.retain(|e| e.health > 0);
-        for (at, radius) in wrecks {
-            self.leave_wreck(at, radius);
+        for hull in wrecks {
+            self.leave_wreck(&hull);
         }
         for i in 0..self.entities.len() {
             let gone = |t: &EntityId| self.entities.binary_search_by_key(t, |e| e.id).is_err();
