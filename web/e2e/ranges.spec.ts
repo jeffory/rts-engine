@@ -66,11 +66,12 @@ async function colours(page: Page, points: readonly Point[]): Promise<number[][]
 const disagreements = (page: Page, which: "now" | "next") =>
   page.evaluate((which) => {
     const wrong: unknown[] = [];
+    const painted = window.rts?.painted(which);
     let inside = 0;
     for (let x = 4.5; x < 256; x += 9) {
       for (let z = 4.5; z < 256; z += 9) {
         const page = window.rts?.outside(which, x, z) ?? 0;
-        const outside = window.rts?.painted(which, x, z).outside ?? Number.NaN;
+        const outside = painted?.(x, z).outside ?? Number.NaN;
         if (page < 0) inside++;
         // Further out than this it only has to know that it is outside.
         const right = page > 3 ? outside > 2.9 : Math.abs(outside - page) < 0.1;
@@ -153,7 +154,7 @@ test("a mortar shows what is too close for it", async ({ page }, info) => {
   const tube = (await entities(page)).find((e) => e.weapon === "mortar");
   if (!tube) throw new Error("there is no mortar");
   const beside = [(tube.x ?? 0) + 10, tube.z ?? 0] as const;
-  const near = await page.evaluate(([x, z]) => window.rts?.painted("now", x, z), beside);
+  const near = await page.evaluate(([x, z]) => window.rts?.painted("now")(x, z), beside);
   // The rifles reach it, the tube does not.
   expect((await outside(page, "now", [beside]))[0]).toBeLessThan(-30);
   expect(near?.others).toBeGreaterThan(8);

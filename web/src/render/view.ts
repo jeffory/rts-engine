@@ -249,9 +249,9 @@ export class View {
     this.#renderer.render(this.#scene, this.#lens);
   }
 
-  /** What the graphics card knows about the ranges at a point. For tests. */
-  rangeAt(which: "now" | "next", x: number, z: number): number[] {
-    return this.terrain.ranges.read(this.#renderer, which, x, z);
+  /** What the graphics card knows about the ranges, for any point. For tests. */
+  readRanges(which: "now" | "next"): (x: number, z: number) => number[] {
+    return this.terrain.ranges.read(this.#renderer, which);
   }
 
   #aim(): void {

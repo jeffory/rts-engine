@@ -60,10 +60,13 @@ export function createDebugApi(
     },
     /** How far a point is outside of that, as the page works it out. */
     outside: (which: "now" | "next", x: number, z: number) => player.ranges[which].outside(x, z),
-    /** The same from the graphics card, which takes much longer to ask. */
-    painted(which: "now" | "next", x: number, z: number) {
-      const [outside, others, close] = view.rangeAt(which, x, z);
-      return { outside, others, close };
+    /** The same as the graphics card has it at this moment, for any point. */
+    painted(which: "now" | "next") {
+      const read = view.readRanges(which);
+      return (x: number, z: number) => {
+        const [outside, others, close] = read(x, z);
+        return { outside, others, close };
+      };
     },
     /** The order that is being drawn with the mouse, if there is one. */
     march: () => view.commands.march,

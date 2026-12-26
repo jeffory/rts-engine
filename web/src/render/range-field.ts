@@ -185,13 +185,21 @@ export class RangeField {
     if (next) this.#next.draw(renderer, next);
   }
 
-  /** What the graphics card has for a point: red, green and blue. For tests. */
-  read(renderer: THREE.WebGLRenderer, which: "now" | "next", x: number, z: number): number[] {
+  /**
+   * What the graphics card has now, to be asked for the red, green and blue of
+   * any point. For tests. It is fetched all at once, since the page waits for
+   * the card each time.
+   */
+  read(renderer: THREE.WebGLRenderer, which: "now" | "next"): (x: number, z: number) => number[] {
     const { target } = which === "now" ? this.#now : this.#next;
-    const at = (v: number) => Math.floor((v / this.uniforms.rangesShown.value.z) * target.width);
-    const half = new Uint16Array(4);
-    renderer.readRenderTargetPixels(target, at(x), at(z), 1, 1, half);
-    return Array.from(half.subarray(0, 3), (v) => THREE.DataUtils.fromHalfFloat(v));
+    const { width, height } = target;
+    const half = new Uint16Array(4 * width * height);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, half);
+    const at = (v: number) => Math.floor((v / this.uniforms.rangesShown.value.z) * width);
+    return (x, z) => {
+      const start = 4 * (at(z) * width + at(x));
+      return Array.from(half.subarray(start, start + 3), (v) => THREE.DataUtils.fromHalfFloat(v));
+    };
   }
 }
 
