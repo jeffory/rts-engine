@@ -57,14 +57,36 @@ impl World {
         facing: Option<Vec2>,
         queue: bool,
         attack: bool,
+        together: bool,
     ) {
-        let offsets = self.formation(units, to, facing, queue);
-        self.give(units, queue, |i| Order::Move {
+        let mut units = units.to_vec();
+        if queue && !together {
+            units.retain(|&i| !self.goes_alone(i, to, attack));
+        }
+        let group = self.new_group(&units, together);
+        let offsets = self.formation(&units, to, facing, queue);
+        self.give(&units, queue, |i| Order::Move {
             to,
             offset: offsets[i],
             attack,
             facing: Added(facing),
+            group,
         });
+    }
+
+    /// Whoever is told once more to go where its last order takes it only
+    /// leaves the group that it was to go there with. Returns whether that is
+    /// so.
+    fn goes_alone(&mut self, unit: usize, there: Vec2, fights: bool) -> bool {
+        match self.units[unit].orders.back_mut() {
+            Some(Order::Move {
+                to, attack, group, ..
+            }) if *to == there && *attack == fights && group.0.is_some() => {
+                *group = Added(None);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Each unit's place in a group that is sent somewhere, by unit index.

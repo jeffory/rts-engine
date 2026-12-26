@@ -1125,10 +1125,74 @@ Half was chosen because it lies in a gap of the present numbers: 49% is the most
 
 **The signs follow the hammer and the spade: a pale picture on dark glass with an amber line.** A sign that is there all the time has to be small, so move and attack-move are pictures without words. The line is red where a click achieves nothing. For the effect there is a shot at an armour plate beside the sight: it goes through, gets stuck or bounces off. Words stand beside it only if something is wrong. Three ways were built in the browser to compare: this one, three bars like those for a signal, and a sight that is full, half full or struck through. The shot says what happens, and not only how much. The bars look like a number of something. The sight is the smallest of them, but at that size full and half full are hard to tell apart without the words.
 
+## Going together
+
+**Units that are ordered together go as fast as the slowest of them, and arrive together.** The project owner asked for this. Before, a scout car was there 20 seconds before the squads that it had set out with, and met the enemy alone.
+
+**"Together" is part of the order, and the page decides when to set it** (`together` in `Action::Move`). An order without it works as before: each goes as fast as it can. So old scenarios, replays and the computer opponent are unchanged, and all 27 scenarios that were there before give the same hashes, byte for byte. A setting for the whole battle was the other choice. But then a scenario could not mix both, and the page could not offer both.
+
+**The rule remembers nothing.** In every tick, each group looks at how far everybody still has to go along the way. Those who are as far as the middle of the group go at the speed of the slowest. Whoever has less far to go than that goes slower, by a twentieth for each metre, but never slower than half. Whoever has further to go goes faster, if they can. So a gap closes by itself, whether a corner opened it, a crowd, or a gun that had to be packed up. A unit belongs to the group for as long as this order is the one that it carries out. Any other order ends that, without anybody having to be told.
+
+- **Nobody stands still to wait.** With that, those ahead would block a gap for those behind, and two units could wait for each other for ever.
+- **There is no leader.** He could be killed or get stuck, and all others with him.
+- **A speed that is worked out once for the whole way** would be simpler. But it does not close a gap that opens on the way.
+- 12, 20 and 35 metres for catching up, and 30, 50 and 70% for waiting were compared. Small groups arrive the same with all of them. In a crowd, more waiting costs time: with 12 metres `crossing` takes 70 seconds instead of 64, and with 30% one run took 71.
+
+**Nobody waits for those who cannot keep up now:** pinned, stuck for two seconds, dead, still inside a bunker, stopped to fight on an attack-move, or busy with an earlier order such as digging. As soon as they go on, they belong to the group again. Nor does anybody wait for those who are more than 60 metres behind everybody else. A car at the front does not creep because a squad was called from the other end of the map. The two parts each keep together by themselves then.
+
+**The others set off while a gun is still being packed up.** That takes 1.5 seconds for a machine gun and 2.5 for a mortar. The team is 6 or 10 metres behind then, and catches up on the way because the others are a little slower for it. Waiting at the start would mean that nothing moves for up to 2.5 seconds after a click, and that feels like an order that was not heard.
+
+**With points on the way they stay together too.** Whoever still has to get to an earlier point counts as further back by that much. Nobody runs ahead at a corner of the route, and nobody stands at a point until all are there. A vehicle that goes backwards sets the pace with its speed in reverse. Its choice whether to turn round is the same as when it is alone.
+
+**A mixed group of tank, scout car, rifle squad and machine gun,** over 100 metres:
+
+| | Way | They are there after | Furthest that one was from all others |
+| --- | --- | --- | --- |
+| Each as fast as it can | straight | 21, 10, 26 and 29 s | 55 m |
+| Together | straight | 29, 29, 30 and 29 s | 10 m |
+| Each as fast as it can | round the ridge | 24, 11, 31 and 31 s | 58 m |
+| Together | round the ridge | 31, 31, 32 and 32 s | 10 m |
+
+**`crossing` and `passing` still run clean.** These are the squeezes through the gap with 60 units, and with two armies of 60 that go through each other. All orders in these files were given together here, and only the computer opponent went as before:
+
+| Scenario passed | Each as fast as it can | Together |
+| --- | --- | --- |
+| `crossing` | 120 of 120 | 120 of 120 |
+| `passing` | 478 of 480 | 476 of 480 |
+| `frontal-assault` | 59 of 60 | 58 of 60 |
+| `flanked` | 60 of 60 | 60 of 60 |
+| `gap-held` | 50 of 60 | 50 of 60 |
+
+An army takes longer together. In `crossing` the last ones are there after 64 seconds instead of 62, but half of them after 62 instead of 45. In `passing` it is 103 instead of 83 seconds for the last ones, and 110 instead of 102 in the slowest of 24 runs. `passing-together` is a new scenario, so that `check.sh` looks at the way that the page now uses.
+
+**The computer opponent still sends everybody at their own speed.** `attacker.together` in a scenario changes that. It makes the opponent stronger, and then `gap-held` would need other numbers:
+
+| Scenario passed | Opponent as now | Opponent together |
+| --- | --- | --- |
+| `hold-the-gap`, where an idle player has to lose | 50 of 60 | 51 of 60 |
+| `gap-held`, where a player who digs in has to win | 50 of 60 | 40 of 60 |
+
+**On the page, together is what a click does, and a second click on the same place lets each go as fast as it can.** That holds for a right-click, for an attack-move with F, and on the minimap. "Second" means within 0.32 seconds and 12 pixels, with the same units selected. The marker on the ground gets a second ring then. A second click is no new order to another place: it goes to exactly the place of the first. With Shift it changes the order that waits, and does not add one. A key to hold down was the other choice, but Shift, Ctrl and Alt all have a meaning already, here or in the browser.
+
+- Dragging to say which way to look goes together as well. A click and then a drag from the same place lets each go as fast as it can, and look that way.
+- After F, the second click still belongs to the order, and does not select anything. The sign beside the mouse shows attack-move for that long, as that is what the click does.
+- One unit alone has no group, and nothing changes for it.
+
+**It costs next to nothing.** To work out the speeds of 120 units takes 0.005 ms a tick. In `passing`, with 400 soldiers and vehicles, a tick takes 0.92 ms as before when nobody goes together. When all do, the average over the first 80 seconds is 1.27 ms, because all of them are still on the road by then. The slowest hundredth of the ticks takes 2.8 ms either way.
+
+Known limits:
+
+- Whoever clicks the same place many times, as many do in such games, sends each at its own speed without wanting to.
+- An attack on a chosen enemy is not together. There everybody stops where they can shoot, and that is another place for each.
+- Units that are up to 60 metres apart arrive at the same time. Those who are near the place already go there at half speed.
+- Infantry climbs low walls that vehicles drive round. Then the group splits on the way, and still arrives together.
+- A scout car can get stuck for good at the edge of a crater. It wants to drive through, stands there, and finds no way round. All failures of `passing` are of this kind, before and now, and most are at the same place to the centimetre. The rest of the group does not wait for it.
+- Groups are not kept apart from others. Two groups in a narrow gap still push through each other.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
-- After a change to movement, run `sim-cli check` on `crossing` and `passing` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
+- After a change to movement, run `sim-cli check` on `crossing`, `passing` and `passing-together` with more seeds than the scenario files ask for. Failures of one seed in ten are common, and 8 seeds can miss them.
 - In a browser test, choose the tick for a half-finished state with care. All four members of a squad finish their sections at almost the same moment, and then nothing is half dug.
 - In a browser test, let the camera come to rest before clicking on the ground (`cameraStill` in `web/e2e/battle.ts`). It glides to the height of the ground for more than a second. A fixed wait worked until the computer was a little slower, and then a route went another way round.
 - When frame-rate tests fail, look at the clock of the graphics card first (`pp_dpm_sclk` in `/sys/class/drm`). A graphics card inside the processor shares its power. While another program was compiling, the clock fell from 1,800 to 900 MHz, a frame took twice as long, and frames came late.

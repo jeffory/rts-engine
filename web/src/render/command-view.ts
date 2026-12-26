@@ -37,6 +37,8 @@ const POST_DASH_M = 2.6;
 const FLAG_SCALE = 2.6;
 /** How long an order stays marked. */
 export const PING_SECONDS = 0.55;
+/** From its ring to the one round it, if they hurry. */
+const HURRY_M = 0.8;
 const DASH_GAP_M = 1.7;
 
 interface Ping {
@@ -44,6 +46,8 @@ interface Ping {
   z: number;
   age: number;
   attack: boolean;
+  /** Each goes there as fast as it can. */
+  hurry: boolean;
 }
 
 /** The bar on the edge that a gun would rest on, and the way it would point. */
@@ -120,9 +124,12 @@ export class CommandView {
     }
   }
 
-  /** Marks a point at once, before the simulation has seen the order. */
-  ping(x: number, z: number, attack = false): void {
-    this.#live.push({ x, z, age: 0, attack });
+  /**
+   * Marks a point at once, before the simulation has seen the order. There is a
+   * second ring round it if they are to `hurry`.
+   */
+  ping(x: number, z: number, attack = false, hurry = false): void {
+    this.#live.push({ x, z, age: 0, attack, hurry });
   }
 
   /**
@@ -219,7 +226,12 @@ export class CommandView {
     for (const ping of this.#live) {
       const left = 1 - ping.age / PING_SECONDS;
       const radius = 0.4 + 1.5 * left ** 2;
-      this.#pings.add(ping.x, ping.z, 0, radius, radius, ping.attack ? ATTACK : SELECTED);
+      const hex = ping.attack ? ATTACK : SELECTED;
+      this.#pings.add(ping.x, ping.z, 0, radius, radius, hex);
+      if (ping.hurry) {
+        const outer = radius + HURRY_M;
+        this.#pings.add(ping.x, ping.z, 0, outer, outer, hex);
+      }
       ping.age += seconds;
     }
     this.#pings.finish();

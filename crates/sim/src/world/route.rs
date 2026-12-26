@@ -443,6 +443,7 @@ mod tests {
             queue: true,
             attack: false,
             towards_cm: None,
+            together: false,
         };
         assert!(w.apply(PlayerId(0), &action));
         let Route { way, targets, .. } = w.route_ahead(squad);

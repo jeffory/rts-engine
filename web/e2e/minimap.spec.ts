@@ -283,6 +283,22 @@ test("a right-click sends the selected units, and Shift does so afterwards", asy
   expect(problems).toEqual([]);
 });
 
+test("a second right-click on the same place lets each go as fast as it can", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.select([0, 4]));
+  const at = await onMinimap(page, [60, 200]);
+  await page.mouse.dblclick(at.x, at.y, { button: "right" });
+  await step(page, 1);
+  const { commands } = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "{}") as {
+    commands: { action: { move?: Record<string, unknown> } }[];
+  };
+  const [first, second] = commands.map(({ action }) => action.move);
+  expect(first).toMatchObject({ units: [0, 4], together: true });
+  expect(second).toMatchObject({ units: [0, 4], to_cm: first?.to_cm });
+  expect(second).not.toHaveProperty("together");
+  expect(problems).toEqual([]);
+});
+
 test("the tools for trenches and bunkers stay in use", async ({ page }) => {
   const problems = await openAt(page, "sandbox", 1);
   const engineers =

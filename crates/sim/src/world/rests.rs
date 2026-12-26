@@ -169,6 +169,7 @@ mod tests {
                 queue: false,
                 attack: false,
                 towards_cm: Some([6_000, 6_000 + way]),
+                together: false,
             };
             assert!(w.apply(PlayerId(0), &order));
             until(&mut w, 400, |w| w.unit_is_idle(unit));
@@ -427,6 +428,7 @@ mod tests {
                 queue,
                 attack: false,
                 towards_cm,
+                together: false,
             };
             assert!(w.apply(PlayerId(0), &order));
             until(&mut w, 1_200, |w| w.unit_is_idle(unit));

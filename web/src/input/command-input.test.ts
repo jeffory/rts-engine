@@ -43,7 +43,7 @@ function player(selected: number[]) {
   vi.stubGlobal("HTMLSelectElement", class {});
   const orders: unknown[] = [];
   /** `off` is by how many pixels the way back from the ground to the page is off. */
-  const state = { busy: false, off: 0 };
+  const state = { busy: false, off: 0, now: 0 };
   const target: CommandTarget = {
     bodies: () => [ENEMY],
     groundAt: (x, y) => ({ x: x / 10, z: y / 10 }),
@@ -79,7 +79,11 @@ function player(selected: number[]) {
 
   const mouse = (type: string, x: number, y: number, more: object) =>
     view.dispatchEvent(
-      Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, ...more }),
+      Object.defineProperty(
+        Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, ...more }),
+        "timeStamp",
+        { value: state.now },
+      ),
     );
   const [LEFT, RIGHT] = [
     { button: 0, buttons: 1 },
@@ -125,19 +129,23 @@ describe("the right button", () => {
     const { orders, press, release, RIGHT } = player([1, 2]);
     press(RIGHT, [FROM]);
     release(RIGHT, FROM);
-    expect(orders).toEqual([{ move: [1, 2], at, towards: undefined, attack: false, queue: false }]);
+    expect(orders).toEqual([
+      { move: [1, 2], at, towards: undefined, attack: false, queue: false, together: true },
+    ]);
   });
 
   test("a drag sends them to where it began, looking the way of the drag", () => {
     const { orders, right, input, view, press, release, RIGHT } = player([1, 2]);
     press(RIGHT, [FROM, SHORT, FAR]);
     expect(orders).toEqual([]);
-    expect(input.march).toEqual({ at, towards, attack: false, queue: false });
+    expect(input.march).toEqual({ at, towards, attack: false, queue: false, together: true });
     expect(input.pointer).toEqual({ x: 200, y: 200 });
     expect(right.drag, "the camera stays").toBeUndefined();
     expect([...view.names]).toEqual(["facing"]);
     release(RIGHT, FAR);
-    expect(orders).toEqual([{ move: [1, 2], at, towards, attack: false, queue: false }]);
+    expect(orders).toEqual([
+      { move: [1, 2], at, towards, attack: false, queue: false, together: true },
+    ]);
     expect(input.march).toBeUndefined();
     expect([...view.names]).toEqual([]);
   });
@@ -243,8 +251,8 @@ describe("attack-move", () => {
     expect(input.march).toMatchObject({ at, towards, attack: true });
     release(LEFT, FAR);
     expect(orders).toEqual([
-      { move: [1], at, towards: undefined, attack: true, queue: false },
-      { move: [1], at, towards, attack: true, queue: false },
+      { move: [1], at, towards: undefined, attack: true, queue: false, together: true },
+      { move: [1], at, towards, attack: true, queue: false, together: true },
     ]);
   });
 
@@ -302,6 +310,151 @@ describe("what a click would be about", () => {
     expect(input.goal?.attack).toBe(true);
     input.aim(true, false);
     expect(input.goal?.attack).toBe(false);
+  });
+});
+
+describe("a second click", () => {
+  const NEAR: Place = [204, 203];
+
+  test("on the same place tells each to go as fast as it can", () => {
+    const { orders, state, press, release, RIGHT } = player([1, 2]);
+    for (const [now, place] of [
+      [1_000, FROM],
+      [1_250, NEAR],
+      [1_500, FROM],
+    ] as const) {
+      state.now = now;
+      press(RIGHT, [place]);
+      release(RIGHT, place);
+    }
+    // It is the place of the first click, however much the hand shook.
+    expect(orders).toMatchObject([
+      { at, together: true },
+      { at, together: false },
+      { at, together: false },
+    ]);
+  });
+
+  test("that comes later or elsewhere is an order like the first", () => {
+    const { orders, state, press, release, RIGHT } = player([1, 2]);
+    for (const [now, place] of [
+      [1_000, FROM],
+      [1_100, FAR],
+      [2_000, FAR],
+    ] as const) {
+      state.now = now;
+      press(RIGHT, [place]);
+      release(RIGHT, place);
+    }
+    expect(orders).toMatchObject([{ together: true }, { together: true }, { together: true }]);
+  });
+
+  test("for others is an order like the first", () => {
+    const { orders, selection, press, release, RIGHT } = player([1, 2]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    selection.replace([3, 4]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    expect(orders).toMatchObject([{ together: true }, { move: [3, 4], together: true }]);
+  });
+
+  test("may be dragged, and then says as well which way to look", () => {
+    const { orders, input, press, release, RIGHT } = player([1, 2]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    press(RIGHT, [NEAR, FAR]);
+    expect(input.march).toEqual({ at, towards, attack: false, queue: false, together: false });
+    release(RIGHT, FAR);
+    expect(orders).toMatchObject([{ together: true }, { at, towards, together: false }]);
+  });
+
+  test("after dragging from there is an order like the first", () => {
+    const { orders, state, press, release, RIGHT } = player([1, 2]);
+    state.now = 1_000;
+    press(RIGHT, [FROM, FAR]);
+    release(RIGHT, FAR);
+    state.now = 1_100;
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    expect(orders).toMatchObject([{ towards }, { towards: undefined, together: true }]);
+  });
+
+  test("with Shift changes the order that waits", () => {
+    const { orders, press, release, RIGHT } = player([1, 2]);
+    for (const place of [FROM, NEAR]) {
+      press(RIGHT, [place], true);
+      release(RIGHT, place, true);
+    }
+    expect(orders).toMatchObject([
+      { at, queue: true, together: true },
+      { at, queue: true, together: false },
+    ]);
+  });
+
+  test("of an attack-move does the same, and keeps the selection", () => {
+    const { orders, state, selection, input, press, release, key, LEFT } = player([1, 2]);
+    state.now = 1_000;
+    key("KeyF");
+    for (const place of [FROM, NEAR]) {
+      press(LEFT, [place]);
+      release(LEFT, place);
+      state.now += 200;
+    }
+    expect(orders).toMatchObject([
+      { at, attack: true, together: true },
+      { at, attack: true, together: false },
+    ]);
+    expect(selection.units).toEqual([1, 2]);
+    expect(input.aiming).toBe(false);
+    // From then on, the button selects again.
+    state.now = 3_000;
+    press(LEFT, [FROM]);
+    release(LEFT, FROM);
+    expect(orders).toHaveLength(2);
+    expect(selection.units).toEqual([]);
+  });
+
+  test("is about the place that the sign beside the mouse is about", () => {
+    const { orders, input, state, mouse, press, release, key, LEFT } = player([1, 2]);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => state.now);
+    key("KeyF");
+    press(LEFT, [FROM]);
+    release(LEFT, FROM);
+    mouse("pointermove", ...NEAR, { button: -1, buttons: 0 });
+    // The left button still gives the order, and at the same place exactly.
+    expect(input.goal).toMatchObject({ at, attack: true });
+    press(LEFT, [NEAR]);
+    release(LEFT, NEAR);
+    expect(orders.at(-1)).toMatchObject({ at, attack: true, together: false });
+    state.now += 1_000;
+    expect(input.goal).toMatchObject({ at: { x: 20.4, z: 20.3 }, attack: false });
+    clock.mockRestore();
+  });
+
+  test("after F does not select, even if the first was on an enemy", () => {
+    const { orders, selection, press, release, key, LEFT } = player([1, 2]);
+    key("KeyF");
+    for (let i = 0; i < 2; i++) {
+      press(LEFT, [[500, 500]]);
+      release(LEFT, [500, 500]);
+    }
+    expect(orders).toMatchObject([{ attack: 9 }, { attack: 9 }]);
+    expect(selection.units).toEqual([1, 2]);
+  });
+
+  test("on an enemy or a structure is the same as the first", () => {
+    const { orders, press, release, RIGHT } = player([1]);
+    for (const place of [
+      [500, 500],
+      [720, 300],
+    ] as Place[]) {
+      for (let i = 0; i < 2; i++) {
+        press(RIGHT, [place]);
+        release(RIGHT, place);
+      }
+    }
+    expect(orders).toMatchObject([{ attack: 9 }, { attack: 9 }, { visit: [1] }, { visit: [1] }]);
   });
 });
 

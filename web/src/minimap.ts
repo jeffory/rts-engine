@@ -5,6 +5,7 @@
  */
 
 import { type AlertLog, isGrave } from "./alerts/log.ts";
+import { Again } from "./input/again.ts";
 import type { CameraPlaces } from "./input/camera-places.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
@@ -85,6 +86,8 @@ export class Minimap {
   readonly #outlined = new Float32Array(8);
   #pinged = false;
   #pointed = false;
+  /** The place of the last order, and who was selected. */
+  readonly #sent = new Again<{ at: { x: number; z: number }; version: number }>();
 
   constructor(
     view: View,
@@ -102,7 +105,7 @@ export class Minimap {
     element.append(this.#field.canvas, this.#glass.canvas);
 
     element.addEventListener("pointerdown", (event) => {
-      if (event.button === 2) player.send(this.#spot(event), event.shiftKey);
+      if (event.button === 2) this.#send(event);
       if (event.button !== 0) return;
       element.setPointerCapture(event.pointerId);
       this.#look(event);
@@ -155,6 +158,17 @@ export class Minimap {
   #spot({ clientX, clientY }: PointerEvent): { x: number; z: number } {
     const box = this.#field.canvas.getBoundingClientRect();
     return spotOn(box, clientX, clientY, this.#view.ground.size);
+  }
+
+  /** A second click on the same place lets each go as fast as it can. */
+  #send(event: PointerEvent): void {
+    const [spot, now] = [{ x: event.clientX, y: event.clientY }, event.timeStamp];
+    const { version } = this.#player.selection;
+    const first = this.#sent.of(spot, now);
+    const again = first?.version === version;
+    const at = again ? first.at : this.#spot(event);
+    this.#player.send(at, event.shiftKey, !again);
+    this.#sent.note(spot, now, { at, version });
   }
 
   #look(event: PointerEvent): void {

@@ -586,6 +586,7 @@ mod tests {
             queue,
             attack: false,
             towards_cm: None,
+            together: false,
         };
         tell(&mut w, away(queued, true));
         until(&mut w, 600, |w| {
@@ -632,6 +633,7 @@ mod tests {
                 queue: true,
                 attack: false,
                 towards_cm: None,
+                together: false,
             },
         );
         settle(&mut w, &[sappers], 2_000);

@@ -1,17 +1,19 @@
 /**
  * Selecting units and giving orders. Left button selects, right button sends.
  * Units that are sent by dragging look the way of the drag once they are there.
+ * They go together, and a second click on the same place lets each go as fast as
+ * it can.
  *
  * Browsers keep Ctrl+1 to Ctrl+8 for their own tabs, so groups are saved with
  * Shift. Ctrl works too wherever the browser lets it through.
  */
 
+import { Again, DOUBLE_MS } from "./again.ts";
 import { type FacingTarget, facing, type Ground } from "./facing.ts";
 import { type Body, type Box, bodyAt, boxBetween, EnemyPick, unitsIn } from "./pick-units.ts";
 import { DRAG_PX, type RightButton, type Spot } from "./right-button.ts";
 import type { Selection } from "./selection.ts";
 
-const DOUBLE_MS = 320;
 /** A right button that is let go sooner was a click, for which nothing is shown. */
 const AIMING_MS = 150;
 
@@ -23,6 +25,8 @@ export interface How {
   attack: boolean;
   /** After the orders already given. */
   queue: boolean;
+  /** They go as fast as the slowest of them, and get there together. */
+  together: boolean;
 }
 
 /** An order to go somewhere. */
@@ -46,6 +50,17 @@ interface Held extends Goal {
   structure: boolean;
   /** By the clock of the page. */
   since: number;
+  /** Whether it is anything but the second click on the same place. */
+  together: boolean;
+}
+
+/** An order that was given with a click. */
+interface Sent {
+  at: Ground;
+  attack: boolean;
+  button: number;
+  /** Who was selected. */
+  version: number;
 }
 
 export interface CommandTarget extends FacingTarget {
@@ -100,6 +115,7 @@ export class CommandInput {
   asksForAll = false;
   /** Whether V is. */
   #asksRange = false;
+  readonly #sent = new Again<Sent>();
   #lastClick = { unit: -1, at: 0 };
   #lastGroup = { group: -1, at: 0 };
   #mouse: Spot | undefined;
@@ -114,14 +130,17 @@ export class CommandInput {
 
   /**
    * What the next click would be about, and whether they stop to fight on their
-   * way there. While an order is being given it is about where that began. There
-   * is none while a box is drawn.
+   * way there. While an order is being given it is about where that began, and
+   * right after one it is about the same place again. There is none while a box
+   * is drawn.
    */
   get goal(): (Goal & { attack: boolean }) | undefined {
     if (this.#held) return this.#held;
     if (!this.#frame.hidden) return undefined;
-    const goal = this.#mouse && this.#goalAt(this.#mouse);
-    return goal && { ...goal, attack: this.#aiming && this.#attacks };
+    if (!this.#mouse) return undefined;
+    const sent = this.#sentAt(this.#mouse, performance.now());
+    const attack = sent?.attack ?? (this.#aiming && this.#attacks);
+    return { ...this.#goalAt(this.#mouse, sent), attack };
   }
 
   /**
@@ -130,10 +149,10 @@ export class CommandInput {
    */
   get march(): March | undefined {
     if (!this.#held || !this.#mouse) return undefined;
-    const { at, enemy, structure, attack } = this.#held;
+    const { at, enemy, structure, attack, together } = this.#held;
     if (!at || enemy !== undefined || structure) return undefined;
     const towards = facing(this.#target, at, this.#mouse);
-    return towards && { at, towards, attack, queue: this.#shift };
+    return towards && { at, towards, attack, queue: this.#shift, together };
   }
 
   /** Whether the player holds the key that shows how far they can shoot. */
@@ -183,20 +202,26 @@ export class CommandInput {
       // A tool that is in use has the left button and the keys. The right one
       // moves the camera or puts the tool away.
       if (selection.size === 0 || this.#aiming || target.busy()) return false;
-      this.#hold(event, 2, false);
+      this.#hold(event, 2, false, this.#sentWith(event, 2));
       return true;
     };
     right.dropped = (event) => this.#drop(event);
     right.clicked = (event) => {
+      const again = this.#held && !this.#held.together ? this.#held : undefined;
       this.#held = undefined;
       // A click that puts a tool away must not be taken for an order as well.
       if (this.#aiming) this.aim(false);
-      else if (!target.cancel()) this.#send(this.#goalAt(spotOf(event)), false, event.shiftKey);
+      else if (!target.cancel()) {
+        const goal = again ?? { ...this.#goalAt(spotOf(event)), together: true };
+        this.#send(goal, 2, false, event);
+      }
     };
     view.addEventListener("pointerdown", (event) => {
-      if (this.#aiming && event.button === 0) {
+      // After an order given with this button, it does not select yet.
+      const sent = this.#sentWith(event, 1);
+      if ((this.#aiming || sent) && event.button === 0) {
         view.setPointerCapture(event.pointerId);
-        this.#hold(event, 1, this.#attacks);
+        this.#hold(event, 1, sent?.attack ?? this.#attacks, sent);
         return;
       }
       if (event.button === 0 && !target.claimed()) {
@@ -250,6 +275,7 @@ export class CommandInput {
   aim(on: boolean, attack = true): void {
     this.#aiming = on && this.#selection.size > 0;
     this.#attacks = attack;
+    if (on) this.#sent.forget();
     this.#surface.classList.toggle("aiming", this.#aiming);
   }
 
@@ -317,13 +343,23 @@ export class CommandInput {
     }
   }
 
-  #goalAt(spot: Spot): Goal {
+  /** A second click is about exactly the same place as the first. */
+  #goalAt(spot: Spot, first?: Sent): Goal {
     const wall = this.#target.wallAt(spot.x, spot.y);
-    return {
-      spot,
-      at: this.#target.groundAt(spot.x, spot.y),
-      enemy: this.#enemies.at(this.#target.bodies(), spot, wall),
-    };
+    const enemy = this.#enemies.at(this.#target.bodies(), spot, wall);
+    const again = enemy === undefined ? first?.at : undefined;
+    return { spot, at: again ?? this.#target.groundAt(spot.x, spot.y), enemy };
+  }
+
+  /** The order that a click there would be the second one of. */
+  #sentAt(spot: Spot, now: number): Sent | undefined {
+    const sent = this.#sent.of(spot, now);
+    return sent?.version === this.#selection.version ? sent : undefined;
+  }
+
+  #sentWith(event: PointerEvent, button: number): Sent | undefined {
+    const sent = this.#sentAt(spotOf(event), event.timeStamp);
+    return sent?.button === button ? sent : undefined;
   }
 
   /** Where it is on the page now. The camera may have moved. */
@@ -331,12 +367,13 @@ export class CommandInput {
     return (at && this.#target.onPage(at.x, at.z)) ?? spot;
   }
 
-  #hold(event: PointerEvent, button: number, attack: boolean): void {
+  #hold(event: PointerEvent, button: number, attack: boolean, first: Sent | undefined): void {
     this.#mouse = spotOf(event);
     const { x, y } = this.#mouse;
     const structure = this.#target.wallAt(x, y) < Number.POSITIVE_INFINITY;
     const since = performance.now();
-    this.#held = { ...this.#goalAt(this.#mouse), button, attack, structure, since };
+    const goal = this.#goalAt(this.#mouse, first);
+    this.#held = { ...goal, button, attack, structure, since, together: !first };
   }
 
   /** Gives the order that the button was held down for. */
@@ -345,12 +382,23 @@ export class CommandInput {
     this.#mouse = spotOf(event);
     const [held, towards] = [this.#held, this.march?.towards];
     this.#held = undefined;
-    this.#send(held, held.attack, event.shiftKey, towards);
+    this.#send(held, held.button, held.attack, event, towards);
   }
 
-  #send(goal: Goal, attack: boolean, queue: boolean, towards?: Ground): void {
+  #send(
+    goal: Goal & { together: boolean },
+    button: number,
+    attack: boolean,
+    event: PointerEvent,
+    towards?: Ground,
+  ): void {
+    this.#sent.forget();
     if (this.#selection.size === 0) return;
-    this.#target.send(this.#selection.units, goal, { towards, attack, queue });
+    const { units, version } = this.#selection;
+    const { at, together } = goal;
+    this.#target.send(units, goal, { towards, attack, queue: event.shiftKey, together });
+    if (!at || towards) return;
+    this.#sent.note(spotOf(event), event.timeStamp, { at, attack, button, version });
   }
 
   /** The button that is held down gives no order after all. */

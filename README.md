@@ -69,7 +69,8 @@ Some things that help:
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
 | Hold H | Show the health and the group numbers of everybody |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
-| Right-click | Move. With Shift, after the orders already given |
+| Right-click | Move. Several units go together, as fast as the slowest of them. With Shift, after the orders already given |
+| Right-click twice on the same place | Each goes there as fast as it can. The same after F with two clicks of the left button, and on the minimap |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. A vehicle that is sent back, but is to go on looking ahead, drives there backwards. With Shift, after the orders already given |
 | Right-click on an enemy | Attack that unit. The route ends with a red arrowhead where they will stop and open fire, and a red sight lies around the enemy |
 | F, then click | Attack-move: stop to fight whoever they meet on the way. Drag to choose which way they look there |
@@ -98,6 +99,8 @@ Lines above the minimap say what happens outside the screen: units under attack 
 Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out.
 
 Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
+
+Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can.
 
 Units show their health while they are selected or under the mouse. A squad's bar has one part for each soldier. The dim end of a part is a wound, and the black end of the bar is those who have died. The numbers beside it are the groups that the unit is in. The mouse over a finished bunker shows two bars: the wide one with the small bunker beside it is the health of the bunker, and the one above it is that of the squad inside, with its name.
 

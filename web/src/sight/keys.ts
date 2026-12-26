@@ -19,7 +19,8 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
   {
     about: "Orders",
     keys: [
-      ["Right-click", "Move, attack, or enter a bunker"],
+      ["Right-click", "Move together, attack, or enter a bunker"],
+      ["Twice", "Each goes there as fast as it can"],
       ["Right drag", "Move and look that way. Vehicles may reverse"],
       ["Shift", "With any order: after those already given"],
       ["F, click", "Attack-move: fight whoever they meet. A drag says where to look"],

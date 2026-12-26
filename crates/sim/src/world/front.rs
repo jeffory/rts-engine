@@ -142,6 +142,7 @@ mod tests {
             queue: false,
             attack: false,
             towards_cm: way.map(|[x, z]| [to_cm[0] + x, to_cm[1] + z]),
+            together: false,
         }
     }
 
@@ -161,6 +162,7 @@ mod tests {
             queue: true,
             attack: false,
             towards_cm,
+            together: false,
         }
     }
 
@@ -409,6 +411,7 @@ mod tests {
             queue: false,
             attack: true,
             towards_cm,
+            together: false,
         };
         give(&mut w, &attack);
         until(&mut w, 400, |w| w.units()[0].halted);

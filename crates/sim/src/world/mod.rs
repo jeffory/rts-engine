@@ -11,6 +11,7 @@ mod errand;
 mod front;
 mod garrison;
 mod guns;
+mod marching;
 mod movement;
 mod orders;
 mod outlook;
@@ -169,6 +170,8 @@ pub enum Order {
         attack: bool,
         /// The way to look once there. Always of length 1.
         facing: Added<Vec2>,
+        /// The number of those who were sent there to go together.
+        group: Added<u32>,
     },
     Attack {
         target: UnitId,
@@ -252,6 +255,8 @@ pub struct World {
     units: Vec<Unit>,
     entities: Vec<Entity>,
     next_entity: u32,
+    /// How many groups were sent somewhere to go together.
+    groups: Added<u32>,
     trenches: Trenches,
     next_trench: u16,
     trench_changes: u32,
@@ -288,6 +293,7 @@ impl World {
             units: Vec::new(),
             entities: Vec::new(),
             next_entity: 0,
+            groups: Added(None),
             trenches: Trenches::default(),
             next_trench: 0,
             trench_changes: 0,
@@ -444,11 +450,12 @@ impl World {
                 queue,
                 attack,
                 towards_cm,
+                together,
             } => {
                 let units = self.obeying(player, units);
                 let to = self.clamp_to_map(Vec2::from_cm(*to_cm));
                 let facing = way_towards(*to_cm, *towards_cm);
-                self.order_move(&units, to, facing, *queue, *attack);
+                self.order_move(&units, to, facing, *queue, *attack, *together);
                 !units.is_empty()
             }
             Action::Attack {
@@ -601,7 +608,7 @@ impl World {
         let enemies = self.entities.iter().filter(hostile);
         let nearest = enemies.min_by_key(|e| ((e.pos - at).length(), e.id));
         if let Some(to) = nearest.filter(|_| charges).map(|e| e.pos) {
-            self.order_move(&[unit], to, None, false, true);
+            self.order_move(&[unit], to, None, false, true, false);
         }
         true
     }
@@ -707,6 +714,7 @@ mod tests {
                 queue,
                 attack: false,
                 towards_cm: None,
+                together: false,
             },
         )
     }

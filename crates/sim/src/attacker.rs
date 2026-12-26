@@ -1,7 +1,7 @@
 //! The computer opponent: it sends whoever has nothing to do at the enemy.
 //! It sees what a player sees and gives the same commands.
 
-use crate::command::{Action, PlayerId};
+use crate::command::{Action, PlayerId, no};
 use crate::fx::{Fx, Vec2};
 use crate::world::{Entity, World};
 use alloc::vec::Vec;
@@ -21,6 +21,10 @@ pub struct AttackerDef {
     pub player: PlayerId,
     /// Where everybody is sent first.
     pub goal_cm: [i32; 2],
+    /// Those who are sent there at the same time also get there at the same
+    /// time. See `Action::Move`.
+    #[serde(default, skip_serializing_if = "no")]
+    pub together: bool,
 }
 
 impl AttackerDef {
@@ -51,23 +55,24 @@ impl AttackerDef {
                 .min_by_key(|&&p| (p - at).length())
                 .filter(|&&p| (p - at).length() <= Fx::from_int(CHASE_M))
             {
-                orders.push(attack_move(alloc::vec![unit.id], near.to_cm()));
+                orders.push(attack_move(alloc::vec![unit.id], near.to_cm(), false));
             }
         }
         if !fresh.is_empty() {
-            orders.push(attack_move(fresh, self.goal_cm));
+            orders.push(attack_move(fresh, self.goal_cm, self.together));
         }
         orders
     }
 }
 
-fn attack_move(units: Vec<crate::command::UnitId>, to_cm: [i32; 2]) -> Action {
+fn attack_move(units: Vec<crate::command::UnitId>, to_cm: [i32; 2], together: bool) -> Action {
     Action::Move {
         units,
         to_cm,
         queue: false,
         attack: true,
         towards_cm: None,
+        together,
     }
 }
 
@@ -80,6 +85,7 @@ mod tests {
     const ATTACKER: AttackerDef = AttackerDef {
         player: PlayerId(1),
         goal_cm: [6_000, 9_000],
+        together: false,
     };
 
     fn sent(world: &World) -> Vec<(Vec<UnitId>, [i32; 2])> {
@@ -92,6 +98,7 @@ mod tests {
                     queue: false,
                     attack: true,
                     towards_cm: None,
+                    together: false,
                 } => (units, to_cm),
                 other => panic!("not an attack-move: {other:?}"),
             })
@@ -109,6 +116,27 @@ mod tests {
         assert_eq!(sent(&w), [(alloc::vec![one, two], [6_000, 9_000])]);
         go(&mut w, 1, one, [6_000, 9_000], true);
         assert_eq!(sent(&w), [(alloc::vec![two], [6_000, 9_000])]);
+    }
+
+    #[test]
+    fn they_go_at_the_speed_of_the_slowest_only_if_told_to() {
+        let mut w = field();
+        spawn(&mut w, 1, "squad", [5_000, 2_000]);
+        spawn(&mut w, 1, "tank", [7_000, 2_000]);
+        let json = r#"{"player":1,"goal_cm":[6000,9000]}"#;
+        let plain: AttackerDef = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&plain).unwrap(), json);
+        for asked in [false, true] {
+            let attacker = AttackerDef {
+                together: asked,
+                ..plain.clone()
+            };
+            let orders = attacker.orders(&w);
+            let [Action::Move { together, .. }] = orders[..] else {
+                panic!("not one move: {orders:?}");
+            };
+            assert_eq!(together, asked);
+        }
     }
 
     #[test]

@@ -64,7 +64,11 @@ const PROGRESS_MS = 500;
  */
 const CLOSE_M = 3;
 
-function actionOf(deed: Deed, queue: boolean, towards: Ground | undefined): Action {
+/** Whether it matters for them how fast the others go. */
+const isGroup = ({ does, units }: Deed): boolean =>
+  (does === "move" || does === "attack-move") && units.length > 1;
+
+function actionOf(deed: Deed, { queue, towards, together }: How): Action {
   const { units } = deed;
   switch (deed.does) {
     case "attack":
@@ -81,7 +85,8 @@ function actionOf(deed: Deed, queue: boolean, towards: Ground | undefined): Acti
     case "attack-move": {
       const way = towards && { towards_cm: centimetres(towards) };
       const attack = deed.does === "attack-move";
-      return { move: { units, to_cm: centimetres(deed.at), queue, attack, ...way } };
+      const order = { units, to_cm: centimetres(deed.at), queue, attack, ...way };
+      return { move: { ...order, together: together && isGroup(deed) } };
     }
   }
 }
@@ -249,12 +254,13 @@ export class Player {
 
   /**
    * Sends whoever is selected to a point on the map, as a right-click on the
-   * ground there would. A tool that is in use stays in use.
+   * ground there would, or a second one. A tool that is in use stays in use.
    */
-  send(at: Ground, queue: boolean): void {
+  send(at: Ground, queue: boolean, together: boolean): void {
     const ground = { at, enemy: undefined, structure: undefined };
     const under = { ...ground, trench: this.trenches.workAt(at.x, at.z) };
-    this.#give(this.selection.units, under, { towards: undefined, attack: false, queue });
+    const how = { towards: undefined, attack: false, queue, together };
+    this.#give(this.selection.units, under, how);
   }
 
   /** What is said beside the mouse about the next click. */
@@ -608,15 +614,16 @@ export class Player {
   }
 
   /** Tells units to do what a click there does. */
-  #give(units: readonly number[], under: Under, { towards, attack, queue }: How): void {
-    const deeds = this.#deedsOf(units, under, attack);
+  #give(units: readonly number[], under: Under, how: How): void {
+    const deeds = this.#deedsOf(units, under, how.attack);
     const [first] = deeds;
     if (!first) return;
     const target = first.does === "attack" ? this.#place([first.target]) : undefined;
     const at = target ?? under.structure ?? under.at;
     const fights = deeds.some(({ does }) => does === "attack" || does === "attack-move");
-    if (at) this.#view.commands.ping(at.x, at.z, fights);
-    for (const deed of deeds) this.#order(actionOf(deed, queue, towards));
+    const hurry = !how.together && deeds.some(isGroup);
+    if (at) this.#view.commands.ping(at.x, at.z, fights, hurry);
+    for (const deed of deeds) this.#order(actionOf(deed, how));
   }
 
   #order(action: Action): void {

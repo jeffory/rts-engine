@@ -37,6 +37,10 @@ pub enum Action {
         /// Once there they line up across the way to this point, and face it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         towards_cm: Option<[i32; 2]>,
+        /// They go as fast as the slowest of them, and get there together.
+        /// Otherwise each goes as fast as it can.
+        #[serde(default, skip_serializing_if = "no")]
+        together: bool,
     },
     /// Goes after one enemy unit until it is destroyed.
     Attack {
@@ -109,7 +113,7 @@ pub enum Action {
     },
 }
 
-fn no(flag: &bool) -> bool {
+pub(crate) fn no(flag: &bool) -> bool {
     !flag
 }
 
@@ -129,6 +133,7 @@ mod tests {
                 queue: true,
                 attack: false,
                 towards_cm: None,
+                together: false,
             },
         };
         let json = r#"{"tick":12,"player":1,"action":{"move":{"units":[0,3],"to_cm":[100,-200],"queue":true}}}"#;
@@ -143,6 +148,24 @@ mod tests {
         assert_eq!(serde_json::to_string(&action).unwrap(), json);
         let plain = json.replace(r#","towards_cm":[1,-90]"#, "");
         let action: Action = serde_json::from_str(&plain).unwrap();
+        assert_eq!(serde_json::to_string(&action).unwrap(), plain);
+    }
+
+    #[test]
+    fn going_together_is_written_down_only_if_they_do() {
+        let json = r#"{"move":{"units":[0],"to_cm":[1,2],"queue":false,"together":true}}"#;
+        let action: Action = serde_json::from_str(json).unwrap();
+        assert!(matches!(action, Action::Move { together: true, .. }));
+        assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        let plain = json.replace(r#","together":true"#, "");
+        let action: Action = serde_json::from_str(&plain).unwrap();
+        assert!(matches!(
+            action,
+            Action::Move {
+                together: false,
+                ..
+            }
+        ));
         assert_eq!(serde_json::to_string(&action).unwrap(), plain);
     }
 

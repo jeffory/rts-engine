@@ -859,6 +859,7 @@ mod tests {
             queue: false,
             attack,
             towards_cm: None,
+            together: false,
         };
         assert!(w.apply(PlayerId(player), &action));
     }

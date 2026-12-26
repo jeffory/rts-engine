@@ -67,6 +67,9 @@ struct Mover<'a> {
     /// Whether there is a route at all, even if the way to it is not known yet.
     routed: bool,
     speed: Fx,
+    /// It does not go faster than this, because of others who were sent there
+    /// with it.
+    pace: Fx,
     radius: Fx,
     comfort: Fx,
     steers: bool,
@@ -81,8 +84,9 @@ impl World {
     pub(super) fn move_everyone(&mut self) {
         self.plan_detours();
         let crowd = self.crowd();
+        let paces = self.paces();
         let mut next = self.entities.clone();
-        for unit in &self.units {
+        for (unit, pace) in self.units.iter().zip(paces) {
             let kind = self.data.unit(unit.kind);
             let grid = self.grid(unit.kind);
             let route = unit.route.and_then(|key| self.flows.view(key));
@@ -108,6 +112,7 @@ impl World {
                     route,
                     routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
+                    pace: pace.unwrap_or(Fx::MAX),
                     pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
@@ -343,7 +348,8 @@ impl World {
             };
         }
 
-        let mut speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
+        let speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
+        let mut speed = speed.min(mover.pace);
         let route = mover.route.filter(|_| !me.makes_way());
         let way = route.and_then(|r| r.direction(mover.grid, cell));
         let time = route.and_then(|r| r.time(cell));
@@ -428,7 +434,7 @@ impl World {
                 && forward < left
                 && sideways < clear
                 && -sideways < clear
-                && them.velocity.dot(ahead) < mover.speed / Fx::from_int(2);
+                && them.velocity.dot(ahead) < mover.speed.min(mover.pace) / Fx::from_int(2);
             if in_the_way {
                 let urgency = Fx::from_int(1) - gap / look;
                 // Both work this out from the difference between their headings,
@@ -590,7 +596,7 @@ impl World {
 }
 
 /// Distance that a time in a flow field stands for on open ground.
-fn metres(time: u32) -> Fx {
+pub(super) fn metres(time: u32) -> Fx {
     let whole = i64::from(time.min(1 << 20));
     Fx::from_raw((whole * 65_536 / i64::from(OPEN_COST * FINENESS)) as i32)
 }
@@ -635,6 +641,7 @@ mod tests {
             queue: false,
             attack: false,
             towards_cm: None,
+            together: false,
         };
         assert!(w.apply(PlayerId(player), &action));
     }
@@ -1061,6 +1068,7 @@ mod tests {
             queue: false,
             attack: false,
             towards_cm: None,
+            together: false,
         };
         assert!(!w.apply(PlayerId(0), &nobody));
         w.step();

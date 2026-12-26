@@ -150,6 +150,7 @@ mod tests {
             queue: false,
             attack,
             towards_cm: look.map(|[x, z]| [to_cm[0] + x, to_cm[1] + z]),
+            together: false,
         };
         assert!(w.apply(PlayerId(0), &action));
     }

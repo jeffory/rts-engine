@@ -332,6 +332,7 @@ mod tests {
                 queue: false,
                 attack: false,
                 towards_cm: None,
+                together: false,
             },
         }
     }

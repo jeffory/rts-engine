@@ -9,6 +9,8 @@ export type Action =
         attack?: boolean;
         /** Once there they line up across the way to this point, and face it. */
         towards_cm?: [number, number];
+        /** They go as fast as the slowest of them, and not each as fast as it can. */
+        together?: boolean;
       };
     }
   | { attack: { units: number[]; target: number; queue?: boolean } }

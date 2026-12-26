@@ -462,6 +462,7 @@ mod tests {
                     queue,
                     attack: false,
                     towards_cm: None,
+                    together: false,
                 },
             );
         }
@@ -781,6 +782,7 @@ mod tests {
                 queue: false,
                 attack: false,
                 towards_cm,
+                together: false,
             };
             assert!(w.apply(PlayerId(0), &order));
             assert_eq!(shown.len(), 7 * w.entities().len());

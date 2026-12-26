@@ -303,6 +303,45 @@ test("an order to look somewhere can be queued, taken back, or be an attack-move
   expect(problems).toEqual([]);
 });
 
+test("those sent together stay together, until a second click lets each go", async ({ page }) => {
+  const problems = await sandbox(page);
+  const { squads, tank } = await own(page);
+  const units = [squads.at(-1) ?? -1, tank].sort((a, b) => a - b);
+  await page.evaluate((units) => window.rts?.select(units), units);
+  const before = (await orders(page)).length;
+  const { x, y } = await onPage(page, [100, 180]);
+  const sent = async () => (await orders(page)).slice(before).map(({ move }) => move);
+
+  await page.mouse.click(x, y, { button: "right" });
+  const plain = await sent();
+  expect(plain).toMatchObject([{ units, together: true }]);
+  expect(plain[0]).not.toHaveProperty("attack");
+  // Later on, the same click is nothing special.
+  await page.waitForTimeout(500);
+  await page.mouse.click(x, y, { button: "right" });
+  expect(await sent()).toMatchObject([{ together: true }, { together: true }]);
+
+  await page.waitForTimeout(500);
+  await page.mouse.dblclick(x, y, { button: "right" });
+  const [, , first, second] = await sent();
+  expect(first).toMatchObject({ units, together: true });
+  expect(second).toMatchObject({ units, queue: false });
+  expect(second).not.toHaveProperty("together");
+  expect(second?.to_cm).toEqual(first?.to_cm);
+
+  // An attack-move is given with the other button, which must not select now.
+  await page.waitForTimeout(500);
+  await page.keyboard.press("f");
+  await page.mouse.dblclick(x, y);
+  const [attack, hurry] = (await sent()).slice(4);
+  expect(attack).toMatchObject({ units, attack: true, together: true });
+  expect(hurry).toMatchObject({ units, attack: true, to_cm: attack?.to_cm });
+  expect(hurry).not.toHaveProperty("together");
+  expect(await selected(page)).toEqual(units);
+  await expect(page.locator("#view")).not.toHaveClass(/aiming/);
+  expect(problems).toEqual([]);
+});
+
 test("the camera can be moved while a direction is drawn", async ({ page }) => {
   const problems = await sandbox(page);
   const { squads } = await own(page);
