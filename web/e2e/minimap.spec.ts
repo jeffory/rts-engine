@@ -41,6 +41,32 @@ function layer(page: Page, which: "field" | "outline"): Promise<Layer> {
   }, which);
 }
 
+/**
+ * The colours at some points of the field in every frame, for longer than it
+ * takes to blink once. Looking from outside takes about as long as a blink, so
+ * it can come at the same moment of it each time.
+ */
+function watch(page: Page, points: readonly Point[], size = 256): Promise<number[][][]> {
+  return page.evaluate(
+    async ([points, size]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#minimap canvas");
+      if (!canvas) throw new Error("there is no minimap");
+      const { width: side } = canvas;
+      const copy = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+      const at = (metres: number) => Math.floor((metres / size) * side);
+      const seen: number[][][] = [];
+      for (const start = performance.now(); performance.now() - start < 800; ) {
+        await new Promise((done) => requestAnimationFrame(done));
+        copy?.clearRect(0, 0, side, side);
+        copy?.drawImage(canvas, 0, 0);
+        seen.push(points.map(([x, z]) => [...(copy?.getImageData(at(x), at(z), 1, 1).data ?? [])]));
+      }
+      return seen;
+    },
+    [points, size] as const,
+  );
+}
+
 /** Red, green, blue and alpha at a point on the map. The ground is clear glass. */
 function pixel({ side, data }: Layer, [x, z]: Point, size = 256): number[] {
   const at = (metres: number) => Math.floor((metres / size) * side);
@@ -112,18 +138,14 @@ test("a bunker and the post are marked, and whose the bunker is", async ({ page 
   const held = async () => layer(page, "field");
   expect(isOurs(pixel(await held(), corner))).toBe(true);
   // Those inside are being shot at, so a red ring around it blinks.
-  const ring = async () => {
-    const field = await held();
-    const reach = (8.5 / field.side) * 256;
-    return Array.from({ length: 12 }, (_, i) => {
-      const turn = (i * Math.PI) / 6;
-      return pixel(field, [128 + reach * Math.sin(turn), 128 + reach * Math.cos(turn)]);
-    }).filter(isTheirs).length;
-  };
-  // Looks at another moment of the blinking each time.
-  const blinking = { intervals: [70] };
-  await expect.poll(ring, blinking).toBeGreaterThan(8);
-  await expect.poll(ring, blinking).toBe(0);
+  const reach = (8.5 / (await held()).side) * 256;
+  const around = Array.from({ length: 12 }, (_, i): Point => {
+    const turn = (i * Math.PI) / 6;
+    return [128 + reach * Math.sin(turn), 128 + reach * Math.cos(turn)];
+  });
+  const red = (await watch(page, around)).map((colours) => colours.filter(isTheirs).length);
+  expect(Math.max(...red)).toBeGreaterThan(8);
+  expect(Math.min(...red)).toBe(0);
 
   await openAt(page, "hold-the-gap", 1);
   await redrawn(page);
