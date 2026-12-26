@@ -1,0 +1,230 @@
+{
+  "name": "more-building",
+  "seed": 1,
+  "seeds": 8,
+  "ticks": 3600,
+  "map": {
+    "size_m": 256
+  },
+  "truce": true,
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        12800,
+        15000
+      ]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [
+        6000,
+        20000
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "player": 0,
+      "kind": "bunker",
+      "at_cm": [
+        11600,
+        13800
+      ],
+      "towards_cm": [
+        11600,
+        0
+      ],
+      "percent": 50
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [
+            1
+          ],
+          "kind": "bunker",
+          "at_cm": [
+            14000,
+            12800
+          ],
+          "towards_cm": [
+            14000,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [
+            1
+          ],
+          "kind": "bunker",
+          "at_cm": [
+            15200,
+            12000
+          ],
+          "towards_cm": [
+            15200,
+            0
+          ],
+          "queue": true
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "dig": {
+          "units": [
+            1
+          ],
+          "line_cm": [
+            [
+              11400,
+              11000
+            ],
+            [
+              12600,
+              10600
+            ]
+          ],
+          "queue": true
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [
+            1
+          ],
+          "kind": "bunker",
+          "at_cm": [
+            18000,
+            12800
+          ],
+          "towards_cm": [
+            18000,
+            0
+          ],
+          "queue": true
+        }
+      }
+    },
+    {
+      "tick": 6,
+      "player": 0,
+      "action": {
+        "stop": {
+          "units": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "player": 0,
+      "action": {
+        "build": {
+          "units": [
+            0
+          ],
+          "kind": "bunker",
+          "at_cm": [
+            12800,
+            12800
+          ],
+          "towards_cm": [
+            12800,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "standing": {
+        "at_cm": [
+          12800,
+          12800
+        ],
+        "standing": true
+      }
+    },
+    {
+      "standing": {
+        "at_cm": [
+          14000,
+          12800
+        ],
+        "standing": true
+      }
+    },
+    {
+      "standing": {
+        "at_cm": [
+          15200,
+          12000
+        ],
+        "standing": true
+      }
+    },
+    {
+      "ground_depth": {
+        "at_cm": [
+          12000,
+          10800
+        ],
+        "min_cm": 160,
+        "max_cm": 160
+      }
+    },
+    {
+      "standing": {
+        "at_cm": [
+          18000,
+          12800
+        ],
+        "standing": false
+      }
+    },
+    {
+      "whole": {
+        "at_cm": [
+          11600,
+          13800
+        ],
+        "whole": false
+      }
+    },
+    {
+      "units_near": {
+        "units": [
+          1
+        ],
+        "at_cm": [
+          6000,
+          20000
+        ],
+        "radius_cm": 1000
+      }
+    },
+    "all_idle"
+  ]
+}

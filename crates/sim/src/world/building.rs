@@ -6,6 +6,7 @@ use crate::crowd::Circle;
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
+use alloc::vec::Vec;
 
 /// Close enough to the walls to work on them.
 const REACH_CM: i32 = 250;
@@ -96,6 +97,15 @@ impl World {
         Some(self.structures[at].id)
     }
 
+    /// Leaves a structure with a part of its health, before the battle begins.
+    pub fn wear_down(&mut self, id: StructureId, percent: i32) {
+        if let Some(s) = self.structures.iter_mut().find(|s| s.id == id) {
+            let whole = self.data.structure(s.kind).health;
+            let left = i64::from(whole.raw()) * i64::from(percent) / 100;
+            s.health = Fx::from_raw(left as i32);
+        }
+    }
+
     pub(super) fn abandon_structure(&mut self, owner: PlayerId, id: StructureId) -> bool {
         let before = self.structures.len();
         self.structures
@@ -111,15 +121,24 @@ impl World {
             .is_some_and(|s| s.health < self.data.structure(s.kind).health)
     }
 
+    /// Where this kind of unit can stand to work on a structure.
+    pub(super) fn places_around(
+        &self,
+        s: &Structure,
+        kind: UnitKindId,
+    ) -> impl Iterator<Item = Vec2> {
+        let def = self.data.structure(s.kind);
+        let (out, apart) = (Fx::from_cm(OUTSIDE_CM), Fx::from_cm(APART_CM));
+        let grid = self.grid(kind);
+        let places = s.site.around(def, out, apart).into_iter();
+        places.filter(|&p| grid.fits(grid.cell_at(p)))
+    }
+
     /// Gives every member of a unit a place at the walls, near where they are.
     pub(super) fn surround(&mut self, unit: usize, id: StructureId) {
         let Some(s) = self.structure(id) else { return };
-        let def = self.data.structure(s.kind);
-        let (out, apart) = (Fx::from_cm(OUTSIDE_CM), Fx::from_cm(APART_CM));
         let kind: UnitKindId = self.units[unit].kind;
-        let grid = self.grid(kind);
-        let mut places = s.site.around(def, out, apart);
-        places.retain(|&p| grid.fits(grid.cell_at(p)));
+        let places: Vec<Vec2> = self.places_around(s, kind).collect();
         let mut claims = self.claims(&[unit]);
         let radius = self.data.unit(kind).radius;
         for m in 0..self.units[unit].members.len() {
@@ -147,7 +166,7 @@ impl World {
             e.building = false;
         }
         for i in 0..self.units.len() {
-            let Some(&Order::Build { structure }) = self.units[i].orders.front() else {
+            let Some(&Order::Build { structure, .. }) = self.units[i].orders.front() else {
                 continue;
             };
             let Some(s) = self.structures.iter().position(|s| s.id == structure) else {

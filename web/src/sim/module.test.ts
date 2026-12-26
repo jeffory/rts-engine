@@ -201,6 +201,7 @@ describe("SimModule", () => {
     expect(decodeWork(sim.query({ work: { unit: 0 } }))).toEqual({
       percent: plan?.percent,
       mending: false,
+      another: false,
     });
   });
 

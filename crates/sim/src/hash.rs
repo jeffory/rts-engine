@@ -23,6 +23,15 @@ impl<T: Hash> Hash for Added<T> {
     }
 }
 
+/// A number in the data that replays from before know nothing of. It is never
+/// hashed itself, so whoever uses it puts it into the state as well.
+#[derive(Clone, Copy, Debug)]
+pub struct Unhashed<T>(pub T);
+
+impl<T> Hash for Unhashed<T> {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
+}
+
 /// Every write is widened to 64 bits. Slices of integers reach `write` as raw
 /// bytes, which is safe because WASM and all our native targets are
 /// little-endian.
@@ -120,6 +129,14 @@ mod tests {
         assert_eq!(with(None), state_hash(&(7u32, 9u32)));
         assert_ne!(with(Some(0u32)), with(None));
         assert_ne!(with(Some(0u32)), with(Some(1)));
+    }
+
+    #[test]
+    fn an_unhashed_field_never_counts() {
+        assert_eq!(
+            state_hash(&(7u32, Unhashed(8u32), 9u32)),
+            state_hash(&(7u32, 9u32))
+        );
     }
 
     #[test]

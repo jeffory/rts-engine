@@ -64,7 +64,8 @@
       ]
     ],
     "can_garrison": true,
-    "can_build": true
+    "can_build": true,
+    "goes_on_cm": 4000
   },
   "mortar_squad": {
     "members": 3,

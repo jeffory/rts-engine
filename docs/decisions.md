@@ -613,6 +613,39 @@ Known limits:
 
 **The volume is kept apart from what shows it.** `Volume` holds the setting, remembers it and tells whoever watches. The button at the top right is a plain one for now, and the new interface can replace it without touching the sound.
 
+## Engineers go on by themselves
+
+**Whoever has finished building or digging goes on to unfinished bunkers and trenches nearby, and whoever was sent to repair goes on to damaged bunkers.** The project owner decided this, and that nobody changes from one to the other by themselves. So builders leave a damaged bunker alone, even right beside them.
+
+**An order now says whether it is a repair.** Building and repairing are still the same work. But a bunker that is finished in the meantime looks the same as one that was damaged, so the order has to remember what the player meant.
+
+**A squad remembers the last work that a player sent it to, and forgets it with any other order.** That is all there is to it: a squad that was told to stop, to move or to go inside has nothing to go on from, and stays. A queued move after a bunker works like that too.
+
+**They stay ready for more, and do not only look once.** A squad that finds nothing goes to work that turns up later, such as a bunker that is hit again or a trench that is planned beside it. The alternative was to end it as soon as nothing is left. Then a repair squad would stand beside a bunker that was hit ten seconds too late, and this is just what the player should not have to notice.
+
+**Nearby is 40 metres from where the player sent them** (`goes_on_cm` in `data/units.json`). It is not measured from the last thing they built, or they would wander across the map. From a trench it is measured along all of it. A trench counts if any unfinished part of it is that close, and is then dug to its end.
+
+**Work is under fire while an enemy has it in range who shot at somebody on our side, or was shot at, in the last 20 seconds.** Squads already remember those enemies and forget them when they are dead, so this costs nothing new. It works for places where nobody is at the moment, and the last thing a dead squad saw counts as well. Counting shots that land near the work was the other choice. It would call a bunker quiet as soon as the squad there had run away.
+
+**They leave what they found themselves if they are shot at there, and an order from the player holds under fire.** They stop where they are and take cover like anybody without orders. When the enemy is dead or has not been seen for 20 seconds, they go back.
+
+**Free squads go where the fewest others work, and of that to the nearest.** So they spread first, and help each other when there is less work than squads. They look one after the other, never all at the same moment. Nobody changes to something else before the work is finished, so two squads cannot swap places. No more go to a bunker than there is room for around its walls.
+
+**An order given with Shift comes after what they found.** They seem to be at work like any other squad, and Shift means "after that". Any other order takes them away at once.
+
+**The line that says what a squad does calls it another one:** "Building another bunker, 40%". The hammer or the spade on the portrait and the route are the same as for an order.
+
+**A free squad looks once a second, and only if it was sent to work before.** In that second it stands still, which looks like looking round. In `big-battle` a tick takes as long as before. With 25 free squads added to it, and 30 trenches near them that they cannot get to, it takes 1.05 ms instead of 1.03.
+
+**Replays without building and digging stay valid.** What squads remember counts in the hash only for those who have something to remember. The new number in the data does not count by itself, but only once a squad uses it. In the scenarios only `bunker-build`, `digging` and `gap-held` have other hashes than before.
+
+**Two scenarios check it:** in `more-building` a squad with one order finishes three bunkers and a trench, and leaves alone a damaged bunker and a plan that is too far away. In `more-repairs` a squad with one order mends four bunkers and does not touch an unfinished one.
+
+Known limits:
+
+- Nearby is a straight line. Work behind a cliff is reached by any way round, however long.
+- An enemy who has not fired yet, and whom nobody has shot at, does not count. The first shots make them stop.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

@@ -11,7 +11,12 @@ pub const DATA: &str = r#"{
             "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["rifle", 4]], "digs_cm_s": 40,
-            "can_build": true, "can_garrison": true
+            "can_build": true, "goes_on_cm": 4000, "can_garrison": true
+        },
+        "moles": {
+            "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "digs_cm_s": 40,
+            "goes_on_cm": 4000
         },
         "gunners": {
             "members": 3, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,

@@ -143,8 +143,21 @@ describe("what a unit is said to do", () => {
   test("work has a percentage, and mending has a word of its own", () => {
     const digging = unit({ order: Order.Dig, flags: FLAG.working });
     const building = unit({ order: Order.Build, flags: FLAG.working });
-    expect(doing(digging, { percent: 43, mending: false })).toBe("Digging a trench, 43%");
-    expect(doing(building, { percent: 64, mending: true })).toBe("Mending a bunker, 64%");
+    expect(doing(digging, { percent: 43, mending: false, another: false })).toBe(
+      "Digging a trench, 43%",
+    );
+    expect(doing(building, { percent: 64, mending: true, another: false })).toBe(
+      "Mending a bunker, 64%",
+    );
+  });
+
+  test("work that nobody sent them to is called another one", () => {
+    const digging = unit({ order: Order.Dig, flags: FLAG.working });
+    const building = unit({ order: Order.Build, flags: FLAG.working });
+    const found = { percent: 5, another: true };
+    expect(doing(digging, { ...found, mending: false })).toBe("Digging another trench, 5%");
+    expect(doing(building, { ...found, mending: false })).toBe("Building another bunker, 5%");
+    expect(doing(building, { ...found, mending: true })).toBe("Mending another bunker, 5%");
   });
 
   test("riflemen without orders are not idle, they hold their ground", () => {

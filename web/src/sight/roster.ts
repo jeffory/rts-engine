@@ -47,6 +47,8 @@ export interface Progress {
   percent: number;
   /** It was finished before. */
   mending: boolean;
+  /** Nobody told it to: it went on to this by itself. */
+  another: boolean;
 }
 
 export class Roster {
@@ -151,11 +153,12 @@ export function doing(state: UnitState, progress?: Progress): string {
   if (state.pinned) return `Pinned down${where}`;
   if (state.struck) return `Under fire${where}`;
   const share = progress ? `, ${progress.percent}%` : "";
+  const which = progress?.another ? "another" : "a";
   switch (state.order) {
     case Order.Dig:
-      return `Digging a trench${share}`;
+      return `Digging ${which} trench${share}`;
     case Order.Build:
-      return `${progress?.mending ? "Mending" : "Building"} a bunker${share}`;
+      return `${progress?.mending ? "Mending" : "Building"} ${which} bunker${share}`;
     case Order.Enter:
       return "Going into a bunker";
     case Order.Move:

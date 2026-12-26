@@ -5,7 +5,7 @@ use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
 use crate::map::MapDef;
-use crate::structure::Site;
+use crate::structure::{Site, Structure};
 use crate::world::{Arrival, Entity, HoldDef, Outcome, World};
 use alloc::format;
 use alloc::string::String;
@@ -60,6 +60,10 @@ fn one() -> u32 {
     1
 }
 
+fn a_hundred() -> i32 {
+    100
+}
+
 fn always() -> [u32; 2] {
     [100, 100]
 }
@@ -86,6 +90,9 @@ pub struct StructurePlacement {
     pub kind: String,
     pub at_cm: [i32; 2],
     pub towards_cm: [i32; 2],
+    /// How much of its health is left.
+    #[serde(default = "a_hundred")]
+    pub percent: i32,
 }
 
 /// Something that must hold when the run ends.
@@ -124,6 +131,8 @@ pub enum Assertion {
     Garrisoned { units: Vec<UnitId> },
     /// Whether there is a finished structure at a point.
     Standing { at_cm: [i32; 2], standing: bool },
+    /// Whether there is one that is not even damaged.
+    Whole { at_cm: [i32; 2], whole: bool },
     /// Each of these units is pinned down, or dead.
     Stopped { units: Vec<UnitId> },
     /// What the ground keeps off the members of a unit when someone standing at
@@ -154,11 +163,15 @@ impl Scenario {
                 .find_structure(name)
                 .ok_or_else(|| format!("scenario: no structure called {name}"))?;
             let [at, towards] = [structure.at_cm, structure.towards_cm].map(Vec2::from_cm);
-            world
+            let id = world
                 .place_structure(structure.player, kind, Site::new(at, towards))
                 .ok_or_else(|| {
                     format!("scenario: no room for a {name} at {:?}", structure.at_cm)
                 })?;
+            if !(1..=100).contains(&structure.percent) {
+                return Err(format!("scenario: {name}: percent must be 1 to 100"));
+            }
+            world.wear_down(id, structure.percent);
         }
         let find = |name: &str| {
             data.find_unit(name)
@@ -228,12 +241,11 @@ impl Assertion {
                 members.peek().is_some() && members.all(|e| e.berth.is_some())
             }),
             Assertion::Standing { at_cm, standing } => {
-                let at = Vec2::from_cm(*at_cm);
-                let here = world.structures().iter().any(|s| {
-                    let kind = world.data().structure(s.kind);
-                    s.finished && s.site.distance(kind, at) == Fx::ZERO
-                });
-                here == *standing
+                finished_at(world, *at_cm).is_some() == *standing
+            }
+            Assertion::Whole { at_cm, whole } => {
+                let here = finished_at(world, *at_cm);
+                here.is_some_and(|s| s.health == world.data().structure(s.kind).health) == *whole
             }
             Assertion::Stopped { units } => units.iter().all(|id| {
                 let unit = world.units().get(usize::from(id.0));
@@ -261,6 +273,14 @@ impl Assertion {
             }
         }
     }
+}
+
+fn finished_at(world: &World, at_cm: [i32; 2]) -> Option<&Structure> {
+    let at = Vec2::from_cm(at_cm);
+    world.structures().iter().find(|s| {
+        let kind = world.data().structure(s.kind);
+        s.finished && s.site.distance(kind, at) == Fx::ZERO
+    })
 }
 
 #[cfg(test)]
@@ -348,6 +368,33 @@ mod tests {
         assert!(!holds(&world, &away.replace("3000", "5000")));
         let open = r#"{"protected":{"unit":0,"from_cm":[5000,9000],"min_percent":1}}"#;
         assert!(!holds(&world, open));
+    }
+
+    #[test]
+    fn a_structure_can_be_damaged_from_the_start() {
+        let at = |x: i32, more: &str| {
+            alloc::format!(
+                r#"{{"player":0,"kind":"hut","at_cm":[{x},5000],"towards_cm":[{x},0]{more}}}"#
+            )
+        };
+        let (sound, damaged) = (at(5_000, ""), at(9_000, r#","percent":40"#));
+        let data = GameData::from_json(DATA).unwrap();
+        let build = |list: &str| {
+            let body = alloc::format!(r#""units":[],"structures":[{list}]"#);
+            scenario(&body).unwrap().build(&data, 1)
+        };
+        let world = build(&alloc::format!("{sound},{damaged}")).unwrap();
+        assert_eq!(world.structures()[1].health, Fx::from_int(160));
+        let holds = |x: i32, whole: bool| {
+            let json = alloc::format!(r#"{{"whole":{{"at_cm":[{x},5000],"whole":{whole}}}}}"#);
+            serde_json::from_str::<Assertion>(&json)
+                .unwrap()
+                .holds(&world)
+        };
+        assert!(holds(5_000, true) && !holds(5_000, false));
+        assert!(holds(9_000, false) && !holds(9_000, true));
+        assert!(holds(7_000, false), "nothing is there");
+        assert!(build(&at(5_000, r#","percent":0"#)).is_err());
     }
 
     #[test]

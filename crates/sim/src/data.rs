@@ -2,6 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::fx::{Fx, Turn};
+use crate::hash::Unhashed;
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
 use crate::structure::{StructureDef, StructureKind, StructureKindId};
@@ -57,6 +58,11 @@ struct UnitDef {
     /// Can put up structures and mend them.
     #[serde(default)]
     can_build: bool,
+    /// When it has dug or built what it was told to, it goes on by itself to
+    /// more of that, this close to where it was sent. The same goes for
+    /// mending. Units without this wait to be told.
+    #[serde(default)]
+    goes_on_cm: i32,
     /// Can go into structures.
     #[serde(default)]
     can_garrison: bool,
@@ -115,6 +121,8 @@ pub struct UnitKind {
     /// In metres. Zero if it cannot dig.
     pub digs_per_tick: Fx,
     pub can_build: bool,
+    /// Zero if it does not go on to more work by itself.
+    pub goes_on: Unhashed<Fx>,
     pub can_garrison: bool,
     pub leaves_wreck: bool,
     /// Zero if it does not charge.
@@ -188,6 +196,9 @@ impl GameData {
                     "unit data: {name}: digs_cm_s must be 0 to 400, and charges_cm 0 to 4000"
                 ));
             }
+            if !(0..=10_000).contains(&def.goes_on_cm) {
+                return Err(format!("unit data: {name}: goes_on_cm must be 0 to 10000"));
+            }
             if positive.iter().any(|&v| v <= 0) || def.speed_cm_s > fastest * 6 / 5 {
                 return Err(format!(
                     "unit data: {name}: members and sizes must be positive, and speed_cm_s at most {}",
@@ -226,6 +237,7 @@ impl GameData {
                 spacing: Fx::from_cm(def.spacing_cm),
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
                 can_build: def.can_build,
+                goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
                 leaves_wreck: def.leaves_wreck,
                 charge: Fx::from_cm(def.charges_cm),
@@ -351,6 +363,16 @@ mod tests {
         assert_eq!(turret(slow), Ok(true));
         let bad = r#""members":1,"movement":"foot","turret_deg_s":-1"#;
         assert!(turret(bad).unwrap_err().contains("turret_deg_s"));
+    }
+
+    #[test]
+    fn going_on_to_more_work_is_optional_and_has_a_limit() {
+        let reach = |fields: &str| with_unit(fields).map(|d| d.unit(0).goes_on.0);
+        assert_eq!(reach(r#""members":1,"movement":"foot""#), Ok(Fx::ZERO));
+        let near = r#""members":1,"movement":"foot","goes_on_cm":4000"#;
+        assert_eq!(reach(near), Ok(Fx::from_int(40)));
+        let far = r#""members":1,"movement":"foot","goes_on_cm":10001"#;
+        assert!(reach(far).unwrap_err().contains("goes_on_cm"));
     }
 
     #[test]

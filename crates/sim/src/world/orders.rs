@@ -177,6 +177,9 @@ impl World {
             .copied()
             .filter(|&i| self.units[i].orders.len() == 1)
             .collect();
+        for &i in &starting {
+            self.begin_errand(i);
+        }
         self.begin_orders(&starting);
     }
 
@@ -223,7 +226,7 @@ impl World {
                     Some(at) => (self.way_in(target, start).unwrap_or(at), Vec2::ZERO),
                     None => continue,
                 },
-                Order::Build { structure } | Order::Enter { structure } => {
+                Order::Build { structure, .. } | Order::Enter { structure } => {
                     let Some(s) = self.structure(structure) else {
                         continue;
                     };
@@ -263,7 +266,7 @@ impl World {
                     let e = self.index_of(self.units[i].members[m]);
                     self.entities[e].head_for(Some(middle));
                 }
-            } else if let Order::Build { structure } = order {
+            } else if let Order::Build { structure, .. } = order {
                 self.surround(i, structure);
             } else if let Some(structure) = stormed {
                 self.surround(i, structure);
@@ -432,7 +435,7 @@ impl World {
                 let plan = self.plan(trench)?;
                 Some((percent_dug(&self.terrain, &plan.sections), false))
             }
-            Order::Build { structure } => {
+            Order::Build { structure, .. } => {
                 let structure = self.structure(structure)?;
                 let kind = self.data.structure(structure.kind);
                 Some((kind.percent(structure.health), structure.finished))
@@ -452,7 +455,7 @@ impl World {
             let done = match unit.orders.front() {
                 None => false,
                 Some(&Order::Attack { target }) => self.place_of(target).is_none(),
-                Some(&Order::Build { structure }) => !self.needs_work(structure),
+                Some(&Order::Build { structure, .. }) => !self.needs_work(structure),
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
@@ -460,10 +463,13 @@ impl World {
             };
             if done {
                 let unit = &mut self.units[i];
-                unit.orders.pop_front();
+                let over = unit.orders.pop_front();
                 unit.inside = None;
                 (unit.arrived, unit.cover_from) = (true, 0);
                 next.push(i);
+                if let Some(over) = over {
+                    self.end_errand(i, &over);
+                }
             }
         }
         if !next.is_empty() {
@@ -500,7 +506,7 @@ impl World {
             Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.place_of(*target),
             Order::Dig { trench } => Some(self.plan(*trench)?.sections.last()?.at),
-            Order::Build { structure } | Order::Enter { structure } => {
+            Order::Build { structure, .. } | Order::Enter { structure } => {
                 let s = self.structure(*structure)?;
                 Some(s.site.door(self.data.structure(s.kind)))
             }

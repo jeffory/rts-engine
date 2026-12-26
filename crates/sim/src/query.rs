@@ -23,8 +23,9 @@ pub enum Query {
     Structures,
     /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
     Battle,
-    /// How much of what a unit was told to dig or to build is done, in percent,
-    /// and 1 if it was finished before. Nothing if it does neither.
+    /// How much of what a unit digs or builds is done, in percent, then 1 if it
+    /// was finished before, and 2 more if the unit found it by itself. Nothing
+    /// if it does neither.
     Work { unit: UnitId },
     /// Whether a structure can be put here: 1 or 0, then the height of its
     /// floor in centimetres.
@@ -89,7 +90,8 @@ pub fn answer(world: &World, query: &Query, out: &mut Vec<i32>) {
         Query::Battle => write_battle(world, out),
         Query::Work { unit } => {
             if let Some((percent, mending)) = world.work_done(*unit) {
-                out.extend([percent, i32::from(mending)]);
+                let found = i32::from(world.has_gone_on(*unit));
+                out.extend([percent, i32::from(mending) | found << 1]);
             }
         }
         Query::SitePreview {
@@ -356,6 +358,33 @@ mod tests {
         let percent = w.data().structure(built.kind).percent(built.health);
         assert!(percent > 0 && ask(&w) == [percent, 0]);
         assert!(ask(&field()).is_empty(), "nobody has this number");
+    }
+
+    #[test]
+    fn work_that_they_found_by_themselves_is_marked() {
+        let mut w = field();
+        let other = spawn(&mut w, 0, "sappers", [1_000, 12_000]);
+        let unit = spawn(&mut w, 0, "sappers", [4_000, 5_000]);
+        for (by, x) in [(other, 6_000), (unit, 4_000)] {
+            let build = Action::Build {
+                units: alloc::vec![by],
+                kind: "hut".into(),
+                at_cm: [x, 4_000],
+                towards_cm: [x, 0],
+                queue: false,
+            };
+            assert!(w.apply(PlayerId(0), &build));
+        }
+        let units = alloc::vec![other];
+        w.apply(PlayerId(0), &Action::Stop { units });
+        let marks = |w: &World| {
+            let mut out = Vec::new();
+            answer(w, &Query::Work { unit }, &mut out);
+            out.get(1).copied()
+        };
+        until(&mut w, 600, |w| w.structures()[1].finished);
+        assert_eq!(marks(&w), None);
+        until(&mut w, 60, |w| marks(w) == Some(2));
     }
 
     #[test]

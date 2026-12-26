@@ -2,7 +2,7 @@
 
 use super::orders::heading;
 use super::{Order, Unit, World};
-use crate::command::UnitId;
+use crate::command::{PlayerId, UnitId};
 use crate::crowd::{Circle, Crowd};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
@@ -69,6 +69,18 @@ impl World {
             at,
             seen,
         });
+    }
+
+    /// The enemies who lately fought with anybody on a player's side, the dead
+    /// included: where they were seen last, and how far they can reach.
+    pub(super) fn known_enemies(&self, owner: PlayerId) -> impl Iterator<Item = (Vec2, Fx)> {
+        let mine = move |u: &&Unit| u.owner == owner;
+        let threats = self.units.iter().filter(mine).flat_map(|u| &u.threats);
+        threats.map(|t| {
+            let kind = self.data.unit(self.units[usize::from(t.unit.0)].kind);
+            let ranges = kind.weapons.iter().map(|&w| self.data.weapon(w).range);
+            (t.at, ranges.max().unwrap_or(Fx::ZERO).max(kind.charge))
+        })
     }
 
     /// Where fire is to be expected from, with the height it comes from.

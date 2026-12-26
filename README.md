@@ -84,6 +84,8 @@ Units show their health while they are selected or under the mouse. A squad's ba
 
 Every unfinished trench and bunker of yours has a ring above it that fills up as the work goes on. With engineers selected, a hammer or a spade beside the mouse means that a right-click sends them to work there.
 
+Engineers who have finished a bunker or a trench go on by themselves to whatever else is unfinished within 40 metres of where you sent them. Those you sent to repair go on to other damaged bunkers. They keep away from work that is under fire until it is quiet. To make them stay where they are, press X or move them.
+
 With infantry selected, dots at the cursor show where each soldier would take position. The greener and fuller the dot, the better the cover. Soldiers who were told which way to look seek cover against that side, and machine guns are set up facing it.
 
 Development builds have a panel above the minimap with overlays and, in the `sandbox` scenario, a choice of shells and units of either side to drop with a click. Creatures attack as soon as they land.

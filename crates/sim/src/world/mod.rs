@@ -5,6 +5,7 @@ mod building;
 mod charge;
 mod combat;
 mod digging;
+mod errand;
 mod front;
 mod garrison;
 mod movement;
@@ -32,6 +33,7 @@ use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use combat::Shell;
+use errand::Errand;
 use front::Front;
 use orders::Spot;
 use tactics::Threat;
@@ -151,6 +153,8 @@ pub enum Order {
     },
     Build {
         structure: StructureId,
+        /// They were sent to mend it. It was finished before.
+        mends: bool,
     },
     Enter {
         structure: StructureId,
@@ -173,6 +177,7 @@ pub struct Unit {
     /// Where it was sent. Its members look for cover close to this.
     post: Vec2,
     front: Added<Front>,
+    errand: Added<Errand>,
     /// How frightened it is, from 0 to 1000. See `SUPPRESSED` and `PINNED`.
     pub suppression: i32,
     pub pinned: bool,
@@ -368,6 +373,7 @@ impl World {
             diverted: false,
             post: at,
             front: Added(None),
+            errand: Added(None),
             suppression: 0,
             pinned: false,
             fired_on: 0,
@@ -420,6 +426,7 @@ impl World {
                 for &unit in &units {
                     self.units[unit].orders.clear();
                     self.units[unit].front = Added(None);
+                    self.units[unit].errand = Added(None);
                 }
                 self.begin_orders(&units);
                 !units.is_empty()
@@ -468,7 +475,8 @@ impl World {
                 let Some(structure) = self.plan_structure(player, kind, site) else {
                     return false;
                 };
-                self.give(&units, *queue, |_| Order::Build { structure });
+                let mends = false;
+                self.give(&units, *queue, |_| Order::Build { structure, mends });
                 true
             }
             Action::ResumeBuilding {
@@ -481,7 +489,8 @@ impl World {
                 if units.is_empty() || !self.needs_work(structure) {
                     return false;
                 }
-                self.give(&units, *queue, |_| Order::Build { structure });
+                let mends = self.structure(structure).is_some_and(|s| s.finished);
+                self.give(&units, *queue, |_| Order::Build { structure, mends });
                 true
             }
             Action::AbandonStructure { structure } => self.abandon_structure(player, *structure),
@@ -586,6 +595,7 @@ impl World {
         self.check_routes(&finished);
         self.watch_fronts();
         self.think();
+        self.go_on();
         self.use_doors();
         self.move_everyone();
         self.dig_everyone();
