@@ -73,6 +73,7 @@ Some things that help:
 | Double-click | Select all units of that type on screen |
 | Shift and 1 to 9 | Save the selection as a group |
 | 1 to 9, or a click on the group at the left | Select a group. Twice in a row also moves the camera there |
+| Tap Ctrl, or rest the mouse on the numbers at the left | Show the groups in full. After a tap that lasts for four seconds, and a second tap ends it |
 | G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches or at guns that are set up |
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
 | Hold H | Show the health and the group numbers of everybody |
@@ -107,7 +108,9 @@ Lines above the minimap say what happens outside the screen: units under attack 
 
 Selected units stand at the bottom with a portrait, their health and what they are doing or suffering: idle, digging, building, under fire or pinned down. If there are too many for the row, they are put together by kind. The orders beside them can be clicked, and show their keys. The ones that nobody selected can carry out are crossed out, and the one for firing at a place is hidden.
 
-Saved groups are on the scale at the left, each with its number, what most of it is, how many units it has and what is left of their health. A group that is being shot at turns red. Below them is how many engineers have nothing to do.
+Saved groups are at the left. Usually only their numbers are there, and clicks go to the ground behind them. In full, each shows what most of it is, how many units it has and what is left of their health. The number of a group that is being shot at is on a red tag. Below them is a mark while engineers have nothing to do.
+
+Ctrl together with W closes the page. During a battle the browser asks first, if you have clicked on the page before. In Firefox, do not tap Ctrl while W is held down: that closes the page without a question.
 
 Units that are sent somewhere together stay together and arrive together. Those ahead slow down until the others have caught up, but nobody waits for those who are pinned, stuck, fighting or far behind. A second ring round the marker on the ground means that each goes as fast as it can. When two vehicles meet where only one fits and cannot get past each other, one of them backs out and waits until the other is through.
 

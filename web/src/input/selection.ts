@@ -10,6 +10,8 @@ export class Selection {
   #picked: number | undefined;
   /** Goes up on every change. */
   version = 0;
+  /** Told which group was saved. */
+  saved: (group: number) => void = () => {};
 
   /** The only kind that the buttons act on, if one has been picked out. */
   get picked(): number | undefined {
@@ -70,6 +72,7 @@ export class Selection {
   save(group: number): void {
     this.#groups.set(group, this.units);
     this.#sort();
+    this.saved(group);
   }
 
   #sort(): void {

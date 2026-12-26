@@ -50,6 +50,11 @@ export class Battle {
     return this.#loaded === this.#run;
   }
 
+  /** Whether there is one that can still be won or lost. */
+  get goesOn(): boolean {
+    return this.begun && !this.#over;
+  }
+
   /** Whether it is won or lost. */
   get over(): boolean {
     return this.#over;

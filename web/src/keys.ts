@@ -51,6 +51,7 @@ const TABLE = {
   faster: { name: "Faster", key: "+" },
   sound: { name: "Sound on or off", key: "KeyM" },
   settings: { name: "Settings and keys", key: "KeyK" },
+  groups: { name: "List of groups", key: "Control", fixed: true },
   away: { name: "One step back", key: "Escape", fixed: true },
 } satisfies Record<string, About>;
 

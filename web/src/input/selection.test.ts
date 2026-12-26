@@ -23,6 +23,16 @@ describe("Selection", () => {
     expect(selection.units).toEqual([2, 4]);
   });
 
+  test("somebody is told which group was saved", () => {
+    const selection = new Selection();
+    const told: number[] = [];
+    selection.saved = (group) => told.push(group);
+    selection.replace([4]);
+    selection.save(3);
+    selection.recall(3);
+    expect(told).toEqual([3]);
+  });
+
   test("a unit knows all groups that it is in, as they were saved last", () => {
     const selection = new Selection();
     expect(selection.groupsOf(1)).toEqual([]);

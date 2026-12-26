@@ -57,6 +57,15 @@ async function wound(page: Page, unit: number): Promise<void> {
   await expect.poll(hurt, { intervals: [10] }).toBe(true);
 }
 
+/** Rests the mouse on the numbers of the groups, until everything about them shows. */
+async function showGroups(page: Page): Promise<void> {
+  const ladder = page.getByRole("navigation", { name: "Groups" });
+  const box = await ladder.locator(".rung:visible b").first().boundingBox();
+  if (!box) throw new Error("there are no groups");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(ladder).toHaveClass(/\bopen\b/);
+}
+
 const cards = (page: Page) => page.locator("#selection .line button");
 
 test("each selected unit has a portrait, with the health of every soldier", async ({ page }) => {
@@ -196,9 +205,10 @@ test("saved groups are on the scale at the left", async ({ page }) => {
   await expect(rung(5)).toContainText(`×${tanks.length}`);
   await expect(rung(5)).toHaveAttribute("aria-pressed", "true");
   await expect(rung(2)).toHaveAttribute("aria-pressed", "false");
-  await expect(rung(3)).toBeDisabled();
+  await expect(rung(3)).toBeHidden();
 
   await page.evaluate(() => window.rts?.camera({ x: 30, z: 40 }));
+  await showGroups(page);
   await rung(2).click();
   expect(await selected(page)).toEqual(squads);
   await refreshed(page);
@@ -238,6 +248,7 @@ test("engineers with nothing to do are counted, and visited one after the other"
   await expectCameraAt(page, [first]);
   await page.keyboard.press("Period");
   expect(await selected(page)).toEqual([second]);
+  await showGroups(page);
   await mark.click();
   expect(await selected(page)).toEqual([first]);
 
@@ -385,6 +396,9 @@ test("nothing covers anything else, on small and large screens", async ({ page }
       await select(page, units);
       await expect.poll(wrong, `${width}x${height}`).toEqual([]);
     }
+    await showGroups(page);
+    await expect.poll(wrong, `${width}x${height} with the groups in full`).toEqual([]);
+    await page.mouse.move(width / 2, height / 2);
   }
 });
 

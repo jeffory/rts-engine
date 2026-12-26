@@ -7,7 +7,8 @@ import { keys, type Wish } from "../keys.ts";
 import type { CameraDrive, CameraRig } from "../render/camera.ts";
 import type { RightButton } from "./right-button.ts";
 
-const EDGE_PX = 14;
+/** The camera moves while the mouse is this close to an edge of the screen. */
+export const EDGE_PX = 14;
 const DEGREES_PER_PX = 0.3;
 /** Pixels of wheel movement in one notch of an ordinary mouse wheel. */
 const WHEEL_NOTCH_PX = 100;

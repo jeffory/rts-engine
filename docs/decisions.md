@@ -505,9 +505,23 @@ Known limits:
 
 **The time scale is as long as the battle.** All waves are on it from the start, and it is divided into minutes. In the mockup it was always eight minutes long, and the last waves would have been missing.
 
-**The groups are on a scale at the left, and it is there only while there is something on it.** A group shows what most of it is, how many units it has and what is left of all of them together. One that is being shot at turns red and has a blinking burst, because it may be far outside the picture. Empty groups are only small ticks, so that each number keeps its place.
+**The groups are on a scale at the left, and only their numbers are left of it until the player wants to see more.** In full, a group shows what most of it is, how many units it has and what is left of all of them together. That is looked at now and then, but it hid 4 to 6% of the picture all the time. The numbers hide about 0.1%. They are a quarter smaller then, and each stays where it is in the whole list, so nothing jumps when the rest comes back. This was chosen in a mockup with a real battle behind it. The alternatives were numbers in full size that were more see-through, which were hard to read on light sand, and numbers of which only the outlines were left.
 
-**Idle engineers have a mark below the groups, and the full stop goes from one to the next.** Each press selects one unit and moves the camera there. Selecting all of them at once would send every squad to the same work. Engineers in a bunker or under fire are not idle, nor are those who stopped less than two seconds ago. The mark is hidden when nobody is idle.
+**The mouse opens the list by resting on a number, and so does a tap of Ctrl.** The mouse rests when it has not moved for an eighth of a second. It does not open the list on its way past, at the edge of the screen where it moves the camera, while a button is down or while a tool is in use. The whole list then keeps itself open for as long as the mouse is on it. A tap of Ctrl opens it for four seconds, and a second one closes it. Ctrl is right below the hand that moves the camera, and alone it does nothing in any browser. It only counts as a tap if it goes up again within half a second and nothing else is pressed meanwhile. Keys that were held before, such as the ones for the camera, do not matter.
+
+**Clicks go to the ground behind the numbers.** A box can begin there, and an order can end there. After such a click the mouse has to rest for longer before the list opens. Only the mark for idle engineers can be clicked at all times, because it is there for that.
+
+**A group that is being shot at stands out in both forms,** because it may be far outside the picture. In the list it turns red and has a blinking burst. Among the numbers it is dark on a red tag, like the plate of a post in danger. A red number alone was too easy to miss. The whole line instead would have come and gone all through a fight.
+
+**A group that has just been saved shows its line for two seconds.** That is the answer to the key, and it says who is in it.
+
+**Groups that are not there take no room.** They used to be small ticks, so that each number kept its place. Now a number moves down when one before it is saved. That only happens when the player does it, and nine lines are too much for three groups.
+
+**Idle engineers have a mark below the groups, and the full stop goes from one to the next.** Each press selects one unit and moves the camera there. Selecting all of them at once would send every squad to the same work. Engineers in a bunker or under fire are not idle, nor are those who stopped less than two seconds ago. The mark is hidden when nobody is idle. While only the numbers of the groups are there, it is their picture and the key, without how many they are.
+
+**During a battle the browser asks before it leaves the page while Ctrl is down.** Ctrl with W closes the tab, W moves the camera, and no page can prevent that. The question only comes then. The buttons of the browser close or reload the page without one, and so does everything once the battle is won or lost. Ctrl with R asks too, because it would end the battle just as well. It was tried in Chrome 159 and Firefox 162 on Linux. Browsers only ask if the player has clicked somewhere on the page before. The battle goes on behind the question.
+
+Known limit: **in Firefox, a tap of Ctrl while W is held down closes the tab without a question.** Firefox takes the repeating W for Ctrl with W, and the next repetition for a second wish to close, which it obeys at once. A page that always wants the question is closed in the same way, so this one can do nothing about it. It was seen on Linux with X11. Chrome does not do it. The arrow keys and the edge of the screen are safe.
 
 **Orders that nobody selected can carry out are crossed out and stay in their places.** They used to disappear. Then the ones beside them moved, and a click could hit the wrong one. The button for firing at a place is hidden instead, but keeps its room (see "Firing at a place").
 
@@ -519,7 +533,7 @@ Known limits:
 
 **The page is made once, and afterwards only what has changed is written.** Whatever moves does so with a transform, which needs no layout. What is shown about units is brought up to date about seven times a second.
 
-**Below a width of 1,150 pixels the interface gets a shorter form.** That is a laptop with the page at 125% or 150%. Text cannot shrink any further there, so the names below orders and portraits go, and so do the briefing and the ticks for empty groups. Names still appear when the mouse rests on something. A test looks at six sizes and fails if anything covers anything else.
+**Below a width of 1,150 pixels the interface gets a shorter form.** That is a laptop with the page at 125% or 150%. Text cannot shrink any further there, so the names below orders and portraits go, and so does the briefing. Names still appear when the mouse rests on something. A test looks at six sizes and fails if anything covers anything else.
 
 **It costs about as much as the old interface.** In `big-battle` at 1920x1080, with all own units selected and five groups, all scripts of a frame take 4.1 ms on average with the old one and 4.2 ms with this one. That is from eleven runs of 12 seconds each way, in turns. The difference of 0.16 ms is no larger than its own uncertainty, as single runs of either lie between 3.8 and 4.9 ms. The interface and the minimap alone take 0.83 and 0.85 ms of that. None of the 7,920 frames on each side came late.
 

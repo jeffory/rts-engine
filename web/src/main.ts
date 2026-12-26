@@ -6,6 +6,7 @@ import { createDebugApi } from "./debug.ts";
 import { DevPanel } from "./dev-panel.ts";
 import { CameraInput } from "./input/camera-input.ts";
 import { CameraPlaces } from "./input/camera-places.ts";
+import { CtrlKey } from "./input/ctrl-key.ts";
 import { RightButton } from "./input/right-button.ts";
 import { keys } from "./keys.ts";
 import { Minimap } from "./minimap.ts";
@@ -54,6 +55,12 @@ battle.began = () => {
   alerts.clear();
   places.clear();
 };
+const ctrl = new CtrlKey();
+ctrl.tapped = () => player.toggleGroups();
+// With W, which moves the camera, it closes the page, and no page can prevent that.
+addEventListener("beforeunload", (event) => {
+  if (ctrl.held && battle.goesOn) event.preventDefault();
+});
 const minimap = new Minimap(view, sim, player, alerts.log, places.saved);
 cameraInput.zoomOver(page);
 cameraInput.resting = () => minimap.pointed;

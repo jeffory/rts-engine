@@ -55,6 +55,7 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
       row([fixed("Shift")], "With either: add to them, or take one away"),
       row([fixed("Shift 1–9")], "Save them as a group"),
       row([fixed("1–9")], "Select a group. Twice goes there"),
+      row([word("Tap"), ...key("groups")], "All about the groups. Again: only numbers"),
       row([word("Hold"), ...key("health")], "Health and group numbers of everybody"),
       row(key("army"), "All who fight. Again: not those in trenches or at guns"),
       row(key("kind"), "One kind of those selected. Shift: back"),

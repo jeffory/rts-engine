@@ -131,6 +131,7 @@ export class Player {
       if (this.selection.recall(group) && go) this.#centre(this.selection.units);
     },
     nextIdle: () => this.#nextIdle(),
+    busy: () => this.#busy() || this.#input.aiming,
   });
   /** The unit that was looked for last because it had nothing to do. */
   #visited: number | undefined;
@@ -169,6 +170,10 @@ export class Player {
     page: HTMLElement,
   ) {
     page.append(this.#ladder.element, this.#bench.element);
+    this.selection.saved = (group) => {
+      this.#ladder.saved(group);
+      this.#nextRefresh = 0;
+    };
     this.#view = view;
     this.#sim = sim;
     this.trenches = new Trenches(view, sim, surface, PLAYER, (action) => {
@@ -295,8 +300,14 @@ export class Player {
     return this.#signs.shown;
   }
 
+  /** Shows all about the groups for a few seconds, or only their numbers again. */
+  toggleGroups(): void {
+    this.#ladder.toggle();
+  }
+
   /** Call once per drawn frame. */
   frame(now: number): void {
+    this.#ladder.frame(now);
     const { newest } = this.#sim.playback;
     if (newest && newest !== this.#checked) {
       this.#checked = newest;
