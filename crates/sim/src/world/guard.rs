@@ -5,11 +5,13 @@
 //! when something has changed. While it moves, they walk along beside it, and
 //! that takes no more than a few sums twice a second.
 
+use super::lane::Lane;
 use super::orders::{block_width, heading};
-use super::tactics::Seeker;
+use super::tactics::{Ground, Seeker};
 use super::{Entity, EntityId, Order, World};
 use crate::command::UnitId;
 use crate::crowd::Circle;
+use crate::data::UnitKindId;
 use crate::fx::{Fx, Turn, Vec2};
 use crate::hash::Added;
 use crate::nav::Cell;
@@ -84,27 +86,11 @@ pub(super) struct Escort {
     /// Where it stood when they last looked for places, and when that was.
     stood: Vec2,
     placed: u32,
-    /// The gun that it had set up then.
-    lane: Option<Lane>,
-    /// Everybody's post: how far ahead of it, and how far to its right.
+    /// Where the gun stood that it had set up then, and which way it pointed.
+    gun: Option<[Vec2; 2]>,
+    /// The post of each of the people: how far ahead of it, and how far to its
+    /// right. A companion has none, and stays with its people.
     posts: Vec<(EntityId, Vec2)>,
-}
-
-/// Where a gun points that can only be fired in an arc.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-struct Lane {
-    from: Vec2,
-    aim: Vec2,
-}
-
-impl Lane {
-    /// Whether a place is in front of the gun, or so close to that that somebody
-    /// there would be in its way.
-    fn covers(self, at: Vec2) -> bool {
-        let way = at - self.from;
-        // The cosine of a little more than half of a quarter turn.
-        way.dot(self.aim) > way.length() * Fx::from_cm(60)
-    }
 }
 
 impl Escort {
@@ -185,7 +171,7 @@ impl World {
                     moves: false,
                     stood: at,
                     placed: self.tick,
-                    lane: None,
+                    gun: None,
                     posts: Vec::new(),
                 };
                 escort.way = self.way_of(&escort);
@@ -273,11 +259,12 @@ impl World {
             self.go_along(escort, &who);
             return;
         }
-        let lane = self.lane_before(escort.ward);
-        let aims = lane.is_some() && lane != escort.lane;
-        let blocked = aims && self.is_anybody_in(lane, &who);
+        let lane = self.lane_of_ready(usize::from(escort.ward.0));
+        let gun = lane.as_ref().map(Lane::line);
+        let aims = gun.is_some() && gun != escort.gun;
+        let blocked = aims && lane.is_some_and(|lane| self.is_anybody_in(&lane, &who));
         if aims {
-            escort.lane = lane;
+            escort.gun = gun;
         }
         if moved || turned || blocked || away >= Fx::from_cm(MOVED_CM) {
             self.share_posts(escort);
@@ -289,12 +276,12 @@ impl World {
         }
     }
 
-    /// The middle of a unit, unless everyone in it is dead.
+    /// The middle of the people of a unit, unless everyone in it is dead.
     pub(super) fn middle(&self, unit: usize) -> Option<Vec2> {
         if let Some((s, _)) = self.garrisoned(unit) {
             return Some(s.site.at);
         }
-        let members = &self.units[unit].members;
+        let members = self.people(&self.units[unit]);
         let first = self.entities[self.index_of(*members.first()?)].pos;
         let count = Fx::from_int(members.len() as i32);
         let from_first = members.iter().map(|&m| {
@@ -308,7 +295,7 @@ impl World {
     /// it points.
     fn way_of(&self, escort: &Escort) -> Vec2 {
         let ward = usize::from(escort.ward.0);
-        if let Some(lane) = self.lane_before(escort.ward) {
+        if let Some(lane) = self.lane_of_ready(ward) {
             return lane.aim;
         }
         if let Some((s, _)) = self.garrisoned(ward) {
@@ -329,26 +316,11 @@ impl World {
         way.unwrap_or(heading(escort.at, escort.at))
     }
 
-    /// The gun of a unit that stands set up and can only be fired in an arc.
-    fn lane_before(&self, unit: UnitId) -> Option<Lane> {
-        let members = self.units[usize::from(unit.0)].members.iter();
-        let mut members = members.map(|&m| &self.entities[self.index_of(m)]);
-        let gun = members.find(|e| {
-            let weapon = self.weapon_of(e);
-            e.berth.is_none() && e.set_up > 0 && weapon.is_some_and(|w| w.has_arc())
-        });
-        let gun = gun.filter(|gun| gun.aim != Vec2::ZERO)?;
-        let (from, aim) = (gun.pos, gun.aim);
-        Some(Lane { from, aim })
-    }
-
-    fn is_anybody_in(&self, lane: Option<Lane>, units: &[usize]) -> bool {
+    fn is_anybody_in(&self, lane: &Lane, units: &[usize]) -> bool {
         let mut members = units.iter().flat_map(|&i| &self.units[i].members);
-        lane.is_some_and(|lane| {
-            members.any(|&m| {
-                let e = &self.entities[self.index_of(m)];
-                lane.covers(e.place().unwrap_or(e.pos))
-            })
+        members.any(|&m| {
+            let e = &self.entities[self.index_of(m)];
+            lane.covers(e.place().unwrap_or(e.pos))
         })
     }
 
@@ -393,7 +365,8 @@ impl World {
             let radius = kind(class[0]).radius;
             let wide = radius + radius + Fx::from_cm(ELBOWS_CM);
             let loose = kind(class[0]).spacing;
-            let count: usize = class.iter().map(|&i| self.units[i].members.len()).sum();
+            let people = |i: usize| self.people(&self.units[i]);
+            let count: usize = class.iter().map(|&i| people(i).len()).sum();
             let mut posts = Vec::new();
             let mut reach = edge + Fx::from_cm(GAP_CM) + radius;
             while posts.len() < count {
@@ -418,8 +391,8 @@ impl World {
             class.sort();
             let mut posts = posts.into_iter();
             for (_, i) in class {
-                let mut free: Vec<EntityId> = self.units[i].members.clone();
-                for post in posts.by_ref().take(self.units[i].members.len()) {
+                let mut free = people(i).to_vec();
+                for post in posts.by_ref().take(people(i).len()) {
                     let at = escort.at + escort.on_map(post);
                     let nearest = (0..free.len()).min_by_key(|&f| {
                         let e = &self.entities[self.index_of(free[f])];
@@ -432,6 +405,19 @@ impl World {
             }
         }
         escort.posts.sort_unstable_by_key(|post| post.0);
+    }
+
+    /// Where someone is to be beside whom they guard. For a companion that is
+    /// behind the first of its people, on the side away from that one.
+    fn post_for(&self, escort: &Escort, e: &Entity) -> Option<Vec2> {
+        if !e.is_companion() {
+            return escort.post_of(e.id);
+        }
+        let first = *self.units[usize::from(e.unit.0)].members.first()?;
+        let post = escort.post_of(first)?;
+        let out = Fx::from_int(if post.z < Fx::ZERO { -1 } else { 1 });
+        let behind = Vec2::new(Fx::from_int(-1), out);
+        Some(post + behind.with_length(self.data.unit(self.kind_of(e)).spacing))
     }
 
     /// Sends guards to where they are to be now.
@@ -448,7 +434,8 @@ impl World {
         if who.len() == escort.guards.len() {
             (escort.stood, escort.placed) = (escort.at, self.tick);
         }
-        escort.lane = self.lane_before(escort.ward);
+        let lane = self.lane_of_ready(usize::from(escort.ward.0));
+        escort.gun = lane.as_ref().map(Lane::line);
         let (circle, who): (Vec<usize>, Vec<usize>) =
             who.iter().partition(|&&i| self.guards_back(escort.ward, i));
         for i in circle {
@@ -467,29 +454,40 @@ impl World {
                 self.units[i].route = None;
                 continue;
             };
+            let gun = self.gunner_of(i).is_some();
+            self.units[i].ahead = Added(gun.then_some(escort.way));
+            let grid = &self.grids[class];
             let hub = grid.centre(route.1);
-            let def = self.data.unit(kind);
-            let radius = def.radius;
+            let ward = self.lane_of_ready(usize::from(escort.ward.0));
             let reach = self.reach_of(escort) + 1;
-            let ground = def.uses_cover.then(|| {
+            let ground = self.data.unit(kind).uses_cover.then(|| {
                 let mut ground = self.judge_ground(Some(i), escort.at, escort.way, reach);
-                ground.keep(|at| self.is_post(escort, i, at));
+                ground.keep(|at| self.is_post(escort, kind, ward.as_ref(), at));
                 ground
             });
-            let mut places = Vec::new();
+            let mut places: Vec<(usize, Vec2)> = Vec::new();
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
-                let Some(post) = escort.post_of(self.entities[e].id) else {
+                let me = &self.entities[e];
+                let kind = self.kind_of(me);
+                let radius = self.data.unit(kind).radius;
+                let Some(post) = self.post_for(escort, me) else {
                     continue;
                 };
-                let ideal = self.clamp_to_map(middle + escort.on_map(post));
-                let own = grid.cell_at(ideal);
-                let exact = |c: Cell| if c == own { ideal } else { grid.centre(c) };
+                let post = middle + escort.on_map(post);
+                let first = places.first().filter(|_| me.is_companion());
+                let (ideal, edge) = first.map_or((post, None), |&(_, first)| {
+                    let front = self.front_for_gun(i, first).unwrap_or(escort.way);
+                    self.place_behind(kind, first, front)
+                });
+                let ideal = self.clamp_to_map(ideal);
+                let mine = grid.cell_at(ideal);
+                let exact = |c: Cell| if c == mine { ideal } else { grid.centre(c) };
                 let seeker = Seeker {
                     kind,
                     from: hub,
                     me: None,
-                    rest: None,
+                    edge,
                 };
                 let covered = ground
                     .as_ref()
@@ -501,7 +499,10 @@ impl World {
                         && !self.is_kept_clear(kind, at)
                         && self.is_open(escort, i, hub, at)
                 };
-                let good = |c: Cell| free(exact(c)) && self.is_post(escort, i, exact(c));
+                let good = |c: Cell| {
+                    let at = exact(c);
+                    free(at) && self.is_post(escort, kind, ward.as_ref(), at)
+                };
                 let near = || grid.nearest(ideal, PLACE_REACH, good).map(exact);
                 // There may be no room but in front.
                 let anywhere = || grid.nearest(ideal, PLACE_REACH, |c| free(exact(c)));
@@ -529,12 +530,10 @@ impl World {
                     me.head_for(Some(at));
                 }
             }
-            let gun = self.gunner_of(i).is_some();
             let unit = &mut self.units[i];
             unit.post = escort.at;
             unit.route = (!direct).then_some(route);
             unit.diverted = middle != escort.at;
-            unit.ahead = Added(gun.then_some(escort.way));
             (unit.arrived, unit.cover_from) = (true, 0);
             if !direct {
                 self.flows.request(route);
@@ -568,12 +567,13 @@ impl World {
         (far.raw() >> 16) + 1
     }
 
-    /// Whether a guard may stand somewhere: near enough, but not in front of
-    /// whom they guard, or where it could run them over.
-    fn is_post(&self, escort: &Escort, unit: usize, at: Vec2) -> bool {
+    /// Whether a guard of some kind may stand somewhere: near enough, but not in
+    /// front of whom they guard, where a `lane` is if that one has a gun set up,
+    /// or where it could run them over.
+    fn is_post(&self, escort: &Escort, guard: UnitKindId, lane: Option<&Lane>, at: Vec2) -> bool {
         let ward = &self.units[usize::from(escort.ward.0)];
         let kind = self.data.unit(ward.kind);
-        let radius = self.data.unit(self.units[unit].kind).radius;
+        let radius = self.data.unit(guard).radius;
         let way = at - escort.at;
         let away = way.length();
         let near = if kind.members == 1 {
@@ -586,7 +586,7 @@ impl World {
         away >= near
             && away <= Fx::from_int(self.reach_of(escort))
             && !ahead
-            && !escort.lane.is_some_and(|lane| lane.covers(at))
+            && !lane.is_some_and(|lane| lane.covers(at))
             && !self.is_before_port(escort.ward, at)
     }
 
@@ -627,7 +627,7 @@ impl World {
             let mut goals = Vec::new();
             for &m in &unit.members {
                 let e = self.index_of(m);
-                let Some(post) = escort.post_of(m) else {
+                let Some(post) = self.post_for(escort, &self.entities[e]) else {
                     continue;
                 };
                 goals.push((e, self.beside(escort, i, post)));
@@ -704,7 +704,9 @@ impl World {
         let hub = grid.centre(route.1);
         let mut goals = Vec::new();
         for (k, &m) in self.units[i].members.iter().enumerate() {
-            let post = escort.post_of(m).unwrap_or_else(|| {
+            let e = self.index_of(m);
+            let post = self.post_for(escort, &self.entities[e]);
+            let post = post.unwrap_or_else(|| {
                 on_ring(k, self.units[i].members.len()) * self.data.unit(self.units[i].kind).spacing
             });
             let ideal = self.clamp_to_map(middle + escort.on_map(post));
@@ -712,7 +714,7 @@ impl World {
             let open = |c: Cell| grid.fits(c) && grid.straight(hub, grid.centre(c), true);
             let place = grid.nearest(ideal, PLACE_REACH, open);
             let place = place.map(|c| if c == own { ideal } else { grid.centre(c) });
-            goals.push((self.index_of(m), place.unwrap_or(hub)));
+            goals.push((e, place.unwrap_or(hub)));
         }
         for (e, goal) in goals {
             self.entities[e].head_for(Some(goal));
@@ -755,7 +757,7 @@ impl World {
     /// The most that someone does in a tick who goes along beside another: as
     /// fast as that one, and faster only to catch up.
     pub(super) fn pace_beside(&self, escort: &Escort, e: &Entity) -> Option<Fx> {
-        let post = escort.post_of(e.id)?;
+        let post = self.post_for(escort, e)?;
         let since = Fx::from_int((self.tick - escort.looked) as i32);
         let now = escort.at + escort.way * (escort.speed * since) + escort.on_map(post);
         let late = (now - e.pos).dot(escort.way) / Fx::from_cm(CATCH_UP_CM);
@@ -804,7 +806,8 @@ impl World {
             .threats
             .iter()
             .all(|t| t.is_over(self.tick, QUIET_TICKS));
-        let free = e.goal.is_none() && e.berth.is_none() && e.target.is_none();
+        let idle = e.goal.is_none() && e.berth.is_none() && e.target.is_none();
+        let free = idle && !e.is_companion();
         let carries = self.weapon_of(e).is_some_and(|w| w.has_arc());
         let still = !escort.moves && !carries && free && quiet;
         still.then(|| heading(escort.at, e.pos))
@@ -815,12 +818,14 @@ impl World {
         Some(self.reach_of(self.escort_of(unit)?))
     }
 
-    /// Whether someone who guards another may take cover at a point.
-    pub(super) fn may_guard_from(&self, unit: usize, at: Vec2) -> bool {
+    /// Leaves only places where someone who guards another may stand.
+    pub(super) fn keep_posts(&self, unit: usize, ground: &mut Ground) {
         let escort = self.escort_of(unit);
-        escort.is_none_or(|escort| {
-            self.guards_back(escort.ward, unit) || self.is_post(escort, unit, at)
-        })
+        if let Some(escort) = escort.filter(|it| !self.guards_back(it.ward, unit)) {
+            let kind = self.units[unit].kind;
+            let lane = self.lane_of_ready(usize::from(escort.ward.0));
+            ground.keep(|at| self.is_post(escort, kind, lane.as_ref(), at));
+        }
     }
 }
 
@@ -1408,6 +1413,150 @@ mod tests {
                 assert!(clear, "{way:?}: {:?} is in the way", to.to_cm());
             }
             assert!(all_stand(&w, &[squad, more]));
+        }
+    }
+
+    /// The gunner of a team, and what goes along with it.
+    fn gunner_and_mule(w: &World, team: UnitId) -> [&Entity; 2] {
+        let mut all = members(w, team);
+        [all.next().unwrap(), all.last().unwrap()]
+    }
+
+    /// Whether somebody of these stands right in front of the gun of a team.
+    fn before_the_gun(w: &World, units: &[UnitId], team: UnitId) -> bool {
+        let [gun, _] = gunner_and_mule(w, team);
+        let mut all = units.iter().flat_map(|&u| members(w, u));
+        all.any(|e| {
+            let to = e.pos - gun.pos;
+            let (along, side) = (to.dot(gun.aim).to_cm(), to.dot(gun.aim.right()).to_cm());
+            gun.set_up > 0 && (1..400).contains(&along) && side.abs() < 65
+        })
+    }
+
+    #[test]
+    fn a_companion_stays_with_the_gunner_and_takes_no_post() {
+        for others in [0, 1, 3] {
+            let mut w = field();
+            let tank = spawn(&mut w, 0, "tank", MIDDLE);
+            let team = spawn(&mut w, 0, "team", [6_400, 9_000]);
+            let mut units = vec![team];
+            units
+                .extend((0..others).map(|i| spawn(&mut w, 0, "squad", [5_000 + 1_000 * i, 4_000])));
+            assert!(guard(&mut w, &units, tank));
+            run(&mut w, 400);
+            assert!(all_stand(&w, &units));
+            assert!(!in_front(&w, &units, tank));
+            let [gunner, mule] = gunner_and_mule(&w, team);
+            assert_eq!(gunner.set_up, READY);
+            let away = (gunner.pos - mule.pos).length().to_cm();
+            assert!(away < 300, "with {others} more: {away}");
+            // Its body is wider than that of a soldier.
+            let far = (mule.pos - middle(&w, tank)).length().to_cm();
+            assert!(far > 200 + 45 + 40, "with {others} more: {far}");
+            assert!(!before_the_gun(&w, &[team], team), "with {others} more");
+        }
+    }
+
+    /// The nearest place beside the gun is right in front of the tank here.
+    #[test]
+    fn whoever_steps_aside_for_their_own_gun_keeps_out_of_the_way_of_the_tank() {
+        let mut w = field();
+        let tank = spawn(&mut w, 0, "tank", MIDDLE);
+        let team = spawn(&mut w, 0, "team", [6_400, 7_200]);
+        assert!(guard(&mut w, &[team], tank));
+        run(&mut w, 200);
+        let first = w.index_of(w.units()[usize::from(team.0)].members[0]);
+        for (k, [x, z]) in [[-400, -150], [-380, -330], [-540, -20]]
+            .into_iter()
+            .enumerate()
+        {
+            let at = Vec2::from_cm([MIDDLE[0] + x, MIDDLE[1] + z]);
+            (w.entities[first + k].pos, w.entities[first + k].spot) = (at, Some(at));
+        }
+        // In the north, like all that the tank looks at.
+        spawn(&mut w, 1, "truck", [6_000, 2_500]);
+        assert!(before_the_gun(&w, &[team], team));
+        assert!(!in_front(&w, &[team], tank));
+        run(&mut w, 200);
+        assert!(!before_the_gun(&w, &[team], team));
+        assert!(!in_front(&w, &[team], tank));
+    }
+
+    #[test]
+    fn on_the_way_a_companion_goes_along_with_its_people() {
+        let mut w = peace();
+        let squad = spawn(&mut w, 0, "squad", [6_400, 2_500]);
+        let team = spawn(&mut w, 0, "team", [6_400, 1_500]);
+        let more = spawn(&mut w, 0, "squad", [5_400, 1_500]);
+        guard(&mut w, &[team, more], squad);
+        run(&mut w, 200);
+        give(&mut w, squad, [6_400, 11_000], false);
+        run(&mut w, 60);
+        while !w.unit_is_idle(squad) {
+            w.step();
+            let [gunner, mule] = gunner_and_mule(&w, team);
+            let to = mule.pos - gunner.pos;
+            assert!(to.length().to_cm() < 400, "{:?} at {}", to.to_cm(), w.tick);
+            assert!(furthest(&w, &[team], squad) < 1_300);
+        }
+    }
+
+    #[test]
+    fn those_who_guard_a_team_leave_room_for_its_companion() {
+        for way in [[0, 3_000], [3_000, 1_000], [-2_000, -2_500]] {
+            let mut w = field();
+            let team = spawn(&mut w, 0, "team", MIDDLE);
+            let one = spawn(&mut w, 0, "squad", [6_400, 5_000]);
+            let two = spawn(&mut w, 0, "squad", [5_000, 6_400]);
+            let to_cm = [7_000, 7_000];
+            let look = Action::Move {
+                units: vec![team],
+                to_cm,
+                queue: false,
+                attack: false,
+                towards_cm: Some([to_cm[0] + way[0], to_cm[1] + way[1]]),
+                together: false,
+            };
+            assert!(w.apply(PlayerId(0), &look));
+            run(&mut w, 200);
+            assert!(guard(&mut w, &[one, two], team));
+            let alone: Vec<Vec2> = members(&w, team).map(|e| e.pos).collect();
+            for _ in 0..400 {
+                w.step();
+                // They do not push it about on their way either.
+                for (e, before) in members(&w, team).zip(&alone) {
+                    let pushed = (e.pos - *before).length().to_cm();
+                    assert!(pushed < 60, "{way:?}: by {pushed} at {}", w.tick);
+                }
+            }
+            assert!(all_stand(&w, &[team, one, two]));
+            assert!(!before_the_gun(&w, &[team, one, two], team), "{way:?}");
+            // Everybody is around the two people, and the companion is among them.
+            let [gunner, mule] = gunner_and_mule(&w, team);
+            assert!((mule.pos - gunner.pos).length().to_cm() < 350);
+            for e in members(&w, one).chain(members(&w, two)) {
+                assert!((e.pos - mule.pos).length().to_cm() > 45 + 35 + 40);
+            }
+            assert!(furthest(&w, &[one, two], team) < 900);
+        }
+    }
+
+    /// Wherever its companion has got to.
+    #[test]
+    fn those_who_guard_a_team_stand_around_its_people() {
+        let mut w = peace();
+        let team = spawn(&mut w, 0, "team", MIDDLE);
+        let squad = spawn(&mut w, 0, "squad", [6_400, 5_000]);
+        run(&mut w, 40);
+        let i = w.entities.iter().rposition(|e| e.unit == team).unwrap();
+        let far = Vec2::from_cm([6_400, 9_400]);
+        (w.entities[i].pos, w.entities[i].spot) = (far, None);
+        assert!(guard(&mut w, &[squad], team));
+        run(&mut w, 300);
+        let at = members(&w, team).next().unwrap().pos;
+        for e in members(&w, squad) {
+            let away = (e.pos - at).length().to_cm();
+            assert!(away < 700, "{away}");
         }
     }
 

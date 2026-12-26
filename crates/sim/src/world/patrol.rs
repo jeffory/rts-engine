@@ -484,6 +484,63 @@ mod tests {
         }
     }
 
+    /// How often a unit turns between two points in some time.
+    fn turns(w: &mut World, unit: UnitId, ticks: u32) -> u32 {
+        let (mut turns, mut last) = (0, NORTH);
+        for _ in 0..ticks {
+            w.step();
+            for at in [NORTH, SOUTH] {
+                if at != last && near(unit, at)(w) {
+                    (turns, last) = (turns + 1, at);
+                }
+            }
+        }
+        turns
+    }
+
+    #[test]
+    fn a_companion_turns_with_its_people() {
+        let count = |kind| {
+            let mut w = peace();
+            let unit = spawn(&mut w, 0, kind, NORTH);
+            assert!(patrol(&mut w, &[unit], SOUTH, How::default()));
+            let turns = turns(&mut w, unit, 2_600);
+            let all: Vec<_> = w.entities().iter().map(|e| e.pos).collect();
+            let far = |at: &Vec2| (*at - all[0]).length() > Fx::from_int(5);
+            assert!(!all.iter().any(far), "{kind}: {all:?}");
+            turns
+        };
+        assert_eq!((count("gunners"), count("team")), (10, 10));
+    }
+
+    #[test]
+    fn a_companion_that_cannot_come_along_does_not_keep_them_from_turning() {
+        let mut w = peace();
+        // It is in a yard with a wall around it.
+        for i in 0..8 {
+            for (x, z) in [(20 + i, 30), (20 + i, 37), (20, 30 + i), (27, 30 + i)] {
+                w.terrain.build_wall(x, z, 500);
+            }
+        }
+        let team = spawn(&mut w, 0, "team", NORTH);
+        let yard = Vec2::from_cm([2_350, 3_350]);
+        (w.entities[2].pos, w.entities[2].spot) = (yard, None);
+        assert!(patrol(&mut w, &[team], SOUTH, How::default()));
+        assert!(turns(&mut w, team, 2_600) >= 8);
+        assert!((w.entities[2].pos - yard).length() < Fx::from_int(6));
+        // Nor from doing something else after that.
+        let later = Action::Move {
+            units: vec![team],
+            to_cm: [10_000, 7_000],
+            queue: true,
+            attack: false,
+            towards_cm: None,
+            together: false,
+        };
+        assert!(w.apply(PlayerId(0), &later));
+        until(&mut w, 700, near(team, [10_000, 7_000]));
+    }
+
     #[test]
     fn nobody_waits_for_the_dead() {
         let mut w = peace();

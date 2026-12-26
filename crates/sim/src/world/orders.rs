@@ -625,7 +625,14 @@ impl World {
                 Some(&Order::Enter { structure }) => {
                     !self.can_enter(i, structure) || self.is_all_inside(i, structure)
                 }
-                Some(_) => !unit.halted && !unit.waiting && unit.members.iter().all(there),
+                Some(order) => {
+                    // Nobody stays at one end because a companion is stuck.
+                    let who = match order.patrol() {
+                        Some(_) => self.people(unit),
+                        None => &unit.members,
+                    };
+                    !unit.halted && !unit.waiting && who.iter().all(there)
+                }
             };
             if done && self.is_on_patrol(i) {
                 patrols.push(i);

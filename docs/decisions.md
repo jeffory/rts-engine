@@ -1524,8 +1524,13 @@ Two orders for units that are to do something without being told again and again
 - The first point is where each unit stands when it gets the order, or where its last order ends. With Shift there can be more. From the last one they come back over all of them, and do not cut across.
 - An order that waits behind a patrol is carried out from the next point on. Without that it would never be its turn.
 - **Those who patrol together turn together.** Whoever is there waits for those who still get nearer. For those who do not get any nearer in 15 seconds, because they are stuck, pinned or fighting, nobody waits. The others go on, and whoever was left behind joins them again at the next turn. A second click on the same place lets each go on its own, as with a move.
+- A drone that cannot come along does not keep its people from turning. They go on, and it follows if it can. With other orders everybody has to be there.
 
 **Whoever guards has a post in a ring around the other one, and a quarter of the ring stays free in front.** A tank is not to have anybody before its gun or under its tracks. In front is where the hull points, and for a set-up machine gun it is where that points. Around a bunker it is what its ports can see. The turret does not count, because it turns to every new enemy, and they would run round the tank all the time. Each squad gets the part of the ring that it is nearest to. If there are too many for one ring, there are more, and vehicles stand outside.
+
+**What is in front of a set-up gun is one question for its own team and for its guards** (`lane.rs`). What they do about it stays different. Somebody of the team steps out of the four metres in front of the barrels. Guards get posts outside of everything that the gun covers, at any distance.
+
+**A drone gets no post of its own and stays with its gunner.** With a post it stood on the other side of the tank, nine metres away. When its team guards somebody, it stands behind the gunner as everywhere else, and walks behind him on the outer side. When its team is guarded, the ring is around the two people, and there is room for the drone in it. If the drone counted for the middle, one that is left behind would pull the ring away from them.
 
 **They look for places only when something has changed:** when the other one has stopped, turned by more than 60 degrees, moved by 2.5 metres or set up its gun. Then they also take cover, up to three metres beyond the ring. While it moves they do not look for anything. Twice a second each gets a point beside it, a little ahead of their post, and walks there. They take a real route only if they are more than 30 metres behind or cannot see their place.
 
@@ -1557,14 +1562,13 @@ Two orders for units that are to do something without being told again and again
 
 - A patrol shows a ring at each of its points and a pale line between them. Where the way ahead runs already, the line is left out, or there would be two side by side.
 - Whom somebody guards has four arcs around it. The ring with a cross on each side is for those who are attacked, and it is red.
-- The snapshot has two more orders, 8 and 9. The fourth bit for that is taken from the owner, who needs one of eight.
+- The snapshot has two more orders, 8 and 9. The fourth bit for that is taken from the owner, who needs one of eight, because the companion has the others beside the kind.
 - **In a small window the buttons for orders stand closer together,** 2.5 instead of 3.3 times the size of the letters. With that, eight take as much room as six did. Otherwise the row of portraits moved so far to the left that a card had no room beside the groups.
 
 Known limits:
 
 - Guards go by the hull of a tank. When it turns its turret to somebody behind it, they stand between the two. Nobody's shots are stopped by their own side, but it looks odd.
 - Against mortars it is bad to stand close to a tank.
-- The guards of a machine gun and its own team each have a rule that keeps them out of its way.
 
 ## Things to remember
 

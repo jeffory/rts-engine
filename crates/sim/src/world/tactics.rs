@@ -350,7 +350,7 @@ impl World {
         let ahead = self.entities[self.index_of(unit.members[0])].facing;
         let reach = self.cover_reach(i).unwrap_or(POST_REACH);
         let mut ground = self.judge_ground(Some(i), post, ahead, reach);
-        ground.keep(|at| self.may_guard_from(i, at));
+        self.keep_posts(i, &mut ground);
         let dangers = self.dangers(Some(i), post, ahead);
         let mut claims = self.claims(self.units[i].owner, &[]);
         for m in 0..self.units[i].members.len() {

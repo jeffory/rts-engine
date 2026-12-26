@@ -1,5 +1,7 @@
-//! The strip right in front of a gun, which the others of its unit keep out of.
-//! Shots go past friends as before. It would only look as if they went through.
+//! What is in front of a gun that has to be set up. The others of its unit keep
+//! out of the strip right before it, and those who guard the unit out of all
+//! that it covers. Shots go past friends as before. It would only look as if
+//! they went through.
 
 use super::World;
 use super::rests::Edge;
@@ -34,12 +36,21 @@ impl Lane<'_> {
         along > Fx::ZERO && along < Fx::from_cm(LONG_CM) && side < both && -side < both
     }
 
-    /// Whether somebody there would stand in front of the gun, now or once it
+    /// Whether somebody there would be in the way of the gun, now or once it
     /// fires at somebody else in its arc.
-    pub(super) fn is_in_front(&self, at: Vec2) -> bool {
+    pub(super) fn covers(&self, at: Vec2) -> bool {
         let behind = self.from - self.aim * Fx::from_cm(BEHIND_CM);
-        (at - self.from).length() < Fx::from_cm(LONG_CM)
-            && self.weapon.covers(self.aim, at - behind)
+        self.weapon.covers(self.aim, at - behind)
+    }
+
+    /// The same for the strip right in front of it.
+    pub(super) fn is_in_front(&self, at: Vec2) -> bool {
+        (at - self.from).length() < Fx::from_cm(LONG_CM) && self.covers(at)
+    }
+
+    /// What tells it from the lane of a gun that stands or points elsewhere.
+    pub(super) fn line(&self) -> [Vec2; 2] {
+        [self.from, self.aim]
     }
 }
 
@@ -47,11 +58,7 @@ impl World {
     /// For a unit in the open that has such a gun. As long as that is not set
     /// up, it is going to point where the enemy is expected.
     pub(super) fn lane_of(&self, unit: usize) -> Option<Lane<'_>> {
-        let mut members = self.units[unit].members.iter().map(|&m| self.index_of(m));
-        let (gunner, weapon) = members.find_map(|e| {
-            let weapon = self.weapon_of(&self.entities[e])?;
-            (weapon.setup > 0 && weapon.has_arc()).then_some((e, weapon))
-        })?;
+        let (gunner, weapon) = self.gun_to_set_up(unit)?;
         let me = &self.entities[gunner];
         let from = me.place().unwrap_or(me.pos);
         let aim = if me.set_up > 0 && me.goal.is_none() {
@@ -69,6 +76,22 @@ impl World {
             from,
             aim,
             way,
+        })
+    }
+
+    /// The same if its gun is set up, or about to be, and not to be packed again.
+    pub(super) fn lane_of_ready(&self, unit: usize) -> Option<Lane<'_>> {
+        let lane = self.lane_of(unit)?;
+        let gunner = &self.entities[lane.gunner];
+        let stays = gunner.set_up > 0 && gunner.goal.is_none() && gunner.berth.is_none();
+        (stays && gunner.aim != Vec2::ZERO).then_some(lane)
+    }
+
+    fn gun_to_set_up(&self, unit: usize) -> Option<(usize, &Weapon)> {
+        let mut members = self.units[unit].members.iter().map(|&m| self.index_of(m));
+        members.find_map(|e| {
+            let weapon = self.weapon_of(&self.entities[e])?;
+            (weapon.setup > 0 && weapon.has_arc()).then_some((e, weapon))
         })
     }
 
@@ -99,6 +122,7 @@ impl World {
             };
             let grid = self.grid(kind);
             let mut ground = self.judge_ground(Some(unit), now, lane.aim, REACH);
+            self.keep_posts(unit, &mut ground);
             ground.keep(|at| {
                 grid.cell_at(at) != grid.cell_at(now)
                     && !lane.is_in_front(at)
