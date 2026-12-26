@@ -16,7 +16,7 @@ export interface Frame {
   z: Float32Array;
   /** Radians clockwise from north (-z), seen from above. */
   heading: Float32Array;
-  /** The same for its turret. Equal to the heading for those without one. */
+  /** The same for its turret or gun. Equal to the heading for those without one. */
   aim: Float32Array;
 }
 

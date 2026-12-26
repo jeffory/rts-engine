@@ -11,7 +11,14 @@ import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
 import { Ladder } from "./sight/ladder.ts";
 import type { OrderName } from "./sight/orders.ts";
-import { nextArmy, nextIdle, nextKind, type Progress, Roster } from "./sight/roster.ts";
+import {
+  aboutHolding,
+  nextArmy,
+  nextIdle,
+  nextKind,
+  type Progress,
+  Roster,
+} from "./sight/roster.ts";
 import type { SimClient } from "./sim/client.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
 import type { Action, UnitKind } from "./sim/module.ts";
@@ -46,13 +53,6 @@ const ROUTES_MS = 120;
 const REFRESH_MS = 150;
 /** The same for how far their work has come. */
 const PROGRESS_MS = 500;
-
-/** For whoever has just selected the whole army, or all of it but these. */
-function aboutTrenches(count: number, left: boolean): string {
-  return left
-    ? `${count} in trenches left out. G takes them too`
-    : `${count} of them in trenches. G leaves those out`;
-}
 
 export class Player {
   readonly selection = new Selection();
@@ -318,23 +318,23 @@ export class Player {
     this.#centre([this.#visited]);
   }
 
-  /** Selects everybody who fights, and the next time only who holds no trench. */
+  /** Selects everybody who fights, and the next time only who holds neither a trench nor a gun. */
   #wholeArmy(): void {
     const army = this.roster.army(PLAYER);
     if (army.length === 0) {
       this.refused();
       return;
     }
-    const holding = this.#entrenched(army);
-    const next = nextArmy(this.selection.units, army, holding);
+    const [trenches, guns] = [this.#entrenched(army), this.roster.atGuns(army)];
+    const next = nextArmy(this.selection.units, army, new Set([...trenches, ...guns]));
     this.selection.replace(next);
     const { version } = this.selection;
     const left = next.length < army.length;
-    this.#note = { version, words: holding.size > 0 ? aboutTrenches(holding.size, left) : "" };
+    this.#note = { version, words: aboutHolding(trenches, guns, left) };
   }
 
   /** Units with at least half of their members in a trench. */
-  #entrenched(units: readonly number[]): Set<number> {
+  #entrenched(units: readonly number[]): number[] {
     const { newest } = this.#sim.playback;
     const members = new Map(units.map((unit) => [unit, 0]));
     newest?.unitIds.forEach((unit, i) => {
@@ -343,7 +343,7 @@ export class Player {
       const within = this.#view.ground.isTrench(newest.xOf(i), newest.zOf(i));
       members.set(unit, count + (within ? 1 : -1));
     });
-    return new Set(units.filter((unit) => (members.get(unit) ?? -1) >= 0));
+    return units.filter((unit) => (members.get(unit) ?? -1) >= 0);
   }
 
   #planTrench(): void {

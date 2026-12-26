@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { Gun } from "../../sim/snapshot.ts";
 import type { Situation } from "../figures.ts";
 import type { Spot } from "../joints.ts";
 import { NUMBERS_PER_BONE } from "../joints.ts";
@@ -19,7 +20,7 @@ const PARKED: Pose = { turret: 0, recoil: 0, rolled: 0, curve: 0 };
 
 function around(heading: number, aim: number): Situation {
   const calm = { suppressed: false, pinned: false, working: false, dugIn: false };
-  return { ...calm, heading, aim, ground: () => 0 };
+  return { ...calm, heading, aim, gun: Gun.packed, gunUp: 0, ground: () => 0 };
 }
 
 function carried(changes: Partial<Pose>, bone: number, point: Spot, rig: Rig | undefined = RIG) {

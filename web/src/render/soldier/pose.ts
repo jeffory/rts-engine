@@ -63,6 +63,12 @@ export interface Pose {
   heave: number;
   /** Whether the weapon stands on the ground, if it is one that can. */
   planted: number;
+  /** Whether the legs of the gun are folded out, and whether it stands on them. */
+  bipod: number;
+  rest: number;
+  /** Where it stands then: metres ahead of the middle, and which way it points. */
+  restAhead: number;
+  restAcross: number;
   /** Whether the tool is in the hands, and the weapon on the back. */
   tool: number;
   /** Whether the hands let go and hang down, or cover the head. */
@@ -99,6 +105,10 @@ const STRAIGHT = {
   back: 0,
   heave: 0,
   planted: 0,
+  bipod: 0,
+  rest: 0,
+  restAhead: 0,
+  restAcross: 0,
   tool: 0,
   loose: 0,
   cover: 0,
@@ -137,7 +147,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
 }
 
 const bones = Array.from({ length: TOOL + 1 }, () => new THREE.Matrix4());
-const withoutTool = bones.slice(0, TOOL);
+const withoutLast = bones.slice(0, TOOL);
 const boneAt = (index: number): THREE.Matrix4 => bones[index] as THREE.Matrix4;
 const [pelvis, torso, head] = [boneAt(PELVIS), boneAt(TORSO), boneAt(HEAD)];
 const [weapon, tool] = [boneAt(WEAPON), boneAt(TOOL)];
@@ -205,6 +215,7 @@ export function bend(
     else tool.multiplyMatrices(torso, rig.tool.stow);
   }
   const [item, held] = digs && rig.tool ? [rig.tool, tool] : [rig.weapon, weapon];
+  if (rig.bipod) standOnLegs(rig.bipod, p, ground);
   let [left, free, right] = [p.loose, p.loose, item.right];
   if (rig.stands && p.planted > 0) {
     const { home, ahead, aside } = rig.stands;
@@ -219,7 +230,28 @@ export function bend(
   }
   bendArm(LEFT_ARM, rig.leftArm, held, item.left, left, p.cover);
   bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover);
-  writeBones(out, offset, rig.tool ? bones : withoutTool);
+  writeBones(out, offset, rig.tool || rig.bipod ? bones : withoutLast);
+}
+
+/** Folded, the legs of a gun lie along the barrel, closer together. */
+const [FOLDED, CLOSED] = [1.5, 0.35];
+const closing = new THREE.Vector3();
+
+/** Puts the gun on its legs as far as it stands on them, and folds those out. */
+function standOnLegs(
+  { hinge: joint, feet }: NonNullable<Rig["bipod"]>,
+  { bipod, rest, restAhead, restAcross, back }: Pose,
+  ground: (right: number, ahead: number) => number,
+): void {
+  if (rest > 0) {
+    standing.makeRotationY(-restAcross);
+    standing.setPosition(0, ground(0, restAhead), -restAhead);
+    standing.multiply(shift.makeTranslation(-feet[0], -feet[1], back - feet[2]));
+    goTo(weapon, standing, rest, feet);
+  }
+  tool.copy(weapon);
+  hinge(tool, joint, -FOLDED * (1 - bipod), 0, 0);
+  tool.scale(closing.set(CLOSED + (1 - CLOSED) * bipod, 1, 1));
 }
 
 const [hip, knee, ankle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

@@ -4,6 +4,8 @@ import { UnderFire } from "../minimap/marks.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import type { UnitKind } from "../sim/module.ts";
 import {
+  Gun,
+  gunIn,
   hasTarget,
   healthIn,
   isInside,
@@ -32,6 +34,8 @@ export interface UnitState {
   /** It is being shot at. */
   struck: boolean;
   inside: boolean;
+  /** What is done about the gun of its team, or packed for those without one. */
+  gun: Gun;
   firing: boolean;
   order: Order;
   /** It has had nothing to do for a while. */
@@ -76,6 +80,7 @@ export class Roster {
       const state = this.#stateOf(snapshot.unitIds[i] ?? -1, packed);
       if (state.seenAt !== look) begin(state, packed, look);
       state.health.push(healthIn(snapshot.state[i] ?? 0));
+      state.gun ||= gunIn(snapshot.state[i] ?? 0);
       state.x += snapshot.xOf(i);
       state.z += snapshot.zOf(i);
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
@@ -118,6 +123,14 @@ export class Roster {
     return army.sort((a, b) => a - b);
   }
 
+  /** Those of some units whose gun would have to be packed up first. */
+  atGuns(units: readonly number[]): number[] {
+    return units.filter((unit) => {
+      const gun = this.units.get(unit)?.gun;
+      return gun === Gun.settingUp || gun === Gun.ready;
+    });
+  }
+
   /** The kinds of some units, each once. */
   kindsOf(units: readonly number[]): number[] {
     const kinds = new Set(units.flatMap((unit) => this.units.get(unit)?.kind ?? []));
@@ -143,6 +156,7 @@ export class Roster {
       pinned: false,
       struck: false,
       inside: false,
+      gun: Gun.packed,
       firing: false,
       order: Order.None,
       idle: false,
@@ -161,6 +175,7 @@ function begin(state: UnitState, packed: number, look: number): void {
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
   state.struck = state.inside = false;
+  state.gun = Gun.packed;
 }
 
 export const worksIn = (kind: UnitKind | undefined): boolean =>
@@ -183,6 +198,22 @@ export function nextArmy(
   const free = army.filter((unit) => !holding.has(unit));
   const all = selected.length === army.length && army.every((unit, i) => unit === selected[i]);
   return all && free.length > 0 ? free : army;
+}
+
+/** For whoever has just selected the whole army, or all of it but those who hold something. */
+export function aboutHolding(
+  trenches: readonly number[],
+  guns: readonly number[],
+  left: boolean,
+): string {
+  const others = guns.filter((unit) => !trenches.includes(unit)).length;
+  const count = trenches.length + others;
+  if (count === 0) return "";
+  const where = [trenches.length > 0 && "in trenches", others > 0 && "at guns"];
+  const there = where.filter((words) => words).join(" or ");
+  return left
+    ? `${count} ${there} left out. G takes them too`
+    : `${count} of them ${there}. G leaves those out`;
 }
 
 /** The kind before or after the one picked out. Undefined if there is only one. */
@@ -209,6 +240,8 @@ export function doing(state: UnitState, progress?: Progress): string {
   const where = state.inside ? " in a bunker" : "";
   if (state.pinned) return `Pinned down${where}`;
   if (state.struck) return `Under fire${where}`;
+  if (state.gun === Gun.settingUp) return "Setting up the gun";
+  if (state.gun === Gun.packingUp) return "Packing up the gun";
   const share = progress ? `, ${progress.percent}%` : "";
   const which = progress?.another ? "another" : "a";
   switch (state.order) {
@@ -225,7 +258,8 @@ export function doing(state: UnitState, progress?: Progress): string {
       return state.firing ? "Firing" : "Attacking";
     default:
       if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
-      return state.inside ? "In a bunker" : "Waiting for orders";
+      if (state.inside) return "In a bunker";
+      return state.gun === Gun.ready ? "Gun ready" : "Waiting for orders";
   }
 }
 

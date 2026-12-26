@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import { Gun } from "../../sim/snapshot.ts";
 import type { Situation } from "../figures.ts";
 import { carry, loadGeometry } from "../testing.ts";
 import { MANNERS, strideAt } from "./moves.ts";
@@ -14,11 +15,13 @@ const CALM: Situation = {
   pinned: false,
   working: false,
   dugIn: false,
+  gun: Gun.packed,
+  gunUp: 0,
   ground: () => 0,
 };
 const rigs = new Map<string, Rig>();
 beforeAll(async () => {
-  for (const model of ["rifleman", "engineer", "launcher", "mortar"]) {
+  for (const model of ["rifleman", "engineer", "launcher", "gunner", "mortar"]) {
     rigs.set(model, giveJoints(model, await loadGeometry(model)));
   }
 });
@@ -77,6 +80,70 @@ describe("what a soldier does", () => {
     const actor = new Actor().live(1);
     for (let i = 0; i < 30; i++) actor.live(0.05, 0.5).live(0.05, 0);
     expect(actor.doing).toBe("stand");
+  });
+});
+
+describe.each(["gunner", "mortar"])("the %s", (model) => {
+  const [half, ready, packing] = [
+    { gun: Gun.settingUp, gunUp: 0.5 },
+    { gun: Gun.ready, gunUp: 1 },
+    { gun: Gun.packingUp, gunUp: 0.5 },
+  ];
+
+  test("is seen to do with the gun what the simulation says", () => {
+    const actor = new Actor(model).live(1, 4);
+    expect(actor.live(1).doing).toBe("stand");
+    expect(actor.live(0.5, 0, half).doing).toBe("mount");
+    expect(actor.live(0.5, 0, ready).doing).toBe("ready");
+    // Also after a shot, and under fire.
+    actor.soldier.fire(0);
+    expect(actor.live(0.5, 0, { ...ready, suppressed: true }).doing).toBe("ready");
+    expect(actor.live(0.5, 0, packing).doing).toBe("mount");
+    expect(actor.live(0.5, 4).doing).toBe("run");
+  });
+
+  test("goes down with the gun only as far as it is set up", () => {
+    const up = (gunUp: number) =>
+      new Actor(model).live(1, 0, { gun: Gun.settingUp, gunUp }).soldier.pose().up;
+    const [few, some, most] = [up(0.02), up(0.3), up(0.95)];
+    expect(some).toBeLessThan(few - 0.1);
+    expect(most).toBeLessThan(few - 0.3);
+  });
+
+  test("keeps its head down when pinned", () => {
+    const pinned = { ...ready, suppressed: true, pinned: true };
+    expect(new Actor(model).live(1, 0, { ...pinned, dugIn: true }).doing).toBe("huddle");
+    const open = new Actor(model).live(1, 0, pinned);
+    expect(open.doing).toBe("prone");
+    const { bipod, planted } = open.soldier.pose();
+    expect(bipod + planted).toBe(1);
+  });
+
+  test("does not lie down with it in a trench", () => {
+    for (const gun of [half, ready, packing]) {
+      const actor = new Actor(model).live(1, 0, { ...gun, dugIn: true });
+      expect(Math.max(...actor.seen.map(({ pitch }) => pitch))).toBeLessThan(1);
+    }
+  });
+
+  test("moves smoothly from one to the next", () => {
+    const actor = new Actor(model).live(0.5, 4);
+    for (const [from, to, gun] of [
+      [0, 1, Gun.settingUp],
+      [1, 1, Gun.ready],
+      [1, 0, Gun.packingUp],
+    ] as const) {
+      for (let t = 0; t < 1.5; t += FRAME) {
+        actor.live(FRAME, 0, { gun, gunUp: from + ((to - from) * t) / 1.5 });
+      }
+    }
+    actor.live(0.5, 4);
+    for (let i = 1; i < actor.seen.length; i++) {
+      const [a, b] = [actor.seen[i - 1], actor.seen[i]];
+      if (!a || !b) continue;
+      expect(Math.abs(a.up - b.up), `hips, frame ${i}`).toBeLessThan(0.09);
+      expect(Math.abs(a.pitch - b.pitch), `body, frame ${i}`).toBeLessThan(0.2);
+    }
   });
 });
 
@@ -304,11 +371,18 @@ describe("on the ledge in a trench, a soldier", () => {
       for (const off of [0, 0.4, Math.PI]) {
         const heading = wall + off;
         const around = { dugIn: true, heading, ledge: { ...floor, wall } };
-        const { soldier } = new Actor("mortar").live(0.5, 0, around);
+        const actor = new Actor("mortar").live(0.5, 0, around);
+        const { soldier } = actor;
         expect(soldier.turned).toBe(0);
+        // It is along the trench before the plate goes to the ground.
+        actor.live(1, 0, { ...around, gun: Gun.settingUp, gunUp: 0.3 });
+        const set = soldier.turned;
         soldier.fire(heading);
-        for (let i = 0; i < 60; i++) soldier.advance(0, { ...CALM, ...around }, FRAME);
-        expect(soldier.doing).toBe("aim");
+        actor.live(1, 0, { ...around, gun: Gun.ready, gunUp: 1 });
+        expect(soldier.doing).toBe("ready");
+        expect(soldier.turned).toBeCloseTo(set, 1);
+        const under = { ...around, suppressed: true, pinned: true, gun: Gun.ready, gunUp: 1 };
+        expect(new Actor("mortar").live(1, 0, under).soldier.turned).toBeCloseTo(set, 1);
         const { stands } = rigs.get("mortar") ?? {};
         const right = Math.atan2(stands?.aside ?? 0, stands?.ahead ?? 1);
         // Neither on one ledge nor on the other.
@@ -317,6 +391,48 @@ describe("on the ledge in a trench, a soldier", () => {
         expect(Math.cos(soldier.turned + soldier.pose().across)).toBeCloseTo(1, 1);
       }
     }
+  });
+
+  describe("with a machine gun", () => {
+    const [half, ready] = [
+      { ...on, gun: Gun.settingUp, gunUp: 0.5 },
+      { ...on, gun: Gun.ready, gunUp: 1 },
+    ];
+
+    test("sets it up only once it is up there", () => {
+      const ledge = (climbed: number) => ({ ...UP, climbed, up: climbed });
+      const actor = new Actor("gunner");
+      const begun = { ...half, gunUp: 0.1 };
+      expect(actor.live(0.3, 0, { ...begun, ledge: ledge(0) }).doing).toBe("stand");
+      expect(actor.live(0.3, 0, { ...begun, ledge: ledge(0.5) }).doing).toBe("climb");
+      expect(actor.live(0.3, 0, half).doing).toBe("mount");
+      expect(actor.live(0.3, 0, ready).doing).toBe("ready");
+      actor.soldier.fire(0);
+      expect(actor.live(0.3, 0, { ...ready, suppressed: true }).doing).toBe("ready");
+      expect(actor.live(0.3, 0, { ...half, gun: Gun.packingUp }).doing).toBe("mount");
+      expect(actor.live(0.3, 0, on).doing).toBe("watch");
+    });
+
+    test("stays on its feet with it", () => {
+      const seen = new Actor("gunner").live(1, 0, half).live(1, 0, ready).seen;
+      for (const { up, pitch } of seen) {
+        expect(up).toBeGreaterThan(-0.2);
+        expect(pitch).toBeLessThan(0.3);
+      }
+      expect(seen.at(-1)?.bipod).toBe(1);
+    });
+
+    test("goes below the edge like everybody else, with the legs still folded out", () => {
+      for (const around of [pinned, { ...on, ledge: { ...UP, below: true } }]) {
+        const actor = new Actor("gunner").live(1, 0, { ...ready, ...around });
+        expect(actor.doing).toBe("hide");
+        expect(actor.soldier.pose().bipod).toBe(1);
+        expect(actor.live(1, 0, { ...half, ...around }).doing).toBe("hide");
+      }
+      const actor = new Actor("gunner").live(1, 0, { ...ready, ...pinned });
+      actor.soldier.fire(0);
+      expect(actor.live(0.3, 0, { ...ready, ...pinned }).doing).toBe("blind");
+    });
   });
 
   test("points the weapon at the target even while turned aside", () => {

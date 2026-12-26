@@ -7,7 +7,7 @@ use crate::world::{Event, Order, SUPPRESSED, World};
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 7;
+pub const SNAPSHOT_VERSION: i32 = 8;
 /// Version, tick, entity count, `World::trench_changes`, event count,
 /// `World::structure_changes`.
 pub const HEADER_WORDS: usize = 6;
@@ -18,9 +18,11 @@ pub const HEADER_WORDS: usize = 6;
 /// for being under heavy fire, 4 for being pinned down, 8 for having a target
 /// and 16 for being inside a structure. In the three bits above them is what the
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
-/// build and 5 to go inside a structure. State is health in percent, rounded up | suppression in percent << 8 | weapon
-/// << 16, where 255 is none. Turret is the way it points, written like facing,
-/// and the same as facing for those without one.
+/// build and 5 to go inside a structure. State is health in percent, rounded up |
+/// suppression in percent << 8 | weapon << 16, where 255 is none | how far that
+/// is set up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points,
+/// written like facing. For a gun that is not packed it is the middle of its
+/// arc, and for everyone else the same as facing.
 pub const COLUMNS: usize = 8;
 /// The events come after the columns: type | weapon << 8 | hit << 16, tick,
 /// entity, then x and z of where it began, x and z of where it ended, all raw
@@ -72,13 +74,17 @@ pub fn write_snapshot(world: &World, events: &[(u32, Event)], out: &mut Vec<i32>
         let unit = &world.units()[usize::from(e.unit.0)];
         let whole = world.data().unit(unit.kind).health;
         let health = (e.health * 100 + whole - 1) / whole;
-        health | (unit.suppression / 10) << 8 | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16
+        let (stage, done) = world.gun_of(e, 63);
+        health
+            | (unit.suppression / 10) << 8
+            | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16
+            | i32::from(done) << 24
+            | (stage as i32) << 30
     }));
-    out.extend(
-        entities
-            .iter()
-            .map(|e| packed_way(e.turret.unwrap_or(e.facing))),
-    );
+    out.extend(entities.iter().map(|e| {
+        let gun = Some(e.aim).filter(|&aim| aim != Vec2::ZERO);
+        packed_way(e.turret.or(gun).unwrap_or(e.facing))
+    }));
     for (tick, event) in events {
         out.extend(event_words(*tick, event));
     }
@@ -304,6 +310,34 @@ mod tests {
         let turret = column(7)[0];
         assert!(turret as i16 > 16_300, "but the turret points east");
         assert!((turret >> 16).abs() < 1_000);
+    }
+
+    #[test]
+    fn a_gun_that_is_set_up_tells_how_far_and_which_way_it_points() {
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let gunners = data.find_unit("gunners").unwrap();
+        let mut world = World::new(data, Terrain::flat(128), 1);
+        let unit = world.spawn_unit(PlayerId(0), gunners, Vec2::from_cm([6_000, 5_000]));
+        // 40 ticks to set up, and 20 to pack up.
+        let after = |world: &mut World, ticks: u32| {
+            for _ in 0..ticks {
+                world.step();
+            }
+            let mut out = Vec::new();
+            write_snapshot(world, &[], &mut out);
+            let n = world.entities().len();
+            let column = |c: usize| &out[HEADER_WORDS + c * n..HEADER_WORDS + (c + 1) * n];
+            let state = column(6)[0] as u32;
+            assert_eq!(column(6)[1] >> 24, 0, "only one of them has a gun");
+            (state >> 30, state >> 24 & 63, column(7)[0])
+        };
+        let south = 16_384 << 16;
+        assert_eq!(after(&mut world, 0), (0, 0, south));
+        assert_eq!(after(&mut world, 20), (1, 31, south));
+        assert_eq!(after(&mut world, 20), (2, 63, south));
+        crate::testing::battle::go(&mut world, 0, unit, [9_000, 5_000], false);
+        let (stage, done, _) = after(&mut world, 10);
+        assert_eq!((stage, done), (3, 31));
     }
 
     #[test]

@@ -65,7 +65,8 @@ pub const DATA: &str = r#"{
         "heavy_gun": {
             "range_cm": 6000, "near_percent": 35, "far_percent": 10, "burst": 12,
             "burst_gap_ms": 100, "reload_ms": 1000, "damage": 25, "penetration": 14,
-            "suppression": 40, "suppression_radius_cm": 600, "setup_ms": 2000, "arc_deg": 90
+            "suppression": 40, "suppression_radius_cm": 600, "setup_ms": 2000,
+            "pack_ms": 1000, "arc_deg": 90
         },
         "cannon": {
             "range_cm": 6000, "near_percent": 80, "far_percent": 50, "reload_ms": 4000,
@@ -78,7 +79,7 @@ pub const DATA: &str = r#"{
         "mortar": {
             "range_cm": 10000, "min_range_cm": 2000, "near_percent": 100, "far_percent": 100,
             "reload_ms": 4000, "damage": 110, "penetration": 25, "suppression": 250,
-            "suppression_radius_cm": 700, "setup_ms": 2000,
+            "suppression_radius_cm": 700, "setup_ms": 2000, "pack_ms": 1000,
             "blast": {
                 "radius_cm": 400, "crater_radius_cm": 240, "crater_depth_cm": 80,
                 "cover_percent": 50

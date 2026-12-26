@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { Gun } from "../../sim/snapshot.ts";
 import type { Situation } from "../figures.ts";
 import { Creature } from "./creature.ts";
 import type { Pose } from "./pose.ts";
@@ -11,6 +12,8 @@ const CALM: Situation = {
   pinned: false,
   working: false,
   dugIn: false,
+  gun: Gun.packed,
+  gunUp: 0,
   ground: () => 0,
 };
 

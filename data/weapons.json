@@ -20,7 +20,8 @@
     "penetration": 14,
     "suppression": 55,
     "suppression_radius_cm": 700,
-    "setup_ms": 2200,
+    "setup_ms": 3000,
+    "pack_ms": 1500,
     "arc_deg": 90
   },
   "autocannon": {
@@ -78,7 +79,8 @@
     "penetration": 25,
     "suppression": 260,
     "suppression_radius_cm": 700,
-    "setup_ms": 2500,
+    "setup_ms": 4000,
+    "pack_ms": 2500,
     "blast": {
       "radius_cm": 420,
       "crater_radius_cm": 240,

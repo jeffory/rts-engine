@@ -4,8 +4,14 @@ import {
   COLUMNS,
   decodeSnapshot,
   EVENT_WORDS,
+  Gun,
+  gunIn,
+  gunUpIn,
   HEADER_WORDS,
+  healthIn,
   SNAPSHOT_VERSION,
+  suppressionIn,
+  weaponIn,
 } from "./snapshot.ts";
 
 /** entities: [id, x metres] */
@@ -62,6 +68,22 @@ describe("Interpolator", () => {
     view.advance(TICK / 2);
     expect(view.frame.heading[0]).toBeCloseTo(0, 3);
     expect(view.frame.aim[0]).toBeCloseTo(0.2, 2);
+  });
+
+  test("knows what is done about a gun, and how far that is", () => {
+    const all: [Gun, number][] = [
+      [Gun.packed, 0],
+      [Gun.settingUp, 20],
+      [Gun.ready, 63],
+      [Gun.packingUp, 40],
+    ];
+    for (const [stage, done] of all) {
+      // Every bit of the word is taken, also the one for the sign.
+      const state = 100 | (30 << 8) | (7 << 16) | (done << 24) | (stage << 30) | 0;
+      expect(gunIn(state)).toBe(stage);
+      expect(gunUpIn(state)).toBeCloseTo(done / 63, 6);
+      expect([healthIn(state), suppressionIn(state), weaponIn(state)]).toEqual([100, 30, 7]);
+    }
   });
 
   test("moves smoothly between ticks, one tick behind the newest", () => {

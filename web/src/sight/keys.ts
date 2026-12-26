@@ -36,7 +36,7 @@ export const KEYS: readonly { about: string; keys: readonly [keys: string, does:
       ["Shift 1–9", "Save them as a group"],
       ["1–9", "Select a group. Twice goes there"],
       ["Hold H", "Health and group numbers of everybody"],
-      ["G", "All who fight. Again: not those in trenches"],
+      ["G", "All who fight. Again: not those in trenches or at guns"],
       ["Tab", "One kind of those selected. Shift: back"],
       ["Esc", "Put a tool away, or select nobody"],
     ],

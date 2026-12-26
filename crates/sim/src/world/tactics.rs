@@ -16,6 +16,8 @@ pub(super) const POST_REACH: i32 = 6;
 const PER_METRE: i32 = 4;
 /// Nobody moves again for an improvement smaller than this.
 const WORTH_MOVING: i32 = 12;
+/// Nor does anyone pack up a gun for one smaller than this.
+const WORTH_PACKING: i32 = 40;
 /// How often a squad looks for better places.
 const COVER_TICKS: u32 = 40;
 /// Under fire means that the last shot was less than this long ago.
@@ -49,6 +51,12 @@ impl Unit {
     pub(super) fn is_danger(&self, from: Vec2, ahead: Vec2) -> bool {
         let closer = |t: &Threat| (t.at - from).with_length(Fx::from_int(1)).dot(ahead) > Fx::ZERO;
         self.threats.iter().any(closer)
+    }
+
+    /// Where the enemy was that it knows of most recently.
+    pub(super) fn last_threat(&self) -> Option<Vec2> {
+        let last = self.threats.iter().max_by_key(|t| (t.seen, t.unit));
+        last.map(|t| t.at)
     }
 }
 
@@ -301,7 +309,13 @@ impl World {
             let now = me.goal.or(me.spot).unwrap_or(me.pos);
             let here = self.protection_at(now, &dangers);
             let better = self.best_place(&ground, kind, now, me.pos, &claims, Some(e));
-            if let Some((at, _)) = better.filter(|(_, worth)| *worth >= here + WORTH_MOVING) {
+            let worth_it = here
+                + if me.set_up > 0 {
+                    WORTH_PACKING
+                } else {
+                    WORTH_MOVING
+                };
+            if let Some((at, _)) = better.filter(|(_, worth)| *worth >= worth_it) {
                 self.entities[e].head_for(Some(at));
                 claims.add(Circle {
                     tag: e,
@@ -326,7 +340,8 @@ impl World {
             let grid: &NavGrid = self.grid(self.units[i].kind);
             let open = grid.straight(me.pos, spot, true);
             let me = &mut self.entities[e];
-            if open {
+            // A gun is not packed up for a step or two.
+            if open && me.set_up == 0 {
                 me.head_for(Some(spot));
             } else {
                 me.spot = Some(me.pos);

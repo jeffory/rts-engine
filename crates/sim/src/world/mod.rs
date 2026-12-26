@@ -10,6 +10,7 @@ mod driving;
 mod errand;
 mod front;
 mod garrison;
+mod guns;
 mod movement;
 mod orders;
 mod route;
@@ -21,6 +22,7 @@ pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use front::way_towards;
 pub use garrison::Berth;
+pub use guns::Stage;
 pub use route::Route;
 
 use crate::command::{Action, PlayerId, UnitId};
@@ -99,10 +101,10 @@ pub struct Entity {
     reload: u16,
     /// Shots left before it has to reload.
     burst: u16,
-    /// Ticks spent on setting its weapon up, and which way that points. Zero
-    /// when it is not set up.
+    /// How far its weapon is set up, if it has to be. See `guns::READY`.
     set_up: u16,
-    aim: Vec2,
+    /// The middle of the arc that it then covers. Zero when it is packed up.
+    pub aim: Vec2,
     /// Its place inside a structure.
     pub berth: Option<Berth>,
     /// It is putting up or mending a structure.
@@ -619,6 +621,7 @@ impl World {
         self.watch_fronts();
         self.think();
         self.go_on();
+        self.handle_guns();
         self.use_doors();
         self.make_way();
         self.move_everyone();

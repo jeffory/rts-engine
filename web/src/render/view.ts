@@ -13,6 +13,7 @@ import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
 import { footprint } from "./footprint.ts";
+import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { StructureView } from "./structure-view.ts";
@@ -36,6 +37,7 @@ export class View {
   readonly overlays: OverlayView;
   readonly atmosphere: Atmosphere;
   readonly health: HealthBars;
+  readonly guns: GunView;
   /** The unit under the mouse, which shows its health like selected ones. */
   hovered: number | undefined;
   /** The same for a structure. */
@@ -77,6 +79,7 @@ export class View {
     this.trenches = new TrenchMarks(this.ground);
     const structures = () => info()?.structures ?? [];
     this.health = new HealthBars(this.ground, kinds, structures, player);
+    this.guns = new GunView(this.ground, player);
     const { wood, soil } = this.terrain;
     this.structures = new StructureView(this.ground, structures, wood, soil);
     this.#scene.add(
@@ -90,6 +93,7 @@ export class View {
       this.weakHits.object,
       this.effects.object,
       this.health.object,
+      this.guns.object,
     );
     new ResizeObserver(() => this.#resize(container)).observe(container);
     this.#resize(container);
@@ -240,6 +244,8 @@ export class View {
         this.showsAll || id === this.hoveredStructure || selection.has(garrison ?? -1),
     );
     const inside = new Set(structures.map(({ garrison }) => garrison));
+    const [size, ratio] = [{ width, height }, this.#renderer.getPixelRatio()];
+    const { whereDrawn } = this.units;
     this.health.update(
       frame,
       {
@@ -249,10 +255,11 @@ export class View {
         structures,
       },
       this.#lens,
-      { width, height },
-      this.#renderer.getPixelRatio(),
-      this.units.whereDrawn,
+      size,
+      ratio,
+      whereDrawn,
     );
+    this.guns.update(frame, this.#lens, size, ratio, whereDrawn);
     this.terrain.ranges.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
   }

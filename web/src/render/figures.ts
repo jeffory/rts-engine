@@ -1,6 +1,7 @@
 /** All copies of one model with joints, each in a pose of its own, in one draw call. */
 
 import * as THREE from "three";
+import type { Gun } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
@@ -21,6 +22,9 @@ export interface Situation {
   dugIn: boolean;
   /** For those who are in a trench that has one, even if they are on the floor. */
   ledge?: Ledge | undefined;
+  /** What it does with a gun that has to be set up, and how far that is, from 0 to 1. */
+  gun: Gun;
+  gunUp: number;
   /** How much higher the ground is to the right and ahead. */
   ground: (right: number, ahead: number) => number;
 }

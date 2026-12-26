@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../sim/module.ts";
-import { Order, type Snapshot } from "../sim/snapshot.ts";
+import { Gun, Order, type Snapshot } from "../sim/snapshot.ts";
 import {
+  aboutHolding,
   arrange,
   doing,
   nextArmy,
@@ -10,6 +11,7 @@ import {
   plightOf,
   Roster,
   summarise,
+  type UnitState,
 } from "./roster.ts";
 
 const kind = (name: string, members: number, works = false): UnitKind => ({
@@ -32,6 +34,7 @@ interface Member {
   fear?: number;
   flags?: number;
   order?: Order;
+  gun?: Gun;
 }
 
 const FLAG = { working: 1, pinned: 4, target: 8, inside: 16 };
@@ -46,7 +49,9 @@ function snapshot(members: readonly Member[], tick = 1): Snapshot {
     packed: column(
       ({ kind = 0, flags = 0, order = Order.None }) => kind | (flags << 24) | (order << 29),
     ),
-    state: column(({ health = 100, fear = 0 }) => health | (fear << 8)),
+    state: column(
+      ({ health = 100, fear = 0, gun = Gun.packed }) => health | (fear << 8) | (gun << 30),
+    ),
     xOf: (i: number) => members[i]?.at?.[0] ?? 0,
     zOf: (i: number) => members[i]?.at?.[1] ?? 0,
   } as Snapshot;
@@ -100,6 +105,21 @@ describe("the roster", () => {
     const roster = seen(snapshot(calm), snapshot(hit as Member[]));
     const struck = [...roster.units.values()].map((unit) => unit.struck);
     expect(struck).toEqual([true, true, false]);
+  });
+
+  test("knows who has a gun set up, and what to say about them", () => {
+    const guns = [Gun.packed, Gun.settingUp, Gun.ready, Gun.packingUp];
+    const roster = seen(snapshot(guns.map((gun, i) => ({ id: i, unit: i, gun }))));
+    expect(roster.atGuns([0, 1, 2, 3])).toEqual([1, 2]);
+    expect(roster.atGuns([0, 2, 9])).toEqual([2]);
+    expect(aboutHolding([4, 5], [], false)).toBe("2 of them in trenches. G leaves those out");
+    expect(aboutHolding([], [1], true)).toBe("1 at guns left out. G takes them too");
+    expect(aboutHolding([1, 4], [1], false)).toBe("2 of them in trenches. G leaves those out");
+    // Some are both.
+    expect(aboutHolding([1, 4, 5], [1, 2], false)).toBe(
+      "4 of them in trenches or at guns. G leaves those out",
+    );
+    expect(aboutHolding([], [], false)).toBe("");
   });
 
   test("engineers have nothing to do once they have had no order and no enemy for a while", () => {
@@ -157,10 +177,30 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Build, flags: FLAG.working }, "Building a bunker", "build"],
     [{ fear: 4, order: Order.Dig }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
+    [{ gun: Gun.settingUp }, "Setting up the gun", "idle"],
+    [{ gun: Gun.settingUp, flags: FLAG.target }, "Setting up the gun", undefined],
+    [{ gun: Gun.ready }, "Gun ready", "idle"],
+    [{ gun: Gun.ready, flags: FLAG.target }, "Firing", undefined],
+    [{ gun: Gun.ready, flags: FLAG.inside }, "In a bunker", undefined],
+    [{ gun: Gun.packingUp, order: Order.Move }, "Packing up the gun", undefined],
+    [{ gun: Gun.packingUp, order: Order.Move, fear: 4 }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned | FLAG.inside }, "Pinned down in a bunker", "pinned"],
   ] as const)("%o", (how, words, plight) => {
     expect(doing(unit(how))).toBe(words);
     expect(plightOf(unit(how), true)).toBe(plight);
+  });
+
+  test("whoever carries the gun speaks for the whole team", () => {
+    const team = [
+      { id: 0, unit: 0 },
+      { id: 1, unit: 0, gun: Gun.settingUp },
+      { id: 2, unit: 0 },
+    ];
+    const roster = seen(snapshot(team));
+    const state = () => roster.units.get(0);
+    expect(state() && doing(state() as UnitState)).toBe("Setting up the gun");
+    roster.update(snapshot([{ id: 0, unit: 0 }]), KINDS, 100);
+    expect(state() && doing(state() as UnitState)).toBe("Waiting for orders");
   });
 
   test("work has a percentage, and mending has a word of its own", () => {

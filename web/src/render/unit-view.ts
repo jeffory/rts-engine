@@ -6,6 +6,9 @@ import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import {
   type BattleEvent,
+  Gun,
+  gunIn,
+  gunUpIn,
   isInside,
   isPinned,
   isSuppressed,
@@ -291,7 +294,9 @@ export class UnitView {
       if (isInside(packed)) continue;
       const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
       const [id, heading] = [frame.ids[i] ?? 0, frame.heading[i] ?? 0];
-      const look = this.#lookOf(kindIn(packed), weaponIn(frame.state[i] ?? 0));
+      const state = frame.state[i] ?? 0;
+      const aim = frame.aim[i] ?? heading;
+      const look = this.#lookOf(kindIn(packed), weaponIn(state));
       const height = ground.heightAt(x, z);
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
@@ -304,7 +309,8 @@ export class UnitView {
                 x,
                 z,
                 ground: height,
-                heading,
+                // Nobody changes sides with a gun that is set up.
+                heading: gunIn(state) === Gun.packed ? heading : aim,
                 inTrench: ground.isTrench(x, z),
                 climbs: look.body === "soldier" && !look.staysDown && !isWorking(packed),
               },
@@ -315,7 +321,7 @@ export class UnitView {
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
         const ledge = stay?.between ? this.#ledgeOf(stay) : undefined;
-        const around = situation(ground, x, z, heading, frame.aim[i] ?? heading, packed, ledge);
+        const around = situation(ground, x, z, heading, aim, packed, state, ledge);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), around, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
@@ -507,6 +513,7 @@ function situation(
   heading: number,
   aim: number,
   packed = 0,
+  state = 0,
   ledge?: Ledge,
 ): Situation {
   return {
@@ -517,6 +524,8 @@ function situation(
     working: isWorking(packed),
     dugIn: field.dugAt(x, z) > DUG_IN_M,
     ledge,
+    gun: gunIn(state),
+    gunUp: gunUpIn(state),
     ground: around(field, heading, x, z),
   };
 }

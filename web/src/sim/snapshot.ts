@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 8;
 export const HEADER_WORDS = 6;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -25,11 +25,17 @@ export const Order = { None: 0, Move: 1, Attack: 2, Dig: 3, Build: 4, Enter: 5 }
 export type Order = (typeof Order)[keyof typeof Order];
 export const orderIn = (packed: number): Order => (packed >>> 29) as Order;
 
-/** What one entry of the `state` column holds. Both are in percent. */
+/** What one entry of the `state` column holds. The first two are in percent. */
 export const healthIn = (state: number): number => state & 0xff;
 export const suppressionIn = (state: number): number => (state >>> 8) & 0xff;
 /** Index into `BattleInfo.weapons`, or 255 for nobody's. */
 export const weaponIn = (state: number): number => (state >>> 16) & 0xff;
+/** What is being done about a gun that has to be set up. */
+export const Gun = { packed: 0, settingUp: 1, ready: 2, packingUp: 3 } as const;
+export type Gun = (typeof Gun)[keyof typeof Gun];
+export const gunIn = (state: number): Gun => (state >>> 30) as Gun;
+/** How far it is set up, from 0 to 1. */
+export const gunUpIn = (state: number): number => ((state >>> 24) & 63) / 63;
 
 interface Happening {
   tick: number;
@@ -87,7 +93,10 @@ export interface Snapshot {
   /** Which way it faces, as a vector of length 1. */
   facingXOf(index: number): number;
   facingZOf(index: number): number;
-  /** Which way its turret points, or it faces if it has none. The same kind of vector. */
+  /**
+   * Which way its turret points, or the middle of the arc of a gun that is not
+   * packed, or else where it faces. The same kind of vector.
+   */
   turretXOf(index: number): number;
   turretZOf(index: number): number;
 }

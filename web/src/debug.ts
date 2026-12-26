@@ -14,7 +14,16 @@ import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 import { decodeRoutes } from "./sim/routes.ts";
-import { healthIn, isInside, isPinned, suppressionIn, weaponIn } from "./sim/snapshot.ts";
+import {
+  Gun,
+  gunIn,
+  gunUpIn,
+  healthIn,
+  isInside,
+  isPinned,
+  suppressionIn,
+  weaponIn,
+} from "./sim/snapshot.ts";
 
 export function createDebugApi(
   sim: SimClient,
@@ -95,6 +104,8 @@ export function createDebugApi(
     bars: () => view.health.bars,
     /** The same for structures. */
     roofs: () => view.health.roofs,
+    /** How many guns have a ring over them. */
+    guns: () => ({ rings: view.guns.rings }),
     /** Where units are on the page, in pixels. */
     bodies: () => view.bodies(sim.playback.frame),
     async routes(units: number[]) {
@@ -130,6 +141,9 @@ export function createDebugApi(
         facing: degrees(now?.facingXOf(i), now?.facingZOf(i)),
         turret: degrees(now?.turretXOf(i), now?.turretZOf(i)),
         weapon: sim.info?.weapons[weaponIn(now?.state[i] ?? 0)]?.name,
+        /** What is done about its gun, and how far it is set up, in percent. */
+        gun: Object.keys(Gun)[gunIn(now?.state[i] ?? 0)],
+        gunUp: Math.round(100 * gunUpIn(now?.state[i] ?? 0)),
         /** What it is seen doing. */
         doing: view.units.doing(now?.ids[i] ?? -1),
         /** Where it is drawn if that is somewhere else, and the muzzle of its gun. */

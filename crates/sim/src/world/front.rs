@@ -1,7 +1,7 @@
 //! Which way units look once they have got to where they were sent, if the
 //! order said so.
 
-use super::combat::in_arc;
+use super::orders::heading;
 use super::{Entity, Order, Unit, World};
 use crate::fx::{Fx, Vec2};
 use crate::weapon::Weapon;
@@ -66,14 +66,20 @@ impl World {
     /// Which way someone in their place looks, and which way a weapon is set up
     /// for that. `target` is the way to whom they are aiming at.
     pub(super) fn stance(&self, e: &Entity, weapon: &Weapon, target: Option<Vec2>) -> (Vec2, Vec2) {
+        if let Some(slit) = self.slit_of(e) {
+            return (target.unwrap_or(slit), slit);
+        }
         let told = self.front_of(e).map(|front| front.way);
         let idle = if e.aim == Vec2::ZERO {
-            told.unwrap_or(e.facing)
+            // Those who were told nothing expect the enemy where he was last.
+            let enemy = || self.unit_of(e).last_threat();
+            told.or_else(|| enemy().map(|at| heading(e.pos, at)))
+                .unwrap_or(e.facing)
         } else {
             self.way_to_turn(e, false).unwrap_or(e.aim)
         };
         let way = target.unwrap_or(idle);
-        let aim = told.filter(|&told| in_arc(weapon, told, way));
+        let aim = told.filter(|&told| weapon.covers(told, way));
         (way, aim.unwrap_or(way))
     }
 

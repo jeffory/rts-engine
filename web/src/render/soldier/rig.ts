@@ -9,7 +9,10 @@ import * as THREE from "three";
 import { along, Carriers, piecesOf, type Spot, step } from "../joints.ts";
 
 export const [PELVIS, TORSO, HEAD, WEAPON, LEFT_LEG, RIGHT_LEG] = [0, 1, 2, 3, 4, 7];
-/** Arms have three each: above the elbow, below it, and the hand. */
+/**
+ * Arms have three each: above the elbow, below it, and the hand. The last bone
+ * is the tool of those who have one, or the legs of the gun.
+ */
 export const [LEFT_ARM, RIGHT_ARM, TOOL] = [10, 13, 16];
 
 /** `prepare-model.ts` hangs the weapon and the tool this far ahead. */
@@ -90,10 +93,13 @@ export interface Rig {
     aside: number;
     right: THREE.Matrix4;
   };
+  /** For a gun with legs: what they turn about, and the middle between their feet. */
+  bipod?: { hinge: Spot; feet: Spot };
 }
 
 /** How many bones it has. */
-export const bonesIn = ({ tool }: Pick<Rig, "tool">): number => (tool ? TOOL + 1 : TOOL);
+export const bonesIn = ({ tool, bipod }: Pick<Rig, "tool" | "bipod">): number =>
+  tool || bipod ? TOOL + 1 : TOOL;
 
 /** Where a hand holds an item, in the coordinates of the model. */
 interface Grip {
@@ -138,6 +144,7 @@ interface Measured {
   weapon: Carried;
   tool?: Carried & { hold: Place };
   stands?: { base: Spot; ahead: number; aside: number; right: Grip };
+  bipod?: { hinge: Spot; feet: Spot };
 }
 
 /** All of them are built alike. Those with a pack stand `back` in the model by so much. */
@@ -242,6 +249,7 @@ const MEASURED: Record<string, Measured> = {
       left: { wrist: [-0.05, 0.99, -1.58], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
       right: { wrist: [0.05, 0.97, -1.17], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
     },
+    bipod: { hinge: [0, 1.03, -1.83], feet: [0, 0.75, -1.83] },
   },
   mortar: {
     ...body(-0.12),
@@ -285,6 +293,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   const carriers = new Carriers(at.count);
   const legs = legOf(rig, at, faces);
   const packed = packOf(rig, at, faces);
+  const unfolds = bipodOf(rig, at, faces);
   const { hip, knee, ankle } = rig.leg;
   const { shoulder, elbow, wrist } = rig.arm;
 
@@ -292,7 +301,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
     const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
     const add = (to: number, amount: number) => carriers.add(to, amount);
     if (z < -WEAPON_AHEAD_M) {
-      add(z < -TOOL_AHEAD_M ? TOOL : WEAPON, 1);
+      add(z < -TOOL_AHEAD_M || unfolds[i] ? TOOL : WEAPON, 1);
       carriers.finish(i);
       continue;
     }
@@ -367,6 +376,22 @@ function packOf(
     const behind = (front.get(piece) ?? 0) > middle[2] + 0.1;
     return behind || (at.getY(i) > waist[1] && at.getZ(i) > packFrom);
   });
+}
+
+/** Whether each point is on the legs of the gun, which are pieces of their own. */
+function bipodOf(
+  { bipod }: Measured,
+  at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  faces: readonly number[],
+): boolean[] {
+  if (!bipod) return [];
+  const pieces = piecesOf(at, faces);
+  const others = new Set<number>();
+  pieces.forEach((piece, i) => {
+    const near = Math.abs(at.getZ(i) - bipod.hinge[2]) < 0.04 && at.getY(i) < bipod.hinge[1];
+    if (!near) others.add(piece);
+  });
+  return pieces.map((piece) => !others.has(piece));
 }
 
 /** The palms of spread arms face down. */
@@ -499,7 +524,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
   const [right, left] = [shift(rig.arm), shift(mirror(rig.arm))];
 
   const shoulder = move(rig.shoulder);
-  const { aiming, weapon, tool, stands } = rig;
+  const { aiming, weapon, tool, stands, bipod } = rig;
   const grip = (reach: Reach, { wrist, fingers, palm }: Grip) =>
     grasp(reach, { wrist: move(wrist), fingers, palm });
   const item = ({ end, stow, ...grips }: Carried, hold: THREE.Matrix4): Item => {
@@ -532,6 +557,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
         right: grip(right, stands.right),
       },
     }),
+    ...(bipod && { bipod: { hinge: move(bipod.hinge), feet: move(bipod.feet) } }),
   };
 }
 

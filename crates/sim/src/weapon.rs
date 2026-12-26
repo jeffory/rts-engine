@@ -1,7 +1,7 @@
 //! What weapons do, loaded from `data/weapons.json`.
 
 use crate::TICK_RATE;
-use crate::fx::{Fx, Turn};
+use crate::fx::{Fx, Turn, Vec2};
 use crate::hash::Unhashed;
 use alloc::format;
 use alloc::string::String;
@@ -42,6 +42,9 @@ pub struct WeaponDef {
     /// Has to be set up after every move, and again to fire outside its arc.
     #[serde(default)]
     setup_ms: i32,
+    /// How long its carrier then takes to pack it up before walking away.
+    #[serde(default)]
+    pack_ms: i32,
     #[serde(default = "all_round")]
     arc_deg: i32,
     #[serde(default)]
@@ -103,6 +106,7 @@ pub struct Weapon {
     pub moving_percent: i32,
     /// In ticks.
     pub setup: u16,
+    pub pack: u16,
     /// Cosine of half its arc.
     pub arc: Fx,
     /// The same arc for the page, whole and in degrees.
@@ -141,6 +145,7 @@ impl Weapon {
             && (50..=60_000).contains(&def.reload_ms)
             && (0..=60_000).contains(&def.burst_gap_ms)
             && (0..=60_000).contains(&def.setup_ms)
+            && (0..=60_000).contains(&def.pack_ms)
             // Half of it is worked out with `Turn`, which ends at 45 degrees.
             && ((1..=90).contains(&def.arc_deg) || def.arc_deg == 360)
             && (0..=100_000).contains(&def.damage)
@@ -175,6 +180,7 @@ impl Weapon {
             suppression_radius: Fx::from_cm(def.suppression_radius_cm),
             moving_percent: def.moving_percent,
             setup: ticks(def.setup_ms),
+            pack: ticks(def.pack_ms),
             arc: if def.arc_deg == 360 {
                 Fx::from_int(-2)
             } else {
@@ -198,6 +204,12 @@ impl Weapon {
     pub fn chance_at(&self, distance: Fx) -> i32 {
         let part = (distance * Fx::from_int(100) / self.range).raw() >> 16;
         self.near_percent + (self.far_percent - self.near_percent) * part.clamp(0, 100) / 100
+    }
+
+    /// Whether it can fire in some direction while the middle of its arc is
+    /// `aim`.
+    pub fn covers(&self, aim: Vec2, way: Vec2) -> bool {
+        aim.dot(way.with_length(Fx::from_int(1))) >= self.arc
     }
 
     /// How much of its damage goes through armour, in percent: all of it if it

@@ -96,6 +96,62 @@ test("soldiers are seen doing what they do", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("guns are seen being set up, and packed up before their team leaves", async ({
+  page,
+}, info) => {
+  const problems = await openAt(page, "sandbox", 0);
+  const shaders = await page.evaluate(() => window.rts?.cost().programs);
+  for (const [kind, x] of [
+    ["machine_gun_squad", 10100],
+    ["mortar_squad", 10700],
+  ] as const) {
+    await page.evaluate(
+      ([kind, x]) => window.rts?.command(0, { spawn: { kind, at_cm: [x, 20800] } }),
+      [kind, x] as const,
+    );
+  }
+  await step(page, 1);
+  await page.evaluate(() => window.rts?.camera({ x: 104, z: 208, distance: 42 }));
+  const guns = async () =>
+    (await entities(page)).filter(({ weapon }) => weapon === "machine_gun" || weapon === "mortar");
+  const units = (await guns()).map(({ unit }) => unit ?? -1);
+  expect(units.length).toBe(2);
+  await page.evaluate((units) => window.rts?.select(units), units);
+  const marks = () => page.evaluate(() => window.rts?.guns());
+  const all = async (gun: string, doing: string) => {
+    for (const seen of await guns()) expect([seen.gun, seen.doing]).toEqual([gun, doing]);
+  };
+
+  await step(page, 30);
+  await all("settingUp", "mount");
+  expect((await marks())?.rings).toBe(2);
+  const cards = page.locator("#selection .line button");
+  for (const card of await cards.all())
+    await expect(card).toHaveAccessibleName(/setting up the gun/);
+  await page.screenshot({ path: info.outputPath("setting-up.png") });
+
+  await step(page, 60);
+  await all("ready", "ready");
+  expect((await marks())?.rings).toBe(0);
+  await expect(cards).toHaveCount(2);
+  for (const card of await cards.all()) await expect(card).toHaveAccessibleName(/gun ready/);
+
+  const before = await guns();
+  await page.evaluate(
+    (units) => window.rts?.command(0, { move: { units, to_cm: [10400, 22500] } }),
+    units,
+  );
+  await step(page, 20);
+  await all("packingUp", "mount");
+  expect((await marks())?.rings).toBe(2);
+  expect((await guns()).map(({ x, z }) => [x, z])).toEqual(before.map(({ x, z }) => [x, z]));
+  await step(page, 60);
+  await all("packed", "run");
+  expect(await marks()).toEqual({ rings: 0 });
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
 test("mortar shells break up a trench and those in it", async ({ page }, info) => {
   const problems = await openAt(page, "siege-mortar", 279);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 126, distance: 40 }));

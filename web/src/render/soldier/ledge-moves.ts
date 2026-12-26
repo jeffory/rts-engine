@@ -40,6 +40,15 @@ export function brace(rig: Rig, manner: Manner, { shot, seconds }: Moment, low =
   return p;
 }
 
+/** Folds the legs of a gun out and brings it up over the edge, or takes it down again. */
+export function mount(rig: Rig, manner: Manner, done: number, moment: Moment, low = false): Pose {
+  const p = mix(watch(rig, manner, 0), brace(rig, manner, moment, low), smooth(0.45, 0.95, done));
+  p.bipod = smooth(0.15, 0.5, done);
+  // Looks at what the hands do.
+  p.nod += 0.4 * smooth(0.05, 0.2, done) * smooth(0.65, 0.45, done);
+  return p;
+}
+
 /** Looks out over the edge. */
 export function watch(rig: Rig, manner: Manner, seconds: number): Pose {
   const p = stand(rig, manner, seconds);

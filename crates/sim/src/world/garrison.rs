@@ -53,13 +53,18 @@ impl World {
         members.all(|&m| inside(&self.entities[self.index_of(m)]))
     }
 
+    /// Which way the port of someone inside points.
+    pub(super) fn slit_of(&self, e: &Entity) -> Option<Vec2> {
+        let (s, kind) = self.host_of(e)?;
+        Some(s.site.port(kind, usize::from(e.berth?.port)).1)
+    }
+
     /// Whether someone at a port can see and hit things in this direction.
     pub(super) fn faces(&self, e: &Entity, way: Vec2) -> bool {
-        let port = |(s, kind): (&Structure, &StructureKind)| {
-            let berth = e.berth.expect("it is inside");
-            kind.in_arc(s.site.port(kind, usize::from(berth.port)).1, way)
+        let (Some((_, kind)), Some(slit)) = (self.host_of(e), self.slit_of(e)) else {
+            return true;
         };
-        self.host_of(e).is_none_or(port)
+        kind.in_arc(slit, way)
     }
 
     /// The same person at another port.
@@ -124,15 +129,20 @@ impl World {
             return;
         }
         let door = s.site.door(self.data.structure(s.kind));
-        let mut members = self.units[unit].members.iter().map(|&m| self.index_of(m));
+        let members = self.units[unit].members.iter().map(|&m| self.index_of(m));
         let inside = |&e: &usize| self.entities[e].berth.is_some_and(|b| b.structure == s.id);
-        let Some(e) = members.find(inside) else {
+        let mut members = members.filter(inside);
+        // They leave together, once their gun is packed up.
+        if members.clone().any(|e| self.entities[e].set_up > 0) {
+            return;
+        }
+        let Some(e) = members.next() else {
             return;
         };
         let facing = -s.site.facing;
         let me = &mut self.entities[e];
         (me.berth, me.pos, me.facing) = (None, door, facing);
-        (me.set_up, me.aim, me.burst, me.target) = (0, Vec2::ZERO, 0, None);
+        (me.burst, me.target) = (0, None);
         self.structures[at].door_from = self.tick + DOOR_TICKS;
     }
 

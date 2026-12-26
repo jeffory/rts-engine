@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
-import { HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, WEAPON } from "./rig.ts";
+import { HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, TOOL, WEAPON } from "./rig.ts";
 import { Mannequin, MODELS, PARTS, type Point } from "./testing.ts";
 
 const { MANNERS, NO_SHOT } = moves;
@@ -66,6 +66,8 @@ describe.each(MODELS)("the %s", (model) => {
       ["huddle", [moves.huddle(rig, manner, 0)]],
       ["prone", times(8).map((t) => moves.prone(rig, manner, { ...CALM, seconds: t * 5 }))],
       ["crawl", times(16).map((t) => moves.crawl(rig, manner, t))],
+      ["mount", times(12).map((t) => moves.mount(rig, manner, t, "down", CALM))],
+      ["mount lying", times(12).map((t) => moves.mount(rig, manner, t, "lying", CALM))],
       ["dig", times(16).map((t) => moves.dig(rig, t * moves.DIG_SECONDS))],
       ...moves.WAYS.map((way): [string, Pose[]] => [
         `fall ${way}`,
@@ -142,6 +144,70 @@ function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
   return { right: Math.atan2(dx, -dz), up: Math.atan2(dy, Math.hypot(dx, dz)) };
 }
 
+/** Everyone whose gun has to be set up. */
+const CREWS = MODELS.filter((model) => MANNERS[model]?.setsUp);
+
+describe.each(CREWS)("the gun of the %s", (model) => {
+  /** Where the point is that it stands on, and how high the helmet is. */
+  function seen(pose: Pose, ground?: (right: number, ahead: number) => number) {
+    const { body, rig } = cast(model);
+    const foot = rig.bipod?.feet ?? rig.stands?.base ?? [0, 0, 0];
+    const [bone, folds] = rig.bipod ? [TOOL, true] : [WEAPON, false];
+    const [x, y, z] = body.joint(bone, foot, pose, ground);
+    return { folds, foot: { x, y, ahead: -z }, head: body.joint(HEAD, [0, 2, 0], pose, ground)[1] };
+  }
+  const mounted = (done: number, stance: moves.Stance = "down") => {
+    const { rig, manner } = cast(model);
+    return moves.mount(rig, manner, done, stance, CALM);
+  };
+
+  test("is in the hands when packed, and stands on the ground when set up", () => {
+    const { rig, manner } = cast(model);
+    const { up: standing } = moves.stand(rig, manner, 0);
+    for (const packed of [moves.stand(rig, manner, 0), mounted(0)]) {
+      expect(seen(packed).foot.y).toBeGreaterThan(0.6);
+      expect(Math.abs(packed.up - standing)).toBeLessThan(0.1);
+    }
+    for (const stance of ["down", "lying"] as const) {
+      expect(Math.abs(seen(mounted(1, stance)).foot.y)).toBeLessThan(0.03);
+    }
+    // Whoever has it up has gone down to it.
+    expect(seen(mounted(1)).head).toBeLessThan(seen(mounted(0)).head - 0.4);
+  });
+
+  test("goes down little by little, and without a jump", () => {
+    const steps = 60;
+    for (const stance of ["down", "lying", "upright"] as const) {
+      const all = Array.from({ length: steps + 1 }, (_, i) => seen(mounted(i / steps, stance)));
+      for (let i = 1; i <= steps; i++) {
+        const [a, b] = [all[i - 1], all[i]];
+        if (!a || !b) continue;
+        const moved = Math.hypot(
+          a.foot.x - b.foot.x,
+          a.foot.y - b.foot.y,
+          a.foot.ahead - b.foot.ahead,
+        );
+        expect(moved, `${stance}, ${i}`).toBeLessThan(0.14);
+        expect(Math.abs(a.head - b.head), `${stance}, ${i}`).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  test("can be told apart in the middle from one that is packed or ready", () => {
+    const [packed, half, ready] = [0, 0.5, 1].map((done) => seen(mounted(done)));
+    if (!packed || !half || !ready) throw new Error();
+    expect(half.head).toBeLessThan(packed.head - 0.25);
+    const differs = Math.abs(half.head - ready.head) + Math.abs(half.foot.y - ready.foot.y);
+    expect(differs).toBeGreaterThan(0.1);
+  });
+
+  test("stands on the ground where that is not level", () => {
+    const step = (_: number, ahead: number) => (ahead > 0.3 ? 0.2 : 0);
+    const { foot } = seen(mounted(1), step);
+    expect(foot.y).toBeCloseTo(step(0, foot.ahead), 1);
+  });
+});
+
 /** Everyone with a weapon that they hold while they fire it. */
 const GUNNERS = MODELS.filter((model) => !MANNERS[model]?.planted);
 
@@ -204,6 +270,9 @@ describe.each(MODELS)("the arms of the %s", (model) => {
       yield [`duck ${t}`, moves.duck(rig, manner, t, 2.5, NO_SHOT)];
       yield [`crawl ${t}`, moves.crawl(rig, manner, t)];
       yield [`huddle ${t}`, moves.huddle(rig, manner, t * 5)];
+      if (!manner.setsUp) continue;
+      yield [`set up ${t}`, moves.mount(rig, manner, t, "down", CALM)];
+      yield [`set up lying ${t}`, moves.mount(rig, manner, t, "lying", CALM)];
     }
   }
 

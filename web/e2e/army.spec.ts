@@ -22,7 +22,7 @@ const ours = (page: Page) =>
     return [...units.values()].sort((a, b) => a.unit - b.unit);
   });
 
-test("G selects everybody who fights, and then leaves out who is in a trench", async ({
+test("G selects everybody who fights, and then leaves out who holds a trench or a gun", async ({
   page,
 }, info) => {
   const problems = await openAt(page, "gap-held", 1900);
@@ -33,14 +33,16 @@ test("G selects everybody who fights, and then leaves out who is in a trench", a
 
   await page.keyboard.press("KeyG");
   expect(await selected(page)).toEqual(fighters.map(({ unit }) => unit));
-  await expect(says(page)).toHaveText(/^\d+ of them in trenches\. G leaves those out$/);
+  await expect(says(page)).toHaveText(/^\d+ of them in trenches or at guns\. G leaves those out$/);
   await page.waitForTimeout(300);
   await page.screenshot({ path: info.outputPath("army.png") });
-  const entrenched = Number.parseInt((await says(page).textContent()) ?? "", 10);
-  expect(entrenched).toBeGreaterThan(0);
+  const holding = Number.parseInt((await says(page).textContent()) ?? "", 10);
+  expect(holding).toBeGreaterThan(0);
   await page.keyboard.press("KeyG");
-  expect(await selected(page)).toHaveLength(fighters.length - entrenched);
-  await expect(says(page)).toHaveText(`${entrenched} in trenches left out. G takes them too`);
+  expect(await selected(page)).toHaveLength(fighters.length - holding);
+  await expect(says(page)).toHaveText(
+    `${holding} in trenches or at guns left out. G takes them too`,
+  );
   await page.keyboard.press("KeyG");
   expect(await selected(page)).toHaveLength(fighters.length);
 

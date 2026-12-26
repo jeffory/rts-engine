@@ -27,7 +27,9 @@ export interface Manner {
   kick: number;
   /** Whether it puts the weapon on its back and digs with a tool. */
   digs: boolean;
-  /** Whether the weapon stands on the ground unless its carrier walks. */
+  /** Whether the weapon has to be set up, and then stands on the ground. */
+  setsUp: boolean;
+  /** Whether it stands there by itself, beside its carrier. */
   planted: boolean;
   /** How far below that of a rifle the muzzle is when it aims. */
   low: number;
@@ -50,6 +52,7 @@ const RIFLE: Manner = {
   thick: 0.08,
   kick: 1,
   digs: false,
+  setsUp: false,
   planted: false,
   low: 0,
   over: 0.62,
@@ -88,11 +91,13 @@ export const MANNERS: Record<string, Manner> = {
     pack: 0.18,
     // The belt lasts.
     reloads: [Number.POSITIVE_INFINITY, 0, 0],
+    setsUp: true,
   },
   mortar: {
     ...RIFLE,
     aim: [0, 0, 0],
     carry: [0, 0, 0],
+    setsUp: true,
     planted: true,
   },
 };
@@ -110,6 +115,8 @@ export interface Moment {
   shot: Shot;
   /** Runs on while they stay in place, to keep them from freezing. */
   seconds: number;
+  /** Whether the gun is set up, for those who can also be without. */
+  up?: number;
 }
 
 /** The back and the arms cannot turn any further than this. */
@@ -213,9 +220,6 @@ export function duck(rig: Rig, manner: Manner, phase: number, speed: number, sho
   return p;
 }
 
-/** The weapon stands on the ground, and the hands are free. */
-const LEFT_ALONE = { planted: 1, loose: 1 };
-
 export function stand(rig: Rig, manner: Manner, seconds: number): Pose {
   const breath = Math.sin(seconds * 1.7);
   const weight = Math.sin(seconds * 0.45);
@@ -227,8 +231,7 @@ export function stand(rig: Rig, manner: Manner, seconds: number): Pose {
     bend: 0.03 + 0.012 * breath,
     twist: 0.05 * Math.sin(seconds * 0.31),
     look: 0.45 * Math.sin(seconds * 0.5) * smooth(0.2, 0.8, Math.abs(Math.sin(seconds * 0.23))),
-    raise: 0.012 * breath,
-    ...(manner.planted && LEFT_ALONE),
+    raise: (manner.setsUp && !manner.planted ? manner.carry[0] : 0) + 0.012 * breath,
   });
 }
 
@@ -336,9 +339,9 @@ export function huddle(rig: Rig, manner: Manner, seconds: number): Pose {
 }
 
 /** Pinned: flat on the ground, head down, and a shot now and then. */
-export function prone(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose {
+export function prone(rig: Rig, manner: Manner, { shot, seconds, up = 0 }: Moment): Pose {
   if (manner.planted) return huddle(rig, manner, seconds);
-  const p = flat(rig, manner);
+  const p = behind(rig, manner, up, up);
   const down = smooth(0.2, 0.8, Math.sin(seconds * 1.3));
   p.nod += 0.3 * down;
   p.bend += 0.12 * down;
@@ -346,6 +349,88 @@ export function prone(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose
   p.raise += 0.12 * down;
   const kick = kickOf(manner, shot);
   p.heave -= 0.05 * kick;
+  p.ahead -= 0.025 * kick;
+  return p;
+}
+
+/**
+ * How someone handles a gun: they lie down behind it, lie there already, or stay
+ * on their feet because there is no room for that.
+ */
+export type Stance = "down" | "lying" | "upright";
+
+/** Metres from the middle of someone who lies behind a gun to its legs. */
+const GUN_AHEAD_M = 0.95;
+
+/** Lies behind a gun that stands on its legs by so much, and folds them out. */
+function behind(rig: Rig, manner: Manner, bipod: number, rest: number): Pose {
+  return { ...flat(rig, manner), bipod, rest, restAhead: GUN_AHEAD_M };
+}
+
+/** A few poses one after the other, each at its own time. */
+function through(t: number, ...poses: [at: number, () => Pose][]): Pose {
+  const next = poses.findIndex(([at]) => at > t);
+  const [after, before] = [poses[next] ?? poses.at(-1), poses[next - 1]];
+  if (!after) throw new Error("no poses");
+  if (!before || next < 0) return after[1]();
+  return mix(before[1](), after[1](), smooth(before[0], after[0], t));
+}
+
+/**
+ * Sets a gun up, or packs it up when `done` goes back from 1 to 0.
+ */
+export function mount(
+  rig: Rig,
+  manner: Manner,
+  done: number,
+  stance: Stance,
+  moment: Moment,
+): Pose {
+  if (manner.planted) {
+    // Down on the knees with it, then the plate goes to the ground, and then
+    // the tube is turned until it points the right way.
+    const turning =
+      0.16 * Math.sin((done - 0.7) * 26) * smooth(0.7, 0.75, done) * (1 - smooth(0.9, 1, done));
+    const down = () => ({ ...kneel(rig, manner, moment), planted: 0, across: 0 });
+    const p = through(
+      done,
+      [0, stance === "lying" ? down : () => stand(rig, manner, 0)],
+      [0.3, down],
+      [0.68, () => kneel(rig, manner, moment)],
+    );
+    p.across += turning;
+    p.look += 1.5 * turning;
+    p.bend += 0.12 * smooth(0.65, 0.75, done) * (1 - smooth(0.88, 1, done));
+    return p;
+  }
+  const lying = (bipod: number, rest: number) => () => behind(rig, manner, bipod, rest);
+  if (stance === "lying") {
+    return through(done, [0, lying(0, 0)], [0.45, lying(1, 0)], [0.8, lying(1, 1)]);
+  }
+  const kneeling = () => {
+    const p = knees(rig);
+    [p.bend, p.nod, p.raise, p.across] = [0.3, 0.25, 0.35, 0.15];
+    return p;
+  };
+  return through(
+    done,
+    [0, () => stand(rig, manner, 0)],
+    [0.22, kneeling],
+    // Folds the legs out.
+    [0.5, () => ({ ...kneeling(), bipod: 1 })],
+    [0.9, stance === "upright" ? () => man(rig, manner, stance, moment) : lying(1, 1)],
+  );
+}
+
+/** Behind a gun that is set up. */
+export function man(rig: Rig, manner: Manner, stance: Stance, moment: Moment): Pose {
+  if (manner.planted) return kneel(rig, manner, moment);
+  if (stance === "upright") return { ...aim(rig, manner, moment), bipod: 1 };
+  const p = behind(rig, manner, 1, 1);
+  const { shot, seconds } = moment;
+  const kick = kickOf(manner, shot);
+  p.nod += 0.015 * Math.sin(seconds * 1.7);
+  p.back += 0.05 * kick;
   p.ahead -= 0.025 * kick;
   return p;
 }
@@ -466,7 +551,14 @@ export const FALL_SECONDS = 1.6;
 export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: number): Pose {
   // A tube cannot be fallen on. It stays standing next to its carrier.
   const way = manner.planted && wanted !== "back" ? "slump" : wanted;
-  const buckled = { ...knees(rig), up: -0.36, bend: way === "back" ? -0.35 : 0.35, raise: 0.1 };
+  const { bipod } = start;
+  const buckled = {
+    ...knees(rig),
+    bipod,
+    up: -0.36,
+    bend: way === "back" ? -0.35 : 0.35,
+    raise: 0.1,
+  };
   buckled.left = { ...buckled.left, ahead: 0.12, x: -0.2 };
   buckled.right = { ...buckled.right, ahead: -0.6, x: 0.2 };
   const loose = { kneeOut: 0.5, kneeUp: 0.6, kneeAhead: 0.4 };
@@ -532,9 +624,10 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
       },
     });
   }
+  down.bipod = bipod;
   if (manner.planted) {
-    Object.assign(buckled, LEFT_ALONE);
-    Object.assign(down, LEFT_ALONE);
+    // The weapon stays on the ground, and the hands let go of it.
+    for (const p of [buckled, down]) [p.planted, p.loose] = [1, 1];
   }
   const hit = 0.28;
   if (t <= 0) return start;

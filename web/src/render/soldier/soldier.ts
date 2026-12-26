@@ -1,5 +1,6 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
+import { Gun } from "../../sim/snapshot.ts";
 import type { Actor, Ledge, Situation } from "../figures.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
@@ -8,7 +9,19 @@ import type { Rig } from "./rig.ts";
 
 type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
 type Doing =
-  "stand" | "aim" | "run" | "duck" | "kneel" | "huddle" | "prone" | "crawl" | "dig" | OnLedge;
+  | "stand"
+  | "aim"
+  | "run"
+  | "duck"
+  | "kneel"
+  | "huddle"
+  | "prone"
+  | "crawl"
+  | "dig"
+  /** Sets a gun up or packs it up. */
+  | "mount"
+  | "ready"
+  | OnLedge;
 /** How they hide on the ledge: on their feet, or sitting there with the legs over the side or not. */
 type Hiding = "crouch" | "sit" | "along";
 
@@ -48,6 +61,9 @@ const limit = (most: number, x: number): number => Math.min(most, Math.max(-most
 /** The same angle, but less than half a turn. */
 const wrap = (angle: number): number => angle - TURN * Math.round(angle / TURN);
 const liesDown = (pose: Pose): boolean => pose.pitch > 1;
+const isAtGun = (doing: Doing): boolean => doing === "mount" || doing === "ready";
+const stanceIn = ({ dugIn, pinned }: Situation): moves.Stance =>
+  dugIn ? "upright" : pinned ? "lying" : "down";
 
 export class Soldier implements Actor<Pose> {
   readonly #id: number;
@@ -59,6 +75,8 @@ export class Soldier implements Actor<Pose> {
   #change = 0;
   /** The pose it had when it began. Nothing if nobody saw it. */
   #before: Pose | undefined;
+  /** Whether it goes down or gets up on the way, by way of the knees. */
+  #lies: boolean | undefined;
   #now: Pose | undefined;
   #speed = 0;
   #moving = false;
@@ -67,6 +85,9 @@ export class Soldier implements Actor<Pose> {
   #seconds: number;
   readonly #shot = { ...moves.NO_SHOT };
   #wasAiming = false;
+  /** How far the gun is set up. */
+  #gunUp = 0;
+  #stance: moves.Stance = "down";
   /** Where the last target was, in the same terms as the heading. */
   #target = 0;
   #shots: number;
@@ -114,7 +135,9 @@ export class Soldier implements Actor<Pose> {
     this.#moving = this.#speed > (this.#moving ? STOPS : SETS_OFF);
 
     const shot = this.#shot;
-    const aimed = shot.ago < AIMING_SECONDS;
+    // Nobody aims with a gun that has just been packed up.
+    const packed = this.#manner.setsUp && around.gun === Gun.packed;
+    const aimed = shot.ago < AIMING_SECONDS && !packed;
     const side = wrap(this.#target - around.heading - this.#turned);
     // Whoever only now raises the weapon does so in the right direction.
     if (shot.ago === 0 && !this.#wasAiming) shot.side = side;
@@ -125,16 +148,23 @@ export class Soldier implements Actor<Pose> {
     this.#rises = (around.ledge?.climbed ?? 0) > (this.#ledge?.climbed ?? 0);
     this.#ledge = around.ledge;
     this.#suppressed = around.suppressed;
-    const doing = this.#choose(around, aimed);
-    if (doing !== this.#doing) {
-      this.#doing = doing;
+    this.#gunUp = around.gunUp;
+    const [doing, stance] = [this.#choose(around, aimed), stanceIn(around)];
+    // From setting up to ready, the gun only goes further up. That is no change.
+    const same = isAtGun(doing)
+      ? isAtGun(this.#doing) && stance === this.#stance
+      : doing === this.#doing;
+    if (!same) {
       this.#before = last;
+      this.#lies = undefined;
       this.#since = seconds;
-      const down = doing === "prone" || doing === "crawl";
+      const flat = isAtGun(doing) && stance === "lying";
+      const down = doing === "prone" || doing === "crawl" || flat;
       const lies = last !== undefined && down !== liesDown(last);
       this.#change = lies ? LIE_SECONDS : doing === "aim" ? AIM_SECONDS : CHANGE_SECONDS;
       if (doing === "brace" || doing === "blind") this.#change = UP_SECONDS;
     }
+    [this.#doing, this.#stance] = [doing, stance];
     this.#turn(around.heading, seconds);
     if (known) {
       const stride = doing === "crawl" ? moves.CRAWL_STRIDE : moves.strideAt(this.#speed);
@@ -143,10 +173,18 @@ export class Soldier implements Actor<Pose> {
   }
 
   #choose(around: Situation, aimed: boolean): Doing {
-    const { suppressed, pinned, working, dugIn, ledge } = around;
+    const { suppressed, pinned, working, dugIn, gun, ledge } = around;
+    const atGun = gun !== Gun.packed && this.#manner.setsUp;
+    const handles = gun === Gun.ready ? "ready" : "mount";
     if (ledge && ledge.climbed > 0) {
       if (ledge.climbed < 1) return "climb";
+      if (atGun && !pinned && !ledge.below) return handles;
       if (!this.#moving) return this.#chooseOnLedge(ledge, around, aimed);
+    }
+    // With a ledge, only those who stay on the floor set it up down there.
+    if (atGun && (!ledge || this.#manner.planted)) {
+      if (pinned) return dugIn || gun !== Gun.ready ? "huddle" : "prone";
+      return handles;
     }
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
@@ -206,7 +244,8 @@ export class Soldier implements Actor<Pose> {
   /** What stands on the ground ahead of them on the right needs the middle of the trench. */
   #facingOnFloor(heading: number, wall: number): number | undefined {
     const { stands } = this.#rig;
-    if (!stands || (this.#doing !== "aim" && this.#doing !== "kneel")) return undefined;
+    const kneels = this.#gunUp > 0 || this.#doing === "aim" || this.#doing === "kneel";
+    if (!stands || !kneels) return undefined;
     const right = Math.atan2(stands.aside, stands.ahead);
     const now = heading + this.#turned;
     // They stay the way they are if the other one is hardly better.
@@ -223,7 +262,8 @@ export class Soldier implements Actor<Pose> {
   #goal(): Pose {
     const [rig, manner, shot] = [this.#rig, this.#manner, this.#shot];
     const [phase, speed, seconds] = [this.#phase, this.#speed, this.#seconds];
-    const moment = { shot, seconds };
+    const up = this.#gunUp;
+    const moment = { shot, seconds, up };
     switch (this.#doing) {
       case "run":
         return moves.run(rig, manner, phase, speed, shot);
@@ -236,7 +276,7 @@ export class Soldier implements Actor<Pose> {
       case "kneel":
         return moves.kneel(rig, manner, moment);
       case "huddle":
-        return moves.huddle(rig, manner, seconds);
+        return { ...moves.huddle(rig, manner, seconds), bipod: up };
       case "prone":
         return moves.prone(rig, manner, moment);
       case "crawl":
@@ -250,11 +290,22 @@ export class Soldier implements Actor<Pose> {
       case "brace":
         return ledgeMoves.brace(rig, manner, moment, this.#suppressed);
       case "blind":
-        return ledgeMoves.blind(rig, manner, moment);
-      case "hide":
-        return this.#hiding === "crouch"
-          ? ledgeMoves.crouch(rig, manner, seconds)
-          : ledgeMoves.sit(rig, manner, seconds, this.#hiding === "along");
+        return { ...ledgeMoves.blind(rig, manner, moment), bipod: up };
+      case "hide": {
+        const p =
+          this.#hiding === "crouch"
+            ? ledgeMoves.crouch(rig, manner, seconds)
+            : ledgeMoves.sit(rig, manner, seconds, this.#hiding === "along");
+        return { ...p, bipod: up };
+      }
+      case "mount":
+      case "ready":
+        if (this.#ledge?.climbed === 1) {
+          return ledgeMoves.mount(rig, manner, up, moment, this.#suppressed);
+        }
+        return this.#doing === "ready"
+          ? moves.man(rig, manner, this.#stance, moment)
+          : moves.mount(rig, manner, up, this.#stance, moment);
     }
   }
 
@@ -270,7 +321,8 @@ export class Soldier implements Actor<Pose> {
     const before = this.#before;
     if (!before || this.#since >= this.#change) return goal;
     const t = this.#since / this.#change;
-    if (liesDown(before) === liesDown(goal)) return mix(before, goal, smooth(t));
+    this.#lies ??= liesDown(before) !== liesDown(goal);
+    if (!this.#lies) return mix(before, goal, smooth(t));
     const knees = moves.kneel(this.#rig, this.#manner, { shot: moves.NO_SHOT, seconds: 0 });
     if (t < 0.5) return mix(before, knees, smooth(2 * t));
     return mix(knees, goal, smooth(2 * t - 1));

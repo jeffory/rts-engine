@@ -40,6 +40,7 @@ Some things that help:
 - Soldiers who stay in a trench stand on the ledge along its walls and shoot over the edge. Under heavy fire they go below it and hold only their weapons up. On their way they use the floor.
 - Wrecks give cover and block the way like walls do.
 - A trench stops light vehicles. Tanks drive over it, and only lose about a second.
+- Machine guns and mortars have to be set up before they fire, and packed up before their team can leave. A ring over the gun shows how far that is. Under heavy fire, or with an enemy close by, packing goes three times as fast. Hold V to see the arc that a selected machine gun covers.
 
 `?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.
 
@@ -63,7 +64,7 @@ Some things that help:
 | Double-click | Select all units of that type on screen |
 | Shift and 1 to 9 | Save the selection as a group |
 | 1 to 9, or a click on the group at the left | Select a group. Twice in a row also moves the camera there |
-| G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches |
+| G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches or at guns that are set up |
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
 | Hold H | Show the health and the group numbers of everybody |
 | . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |

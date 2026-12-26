@@ -86,13 +86,16 @@ describe.each(MODELS)("the joints of the %s", (model) => {
   test("keep what is carried in one piece", async () => {
     const geometry = await loadGeometry(model);
     const at = geometry.clone().getAttribute("position");
-    const { tool } = giveJoints(model, geometry);
+    const { tool, bipod } = giveJoints(model, geometry);
     const carriers = bonesOf(geometry, 0.01);
     const of = (from: number, to: number) =>
       new Set(
         carriers.flatMap((bones, i) => (at.getZ(i) > from && at.getZ(i) < to ? [...bones] : [])),
       );
-    expect([...of(-2.4, -0.9)]).toEqual([WEAPON]);
+    // Except for the legs of a gun, which fold.
+    const legs = [...of(-1.86, -1.8)].filter((bone) => bone !== WEAPON);
+    expect(legs).toEqual(bipod ? [TOOL] : []);
+    expect([...new Set([...of(-2.4, -1.86), ...of(-1.8, -0.9)])]).toEqual([WEAPON]);
     expect([...of(-9, -2.4)]).toEqual(tool ? [TOOL] : []);
   });
 });

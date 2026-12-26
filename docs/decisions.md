@@ -541,7 +541,7 @@ Known limits:
 
 **Engineers carry two things, and swap them.** The shovel is on the back while they fight and in their hands while they dig, and the weapon is then on the back. It changes over at once, in the middle of getting into the pose, which nobody notices at playing size. The one with the launcher is a model of its own, with the same body.
 
-**The mortar stands on the ground.** It is carried while its squad walks, and is set down beside the front knee of its carrier as soon as they stop. The tube turns towards the target on its plate. After a shot the carrier covers both ears. When the carrier dies it stays standing.
+**The mortar stands on the ground.** It is carried while its squad walks, and is set down beside the front knee of its carrier when they stop. The tube turns towards the target on its plate. After a shot the carrier covers both ears. When the carrier dies it stays standing.
 
 **Planks and shells are not painted in the team colour.** They are as high as the helmet, so they would get it (`paintBack` in `web/src/render/unit-view.ts`). The drum of the gunner keeps it, because it tells from above whose gun that is.
 
@@ -740,7 +740,7 @@ Things that can still change: the keys, the four speeds, and whether the tab sho
 - Leaving them out first, and taking them with the second press. That is the safest, but in `hold-the-gap` nearly everybody ends up in a trench, and the key would seem to do nothing.
 - Selecting them first, as it is now, and saying so above the orders, right where the player is about to click.
 
-A squad counts as in a trench if at least half of it is. Guns that are set up will belong to the same rule once there are any (`#entrenched` in `web/src/player.ts`).
+A squad counts as in a trench if at least half of it is. So does one whose gun is set up, wherever that is, because it would have to be packed up first. Otherwise a second G would take the machine guns away from the edge that they guard.
 
 **Tab picks out one kind of the selected units, then the next, and Shift+Tab goes back.** The portraits of the others are dimmed, and the line above the orders says which kind it is. The buttons and tools that belong to a kind are for that one only, such as digging. Moving, attacking and stopping are still for everybody, as are right-clicks. Escape returns to all of them, and another Escape selects nobody. At first no kind is picked out, because all buttons then work as they always did.
 
@@ -952,6 +952,46 @@ Things that can still change: the times, whether an attack needs a sound at all,
 **Three views are enough, and a new battle forgets them.** The post, the groups, the alerts and the minimap lead to all else that matters. A view of one map means nothing on another.
 
 **The list of keys scrolls when it does not fit.** It had room for one more row in a window of 911x512. Now there is always room, without smaller letters. The buttons above stay in place, the last rows fade while there are more below, and the wheel moves the list and not the camera. The alternatives were pages, which hide what is on the others, and a third column, for which there is no room in a small window.
+
+## Guns that are set up
+
+**A gun is packed, being set up, ready or being packed up, and the simulation knows which.** It keeps one number per gun, from nothing to ready. It rises while the gunner stays and falls when he wants to leave. Whoever changes their mind halfway goes on from there. The figures and the marks on the screen only show that number. Before, a gun was ready some time after its carrier stood still, and could leave at once. Everything about this is in `crates/sim/src/world/guns.rs`.
+
+**The whole team waits until the gun is packed up.** The alternative was to let the others go ahead, which leaves the gunner behind on his own. In a bunker nobody goes out before it is done, for the same reason.
+
+**The times:**
+
+| | Set up | Before | Pack up |
+| --- | --- | --- | --- |
+| Machine gun | 3 s | 2.2 s | 1.5 s |
+| Mortar | 4 s | 2.5 s | 2.5 s |
+
+With 3.5 and 2 s for the machine gun and 5 and 3 s for the mortar, the player of `gap-held` won only 56 of 100, and the scenario wants 60. (That was before the tank there stayed behind the trench, which makes it easier.) With 2.5 and 1.2 s nothing changed that could be measured, so nobody would notice the wait either.
+
+**In a hurry it takes a third of the time to pack up.** That is when an enemy is within 15 m, or when the squad is under heavy fire. There is no order to retreat, so any order to move counts as one then. Leaving the gun behind was the alternative, but nobody could pick it up again later.
+
+**One function decides which way a gun points** (`stance` in `front.rs`). That is the way the player told the team to look, as long as the target can be hit from there, and otherwise at the target. Those who were told nothing look to where the enemy was last seen, and without that they look ahead. In a bunker the gun points out of the port. To fire outside its arc the gun is set up again from the start.
+
+**A gunner does not leave his gun for a small gain.** He moves to better cover only if it is much better (40 points instead of 12). Friends on foot who squeeze past him do not push him aside, as they do with others who stand about. Vehicles still do. When somebody is to build or dig where the gun stands, he packs it up, makes way like anybody else, and sets it up again beside the site.
+
+**The snapshot did not grow.** How far the gun is and what is done about it fit into eight bits that were free in the column with the health. The way it points takes the place of the turret, which nobody on foot has.
+
+**The legs of the machine gun have a bone.** They are folded under the barrel while it is carried, and swing out as it is set up. In the open its gunner lies down behind it. In a trench there is no room for that, so he stays on his feet. If there is a ledge, he climbs up with the gun first and begins to set it up there. Under heavy fire he goes below the edge like the others. The mortar comes off the shoulder onto its plate, its carrier turns the tube a little, and then kneels beside it. Packing up is the same backwards.
+
+**A small ring over the gun fills up while it is set up, and empties while it is packed up.** It is like the one over a building site. It is only over the player's own guns, and only as long as something happens: the figures show whether a gun is packed or ready. The panel at the bottom says it in words.
+
+**The arc of a selected machine gun is part of its range on the ground** (see "How far they can shoot"). It shows the way that the gun points, also while it is still being set up. The mortar can fire all round.
+
+**All scenarios of combat were measured before and after,** over 40 seeds or more, and nothing else had to be changed for them to hold:
+
+| Scenario | Wanted | Before | After |
+| --- | --- | --- | --- |
+| `hold-the-gap`, 300 seeds | 70 to 100% | 82% | 86% |
+| `gap-held`, 200 seeds | 60 to 100% | 73% | 73% |
+| `frontal-assault`, 80 seeds | 80 to 100% | 100% | 98% |
+| `enfiladed` | 30 to 70% | 37% | 37% |
+| `even-fight` | 35 to 65% | 47% | 47% |
+| All others | | 100% | 100% |
 
 ## Things to remember
 

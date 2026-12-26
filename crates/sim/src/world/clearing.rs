@@ -660,7 +660,7 @@ mod tests {
     use crate::testing::DATA;
     use crate::testing::battle::*;
     use crate::trench::TrenchId;
-    use crate::world::{Obstacle, Order, World};
+    use crate::world::{Obstacle, Order, Stage, World};
     use alloc::string::String;
     use alloc::vec;
     use alloc::vec::Vec;
@@ -891,6 +891,36 @@ mod tests {
         // Nobody is shut in or pushed about afterwards.
         go(&mut w, 0, squad, [9_000, 6_000], false);
         soon(&mut w, 400, |w| w.unit_is_idle(squad));
+    }
+
+    #[test]
+    fn a_gun_is_packed_up_before_it_makes_way_and_set_up_again_beside_it() {
+        for kind in ["gunners", "mortars"] {
+            let mut w = open();
+            w.truce = false;
+            let team = spawn(&mut w, 0, kind, SITE);
+            let ready = |w: &World| {
+                let mut mine = w.entities().iter().filter(|e| e.unit == team);
+                mine.any(|e| w.gun_of(e, 100).0 == Stage::Ready)
+            };
+            soon(&mut w, 100, ready);
+            let gunner = w.entities().iter().position(|e| e.set_up > 0).unwrap();
+            let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_500]);
+            let hut = build(&mut w, &[sappers]);
+            while from_walls(w.entities()[gunner].pos) == Fx::ZERO {
+                let before = w.entities()[gunner].clone();
+                step(&mut w);
+                let moved = (w.entities()[gunner].pos - before.pos).length();
+                let waits = before.set_up == 0 || moved < Fx::from_cm(10);
+                assert!(waits, "{kind}: walks off with a gun that stands");
+                assert!(w.tick() < 700, "{kind}: stays on the site");
+            }
+            soon(&mut w, 700, |w| finished(w, hut));
+            soon(&mut w, 100, ready);
+            for p in all_at(&w, team) {
+                assert!(from_walls(p) > Fx::from_cm(70), "{kind}: {:?}", p.to_cm());
+            }
+        }
     }
 
     #[test]

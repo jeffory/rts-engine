@@ -92,6 +92,8 @@ impl World {
                 _ => 100,
             };
             let staying = unit.orders.is_empty() || unit.halted;
+            let packing = |e: &usize| self.is_packing(&self.entities[*e]);
+            let waiting = !staying && members.iter().any(packing);
             for &index in &members {
                 let speed = match self.entities[index].gear {
                     Some(Gear::Back) => kind.reverse_per_tick,
@@ -123,7 +125,11 @@ impl World {
                     ahead,
                     left,
                     arrived,
-                } = self.wish(&mover, &crowd);
+                } = if waiting || packing(&index) {
+                    Wish::default()
+                } else {
+                    self.wish(&mover, &crowd)
+                };
                 if arrived {
                     e.goal = None;
                 }
@@ -497,6 +503,14 @@ impl World {
     fn yields(&self, a: usize, b: usize) -> Fx {
         let owner = |i: usize| self.units[usize::from(self.entities[i].unit.0)].owner;
         let busy = |i: usize| self.entities[i].goal.is_some();
+        let has_gun_up = |i: usize| self.entities[i].set_up > 0;
+        if owner(a) == owner(b) && has_gun_up(a) != has_gun_up(b) {
+            // Nobody on foot shoves a gunner off his gun.
+            let (gunner, other) = if has_gun_up(a) { (a, b) } else { (b, a) };
+            if self.radius_of(other) <= self.radius_of(gunner) {
+                return Fx::from_cm(if gunner == a { 5 } else { 95 });
+            }
+        }
         if owner(a) == owner(b) && busy(a) != busy(b) {
             // Those standing about let their own side through.
             return Fx::from_cm(if busy(a) { 15 } else { 85 });
