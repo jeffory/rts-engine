@@ -296,6 +296,13 @@ test("a post that the enemy holds can be taken", async ({ page }, info) => {
   expect((await page.evaluate(() => window.rts?.camera({})))?.z).toBeGreaterThan(175);
   await openAt(page, "take-the-gap-smoke", 2450);
   await page.evaluate(() => window.rts?.resume(4));
+  // The last enemy falls in the bunker, and that can be seen before the card lies over it.
+  const decided = await page.waitForFunction(() => {
+    const hidden = (id: string) => document.getElementById(id)?.hidden;
+    return hidden("battle") ? { card: !hidden("outcome"), at: performance.now() } : false;
+  });
+  const { card, at } = (await decided.jsonValue()) as { card: boolean; at: number };
+  expect(card, "nothing lies over the end of the fight").toBe(false);
   // The key for smoke is also the one for another battle. Whoever is just laying some
   // does not mean that.
   await page.waitForFunction(() => {
@@ -303,6 +310,7 @@ test("a post that the enemy holds can be taken", async ({ page }, info) => {
     dispatchEvent(new KeyboardEvent("keydown", { code: "KeyR" }));
     return true;
   });
+  expect(await page.evaluate((at) => performance.now() - at, at)).toBeGreaterThan(1500);
   await page.waitForTimeout(1200);
   await expect(page.locator("#outcome")).toBeVisible();
   await expect(page.locator("#outcome")).toContainText("You took the post");

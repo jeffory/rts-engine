@@ -11,6 +11,8 @@ import { decodeBattle } from "./sim/battle.ts";
 import type { SimClient } from "./sim/client.ts";
 
 const REFRESH_MS = 200;
+/** So long the end of the fight can be seen before the card lies over it. A pause does not count. */
+const LAST_LOOK_MS = 2000;
 
 export const anySeed = (): bigint => BigInt(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0);
 
@@ -37,6 +39,9 @@ export class Battle {
   /** The battle that the simulation has. Until it has loaded, that is still the last one. */
   #loaded = 0;
   #next = 0;
+  /** The card with the end, and how long it still waits. */
+  #card: { show: () => void; left_ms: number } | undefined;
+  #before = 0;
   #over = false;
   #taken = false;
   /** How many waves were still to come. */
@@ -125,6 +130,12 @@ export class Battle {
 
   /** Call once per drawn frame. */
   frame(now: number): void {
+    const passed = now - this.#before;
+    this.#before = now;
+    if (this.#card && !this.#sim.pace.paused) {
+      this.#card.left_ms -= passed;
+      if (this.#card.left_ms <= 0) this.#showCard();
+    }
     if (!this.begun || this.#over) return;
     if (now < this.#next || !this.#sim.info?.hold) return;
     this.#next = now + REFRESH_MS;
@@ -140,12 +151,19 @@ export class Battle {
     if (status.outcome) {
       const outcome = status.outcome === "won" ? won : lost;
       this.#over = true;
-      const report = await this.#sim.call("report");
-      if (run !== this.#run) return;
-      this.#end.show(outcome, status.overrun >= 100, report, holds);
       show(this.#banner, false);
       this.#view.commands.alarm = false;
-      this.happened(outcome);
+      const report = await this.#sim.call("report");
+      if (run !== this.#run) return;
+      this.#card = {
+        show: () => {
+          this.#end.show(outcome, status.overrun >= 100, report, holds);
+          this.happened(outcome);
+        },
+        left_ms: LAST_LOOK_MS,
+      };
+      // Nothing moves any more, so there is nothing to wait for.
+      if (this.#sim.pace.paused) this.#showCard();
       return;
     }
     if (status.coming < (this.#coming ?? 0)) this.happened("wave");
@@ -159,8 +177,14 @@ export class Battle {
     this.#view.commands.alarm = holds && status.overrun > 0;
   }
 
+  #showCard(): void {
+    this.#card?.show();
+    this.#card = undefined;
+  }
+
   #clear(): void {
     this.#over = this.#taken = false;
+    this.#card = undefined;
     this.#coming = undefined;
     this.#banner.hidden = true;
     this.#time.reset();

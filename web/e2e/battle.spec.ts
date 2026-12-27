@@ -44,6 +44,23 @@ test("waves count down, help is announced, and the battle can be won", async ({ 
   expect(problems).toEqual([]);
 });
 
+test("the end of the fight can be looked at in a pause, without the card over it", async ({
+  page,
+}) => {
+  const problems = await openAt(page, "skirmish", 500);
+  const outcome = page.getByRole("dialog", { name: "You held the post" });
+  await expect(page.locator("#battle")).toContainText("No more waves");
+  await page.evaluate(() => window.rts?.resume());
+  // It has no size of its own, and always counts as hidden otherwise.
+  await expect(page.locator("#battle"), "it is decided").toHaveJSProperty("hidden", true);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(2500);
+  await expect(outcome).toBeHidden();
+  await page.keyboard.press("Space");
+  await expect(outcome).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("a post left to the enemy is lost, and the battle can be fought again", async ({ page }) => {
   const problems = await openAt(page, "skirmish", 0);
   await page.evaluate(async () => {

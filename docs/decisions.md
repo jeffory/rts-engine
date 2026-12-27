@@ -1678,6 +1678,8 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **The card at the end of a battle ignores R for its first second.** There R means another battle. Whoever was about to lay smoke when the battle ended would begin a new one and never see how it went.
 
+**It comes two seconds after the battle is decided.** In `take-the-gap` the last enemy mostly falls inside the bunker, in 34 of 39 battles with smoke. The card used to cover the field at that very moment, and nobody saw the end of the fight. The line about the post goes away at once, because it would be wrong by then. What the card says is from the moment of the decision. A pause does not count, so whoever stops the battle at the end can look at it for as long as they like. If it was decided during a pause already, the card comes at once.
+
 **The simulation is asked where the clouds would stand** (`smoke_at`), and the page only draws the answer. A second copy of those rules in the page would be wrong sooner or later. The question and the one about waiting (`smoke_waits`) change nothing and are about the player's own units only. Both are asked at most 20 and 4 times a second.
 
 **The page makes up the throw and the shot.** The simulation knows no more than who lays a cloud, where it lands and when. From that the nearest of the squad throws, in time for it to land when it should. This is known of our own units only. The smoke of an enemy begins where it lands, as the player is not told of it before. Whoever is not drawn, such as a squad in a bunker, does not throw.
