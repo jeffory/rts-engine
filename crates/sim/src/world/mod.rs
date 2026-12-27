@@ -20,6 +20,7 @@ mod laying;
 mod left_behind;
 mod marching;
 mod meeting;
+mod mines;
 mod missed;
 mod movement;
 mod orders;
@@ -322,7 +323,8 @@ pub struct World {
     cover: CoverMap,
     sandbox: bool,
     truce: bool,
-    /// One per movement class.
+    /// One per movement class, and then the same again for each side that knows of
+    /// mines. See `grid_id`.
     grids: Vec<NavGrid>,
     flows: Flows,
     units: Vec<Unit>,
@@ -331,6 +333,7 @@ pub struct World {
     /// How many groups were sent somewhere to go together.
     groups: Added<u32>,
     trenches: Trenches,
+    mines: Added<mines::Minefield>,
     next_trench: u16,
     trench_changes: u32,
     /// How often a finished one was hit. Only the page wants to know.
@@ -380,6 +383,7 @@ impl World {
             next_entity: 0,
             groups: Added(None),
             trenches: Trenches::default(),
+            mines: Added(None),
             next_trench: 0,
             trench_changes: 0,
             trench_hits: Unhashed(0),
@@ -443,13 +447,9 @@ impl World {
         &self.entities
     }
 
-    /// The movement grid that a kind of unit uses.
-    fn grid(&self, kind: UnitKindId) -> &NavGrid {
+    /// The movement grid for a kind of unit that knows nothing of mines.
+    fn plain_grid(&self, kind: UnitKindId) -> &NavGrid {
         &self.grids[usize::from(self.data.unit(kind).movement)]
-    }
-
-    pub(crate) fn grids(&self) -> &[NavGrid] {
-        &self.grids
     }
 
     fn index_of(&self, id: EntityId) -> usize {
@@ -666,6 +666,11 @@ impl World {
                 line_cm,
                 queue,
             } => self.order_laying(player, units, LineKind::Wire, line_cm, *queue),
+            Action::LayMines {
+                units,
+                line_cm,
+                queue,
+            } => self.order_laying(player, units, LineKind::Mines, line_cm, *queue),
             Action::ResumeDigging {
                 units,
                 trench,
@@ -846,6 +851,7 @@ impl World {
         self.flatten_below();
         self.dig_everyone();
         self.build_everyone();
+        self.look_for_mines();
         self.handle_smoke();
         self.look_around();
         self.fight();

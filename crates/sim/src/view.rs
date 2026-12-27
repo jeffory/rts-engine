@@ -70,7 +70,7 @@ impl View {
             damage: BTreeMap::new(),
             terrain: known.terrain.clone(),
             cover: known.cover.clone(),
-            ways: world.grids().to_vec(),
+            ways: world.grids_of(player).to_vec(),
             alarms: Vec::new(),
             clouds: Vec::new(),
             wrecks: Vec::new(),
@@ -222,7 +222,7 @@ impl View {
         let mut ways = core::mem::take(&mut self.ways);
         for cell in all * part / PARTS..all * (part + 1) / PARTS {
             let (x, z) = (cell % size, cell / size);
-            let mut both = ways.iter().zip(world.grids());
+            let mut both = ways.iter().zip(world.grids_of(self.player));
             if self.terrain.is_like(now, x, z)
                 && both.all(|(known, now)| known.agrees_with(now, cell as Cell))
             {
@@ -231,7 +231,7 @@ impl View {
             let [x_cm, z_cm] = [x, z].map(|v| v as i32 * 100 + 50);
             if self.sees_ground(world, Vec2::from_cm([x_cm, z_cm])) {
                 self.terrain.copy(now, x, z);
-                let both = ways.iter_mut().zip(world.grids());
+                let both = ways.iter_mut().zip(world.grids_of(self.player));
                 both.for_each(|(known, now)| known.learn(now, cell as Cell));
             }
         }
@@ -990,7 +990,7 @@ mod tests {
             let grid = &grids[usize::from(wheels)];
             grid.fits(grid.cell_at(Vec2::from_cm([5_550, 3_050])))
         };
-        assert!(w.terrain().surface(55, 30).is_wire() && !fits(w.grids()));
+        assert!(w.terrain().surface(55, 30).is_wire() && !fits(w.grids_of(PlayerId(0))));
         assert!(!view.terrain().surface(55, 30).is_wire() && fits(view.ways()));
         assert_eq!(told(&w, &view).trenches, before);
         assert_eq!(asked(&w, &view, r#""trenches""#), NOTHING);

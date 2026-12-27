@@ -1,5 +1,6 @@
-//! Low walls and wire: how much of them a side may have, where people stand to lay
-//! them, and what flattens them. The rest is as with trenches, see `digging`.
+//! Low walls, wire and mines: how much of them a side may have, where people stand
+//! to lay them, and what flattens them. The rest is as with trenches, see
+//! `digging`, and for mines that are in the ground see `mines`.
 
 use super::digging::cell_at;
 use super::{Order, Task, World};
@@ -15,6 +16,7 @@ use alloc::vec::Vec;
 /// and they have to get past each other without stepping into it.
 const BESIDE_CM: i32 = 150;
 const BESIDE_WIRE_CM: i32 = 200;
+const BESIDE_MINE_CM: i32 = 100;
 /// Where that is not possible, or somebody is there, this far along it, one way
 /// or the other.
 const ALONG_CM: i32 = 100;
@@ -62,13 +64,18 @@ impl World {
         self.note_sections(lay_out_laid(&self.terrain, kind, line_cm, most));
     }
 
-    /// How many metres a player can still plan, if the ground is like this.
+    /// How many metres a player can still plan, or mines, if the ground is like
+    /// this.
     pub fn laid_left_m(&self, player: PlayerId, kind: LineKind, ground: &Terrain) -> i32 {
-        (self.most_laid_m(kind) - self.laid_m(player, kind, ground)).max(0)
+        let has = match kind {
+            LineKind::Mines => self.count_mines(player, ground),
+            _ => self.laid_m(player, kind, ground),
+        };
+        (self.most_laid_m(kind) - has).max(0)
     }
 
     pub fn most_laid_m(&self, kind: LineKind) -> i32 {
-        self.data.line_work(kind).map_or(0, |work| work.most_m)
+        self.data.line_work(kind).map_or(0, |work| work.most)
     }
 
     /// Metres that a player has, or is going to have. Of what is finished only
@@ -109,6 +116,9 @@ impl World {
     /// Whoever begins to mend something must not end up with more of it than their
     /// side may have. Gaps that would be too much stay as they are for good.
     pub(super) fn leave_gaps(&mut self, player: PlayerId, kind: LineKind, id: TrenchId) {
+        if kind == LineKind::Mines {
+            return;
+        }
         let excess = self.laid_m(player, kind, &self.terrain) - self.most_laid_m(kind);
         let terrain = &self.terrain;
         let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
@@ -141,9 +151,10 @@ impl World {
         let Section { at, along, .. } = plan.sections[section];
         let beside_cm = match plan.laid() {
             Some(LineKind::Wire) => BESIDE_WIRE_CM,
+            Some(LineKind::Mines) => BESIDE_MINE_CM,
             _ => BESIDE_CM,
         };
-        let (right, grid) = (along.right(), self.grid(self.units[unit].kind));
+        let (right, grid) = (along.right(), self.grid(&self.units[unit]));
         let here = (self.position(unit, false) - at).dot(right) >= Fx::ZERO;
         let near = if here { right } else { -right };
         let good = |&at: &Vec2| {
@@ -969,7 +980,7 @@ mod tests {
                 there = false;
                 // On the way to a gap it is the way there that counts.
                 let unit = &w.units[usize::from(e.unit.0)];
-                let grid = w.grid(unit.kind);
+                let grid = w.grid(unit);
                 let route = unit.route.and_then(|key| w.flows.view(key));
                 let left = route
                     .and_then(|r| r.time(grid.cell_at(e.pos)))
@@ -1074,15 +1085,15 @@ mod tests {
         let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
         let left =
             |w: &World| LineKind::ALL.map(|kind| w.laid_left_m(PlayerId(0), kind, w.terrain()));
-        assert_eq!(left(&w), [60, 40]);
+        assert_eq!(left(&w), [60, 40, 12]);
         assert!(lay_wire(
             &mut w,
             &[sappers],
             &[[5_000, 6_000], [8_000, 6_000]]
         ));
-        assert_eq!(left(&w), [60, 10]);
+        assert_eq!(left(&w), [60, 10, 12]);
         assert!(lay(&mut w, 0, &[sappers], &LINE));
-        assert_eq!(left(&w), [40, 10]);
+        assert_eq!(left(&w), [40, 10, 12]);
         assert!(lay_wire(
             &mut w,
             &[sappers],

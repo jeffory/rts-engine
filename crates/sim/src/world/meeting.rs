@@ -76,9 +76,7 @@ impl World {
     fn drives(&self, i: usize) -> bool {
         let e = &self.entities[i];
         let unit = &self.units[usize::from(e.unit.0)];
-        e.berth.is_none()
-            && self.data.unit(unit.kind).steers
-            && self.grid(unit.kind).has_clearance()
+        e.berth.is_none() && self.data.unit(unit.kind).steers && self.grid(unit).has_clearance()
     }
 
     fn gets_nowhere(&self, i: usize) -> bool {
@@ -252,7 +250,7 @@ impl World {
         free: impl Fn(Vec2, Fx) -> bool,
     ) -> Option<Vec2> {
         let me = &self.entities[i];
-        let grid = self.grid(self.units[usize::from(me.unit.0)].kind);
+        let grid = self.grid(&self.units[usize::from(me.unit.0)]);
         let radius = self.radius_of(i);
         let both = radius + self.radius_of(other);
         let mut in_the_way = alloc::vec![false; (grid.size() * grid.size()) as usize];
@@ -278,7 +276,7 @@ impl World {
     fn way_ahead_of(&self, i: usize) -> Vec<Vec2> {
         let e = &self.entities[i];
         let unit = &self.units[usize::from(e.unit.0)];
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let step = Fx::from_cm(50);
         let view = unit.route.and_then(|key| self.flows.view(key));
         let mut way = Vec::from([e.pos]);
@@ -336,7 +334,7 @@ impl World {
     fn is_past(&self, goes: usize, waits: usize) -> bool {
         let (them, me) = (&self.entities[goes], &self.entities[waits]);
         let unit = &self.units[usize::from(them.unit.0)];
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let time = |at: Vec2| {
             let view = unit.route.and_then(|key| self.flows.view(key))?;
             view.time(grid.cell_at(at))

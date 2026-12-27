@@ -271,6 +271,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
     [{ order: Order.LayWall, flags: FLAG.working }, "Laying sandbags", "dig"],
     [{ order: Order.LayWire, flags: FLAG.working }, "Laying wire", "dig"],
+    [{ order: Order.LayMines, flags: FLAG.working }, "Laying mines", "dig"],
     [{ order: Order.Build, flags: FLAG.working }, "Building", "build"],
     [{ fear: 4, order: Order.Dig }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
@@ -352,6 +353,10 @@ describe("what a unit is said to do", () => {
     const wiring = unit({ order: Order.LayWire, flags: FLAG.working });
     expect(doing(wiring, { percent: 20, mending: false, another: false })).toBe("Laying wire, 20%");
     expect(doing(wiring, { percent: 80, mending: true, another: false })).toBe("Mending wire, 80%");
+    const mining = unit({ order: Order.LayMines, flags: FLAG.working });
+    expect(doing(mining, { percent: 20, mending: false, another: false })).toBe(
+      "Laying mines, 20%",
+    );
   });
 
   test("work that nobody sent them to is called another one", () => {
@@ -370,6 +375,8 @@ describe("what a unit is said to do", () => {
     const wiring = unit({ order: Order.LayWire, flags: FLAG.working });
     expect(doing(wiring, { ...found, mending: false })).toBe("Laying more wire, 5%");
     expect(doing(wiring, { ...found, mending: true })).toBe("Mending other wire, 5%");
+    const mining = unit({ order: Order.LayMines, flags: FLAG.working });
+    expect(doing(mining, { ...found, mending: false })).toBe("Laying more mines, 5%");
   });
 
   test("those who wait say what for, unless they have worse to report", () => {
@@ -379,6 +386,7 @@ describe("what a unit is said to do", () => {
     expect(doing(unit({ order: Order.Dig }), progress)).toBe(waits);
     expect(doing(unit({ order: Order.LayWall }), progress)).toBe(waits);
     expect(doing(unit({ order: Order.LayWire }), progress)).toBe(waits);
+    expect(doing(unit({ order: Order.LayMines }), progress)).toBe(waits);
     expect(doing(unit({ order: Order.Dig, fear: 90, flags: FLAG.pinned }), progress)).toBe(
       "Pinned down",
     );

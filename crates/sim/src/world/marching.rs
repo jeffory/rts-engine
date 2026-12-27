@@ -177,7 +177,7 @@ impl World {
     /// Nothing if that is not known there yet.
     fn way_from(&self, unit: &Unit, from: Vec2, to: Vec2) -> Option<Fx> {
         let (key, hub) = unit.route.map(|key| (key, key.1))?;
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let time = self.flows.view(key)?.time(grid.cell_at(from))?;
         let hub = grid.centre(hub);
         // The route goes to the middle of all places. Without a bend, this is

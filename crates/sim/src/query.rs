@@ -37,6 +37,14 @@ pub enum Query {
         player: PlayerId,
         line_cm: Vec<[i32; 2]>,
     },
+    /// And for mines, with a section for each. The numbers before that are then how
+    /// many of them, and not metres.
+    MinePreview {
+        player: PlayerId,
+        line_cm: Vec<[i32; 2]>,
+    },
+    /// All mines that are known: x and z in centimetres, and whose it is.
+    Mines,
     /// Everything that has been built or planned. See `write_structure`.
     Structures,
     /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
@@ -123,6 +131,7 @@ fn mark(laid: Option<LineKind>) -> i32 {
         None => 0,
         Some(LineKind::LowWall) => 2,
         Some(LineKind::Wire) => 4,
+        Some(LineKind::Mines) => 8,
     }
 }
 
@@ -147,19 +156,23 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         Query::TrenchPreview { player, line_cm } => {
             let ground = known.map_or(world.terrain(), View::terrain);
             let sections = lay_out(ground, line_cm);
-            write_preview(world, ground, *player, &sections, out);
+            write_preview(world, ground, *player, sections, out);
         }
-        Query::WallPreview { player, line_cm } | Query::WirePreview { player, line_cm } => {
+        Query::WallPreview { player, line_cm }
+        | Query::WirePreview { player, line_cm }
+        | Query::MinePreview { player, line_cm } => {
             let kind = match query {
                 Query::WirePreview { .. } => LineKind::Wire,
+                Query::MinePreview { .. } => LineKind::Mines,
                 _ => LineKind::LowWall,
             };
             let ground = known.map_or(world.terrain(), View::terrain);
             let left = world.laid_left_m(*player, kind, ground);
             out.extend([left, world.most_laid_m(kind)]);
             let sections = lay_out_laid(ground, kind, line_cm, left);
-            write_preview(world, ground, *player, &sections, out);
+            write_preview(world, ground, *player, sections, out);
         }
+        Query::Mines => write_mines(world, view, out),
         Query::Structures => write_structures(world, view, out),
         Query::Battle => write_battle(world, out),
         Query::Work { unit } => {
@@ -313,12 +326,13 @@ fn write_preview(
     world: &World,
     ground: &Terrain,
     player: PlayerId,
-    sections: &[Section],
+    mut sections: Vec<Section>,
     out: &mut Vec<i32>,
 ) {
+    world.heed_mines(player, &mut sections);
     let laid = sections.first().and_then(Section::laid);
-    let head = [-1, -1, mark(laid), percent_dug(ground, sections)];
-    let all = sections.iter().zip(world.look_at_line(player, sections));
+    let head = [-1, -1, mark(laid), percent_dug(ground, &sections)];
+    let all = sections.iter().zip(world.look_at_line(player, &sections));
     let all = all.map(|(s, obstacle)| (s, s.to_dig_cm(ground), obstacle));
     write_trench(head, all, out);
 }
@@ -362,6 +376,14 @@ pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i
         let sections = sections.into_iter();
         let sections = sections.map(|(k, s, to_dig)| (s, to_dig, obstacle(k)));
         write_trench(head, sections, out);
+    }
+}
+
+/// Of a mine that nobody on their side has found, a player gets nothing.
+pub(crate) fn write_mines(world: &World, view: Option<&View>, out: &mut Vec<i32>) {
+    for mine in world.mines(view.map(View::player)) {
+        out.extend(mine.at.to_cm());
+        out.push(i32::from(mine.owner.0));
     }
 }
 

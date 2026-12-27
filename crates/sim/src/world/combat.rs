@@ -167,6 +167,7 @@ impl World {
         let mut harm = Harm::default();
         self.land_shells(&mut harm);
         self.burst_inside(&mut harm);
+        self.set_off_mines(&mut harm);
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);
         }
@@ -701,7 +702,7 @@ impl World {
             weak: weak.filter(|_| hit),
         });
         if let Some(blast) = weapon.blast {
-            self.go_off(weapon_id, blast, unit, from, to, harm);
+            self.go_off(weapon_id, blast, Some(unit), from, to, harm);
             return;
         }
         if let Some(shelter) = shelter.filter(|_| breaks_in) {
@@ -814,17 +815,19 @@ impl World {
         self.shells.retain(|s| !landing(s));
         for shell in landed {
             if let Some(blast) = self.data.weapon(shell.weapon).blast {
-                self.go_off(shell.weapon, blast, shell.unit, shell.from, shell.to, harm);
+                let by = Some(shell.unit);
+                self.go_off(shell.weapon, blast, by, shell.from, shell.to, harm);
             }
         }
     }
 
-    /// An explosion hurts everyone near it, whichever side they are on.
+    /// An explosion hurts everyone near it, whichever side they are on. Nobody is
+    /// there to be blamed for a mine.
     pub(super) fn go_off(
         &mut self,
         id: WeaponId,
         blast: Blast,
-        by: usize,
+        by: Option<usize>,
         from: Vec2,
         at: Vec2,
         harm: &mut Harm,
@@ -833,13 +836,16 @@ impl World {
         let reach = blast.radius.max(weapon.suppression_radius);
         let mut rattled: Vec<(usize, i32)> = Vec::new();
         for (i, e) in self.entities.iter().enumerate() {
-            let distance = (e.pos - at).length();
+            let kind = self.data.unit(self.kind_of(e));
+            // A mine is under the edge of a vehicle and not under its middle.
+            let edge = if by.is_none() { kind.radius } else { Fx::ZERO };
+            let distance = ((e.pos - at).length() - edge).max(Fx::ZERO);
             if distance > reach {
                 continue;
             }
             let unit = usize::from(e.unit.0);
-            let kind = self.data.unit(self.kind_of(e));
-            let shelter = if let Some((_, host)) = self.host_of(e) {
+            let outside = e.berth.is_none() || by.is_none() && e.treads_on_mines();
+            let shelter = if let Some((_, host)) = self.host_of(e).filter(|_| !outside) {
                 host.protection
             } else if kind.uses_cover {
                 self.cover.shelter(&self.terrain, e.pos, at) * blast.cover_percent / 100
@@ -847,7 +853,7 @@ impl World {
                 0
             };
             let left = |radius: Fx| left_of_blast(distance, radius) * (100 - shelter) / 100;
-            if distance <= blast.radius && e.berth.is_none() {
+            if distance <= blast.radius && outside {
                 // Not from where it lands: a shell that goes over a tank does
                 // not hit it from behind.
                 let damage = weapon.damage * self.harm_from(weapon, e, from).0 / 100;
@@ -868,16 +874,15 @@ impl World {
                 harm.blows.push((s.id, damage * left / 100));
             }
         }
-        let owner = self.units[by].owner;
         for (unit, fright) in rattled {
             harm.frights.push((unit, fright));
-            if self.units[unit].owner != owner {
-                harm.alarms.push((unit, by, from));
-            }
+            let enemy = by.filter(|&by| self.units[unit].owner != self.units[by].owner);
+            harm.alarms.extend(enemy.map(|by| (unit, by, from)));
         }
         self.break_laid(|ground| {
             ground.explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
         });
+        self.lose_mines_near(at, Fx::from_cm(blast.crater_radius_cm));
         let near = |p: &TrenchPlan| {
             p.sections
                 .iter()

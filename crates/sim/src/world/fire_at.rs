@@ -479,7 +479,7 @@ impl World {
             weak: None,
         });
         if let Some(blast) = weapon.blast {
-            self.go_off(id, blast, unit, from, to, harm);
+            self.go_off(id, blast, Some(unit), from, to, harm);
         }
     }
 

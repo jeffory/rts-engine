@@ -4,6 +4,7 @@ import { Surface, TerrainField } from "../terrain/field.ts";
 import { TEST_DATA, TEST_FILES } from "../testing.ts";
 import { decodeBattle } from "./battle.ts";
 import { decodeFirings } from "./firing.ts";
+import { decodeMines } from "./mines.ts";
 import { joinData, SimModule } from "./module.ts";
 import { decodeRoutes } from "./routes.ts";
 import {
@@ -207,6 +208,17 @@ describe("SimModule", () => {
           lobs: false,
           setup_ms: 2000,
         },
+        {
+          name: "trap",
+          range_cm: 80,
+          min_range_cm: 0,
+          arc_deg: 360,
+          blast_cm: 300,
+          at_places: false,
+          melee: false,
+          lobs: false,
+          setup_ms: 0,
+        },
       ],
       structures: [
         {
@@ -233,7 +245,7 @@ describe("SimModule", () => {
           ],
         },
       ],
-      may_lay: ["low_wall", "wire"],
+      may_lay: ["low_wall", "wire", "mines"],
       levels: [
         { name: "Trained", after_s: 10, hit_percent: 120 },
         { name: "Master", after_s: 20, hit_percent: 140 },
@@ -592,6 +604,54 @@ describe("SimModule", () => {
     expect(field.surface[field.index(25, 29)]).toBe(Surface.Wire2);
     expect(field.surface[field.index(25, 30)]).toBe(Surface.Wire2);
     expect(field.heightAt(25.5, 30)).toBe(0);
+  });
+
+  test("mines are counted one by one, and a side only knows of its own", async () => {
+    const sim = await SimModule.create(wasm);
+    const scenario = {
+      name: "t",
+      seed: 1,
+      ticks: 1,
+      map: { size_m: 96 },
+      units: [{ player: 0, kind: "sappers", at_cm: [2000, 2700] }],
+      mines: [
+        {
+          player: 1,
+          line_cm: [
+            [7000, 7000],
+            [8000, 7000],
+          ],
+        },
+      ],
+    };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const line_cm: [number, number][] = [
+      [2000, 3000],
+      [3000, 3000],
+    ];
+    sim.watchAs(0);
+    const ask = () => decodeWallPreview(sim.query({ mine_preview: { player: 0, line_cm } }));
+    const known = () => decodeMines(sim.query("mines"), 0);
+    expect(ask()).toMatchObject({ left: 6, most: 6 });
+    // By turns on the two sides of the line.
+    const places = ask().sections.map(({ x, z }) => [x, z]);
+    expect(places).toHaveLength(4);
+    expect(new Set(places.map(([, z]) => z)).size).toBe(2);
+    expect(known()).toEqual([]);
+    sim.command(0, { lay_mines: { units: [0], line_cm } });
+    sim.step(5);
+    expect(orderIn(decodeSnapshot(sim.snapshot()).packed[0] ?? 0)).toBe(Order.LayMines);
+    const [plan] = decodeTrenches(sim.query("trenches"));
+    expect(plan).toMatchObject({ owner: 0, wall: false, wire: false, mines: true });
+    const told = decodeSnapshot(sim.snapshot()).trenchChanges;
+    sim.step(2000);
+    expect(decodeTrenches(sim.query("trenches"))).toEqual([]);
+    expect(known().map(({ x, z }) => [x, z])).toEqual(places);
+    expect(known().every(({ own }) => own)).toBe(true);
+    expect(ask()).toMatchObject({ left: 2 });
+    expect(decodeSnapshot(sim.snapshot()).trenchChanges, "the page has to ask again").not.toBe(
+      told,
+    );
   });
 
   test("a trench of the map is listed once it is damaged, and can be mended", async () => {

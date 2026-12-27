@@ -8,7 +8,7 @@ use super::{Entity, Order, Task, World};
 use crate::command::PlayerId;
 use crate::fx::{Fx, Turn, Vec2};
 use crate::terrain::Surface;
-use crate::trench::{self, Section, TrenchId, TrenchPlan, lay_out};
+use crate::trench::{self, LineKind, Section, TrenchId, TrenchPlan, lay_out};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
@@ -99,6 +99,7 @@ impl World {
         mut sections: Vec<Section>,
     ) -> Option<TrenchId> {
         self.mark_unseen(owner, &mut sections);
+        self.heed_mines(owner, &mut sections);
         let plans = self.trenches().into_iter();
         let owned = plans.filter(|p| p.owner == Some(owner)).count();
         if owned >= MOST_PLANS_PER_PLAYER || !sections.iter().any(|s| s.is_open(&self.terrain)) {
@@ -157,6 +158,8 @@ impl World {
         self.trench_changes += 1;
         sections.retain(|s| match s.laid() {
             _ if s.is_unseen() => false,
+            // Those that are there are nobody's plan any more.
+            Some(LineKind::Mines) => false,
             Some(_) => s.stands(&self.terrain),
             None => s.valid && s.is_done(&self.terrain),
         });
@@ -317,7 +320,7 @@ impl World {
             let below = self.below(plan, blocked, near, NEAR_STEPS, useful)?;
             return self.offer_below(e, &below, &taken);
         }
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let reachable = |at| grid.straight(near, at, true);
         self.offer_above(e, plan, blocked, &taken, near, reachable)
     }
@@ -615,6 +618,12 @@ impl World {
         let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
             return;
         };
+        if plan.laid() == Some(LineKind::Mines) {
+            // Nobody mends them. Whoever wants more plans another line.
+            self.trenches.retain(|p| p.id != id);
+            self.trench_changes += 1;
+            return;
+        }
         plan.finished = true;
         let dug = floor(plan);
         self.trenches
@@ -657,6 +666,10 @@ impl World {
             if trench::dig(&mut self.trenches, plan, section, terrain, amount) {
                 self.trench_changes += 1;
                 self.note_mended(plan, section);
+                let plan = &self.trenches[plan];
+                if plan.laid() == Some(LineKind::Mines) {
+                    self.lay_mine(self.units[unit].owner, plan.sections[section].at);
+                }
             }
         }
     }

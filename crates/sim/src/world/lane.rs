@@ -120,7 +120,7 @@ impl World {
             } else {
                 (now, None::<Edge>)
             };
-            let grid = self.grid(kind);
+            let grid = self.grid_of(me);
             let mut ground = self.judge_ground(Some(unit), now, lane.aim, REACH);
             self.keep_posts(unit, &mut ground);
             ground.keep(|at| {
@@ -129,6 +129,7 @@ impl World {
                     && grid.straight(me.pos, at, false)
             });
             let seeker = Seeker {
+                grid,
                 kind,
                 from: me.pos,
                 me: Some(e),

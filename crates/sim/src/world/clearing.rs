@@ -209,7 +209,7 @@ impl World {
     /// were wider by `more`. Soldiers can stand where a trench is dug, but not
     /// where a low wall or wire is laid.
     fn is_in_the_way(&self, ground: Ground, kind: UnitKindId, at: Vec2, more: Fx) -> bool {
-        let grid = self.grid(kind);
+        let grid = self.plain_grid(kind);
         let room = self.data.unit(kind).radius.max(grid.clear_of()) + more;
         match ground {
             Ground::Site(built, site) => site.distance(self.data.structure(built), at) < room,
@@ -244,10 +244,12 @@ impl World {
     }
 
     /// Whether nobody may take up position at a point, because people work
-    /// there, or because it is the top of a low wall or in wire.
-    pub(super) fn is_kept_clear(&self, kind: UnitKindId, at: Vec2) -> bool {
+    /// there, because it is the top of a low wall or in wire, or because they know
+    /// of a mine there.
+    pub(super) fn is_kept_clear(&self, grid: &NavGrid, kind: UnitKindId, at: Vec2) -> bool {
         let more = Fx::from_cm(TO_SPARE_CM);
         self.is_on_laid(at)
+            || grid.is_feared(grid.cell_at(at))
             || self
                 .grounds()
                 .any(|(_, ground)| self.is_in_the_way(ground, kind, at, more))
@@ -336,7 +338,7 @@ impl World {
                 continue;
             }
             let kind = self.kind_of(me);
-            let grid = self.grid(kind);
+            let grid = self.plain_grid(kind);
             let room = self.data.unit(kind).radius.max(grid.clear_of());
             let judged = judge(e);
             // Their own soldiers step aside while the wall goes up.
@@ -473,7 +475,7 @@ impl World {
         }
         let class = |w: &World, e: usize| {
             let unit = usize::from(w.entities[e].unit.0);
-            w.data.unit(w.units[unit].kind).movement
+            w.grid_id(w.units[unit].owner, w.units[unit].kind)
         };
         for &e in &asked {
             let class = usize::from(class(self, e));
@@ -540,6 +542,7 @@ impl World {
             let mut work = work.iter();
             !grid.trapped(cell)
                 && !self.is_on_laid(at)
+                && !grid.is_feared(cell)
                 && claims.near(at, radius).all(|c| c.tag == e)
                 && !work.any(|&ground| self.is_in_the_way(ground, kind, at, more))
         };
@@ -592,11 +595,11 @@ impl World {
         let judged = self.judge_obstacle(owner, e);
         let me = &self.entities[e];
         let kind = self.kind_of(me);
-        if judged.stays() || me.goal.is_some() || !self.grid(kind).has_clearance() {
+        if judged.stays() || me.goal.is_some() || !self.plain_grid(kind).has_clearance() {
             return judged;
         }
         // Bringing the regions up to date would change the state.
-        let mut grid = Cow::Borrowed(self.grid(kind));
+        let mut grid = Cow::Borrowed(self.grid_of(me));
         if grid.regions_outdated() {
             grid.to_mut().refresh_regions();
         }
@@ -628,7 +631,7 @@ impl World {
                 self.kind_of(&self.entities[e]),
                 self.claims(unit.owner, &[]),
             );
-            let grid = self.grid(kind);
+            let grid = self.grid_of(&self.entities[e]);
             let radius = self.data.unit(kind).radius;
             let more = Fx::from_cm(TO_SPARE_CM);
             let place = grid.nearest(self.entities[e].pos, grid.size(), |cell| {

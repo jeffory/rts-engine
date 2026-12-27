@@ -32,12 +32,14 @@ export type Action =
         queue?: boolean;
       };
     }
-  /** Units that cannot dig ignore these four. */
+  /** Units that cannot dig ignore these five. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   /** A low wall counts as a trench from then on. */
   | { lay_wall: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   /** So does wire. */
   | { lay_wire: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
+  /** Those that are in the ground do not count as one any more, see `mines`. */
+  | { lay_mines: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   | { resume_digging: { units: number[]; trench: number; queue?: boolean } }
   | { abandon_trench: { trench: number } }
   /** Units that cannot build ignore these two. */
@@ -66,7 +68,7 @@ export type Action =
 export type Query =
   /** Where units are going, for `decodeRoutes`. */
   | { routes: { units: number[] } }
-  /** All unfinished trenches, low walls and wire, for `decodeTrenches`. */
+  /** All unfinished trenches, low walls, wire and minefields, for `decodeTrenches`. */
   | "trenches"
   /** What a trench along this line would be, for `decodeTrenches`. */
   | { trench_preview: { player: number; line_cm: [number, number][] } }
@@ -74,6 +76,10 @@ export type Query =
   | { wall_preview: { player: number; line_cm: [number, number][] } }
   /** And for wire, for the same. */
   | { wire_preview: { player: number; line_cm: [number, number][] } }
+  /** And for mines, with how many of them instead of metres. */
+  | { mine_preview: { player: number; line_cm: [number, number][] } }
+  /** The mines that the player knows of, for `decodeMines`. */
+  | "mines"
   /** Everything built or planned, for `decodeStructures`. */
   | "structures"
   /** How the battle stands, for `decodeBattle`. */

@@ -19,6 +19,7 @@ import { Grenades } from "./grenades.ts";
 import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
+import { MineView } from "./mine-view.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { SmokeMarks } from "./smoke-marks.ts";
 import { SmokeView } from "./smoke-view.ts";
@@ -47,6 +48,7 @@ export class View {
   readonly firing: FireMarks;
   readonly aiming: FireMarks;
   readonly trenches: TrenchMarks;
+  readonly mines: MineView;
   readonly structures: StructureView;
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
@@ -115,6 +117,7 @@ export class View {
     this.guns = new GunView(this.ground, player);
     const { wood, soil, rooms } = this.terrain;
     this.things = new ThingsView(this.terrain.seen);
+    this.mines = new MineView(this.ground, wood);
     this.grenades = new Grenades(this.terrain.seen);
     this.structures = new StructureView(this.ground, structures, wood, soil, this.things, rooms);
     this.indoors = new Indoors(this.structures, structures, player);
@@ -127,6 +130,7 @@ export class View {
       this.things.object,
       this.grenades.object,
       this.trenches.object,
+      this.mines.object,
       this.overlays.object,
       this.commands.object,
       this.firing.object,

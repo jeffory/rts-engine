@@ -165,7 +165,7 @@ impl World {
         let mut preview = Vec::new();
         for &i in &units {
             // Bringing the regions up to date would change the state.
-            let mut grid = Cow::Borrowed(self.grid(self.units[i].kind));
+            let mut grid = Cow::Borrowed(self.grid(&self.units[i]));
             if grid.regions_outdated() {
                 grid.to_mut().refresh_regions();
             }
@@ -215,7 +215,7 @@ impl World {
         to: Vec2,
         hubs: &mut Vec<(FieldKey, u32, Vec2)>,
     ) -> Option<(FieldKey, Vec2)> {
-        let class = self.data.unit(self.units[unit].kind).movement;
+        let class = self.grid_id(self.units[unit].owner, self.units[unit].kind);
         let region = grid.region_near(self.position(unit, false))?;
         // Units of a group nearly always share these.
         let known = hubs
@@ -311,7 +311,7 @@ impl World {
                 Order::Dig { .. } => self.begin_digging(i),
                 _ => self.position(i, false),
             };
-            let grid = self.grid(self.units[i].kind);
+            let grid = self.grid(&self.units[i]);
             let (mut waits, mut looks) = (false, false);
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
@@ -469,7 +469,10 @@ impl World {
         let spacing = def.spacing;
         let columns = columns(people, ranks);
         let rows = people.div_ceil(columns);
-        let grid = self.grid(kind);
+        let grid = match unit {
+            Some(unit) => self.grid(&self.units[unit]),
+            None => self.plain_grid(kind),
+        };
         let wide = (spacing * Fx::from_int(columns as i32)).raw() >> 17;
         let ground = def
             .uses_cover
@@ -494,6 +497,7 @@ impl World {
                 .as_ref()
                 .and_then(|g| {
                     let seeker = Seeker {
+                        grid,
                         kind,
                         from: end,
                         me: None,
@@ -507,7 +511,7 @@ impl World {
                     grid.fits(c)
                         && claims.near(exact(c), radius).next().is_none()
                         && grid.straight(end, exact(c), true)
-                        && !self.is_kept_clear(kind, exact(c))
+                        && !self.is_kept_clear(grid, kind, exact(c))
                 };
                 let near = |at: Vec2| grid.nearest(at, PLACE_REACH, free).map(exact);
                 // A long line can reach far beyond a wall or a cliff. Those who
@@ -596,7 +600,7 @@ impl World {
             let Some(route) = unit.route.filter(|r| finished.contains(r)) else {
                 continue;
             };
-            let grid = self.grid(unit.kind);
+            let grid = self.grid(unit);
             let start = self.position(i, false);
             let from = grid.nearest(start, PLACE_REACH, |c| !grid.trapped(c));
             let view = self.flows.view(route);

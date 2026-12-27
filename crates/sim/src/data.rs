@@ -44,6 +44,7 @@ struct Files {
 struct Works {
     low_wall: Option<LineWork>,
     wire: Option<LineWork>,
+    mines: Option<MineWork>,
 }
 
 impl Works {
@@ -51,6 +52,7 @@ impl Works {
         match kind {
             LineKind::LowWall => self.low_wall.as_ref(),
             LineKind::Wire => self.wire.as_ref(),
+            LineKind::Mines => self.mines.as_ref().map(|mines| &mines.work),
         }
     }
 }
@@ -59,9 +61,41 @@ impl Works {
 #[serde(deny_unknown_fields)]
 pub struct LineWork {
     /// How many metres of it a side may have, together with what it has planned.
-    pub most_m: i32,
+    #[serde(rename = "most_m")]
+    pub most: i32,
     /// How long it takes. With 100 it goes up as fast as a trench goes down.
     pub effort_percent: i32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(from = "MineWorkDef")]
+struct MineWork {
+    work: LineWork,
+    weapon: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MineWorkDef {
+    /// How many of them a side may have, together with those it has planned.
+    most: i32,
+    /// With 100 one takes as long as 30 cm of trench.
+    effort_percent: i32,
+    /// What goes off when an enemy comes within its range.
+    weapon: String,
+}
+
+impl From<MineWorkDef> for MineWork {
+    fn from(def: MineWorkDef) -> MineWork {
+        let (most, effort_percent) = (def.most, def.effort_percent);
+        MineWork {
+            work: LineWork {
+                most,
+                effort_percent,
+            },
+            weapon: def.weapon,
+        }
+    }
 }
 
 /// Index into the unit table. Kinds are numbered in name order.
@@ -153,6 +187,12 @@ struct UnitDef {
     /// others do it from any side of it.
     #[serde(default)]
     clears: Option<ClearsDef>,
+    /// Notices the mines of others this close. Units without this never do.
+    #[serde(default)]
+    finds_mines_cm: i32,
+    /// False for whatever does not touch the ground.
+    #[serde(default = "yes")]
+    sets_off_mines: bool,
 }
 
 #[derive(Deserialize)]
@@ -164,6 +204,10 @@ struct CompanionDef {
     feeds: String,
     /// How long that takes to reload without it, compared to what is normal.
     unfed_reload_percent: i32,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn a_hundred() -> i32 {
@@ -219,6 +263,9 @@ pub struct UnitKind {
     pub learns: Unhashed<bool>,
     pub smoke: Unhashed<Option<SmokeKind>>,
     pub clears: Unhashed<Option<ClearsKind>>,
+    /// Zero if it does not notice any.
+    pub finds_mines: Unhashed<Fx>,
+    pub sets_off_mines: Unhashed<bool>,
 }
 
 /// What goes along with the people of a unit.
@@ -245,6 +292,8 @@ pub struct GameData {
     structures: Vec<StructureKind>,
     maps: BTreeMap<String, MapDef>,
     works: Unhashed<Works>,
+    /// What mines go off with, if there are any.
+    mine: Unhashed<Option<WeaponId>>,
     lessons: Unhashed<Lessons>,
 }
 
@@ -269,13 +318,13 @@ impl GameData {
         }
         for kind in LineKind::ALL {
             if let Some(&LineWork {
-                most_m,
+                most,
                 effort_percent,
             }) = files.works.get(kind)
-                && !((0..=1_000).contains(&most_m) && (10..=1_000).contains(&effort_percent))
+                && !((0..=1_000).contains(&most) && (10..=5_000).contains(&effort_percent))
             {
                 return Err(format!(
-                    "works data: {}: most_m must be 0 to 1000, and effort_percent 10 to 1000",
+                    "works data: {}: there can be 0 to 1000, and effort_percent must be 10 to 5000",
                     kind.name()
                 ));
             }
@@ -287,6 +336,12 @@ impl GameData {
         if weapons.len() > usize::from(WeaponId::MAX) {
             return Err(String::from("weapon data: too many weapons"));
         }
+        let mine = files.works.mines.as_ref().map(|mines| {
+            let id = weapons.iter().position(|w| w.name == mines.weapon);
+            let id = id.filter(|&id| weapons[id].blast.is_some());
+            id.ok_or_else(|| format!("works data: mines: no {} that goes off", mines.weapon))
+        });
+        let mine = mine.transpose()?.map(|id| id as WeaponId);
         let structures = files.structures.into_iter();
         let structures: Vec<StructureKind> = structures
             .map(|(name, def)| StructureKind::new(name, def))
@@ -417,6 +472,8 @@ impl GameData {
                 learns: Unhashed(def.learns),
                 smoke: Unhashed(smoke),
                 clears: Unhashed(clears),
+                finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
+                sets_off_mines: Unhashed(def.sets_off_mines),
                 name: name.to_string(),
             });
         }
@@ -431,6 +488,7 @@ impl GameData {
             structures,
             maps: files.maps,
             works: Unhashed(files.works),
+            mine: Unhashed(mine),
             lessons: Unhashed(lessons.unwrap_or_default()),
         })
     }
@@ -468,6 +526,10 @@ impl GameData {
 
     pub fn line_work(&self, kind: LineKind) -> Option<&LineWork> {
         self.works.0.get(kind)
+    }
+
+    pub fn mine(&self) -> Option<WeaponId> {
+        self.mine.0
     }
 
     pub fn classes(&self) -> &[MoveClass] {
@@ -563,7 +625,7 @@ mod tests {
         let with = |works: &str| {
             let files = format!(r#"{{"units":{{}},"movement":{{}},"works":{works}}}"#);
             GameData::from_json(&files)
-                .map(|data| data.line_work(LineKind::LowWall).map(|w| w.most_m))
+                .map(|data| data.line_work(LineKind::LowWall).map(|w| w.most))
         };
         assert_eq!(with("{}"), Ok(None));
         let wall = |most: i32, effort: i32| {
@@ -572,7 +634,7 @@ mod tests {
             ))
         };
         assert_eq!(wall(60, 100), Ok(Some(60)));
-        assert!(wall(-1, 100).unwrap_err().contains("most_m"));
+        assert!(wall(-1, 100).unwrap_err().contains("low_wall"));
         assert!(wall(60, 0).unwrap_err().contains("effort_percent"));
     }
 
@@ -695,6 +757,38 @@ mod tests {
             assert_eq!(about.find('.'), Some(about.len() - 1), "{name}: {about}");
             assert!((20..90).contains(&about.len()), "{name}: {about}");
         }
+    }
+
+    #[test]
+    fn mines_go_off_with_a_weapon_that_does() {
+        let with = |works: &str| {
+            let files = SHIPPED.replacen(include_str!("../../../data/works.json"), works, 1);
+            let data = GameData::from_json(&files)?;
+            let weapon = data.mine().map(|id| data.weapon(id).name.clone());
+            Ok::<_, String>((data.line_work(LineKind::Mines).map(|w| w.most), weapon))
+        };
+        assert_eq!(with("{}"), Ok((None, None)));
+        let mines = |weapon: &str| {
+            with(&format!(
+                r#"{{"mines":{{"most":7,"effort_percent":300,"weapon":"{weapon}"}}}}"#
+            ))
+        };
+        assert_eq!(mines("mortar"), Ok((Some(7), Some("mortar".into()))));
+        for bad in ["rifle", "fork"] {
+            assert!(mines(bad).unwrap_err().contains(bad));
+        }
+    }
+
+    #[test]
+    fn what_a_kind_has_to_do_with_mines_is_in_the_data() {
+        let of = |fields: &str| {
+            let data = with_unit(&format!(r#""members":1,"movement":"foot"{fields}"#)).unwrap();
+            let unit = data.unit(0);
+            (unit.finds_mines.0, unit.sets_off_mines.0)
+        };
+        assert_eq!(of(""), (Fx::ZERO, true));
+        let other = of(r#","finds_mines_cm":900,"sets_off_mines":false"#);
+        assert_eq!(other, (Fx::from_int(9), false));
     }
 
     #[test]

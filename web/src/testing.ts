@@ -83,6 +83,7 @@ export const TEST_FILES = {
   works: JSON.stringify({
     low_wall: { most_m: 40, effort_percent: 100 },
     wire: { most_m: 30, effort_percent: 100 },
+    mines: { most: 6, effort_percent: 300, weapon: "trap" },
   }),
   structures: JSON.stringify({
     hut: {
@@ -130,6 +131,15 @@ export const TEST_FILES = {
       penetration: 20,
       blast: { radius_cm: 400, crater_radius_cm: 200, crater_depth_cm: 60, cover_percent: 50 },
       lob: { shell_cm_s: 3000, scatter_cm: 100 },
+    },
+    trap: {
+      range_cm: 80,
+      near_percent: 100,
+      far_percent: 100,
+      reload_ms: 1000,
+      damage: 200,
+      penetration: 60,
+      blast: { radius_cm: 300, crater_radius_cm: 100, crater_depth_cm: 30, cover_percent: 50 },
     },
   }),
   experience: JSON.stringify({

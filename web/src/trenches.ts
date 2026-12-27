@@ -1,10 +1,11 @@
-/** Everything the page does about trenches, low walls and wire: the tool, and plans already made. */
+/** Everything the page does about trenches, and whatever else follows a line. */
 
 import type { Point } from "./input/chain.ts";
 import { LineTool } from "./input/line-tool.ts";
 import { type LineWork, TRENCH } from "./line-works.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
+import { decodeMines } from "./sim/mines.ts";
 import type { Action } from "./sim/module.ts";
 import { decodeTrenches, nearestOn, type Trench, toDigBy, trenchAt } from "./sim/trenches.ts";
 
@@ -19,7 +20,7 @@ export class Trenches {
   /** Finished once, by whomever, and damaged now. */
   #damaged: readonly Trench[] = [];
   #pointedAt: number | undefined;
-  /** `trenchChanges` of the snapshot the plans were last asked for. */
+  /** `trenchChanges` of the snapshot the plans and mines were last asked for. */
   #known = -1;
   #asking = false;
   /** Goes up with every new battle, so that late answers are not taken for it. */
@@ -76,6 +77,7 @@ export class Trenches {
     this.#known = -1;
     this.#plans = [];
     this.#damaged = [];
+    this.#view.mines.show([]);
     this.tool.stop();
   }
 
@@ -115,8 +117,13 @@ export class Trenches {
     this.#asking = true;
     const battle = this.#battle;
     try {
-      const all = decodeTrenches(await this.#sim.call("query", "trenches"));
+      const [trenches, mines] = await Promise.all([
+        this.#sim.call("query", "trenches"),
+        this.#sim.call("query", "mines"),
+      ]);
       if (battle !== this.#battle) return;
+      this.#view.mines.show(decodeMines(mines, this.#player));
+      const all = decodeTrenches(trenches);
       this.#plans = all.filter(({ owner, finished }) => !finished && owner === this.#player);
       this.#damaged = all.filter(({ finished }) => finished);
       this.#draw();

@@ -17,7 +17,7 @@ export const ALERT_SOUNDS: Readonly<Record<AlertKind, PageSound>> = {
 };
 
 /** Orders that put something on the ground. */
-const PLANS = ["dig", "build", "lay_wall", "lay_wire"];
+const PLANS = ["dig", "build", "lay_wall", "lay_wire", "lay_mines"];
 
 export class PageCues {
   readonly #say: (sound: PageSound) => void;

@@ -27,9 +27,10 @@ export interface Trench {
   owner: number;
   /** It was finished once, and is damaged now. */
   finished: boolean;
-  /** It is a low wall, or wire. Otherwise it is a trench. */
+  /** It is a low wall, wire, or mines. Otherwise it is a trench. */
   wall: boolean;
   wire: boolean;
+  mines: boolean;
   /** How much of it is dug. Less than 100 while there is work left. */
   percent: number;
   sections: Section[];
@@ -102,7 +103,7 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
     });
     at += WORDS * count;
     const is = (flag: number) => (state & flag) !== 0;
-    const marks = { finished: is(1), wall: is(2), wire: is(4) };
+    const marks = { finished: is(1), wall: is(2), wire: is(4), mines: is(8) };
     trenches.push({ id, owner, ...marks, percent, sections });
   }
   return trenches;
@@ -110,7 +111,8 @@ export function decodeTrenches(buffer: ArrayBuffer): Trench[] {
 
 /**
  * What a low wall or wire along a line would be, how many metres the player can
- * still plan, and how many a side may have.
+ * still plan, and how many a side may have. With mines there is a section for
+ * each, and the numbers are how many of them.
  */
 export function decodeWallPreview(buffer: ArrayBuffer) {
   const [left = 0, most = 0] = new Int32Array(buffer);

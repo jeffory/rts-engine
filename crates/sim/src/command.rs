@@ -119,6 +119,13 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// The same for mines, by turns on one side of the line and on the other.
+    LayMines {
+        units: Vec<UnitId>,
+        line_cm: Vec<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Goes to work on a trench that is unfinished or damaged.
     ResumeDigging {
         units: Vec<UnitId>,

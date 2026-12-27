@@ -67,7 +67,7 @@ impl World {
             let kind = self.units[usize::from(e.unit.0)].kind;
             // Vehicles are wider than a cell.
             let clear = self.data.unit(kind).radius;
-            let grid = self.grid(kind);
+            let grid = self.grid(&self.units[usize::from(e.unit.0)]);
             let free = grid.nearest(e.pos, REACH_M, |cell| {
                 let there = grid.centre(cell);
                 grid.fits(cell) && !covered(there) && hull.away(there) >= clear

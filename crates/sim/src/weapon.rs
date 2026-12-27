@@ -164,7 +164,7 @@ impl Weapon {
             def.blast.as_ref().map_or(0, |b| b.cover_percent),
         ];
         let sound = percent.iter().all(|p| (0..=100).contains(p))
-            && (100..=20_000).contains(&def.range_cm)
+            && (50..=20_000).contains(&def.range_cm)
             && (0..def.range_cm).contains(&def.min_range_cm)
             && (1..=100).contains(&def.burst)
             && (50..=60_000).contains(&def.reload_ms)

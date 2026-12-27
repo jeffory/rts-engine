@@ -21,6 +21,8 @@ pub const UNREACHED: u32 = u32::MAX;
 pub const FINENESS: i32 = 4;
 /// Queue length. More than the longest step from one cell to the next.
 const RING: usize = 2_048;
+/// The most that a step may cost, with a climb.
+pub const LONGEST_STEP: i32 = RING as i32 / FINENESS - 1;
 
 /// Movement class and destination.
 pub type FieldKey = (ClassId, Cell);
@@ -78,6 +80,18 @@ impl Flows {
                 time: Vec::new(),
                 built_for: 0,
             });
+        }
+    }
+
+    /// Lets those who are on another grid from now on, which is still the same, go
+    /// on with the field that they have.
+    pub fn copy(&mut self, from: FieldKey, to: FieldKey) {
+        let known = self.fields.iter().find(|f| f.key == from).cloned();
+        match known.filter(|f| !f.time.is_empty()) {
+            Some(field) if self.fields.iter().all(|f| f.key != to) => {
+                self.fields.push(Field { key: to, ..field });
+            }
+            _ => self.request(to),
         }
     }
 

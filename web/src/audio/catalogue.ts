@@ -41,6 +41,8 @@ export const SOUNDS = {
   "wire-unroll": kind(0.4, 2, 0.5, 0.8),
   "wire-rattle": kind(0.45, 2, 0.8, 0.4, 0.08),
   "wire-crush": kind(0.7, 2, 1.5, 0.4, 0.08),
+  "mine-arm": kind(0.55, 2, 0.6, 0.3),
+  "mine-blast": kind(1, 3, 4, 0.05, 0.08),
   shriek: kind(0.45, 3, 1.6, 0.7, 0.1),
   slash: kind(0.6, 4, 1.2, 0.06, 0.1),
   "creature-death": kind(0.6, 3, 1.3, 0.08, 0.1),

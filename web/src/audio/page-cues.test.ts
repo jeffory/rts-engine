@@ -25,6 +25,7 @@ describe("PageCues", () => {
     cues.ordered({ build: { units: [1], kind: "bunker", at_cm: [0, 0], towards_cm: [0, 0] } });
     cues.ordered({ lay_wall: { units: [1], line_cm: [] } });
     cues.ordered({ lay_wire: { units: [1], line_cm: [] } });
-    expect(said).toEqual(["ui-order", ...Array(4).fill("ui-placed")]);
+    cues.ordered({ lay_mines: { units: [1], line_cm: [] } });
+    expect(said).toEqual(["ui-order", ...Array(5).fill("ui-placed")]);
   });
 });

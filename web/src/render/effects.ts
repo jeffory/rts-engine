@@ -32,6 +32,9 @@ const WRECK_SMOKES_SECONDS = 14;
 /** Vehicles slower than this raise no dust, in metres per second. */
 const DUSTY_SPEED = 2.5;
 
+/** A charge on the ground throws up more earth than it reaches people. */
+const MINE_BLAST_M = 2.2;
+
 interface GunLook {
   /** Height of the muzzle above the ground. */
   muzzle: number;
@@ -135,9 +138,10 @@ export class Effects {
       if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
       else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
-      else if (event.type === "blast")
-        this.#blast(event.x, event.z, (weapon?.blast_cm ?? 300) / 100);
-      else if (event.type === "collapse") this.#fall(event.x, event.z);
+      else if (event.type === "blast") {
+        const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;
+        this.#blast(event.x, event.z, radius);
+      } else if (event.type === "collapse") this.#fall(event.x, event.z);
       else if (event.type !== "death") continue;
       else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
         this.#blast(event.x, event.z, 3.5, false);

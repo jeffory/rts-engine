@@ -1,19 +1,30 @@
-//! What is laid on the ground along a line: low walls and wire. It is planned,
-//! given up and gone on with like a trench, but it goes up instead of down. It
-//! gives way to everything else: it leaves out what is there, and whoever digs or
-//! builds there later takes it away.
+//! What is laid on the ground along a line: low walls, wire and mines. It is
+//! planned, given up and gone on with like a trench, but it goes up instead of
+//! down. It gives way to everything else: it leaves out what is there, and whoever
+//! digs or builds there later takes it away.
+//!
+//! The ground does not show mines, since not everybody may know of them. Their
+//! plan has a section for each, and remembers which are in the ground. From then
+//! on they are the business of `world::mines`.
 
 use super::{Section, lay_out_line, shorten};
+use crate::fx::Fx;
 use crate::hash::Added;
 use crate::terrain::{COILS, LAYER_CM, Terrain, WHOLE, WIRE_HALF_WIDTH_CM, cells_along};
 use alloc::vec::Vec;
 use core::hash::{Hash, Hasher};
+
+/// Mines lie this far apart along the line, by turns on one side of it and on the
+/// other. Nobody who crosses in a straight line has much room between two.
+const MINES_APART_CM: i32 = 250;
+const MINES_ASIDE_CM: i32 = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum LineKind {
     LowWall = 1,
     Wire = 2,
+    Mines = 3,
 }
 
 /// Replays from when there were only low walls stay valid.
@@ -24,13 +35,22 @@ impl Hash for LineKind {
 }
 
 impl LineKind {
-    pub const ALL: [LineKind; 2] = [LineKind::LowWall, LineKind::Wire];
+    pub const ALL: [LineKind; 3] = [LineKind::LowWall, LineKind::Wire, LineKind::Mines];
 
     /// What it is called in `data/works.json`.
     pub fn name(self) -> &'static str {
         match self {
             LineKind::LowWall => "low_wall",
             LineKind::Wire => "wire",
+            LineKind::Mines => "mines",
+        }
+    }
+
+    /// How much of the line one section takes.
+    fn section_cm(self) -> i32 {
+        match self {
+            LineKind::LowWall | LineKind::Wire => 100,
+            LineKind::Mines => MINES_APART_CM,
         }
     }
 
@@ -43,45 +63,68 @@ impl LineKind {
         match self {
             LineKind::LowWall => WHOLE,
             LineKind::Wire => COILS,
+            LineKind::Mines => 1,
         }
     }
 
-    /// The work on one section. For wire that is not how high it gets.
+    /// The work on one section. Only for walls is it how high that gets.
     pub fn whole_cm(self) -> i32 {
         i32::from(self.layers()) * LAYER_CM
     }
 }
 
-/// Cuts a line into sections, but only as many metres as may be laid.
+/// Cuts a line into sections, but only as many as may be laid.
 pub fn lay_out_laid(
     terrain: &Terrain,
     kind: LineKind,
     line_cm: &[[i32; 2]],
-    most_m: i32,
+    most: i32,
 ) -> Vec<Section> {
-    let line = &shorten(terrain, line_cm, most_m.max(0) * 100)[..];
-    if most_m <= 0 {
+    let line = &shorten(terrain, line_cm, most.max(0) * kind.section_cm())[..];
+    if most <= 0 {
         return Vec::new();
     }
     let mut cells = match kind {
         LineKind::LowWall => cells_along(line),
         LineKind::Wire => terrain.cells_around(line, WIRE_HALF_WIDTH_CM).collect(),
+        LineKind::Mines => Vec::new(),
     };
     cells.retain(|&(x, z)| x < terrain.size() && z < terrain.size());
     cells.sort_unstable();
     cells.dedup();
     let cells = cells.into_iter();
-    let mut sections = lay_out_line(terrain, line, cells, |section, cell, distance| {
+    let apart = kind.section_cm();
+    let mut sections = lay_out_line(terrain, line, apart, cells, |section, cell, distance| {
         if kind == LineKind::LowWall || distance <= WIRE_HALF_WIDTH_CM {
             section.floor.push(cell);
         }
     });
     sections.iter_mut().for_each(|s| s.laid = Added(Some(kind)));
+    if kind == LineKind::Mines {
+        put_aside(terrain, &mut sections);
+    }
     sections.retain(|s| !s.floor.is_empty());
     sections
 }
 
+/// Moves mines off the line, by turns to one side and to the other.
+fn put_aside(terrain: &Terrain, sections: &mut [Section]) {
+    let last = terrain.size() as i32 - 1;
+    for (k, section) in sections.iter_mut().enumerate() {
+        let aside = section.along.right() * Fx::from_cm(MINES_ASIDE_CM);
+        section.at += if k % 2 == 0 { aside } else { -aside };
+        section.valid = section.is_on_map(terrain);
+        let [x, z] = section.at.to_cm().map(|cm| (cm / 100).clamp(0, last));
+        section.floor = Vec::from([(x as u16, z as u16)]);
+    }
+}
+
 impl Section {
+    /// Says that the mine is there already.
+    pub(crate) fn note_mine(&mut self) {
+        self.begun = true;
+    }
+
     /// What it is part of, if that is no trench.
     pub fn laid(&self) -> Option<LineKind> {
         self.laid.0
@@ -92,9 +135,19 @@ impl Section {
         let cells = self.floor.iter().map(|&(x, z)| (x.into(), z.into()));
         let cells = cells.filter(move |&(x, z)| match kind {
             LineKind::LowWall => terrain.takes_wall(x, z),
-            LineKind::Wire => terrain.takes_wire(x, z),
+            LineKind::Wire | LineKind::Mines => terrain.takes_wire(x, z),
         });
-        cells.map(move |(x, z)| kind.layers() - layers_in(kind, terrain, x, z))
+        cells.map(move |(x, z)| kind.layers() - self.layers_in(kind, terrain, x, z))
+    }
+
+    fn layers_in(&self, kind: LineKind, terrain: &Terrain, x: usize, z: usize) -> u8 {
+        let surface = terrain.surface(x, z);
+        let layers = match kind {
+            LineKind::LowWall => surface.low_wall().map(|w| w.layers),
+            LineKind::Wire => surface.coils(),
+            LineKind::Mines => Some(u8::from(self.begun)),
+        };
+        layers.unwrap_or(0)
     }
 
     pub(super) fn missing_cm(&self, kind: LineKind, terrain: &Terrain) -> Option<i32> {
@@ -112,28 +165,21 @@ impl Section {
     }
 
     /// Lays one more layer where the fewest are.
-    pub(super) fn raise(&self, kind: LineKind, terrain: &mut Terrain) {
+    pub(super) fn raise(&mut self, kind: LineKind, terrain: &mut Terrain) {
         let most = self.missing(kind, terrain).max();
         for &(x, z) in &self.floor {
             let (x, z) = (x.into(), z.into());
-            if most != Some(kind.layers() - layers_in(kind, terrain, x, z)) {
+            if most != Some(kind.layers() - self.layers_in(kind, terrain, x, z)) {
                 continue;
             }
             match kind {
                 LineKind::LowWall => terrain.add_layer(x, z),
                 LineKind::Wire => terrain.add_coil(x, z),
+                LineKind::Mines => {}
             }
         }
+        self.begun |= kind == LineKind::Mines;
     }
-}
-
-fn layers_in(kind: LineKind, terrain: &Terrain, x: usize, z: usize) -> u8 {
-    let surface = terrain.surface(x, z);
-    let layers = match kind {
-        LineKind::LowWall => surface.low_wall().map(|w| w.layers),
-        LineKind::Wire => surface.coils(),
-    };
-    layers.unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -210,12 +256,59 @@ mod tests {
     #[test]
     fn it_ends_where_the_player_has_no_more_to_build_with() {
         let terrain = Terrain::flat(64);
-        for kind in LineKind::ALL {
+        for kind in [LineKind::LowWall, LineKind::Wire] {
             let sections = lay_out_laid(&terrain, kind, &LEVEL, 15);
             assert_eq!(sections.len(), 15);
             assert_eq!(sections[14].at.to_cm(), [2_450, 3_050]);
             assert!(lay_out_laid(&terrain, kind, &LEVEL, 0).is_empty());
             assert!(lay_out_laid(&terrain, kind, &[], 10).is_empty());
+        }
+    }
+
+    #[test]
+    fn mines_lie_on_both_sides_of_the_line_and_are_counted_one_by_one() {
+        let terrain = Terrain::flat(64);
+        let mines = |line: &[[i32; 2]], most| lay_out_laid(&terrain, LineKind::Mines, line, most);
+        let places = |sections: &[Section]| -> Vec<[i32; 2]> {
+            sections.iter().map(|s| s.at.to_cm()).collect()
+        };
+        let all = mines(&LEVEL, 100);
+        assert_eq!(all.len(), 16, "40 m");
+        let some = mines(&LEVEL, 4);
+        let first = [
+            [1_125, 3_150],
+            [1_375, 2_950],
+            [1_625, 3_150],
+            [1_875, 2_950],
+        ];
+        assert_eq!(places(&some), first);
+        assert_eq!(places(&all)[..4], first);
+        assert!(some.iter().all(|s| s.valid && s.floor.len() == 1));
+        assert!(some.iter().all(|s| s.laid() == Some(LineKind::Mines)));
+        assert_eq!(
+            mines(&[[1_000, 1_000]], 5).len(),
+            1,
+            "a click is one of them"
+        );
+        assert!(mines(&LEVEL, 0).is_empty());
+    }
+
+    #[test]
+    fn a_mine_is_in_the_ground_all_at_once_and_the_ground_does_not_show_it() {
+        let mut terrain = Terrain::flat(64);
+        terrain.shape(16, 31, 500, Surface::Rock);
+        let before = terrain.clone();
+        let mut plans = [plan(lay_out_laid(&terrain, LineKind::Mines, &LEVEL, 100))];
+        assert!(plans[0].sections[2].to_dig_cm(&terrain).is_none(), "rock");
+        assert!(!dig(&mut plans, 0, 1, &mut terrain, Fx::from_cm(20)));
+        assert!(plans[0].sections[1].is_open(&terrain));
+        assert!(dig(&mut plans, 0, 1, &mut terrain, Fx::from_cm(20)));
+        assert!(!plans[0].sections[1].is_open(&terrain));
+        assert!(plans[0].sections[0].is_open(&terrain));
+        assert!(work(&mut terrain, &mut plans, 30));
+        assert_eq!(percent_dug(&terrain, &plans[0].sections), 100);
+        for (x, z) in (0..64).flat_map(|x| (0..64).map(move |z| (x, z))) {
+            assert!(terrain.is_like(&before, x, z));
         }
     }
 

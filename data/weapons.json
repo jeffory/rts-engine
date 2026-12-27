@@ -96,6 +96,22 @@
     },
     "at_places": true
   },
+  "mine": {
+    "range_cm": 60,
+    "near_percent": 100,
+    "far_percent": 100,
+    "reload_ms": 1000,
+    "damage": 400,
+    "penetration": 60,
+    "suppression": 260,
+    "suppression_radius_cm": 500,
+    "blast": {
+      "radius_cm": 100,
+      "crater_radius_cm": 90,
+      "crater_depth_cm": 25,
+      "cover_percent": 50
+    }
+  },
   "blades": {
     "range_cm": 170,
     "near_percent": 75,

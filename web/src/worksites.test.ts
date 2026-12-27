@@ -32,6 +32,7 @@ const trench = (more: Partial<Trench> = {}): Trench => ({
   finished: false,
   wall: false,
   wire: false,
+  mines: false,
   percent: 30,
   sections: [section(10), section(11), section(12), section(13), section(14)],
   ...more,

@@ -186,7 +186,7 @@ impl World {
     ) -> impl Iterator<Item = Vec2> {
         let def = self.data.structure(s.kind);
         let (out, apart) = (Fx::from_cm(OUTSIDE_CM), Fx::from_cm(APART_CM));
-        let grid = self.grid(kind);
+        let grid = self.plain_grid(kind);
         let places = s.site.around(def, out, apart).into_iter();
         places.filter(|&p| grid.fits(grid.cell_at(p)))
     }

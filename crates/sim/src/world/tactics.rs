@@ -66,7 +66,8 @@ impl Threat {
 }
 
 /// Someone who looks for a place.
-pub(super) struct Seeker {
+pub(super) struct Seeker<'a> {
+    pub grid: &'a NavGrid,
     pub kind: UnitKindId,
     /// It has to be possible to walk there straight from here.
     pub from: Vec2,
@@ -188,12 +189,12 @@ impl World {
         seeker: &Seeker,
     ) -> Option<(Vec2, i32)> {
         let &Seeker {
+            grid,
             kind,
             from,
             me,
             edge,
         } = seeker;
-        let grid = self.grid(kind);
         let radius = self.data.unit(kind).radius;
         let mut choice: Vec<(i32, usize)> = Vec::new();
         // The ideal place itself need not be in the middle of its cell.
@@ -214,7 +215,7 @@ impl World {
             let good = grid.fits(grid.cell_at(at))
                 && claims.near(at, radius).all(|c| Some(c.tag) == me)
                 && grid.straight(from, at, true)
-                && !self.is_kept_clear(kind, at);
+                && !self.is_kept_clear(grid, kind, at);
             good.then_some((at, worth))
         })
     }
@@ -376,6 +377,7 @@ impl World {
             let away = (now - ideal).length();
             let here = worth(self.protection_at(now, &dangers), away) + self.edge_worth(now, edge);
             let seeker = Seeker {
+                grid: self.grid_of(me),
                 kind,
                 from: me.pos,
                 me: Some(e),
@@ -413,7 +415,7 @@ impl World {
             if (spot - me.pos).length() <= Fx::from_cm(PUSHED_CM) {
                 continue;
             }
-            let grid: &NavGrid = self.grid(self.units[i].kind);
+            let grid: &NavGrid = self.grid(&self.units[i]);
             let open = grid.straight(me.pos, spot, true);
             let me = &mut self.entities[e];
             // A gun is not packed up for a step or two.

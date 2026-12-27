@@ -1,0 +1,113 @@
+{
+  "name": "mines-found",
+  "seed": 1,
+  "ticks": 1500,
+  "map": {
+    "size_m": 128
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [6400, 10800]
+    },
+    {
+      "player": 0,
+      "kind": "rifle_squad",
+      "at_cm": [6400, 11600]
+    },
+    {
+      "player": 0,
+      "kind": "light_vehicle",
+      "at_cm": [7600, 11600]
+    }
+  ],
+  "mines": [
+    {
+      "player": 1,
+      "line_cm": [
+        [4900, 6400],
+        [8400, 6400]
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 1,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [5200, 7100]
+        }
+      }
+    },
+    {
+      "tick": 2,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [8100, 7100],
+          "queue": true
+        }
+      }
+    },
+    {
+      "tick": 700,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [1],
+          "to_cm": [6400, 3000]
+        }
+      }
+    },
+    {
+      "tick": 700,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [2],
+          "to_cm": [7600, 3000]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    "all_idle",
+    {
+      "mines_left": {
+        "player": 1,
+        "min": 14,
+        "max": 14
+      }
+    },
+    {
+      "alive": {
+        "units": [0],
+        "min": 4
+      }
+    },
+    {
+      "alive": {
+        "units": [1],
+        "min": 8
+      }
+    },
+    {
+      "units_near": {
+        "units": [1],
+        "at_cm": [6400, 3000],
+        "radius_cm": 900
+      }
+    },
+    {
+      "units_near": {
+        "units": [2],
+        "at_cm": [7600, 3000],
+        "radius_cm": 500
+      }
+    }
+  ]
+}

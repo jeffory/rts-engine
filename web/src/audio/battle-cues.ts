@@ -126,7 +126,8 @@ export class BattleCues {
         this.#wait("incoming", event.toX, event.toZ, event.seconds - WHISTLE_SECONDS);
       } else if (type === "blast") {
         const size = (weapon?.blast_cm || 500) / 500;
-        this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
+        if (weapon?.name === "mine") this.#say("mine-blast", x, z, 0, 1);
+        else this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
       } else if (type === "toss") {
         this.#wait("throw", x, z, UNDER_RELEASE_SECONDS);
         this.#wait("grenade-roll", event.toX, event.toZ, UNDER_RELEASE_SECONDS + TOSS_SECONDS);
@@ -187,6 +188,7 @@ export class BattleCues {
     const order = orderIn(packed);
     if (order === Order.LayWall) return "sandbag";
     if (order === Order.LayWire) return count % 4 === 0 ? "wire-unroll" : "stake";
+    if (order === Order.LayMines) return count % 3 === 0 ? "mine-arm" : "dig";
     if (!builds) return "dig";
     return count % 4 === 0 ? "timber" : "hammer";
   }

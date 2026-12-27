@@ -88,7 +88,7 @@ impl World {
         let paces = self.paces();
         let mut next = self.entities.clone();
         for (unit, pace) in self.units.iter().zip(paces) {
-            let grid = self.grid(unit.kind);
+            let grid = self.grid(unit);
             let route = unit.route.and_then(|key| self.flows.view(key));
             let members: Vec<usize> = unit.members.iter().map(|&m| self.index_of(m)).collect();
             let hurry_limit = route.and_then(|r| self.pace(&members, grid, r));
@@ -190,7 +190,7 @@ impl World {
                 continue;
             };
             let unit = &self.units[usize::from(e.unit.0)];
-            let grid = self.grid(unit.kind);
+            let grid = self.grid(unit);
             let cell = grid.cell_at(e.pos);
             let mut detour = e.detour.clone();
             // A corner is behind us as soon as what comes after it is in plain
@@ -359,7 +359,7 @@ impl World {
             };
         }
 
-        let speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.cost(cell));
+        let speed = mover.speed * Fx::from_int(OPEN_COST) / Fx::from_int(mover.grid.slowness(cell));
         let mut speed = speed.min(mover.pace);
         let route = mover.route.filter(|_| !me.leaves_route());
         let way = route.and_then(|r| r.direction(mover.grid, cell));
@@ -474,7 +474,7 @@ impl World {
     /// steps over a companion that would block it. Then neither is in the
     /// other's way.
     fn passes_over(&self, a: usize, b: usize) -> bool {
-        let grid = |i: usize| self.grid(self.units[usize::from(self.entities[i].unit.0)].kind);
+        let grid = |i: usize| self.grid(&self.units[usize::from(self.entities[i].unit.0)]);
         let below =
             |i: usize| !grid(i).has_clearance() && self.is_dug(cell_at(self.entities[i].pos));
         let steps_over = |me: usize, it: usize| {
@@ -519,8 +519,7 @@ impl World {
             if push == Vec2::ZERO {
                 continue;
             }
-            let kind = self.units[usize::from(self.entities[i].unit.0)].kind;
-            let grid = self.grid(kind);
+            let grid = self.grid(&self.units[usize::from(self.entities[i].unit.0)]);
             let e = &self.entities[i];
             let (pos, _) = self.step_from(grid, e, push.at_most(most), Vec2::ZERO);
             self.entities[i].pos = pos;

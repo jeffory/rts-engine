@@ -44,7 +44,7 @@ impl World {
         front: Vec2,
     ) -> (Vec2, Option<Edge>) {
         let away = (-front - front.right()).with_length(self.data.unit(kind).spacing);
-        let grid = self.grid(kind);
+        let grid = self.plain_grid(kind);
         // In the middle of a cell, and not right at the wall of a trench.
         let behind = grid.centre(grid.cell_at(self.clamp_to_map(first + away)));
         (behind, Some(Edge::Leaves(front)))

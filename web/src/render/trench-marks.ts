@@ -6,7 +6,8 @@ import { workOf } from "../line-works.ts";
 import { stays } from "../sim/obstacle.ts";
 import type { Section, Trench } from "../sim/trenches.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { dashShape, GroundMarks } from "./ground-marks.ts";
+import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
+import { MINE_RING_M } from "./mine-view.ts";
 
 const CORNER_M = 0.75;
 const PLANNED = 0xf0dca0;
@@ -20,21 +21,31 @@ export class TrenchMarks {
   readonly #edges: GroundMarks;
   readonly #fill: GroundMarks;
   readonly #crosses: GroundMarks;
+  /** Where mines are going to be, which are no line. */
+  readonly #rings: GroundMarks;
 
   constructor(ground: TerrainField) {
     this.#edges = new GroundMarks(dashShape(), ground, 8192, 0.85);
     this.#fill = new GroundMarks(dashShape(), ground, 512, 0.32);
     this.#crosses = new GroundMarks(dashShape(), ground, 512, 0.95);
-    this.object.add(this.#fill.object, this.#edges.object, this.#crosses.object);
+    this.#rings = new GroundMarks(ringShape(0.88, 1), ground, 512, 0.6);
+    for (const marks of this.#all) this.object.add(marks.object);
+  }
+
+  get #all(): GroundMarks[] {
+    return [this.#fill, this.#edges, this.#crosses, this.#rings];
   }
 
   /** `pointedAt` is the plan that a click would send the selected units to. */
   show(plans: readonly Trench[], pointedAt: number | undefined, preview: LinePreview): void {
-    for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.start();
+    for (const marks of this.#all) marks.start();
     for (const plan of plans) {
       const { wide_m } = workOf(plan);
+      const hex = plan.id === pointedAt ? POINTED_AT : PLANNED;
       for (const section of plan.sections) {
-        this.#outline(section, wide_m, plan.id === pointedAt ? POINTED_AT : PLANNED);
+        if (!plan.mines) this.#outline(section, wide_m, hex);
+        else if (section.state === "open")
+          this.#rings.add(section.x, section.z, 0, MINE_RING_M, MINE_RING_M, hex);
         if (stays(section.obstacle)) this.#cross(section);
       }
     }
@@ -52,7 +63,7 @@ export class TrenchMarks {
     for (const [x, z] of preview.corners) {
       this.#edges.add(x, z, Math.PI / 4, CORNER_M, CORNER_M, PREVIEW);
     }
-    for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.finish();
+    for (const marks of this.#all) marks.finish();
   }
 
   #outline({ x, z, heading, state }: Section, wide_m: number, hex: number): void {

@@ -46,13 +46,14 @@ pub struct TrenchPlan {
 
 #[derive(Clone, Hash, Debug)]
 pub struct Section {
-    /// Its middle.
+    /// Its middle, or the place of the mine.
     pub at: Vec2,
     /// The way the trench runs here, with length 1.
     pub along: Vec2,
     /// False if rock, masonry or the edge of the map is in the way.
     pub valid: bool,
-    /// Somebody has dug here. The ground does not tell: it may be a crater.
+    /// Somebody has dug here, or laid the mine. The ground does not tell: it may be
+    /// a crater.
     begun: bool,
     floor: Vec<(u16, u16)>,
     bank: Vec<(u16, u16)>,
@@ -72,7 +73,7 @@ pub struct Section {
 pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
     let line = &shorten(terrain, line_cm, LONGEST_CM)[..];
     let cells = terrain.cells_around(line, TRENCH_BANK_CM);
-    let mut sections = lay_out_line(terrain, line, cells, |section, cell, distance| {
+    let mut sections = lay_out_line(terrain, line, 100, cells, |section, cell, distance| {
         if distance <= TRENCH_HALF_WIDTH_CM {
             section.floor.push(cell);
         } else if distance <= TRENCH_BANK_CM {
@@ -86,11 +87,13 @@ pub fn lay_out(terrain: &Terrain, line_cm: &[[i32; 2]]) -> Vec<Section> {
     sections
 }
 
-/// The same for anything that is made along a line. `put` gets each cell with
-/// the section it belongs to, and how far it is from the line.
+/// The same for anything that is made along a line, with a section every so many
+/// centimetres. `put` gets each cell with the section it belongs to, and how far
+/// it is from the line.
 fn lay_out_line(
     terrain: &Terrain,
     line: &[[i32; 2]],
+    every_cm: i32,
     cells: impl Iterator<Item = (usize, usize)>,
     put: impl Fn(&mut Section, (u16, u16), i32),
 ) -> Vec<Section> {
@@ -98,7 +101,7 @@ fn lay_out_line(
         return Vec::new();
     }
     let length = line_length_cm(line);
-    let count = ((length + 50) / 100).max(1);
+    let count = ((length + every_cm / 2) / every_cm).max(1);
     let mut sections: Vec<Section> = (0..count)
         .map(|k| {
             let middle = (2 * i64::from(k) + 1) * i64::from(length) / (2 * i64::from(count));

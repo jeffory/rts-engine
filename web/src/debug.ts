@@ -111,6 +111,8 @@ export function createDebugApi(
     selected: () => player.selection.units,
     /** Our unfinished trenches, as the page knows them. */
     trenches: () => player.trenches.plans,
+    /** Those that we know of, as they are drawn. */
+    mines: () => view.mines.shown,
     /** Everything built or planned, as the page knows it. */
     structures: () => player.structures.all,
     /** What the build tool shows, if it is in use. */

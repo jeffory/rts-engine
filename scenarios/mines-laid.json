@@ -1,0 +1,98 @@
+{
+  "name": "mines-laid",
+  "seed": 1,
+  "ticks": 2200,
+  "map": {
+    "size_m": 128
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [6400, 7400]
+    }
+  ],
+  "waves": [
+    {
+      "tick": 1390,
+      "units": [
+        {
+          "player": 1,
+          "kind": "heavy_vehicle",
+          "at_cm": [7600, 1500]
+        },
+        {
+          "player": 1,
+          "kind": "rifle_squad",
+          "at_cm": [5400, 3200]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 1,
+      "player": 0,
+      "action": {
+        "lay_mines": {
+          "units": [0],
+          "line_cm": [
+            [4400, 6400],
+            [8400, 6400]
+          ]
+        }
+      }
+    },
+    {
+      "tick": 1200,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [1000, 12000]
+        }
+      }
+    },
+    {
+      "tick": 1400,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [1],
+          "to_cm": [7600, 8000]
+        }
+      }
+    },
+    {
+      "tick": 1400,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [2],
+          "to_cm": [5400, 8000]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "alive": {
+        "units": [0],
+        "min": 4
+      }
+    },
+    {
+      "alive": {
+        "units": [1],
+        "min": 1
+      }
+    },
+    {
+      "mines_left": {
+        "player": 0,
+        "min": 6,
+        "max": 14
+      }
+    }
+  ]
+}

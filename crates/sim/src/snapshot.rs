@@ -3,7 +3,7 @@
 use crate::armour::Side;
 use crate::fx::Vec2;
 use crate::hash::state_hash;
-use crate::query::{write_structures, write_trenches};
+use crate::query::{write_mines, write_structures, write_trenches};
 use crate::sight::Eyes;
 use crate::smoke::Disc;
 use crate::terrain::{CHUNK, Surface, Terrain};
@@ -14,9 +14,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 20;
+pub const SNAPSHOT_VERSION: i32 = 21;
 /// Version, tick, entity count, a number that is another one whenever something
-/// about a trench plan has changed, event count, the same for structures, the
+/// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
 pub const HEADER_WORDS: usize = 8;
 /// Entity id, x, z, unit id, kind | companion << 8 | owner << 16 | flags << 24,
@@ -86,6 +86,7 @@ pub fn write_snapshot(
         // What was not told may not show in a counter either.
         let mut words = Vec::new();
         write_trenches(world, view, &mut words);
+        write_mines(world, view, &mut words);
         trenches = state_hash(&words) as u32;
         words.clear();
         write_structures(world, view, &mut words);
@@ -184,6 +185,7 @@ fn laying_number(kind: LineKind) -> i32 {
     match kind {
         LineKind::LowWall => 11,
         LineKind::Wire => 13,
+        LineKind::Mines => 14,
     }
 }
 

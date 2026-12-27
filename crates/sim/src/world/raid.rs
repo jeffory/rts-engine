@@ -203,6 +203,12 @@ impl Entity {
         self.inroad.0.is_some()
     }
 
+    /// Whether a mine is under it: it is outside, or still on its way to the door.
+    pub(super) fn treads_on_mines(&self) -> bool {
+        let on_step = self.inroad.0.is_some_and(|road| road.leg == Leg::Doorstep);
+        self.berth.is_none() || on_step
+    }
+
     /// Whether it has got to where it was going, or nearly.
     fn is_there(&self) -> bool {
         let gap = |goal: Vec2| (goal - self.pos).length();
@@ -649,7 +655,7 @@ impl World {
             return Vec::new();
         };
         let kind = self.data.structure(s.kind);
-        let grid = self.grid(self.units[unit].kind);
+        let grid = self.grid(&self.units[unit]);
         let fits = |p: &Vec2| grid.fits(grid.cell_at(*p));
         let both = |aside: i32, before: i32| [aside, -aside].map(|aside| door.at(aside, before));
         let mut posts = Vec::new();
@@ -675,6 +681,8 @@ impl World {
             }
         }
         posts.retain(fits);
+        // Beside a mine that they know of only if there is no room anywhere else.
+        posts.sort_by_key(|&p| grid.is_feared(grid.cell_at(p)));
         posts
     }
 
@@ -1228,6 +1236,80 @@ mod tests {
         assert_eq!(raiders(&w, wreckers), 0);
         run(&mut w, 200);
         assert!(!w.is_clearing(usize::from(wreckers.0)));
+    }
+
+    /// Those who hold the hut have mines at these places. The door is at the
+    /// south, and its doorstep at [6000, 6300].
+    fn mined(at_cm: &[[i32; 2]], known: bool) -> (World, UnitId, UnitId) {
+        mined_in(DATA, at_cm, known)
+    }
+
+    fn mined_in(data: &str, at_cm: &[[i32; 2]], known: bool) -> (World, UnitId, UnitId) {
+        let (mut w, holders, wreckers, _) = held_in(data, "squad");
+        for &at in at_cm {
+            w.lay_mine(PlayerId(0), Vec2::from_cm(at));
+        }
+        if known {
+            w.find_all_mines(PlayerId(1));
+            run(&mut w, 1);
+        }
+        storm(&mut w, wreckers);
+        (w, holders, wreckers)
+    }
+
+    fn mines(w: &World) -> usize {
+        w.mines(None).count()
+    }
+
+    #[test]
+    fn nobody_waits_on_a_mine_beside_the_door_that_they_know_of() {
+        let beside = [[6_290, 6_330], [5_710, 6_330], [6_290, 6_600]];
+        let (mut w, holders, wreckers) = mined(&beside, true);
+        let step = Vec2::from_cm([6_000, 6_300]);
+        until(&mut w, 900, |w| {
+            for goal in members(w, wreckers).filter_map(|e| e.goal) {
+                let near = |at: [i32; 2]| (goal - Vec2::from_cm(at)).length() < Fx::from_cm(150);
+                assert!(goal == step || !beside.into_iter().any(near), "{goal:?}");
+            }
+            alive(w, holders) == 0
+        });
+        until(&mut w, 200, |w| w.unit_is_idle(wreckers));
+        assert_eq!((mines(&w), alive(&w, wreckers)), (3, 8));
+    }
+
+    #[test]
+    fn a_mine_on_the_doorstep_goes_off_and_the_others_go_in() {
+        // Those who wait beside the door do not touch the second one.
+        let small = DATA.replace(
+            r#""pit": {
+            "range_cm": 80"#,
+            r#""pit": {
+            "range_cm": 50"#,
+        );
+        assert_ne!(small, DATA);
+        for (data, known) in [(DATA, true), (DATA, false), (&small, true), (&small, false)] {
+            let (mut w, holders, wreckers) = mined_in(data, &[[6_000, 6_300]], known);
+            until(&mut w, 900, |w| mines(w) == 0);
+            assert!(alive(&w, holders) > 0, "before anybody was in");
+            run(&mut w, 1);
+            assert!(alive(&w, wreckers) < 8, "whoever stepped on it");
+            assert!(alive(&w, wreckers) > 0);
+            until(&mut w, 1_500, |w| {
+                alive(w, holders) == 0 || alive(w, wreckers) == 0
+            });
+        }
+    }
+
+    #[test]
+    fn a_whole_field_before_the_door_locks_nobody_out() {
+        let field: Vec<[i32; 2]> = (0..12)
+            .map(|k| [5_000 + 180 * k, 6_330 + 200 * (k % 2)])
+            .collect();
+        let (mut w, holders, wreckers) = mined(&field, true);
+        until(&mut w, 2_500, |w| {
+            alive(w, holders) == 0 || alive(w, wreckers) == 0
+        });
+        assert!(mines(&w) < 12);
     }
 
     #[test]

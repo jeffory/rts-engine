@@ -324,6 +324,24 @@
       "seconds": 8,
       "influence": 0.5,
       "prompt": "Four soldiers in heavy boots run over a wooden plank floor. Many quick hollow footsteps on boards, overlapping, with a light rattle of gear. Close, dry. No voices."
+    },
+    "e-mine-arm-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "A land mine is armed, four separate times with pauses. A small steel ratchet turns with a few fine clicks, then a firm solid metal lock. Close, dry, mechanical. No beep, no voices."
+    },
+    "p-mine-blast-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8101,
+      "prompt": "Three separate small land mine explosions with long pauses. A very short sharp hard crack with a tight punch, then a quick spray of dirt and pebbles. Outdoors in open desert, dry, no echo. No voices."
+    },
+    "p-mine-blast-4": {
+      "model": "Pika SFX",
+      "seconds": 3,
+      "seed": 8202,
+      "prompt": "One small land mine goes off. A single sudden hard crack with a tight deep punch, then dirt and pebbles fall for half a second. Dry, outdoors, close. No voices."
     }
   },
   "sounds": {
@@ -1061,6 +1079,36 @@
       "seconds": 1.5,
       "loud": -21,
       "filter": "asplit[a][b];[b]adelay=170,volume=0.8[c];[a][c]amix=inputs=2:normalize=0:duration=first"
+    },
+    "mine-arm-1": {
+      "take": "e-mine-arm-1",
+      "from": 3.041,
+      "seconds": 1,
+      "loud": -25
+    },
+    "mine-arm-2": {
+      "take": "e-mine-arm-1",
+      "from": 4.94,
+      "seconds": 0.95,
+      "loud": -25
+    },
+    "mine-arm-3": {
+      "take": "e-mine-arm-1",
+      "from": 0.76,
+      "seconds": 1,
+      "loud": -25
+    },
+    "mine-blast-1": {
+      "take": "p-mine-blast-1",
+      "from": 0.109,
+      "seconds": 1.2,
+      "loud": -17
+    },
+    "mine-blast-2": {
+      "take": "p-mine-blast-4",
+      "from": 0.945,
+      "seconds": 0.9,
+      "loud": -17
     }
   },
   "loops": {

@@ -48,6 +48,9 @@ pub struct Scenario {
     /// Finished ones that stand there from the start.
     #[serde(default)]
     pub structures: Vec<StructurePlacement>,
+    /// The same for mines.
+    #[serde(default)]
+    pub mines: Vec<MineLine>,
     /// The kinds of structures that can be built in this battle, and what can be
     /// laid along a line. Without it all. Trenches can always be dug.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -99,6 +102,14 @@ impl UnitPlacement {
     fn fought(&self) -> u32 {
         u32::from(self.fought_s) * TICK_RATE as u32
     }
+}
+
+/// Mines along a line, as when somebody lays them.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MineLine {
+    pub player: PlayerId,
+    pub line_cm: Vec<[i32; 2]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -158,6 +169,12 @@ pub enum Assertion {
     Standing { at_cm: [i32; 2], standing: bool },
     /// Whether there is one that is not even damaged.
     Whole { at_cm: [i32; 2], whole: bool },
+    /// So many mines of a player are in the ground.
+    MinesLeft {
+        player: PlayerId,
+        min: usize,
+        max: usize,
+    },
     /// Each of these units is pinned down, or dead.
     Stopped { units: Vec<UnitId> },
     /// What the ground keeps off the members of a unit when someone standing at
@@ -184,6 +201,9 @@ impl Scenario {
         }
         for line in self.map.all_wires(data.maps()) {
             world.note_laid(LineKind::Wire, line);
+        }
+        for MineLine { player, line_cm } in &self.mines {
+            world.lay_mines(*player, line_cm);
         }
         if self.sandbox {
             world.allow_sandbox();
@@ -299,6 +319,10 @@ impl Assertion {
             Assertion::Whole { at_cm, whole } => {
                 let here = finished_at(world, *at_cm);
                 here.is_some_and(|s| s.health == world.data().structure(s.kind).health) == *whole
+            }
+            Assertion::MinesLeft { player, min, max } => {
+                let laid = world.mines(None).filter(|m| m.owner == *player);
+                (*min..=*max).contains(&laid.count())
             }
             Assertion::Stopped { units } => units.iter().all(|id| {
                 let unit = world.units().get(usize::from(id.0));
@@ -517,6 +541,22 @@ mod tests {
             .build(&GameData::from_json(data).unwrap(), 1)
             .unwrap();
         assert_eq!(world.terrain().size(), 96);
+    }
+
+    #[test]
+    fn mines_can_be_there_from_the_beginning() {
+        let line = "[[2000, 2000], [3000, 2000]]";
+        let json = format!(
+            r#"{{"name":"t","seed":1,"ticks":1,"map":{{"size_m":64}},"units":[],
+            "mines":[{{"player":1,"line_cm":{line}}}]}}"#
+        );
+        let data = GameData::from_json(crate::testing::DATA).unwrap();
+        let world = Scenario::from_json(&json).unwrap().build(&data, 1).unwrap();
+        let known = |player| world.mines(player).count();
+        assert_eq!(
+            [None, Some(PlayerId(0)), Some(PlayerId(1))].map(known),
+            [4, 0, 4]
+        );
     }
 
     #[test]

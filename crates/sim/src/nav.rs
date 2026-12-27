@@ -4,6 +4,7 @@
 //! the cell is, and which of its four neighbours can be reached from it. A grid
 //! is brought up to date only around terrain chunks whose version changed.
 
+use crate::flow::LONGEST_STEP;
 use crate::fx::{Fx, Vec2};
 use crate::hash::{Added, Unhashed};
 use crate::terrain::{CHUNK, Surface, Terrain};
@@ -59,6 +60,10 @@ const TRAP: u32 = u32::MAX;
 const SHELF: u8 = 0x10;
 /// In `NavGrid::drops`: there is wire that slows this class down.
 const TANGLE: u8 = 0x20;
+/// In `NavGrid::drops`: there is something that this side is afraid of.
+const FEARED: u8 = 0x40;
+/// Whoever is afraid of something keeps this much further away than would do.
+const RESPECT_CM: i32 = 100;
 /// Room on both sides of the way from one corner of a detour to the next. Less
 /// than half a cell, so that it fits through a gap of one.
 pub const ROOM_CM: i32 = 40;
@@ -110,6 +115,8 @@ pub struct NavGrid {
     /// Where people work, so that this class has to go round. In ascending
     /// order.
     closed: Added<Vec<Cell>>,
+    /// Where a side that knows of mines does not like to go. In ascending order.
+    feared: Added<Vec<Cell>>,
 }
 
 impl NavGrid {
@@ -126,6 +133,7 @@ impl NavGrid {
             regions: vec![0; cells],
             regions_for: 0,
             closed: Added(None),
+            feared: Added(None),
         };
         grid.update(terrain);
         grid
@@ -160,28 +168,56 @@ impl NavGrid {
     /// Closes these cells, in ascending order, to those who are wider than one,
     /// and opens all others. That takes effect with the next `update`.
     pub fn close(&mut self, cells: &[Cell]) {
-        let old = self.closed.0.as_deref().unwrap_or_default();
-        if old == cells {
-            return;
-        }
+        let old = self.closed.0.take().unwrap_or_default();
+        self.look_again(&old, cells);
+        self.closed = Added((!cells.is_empty()).then(|| cells.to_vec()));
+    }
+
+    /// Makes everybody on this grid keep away from these points, as long as there
+    /// is another way that is not much longer. The first number is how close
+    /// somebody may come to one. This takes effect with the next `update` too.
+    pub fn fear(&mut self, reach: Fx, points: impl Iterator<Item = Vec2>) {
+        let mut cells = BTreeSet::new();
+        let reach = reach + Fx::from_cm(RESPECT_CM + 100 * self.def.clearance_m);
+        points.for_each(|at| {
+            self.each_within(at, reach, |cell| {
+                cells.insert(cell);
+            });
+        });
+        let cells: Vec<Cell> = cells.into_iter().collect();
+        let old = self.feared.0.take().unwrap_or_default();
+        self.look_again(&old, &cells);
+        self.feared = Added((!cells.is_empty()).then_some(cells));
+    }
+
+    /// Has the cells worked out again that are only in one of the two.
+    fn look_again(&mut self, old: &[Cell], new: &[Cell]) {
         let differs =
-            |cell: &&Cell| old.binary_search(cell).is_err() || cells.binary_search(cell).is_err();
+            |cell: &&Cell| old.binary_search(cell).is_err() || new.binary_search(cell).is_err();
         let per_side = self.size as usize / CHUNK;
-        for &cell in old.iter().chain(cells).filter(differs) {
+        for &cell in old.iter().chain(new).filter(differs) {
             let (x, z) = self.split(cell);
             let chunk = z as usize / CHUNK * per_side + x as usize / CHUNK;
             // The terrain has no such version, so this is looked at again.
             self.seen[chunk] = u32::MAX;
         }
-        self.closed = Added((!cells.is_empty()).then(|| cells.to_vec()));
     }
 
     fn is_closed(&self, x: i32, z: i32) -> bool {
+        self.is_among(&self.closed, x, z)
+    }
+
+    fn is_among(&self, cells: &Added<Vec<Cell>>, x: i32, z: i32) -> bool {
         let is_in = |cells: &Vec<Cell>| {
             let cell = self.join(x, z);
             cell.is_some_and(|cell| cells.binary_search(&cell).is_ok())
         };
-        self.closed.0.as_ref().is_some_and(is_in)
+        cells.0.as_ref().is_some_and(is_in)
+    }
+
+    /// Whether whoever moves on this grid would rather not be there.
+    pub fn is_feared(&self, cell: Cell) -> bool {
+        self.drops.0[cell as usize] & FEARED != 0
     }
 
     /// Whether it drives over trenches, and over those who stand in them.
@@ -193,7 +229,17 @@ impl NavGrid {
         Fx::from_cm(self.def.climb_cost_cm)
     }
 
+    /// How dear a cell is to those who look for a way. One that they are afraid of
+    /// is as dear as a field can take, like almost 30 m of open ground.
     pub fn cost(&self, cell: Cell) -> i32 {
+        match self.is_feared(cell) {
+            true => LONGEST_STEP - self.climb_cost(),
+            false => self.slowness(cell),
+        }
+    }
+
+    /// How slow whoever is in a cell gets on.
+    pub fn slowness(&self, cell: Cell) -> i32 {
         i32::from(self.cost[cell as usize])
     }
 
@@ -323,7 +369,11 @@ impl NavGrid {
             if self.is_tangled(terrain, x, z) {
                 drops |= TANGLE;
             }
+            if self.is_among(&self.feared, x, z) {
+                drops |= FEARED;
+            }
             let old = &mut self.drops.0[(z * self.size + x) as usize];
+            changed |= (*old ^ drops) & FEARED != 0;
             *old = *old & SHELF | drops;
             let old = &mut self.links[(z * self.size + x) as usize];
             changed |= *old != links;
@@ -426,10 +476,11 @@ impl NavGrid {
     }
 
     /// Whether nothing is in the way straight from one point to another. Wire is
-    /// something to climb over here: it may be quicker to go round it.
+    /// something to climb over here: it may be quicker to go round it. What is
+    /// feared is in the way of everybody.
     pub fn straight(&self, from: Vec2, to: Vec2, may_climb: bool) -> bool {
-        self.goes_straight(from, to, |_, climbs, caught| {
-            may_climb || !climbs && !caught
+        self.goes_straight(from, to, |cell, climbs, caught| {
+            !self.is_feared(cell) && (may_climb || !climbs && !caught)
         })
     }
 
@@ -441,7 +492,7 @@ impl NavGrid {
     /// The same for someone who does not climb and keeps to some of the cells.
     pub fn straight_on(&self, from: Vec2, to: Vec2, on: impl Fn(Cell) -> bool) -> bool {
         self.goes_straight(from, to, |cell, climbs, caught| {
-            !climbs && !caught && on(cell)
+            !climbs && !caught && !self.is_feared(cell) && on(cell)
         })
     }
 
@@ -954,6 +1005,45 @@ pub(crate) mod tests {
         let mut grid = NavGrid::new(def, terrain);
         grid.refresh_regions();
         grid.region_near(a) == grid.region_near(b)
+    }
+
+    #[test]
+    fn whoever_is_afraid_of_a_place_goes_round_it_and_through_it_only_if_they_must() {
+        let terrain = Terrain::flat(64);
+        let mut grid = NavGrid::new(foot(), &terrain);
+        let (from, to) = (at(3_250, 2_050), at(3_250, 4_050));
+        assert!(grid.straight(from, to, false));
+        let before = grid.changes();
+        grid.fear(Fx::from_cm(80), [at(3_250, 3_050)].into_iter());
+        grid.update(&terrain);
+        assert!(grid.changes() > before, "ways have to be worked out again");
+        assert!(
+            !grid.straight(at(3_250, 2_950), at(3_250, 3_150), true),
+            "not even close by"
+        );
+        let there = grid.cell_at(at(3_250, 3_050));
+        assert!(grid.is_feared(there) && grid.fits(there));
+        assert_eq!(
+            grid.slowness(there),
+            OPEN_COST,
+            "nobody is any slower there"
+        );
+        assert!(!grid.straight(from, to, false));
+        let way = grid.detour(from, to, 4_000).unwrap();
+        let mut last = from;
+        for &next in way.iter().rev().chain([&to]) {
+            assert!(grid.straight(last, next, false));
+            last = next;
+        }
+        // A line of them across the whole map is only crossed.
+        let line = (0..32).map(|k| at(k * 200, 3_050));
+        grid.fear(Fx::from_cm(80), line);
+        grid.update(&terrain);
+        assert!(grid.detour(from, to, 4_000).is_some());
+        assert_eq!(grid.region_near(from), grid.region_near(to));
+        grid.fear(Fx::from_cm(80), core::iter::empty());
+        grid.update(&terrain);
+        assert!(grid.straight(from, to, false));
     }
 
     #[test]

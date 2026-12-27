@@ -31,7 +31,7 @@ impl World {
     pub(super) fn leader(&self, unit: usize) -> Option<&Entity> {
         let unit = &self.units[unit];
         let first = &self.entities[self.index_of(*unit.members.first()?)];
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let place = |e: &Entity| {
             let cell = grid.cell_at(e.pos);
             (!grid.trapped(cell)).then(|| grid.region(cell))
@@ -75,14 +75,14 @@ impl World {
     /// The part of the map that someone can get about in. Nothing if they are shut
     /// in where they stand.
     fn part_of(&self, e: &Entity) -> Option<u32> {
-        let grid = self.grid(self.kind_of(e));
+        let grid = self.grid_of(e);
         grid.way_out(grid.cell_at(e.pos))?;
         grid.region_near(e.pos)
     }
 
     /// After that the parts of the map are those of the ground as it is now.
     pub(super) fn refresh_grid(&mut self, unit: usize) {
-        let class = self.data.unit(self.units[unit].kind).movement;
+        let class = self.grid_id(self.units[unit].owner, self.units[unit].kind);
         self.grids[usize::from(class)].refresh_regions();
     }
 
@@ -97,7 +97,7 @@ impl World {
             return false;
         }
         let route = unit.route.and_then(|key| self.flows.view(key));
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let cell = grid.cell_at(e.pos);
         // Whoever has to get out of a hole first is on the way.
         let climbs_out = || grid.trapped(cell) && grid.way_out(cell).is_some();
@@ -113,7 +113,7 @@ impl World {
     /// now, unlike the routes, which are brought up to date one after the other.
     fn can_get_to(&self, e: &Entity, to: Vec2) -> bool {
         let part = self.part_of(e);
-        part.is_some() && part == self.grid(self.kind_of(e)).region_near(to)
+        part.is_some() && part == self.grid_of(e).region_near(to)
     }
 
     /// Lets someone who seems to be cut off from the others stay where they are if
@@ -180,7 +180,7 @@ impl World {
         if self.units[unit].route.is_some() {
             return;
         }
-        let grid = self.grid(self.units[unit].kind);
+        let grid = self.grid(&self.units[unit]);
         let route = self.route_to(grid, unit, self.units[unit].post, &mut Vec::new());
         if let Some((route, _)) = route {
             self.units[unit].route = Some(route);

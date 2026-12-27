@@ -446,7 +446,7 @@ impl World {
         let mut hubs = Vec::new();
         for i in who {
             let kind = self.units[i].kind;
-            let class = usize::from(self.data.unit(kind).movement);
+            let class = usize::from(self.grid_id(self.units[i].owner, kind));
             self.grids[class].refresh_regions();
             let grid = &self.grids[class];
             let Some((route, middle)) = self.route_to(grid, i, escort.at, &mut hubs) else {
@@ -484,6 +484,7 @@ impl World {
                 let mine = grid.cell_at(ideal);
                 let exact = |c: Cell| if c == mine { ideal } else { grid.centre(c) };
                 let seeker = Seeker {
+                    grid,
                     kind,
                     from: hub,
                     me: None,
@@ -496,7 +497,7 @@ impl World {
                 let free = |at: Vec2| {
                     grid.fits(grid.cell_at(at))
                         && claims.near(at, radius).next().is_none()
-                        && !self.is_kept_clear(kind, at)
+                        && !self.is_kept_clear(grid, kind, at)
                         && self.is_open(escort, i, hub, at)
                 };
                 let good = |c: Cell| {
@@ -518,7 +519,7 @@ impl World {
                 places.push((e, place));
             }
             let direct = places.iter().all(|&(e, at)| {
-                let grid = self.grid(kind);
+                let grid = self.grid(&self.units[i]);
                 self.sees(grid, self.entities[e].pos, at)
             });
             for (e, at) in places {
@@ -606,7 +607,7 @@ impl World {
     /// Nobody walks straight through a structure, so nothing is in the way
     /// around one.
     fn is_open(&self, escort: &Escort, unit: usize, hub: Vec2, at: Vec2) -> bool {
-        let grid = self.grid(self.units[unit].kind);
+        let grid = self.grid(&self.units[unit]);
         let region = |at: Vec2| grid.region(grid.cell_at(at));
         grid.straight(hub, at, true)
             || self.garrisoned(usize::from(escort.ward.0)).is_some() && region(hub) == region(at)
@@ -623,7 +624,7 @@ impl World {
             let unit = &self.units[i];
             let by_route = unit.route.is_some();
             let far = if by_route { CLOSE_CM } else { FAR_CM };
-            let grid = self.grid(unit.kind);
+            let grid = self.grid(unit);
             let mut goals = Vec::new();
             for &m in &unit.members {
                 let e = self.index_of(m);
@@ -660,8 +661,7 @@ impl World {
     /// Where someone walks to who goes along beside another: a point ahead of
     /// their post, or closer to it if there is no room.
     fn beside(&self, escort: &Escort, unit: usize, post: Vec2) -> Option<Vec2> {
-        let kind = self.units[unit].kind;
-        let grid = self.grid(kind);
+        let grid = self.grid(&self.units[unit]);
         let hub = if grid.fits(grid.cell_at(escort.at)) {
             escort.at
         } else {
@@ -695,7 +695,7 @@ impl World {
             return;
         }
         self.refresh_grid(i);
-        let grid = self.grid(self.units[i].kind);
+        let grid = self.grid(&self.units[i]);
         let Some((route, middle)) = self.route_to(grid, i, escort.at, &mut Vec::new()) else {
             self.units[i].route = None;
             return;

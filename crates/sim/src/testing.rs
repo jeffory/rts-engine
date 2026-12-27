@@ -34,7 +34,7 @@ pub const DATA: &str = r#"{
             "members": 4, "learns": true, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["rifle", 4]], "digs_cm_s": 40,
-            "can_build": true, "goes_on_cm": 4000, "can_garrison": true
+            "can_build": true, "goes_on_cm": 4000, "can_garrison": true, "finds_mines_cm": 800
         },
         "moles": {
             "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
@@ -61,7 +61,7 @@ pub const DATA: &str = r#"{
         "mule": {
             "members": 1, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 360, "radius_cm": 45, "spacing_cm": 150, "uses_cover": true,
-            "health": 80, "armour": 10, "eyes_cm": 60, "sees_cm": 0
+            "health": 80, "armour": 10, "eyes_cm": 60, "sees_cm": 0, "sets_off_mines": false
         },
         "mortars": {
             "members": 2, "learns": true, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
@@ -133,6 +133,14 @@ pub const DATA: &str = r#"{
             },
             "lob": { "shell_cm_s": 3500, "scatter_cm": 400 },
             "at_places": true
+        },
+        "pit": {
+            "range_cm": 80, "near_percent": 100, "far_percent": 100, "reload_ms": 1000,
+            "damage": 200, "penetration": 60, "suppression": 300,
+            "blast": {
+                "radius_cm": 300, "crater_radius_cm": 100, "crater_depth_cm": 30,
+                "cover_percent": 50
+            }
         }
     },
     "structures": {
@@ -151,7 +159,8 @@ pub const DATA: &str = r#"{
     },
     "works": {
         "low_wall": { "most_m": 60, "effort_percent": 100 },
-        "wire": { "most_m": 40, "effort_percent": 100 }
+        "wire": { "most_m": 40, "effort_percent": 100 },
+        "mines": { "most": 12, "effort_percent": 300, "weapon": "pit" }
     },
     "movement": {
         "foot": {

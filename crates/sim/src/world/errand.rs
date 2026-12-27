@@ -203,7 +203,7 @@ impl World {
     /// The part of the map that a unit can move about in.
     fn region_of(&mut self, i: usize) -> Option<u32> {
         self.refresh_grid(i);
-        let grid = self.grid(self.units[i].kind);
+        let grid = self.grid(&self.units[i]);
         grid.region_near(self.position(i, false))
     }
 
@@ -211,7 +211,7 @@ impl World {
     /// or if others have taken up all the room.
     fn way_to(&self, i: usize, order: &Order, region: u32) -> Option<Vec2> {
         let unit = &self.units[i];
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let reachable = |at: Vec2| grid.region(grid.cell_at(at)) == region;
         match *order {
             Order::Dig { trench } => {

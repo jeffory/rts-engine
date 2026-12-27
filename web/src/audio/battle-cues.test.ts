@@ -19,6 +19,7 @@ const WEAPONS = [
   { name: "mortar", blast_cm: 420, melee: false },
   { name: "blades", blast_cm: 0, melee: true },
   { name: "launcher", blast_cm: 150, melee: false },
+  { name: "mine", blast_cm: 300, melee: false },
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
@@ -160,6 +161,12 @@ describe("BattleCues", () => {
     expect(shell).toBeLessThan(bomb);
   });
 
+  test("a mine sounds different from a shell", () => {
+    const { cues, sounds } = listener();
+    cues.take([{ ...COMMON, type: "blast", weapon: 6 }]);
+    expect(sounds()).toEqual(["mine-blast"]);
+  });
+
   test("everyone dies in their own way, and bunkers fall down", () => {
     const { cues, sounds } = listener();
     const death = { ...COMMON, type: "death", weapon: 0, owner: 0, heading: 0 } as const;
@@ -228,6 +235,7 @@ describe("BattleCues", () => {
     expect(new Set(wire)).toEqual(new Set(["stake", "wire-unroll"]));
     expect(wire.length).toBe(10);
     expect(wire.filter((sound) => sound === "stake").length).toBeGreaterThan(5);
+    expect(new Set(heard(Order.LayMines))).toEqual(new Set(["dig", "mine-arm"]));
   });
 
   /** Wire from 10 to 12 m, and bags that something drove over from 20 to 22 m. */

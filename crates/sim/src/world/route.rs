@@ -132,7 +132,7 @@ impl World {
         else {
             return false;
         };
-        let grid = self.grid(self.units[unit].kind);
+        let grid = self.grid(&self.units[unit]);
         let stop = hunt.and_then(|mut hunt| self.stop_between(&mut hunt, grid, from, to));
         let end = stop.unwrap_or(to);
         if end != from {
@@ -155,7 +155,7 @@ impl World {
         let Some((leader, goal)) = leader.and_then(|e| Some((e, e.goal?))) else {
             return false;
         };
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let mut stop = |from, to| self.stop_between(hunt.as_mut()?, grid, from, to);
         let mut pos = leader.pos;
         if let Some(view) = unit.route.and_then(|key| self.flows.view(key)) {

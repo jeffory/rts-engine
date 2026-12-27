@@ -96,7 +96,7 @@ impl World {
                 best.insert(at, (rank, t));
             }
         }
-        let grid = self.grid(unit.kind);
+        let grid = self.grid(unit);
         let open = |&&(_, t): &&(Fx, usize)| {
             let them = &self.entities[t];
             self.reaches(me, them) || self.gets_at(grid, me.pos, self.approach(me, them))
@@ -118,7 +118,7 @@ impl World {
             return s.site.distance(kind, me.pos) <= weapon.range;
         }
         let kind = self.data.unit(self.kind_of(them));
-        let grid = self.grid(self.units[usize::from(me.unit.0)].kind);
+        let grid = self.grid(&self.units[usize::from(me.unit.0)]);
         (them.pos - me.pos).length() - kind.radius <= weapon.range
             && grid.straight(me.pos, them.pos, true)
     }

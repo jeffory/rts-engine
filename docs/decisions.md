@@ -682,7 +682,7 @@ Known limits:
 
 **A shot begins within 6 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
 
-**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 112 files have 2.0 MB in all, and are loaded once the battle is on the screen.
+**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 126 files have 2.2 MB in all, and are loaded once the battle is on the screen.
 
 **Loops hide their seam in the file.** MP3 adds silence at both ends. Each loop file therefore has 0.1 seconds more on either side than is played. Every loop runs twice, half a round apart, once for each ear, so it is wide without a second channel.
 
@@ -1811,6 +1811,48 @@ So it turns a fight that could go either way, and wins none that is lost. Agains
 **It rattles, but not once for each creature.** Whoever climbs through is heard as they enter and every 0.9 seconds. 36 of them who cross together do so more than 36 times. The mixer plays at most two at once and one every 0.4 seconds, so fewer than six are heard. A vehicle is heard once as it drives onto the wire that it flattens, and again if it comes back over it.
 
 **The coils are copies of a few shapes,** made together with the ground like the sandbags, from nothing but the cells. So wire that was broken out of sight stands there as it was last seen. A browser test looks at that for wire and sandbags, with the scenario `broken-unseen`.
+
+## Mines
+
+Engineers lay them on command, and here too the entry in the row is still missing. A scenario can have some from the beginning (`mines`). The project owner chose the ones on four small legs from a page with other kinds.
+
+**A mine goes off under enemies and never under its own side.** Whoever comes within 60 cm of it, measured from the edge of their body, sets it off. In 30 trials with each, one mine killed one or two people or creatures, and rarely three. Of the light vehicles 9 were destroyed and the others had a quarter of their health left at most. Tanks lost about 30%. All of this is in `data/`: the mine is a weapon that nobody carries, and `works.json` says which one. The blast itself hurts everybody near it, as every blast does. During a truce none goes off. The ammunition drone is too light for one (`sets_off_mines`).
+
+**A mine is not part of the ground.** Walls and wire are, and so everybody who sees the ground learns of them. Mines are a list in the world, and each of them knows who has found it. A page only gets those that its player may know of. A test plays the same battle with and without mines of the enemy, and compares everything that a page is told or can ask for: snapshots, ways, places, previews and where people can get to. It must be the same to the last number until somebody steps on one.
+
+**Engineers find them within 9 m** (`finds_mines_cm`), whether they look that way or not. Others find none, or it would be enough to walk up to them. Once found, the whole side knows of it and it gets a red ring. Our own have a white one.
+
+**Those who know of mines go round them, and nobody has to do anything for that.** Each side that has found some gets movement grids of its own, on which the cells round a mine are as dear as almost 30 m of open ground. So they walk round a field, but if there is no way round they go through it, and nobody is ever locked in. People stop nowhere near one either. One set of grids for all would have shown the others where mines are.
+
+**Engineers do not clear them.** The choice was between going round, clearing by hand, and an order for it. They go round like everybody else. Whoever wants a way through shells the field: a mine that a shell comes down on is gone, without going off. A mortar can do that now, from far away and with the order that it has already. An order for clearing would need a cursor, a key and rules for what happens under fire. It can come later without changing anything here.
+
+**Mines before a door do not lock anybody out.** A squad that clears a bunker waits beside its door away from the mines that it knows of, and close to one only if there is no other room. Then it goes in, over a mine if one lies right at the doorstep. Whoever takes that last step still counts as outside for a mine. For shells they do not, but then a whole squad would have walked over a mine there without a sound. In 60 trials with four mines across the way, squads that knew of them lost 1.1 of their 8 people, and squads that did not 3.2. With eight in two rows it was 2.5 and 6.0, and 11 of the 60 that did not know failed. Without mines a squad loses 0.7.
+
+**Nobody works beside a mine that they know of.** That part of a trench or a wall gets a red cross in the preview, and is left out if they find the mine later. Whoever digs or builds where one of their own lies takes it away.
+
+**One place has room for one mine.** Mines lie 2.5 m apart, by turns 1 m on either side of the line. A second line over the first adds nothing. Several lines side by side are possible, and that is better against a pack (see below).
+
+**Mines that went off unseen still count for those who knew of them,** until somebody looks at the place. It is the same with walls and bunkers.
+
+**A side may have 12, and a squad lays them in 40 seconds.** 60 m of wire take 69, and 120 m of wall 145. But mines are used up. These are 240 battles each, with the line about 15 m ahead of a trench. Where there are both, the mines lie 6 m in front of the wire:
+
+| Attackers and defenders | trench | wire | 12 mines | in 3 rows | wire and mines | mines in a gap of the wire |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 packs, 2 units | 45% | 90% | 98% | 100% | 100% | 100% |
+| 3 packs, 3 units | 75% | 98% | 99% | 100% | 100% | 100% |
+| 4 packs, 3 units | 0% | 9% | 25% | 57% | 84% | 100% |
+| 5 packs, 4 units | 0% | 27% | 58% | 80% | 95% | 98% |
+| 6 packs, 4 units | 0% | 0% | 2% | 6% | 45% | 46% |
+
+So 12 mines are worth more than 60 m of wire for one attack, and after that they are gone. With wire and mines together a trench holds against about one pack more than without, and creatures that make for a gap in the wire run into the mines there.
+
+**Against people who shoot, mines only pay where those stand to shoot.** Riflemen stop 50 to 60 m from a trench. Mines 15, 30 or 45 m ahead of it changed nothing at all, because nobody came that far before the fight was decided. The same 12 at 60 m won 95% instead of 88% against 6 squads, 59% instead of 30% against 7, and 12% instead of 8% against 8.
+
+**The first mines were too good.** With 20 of them and a blast of 2.6 m, three units held against four packs in 60 battles out of 60, where they never do without. Creatures run in a crowd, and each mine killed four or five. More than eight in one line made no difference, because the crowd only crosses it in one place. So the blast got smaller and not only the number.
+
+**A mine is planned like a wall, as one section of a line.** So several squads can work on it and a plan can be given up. Once a mine is in the ground it leaves the plan, and nobody mends it. The preview has the same layout as that of a wall. Its numbers are mines and not metres.
+
+**The page draws them as copies of one shape,** with a ring for each. It asks for them again when the number in the head of the snapshot changes, which also stands for the plans.
 
 ## Whoever is cut off
 
