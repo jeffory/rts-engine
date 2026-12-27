@@ -12,6 +12,7 @@ export interface Alert extends Place {
   /** The kind of that building. */
   built: number | undefined;
   percent: number | undefined;
+  place: string | undefined;
   /** Seconds since it was told, and for how many more its line is there. */
   age: number;
   left: number;
@@ -20,7 +21,14 @@ export interface Alert extends Place {
 }
 
 /** These must not be missed. */
-const GRAVE: ReadonlySet<AlertKind> = new Set(["lost", "bunker", "fallen", "post"]);
+const GRAVE: ReadonlySet<AlertKind> = new Set([
+  "lost",
+  "bunker",
+  "fallen",
+  "post",
+  "raid",
+  "point-losing",
+]);
 /** The units that these are about are still there, and the place goes along with them. */
 const FOLLOWS: ReadonlySet<AlertKind> = new Set(["attack", "help", "work", "better"]);
 /** How many seconds a line is there. */
@@ -74,7 +82,7 @@ export class AlertLog {
   }
 
   /** Returns false if it only adds to a line that is there. */
-  add({ kind, x, z, units, joins, structure, built, percent }: News): boolean {
+  add({ kind, x, z, units, joins, structure, built, percent, place }: News): boolean {
     const left = GRAVE.has(kind) ? SHOWN_GRAVE : SHOWN;
     const same = this.#all.find(
       (alert) =>
@@ -92,7 +100,7 @@ export class AlertLog {
     if (joins) return false;
     if (kind === "fallen") this.#all = this.#all.filter((alert) => alert.structure !== structure);
     const id = ++this.#id;
-    const about = { kind, x, z, units, structure, built, percent };
+    const about = { kind, x, z, units, structure, built, percent, place };
     this.#all.unshift({ id, ...about, age: 0, left, seen: 0 });
     this.#all.length = Math.min(this.#all.length, MOST_KEPT);
     this.#visited = undefined;

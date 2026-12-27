@@ -1,6 +1,10 @@
 /** Small pictures for the page. They take the colour of the text around them. */
 
 const SHAPES = {
+  /** Supplies. The three faces of it, with a gap between them. */
+  crate:
+    '<path d="M12 1.2 20.7 6.2 12 11.2 3.3 6.2Z"/>' +
+    '<path d="M2.3 7.9 11 12.9V22.9L2.3 17.9Z"/><path d="M21.7 7.9 13 12.9V22.9L21.7 17.9Z"/>',
   hammer:
     '<path d="M13.6 9.2 4 18.8a1.7 1.7 0 0 0 2.4 2.4L16 11.6Z"/>' +
     '<path d="M9.2 5.6 12 2.8c2.6-.6 5.4.2 7.4 2.2l.8 1.9 1.6.6 1.2 1.2-4.2 4.2-1.2-1.2-.6-1.6L14 7.1c-1.3-1.3-3-1.8-4.8-1.5Z"/>',

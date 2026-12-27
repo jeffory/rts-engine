@@ -29,13 +29,15 @@ GitHub Actions runs `scripts/check.sh` and builds the page for every pull reques
 
 ## The battle
 
-The page opens on a start screen with three battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
+The page opens on a start screen with four battles, seen from low down on the field itself. The arrow keys or a click choose one, and Enter or Begin glides straight into it. Nothing happens on the field before that. `?scenario=NAME` in the address skips the start screen, and opens every other scenario too.
 
 In the first one, `hold-the-gap`, eight waves come from the north, and the marked post has to be yours when the last one is beaten. The first arrives after 100 seconds, which is about what a trench and a bunker take. The scale at the top shows all waves that are still to come, and what the next one brings. Point at a kind there to see which of your units stop it. Help arrives from the south with most waves and walks to the post by itself.
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
 In the second one, `take-the-gap`, you attack. The enemy has the post, with riflemen in a bunker, a machine gun in the trench west of it and more rifles in the one to the east, and you have three rifle squads and a mortar. Drive them off, or have the post to yourself for 15 seconds. Nobody else comes, so take your time. Running straight at the gun fails.
+
+The third one is a match against the swarm, see "A match" below. The fourth is the sandbox.
 
 You see only what your own people see. The sun falls on that ground, and a thin pale line goes round it. The rest lies in cool shade, and enemies there are not shown. Hills, ruins, wrecks and bunkers block the view the way they block shots. The computer opponent has to go by the same rule.
 
@@ -68,6 +70,19 @@ Some things that help:
 - Units that fight get better. After 45 seconds in fights a unit is experienced and hits a fifth more often, and after two minutes it is a veteran and hits two fifths more often. One or two stripes beside its health, on its portrait and at its group show that. It belongs to the unit, so a veteran squad of two people is still one. New people have not learned anything yet, and it is shared out over all of them. The enemy's units learn as well, and creatures do not. Hold H to see it of everybody in sight.
 
 `?scenario=gap-held` is the same battle with a scripted player who digs in. It is there for the tests, and shows one way to do it.
+
+## A match
+
+You have the Regulars in the south, and the computer plays the swarm in the north. Whoever loses the main building has lost: your command post, or their hive.
+
+- **Supplies pay for everything.** What you have, what comes in every minute and how many people you have stand above the minimap. The command post brings a little, and each of the seven points on the map brings more. Supplies come in for as long as you hold a point, whether anybody is there or not.
+- **To take a point,** have your own people inside its ring for ten seconds, with no enemy there. The ring fills up meanwhile. Vehicles alone cannot take one, but they keep the enemy from it.
+- **To train units,** click on a building of yours. The buttons at the bottom, or the keys R and T and so on, put a unit into its queue, which holds five. The price is due at once. A click on a place in the queue cancels it, or Delete the last one, and you get everything back. Right-click on the ground to choose where new units go. Tab goes to the next building that trains somebody.
+- **To build,** select engineers and press B as always. Each building shows its price, and one that you cannot pay yet shows how long that will take. The barracks train infantry, the motor pool scout cars and the tank works tanks. The other buildings are not part of a match yet.
+- **To tear down an enemy building,** right-click on it with tanks, engineers, mortars or scout cars. Rifles do nothing to a hive and machine guns hardly anything, but machine guns are good against nests. Whoever has nobody to shoot at fires at buildings in range by themselves.
+- **You can have 150 people,** with vehicles and drones counted as one each. The swarm can have 230.
+
+The swarm takes points early, grows nests beside them and attacks every minute or so, from several sides. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
 
 ## Controls
 
@@ -116,6 +131,8 @@ Some things that help:
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Right-click on a damaged vehicle of yours | Engineers repair it, and go after it if it drives on. The hammer beside the mouse says how much of its health is left. With Shift, after the orders already given |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
+| Click on another building of yours, in a match | Choose it, to train units there. Escape lets go of it |
+| Right-click on an enemy building, in a match | Tear it down, for those who have something that goes through its walls. The others go there and fight whoever they meet |
 | Delete, over an unfinished building | Give it up |
 | Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, return to all kinds of the selected units, or clear the selection. When there is nothing of that left, open the menu |
 | Space | Pause, and go on. Meanwhile the camera moves, and orders can be given and show at once. Leaving the tab pauses too |
@@ -144,7 +161,7 @@ Units show their health while they are selected or under the mouse. A squad's ba
 
 Nobody fires at a place that is too close or too far away, and the sign beside the mouse says so before the click. Nobody fires either while your own units are inside the dashed ring. The rings turn red then, and the line beside the portrait says who is in danger. They go on as soon as everybody has left. Fire at the middle of an empty bunker breaks its walls if the weapon is strong enough: a tank or a launcher is, and a mortar is not.
 
-There are 17 kinds of buildings so far, in the groups Base, Army and Defence, and they are placeholders. Only the bunker does something. The others stand in the way of shots, views and vehicles, and cost nothing but the time of the engineers. A player can have twelve of each kind. Sandbags, wire and mines are in the Defence group too, and are laid corner by corner like a trench. Sandbags give cover from either side, up to 120 m for each player. Wire slows people and creatures down, up to 60 m. Each player can have 12 mines, which go off under enemies and never under their own side. Yours have a white ring. Only engineers find those of the enemy, from 9 metres away, and from then on they have a red ring for you and your units go round them. Shells clear them. In `hold-the-gap` there are only the bunker, sandbags, wire and mines.
+There are 17 kinds of buildings so far, in the groups Base, Army and Defence, and they are placeholders. Outside a match only the bunker does something. The others stand in the way of shots, views and vehicles, and cost nothing but the time of the engineers. A player can have twelve of each kind. Sandbags, wire and mines are in the Defence group too, and are laid corner by corner like a trench. Sandbags give cover from either side, up to 120 m for each player. Wire slows people and creatures down, up to 60 m. Each player can have 12 mines, which go off under enemies and never under their own side. Yours have a white ring. Only engineers find those of the enemy, from 9 metres away, and from then on they have a red ring for you and your units go round them. Shells clear them. In `hold-the-gap` there are only the bunker, sandbags, wire and mines.
 
 With units selected, a sign beside the mouse shows what a click will do: move, attack, attack-move, go into a bunker, build, repair or dig. "No way there" means that they cannot get there and will stop as near as they can. Over an enemy, a shot at an armour plate shows how well the selected units can hurt him. If it goes through, they do well. If it gets stuck, they do little, and if it bounces off, nothing at all. The best of them counts, and so does the side that a vehicle turns to them.
 

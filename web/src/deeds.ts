@@ -22,6 +22,8 @@ export interface Under {
   structure: Structure | undefined;
   /** An enemy was seen inside of it, and nobody can see now who is there. */
   isRemembered?: boolean;
+  /** Buildings of the enemy can be torn down here. */
+  razes?: boolean;
   /** One where there is something to dig or to mend. */
   trench: Trench | undefined;
   vehicle?: Damaged | undefined;
@@ -33,12 +35,14 @@ export interface Under {
 export interface Sent extends Caller {
   digs: boolean;
   repairs: boolean;
+  /** Has something that goes through the walls of what is there. */
+  razes: boolean;
 }
 
 /** What some of them do there. */
 export type Deed = { units: number[] } & (
   | { does: "attack" | "guard"; target: number }
-  | { does: "build" | "repair" | "enter"; structure: Structure }
+  | { does: "build" | "repair" | "enter" | "raze"; structure: Structure }
   | { does: "dig" | "mend"; trench: Trench }
   | { does: "fix"; vehicle: Damaged }
   | { does: "move" | "attack-move" | "patrol" | "fire-at"; at: Ground }
@@ -52,7 +56,7 @@ export type Does = Deed["does"];
  * `attacks` they stop to fight on their way.
  */
 export function deedsOf(
-  { at, enemy, structure, isRemembered, trench, vehicle }: Under,
+  { at, enemy, structure, isRemembered, razes, trench, vehicle }: Under,
   sent: readonly Sent[],
   attacks: boolean,
   player: number,
@@ -66,6 +70,13 @@ export function deedsOf(
     const others = all.filter((unit) => !units.includes(unit) && unit !== vehicle.unit);
     deeds.push({ does: "fix", units, vehicle });
     deeds.push({ does: attacks ? "attack-move" : "move", units: others, at });
+  } else if (razes && structure && isTheirs(structure, player)) {
+    // The others go along with those who can, or fight whoever is there.
+    const able = sent.filter(({ razes }) => razes).map(({ unit }) => unit);
+    const others = all.filter((unit) => !able.includes(unit));
+    const { x, z } = structure;
+    if (able.length > 0) deeds.push({ does: "raze", units: [...able, ...others], structure });
+    else deeds.push({ does: "attack-move", units: all, at: { x, z } });
   } else if (structure) {
     const { attack, build, enter, move } = visit(structure, sent, player);
     const { finished, garrison, x, z } = structure;
@@ -85,6 +96,10 @@ export function deedsOf(
   }
   return deeds.filter(({ units }) => units.length > 0);
 }
+
+/** Nobody is inside. Otherwise it is about those. */
+const isTheirs = ({ owner, holder }: Structure, player: number): boolean =>
+  owner !== player && holder === undefined;
 
 /** What is fired at there, whoever it is. Of a structure they are to hit the middle. */
 export const placeIn = ({ at, structure }: Under): Ground | undefined =>

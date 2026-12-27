@@ -8,9 +8,11 @@ import { type AlertLog, isGrave } from "./alerts/log.ts";
 import { Again } from "./input/again.ts";
 import type { CameraPlaces } from "./input/camera-places.ts";
 import { keys } from "./keys.ts";
+import type { PointView } from "./match/stand.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
 import { spotOn, UnitMarks } from "./minimap/marks.ts";
 import { outline } from "./minimap/outline.ts";
+import { drawBase, drawPoints } from "./minimap/points.ts";
 import { paintVeil } from "./minimap/veil.ts";
 import { PLAYER, type Player } from "./player.ts";
 import { PING_SECONDS } from "./render/command-view.ts";
@@ -68,6 +70,9 @@ function layer(): CanvasRenderingContext2D {
 
 export class Minimap {
   readonly element = document.createElement("div");
+  /** Only in a match: its points, and bases of the enemy that nobody has seen. */
+  points: readonly PointView[] = [];
+  bases: readonly { x: number; z: number }[] = [];
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: Player;
@@ -217,6 +222,8 @@ export class Minimap {
     this.#drawPost(context, bright);
     this.#drawRanges(context);
     this.#drawStructures(context, bright);
+    for (const base of this.bases) drawBase(context, base, this.#scale, this.#ratio);
+    drawPoints(context, this.points, this.#scale, this.#ratio, bright);
     this.#drawPlaces(context);
     this.#drawLastSeen(context);
     this.#marks.gather(this.#sim.playback.frame, this.#player.roster.fire);

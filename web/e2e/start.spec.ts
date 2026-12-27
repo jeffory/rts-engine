@@ -43,6 +43,7 @@ test("the page offers the battles, and nothing happens before one begins", async
   await expect(page.locator(".start .names .name")).toHaveText([
     "Hold the gap",
     "Take the gap",
+    "Skirmish",
     "Sandbox",
   ]);
   // The names of places stand where the places are.
@@ -104,6 +105,12 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("take.png") });
   await page.keyboard.press("ArrowDown");
+  await expect(chosen(page)).toHaveText("Skirmish");
+  await waiting(page);
+  await expect(page.locator(".start")).toContainText("7 points to take");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("skirmish.png") });
+  await page.keyboard.press("ArrowDown");
   await expect(chosen(page)).toHaveText("Sandbox");
   await waiting(page);
   await expect(page.locator(".start")).toContainText("Nothing to hold");
@@ -112,7 +119,7 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await page.getByRole("button", { name: "Hold the gap" }).click();
   await expect(chosen(page)).toHaveText("Hold the gap");
   // Quicker than anything can be loaded: only the last choice counts.
-  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowDown");
   await page.getByRole("button", { name: "Begin" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-where", "battle", { timeout: 15_000 });
   await expect(page.locator(".sandbox")).toBeVisible();
@@ -194,6 +201,9 @@ test("the start screen and the menu fit on small and large screens", async ({ pa
   await page.keyboard.press("ArrowDown");
   await waiting(page);
   await fits("third", parts);
+  await page.keyboard.press("ArrowDown");
+  await waiting(page);
+  await fits("fourth", parts);
   await page.keyboard.press("Enter");
   await expect(page.locator("body")).toHaveAttribute("data-where", "battle");
   await page.keyboard.press("Escape");

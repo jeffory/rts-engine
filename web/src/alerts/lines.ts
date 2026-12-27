@@ -19,6 +19,10 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   help: { picture: "arrive", words: "Reinforcements" },
   work: { picture: "hammer", words: "Work finished" },
   better: { picture: "stripes2", words: "Better now" },
+  raid: { picture: "bunker", words: "under attack" },
+  "point-ours": { picture: "flag", words: "is ours" },
+  "point-losing": { picture: "flag", words: "is being taken" },
+  "point-lost": { picture: "flag", words: "is theirs" },
 };
 /** For how many seconds an answer of the page can be read. */
 const SAID = 4;
@@ -31,10 +35,11 @@ class Line {
   readonly #key = hint("alert");
   readonly element: HTMLButtonElement;
 
-  constructor({ kind, built }: Alert, { structures }: Known, go: () => void) {
+  constructor({ kind, built, place }: Alert, { structures }: Known, go: () => void) {
     const { picture, words } = LOOKS[kind];
     const building = structures[built ?? -1];
-    write(this.#words, building ? `${label(building.name, 1)} ${words}` : words);
+    const about = place ?? (building && label(building.name, 1));
+    write(this.#words, about ? `${about} ${words}` : words);
     const says = make("span", "says-what", this.#words, this.#about);
     this.element = makeButton(
       isGrave(kind) ? "alert grave" : "alert",

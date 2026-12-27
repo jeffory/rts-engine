@@ -1,0 +1,106 @@
+/** A match as the player sees it: what the data says about it, and how it stands now. */
+
+import type { Ledger, PointState, School } from "../sim/ledger.ts";
+import type { BattleInfo, Course, Match, MatchSide } from "../sim/module.ts";
+import { clock } from "../words.ts";
+
+export interface Stand {
+  match: Match;
+  ours: MatchSide;
+  ledger: Ledger;
+}
+
+/** Undefined if this battle is no match, or if nothing is known of it yet. */
+export function standOf(
+  info: Pick<BattleInfo, "skirmish"> | undefined,
+  newest: { ledger?: Ledger | undefined } | undefined,
+  player: number,
+): Stand | undefined {
+  const match = info?.skirmish;
+  const ours = match?.sides.find((side) => side.player === player);
+  const ledger = newest?.ledger;
+  return match && ours && ledger ? { match, ours, ledger } : undefined;
+}
+
+export type Whose = "ours" | "theirs";
+
+export interface PointView {
+  name: string;
+  x: number;
+  z: number;
+  /** In metres. */
+  radius: number;
+  /** For each minute. */
+  income: number;
+  owner: Whose | undefined;
+  /** Who is taking it, how much of that is over from 0 to 1, and for how many seconds it goes on. */
+  taker: Whose | undefined;
+  share: number;
+  left: number;
+  foughtOver: boolean;
+}
+
+export function pointsOf({ match, ledger }: Stand, player: number): PointView[] {
+  const whose = (owner: number | undefined): Whose | undefined =>
+    owner === undefined ? undefined : owner === player ? "ours" : "theirs";
+  return match.points.map(({ name, at_cm: [x, z], income }, i) => {
+    const nobody: PointState = { owner: undefined, taker: undefined, held: 0, foughtOver: false };
+    const { owner, taker, held, foughtOver } = ledger.points[i] ?? nobody;
+    return {
+      name,
+      x: x / 100,
+      z: z / 100,
+      radius: match.radius_cm / 100,
+      income,
+      owner: whose(owner),
+      taker: whose(taker),
+      share: Math.min(1, held / match.take_s),
+      left: Math.max(0, Math.ceil(match.take_s - held)),
+      foughtOver,
+    };
+  });
+}
+
+/** What there is to say about a point besides its name. */
+export function describePoint({ owner, taker, left, foughtOver, income }: PointView): string {
+  if (foughtOver) return "Fought over";
+  if (taker) return `${taker === "ours" ? "Ours" : "Theirs"} in ${left} s`;
+  if (owner === "theirs") return "Theirs";
+  return owner ? `+${income} a minute` : `Nobody’s, +${income} a minute`;
+}
+
+/** For how many seconds something is still too expensive. Infinity if that never ends. */
+export function secondsUntil(price: number, { supplies, income }: Ledger): number {
+  if (supplies >= price) return 0;
+  return income > 0 ? Math.ceil(((price - supplies) * 60) / income) : Number.POSITIVE_INFINITY;
+}
+
+/** "in 0:07", as long as something is too expensive. */
+export function waitFor(price: number, ledger: Ledger): string {
+  const seconds = secondsUntil(price, ledger);
+  if (seconds === 0) return "";
+  return Number.isFinite(seconds) ? `in ${clock(seconds)}` : "too expensive";
+}
+
+export const priceOf = ({ ours }: Stand, structure: number): number | undefined =>
+  ours.builds.find((offer) => offer.structure === structure)?.supplies;
+
+/** What a kind of building trains. */
+export const coursesOf = ({ ours }: Stand, structure: number): readonly Course[] =>
+  ours.trains.find((school) => school.structure === structure)?.units ?? [];
+
+/** What a building trains now, and where it sends them. */
+export const schoolOf = ({ ledger }: Stand, id: number): School | undefined =>
+  ledger.schools.find(({ structure }) => structure === id);
+
+/** Why somebody cannot be trained at the moment. Empty if they can. */
+export function whyNoTraining(
+  { ledger, match }: Stand,
+  { supplies, count }: Course,
+  members: number,
+  waiting: number,
+): string {
+  if (waiting >= match.most_queued) return "queue full";
+  if (ledger.heads + ledger.coming + members * count > ledger.mostHeads) return "no room";
+  return waitFor(supplies, ledger);
+}

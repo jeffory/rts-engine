@@ -14,9 +14,10 @@ import {
 } from "../buildings.ts";
 import { cardFor } from "../cards/subjects.ts";
 import { keys } from "../keys.ts";
+import { priceOf, type Stand, waitFor } from "../match/stand.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { label } from "../words.ts";
-import { make, makeButton, press, show } from "./dom.ts";
+import { make, makeButton, press, show, write } from "./dom.ts";
 import { hint, hintAt } from "./key-hint.ts";
 import { mark } from "./pictures.ts";
 
@@ -25,6 +26,10 @@ export class BuildMenu {
   readonly #choose: (kind: string) => void;
   readonly #tabs = new Map<string, HTMLButtonElement>();
   readonly #buttons = new Map<string, HTMLButtonElement>();
+  /** Only in a match. */
+  readonly #prices = new Map<string, HTMLElement>();
+  #dear: ReadonlySet<string> = new Set();
+  #supplies: number | undefined;
   readonly #next = make("span", "next", hint("kind"), " the next");
   #battle: BattleInfo | undefined;
   #groups: readonly Group[] = [];
@@ -34,8 +39,12 @@ export class BuildMenu {
   readonly #placed: () => string | undefined;
   #drawn: string | undefined;
 
-  constructor(choose: (kind: string) => void, placed: () => string | undefined) {
-    this.#choose = choose;
+  constructor(
+    choose: (kind: string) => void,
+    placed: () => string | undefined,
+    refused: () => void,
+  ) {
+    this.#choose = (kind) => (this.#dear.has(kind) ? refused() : choose(kind));
     this.#placed = placed;
     this.element.setAttribute("aria-label", "What to build");
     this.element.hidden = true;
@@ -68,12 +77,16 @@ export class BuildMenu {
     this.#update();
   }
 
-  /** Call once per frame, with what there is in this battle. */
-  frame(battle: BattleInfo | undefined): void {
+  /** Call once per frame, with what there is in this battle, and how it stands in a match. */
+  frame(battle: BattleInfo | undefined, stand?: Stand): void {
+    if (stand?.ledger.supplies !== this.#supplies || battle !== this.#battle) {
+      this.#showPrices(battle, stand);
+    }
     if (battle === this.#battle && this.#placed() === this.#drawn) return;
     if (battle !== this.#battle) {
       this.#battle = battle;
-      this.#groups = battle ? offered(battle) : [];
+      const ours = battle?.skirmish?.sides.find(({ computer }) => !computer);
+      this.#groups = battle ? offered(battle, ours) : [];
       this.#shown = this.#groups[0];
     }
     this.#update();
@@ -86,17 +99,36 @@ export class BuildMenu {
 
   #button({ kind, key }: Choice): HTMLButtonElement {
     const words = make("span", "name", label(kind, 1));
+    const price = make("span", "costs");
+    price.hidden = true;
+    this.#prices.set(kind, price);
     const button = makeButton(
       "to-build",
       mark(kind),
       make("i", "stroke"),
       hintAt(key, "small"),
       words,
+      price,
     );
     button.addEventListener("click", () => this.#choose(kind));
     cardFor(button, () => ({ about: "building", kind }));
     this.#buttons.set(kind, button);
     return button;
+  }
+
+  #showPrices(battle: BattleInfo | undefined, stand: Stand | undefined): void {
+    this.#supplies = stand?.ledger.supplies;
+    const dear = new Set<string>();
+    for (const [kind, words] of this.#prices) {
+      const at = battle?.structures.findIndex(({ name }) => name === kind) ?? -1;
+      const price = stand && priceOf(stand, at);
+      show(words, price !== undefined);
+      const wait = price === undefined || !stand ? "" : waitFor(price, stand.ledger);
+      if (wait) dear.add(kind);
+      words.classList.toggle("dear", wait !== "");
+      write(words, wait ? `${price} ${wait}` : String(price ?? ""));
+    }
+    this.#dear = dear;
   }
 
   #turnTo(group: Group | undefined): void {

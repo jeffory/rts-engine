@@ -23,6 +23,7 @@ const PICTURES: Record<Deed["does"], IconName> = {
   move: "move",
   "attack-move": "advance",
   attack: "attack",
+  raze: "attack",
   enter: "enter",
   build: "hammer",
   repair: "hammer",
@@ -33,6 +34,7 @@ const PICTURES: Record<Deed["does"], IconName> = {
   guard: "guard",
   "fire-at": "shell",
 };
+const WORDS: Partial<Record<Deed["does"], string>> = { enter: "Go in", raze: "Tear it down" };
 const EFFECTS: Record<Harm, IconName> = { well: "pierces", little: "dents", nothing: "glances" };
 const HARMS: Record<Harm, string> = { well: "", little: "Little effect", nothing: "No effect" };
 const BEST: readonly Harm[] = ["well", "little", "nothing"];
@@ -41,12 +43,12 @@ const CHARGES = { now: "Will charge", weak: "Too few to charge" };
 
 /** `open` is whether they can get there. Weapons reach where nobody can walk. */
 export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean): Sign {
-  if (does !== "attack" && !open) {
+  if (does !== "attack" && does !== "raze" && !open) {
     return { says: "no-way", picture: "closed", words: "No way there" };
   }
   const sign = { says: does, picture: PICTURES[does] };
   if (does !== "attack" || !chance) {
-    return { ...sign, words: does === "enter" ? "Go in" : "" };
+    return { ...sign, words: WORDS[does] ?? "" };
   }
   const { harm, catch: about, charge } = chance;
   let words = HARMS[harm];

@@ -227,6 +227,13 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
   transition: opacity 0.2s;
 }
 /* The buttons have no room in a low window. */
+/* Or the longer list would reach the names of places. */
+@media (max-height: 640px) {
+  .start .names {
+    bottom: 6%;
+    gap: 0.6rem;
+  }
+}
 @media (max-height: 760px) {
   .bench-shown #pages .settings {
     bottom: 0;

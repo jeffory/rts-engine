@@ -387,6 +387,7 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "can_build": unit.can_build,
         "repairs": unit.repairs.0 > 0,
         "steers": unit.steers,
+        "used_up": unit.is_used_up(),
         "can_garrison": unit.can_garrison,
         "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),
         "smoke": unit.smoke.0.is_some(),
@@ -534,6 +535,9 @@ pub extern "C" fn info() {
                     let [x, z] = p.to_cm();
                     [x, -z]
                 });
+                let razed_by = data.selectable().map(|(unit, _)| unit);
+                let razed_by =
+                    razed_by.filter(|&unit| session.world().kind_can_raze(unit, id as u8));
                 serde_json::json!({
                     "name": s.name,
                     "about": s.about.0,
@@ -547,6 +551,7 @@ pub extern "C" fn info() {
                     "ports": s.ports().iter().copied().map(opening).collect::<Vec<_>>(),
                     "door": s.door().map(opening),
                     "places": places.collect::<Vec<_>>(),
+                    "razed_by": razed_by.collect::<Vec<_>>(),
                 })
             })
             .collect();

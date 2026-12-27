@@ -5,6 +5,7 @@ import { keys } from "../keys.ts";
 import { make } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
 import { ORDERS, type OrderName } from "../sight/orders.ts";
+import { ownKinds } from "../sim/kinds.ts";
 import { type Known, whoCan } from "./knowledge.ts";
 import { SKETCHES } from "./sketches.ts";
 
@@ -32,7 +33,7 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
     "They fire there until they get another order, whether they see anybody there or not.",
 };
 
-export function orderCard(name: OrderName, able: boolean, { unit_kinds }: Known): HTMLElement {
+export function orderCard(name: OrderName, able: boolean, known: Known): HTMLElement {
   const order = ORDERS.find((one) => one.name === name);
   const sketch = make("div", "sketch");
   sketch.innerHTML = `<svg viewBox="0 0 224 100" aria-hidden="true">${SKETCHES[name]()}</svg>`;
@@ -44,6 +45,7 @@ export function orderCard(name: OrderName, able: boolean, { unit_kinds }: Known)
     make("h3", "", key, order?.words ?? ""),
     make("p", "about", ABOUT[name]()),
   );
-  if (!able) card.append(make("p", "unable", whoCan(unit_kinds.filter(order?.able ?? Boolean))));
+  if (!able)
+    card.append(make("p", "unable", whoCan(ownKinds(known).filter(order?.able ?? Boolean))));
   return card;
 }

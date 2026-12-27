@@ -1,0 +1,107 @@
+import { describe, expect, test } from "vitest";
+import type { Ledger } from "../sim/ledger.ts";
+import type { Match } from "../sim/module.ts";
+import {
+  coursesOf,
+  describePoint,
+  pointsOf,
+  priceOf,
+  type Stand,
+  schoolOf,
+  secondsUntil,
+  standOf,
+  waitFor,
+  whyNoTraining,
+} from "./stand.ts";
+
+const rifles = { unit: 0, supplies: 50, seconds: 20, count: 1 };
+const match: Match = {
+  sides: [
+    {
+      player: 0,
+      side: "regulars",
+      about: "",
+      computer: false,
+      base_cm: [100, 900],
+      main: 4,
+      most_heads: 100,
+      builds: [{ structure: 7, supplies: 120 }],
+      trains: [{ structure: 7, units: [rifles] }],
+    },
+  ],
+  points: [
+    { name: "Quarry", at_cm: [1200, 3400], income: 40 },
+    { name: "Pumps", at_cm: [5000, 600], income: 60 },
+  ],
+  radius_cm: 1200,
+  take_s: 10,
+  most_queued: 5,
+};
+const ledger: Ledger = {
+  supplies: 80,
+  income: 120,
+  heads: 60,
+  coming: 8,
+  mostHeads: 100,
+  outcome: undefined,
+  points: [
+    { owner: 1, taker: 0, held: 4.5, foughtOver: false },
+    { owner: undefined, taker: undefined, held: 0, foughtOver: true },
+  ],
+  schools: [{ structure: 31, queue: [0], done: 5, rally: undefined }],
+};
+const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger };
+
+test("only a match that somebody plays has something to show", () => {
+  expect(standOf({ skirmish: null }, { ledger }, 0)).toBeUndefined();
+  expect(standOf({ skirmish: match }, {}, 0)).toBeUndefined();
+  expect(standOf({ skirmish: match }, { ledger }, 3)).toBeUndefined();
+  expect(standOf({ skirmish: match }, { ledger }, 0)).toEqual(stand);
+});
+
+describe("points", () => {
+  const [quarry, pumps] = pointsOf(stand, 0);
+
+  test("are where the data says, and as the simulation has them", () => {
+    expect(quarry).toMatchObject({ name: "Quarry", x: 12, z: 34, radius: 12, income: 40 });
+    expect(quarry).toMatchObject({ owner: "theirs", taker: "ours", share: 0.45, left: 6 });
+    expect(pumps).toMatchObject({ owner: undefined, taker: undefined, foughtOver: true });
+  });
+
+  test("say what happens to them", () => {
+    if (!quarry || !pumps) throw new Error("there are two");
+    expect(describePoint(quarry)).toBe("Ours in 6 s");
+    expect(describePoint({ ...quarry, taker: "theirs" })).toBe("Theirs in 6 s");
+    expect(describePoint({ ...quarry, taker: undefined })).toBe("Theirs");
+    expect(describePoint({ ...quarry, taker: undefined, owner: "ours" })).toBe("+40 a minute");
+    expect(describePoint(pumps)).toBe("Fought over");
+    expect(describePoint({ ...pumps, foughtOver: false })).toBe("Nobody’s, +60 a minute");
+  });
+});
+
+describe("prices", () => {
+  test("say how long it takes until there is enough", () => {
+    expect(secondsUntil(80, ledger)).toBe(0);
+    expect(secondsUntil(95, ledger)).toBe(8);
+    expect(waitFor(80, ledger)).toBe("");
+    expect(waitFor(210, ledger)).toBe("in 1:05");
+    expect(waitFor(210, { ...ledger, income: 0 })).toBe("too expensive");
+  });
+
+  test("are those of our own side", () => {
+    expect(priceOf(stand, 7)).toBe(120);
+    expect(priceOf(stand, 8)).toBeUndefined();
+    expect(coursesOf(stand, 7)).toEqual([rifles]);
+    expect(coursesOf(stand, 4)).toEqual([]);
+    expect(schoolOf(stand, 31)?.done).toBe(5);
+    expect(schoolOf(stand, 32)).toBeUndefined();
+  });
+});
+
+test("nobody is trained without supplies, a place in the queue, or room for more people", () => {
+  expect(whyNoTraining(stand, rifles, 8, 1)).toBe("");
+  expect(whyNoTraining(stand, { ...rifles, supplies: 90 }, 8, 1)).toBe("in 0:05");
+  expect(whyNoTraining(stand, rifles, 8, 5)).toBe("queue full");
+  expect(whyNoTraining(stand, rifles, 33, 1)).toBe("no room");
+  expect(whyNoTraining(stand, { ...rifles, count: 5 }, 8, 1)).toBe("no room");
+});

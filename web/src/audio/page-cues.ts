@@ -14,6 +14,10 @@ export const ALERT_SOUNDS: Readonly<Record<AlertKind, PageSound>> = {
   bunker: "ui-refused",
   fallen: "ui-refused",
   post: "ui-wave",
+  raid: "ui-refused",
+  "point-ours": "ui-finished",
+  "point-losing": "ui-refused",
+  "point-lost": "ui-refused",
 };
 
 /** Orders that put something on the ground. */

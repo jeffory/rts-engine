@@ -28,6 +28,12 @@ export function label(name: string, count: number): string {
 /** For where a picture already says that it is a squad. */
 export const short = (name: string): string => label(name, 1).replace(/ (squad|team|pack)$/, "");
 
+/** "tanks, moles and trucks" */
+export function together(words: readonly string[]): string {
+  const last = words.at(-1) ?? "";
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${last}` : last;
+}
+
 /** "2 rifle squads" */
 export const count = (number: number, name: string): string =>
   `${number} ${label(name, number).toLowerCase()}`;

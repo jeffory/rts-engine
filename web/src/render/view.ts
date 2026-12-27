@@ -21,6 +21,7 @@ import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
 import { OverlayView } from "./overlay-view.ts";
+import { PointMarks } from "./point-marks.ts";
 import { RefugeMarks } from "./refuge-marks.ts";
 import { rimAt } from "./rings.ts";
 import { SmokeView } from "./smoke-view.ts";
@@ -43,6 +44,7 @@ export class View {
   readonly terrain = new TerrainView();
   readonly units: UnitView;
   readonly commands: CommandView;
+  readonly points: PointMarks;
   /** Where shells land that are fired at a place, and where they would after a click. */
   readonly firing: FireMarks;
   readonly aiming: FireMarks;
@@ -123,6 +125,7 @@ export class View {
     this.danger = new DangerMarks(this.ground, player);
     this.refuge = new RefugeMarks(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
+    this.points = new PointMarks(this.ground, this.terrain.wood);
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
     this.trenches = new TrenchMarks(this.ground);
@@ -148,6 +151,7 @@ export class View {
       this.overlays.object,
       this.commands.object,
       this.refuge.object,
+      this.points.object,
       this.firing.object,
       this.aiming.object,
       this.weakHits.object,

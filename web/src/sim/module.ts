@@ -164,6 +164,8 @@ export interface UnitKind {
   digs: boolean;
   /** Whether it can put up structures. */
   can_build: boolean;
+  /** It turns into what it builds. Only a match has such units. */
+  used_up: boolean;
   /** Whether it can repair vehicles. */
   repairs: boolean;
   /** Whether it is a vehicle. */
@@ -264,6 +266,8 @@ export interface StructureKind {
   door: Opening | null;
   /** Where those stand who have come in to clear it, to the right and to the front. */
   places?: [right: number, front: number][];
+  /** The kinds of units that can do something to its walls. */
+  razed_by?: number[];
 }
 
 /** The place that a player has to hold until all waves are beaten. */

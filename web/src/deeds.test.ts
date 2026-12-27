@@ -37,6 +37,7 @@ const sent = (unit: number, more: Partial<Sent> = {}): Sent => ({
   enters: false,
   digs: false,
   repairs: false,
+  razes: true,
   ...more,
 });
 const engineers = sent(1, { builds: true, enters: true, digs: true, repairs: true });
@@ -54,6 +55,25 @@ describe("a click", () => {
     expect(click({})).toEqual([["move", 1, 2, 3]]);
     expect(click({}, ALL, true)).toEqual([["attack-move", 1, 2, 3]]);
     expect(deedsOf(ground, [tank], false, 0)).toEqual([{ does: "move", units: [3], at }]);
+  });
+
+  test("on an enemy building tears it down, but only where that can be done", () => {
+    const structure = bunker({ owner: 1 });
+    expect(click({ structure, razes: true })).toEqual([["raze", 1, 2, 3]]);
+    expect(click({ structure })).toEqual([
+      ["enter", 1],
+      ["move", 2, 3],
+    ]);
+    // The others go with those who can, or fight whoever is there.
+    const harmless = [{ ...rifles, razes: false }];
+    expect(click({ structure, razes: true }, [tank, ...harmless])).toEqual([["raze", 3, 2]]);
+    expect(click({ structure, razes: true }, harmless)).toEqual([["attack-move", 2]]);
+    const held = bunker({ owner: 1, holder: 1, garrison: 9 });
+    expect(click({ structure: held, razes: true })).toEqual([["attack", 1, 2, 3]]);
+    expect(click({ structure: bunker(), razes: true })).toEqual([
+      ["enter", 1],
+      ["move", 2, 3],
+    ]);
   });
 
   test("with nobody selected, or beside the map, does nothing", () => {

@@ -43,6 +43,8 @@ function player(selected: number[]) {
   vi.stubGlobal("HTMLInputElement", class {});
   vi.stubGlobal("HTMLSelectElement", class {});
   const orders: unknown[] = [];
+  /** Those that were for no units. */
+  const clicks: unknown[] = [];
   /** `off` is by how many pixels the way back from the ground to the page is off. */
   const state = { busy: false, off: 0, now: 0 };
   const target: CommandTarget = {
@@ -77,6 +79,8 @@ function player(selected: number[]) {
     back: () => false,
     nothingLeft: () => orders.push("menu"),
     abandon: () => {},
+    empty: (x, y) => clicks.push({ empty: [x, y] }),
+    aside: (x, y) => clicks.push({ aside: [x, y] }),
   };
   const selection = new Selection();
   selection.replace(selected);
@@ -116,7 +120,7 @@ function player(selected: number[]) {
   };
   const blur = () => page.dispatchEvent(new Event("blur"));
   return {
-    ...{ orders, state, selection, right, input, view },
+    ...{ orders, clicks, state, selection, right, input, view },
     ...{ mouse, press, release, key, blur, LEFT, RIGHT },
   };
 }
@@ -130,6 +134,40 @@ const towards = { x: 30, z: 20 };
 
 beforeEach(() => vi.unstubAllGlobals());
 afterEach(() => vi.unstubAllGlobals());
+
+describe("while nobody is selected", () => {
+  test("a click on the field is about what is there, and lets go of everybody", () => {
+    const { clicks, selection, press, release, LEFT } = player([1, 2]);
+    press(LEFT, [FROM]);
+    release(LEFT, FROM);
+    expect(selection.size).toBe(0);
+    expect(clicks).toEqual([{ empty: FROM }]);
+  });
+
+  test("a click on somebody, or with Shift, is not", () => {
+    const { clicks, selection, press, release, LEFT } = player([]);
+    press(LEFT, [[900, 900]]);
+    release(LEFT, [900, 900]);
+    expect(selection.units).toEqual([4]);
+    press(LEFT, [FROM], true);
+    release(LEFT, FROM, true);
+    expect(selection.units).toEqual([4]);
+    expect(clicks).toEqual([]);
+  });
+
+  test("the right button is for the building that is chosen, if there is one", () => {
+    const { orders, clicks, selection, press, release, RIGHT } = player([]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    expect(clicks).toEqual([{ aside: FROM }]);
+    expect(orders).toEqual([]);
+    selection.replace([1]);
+    press(RIGHT, [FROM]);
+    release(RIGHT, FROM);
+    expect(clicks).toHaveLength(1);
+    expect(orders).toMatchObject([{ move: [1] }]);
+  });
+});
 
 describe("the right button", () => {
   test("a click sends them there, and says nothing about a direction", () => {

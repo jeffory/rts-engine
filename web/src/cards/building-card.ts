@@ -3,8 +3,9 @@
 import { laidAs } from "../line-works.ts";
 import { make } from "../sight/dom.ts";
 import { building } from "../sight/pictures.ts";
-import type { StructureKind, UnitKind } from "../sim/module.ts";
-import { label } from "../words.ts";
+import { ownKinds } from "../sim/kinds.ts";
+import type { BattleInfo, MatchSide, StructureKind, UnitKind } from "../sim/module.ts";
+import { label, together } from "../words.ts";
 import type { Known } from "./knowledge.ts";
 
 /** "25 s for a squad of engineers" */
@@ -16,14 +17,32 @@ export function timeFor(
   return `${Math.ceil(build_s / squad)} s for a squad of engineers`;
 }
 
-export function buildingCard(name: string, { structures, unit_kinds }: Known): HTMLElement {
-  const kind = structures.find((some) => some.name === name);
+/** What it does in this battle, unless its picture says it all. */
+export function useOf(
+  kind: number,
+  {
+    structures,
+    unit_kinds,
+    skirmish,
+  }: Pick<BattleInfo, "structures" | "unit_kinds"> & { skirmish: { sides: MatchSide[] } | null },
+): string {
+  const ours = skirmish?.sides.find(({ computer }) => !computer);
+  const trained = ours?.trains.find(({ structure }) => structure === kind)?.units ?? [];
+  const names = trained.map(({ unit }) => label(unit_kinds[unit]?.name ?? "?", 2).toLowerCase());
+  if (names.length > 0) return `Trains ${together(names)}.`;
+  // Nobody can go into it, and nothing else has a use yet.
+  return structures[kind]?.ports.length === 0 ? "So far it only stands in the way." : "";
+}
+
+export function buildingCard(name: string, known: Known): HTMLElement {
+  const at = known.structures.findIndex((some) => some.name === name);
+  const kind = known.structures[at];
   const card = make("div", "card building-card", building(name), make("h3", "", label(name, 1)));
   const laid = laidAs(name)?.card;
   if (laid) card.append(make("p", "about", laid.about), make("p", "", laid.pace));
   if (!kind) return card;
-  card.append(make("p", "about", kind.about), make("p", "", timeFor(kind, unit_kinds)));
-  // Nobody can go into it, and nothing else has a use yet.
-  if (kind.ports.length === 0) card.append(make("p", "", "So far it only stands in the way."));
+  card.append(make("p", "about", kind.about), make("p", "", timeFor(kind, ownKinds(known))));
+  const use = useOf(at, known);
+  if (use) card.append(make("p", "", use));
   return card;
 }

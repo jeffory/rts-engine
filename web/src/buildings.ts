@@ -49,10 +49,15 @@ export const GROUPS: readonly Group[] = [
 type Offer = Pick<BattleInfo, "may_lay"> & {
   structures: readonly Pick<StructureKind, "name" | "may_build">[];
 };
+type Side = { builds: readonly { structure: number }[] };
 
 /** The groups with what can be built in this battle, without those that have nothing. */
-export function offered({ structures, may_lay }: Offer): Group[] {
-  const built = structures.filter(({ may_build }) => may_build).map(({ name }) => name);
+export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
+  // In a match it is the side that says what it can build.
+  const allows = (at: number) => !side || side.builds.some(({ structure }) => structure === at);
+  const built = structures
+    .filter(({ may_build }, at) => may_build && allows(at))
+    .map(({ name }) => name);
   const allowed = new Set([...built, ...may_lay]);
   return GROUPS.map(({ name, choices }) => ({
     name,

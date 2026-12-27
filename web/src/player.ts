@@ -22,6 +22,8 @@ import type { Body } from "./input/pick-units.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { laidAs, TRENCH, workOf } from "./line-works.ts";
+import type { Quarters } from "./match/quarters.ts";
+import type { Stand } from "./match/stand.ts";
 import { Outlook } from "./outlook.ts";
 import { Overlays } from "./overlays.ts";
 import { type Plans, Ranges } from "./ranges/ranges.ts";
@@ -99,7 +101,7 @@ const PROGRESS_MS = 500;
 const CLOSE_M = 3;
 
 /** Shown in red. */
-const FIGHTS: readonly Does[] = ["attack", "attack-move", "patrol"];
+const FIGHTS: readonly Does[] = ["attack", "attack-move", "patrol", "raze"];
 
 /** Whether it matters for them how fast the others go. */
 const isGroup = ({ does, units }: Deed): boolean =>
@@ -117,6 +119,8 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
     case "build":
     case "repair":
       return { resume_building: { units, structure: deed.structure.id, queue } };
+    case "raze":
+      return { raze: { units, structure: deed.structure.id, queue } };
     case "enter":
       return { enter: { units, structure: deed.structure.id, queue } };
     case "dig":
@@ -168,6 +172,9 @@ export class Player {
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
   readonly ranges: Ranges;
+  /** Only in a match: the building that is chosen, and how it stands. */
+  quarters: Quarters | undefined;
+  stand: Stand | undefined;
 
   readonly #view: View;
   readonly #sim: SimClient;
@@ -180,6 +187,7 @@ export class Player {
       else this.structures.place(kind);
     },
     () => this.structures.placed ?? this.trenches.placed,
+    () => this.refused(),
   );
   readonly #bench = new Bench(
     {
@@ -309,6 +317,18 @@ export class Player {
           const at = this.#groundAt(x, y);
           return at && this.structures.at(at.x, at.z)?.garrison;
         },
+        empty: (x, y) => {
+          const at = this.stand && this.#groundAt(x, y);
+          const structure = at && this.structures.at(at.x, at.z);
+          this.quarters?.choose(structure?.owner === PLAYER ? structure.id : undefined);
+        },
+        aside: (x, y) => {
+          const at = this.#groundAt(x, y);
+          const { chosen } = this.quarters ?? {};
+          if (!at || !chosen) return;
+          view.commands.ping(at.x, at.z);
+          this.quarters?.rally(at, this.structures.at(at.x, at.z)?.id);
+        },
         stop: (units) => this.#order({ stop: { units } }),
         fallBack: (units, choose) => this.#fallBack(units, choose),
         centre: (units) => this.#centre(units),
@@ -389,6 +409,16 @@ export class Player {
     this.#give(this.selection.units, under, how);
   }
 
+  /** Gives an order that is not about the selected units. */
+  order(action: Action): void {
+    this.#order(action);
+  }
+
+  /** Puts something where the selected units stand. */
+  showInBar(element: HTMLElement): void {
+    this.#bench.element.append(element);
+  }
+
   /** What is said beside the mouse about the next click. */
   get sign(): Sign | undefined {
     return this.#signs.shown;
@@ -434,7 +464,7 @@ export class Player {
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
-    this.#menu.frame(this.#sim.info);
+    this.#menu.frame(this.#sim.info, this.stand);
     this.#seen = {};
     this.fire.frame(now);
     this.clouds.frame();
@@ -683,6 +713,7 @@ export class Player {
       friend,
       structure,
       isRemembered: holder !== undefined && holder !== PLAYER && !isKnown,
+      razes: this.stand !== undefined,
       trench: at && this.trenches.workAt(at.x, at.z),
       vehicle: this.#damagedAt(),
     };
@@ -705,13 +736,15 @@ export class Player {
     const kinds = this.#sim.info?.unit_kinds ?? [];
     const to = under.structure ?? under.at;
     const room = this.#room(under.structure?.kind ?? -1);
+    const wall = this.#sim.info?.structures[under.structure?.kind ?? -1];
     const sent = units.map((unit): Sent => {
       const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
       const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
       const { repairs = false } = kinds[kind] ?? {};
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
+      const razes = wall?.razed_by?.includes(kind) ?? false;
       const enters = can_garrison && room > 0;
-      return { unit, distance, digs, repairs, builds: can_build, enters };
+      return { unit, distance, digs, repairs, builds: can_build, enters, razes };
     });
     return deedsOf(under, sent, aim === "attack", PLAYER);
   }
@@ -828,7 +861,9 @@ export class Player {
       );
     const ghost = this.#ghost();
     const attacked = this.#view.commands.targets.units;
-    this.#view.structures.mark(this.selection, attacked, useful ? under?.id : undefined, ghost);
+    const chosen = this.quarters?.chosen?.id;
+    const pointedAt = useful ? under?.id : chosen;
+    this.#view.structures.mark(this.selection, attacked, pointedAt, ghost);
   }
 
   /** Whether the mouse is in use for something other than orders. */

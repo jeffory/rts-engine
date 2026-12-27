@@ -2341,6 +2341,24 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **`sim-cli play` lets it play against itself** over many seeds. It says who won and when, for how long nothing happened, and whether a side was left without anybody who can take a point. A match that is not over after an hour counts as one without an end, and the command fails. With `--sides nobody,swarm`, one side does nothing, which shows whether an attack is worth anything by itself.
 
+### A match on the page
+
+This is a first version to play with. Its look is chosen separately, so everything that shows a match is in `web/src/match`, `render/point-marks.ts` and `minimap/points.ts`, and uses the styles that were there.
+
+**A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one training building to the next instead.
+
+**The right mouse button sets where new units go,** as it sends units. Dragging the ground with it only works while nothing is chosen.
+
+**What cannot be paid yet says when it can be,** "300 in 0:40" and not only in red. Nobody has to do sums with the income. It can still be pointed at for its card, and a click on it makes the sound for a refusal.
+
+**A point is a ring on the ground, a flag and a name.** The ring has the size in which people count, and fills up in the colour of whoever takes it. The flag can be seen from further away. The minimap shows the same in small, and both bases from the beginning, because the simulation tells everybody where they are.
+
+**The sign for tearing down only comes for those who can do it.** The page gets a list from the simulation of who can hurt which building. Riflemen at the hive first had the sign as well, and then stood still because their order was refused. Now they go there and fight.
+
+**Placeholders for the swarm.** The hive and the nest are blocks made in code like all other buildings, and the brood carrier is the present creature at more than twice its size. All three need models of their own.
+
+**Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

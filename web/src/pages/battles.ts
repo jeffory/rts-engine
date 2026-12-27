@@ -45,6 +45,16 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
     tags: [{ x: 133.5, z: 106, up: 6, name: "The post", more: "theirs, and a gun guards it" }],
   },
   {
+    file: "match-swarm",
+    name: "Skirmish",
+    waits: { x: 128, z: 214, distance: 62, heading: -14, pitch: 11 },
+    begins: { x: 128, z: 222, distance: 80, heading: 0 },
+    tags: [
+      { x: 128, z: 230, up: 1, name: "Your base", more: "if it falls, you have lost" },
+      { x: 128, z: 128, up: 3, name: "The crossing", more: "whoever holds it earns more" },
+    ],
+  },
+  {
     file: "sandbox",
     name: "Sandbox",
     waits: { x: 124, z: 160, distance: 58, heading: 52, pitch: 12 },
@@ -65,12 +75,17 @@ interface Scenario {
   briefing?: string;
   units: { player: number }[];
   waves?: { tick: number }[];
+  skirmish?: { points: unknown[] };
 }
 
 /** From the scenario itself, so that it is never wrong. */
 export async function briefOn({ file }: Offer): Promise<Brief> {
   const scenario = JSON.parse(await scenarioText(file)) as Scenario;
-  const { briefing: about = "", units, waves = [] } = scenario;
+  const { briefing: about = "", units, waves = [], skirmish } = scenario;
+  if (skirmish) {
+    const facts = `${skirmish.points.length} points to take, against the computer. About a quarter of an hour`;
+    return { about, facts };
+  }
   const [first, last] = [waves[0], waves.at(-1)];
   if (!first || !last) {
     const own = units.filter(({ player }) => player === 0);

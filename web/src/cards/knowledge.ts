@@ -7,11 +7,11 @@
 import { selectable } from "../sim/kinds.ts";
 import type { BattleInfo, Catch, Target, UnitKind } from "../sim/module.ts";
 import type { Harm } from "../sim/outlook.ts";
-import { label } from "../words.ts";
+import { label, together } from "../words.ts";
 
 export type Known = Pick<
   BattleInfo,
-  "unit_kinds" | "weapons" | "structures" | "targets" | "levels"
+  "unit_kinds" | "weapons" | "structures" | "targets" | "levels" | "skirmish"
 >;
 
 /** The silhouette of a kind, or one that stands for many. */
@@ -133,11 +133,8 @@ const kindSeen = (name: string, note = ""): Seen => ({
 });
 
 /** All who take cover are "Soldiers", as long as they can take the same. */
-function namesOf(
-  { kinds, structure }: Target,
-  { unit_kinds, structures }: Known,
-  note: string,
-): Seen[] {
+function namesOf({ kinds, structure }: Target, known: Known, note: string): Seen[] {
+  const { unit_kinds, structures } = known;
   if (structure !== null) {
     const name = label(structures[structure]?.name ?? "?", 2);
     return [{ name, note, picture: "structure" }];
@@ -146,7 +143,7 @@ function namesOf(
   if (coverers.length === kinds.length && unit_kinds[kinds[0] ?? -1]?.uses_cover) {
     return [{ name: "Soldiers", note, picture: "soldier" }];
   }
-  return kinds.map((kind) => kindSeen(unit_kinds[kind]?.name ?? "?", note));
+  return seen(kinds, known, note);
 }
 
 /** Those who do that much to a kind, the quickest first. */
@@ -155,8 +152,11 @@ function against(kind: number, effect: Harm, { targets }: Known): number[] {
   return (target?.by ?? []).filter((one) => one.effect === effect).map((one) => one.kind);
 }
 
-const seen = (kinds: readonly number[], { unit_kinds }: Known): Seen[] =>
-  kinds.map((kind) => kindSeen(unit_kinds[kind]?.name ?? "?"));
+/** Without those who only come in a match, unless this is one. */
+const seen = (kinds: readonly number[], { unit_kinds, skirmish }: Known, note = ""): Seen[] =>
+  kinds
+    .filter((kind) => skirmish || !unit_kinds[kind]?.used_up)
+    .map((kind) => kindSeen(unit_kinds[kind]?.name ?? "?", note));
 
 /** Whom a kind is good against, and who is good against it. */
 export function rowsOf(kind: number, known: Known): Row[] {
@@ -187,8 +187,6 @@ export function answersTo(kind: number, mine: ReadonlySet<number>, known: Known)
 
 /** For those who cannot carry out an order. */
 export function whoCan(kinds: readonly Pick<UnitKind, "name">[]): string {
-  const names = kinds.map(({ name }) => label(name, 2).toLowerCase());
-  const last = names.pop();
-  if (last === undefined) return "Nobody can do this";
-  return `Only ${names.length > 0 ? `${names.join(", ")} and ${last}` : last} can do this`;
+  if (kinds.length === 0) return "Nobody can do this";
+  return `Only ${together(kinds.map(({ name }) => label(name, 2).toLowerCase()))} can do this`;
 }

@@ -6,7 +6,7 @@
 import { Calls } from "./alerts/calls.ts";
 import { AlertLines } from "./alerts/lines.ts";
 import { type Alert, AlertLog } from "./alerts/log.ts";
-import { type AlertKind, Lookout } from "./alerts/lookout.ts";
+import { type AlertKind, Lookout, type News } from "./alerts/lookout.ts";
 import type { Battle } from "./battle.ts";
 import { keys } from "./keys.ts";
 import { PLAYER, type Player } from "./player.ts";
@@ -43,6 +43,13 @@ export class Alerts {
   /** Says something that is about no place, where the alerts are. */
   say(words: string): void {
     this.#lines.say(words);
+  }
+
+  /** Tells the player, unless that only adds to what was told already. */
+  tell(...news: readonly News[]): void {
+    const raised = news.filter((some) => this.log.add(some));
+    const heard = this.#calls.next(raised.map(({ kind }) => kind));
+    if (heard) this.raised(heard);
   }
 
   /** For a new battle. */
@@ -93,9 +100,7 @@ export class Alerts {
       },
       (x, z) => this.#view.sees(x, z),
     );
-    const raised = news.filter((some) => this.log.add(some));
-    const heard = this.#calls.next(raised.map(({ kind }) => kind));
-    if (heard) this.raised(heard);
+    for (const some of news) this.tell(some);
   }
 
   #go(alert: Alert): void {

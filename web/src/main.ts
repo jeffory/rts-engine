@@ -12,6 +12,7 @@ import { CtrlKey } from "./input/ctrl-key.ts";
 import { RightButton } from "./input/right-button.ts";
 import { shelf } from "./kept.ts";
 import { keys } from "./keys.ts";
+import { MatchSight } from "./match/match-sight.ts";
 import { Minimap } from "./minimap.ts";
 import { Pace } from "./pace.ts";
 import { Pages } from "./pages.ts";
@@ -69,6 +70,7 @@ battle.began = () => {
   alerts.clear();
   places.clear();
   levelWords.clear();
+  match.clear();
   if (sim.info?.sandbox && !sandbox) void openSandbox();
 };
 const ctrl = new CtrlKey();
@@ -81,6 +83,7 @@ addEventListener("beforeunload", (event) => {
   void sim.setPace({ paused: true });
 });
 const minimap = new Minimap(view, sim, player, alerts.log, places.saved);
+const match = new MatchSight({ view, sim, player, alerts, minimap }, page);
 cameraInput.zoomOver(page);
 cameraInput.resting = () => minimap.pointed || keys.resting;
 sim.onTerrain = (patch) => minimap.repaint(view.updateTerrain(patch));
@@ -126,6 +129,7 @@ function draw(now: number): void {
   const elapsed = sim.playback.advance(seconds);
   const events = sim.playback.takeEvents();
   player.frame(now);
+  match.frame(seconds);
   battle.frame(now);
   alerts.frame(seconds);
   pace.frame();

@@ -9,6 +9,7 @@ import { PostMark } from "./sight/post.ts";
 import { TimeScale } from "./sight/time-scale.ts";
 import { decodeBattle } from "./sim/battle.ts";
 import type { SimClient } from "./sim/client.ts";
+import type { Report } from "./sim/module.ts";
 
 const REFRESH_MS = 200;
 /** So long the end of the fight can be seen before the card lies over it. A pause does not count. */
@@ -108,6 +109,13 @@ export class Battle {
     };
     this.#view.commands.post = post ?? undefined;
     if (post) this.#view.rig.jump({ ...(this.#holds ? post : this.#army()), distance: 74 });
+    const ours = this.#sim.info?.skirmish?.sides.find(({ player }) => player === PLAYER);
+    if (ours) {
+      const [x, z] = ours.base_cm;
+      // The enemy is at the top of the screen.
+      const heading = z / 100 > map_size_m / 2 ? 0 : 180;
+      this.#view.rig.jump({ x: x / 100, z: z / 100, distance: 80, heading });
+    }
     this.began();
   }
 
@@ -137,6 +145,11 @@ export class Battle {
       if (this.#card.left_ms <= 0) this.#showCard();
     }
     if (!this.begun || this.#over) return;
+    const outcome = this.#sim.playback.newest?.ledger?.outcome;
+    if (outcome) {
+      void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report));
+      return;
+    }
     if (now < this.#next || !this.#sim.info?.hold) return;
     this.#next = now + REFRESH_MS;
     void this.#refresh(this.#run);
@@ -150,20 +163,8 @@ export class Battle {
     const [won, lost] = holds ? (["won", "lost"] as const) : (["lost", "won"] as const);
     if (status.outcome) {
       const outcome = status.outcome === "won" ? won : lost;
-      this.#over = true;
-      show(this.#banner, false);
-      this.#view.commands.alarm = false;
-      const report = await this.#sim.call("report");
-      if (run !== this.#run) return;
-      this.#card = {
-        show: () => {
-          this.#end.show(outcome, status.overrun >= 100, report, holds);
-          this.happened(outcome);
-        },
-        left_ms: LAST_LOOK_MS,
-      };
-      // Nothing moves any more, so there is nothing to wait for.
-      if (this.#sim.pace.paused) this.#showCard();
+      const overrun = status.overrun >= 100;
+      await this.#finish(outcome, (report) => this.#end.show(outcome, overrun, report, holds));
       return;
     }
     if (status.coming < (this.#coming ?? 0)) this.happened("wave");
@@ -175,6 +176,25 @@ export class Battle {
     this.#time.update(status, info?.unit_kinds ?? []);
     show(this.#banner, true);
     this.#view.commands.alarm = holds && status.overrun > 0;
+  }
+
+  /** `card` shows it, once the last of it could be seen. */
+  async #finish(outcome: "won" | "lost", card: (report: Report) => void): Promise<void> {
+    const run = this.#run;
+    this.#over = true;
+    show(this.#banner, false);
+    this.#view.commands.alarm = false;
+    const report = await this.#sim.call("report");
+    if (run !== this.#run) return;
+    this.#card = {
+      show: () => {
+        card(report);
+        this.happened(outcome);
+      },
+      left_ms: LAST_LOOK_MS,
+    };
+    // Nothing moves any more, so there is nothing to wait for.
+    if (this.#sim.pace.paused) this.#showCard();
   }
 
   #showCard(): void {

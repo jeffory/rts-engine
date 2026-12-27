@@ -175,6 +175,19 @@ describe("what to do about those who come", () => {
   });
 });
 
+test("those who only come in a match are on no card of another battle", () => {
+  const unit_kinds = info.unit_kinds.map((one) =>
+    one.name === "tank" ? { ...one, used_up: true } : one,
+  );
+  const named = (skirmish: BattleInfo["skirmish"]) =>
+    rowsOf(kind("squad"), { ...info, unit_kinds, skirmish }).flatMap(({ all }) =>
+      all.map(({ name }) => name),
+    );
+  const match = { sides: [], points: [], radius_cm: 0, take_s: 0, most_queued: 0 };
+  expect(named(match)).toContain("Tanks");
+  expect(named(null)).not.toContain("Tanks");
+});
+
 test("who can carry out an order is told by their names", () => {
   const can = (...names: string[]) => whoCan(names.map((name) => ({ name })));
   expect(can("engineer_squad")).toBe("Only engineer squads can do this");

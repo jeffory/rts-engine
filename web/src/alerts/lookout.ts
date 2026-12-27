@@ -8,7 +8,19 @@ import type { Structure } from "../sim/structures.ts";
 import type { Place } from "../works.ts";
 
 export type AlertKind =
-  "attack" | "lost" | "bunker" | "fallen" | "post" | "help" | "work" | "better";
+  | "attack"
+  | "lost"
+  | "bunker"
+  | "fallen"
+  | "post"
+  | "help"
+  | "work"
+  | "better"
+  // Only in a match, see `match/news.ts`.
+  | "raid"
+  | "point-ours"
+  | "point-losing"
+  | "point-lost";
 
 export interface Member {
   unit: number;
@@ -25,6 +37,8 @@ export interface News extends Place {
   structure?: number;
   built?: number;
   percent?: number;
+  /** The name of the place that it is about. */
+  place?: string;
 }
 
 /** What has to be known about a unit. */

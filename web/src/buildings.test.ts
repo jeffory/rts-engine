@@ -51,6 +51,12 @@ describe("what engineers can put up", () => {
     expect(offered(only([]))).toEqual([]);
   });
 
+  test("is only what the side builds in a match", () => {
+    const structures = ["barracks", "bunker"].map((name) => ({ name, may_build: true }));
+    const only = offered({ structures, may_lay: [] }, { builds: [{ structure: 1 }] });
+    expect(only.map(({ name }) => name)).toEqual(["Defence"]);
+  });
+
   test("leaves out what the page cannot lay yet", () => {
     expect(offered({ structures: [], may_lay: ["moat"] })).toEqual([]);
   });

@@ -1,0 +1,234 @@
+/* What only a match has. It uses the look of the sight, and is meant to be replaced as a whole. */
+
+/* biome-ignore-all lint/style/noDescendingSpecificity: it compares parts of the page that share no elements */
+
+/* Supplies and people, on top of the map */
+#purse {
+  position: absolute;
+  right: 1.3rem;
+  bottom: calc(var(--map) + 2.3rem);
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0 0.55rem;
+  align-items: center;
+  width: var(--map);
+  padding: 0.45rem 0.7rem;
+  background: rgb(var(--glass) / 0.8);
+}
+#purse > .icon {
+  grid-row: span 2;
+  height: 1.9rem;
+}
+#purse .supplies {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+#purse .income {
+  grid-column: 2 / 4;
+  font-size: 0.95rem;
+}
+#purse .people {
+  justify-self: end;
+}
+#purse .heads {
+  display: flex;
+  align-items: center;
+}
+#purse .heads .icon {
+  height: 1.1rem;
+  margin-right: 0.3rem;
+}
+#purse .share {
+  height: 3px;
+  margin-top: 0.15rem;
+  background: rgb(246 241 226 / 0.25);
+}
+#purse .share i {
+  display: block;
+  width: var(--h);
+  height: 100%;
+  background: currentColor;
+}
+#purse.full .people {
+  color: var(--amber);
+}
+/* Alerts move up to make room for it. */
+#sight:has(#purse:not([hidden])) #alerts {
+  bottom: calc(var(--map) + 6.6rem);
+}
+
+/* The chosen building, where selected units would stand */
+#quarters {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
+}
+#quarters::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto -13rem 0;
+  height: 17rem;
+  background: linear-gradient(
+    to top,
+    rgb(var(--glass) / 0.95),
+    rgb(var(--glass) / 0.78) 50%,
+    rgb(var(--glass) / 0)
+  );
+  mask: linear-gradient(90deg, transparent, #000 13rem calc(100% - 13rem), transparent);
+}
+#quarters .stand {
+  align-self: center;
+  height: auto;
+}
+#quarters .stand img {
+  display: block;
+  width: 14.5rem;
+}
+.queue {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+.waiting {
+  --h: 0%;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.3rem;
+  border-bottom: 3px solid;
+  border-image: linear-gradient(90deg, var(--amber) var(--h), rgb(246 241 226 / 0.45) var(--h)) 1;
+}
+.waiting .icon {
+  height: 1.7rem;
+}
+.waiting:hover:not(:disabled) {
+  color: var(--red);
+}
+.waiting:disabled {
+  cursor: default;
+}
+.walls {
+  height: 0.55rem;
+  background: rgb(246 241 226 / 0.2);
+}
+.walls i {
+  display: block;
+  width: var(--h);
+  height: 100%;
+  background: currentColor;
+}
+.to-train {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  width: 6.6rem;
+  padding: 0.4rem 0.1rem 0;
+}
+.to-train > .icon {
+  height: 2.2rem;
+}
+.to-train .stroke {
+  width: 1.2rem;
+  height: 2px;
+  background: currentColor;
+  transition: width 90ms;
+}
+.to-train:hover .stroke {
+  width: 4.6rem;
+}
+.to-train:active {
+  color: var(--amber);
+}
+.to-train kbd {
+  font-size: 1.18rem;
+  line-height: 1.1;
+}
+.to-train .name {
+  line-height: 1.05;
+  text-align: center;
+}
+.to-train .wait {
+  font-size: 0.95rem;
+}
+.to-train.dear > :is(.icon, .stroke, kbd, .name) {
+  opacity: 0.55;
+}
+.costs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 700;
+}
+.costs .icon {
+  height: 1rem;
+}
+.costs.dear,
+.to-train.dear :is(.costs, .wait) {
+  color: var(--red);
+}
+.to-build .costs {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* Names of the points over the field */
+#point-names {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.point-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.point-name > span {
+  display: grid;
+  justify-items: center;
+  padding: 0.15rem 0.6rem 0.2rem;
+  translate: -50% -100%;
+  background: rgb(var(--glass) / 0.62);
+  line-height: 1.15;
+}
+.point-name[data-owner="theirs"] b {
+  color: var(--red);
+}
+.point-name.restless > span {
+  background: rgb(var(--glass) / 0.85);
+  color: var(--amber);
+}
+
+/* How many points each had, on the card at the end */
+.points-held {
+  display: grid;
+  gap: 0.4rem;
+  width: min(36rem, 90%);
+  margin-top: 1.4rem;
+  text-align: center;
+}
+.points-held svg {
+  display: block;
+  width: 100%;
+  height: 4.5rem;
+}
+.points-held path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.points-held path.theirs {
+  stroke: var(--red);
+}
+.points-held .ours {
+  font-weight: 700;
+}
+.points-held .theirs {
+  color: var(--red);
+  font-weight: 700;
+}

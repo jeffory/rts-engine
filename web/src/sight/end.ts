@@ -1,6 +1,7 @@
 /** How a battle ended. The field can still be looked at behind it. */
 
 import { IN_MENU, keys } from "../keys.ts";
+import { describeMatchEnd, figuresOf, pointsOverTime } from "../match/report.ts";
 import { PLAYER } from "../player.ts";
 import type { Report } from "../sim/module.ts";
 import { make, makeButton } from "./dom.ts";
@@ -63,18 +64,33 @@ export class EndPanel {
 
   /** `held` says whether the player had the post, and not the enemy. */
   show(outcome: "won" | "lost", overrun: boolean, { players, tick }: Report, held: boolean): void {
-    const [words, how] = describeEnd(outcome, overrun, held);
+    const figures = players.map(({ player, lost, started }): [string, string] => [
+      player === PLAYER ? "Your losses" : "Enemy losses",
+      `${lost} of ${started}`,
+    ]);
+    const minutes = Math.round(tick / 20 / 60);
+    figures.push(["Length", minutes === 1 ? "1 minute" : `${minutes} minutes`]);
+    this.#fill(outcome, describeEnd(outcome, overrun, held), figures);
+  }
+
+  showMatch(outcome: "won" | "lost", { skirmish, tick }: Report): void {
+    if (!skirmish) return;
+    const figures = figuresOf(skirmish, tick, PLAYER);
+    const held = pointsOverTime(skirmish, PLAYER);
+    this.#fill(outcome, describeMatchEnd(outcome, skirmish), figures, held);
+  }
+
+  #fill(
+    outcome: "won" | "lost",
+    [words, how]: [string, string],
+    figures: [name: string, value: string][],
+    more?: HTMLElement,
+  ): void {
     const title = make("h1", "", words);
     title.id = "outcome-title";
-    const figures = make("dl");
-    const add = (name: string, value: string) => {
-      figures.append(make("div", "", make("dt", "", name), make("dd", "", value)));
-    };
-    for (const { player, lost, started } of players) {
-      add(player === PLAYER ? "Your losses" : "Enemy losses", `${lost} of ${started}`);
-    }
-    const minutes = Math.round(tick / 20 / 60);
-    add("Length", minutes === 1 ? "1 minute" : `${minutes} minutes`);
+    const rows = figures.map(([name, value]) =>
+      make("div", "", make("dt", "", name), make("dd", "", value)),
+    );
 
     const again = makeButton("main", "Fight again", hintAt(IN_MENU.again));
     again.addEventListener("click", this.#use.again);
@@ -86,7 +102,8 @@ export class EndPanel {
     this.element.replaceChildren(
       title,
       make("p", "", how),
-      figures,
+      make("dl", "", ...rows),
+      ...(more ? [more] : []),
       make("div", "ends", again, look, leave),
     );
     this.element.hidden = false;

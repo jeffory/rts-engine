@@ -94,6 +94,10 @@ export interface CommandTarget extends FacingTarget {
   garrisonAt(x: number, y: number): number | undefined;
   /** Brings the selected units into view. */
   centre(units: number[]): void;
+  /** A click that met none of their units. */
+  empty(x: number, y: number): void;
+  /** A right-click while nobody is selected. */
+  aside(x: number, y: number): void;
   /** A click that selects nothing because a tool has claimed the left button. */
   claimed(): boolean;
   /** Whether the mouse is in use for something other than orders. */
@@ -236,6 +240,7 @@ export class CommandInput {
       else if (!target.cancel()) {
         const goal = again ?? { ...this.#goalAt(spotOf(event), "move"), together: true };
         this.#send(goal, 2, "move", event);
+        if (selection.size === 0) target.aside(event.clientX, event.clientY);
       }
     };
     view.addEventListener("pointerdown", (event) => {
@@ -349,7 +354,9 @@ export class CommandInput {
       body?.unit === this.#lastClick.unit && event.timeStamp - this.#lastClick.at < DOUBLE_MS;
     this.#lastClick = { unit: body?.unit ?? -1, at: event.timeStamp };
     if (!body) {
-      if (!event.shiftKey) this.#selection.clear();
+      if (event.shiftKey) return;
+      this.#selection.clear();
+      this.#target.empty(event.clientX, event.clientY);
     } else if (again) {
       const alike = own.filter(
         ({ kind, x, y }) =>
