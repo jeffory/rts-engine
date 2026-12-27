@@ -1709,7 +1709,7 @@ So smoke is not the only way, but by far the best one. A player will do better o
 
 ## Low walls
 
-So far they exist only in the simulation: there is a command, but no button and no look. A map can have some from the beginning (`low_walls`).
+Engineers lay them on command. The entry in the row for buildings is not there yet. A map can have some from the beginning (`low_walls`).
 
 **A low wall is quicker than a trench and worth less.** Engineers lay sandbags along a line, 90 cm high and one cell wide. A squad needs 10 seconds for 10 m, and 20 for as much trench. It protects both sides from each other, through the same rules as all other ground. A rifle squad attacked by two others never wins in the open, 32% of the time behind a wall and 75% in a trench (scenarios `outnumbered-open`, `-wall` and `-trench`, 40 seeds each).
 
@@ -1735,9 +1735,19 @@ So far they exist only in the simulation: there is a command, but no button and 
 
 **Whoever stands behind a wall stays there when smoke comes in front of it.** Neither side fires then, and they go on when it clears. This too came by itself.
 
-**The snapshot has a number of its own for it, 11.** To the simulation it is an order to dig, and the number is only made for the page. So the line beside the portrait says "Laying sandbags" and not "Digging a trench". Until it has its look, the sign is still the spade.
+**The snapshot has a number of its own for it, 11.** To the simulation it is an order to dig, and the number is only made for the page. So the line beside the portrait says "Laying sandbags" and not "Digging a trench".
 
 **It costs next to nothing while it stands.** A tick of `big-battle` takes 0.89 ms on average, with 300 m of it and without. With eight more squads who lay 240 m at the same time it is 1.7 ms, and 2.3 ms if they dig trenches instead. The slowest single tick took less than 8 ms each time, and it may take 50.
+
+**It looks like sandbags.** The project owner chose them over baskets filled with earth and over concrete plates, from a page with all three in the real game. Four courses lie there when it is finished, one and a half after the first layer and three after the second. A shell leaves gaps in the upper ones and some bags beside the wall. Where a tank was, the bags lie flat on the ground.
+
+**The page works out where each bag lies from nothing but the cells,** since those are all that a player may know (`web/src/terrain/low-wall.ts`). So a wall that was broken out of sight needs no rule of its own: it stands there as it was last seen. The line through the cells is evened out over three of them each way, or a slanting wall would go in steps. The plan of the engineers has the true line, but whoever sees the wall of somebody else does not have that plan, and then the same wall would look different to both sides.
+
+**Every bag is a copy of one shape,** and they are made together with the ground, away from the page's own thread. A wall has about 15 bags for each metre. A ready-made piece for every metre would have to be squeezed at slants and would open up in bends.
+
+**The ground is drawn, and driven on, without the wall.** People climb over the bags as they lie there. Before that the whole ground rose beside a wall, and those behind it stood on a slope that nobody could see.
+
+**Behind a wall soldiers kneel to shoot, and nobody lies down.** On their knees the weapon is just above it. A second row shoots over the first on its feet, until it is shot at. The pinned get down behind the wall and along it, and come up for a second whenever the simulation has them fire. They used to lie flat with their rifles in the bags. The simulation knows nothing of all this: for it they are as safe as before.
 
 ## Whoever is cut off
 

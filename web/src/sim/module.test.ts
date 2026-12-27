@@ -518,7 +518,8 @@ describe("SimModule", () => {
     const field = new TerrainField();
     field.apply(sim.terrain() ?? new ArrayBuffer(0));
     expect(field.surface[field.index(55, 30)]).toBe(Surface.LowWall3);
-    expect(field.height[field.index(55, 30)]).toBe(90);
+    expect(field.heightAt(55.5, 30.5)).toBeGreaterThan(0.8);
+    expect(field.height[field.index(55, 30)], "the ground below it").toBe(0);
 
     const line_cm: [number, number][] = [
       [2000, 3050],

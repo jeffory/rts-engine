@@ -10,6 +10,7 @@
 
 import { CHUNK, chunkArea, Surface, type TerrainField } from "./field.ts";
 import { List } from "./list.ts";
+import { laySacks, type SackMesh } from "./low-wall.ts";
 import { hash, layeredNoise, noise } from "./noise.ts";
 import { frontOf, type Point, type Stretch, TimberBuilder, type TimberMesh } from "./timber.ts";
 
@@ -34,6 +35,7 @@ export interface ChunkMesh {
   /** One 4x4 matrix each. */
   grass: Float32Array<ArrayBuffer>;
   stones: Float32Array<ArrayBuffer>;
+  sacks: SackMesh;
 }
 
 const SMOOTHING_PASSES = 4;
@@ -115,6 +117,7 @@ class ChunkBuilder {
       timber: this.#timber.finish(),
       ledge,
       ...this.#scatter(),
+      sacks: laySacks(this.#field, chunkArea(this.#chunk, this.#field.size)),
     };
   }
 

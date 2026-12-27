@@ -1,34 +1,16 @@
 /** The page's copy of the ground, kept up to date by patches from the simulation. */
 
+import { LowWalls, layersCm } from "./low-wall.ts";
+import { Surface } from "./surface.ts";
+
+export { Surface };
+
 /** These three match `crates/sim/src/snapshot.rs` and `terrain.rs`. */
 const TERRAIN_VERSION = 2;
 const HEADER_WORDS = 4;
 export const CHUNK = 32;
 const CELLS = CHUNK * CHUNK;
 const CHUNK_WORDS = 1 + CELLS + CELLS / 4;
-
-/** Numbered as in `crates/sim/src/terrain.rs`. */
-export const Surface = {
-  Soil: 0,
-  Grass: 1,
-  Rock: 2,
-  Spoil: 3,
-  Trench: 4,
-  Masonry: 5,
-  Scorched: 6,
-  /** Below something that was built. Its height is that of the roof. */
-  Structure: 7,
-  /** Below a wreck, which counts as `WRECK_M` high. */
-  Wreck: 8,
-  /** Below a low wall with so many layers of sandbags. They count as height too. */
-  LowWall1: 9,
-  LowWall2: 10,
-  LowWall3: 11,
-  /** The same after something has hit it. Without any layer it is flat. */
-  BrokenWall0: 12,
-  BrokenWall1: 13,
-  BrokenWall2: 14,
-} as const;
 
 /** The same as `WRECK_CM` in `crates/sim/src/terrain.rs`. */
 const WRECK_CM = 130;
@@ -52,15 +34,16 @@ const RUBBLE_CM = 105;
 export class TerrainField {
   /** Cells along a side, which is also metres. */
   size = 0;
-  /** Centimetres. */
+  /** Centimetres. Without the sandbags of low walls, which lie on top of it. */
   height = new Int16Array(0);
   original = new Int16Array(0);
   surface = new Uint8Array(0);
   readonly #bare: boolean;
+  readonly #walls = new LowWalls();
 
   /**
-   * `bare` leaves out structures and wrecks. That is what is drawn, since they
-   * have models of their own.
+   * `bare` leaves out structures, wrecks and sandbags. That is what is drawn,
+   * since they have models of their own.
    */
   constructor({ bare = false } = {}) {
     this.#bare = bare;
@@ -96,7 +79,7 @@ export class TerrainField {
         const heights = words[start + 1 + i] ?? 0;
         const original = heights >> 16;
         const surface = bytes[(start + 1 + CELLS) * 4 + i] ?? 0;
-        let height = (heights << 16) >> 16;
+        let height = ((heights << 16) >> 16) - layersCm(surface);
         if (this.#bare && surface === Surface.Structure) height = original;
         if (this.#bare && surface === Surface.Wreck) height -= WRECK_CM;
         if (
@@ -117,7 +100,13 @@ export class TerrainField {
       }
       if (area.x1 > 0) areas.push(area);
     }
+    if (!this.#bare) this.#walls.update(this, areas);
     return areas;
+  }
+
+  /** For tests that put a map together by hand. */
+  findWalls(): void {
+    this.#walls.update(this, [{ x0: 0, z0: 0, x1: this.size, z1: this.size }]);
   }
 
   /** Whether the step between two neighbouring cells is a wall, not a slope. */
@@ -240,7 +229,8 @@ export class TerrainField {
 
   /**
    * The height that a vehicle stands at. It lies across the banks of a finished
-   * trench and does not get down to the floor. Nor does it get onto walls.
+   * trench and does not get down to the floor. Nor does it get onto walls, and
+   * low ones are flat before it is there.
    */
   bridged(x: number, z: number): number {
     const [cx, cz] = [Math.floor(x), Math.floor(z)];
@@ -248,7 +238,9 @@ export class TerrainField {
     const [surface, original] = [this.surface[cell], this.original[cell] ?? 0];
     const ruin = surface === Surface.Masonry && (this.height[cell] ?? 0) - original > RUBBLE_CM;
     if (ruin || surface === Surface.Structure) return original / 100;
-    if (!this.#inTrench(cell)) return this.belowWreck(x, z);
+    if (!this.#inTrench(cell)) {
+      return this.#groundAt(x, z) - (surface === Surface.Wreck ? WRECK_CM / 100 : 0);
+    }
     // In the middle of a wide trench the banks are two cells away.
     for (const reach of [1, 2]) {
       let [sum, count] = [0, 0];
@@ -271,8 +263,24 @@ export class TerrainField {
     return this.heightAt(x, z) - (this.isWreck(x, z) ? WRECK_CM / 100 : 0);
   }
 
-  /** Height of the ground in metres. Points off the map use the nearest edge. */
+  /**
+   * Height of the ground in metres, or of the sandbags there. Points off the map
+   * use the nearest edge.
+   */
   heightAt(x: number, z: number): number {
+    return this.#groundAt(x, z) + (this.#bare ? 0 : this.#walls.topAt(x, z));
+  }
+
+  /** The low wall that somebody at a point can get behind, if there is one. */
+  wallNear(x: number, z: number): { way: number; away: number; high: number } | undefined {
+    const there = this.#walls.near(x, z);
+    if (!there) return undefined;
+    const way = Math.atan2(there.x - x, z - there.z);
+    const high = this.heightAt(there.x, there.z) - this.heightAt(x, z);
+    return { way, away: there.away, high };
+  }
+
+  #groundAt(x: number, z: number): number {
     if (this.size === 0) return 0;
     const cell = (v: number) => Math.min(this.size - 1, Math.max(0, Math.floor(v)));
     const [cx, cz] = [cell(x), cell(z)];

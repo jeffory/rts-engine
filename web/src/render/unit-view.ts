@@ -660,6 +660,7 @@ function situation(
     pinned: isPinned(packed),
     working: isWorking(packed),
     dugIn: field.dugAt(x, z) > DUG_IN_M,
+    cover: field.wallNear(x, z),
     gun: gunIn(state),
     gunUp: gunUpIn(state),
     rests: isResting(state),

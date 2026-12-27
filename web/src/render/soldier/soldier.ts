@@ -1,13 +1,14 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
 import { Gun } from "../../sim/snapshot.ts";
-import type { Actor, Ledge, Situation, Step } from "../figures.ts";
+import type { Actor, Cover, Ledge, Situation, Step } from "../figures.ts";
 import * as barrels from "./barrels.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
 import type { Rig } from "./rig.ts";
 import * as throwMoves from "./throw-moves.ts";
+import * as wallMoves from "./wall-moves.ts";
 
 type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
 type Doing =
@@ -25,6 +26,8 @@ type Doing =
   /** Sets a gun up or packs it up. */
   | "mount"
   | "ready"
+  /** Shoots over a low wall. They can also hide behind one. */
+  | "over"
   | OnLedge;
 /** How they hide on the ledge: on their feet, or sitting there with the legs over the side or not. */
 type Hiding = "crouch" | "sit" | "along";
@@ -52,6 +55,12 @@ const [READY_SECONDS, RISE_SECONDS] = [0.2, 0.5];
 const [TURN_RATE, TURN_SHARE] = [6, 9];
 /** How far from the wall they may look when they get up there. */
 const FACES_WALL = 0.5;
+/** A low wall this far to the side of where they look, in radians, is no good to them. */
+const [IN_FRONT, STAYS_IN_FRONT] = [1.1, 1.3];
+/** Whoever is further away shoots over those who are on their knees at the wall. */
+const FIRST_ROW_M = 1.6;
+/** How long whoever is pinned behind one stays up after a shot. */
+const PEEKS_SECONDS = 0.9;
 /** How far whoever shoots without looking turns away from the target. */
 const ASIDE = 0.8;
 /** How fast the weapon goes from one target to the next, in radians per second. */
@@ -73,6 +82,7 @@ const alike = (a: moves.Stance, b: moves.Stance): boolean =>
   a === b || (typeof a === "object" && typeof b === "object");
 
 const { throwing, toss } = throwMoves;
+const NO_COVER: Cover = { way: 0, away: 9, high: 0 };
 
 export class Soldier implements Actor<Pose> {
   readonly #id: number;
@@ -109,6 +119,8 @@ export class Soldier implements Actor<Pose> {
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;
+  /** The low wall that they are behind. */
+  #cover: Cover | undefined;
   #rises = false;
   #hiding: Hiding = "crouch";
   #suppressed = false;
@@ -187,6 +199,7 @@ export class Soldier implements Actor<Pose> {
     this.#dugIn = around.dugIn;
     this.#gunUp = around.gunUp;
     const stance = this.#stanceIn(around);
+    this.#cover = this.#behind(around);
     const doing = this.#choose(around, aimed, stance);
     // From setting up to ready, the gun only goes further up. That is no change.
     const same = isAtGun(doing)
@@ -200,7 +213,8 @@ export class Soldier implements Actor<Pose> {
       const down = doing === "prone" || doing === "crawl" || flat;
       const lies = last !== undefined && down !== liesDown(last);
       this.#change = lies ? LIE_SECONDS : doing === "aim" ? AIM_SECONDS : CHANGE_SECONDS;
-      if (doing === "brace" || doing === "blind") this.#change = UP_SECONDS;
+      const comesUp = doing === "over" && this.#doing === "hide";
+      if (doing === "brace" || doing === "blind" || comesUp) this.#change = UP_SECONDS;
       if (doing === "throw") this.#change = lies ? RISE_SECONDS : READY_SECONDS;
     }
     [this.#doing, this.#stance] = [doing, stance];
@@ -209,6 +223,13 @@ export class Soldier implements Actor<Pose> {
       const stride = doing === "crawl" ? moves.CRAWL_STRIDE : moves.strideAt(this.#speed);
       this.#phase += moved / stride;
     }
+  }
+
+  /** The wall between them and whoever they look at. */
+  #behind({ cover, heading, ledge, dugIn }: Situation): Cover | undefined {
+    if (!cover || ledge || dugIn || this.#manner.planted) return undefined;
+    const most = this.#cover ? STAYS_IN_FRONT : IN_FRONT;
+    return Math.abs(wrap(cover.way - heading)) < most ? cover : undefined;
   }
 
   /** How they would handle a gun here. */
@@ -241,6 +262,10 @@ export class Soldier implements Actor<Pose> {
       return pinned && handles === "ready" ? "prone" : handles;
     }
     if (throws) return !this.#moving ? "throw" : suppressed || pinned ? "duck" : "run";
+    if (this.#cover && !this.#moving && (pinned || !working)) {
+      if (pinned) return this.#shot.ago < PEEKS_SECONDS ? "over" : "hide";
+      if (suppressed || (aimed && this.#cover.away < FIRST_ROW_M)) return "over";
+    }
     if (pinned && !dugIn) return this.#moving ? "crawl" : "prone";
     if (this.#moving) return suppressed || pinned ? "duck" : "run";
     if (pinned) return "huddle";
@@ -283,6 +308,11 @@ export class Soldier implements Actor<Pose> {
 
   #facing(heading: number): number | undefined {
     if (this.#doing === "throw") return this.#thrownTo;
+    if (this.#cover && this.#doing === "hide") {
+      const { way } = this.#cover;
+      const off = wrap(heading - way);
+      return way + (TURN / 4) * (off > 0 || (off === 0 && this.#id % 2 === 0) ? 1 : -1);
+    }
     if (!this.#ledge) return undefined;
     const { wall, climbed } = this.#ledge;
     if (climbed === 0) return this.#facingOnFloor(heading, wall);
@@ -359,7 +389,10 @@ export class Soldier implements Actor<Pose> {
         return ledgeMoves.brace(rig, manner, moment, this.#suppressed);
       case "blind":
         return this.#atBank({ ...ledgeMoves.blind(rig, manner, moment), bipod: up });
+      case "over":
+        return wallMoves.over(rig, manner, this.#cover ?? NO_COVER, moment);
       case "hide": {
+        if (this.#cover) return wallMoves.hide(rig, manner, seconds, this.#id % 2 === 0);
         const p =
           this.#hiding === "crouch"
             ? ledgeMoves.crouch(rig, manner, seconds)

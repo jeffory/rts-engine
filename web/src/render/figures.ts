@@ -22,6 +22,8 @@ export interface Situation {
   dugIn: boolean;
   /** For those who are in a trench that has one, even if they are on the floor. */
   ledge?: Ledge | undefined;
+  /** A low wall that they can get behind. */
+  cover?: Cover | undefined;
   /** What it does with a gun that has to be set up, and how far that is, from 0 to 1. */
   gun: Gun;
   gunUp: number;
@@ -31,6 +33,14 @@ export interface Situation {
   ground: (right: number, ahead: number) => number;
   /** How far it was moved in the picture since the last frame, in metres. */
   went?: { x: number; z: number };
+}
+
+export interface Cover {
+  /** The way to it, in the same terms as `heading`. */
+  way: number;
+  /** Metres to its middle, and from their feet to its top. */
+  away: number;
+  high: number;
 }
 
 export interface Ledge {

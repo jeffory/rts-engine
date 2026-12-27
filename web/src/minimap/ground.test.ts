@@ -100,6 +100,18 @@ describe("the ground on the minimap", () => {
     expect(at(70, 75)).toBeLessThan(180);
   });
 
+  test("shows low walls less strongly than trenches, and no hill below them", async () => {
+    const line = [
+      [1000, 4850],
+      [8000, 4850],
+    ];
+    const { field } = await simulate({ size_m: 96, low_walls: [line] });
+    const map = paint(field);
+    expect(clear(map, field.index(40, 48))).toBeGreaterThan(150);
+    expect(clear(map, field.index(40, 48))).toBeLessThan(200);
+    for (const z of [46, 47, 49, 50]) expect(clear(map, field.index(40, z))).toBe(0);
+  });
+
   test("after a change only the cells in it are painted, and none is missed", async () => {
     const { sim, field } = await simulate({ base: "broken_ridge" });
     const contours = new Contours();

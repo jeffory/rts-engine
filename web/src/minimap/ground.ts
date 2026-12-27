@@ -28,6 +28,12 @@ const TONES: Readonly<Record<number, number>> = {
   [Surface.Masonry]: 0.9,
   [Surface.Scorched]: 0.22,
   [Surface.Wreck]: 0.45,
+  [Surface.LowWall1]: 0.3,
+  [Surface.LowWall2]: 0.5,
+  [Surface.LowWall3]: 0.7,
+  [Surface.BrokenWall0]: 0.14,
+  [Surface.BrokenWall1]: 0.3,
+  [Surface.BrokenWall2]: 0.5,
 };
 /** A hole this deep is the clearest that a crater gets, by so much. */
 const DEEP_CM = 200;

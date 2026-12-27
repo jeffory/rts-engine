@@ -8,6 +8,7 @@ import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
 import { Ledges } from "./ledges.ts";
 import { RangeField } from "./range-field.ts";
+import { sackGeometry } from "./sack.ts";
 import { SeenGround } from "./seen-ground.ts";
 import { SmokeField } from "./smoke/field.ts";
 import { detailTexture, soilMaterial } from "./soil.ts";
@@ -42,6 +43,7 @@ export class TerrainView {
   });
   readonly #tuft = tuftGeometry();
   readonly #pebble = stoneGeometry();
+  readonly #sack = sackGeometry();
   #size = 0;
   #sent = 0;
   #shown = 0;
@@ -98,6 +100,7 @@ export class TerrainView {
     grass.receiveShadow = true;
     specks.add(shadowed(new THREE.Mesh(wood, this.wood)), grass);
     specks.add(shadowed(instances(this.#pebble, this.#stone, none)));
+    specks.add(shadowed(instances(this.#sack, this.wood, none, new Float32Array(3))));
     for (const speck of specks.children) speck.frustumCulled = false;
     return specks;
   }
@@ -159,6 +162,10 @@ export class TerrainView {
     const grass = instances(this.#tuft, this.#straw, mesh.grass);
     grass.receiveShadow = true;
     chunk.group.add(grass, shadowed(instances(this.#pebble, this.#stone, mesh.stones)));
+    const { place, tone } = mesh.sacks;
+    if (place.length > 0) {
+      chunk.group.add(shadowed(instances(this.#sack, this.wood, place, tone)));
+    }
 
     const { x0, z0 } = chunkArea(mesh.chunk, this.#size);
     const height = ground.boundingSphere?.center.y ?? 0;
@@ -175,10 +182,12 @@ function instances(
   shape: THREE.BufferGeometry,
   material: THREE.Material,
   matrices: Float32Array,
+  tones?: Float32Array,
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(shape, material, 0);
   mesh.count = matrices.length / 16;
   mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+  if (tones) mesh.instanceColor = new THREE.InstancedBufferAttribute(tones, 3);
   mesh.visible = mesh.count > 0;
   return mesh;
 }

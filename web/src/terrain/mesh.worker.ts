@@ -28,7 +28,7 @@ function rebuild(): void {
   self.postMessage(batch, { transfer: chunks.flatMap(buffersOf) });
 }
 
-function buffersOf({ ground, timber, ledge, grass, stones }: ChunkMesh): ArrayBuffer[] {
-  const arrays = [...Object.values(ground), ...Object.values(timber), ledge, grass, stones];
-  return arrays.map((array) => array.buffer);
+function buffersOf({ ground, timber, ledge, grass, stones, sacks }: ChunkMesh): ArrayBuffer[] {
+  const parts = [ground, timber, sacks].flatMap((part) => Object.values(part));
+  return [...parts, ledge, grass, stones].map((array) => array.buffer);
 }

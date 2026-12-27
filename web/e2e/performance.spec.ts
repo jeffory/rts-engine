@@ -239,6 +239,7 @@ for (const [scenario, met, how] of [
   ["big-battle", 280, "in fog"],
   // Beside each bar there are stripes then.
   ["big-battle-seen", 330, "where all are veterans"],
+  ["big-battle-obstacles", 330, "over all that both sides may lay"],
 ] as const) {
   test(`a battle of 400 drops no frames while shells tear up the ground, ${how}`, async ({
     page,
@@ -258,6 +259,8 @@ for (const [scenario, met, how] of [
     const striped = await page.evaluate(
       () => window.rts?.bars().filter(({ level }) => level > 1).length ?? 0,
     );
+    const programs = () => page.evaluate(() => window.rts?.cost().programs);
+    const compiled = await programs();
     await page.evaluate(() => window.rts?.resume());
     const fighting = await frameGaps(page, 12_000);
     const { after, tickMs, lookMs, tick } = await page.evaluate(() => {
@@ -273,6 +276,7 @@ for (const [scenario, met, how] of [
     expect(tick).toBeGreaterThan(640);
     expect(fighting.late).toBe(0);
     expect(fighting.frames).toBeGreaterThan(696);
+    expect(await programs(), "a shader was compiled in the battle").toBe(compiled);
   });
 }
 
