@@ -15,6 +15,16 @@ const select = (page: Page, ...units: number[]) =>
 const smoke = (page: Page) => page.evaluate(() => window.rts?.smoke());
 const smokeAt = (page: Page, x: number, z: number) =>
   page.evaluate(([x, z]) => window.rts?.smokeAt(x, z), [x, z] as const);
+/** What was heard of smoke so far, and how loud it hisses now. */
+const sounds = (page: Page) =>
+  page.evaluate(() => {
+    const { heard, loops } = window.rts?.sounds() ?? {};
+    return {
+      thrown: heard?.throw ?? 0,
+      popped: heard?.["smoke-pop"] ?? 0,
+      hiss: loops?.["smoke-hiss"] ?? 0,
+    };
+  });
 const sign = (page: Page) => page.locator("#sign");
 const button = (page: Page) => page.getByRole("button", { name: "Lay smoke" });
 const countdown = (page: Page) => page.locator(".order .wait");
@@ -24,6 +34,14 @@ async function battlefield(page: Page): Promise<string[]> {
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 172, distance: 90, heading: 0 }));
   await cameraStill(page);
   return problems;
+}
+
+/** All sounds are there, and the page may play them. */
+async function listening(page: Page): Promise<void> {
+  await page.keyboard.press("KeyH");
+  await expect
+    .poll(() => page.evaluate(() => window.rts?.sounds()))
+    .toMatchObject({ state: "running", loading: 0, missing: [] });
 }
 
 async function pointAt(page: Page, x: number, z: number): Promise<{ x: number; y: number }> {
@@ -183,6 +201,64 @@ test("smoke of the enemy is known to those who see it, and to nobody else", asyn
   expect(await smoke(page)).toMatchObject({ known: [], drawn: [] });
   expect((await smokeAt(page, 120, 100))?.inside).toBeLessThan(-7);
   expect(problems).toEqual([]);
+});
+
+test("smoke is heard from the throw until it has come out, but not in a pause or another battle", async ({
+  page,
+}) => {
+  const problems = await battlefield(page);
+  await listening(page);
+  await page.evaluate(
+    (unit) => window.rts?.command(0, { smoke: { units: [unit], at_cm: [14_000, 16_000] } }),
+    RIGHT,
+  );
+  await page.evaluate(() => window.rts?.resume());
+  await expect
+    .poll(async () => (await sounds(page)).thrown, { timeout: 15_000, intervals: [50] })
+    .toBeGreaterThan(0);
+  expect((await sounds(page)).popped, "it is still in the air").toBe(0);
+  await expect.poll(async () => (await sounds(page)).popped).toBeGreaterThan(0);
+  const hiss = async () => (await sounds(page)).hiss;
+  await expect.poll(hiss).toBeGreaterThan(0);
+  await page.evaluate(() => window.rts?.pause());
+  await expect.poll(hiss).toBe(0);
+  await page.evaluate(() => window.rts?.resume());
+  await expect.poll(hiss).toBeGreaterThan(0);
+
+  await page.evaluate(() => window.rts?.load("take-the-gap"));
+  await page.evaluate(() => window.rts?.resume());
+  await expect.poll(hiss).toBe(0);
+  await page.waitForTimeout(1000);
+  expect(await sounds(page)).toEqual({ thrown: 0, popped: 0, hiss: 0 });
+  expect(problems).toEqual([]);
+});
+
+test("smoke of the enemy is only heard where it is seen, and their throws never", async ({
+  page,
+}) => {
+  for (const fog of [true, false]) {
+    const problems = await openAt(page, "take-the-gap", 1, { fog });
+    await listening(page);
+    await page.evaluate(async () => {
+      // Behind the gap, where nobody of ours can look. The camera can.
+      window.rts?.camera({ x: 120, z: 100, distance: 50, heading: 0 });
+      await window.rts?.command(1, {
+        smoke: { units: [1], at_cm: [12_000, 10_000], towards_cm: [12_000, 0] },
+      });
+      await window.rts?.resume(2);
+    });
+    const spread = async () => (await smokeAt(page, 120, 100))?.inside ?? 0;
+    if (fog) {
+      await page.waitForFunction(() => (window.rts?.state().tick ?? 0) > 200);
+      expect(await sounds(page)).toEqual({ thrown: 0, popped: 0, hiss: 0 });
+    } else {
+      await expect.poll(async () => (await sounds(page)).popped).toBeGreaterThan(0);
+      await expect.poll(async () => (await sounds(page)).hiss).toBeGreaterThan(0);
+      await expect.poll(spread).toBeGreaterThan(1);
+      expect((await sounds(page)).thrown).toBe(0);
+    }
+    expect(problems).toEqual([]);
+  }
 });
 
 test("the countdown on the button has room beside the others", async ({ page }, info) => {

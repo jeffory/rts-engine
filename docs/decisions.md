@@ -679,7 +679,7 @@ Known limits:
 
 **A shot begins within 6 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
 
-**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 89 files have 1.7 MB in all, and are loaded once the battle is on the screen.
+**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 96 files have 1.8 MB in all, and are loaded once the battle is on the screen.
 
 **Loops hide their seam in the file.** MP3 adds silence at both ends. Each loop file therefore has 0.1 seconds more on either side than is played. Every loop runs twice, half a round apart, once for each ear, so it is wide without a second channel.
 
@@ -1681,7 +1681,11 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **On the minimap smoke is a pale disc.** It has no line and lies below all marks. It shows the same clouds as the field does.
 
-**Throwing, bursting and hissing are silent for now.** None of the recordings fit. A mortar that fires smoke is heard, and so is a dull thud where it comes down.
+**Smoke is heard: the throw, a dull thud, the pop and then a hiss.** The throw is heard as it leaves the hand, and only from our own units, because the page is told of no other. The rest goes by the clouds that the player knows of. A cloud of others pops only if it is seen while it is still small. If it is found while it spreads, it hisses without a pop. If it stands already, it is silent, because nobody can tell since when. So nothing that is heard tells of smoke that is not seen.
+
+**All clouds together are one loop that goes round silently from the start,** like the engines. A recording for each cloud would have needed a voice each, for eight seconds, and would have had to be stopped in a pause, in another battle and when the smoke goes out of sight. This way each cloud only says ten times a second how loud it is, and ends by saying nothing. Many of them come close to the level of the loop but never past it: ten hissing at once measure 3 dB less than one rifle and 6 dB less than two squads that fire.
+
+**A hiss is at its loudest for 2.5 seconds, as long as the smoke spreads, and is gone after eight.** The cloud stays for more than twenty, but whatever made it is empty by then. These are seconds of the battle, so a faster one hisses for a shorter time.
 
 **Whoever looks again after a change follows only the rays that go through it.** A cloud spreads and goes in 18 steps, and after each one everybody within reach looked at all their ground again. A crater did the same. Each cell belongs to one ray, so all others can stay as they were. In the battle of 400 with eight screens, a look while smoke spreads or goes took 18.0 ms (median, natively) and 22.0 at most. Now it takes 1.5 and 5.5. In the worker of the page, with the picture that it draws of it, that is 10.7 instead of 30, and 36 at most instead of 75. Without smoke the slowest twentieth fell from 14.1 to 1.2 natively, which is the craters. Smoke that only stands costs nothing, as nobody has to look again. To spread the looks over several ticks was the alternative, but then ground behind new smoke would stay lit for a moment.
 

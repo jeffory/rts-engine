@@ -16,6 +16,7 @@ import { LoopLevels } from "./loop-levels.ts";
 import { type Heard, Mixer } from "./mixer.ts";
 import { ALERT_SOUNDS, PageCues } from "./page-cues.ts";
 import { Recordings } from "./recordings.ts";
+import { SmokeCues } from "./smoke-cues.ts";
 import { type Bus, Speaker, VOICES } from "./speaker.ts";
 import { Volume } from "./volume.ts";
 
@@ -41,6 +42,7 @@ export class Sound {
   readonly #ear = new Ear();
   readonly #loops = new LoopLevels();
   readonly #cues: BattleCues;
+  readonly #smoke: SmokeCues;
   readonly #answers = new PageCues((sound) => this.#answer(sound));
   readonly #mixers: Record<Bus, Mixer>;
   /** How often each sound was heard in this battle. */
@@ -72,10 +74,18 @@ export class Sound {
         if (this.#counting && this.#ear.listen(x, z)) this.#loops.add(loop, this.#ear, speed);
       },
     );
+    this.#smoke = new SmokeCues(
+      (sound, x, z) => this.#say(sound, x, z, 0, 1),
+      (x, z, level) => {
+        if (!this.#counting || !this.#ear.listen(x, z)) return;
+        const { gain, pan } = this.#ear;
+        this.#loops.add("smoke-hiss", { gain: gain * level, pan }, 0);
+      },
+    );
     this.volume.watch(() => this.#adjust());
     player.ordered = (action) => this.#answers.ordered(action);
     player.refused = () => this.#answer("ui-refused");
-    // Only the thud. There is no recording of what it does next.
+    player.smoke.thrown = (x, z) => this.#say("throw", x, z, 0, 1);
     player.smoke.landed = (x, z) => this.#say("impact", x, z, 0, 1);
     battle.happened = (what) => this.#answer(`ui-${what}`);
     alerts.raised = (kind) => this.#answer(ALERT_SOUNDS[kind]);
@@ -108,6 +118,7 @@ export class Sound {
     if (this.#counting) this.#loops.begin();
     this.#cues.take(events);
     this.#cues.frame(playback.frame, elapsed, this.#player.structures.all);
+    this.#smoke.frame(this.#player.smoke.clouds, elapsed);
     if (this.#counting) this.#setLoops(now);
   }
 
@@ -138,6 +149,7 @@ export class Sound {
     this.#info = this.#sim.info;
     this.#cues.info = this.#sim.info;
     this.#cues.clear();
+    this.#smoke.clear();
     this.#answers.clear();
     this.#heard.clear();
     this.#hush();

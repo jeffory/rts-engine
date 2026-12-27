@@ -64,7 +64,10 @@ export class Smoke {
     });
     this.#throws = new Throws({
       swing: (entity, bearing) => view.units.throw(entity, bearing),
-      hurl: (entity, from, to, seconds) => view.hurl(entity, from, to, seconds),
+      hurl: (entity, from, to, seconds) => {
+        view.hurl(entity, from, to, seconds);
+        this.thrown(from.x, from.z);
+      },
       pop: ({ x, z }, wide) => {
         view.effects.pop(x, z, wide);
         this.landed(x, z);
@@ -72,6 +75,8 @@ export class Smoke {
     });
   }
 
+  /** Told where it has just left somebody's hand. */
+  thrown: (x: number, z: number) => void = () => {};
   /** Told where some has just come down. */
   landed: (x: number, z: number) => void = () => {};
 

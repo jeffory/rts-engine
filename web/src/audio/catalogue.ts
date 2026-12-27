@@ -37,6 +37,8 @@ export const SOUNDS = {
   slash: kind(0.6, 4, 1.2, 0.06, 0.1),
   "creature-death": kind(0.6, 3, 1.3, 0.08, 0.1),
   fall: kind(0.4, 3, 1, 0.15, 0.08),
+  throw: kind(0.45, 2, 0.8, 0.15, 0.08),
+  "smoke-pop": kind(0.7, 3, 1.6, 0.12, 0.08),
   "ui-select": kind(0.8, 1, 1, 0.03, 0.03),
   "ui-order": kind(0.75, 1, 1, 0.03, 0.03),
   "ui-refused": kind(0.5, 1, 1, 0.1, 0),
@@ -64,6 +66,7 @@ export const LOOPS = {
   "engine-heavy": { level: 0.4, seconds: 8, full: 5 },
   scuttle: { level: 0.3, seconds: 8, full: 7 },
   wind: { level: 0.16, seconds: 16, full: 0 },
+  "smoke-hiss": { level: 0.3, seconds: 6, full: 0 },
 } as const satisfies Record<string, LoopKind>;
 
 export type LoopName = keyof typeof LOOPS;

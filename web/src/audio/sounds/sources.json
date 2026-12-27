@@ -252,6 +252,24 @@
       "seconds": 4,
       "seed": 7001,
       "prompt": "An armoured vehicle is destroyed. A hard explosion with tearing metal, then pieces of steel plate clattering to the ground. Outdoors. No voices."
+    },
+    "p-throw-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8101,
+      "prompt": "A soldier throws a grenade by hand, six separate times with pauses. A fast swish of a sleeve of heavy cloth, a short rustle of webbing and gear. Close, dry, outdoors. No voice, no breath, no footsteps."
+    },
+    "p-smoke-pop-3": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8202,
+      "prompt": "Five separate dull low thumps, each followed at once by a soft puff of gas, with long pauses. Like a small charge opening a metal canister on dry earth. Round, muffled, short. No sharp crack, no voices."
+    },
+    "p-smoke-hiss-3": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8202,
+      "prompt": "Constant strong hiss of pressurised gas escaping from a narrow metal nozzle. Dense airy hiss, the same level from beginning to end. No bang, no rumble, no voices, no music."
     }
   },
   "sounds": {
@@ -800,6 +818,42 @@
       "loud": -19,
       "fade": 1.4,
       "filter": "lowshelf=f=90:g=-6"
+    },
+    "throw-1": {
+      "take": "p-throw-1",
+      "from": 4.415,
+      "seconds": 0.3,
+      "loud": -25
+    },
+    "throw-2": {
+      "take": "p-throw-1",
+      "from": 7.837,
+      "seconds": 0.3,
+      "loud": -25
+    },
+    "throw-3": {
+      "take": "p-throw-1",
+      "from": 1.808,
+      "seconds": 0.3,
+      "loud": -25
+    },
+    "smoke-pop-1": {
+      "take": "p-smoke-pop-3",
+      "from": 2.911,
+      "seconds": 1.3,
+      "loud": -23
+    },
+    "smoke-pop-2": {
+      "take": "p-smoke-pop-3",
+      "from": 7.684,
+      "seconds": 1.1,
+      "loud": -23
+    },
+    "smoke-pop-3": {
+      "take": "p-smoke-pop-3",
+      "from": 5.167,
+      "seconds": 0.5,
+      "loud": -23
     }
   },
   "loops": {
@@ -825,6 +879,12 @@
       "take": "e-wind",
       "from": [0],
       "seconds": 16,
+      "loud": -23
+    },
+    "smoke-hiss": {
+      "take": "p-smoke-hiss-3",
+      "from": [0.6],
+      "seconds": 6,
       "loud": -23
     }
   }
