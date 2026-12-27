@@ -2,6 +2,7 @@
 //! themselves. Each works without the other.
 
 use super::{Order, World};
+use crate::command::PlayerId;
 use crate::fx::Fx;
 use crate::structure::{Structure, StructureId};
 use alloc::vec::Vec;
@@ -35,6 +36,28 @@ impl World {
     pub(super) fn is_spoken_for(&self, unit: usize) -> bool {
         let mut orders = self.units[unit].orders.iter();
         self.is_used_up(unit) && orders.any(|order| matches!(order, Order::Build { .. }))
+    }
+
+    /// The plans that somebody was to turn into. Call it before another order.
+    pub(super) fn plans_of(&self, unit: usize) -> Vec<StructureId> {
+        let orders = self.units[unit].orders.iter();
+        let plans = orders.filter_map(|order| match order {
+            Order::Build { structure, .. } if self.is_used_up(unit) => Some(*structure),
+            _ => None,
+        });
+        plans.collect()
+    }
+
+    /// Gives up what nobody goes to any more, if it has not been begun.
+    pub(super) fn drop_plans(&mut self, player: PlayerId, plans: &[StructureId]) {
+        for &id in plans {
+            let begun = self.structure(id).is_none_or(|s| s.health > Fx::ZERO);
+            let mut orders = self.units.iter().flat_map(|unit| &unit.orders);
+            let goes = |o: &Order| matches!(o, Order::Build { structure, .. } if *structure == id);
+            if !begun && !orders.any(goes) {
+                self.abandon_structure(player, id);
+            }
+        }
     }
 
     /// Takes a unit off the map that has become a part of something else.
@@ -217,6 +240,29 @@ mod tests {
             burrow(&mut w, &[mother], NEXT, false),
             "but it can go there"
         );
+        let kind = w.data().find_structure("burrow").unwrap();
+        let plans = w.structures().iter().filter(|s| s.kind == kind);
+        assert_eq!(plans.count(), 1, "instead of the other place");
+        assert_eq!(supplies(&w, THEM), left, "for the same price");
+    }
+
+    #[test]
+    fn a_plan_that_somebody_else_still_goes_to_is_not_given_up() {
+        const NEXT: [i32; 2] = [9_800, 4_200];
+        let mut w = calm();
+        w.pay_back(THEM, 100);
+        let first = unit(&w, THEM, "mother");
+        let second = spawn(&mut w, 1, "mother", [9_000, 2_000]);
+        assert!(burrow(&mut w, &[first], PLACE, false));
+        let plan = structure(&w, THEM, "burrow").unwrap().id;
+        let join = Action::ResumeBuilding {
+            units: vec![second],
+            structure: plan,
+            queue: false,
+        };
+        assert!(w.apply(THEM, &join));
+        assert!(burrow(&mut w, &[first], NEXT, false));
+        assert!(w.structures().iter().any(|s| s.id == plan));
     }
 
     #[test]

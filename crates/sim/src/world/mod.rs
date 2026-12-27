@@ -758,11 +758,13 @@ impl World {
                     return false;
                 };
                 let units = self.who_builds(units, structure, *queue);
+                let before: Vec<_> = units.iter().flat_map(|&i| self.plans_of(i)).collect();
                 self.give(&units, *queue, |_| Order::Build {
                     structure,
                     mends: false,
                     over: Added(None),
                 });
+                self.drop_plans(player, &before);
                 true
             }
             Action::ResumeBuilding {

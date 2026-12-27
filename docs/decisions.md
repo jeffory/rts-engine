@@ -2399,6 +2399,8 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **Whoever turns into a building does so once.** Several brood carriers can be selected together, and each new nest goes to one that is not on its way to another. With Shift there has to be one like that, or the order is refused before anything is paid. Before, the nearest one was sent every time, and the first nest stayed a plan that was paid for.
 
+**A brood carrier that is sent to another place gives up the first one,** and its price comes back. It can only turn into one nest, so nobody would ever come to the other. The plan stays if somebody else still goes there. Engineers keep all their plans, as they can build one after the other.
+
 **Falling back is something that a kind of unit can be without** (`falls_back` in `units.json`). The swarm does not hide and gets no new people at the edge of the map, so an order to run there would only take it out of the fight. It would run no faster than it always does.
 
 ## Things to remember
