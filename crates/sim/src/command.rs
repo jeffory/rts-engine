@@ -93,6 +93,14 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Throws a grenade at a place. The rest is as with smoke. Nobody throws one
+    /// where it would hurt somebody of their own side.
+    Grenade {
+        units: Vec<UnitId>,
+        at_cm: [i32; 2],
+        #[serde(default)]
+        queue: bool,
+    },
     Stop {
         units: Vec<UnitId>,
     },

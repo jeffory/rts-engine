@@ -174,6 +174,7 @@ impl World {
         let mut harm = Harm::default();
         self.land_shells(&mut harm);
         self.burst_grenades(&mut harm);
+        self.throw_by_themselves();
         self.set_off_mines(&mut harm);
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);

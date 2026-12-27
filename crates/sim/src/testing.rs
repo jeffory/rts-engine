@@ -205,6 +205,54 @@ pub mod battle {
         World::new(GameData::from_json(&data).unwrap(), Terrain::flat(128), 1)
     }
 
+    /// The same field for those who throw grenades. Of the units in the test data
+    /// nobody does, as the tests of other things count those.
+    pub fn throwing_range() -> World {
+        range_on(Terrain::flat(128))
+    }
+
+    pub fn range_on(ground: Terrain) -> World {
+        const THROWERS: &str = r#""throwers": {
+            "members": 8, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
+            "suppressible": true, "weapons": [["rifle", 8]], "can_garrison": true,
+            "clears": {
+                "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
+                "walls_percent": 50, "frame_percent": 75,
+                "reload_percent": 40, "surprise_ms": 1000
+            },
+            "grenades": {
+                "weapon": "grenade", "wait_s": 45, "fuse_ms": 1500, "notice_ms": 300,
+                "least": 3, "crowd": 5,
+                "inside": {
+                    "fuse_ms": 2000, "damage": 70, "damage_spread": 40, "suppression": 250,
+                    "daze_ms": 2000
+                }
+            }
+        }, "truck": {"#;
+        const GRENADE: &str = r#""grenade": {
+            "range_cm": 2500, "near_percent": 100, "far_percent": 100, "reload_ms": 1000,
+            "damage": 100, "penetration": 4, "suppression": 250,
+            "blast": {
+                "radius_cm": 300, "crater_radius_cm": 0, "crater_depth_cm": 0,
+                "cover_percent": 60
+            },
+            "lob": { "shell_cm_s": 1600, "scatter_cm": 100 }
+        }, "claws": {"#;
+        let data = DATA.replace(r#""truck": {"#, THROWERS);
+        let data = data.replace(r#""claws": {"#, GRENADE);
+        World::new(GameData::from_json(&data).unwrap(), ground, 1)
+    }
+
+    pub fn throw(w: &mut World, units: &[UnitId], at_cm: [i32; 2], queue: bool) -> bool {
+        let action = Action::Grenade {
+            units: units.to_vec(),
+            at_cm,
+            queue,
+        };
+        w.apply(w.units()[usize::from(units[0].0)].owner, &action)
+    }
+
     pub fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {
         let kind = w.data().find_unit(kind).unwrap();
         w.spawn_unit(PlayerId(player), kind, Vec2::from_cm(at))

@@ -1,0 +1,66 @@
+{
+  "name": "grenade-dodged",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [95, 100],
+  "ticks": 160,
+  "map": {
+    "size_m": 256,
+    "ridges": [
+      {
+        "line_cm": [[6000, 11750], [19000, 11750]],
+        "height_cm": 700,
+        "width_cm": 500,
+        "flank_cm": 200
+      }
+    ],
+    "trenches": [[[8000, 12800], [11600, 12800]]]
+  },
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [9800, 12800] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [15800, 12800] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [9000, 10900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [9800, 10900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [10600, 10900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [15000, 10900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [15800, 10900] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [16600, 10900] }
+  ],
+  "commands": [
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [2], "at_cm": [9800, 12800] } }
+    },
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [3], "at_cm": [9800, 12800] } }
+    },
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [4], "at_cm": [9800, 12800] } }
+    },
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [5], "at_cm": [15800, 12800] } }
+    },
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [6], "at_cm": [15800, 12800] } }
+    },
+    {
+      "tick": 40,
+      "player": 1,
+      "action": { "grenade": { "units": [7], "at_cm": [15800, 12800] } }
+    }
+  ],
+  "assertions": [
+    { "alive": { "units": [0], "min": 7 } },
+    { "alive": { "units": [1], "min": 6 } },
+    { "units_near": { "units": [0], "at_cm": [9800, 12800], "radius_cm": 1200 } }
+  ]
+}

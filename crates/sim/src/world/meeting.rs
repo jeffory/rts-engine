@@ -364,11 +364,14 @@ impl Entity {
     /// Whether it is on its way to somewhere else than where its unit's route
     /// leads.
     pub(super) fn leaves_route(&self) -> bool {
-        self.makes_way() || self.lets_others_past()
+        self.makes_way() || self.lets_others_past() || self.is_dodging()
     }
 
     /// Where it drives or walks to now.
     pub(super) fn heads_for(&self) -> Option<Vec2> {
+        if let Some(away) = self.dodges.0 {
+            return Some(away.at);
+        }
         self.goal
             .map(|goal| self.lets_past.0.map_or(goal, |waits| waits.at))
     }

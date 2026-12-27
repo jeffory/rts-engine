@@ -447,8 +447,10 @@ impl GameData {
             let smoke = smoke.map_err(|e| format!("unit data: {name}: {e}"))?;
             let clears = def.clears.map(ClearsKind::new).transpose();
             let clears = clears.map_err(|e| format!("unit data: {name}: {e}"))?;
-            let grenades = def.grenades.map(GrenadesKind::new).transpose();
-            let grenades = grenades.map_err(|e| format!("unit data: {name}: {e}"))?;
+            let grenades = def.grenades.map(|g| GrenadesKind::new(g, &weapons));
+            let grenades = grenades
+                .transpose()
+                .map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),

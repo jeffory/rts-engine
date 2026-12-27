@@ -1,0 +1,22 @@
+{
+  "name": "grenade-pinned",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [75, 100],
+  "ticks": 1500,
+  "map": { "size_m": 256, "trenches": [[[11000, 12800], [14600, 12800]]] },
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [12800, 6000] },
+    { "player": 0, "kind": "machine_gun_squad", "at_cm": [12800, 7300] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [12800, 12800] }
+  ],
+  "commands": [
+    {
+      "tick": 20,
+      "player": 0,
+      "action": { "move": { "units": [1], "to_cm": [12800, 7200], "attack": true } }
+    },
+    { "tick": 300, "player": 0, "action": { "move": { "units": [0], "to_cm": [12800, 10600] } } }
+  ],
+  "assertions": [{ "destroyed": { "units": [2] } }, { "alive": { "units": [0], "min": 2 } }]
+}

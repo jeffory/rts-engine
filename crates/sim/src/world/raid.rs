@@ -226,6 +226,11 @@ impl World {
         (at_it || self.storms(unit, target)).then_some(id)
     }
 
+    /// Whether that is so. Then it needs its grenade for that.
+    pub(super) fn is_to_clear(&self, unit: usize) -> bool {
+        self.wants_to_clear(unit).is_some()
+    }
+
     /// Where a unit has to go that is to clear a structure.
     pub(super) fn door_to_clear(&self, unit: usize, target: UnitId) -> Option<Vec2> {
         self.clears_of(unit).filter(|_| self.storms(unit, target))?;
@@ -408,6 +413,7 @@ impl World {
         // Whoever has the door on their right hand.
         let by = self.next_at(unit, door.at(95, 85))?;
         let way = (door.sill - self.entities[by].pos).with_length(Fx::from_cm(TOSS_CM));
+        self.count_out(Load::Grenade, unit);
         self.throw_inside(by, into, door.sill + way)
     }
 
@@ -707,7 +713,8 @@ mod tests {
             "reload_percent": 40, "surprise_ms": 1000
         },
         "grenades": {
-            "wait_s": 45,
+            "weapon": "mortar", "wait_s": 45, "fuse_ms": 1500, "notice_ms": 300, "least": 3,
+            "crowd": 5,
             "inside": {
                 "fuse_ms": 2000, "damage": 70, "damage_spread": 40, "suppression": 250,
                 "daze_ms": 2000

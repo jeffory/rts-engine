@@ -108,6 +108,7 @@ impl World {
                     _ => kind.speed_per_tick,
                 };
                 let beside = beside.and_then(|b| self.pace_beside(b, &self.entities[index]));
+                let dodges = self.entities[index].is_dodging();
                 let mover = Mover {
                     index,
                     grid,
@@ -115,7 +116,7 @@ impl World {
                     route,
                     routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
-                    pace: pace.or(beside).unwrap_or(Fx::MAX),
+                    pace: pace.or(beside).filter(|_| !dodges).unwrap_or(Fx::MAX),
                     pinned: Some(unit).filter(|u| u.pinned && !staying),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
@@ -136,7 +137,7 @@ impl World {
                     ahead,
                     left,
                     arrived,
-                } = if waiting || packing(&index) {
+                } = if waiting && !dodges || packing(&index) {
                     Wish::default()
                 } else {
                     self.wish(&mover, &crowd)
@@ -337,7 +338,7 @@ impl World {
         let close = if mover.steers { PARKED_CM } else { ARRIVED_CM };
         if distance <= Fx::from_cm(close) {
             return Wish {
-                arrived: !me.lets_others_past(),
+                arrived: !me.lets_others_past() && !me.is_dodging(),
                 ..Wish::default()
             };
         }
@@ -399,6 +400,7 @@ impl World {
         if mover
             .pinned
             .is_some_and(|unit| unit.is_danger(me.pos, ahead))
+            || self.walks_into_one(me, ahead)
         {
             return Wish {
                 ahead,
@@ -593,7 +595,7 @@ impl World {
             }
             let out_of_reach = self.is_out_of_reach(i);
             let e = &mut self.entities[i];
-            let waits = e.berth.is_some() || e.lets_others_past();
+            let waits = e.berth.is_some() || e.lets_others_past() || e.is_dodging();
             let Some(goal) = e.goal.filter(|_| !waits) else {
                 continue;
             };

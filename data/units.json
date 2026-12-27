@@ -30,7 +30,12 @@
       "surprise_ms": 900
     },
     "grenades": {
+      "weapon": "grenade",
       "wait_s": 45,
+      "fuse_ms": 1500,
+      "notice_ms": 300,
+      "least": 3,
+      "crowd": 5,
       "inside": {
         "fuse_ms": 2200,
         "damage": 80,

@@ -8,7 +8,8 @@ use crate::terrain::Terrain;
 use crate::trench::{LineKind, Section, lay_out, lay_out_laid, percent, percent_dug, whole_cm};
 use crate::view::View;
 use crate::world::{
-    Entity, Firing, Load, Obstacle, Outcome, Readiness, Route, ThrowPlan, Verdict, World, way_towards,
+    Entity, Firing, Load, Obstacle, Outcome, Readiness, Route, ThrowPlan, Verdict, World,
+    way_towards,
 };
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -294,7 +295,10 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         } => {
             let units: Vec<_> = units.iter().copied().filter(|&unit| owns(unit)).collect();
             let (at, way) = (Vec2::from_cm(*at_cm), way_towards(*at_cm, *towards_cm));
-            if let Some(plan) = world.preview_throw(*what, *player, &units, at, way, *queue) {
+            let walls = known.map(|v| v.structures());
+            let walls = walls.as_deref().unwrap_or(world.structures());
+            let plan = world.preview_throw(*what, *player, &units, at, way, *queue, walls);
+            if let Some(plan) = plan {
                 write_plan(&plan, out);
             }
         }
@@ -444,17 +448,21 @@ fn write_cloud(world: &World, cloud: &Cloud, own: bool, out: &mut Vec<i32>) {
 }
 
 /// The unit that would throw it, and whether it can: 0 if so, 1 if it has to wait,
-/// 2 if it has to stand still first and 3 if it is too far away. If nobody can,
-/// it is whoever could soonest. Then the ticks that it has to wait, which are 0
-/// if it is going to throw some elsewhere first. Then in centimetres where it does
-/// that from, x and z, and how far away from there it can. Last x, z and radius of
-/// each cloud.
+/// 2 if it has to stand still first, 3 if it is too far away, 4 if nobody of it
+/// has a hand free, 5 if it would hurt their own side and 6 if walls are in the
+/// way. If nobody can, it is whoever could soonest. Then the ticks that it has to
+/// wait, which are 0 if it is going to throw some elsewhere first. Then in
+/// centimetres where it does that from, x and z, and how far away from there it
+/// can. Last x, z and radius of each cloud, or of the blast.
 fn write_plan(plan: &ThrowPlan, out: &mut Vec<i32>) {
     let (readiness, ticks) = match plan.readiness {
         Readiness::Ready => (0, 0),
         Readiness::Waits(ticks) => (1, ticks),
         Readiness::Moves => (2, 0),
         Readiness::TooFar => (3, 0),
+        Readiness::Busy => (4, 0),
+        Readiness::OwnSide => (5, 0),
+        Readiness::Walls => (6, 0),
     };
     out.extend([i32::from(plan.unit.0), readiness, ticks as i32]);
     out.extend(plan.from.to_cm());

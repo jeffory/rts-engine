@@ -363,6 +363,14 @@ impl View {
                 what: Thrown::Smoke,
                 ..
             } => self.owns(world, unit),
+            Event::Throw {
+                by,
+                what: Thrown::Grenade,
+                to,
+                ..
+            } if !world.is_known(self.player, by) => {
+                return self.sees_ground(world, to).then(|| whistle(event));
+            }
             Event::Throw { by, .. } => world.is_known(self.player, by),
             Event::Burst {
                 structure,
@@ -403,10 +411,11 @@ impl View {
     }
 }
 
-/// A shell of somebody out of sight can be heard where it is going to land.
-fn whistle(launch: &Event) -> Event {
-    let mut event = launch.clone();
-    if let Event::Launch { by, from, to, .. } = &mut event {
+/// A shell of somebody out of sight can be heard where it is going to land, and a
+/// grenade is seen when it lies there.
+fn whistle(sent: &Event) -> Event {
+    let mut event = sent.clone();
+    if let Event::Launch { by, from, to, .. } | Event::Throw { by, from, to, .. } = &mut event {
         (*by, *from) = (EntityId::NOBODY, *to);
     }
     event
@@ -614,6 +623,32 @@ mod tests {
         assert!(told.iter().any(|e| matches!(e, Event::Blast { .. })));
         let alarm = |e: &Event| matches!(e, Event::Alarm { unit, .. } if *unit == mine);
         assert!(told.iter().any(alarm));
+    }
+
+    #[test]
+    fn a_grenade_from_the_dark_is_seen_only_where_it_comes_down() {
+        // Over the wall between them.
+        let battle = |mine: [i32; 2]| {
+            let mut ground = Terrain::flat(128);
+            for x in 0..128 {
+                ground.build_wall(x, 62, 500);
+            }
+            let mut w = range_on(ground);
+            w.raise_fog();
+            spawn(&mut w, 0, "squad", mine);
+            let theirs = spawn(&mut w, 1, "throwers", [6_000, 5_400]);
+            let mut view = View::new(ME, &w);
+            listen(&mut w, &mut view, 20);
+            assert!(throw(&mut w, &[theirs], [6_000, 7_000], false));
+            let told = listen(&mut w, &mut view, 1);
+            assert!(!w.sees_unit(ME, theirs));
+            told.into_iter().find_map(|e| match e {
+                Event::Throw { by, from, to, .. } => Some((by, from == to)),
+                _ => None,
+            })
+        };
+        assert_eq!(battle([6_000, 8_000]), Some((EntityId::NOBODY, true)));
+        assert_eq!(battle([12_600, 12_600]), None);
     }
 
     #[test]

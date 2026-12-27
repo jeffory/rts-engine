@@ -651,7 +651,7 @@ impl World {
         let me = &mut self.entities[e];
         if blocked || !section.is_open(&self.terrain) {
             (me.task, me.goal, me.below) = (None, None, false);
-        } else if me.goal.is_none() && !self.units[unit].pinned {
+        } else if me.goal.is_none() && !self.units[unit].pinned && !me.is_dodging() {
             if (me.pos - task.at).length() > Fx::from_cm(REACH_CM) {
                 me.start(task, me.below);
                 return;

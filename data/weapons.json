@@ -112,6 +112,26 @@
       "cover_percent": 50
     }
   },
+  "grenade": {
+    "range_cm": 2500,
+    "near_percent": 100,
+    "far_percent": 100,
+    "reload_ms": 1000,
+    "damage": 100,
+    "penetration": 4,
+    "suppression": 250,
+    "suppression_radius_cm": 450,
+    "blast": {
+      "radius_cm": 300,
+      "crater_radius_cm": 0,
+      "crater_depth_cm": 0,
+      "cover_percent": 60
+    },
+    "lob": {
+      "shell_cm_s": 1600,
+      "scatter_cm": 100
+    }
+  },
   "blades": {
     "range_cm": 170,
     "near_percent": 75,

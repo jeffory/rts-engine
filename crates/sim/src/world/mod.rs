@@ -73,6 +73,7 @@ use driving::Gear;
 use errand::Errand;
 use experience::Experience;
 use front::Front;
+use grenades::Away;
 use guard::Escort;
 use meeting::LetsPast;
 use orders::Spot;
@@ -140,6 +141,8 @@ pub struct Entity {
     aside: Added<Vec2>,
     /// It has backed out of a place where only one fits.
     lets_past: Added<LetsPast>,
+    /// It runs from a grenade, whatever else it was about to do.
+    dodges: Added<Away>,
     pub health: i32,
     pub weapon: Option<WeaponId>,
     /// Whom it is shooting at.
@@ -200,7 +203,7 @@ impl Entity {
 
     /// Digging or building, so its hands are not free.
     pub fn is_working(&self) -> bool {
-        self.building || self.task.is_some() && self.goal.is_none()
+        self.building || self.task.is_some() && self.goal.is_none() && !self.is_dodging()
     }
 }
 
@@ -504,6 +507,7 @@ impl World {
                 spot: Some(pos),
                 aside: Added(None),
                 lets_past: Added(None),
+                dodges: Added(None),
                 health: def.health,
                 weapon: None,
                 target: None,
@@ -630,6 +634,15 @@ impl World {
                 let units = self.obeying(player, units);
                 let way = way_towards(*at_cm, *towards_cm);
                 self.order_throw(Load::Smoke, &units, at, way, *queue)
+            }
+            Action::Grenade {
+                units,
+                at_cm,
+                queue,
+            } => {
+                let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
+                let units = self.obeying(player, units);
+                self.order_throw(Load::Grenade, &units, at, None, *queue)
             }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
@@ -849,6 +862,7 @@ impl World {
         self.look_at_unseen();
         self.note_what_is_over();
         self.make_way();
+        self.get_away();
         self.move_everyone();
         self.flatten_below();
         self.dig_everyone();

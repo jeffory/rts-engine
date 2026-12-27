@@ -134,7 +134,10 @@ mod tests {
     }
 
     fn waits(w: &World, units: &[UnitId]) -> Vec<u32> {
-        units.iter().map(|&u| w.waits_with(Load::Smoke, u)).collect()
+        units
+            .iter()
+            .map(|&u| w.waits_with(Load::Smoke, u))
+            .collect()
     }
 
     fn at(w: &World, unit: UnitId) -> [i32; 2] {
@@ -216,7 +219,7 @@ mod tests {
     }
 
     fn ask(w: &World, units: &[UnitId], at: [i32; 2], queue: bool) -> Option<ThrowPlan> {
-        w.preview_throw(Load::Smoke, ME, units, Vec2::from_cm(at), None, queue)
+        w.preview_throw(Load::Smoke, ME, units, Vec2::from_cm(at), None, queue, &[])
     }
 
     /// Where the clouds of a plan are, sorted.

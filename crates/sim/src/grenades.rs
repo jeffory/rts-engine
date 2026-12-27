@@ -2,6 +2,7 @@
 //! does that and to whom is in `world::grenades`.
 
 use crate::TICK_RATE;
+use crate::weapon::{Weapon, WeaponId};
 use alloc::format;
 use alloc::string::String;
 use core::ops::RangeInclusive;
@@ -10,8 +11,17 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GrenadesDef {
+    /// What it does in the open. Has to be one that is lobbed and goes off.
+    weapon: String,
     /// Until a squad has the next one ready.
     wait_s: i32,
+    /// From when it comes down until it goes off, and until people notice it.
+    fuse_ms: i32,
+    notice_ms: i32,
+    /// A squad throws one without being told if it hurts at least so many people,
+    /// or all that are left of a unit. For those that come running it is `crowd`.
+    least: i32,
+    crowd: i32,
     inside: InsideDef,
 }
 
@@ -34,7 +44,12 @@ struct InsideDef {
 /// The same with times in ticks.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct GrenadesKind {
+    pub weapon: WeaponId,
     pub wait: u32,
+    pub fuse: u32,
+    pub notice: u32,
+    pub least: usize,
+    pub crowd: usize,
     pub inside: Inside,
 }
 
@@ -48,10 +63,17 @@ pub struct Inside {
 }
 
 impl GrenadesKind {
-    pub fn new(def: GrenadesDef) -> Result<GrenadesKind, String> {
+    pub fn new(def: GrenadesDef, weapons: &[Weapon]) -> Result<GrenadesKind, String> {
+        let thrown = |w: &Weapon| w.name == def.weapon && w.blast.is_some() && w.lob.is_some();
+        let weapon = weapons.iter().position(thrown);
+        let weapon = weapon.ok_or_else(|| format!("grenades: cannot throw a {}", def.weapon))?;
         let inside = def.inside;
-        let ranges: [(&str, i32, RangeInclusive<i32>); 6] = [
+        let ranges: [(&str, i32, RangeInclusive<i32>); 10] = [
             ("wait_s", def.wait_s, 0..=600),
+            ("fuse_ms", def.fuse_ms, 0..=10_000),
+            ("notice_ms", def.notice_ms, 0..=10_000),
+            ("least", def.least, 1..=100),
+            ("crowd", def.crowd, 1..=100),
             // Whoever throws it has to get out of the way first.
             ("inside: fuse_ms", inside.fuse_ms, 1_000..=10_000),
             ("inside: damage", inside.damage, 0..=1_000),
@@ -72,7 +94,12 @@ impl GrenadesKind {
         }
         let ticks = |ms: i32| (ms * TICK_RATE / 1_000) as u32;
         Ok(GrenadesKind {
+            weapon: weapon as WeaponId,
             wait: (def.wait_s * TICK_RATE) as u32,
+            fuse: ticks(def.fuse_ms),
+            notice: ticks(def.notice_ms),
+            least: def.least as usize,
+            crowd: def.crowd as usize,
             inside: Inside {
                 fuse: ticks(inside.fuse_ms),
                 damage: inside.damage,
@@ -87,25 +114,33 @@ impl GrenadesKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::GameData;
+    use crate::testing::DATA;
 
-    fn grenades(fuse_ms: i32, spread: i32) -> Result<GrenadesKind, String> {
+    fn grenades(weapon: &str, fuse_ms: i32, spread: i32) -> Result<GrenadesKind, String> {
         let def = format!(
-            r#"{{ "wait_s": 45, "inside": {{ "fuse_ms": {fuse_ms}, "damage": 60,
+            r#"{{ "weapon": "{weapon}", "wait_s": 45, "fuse_ms": 1500, "notice_ms": 300,
+                "least": 3, "crowd": 5, "inside": {{ "fuse_ms": {fuse_ms}, "damage": 60,
                 "damage_spread": {spread}, "suppression": 250, "daze_ms": 1800 }} }}"#
         );
-        GrenadesKind::new(serde_json::from_str(&def).unwrap())
+        let data = GameData::from_json(DATA).unwrap();
+        GrenadesKind::new(serde_json::from_str(&def).unwrap(), data.weapons())
     }
 
     #[test]
     fn times_are_ticks() {
-        let kind = grenades(2_200, 40).unwrap();
-        assert_eq!((kind.wait, kind.inside.fuse, kind.inside.daze), (900, 44, 36));
+        let kind = grenades("mortar", 2_200, 40).unwrap();
+        assert_eq!((kind.wait, kind.fuse, kind.notice), (900, 30, 6));
+        assert_eq!((kind.inside.fuse, kind.inside.daze), (44, 36));
     }
 
     #[test]
     fn what_makes_no_sense_is_refused() {
-        assert!(grenades(0, 40).is_err(), "it goes off at once");
-        let healing = grenades(2_200, 80).unwrap_err();
+        assert!(grenades("mortar", 0, 40).is_err(), "it goes off at once");
+        let healing = grenades("mortar", 2_200, 80).unwrap_err();
         assert!(healing.contains("damage_spread"), "{healing}");
+        for weapon in ["rifle", "cannon", "stone"] {
+            assert!(grenades(weapon, 2_200, 40).unwrap_err().contains(weapon));
+        }
     }
 }

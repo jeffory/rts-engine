@@ -10,6 +10,7 @@ use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::smoke::{Cloud, SmokeKind};
+use crate::structure::Structure;
 use crate::weapon::WeaponId;
 use alloc::vec::Vec;
 use serde::Deserialize;
@@ -18,7 +19,7 @@ use serde::Deserialize;
 /// until they can throw.
 const PATIENCE_TICKS: u32 = 100;
 /// Nobody throws two things one right after the other.
-const BUSY_TICKS: u32 = 25;
+pub(super) const BUSY_TICKS: u32 = 25;
 
 /// What a unit can be told to throw.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize)]
@@ -54,7 +55,13 @@ pub(super) struct Throws {
 struct Due {
     by: UnitId,
     tick: u32,
-    cloud: Cloud,
+    what: Cargo,
+}
+
+#[derive(Clone, Copy, Hash, Debug)]
+enum Cargo {
+    Smoke(Cloud),
+    Grenade(Vec2),
 }
 
 impl Throws {
@@ -75,6 +82,12 @@ pub enum Readiness {
     Waits(u32),
     /// It has to stand still for it.
     Moves,
+    /// Nobody of it can throw anything now, like those inside a structure.
+    Busy,
+    /// It would hurt somebody of their own side.
+    OwnSide,
+    /// The place is inside a structure, and nobody is right beside an opening.
+    Walls,
     TooFar,
 }
 
@@ -111,7 +124,7 @@ impl World {
         way: Option<Vec2>,
         queue: bool,
     ) -> bool {
-        let Some((unit, asked)) = self.who_throws(what, units, at, queue) else {
+        let Some((unit, asked)) = self.who_throws(what, units, at, queue, &self.structures) else {
             return false;
         };
         if asked.readiness != Readiness::Ready {
@@ -132,8 +145,9 @@ impl World {
         true
     }
 
-    /// Who of a player's units would throw it, and where. Nothing if none of them
-    /// has any.
+    /// Who of a player's units would throw it, and where, as far as the player
+    /// knows of the structures there. Nothing if none of them has any.
+    #[allow(clippy::too_many_arguments)]
     pub fn preview_throw(
         &self,
         what: Load,
@@ -142,9 +156,10 @@ impl World {
         at: Vec2,
         way: Option<Vec2>,
         queue: bool,
+        walls: &[Structure],
     ) -> Option<ThrowPlan> {
         let at = self.clamp_to_map(at);
-        let (unit, asked) = self.who_throws(what, &self.obeying(player, ids), at, queue)?;
+        let (unit, asked) = self.who_throws(what, &self.obeying(player, ids), at, queue, walls)?;
         let (unit, from) = (&self.units[unit], asked.from);
         let places = match what {
             Load::Smoke => {
@@ -153,7 +168,12 @@ impl World {
                 let places = row.map(|(_, cloud)| [cloud.at_cm[0], cloud.at_cm[1], cloud.wide_cm]);
                 places.collect()
             }
-            Load::Grenade => return None,
+            Load::Grenade => {
+                let kind = self.data.unit(unit.kind).grenades.0?;
+                let radius = self.data.weapon(kind.weapon).blast?.radius;
+                let [x, z] = at.to_cm();
+                Vec::from([[x, z, radius.to_cm()]])
+            }
         };
         Some(ThrowPlan {
             unit: unit.id,
@@ -196,9 +216,10 @@ impl World {
         units: &[usize],
         at: Vec2,
         queue: bool,
+        walls: &[Structure],
     ) -> Option<(usize, Asked)> {
         let all = units.iter().filter_map(|&i| {
-            let asked = self.throw_ahead(what, i, at, self.is_later(i, queue))?;
+            let asked = self.throw_ahead(what, i, at, self.is_later(i, queue), walls)?;
             Some((i, asked))
         });
         all.min_by_key(|(i, asked)| (asked.readiness, asked.distance, *i))
@@ -211,25 +232,47 @@ impl World {
 
     /// Whether a unit can throw something at a place from where it is, or else
     /// from where its orders take it. Nothing if its kind has none of it.
-    fn throw_ahead(&self, what: Load, unit: usize, at: Vec2, later: bool) -> Option<Asked> {
-        let unit = &self.units[unit];
+    fn throw_ahead(
+        &self,
+        what: Load,
+        index: usize,
+        at: Vec2,
+        later: bool,
+        walls: &[Structure],
+    ) -> Option<Asked> {
+        let unit = &self.units[index];
         let kind = self.data.unit(unit.kind);
-        let smoke = kind.smoke.0?;
+        let mut reach = match what {
+            Load::Smoke => kind.smoke.0?.reach,
+            Load::Grenade => self.data.weapon(kind.grenades.0?.weapon).range,
+        };
         let mut from = self.place_of(unit.id)?;
-        let mut off = Fx::ZERO;
-        if later && let Some(&end) = self.route_ahead(unit.id).way.last() {
+        let mut hindrance = Readiness::Ready;
+        if !later {
+            hindrance = match what {
+                Load::Smoke if self.is_steady(unit.id, &kind.smoke.0?) => Readiness::Ready,
+                Load::Smoke => Readiness::Moves,
+                Load::Grenade => match self.aim_grenade(index, at, walls) {
+                    Ok(aim) => {
+                        from = self.entities[aim.by].pos;
+                        Readiness::Ready
+                    }
+                    Err(hindrance) => hindrance,
+                },
+            };
+        } else if let Some(&end) = self.route_ahead(unit.id).way.last() {
             // Nobody knows yet where exactly they are going to stand.
             from = end;
-            off = Fx::from_cm(if kind.uses_cover { SEEKS_CM } else { STOPS_CM });
+            reach -= Fx::from_cm(if kind.uses_cover { SEEKS_CM } else { STOPS_CM });
         }
-        let (distance, reach) = ((at - from).length(), smoke.reach - off);
-        let same = |o: &Order| matches!(o, Order::Throw { what: w, .. } if *w == what);
-        let ordered = unit.orders.iter().any(same);
+        let distance = (at - from).length();
+        let ordered = later && self.is_to_throw(what, index);
         let readiness = match self.waits_with(what, unit.id) {
             _ if distance > reach => Readiness::TooFar,
-            0 if later && ordered => Readiness::Waits(0),
-            0 if !later && !self.is_steady(unit.id, &smoke) => Readiness::Moves,
-            0 => Readiness::Ready,
+            // That goes for everybody else as well.
+            _ if hindrance == Readiness::OwnSide => hindrance,
+            0 if ordered => Readiness::Waits(0),
+            0 => hindrance,
             ticks => Readiness::Waits(ticks),
         };
         Some(Asked {
@@ -261,20 +304,21 @@ impl World {
     /// A unit begins with it in the next step, as nobody is told of anything that
     /// happens between two of them.
     fn set_about_it(&mut self, what: Load, unit: usize, at: Vec2, way: Option<Vec2>) {
-        let (id, owner) = (self.units[unit].id, self.units[unit].owner);
-        let kind = self.data.unit(self.units[unit].kind);
-        let (smoke, now) = (kind.smoke.0, self.tick);
-        let (Some(smoke), Some(from)) = (smoke, self.place_of(id)) else {
-            return;
-        };
-        let row = smoke.row(at, across(at, way, from), now, owner, id);
+        let (by, owner) = (self.units[unit].id, self.units[unit].owner);
+        let (smoke, now) = (self.data.unit(self.units[unit].kind).smoke.0, self.tick);
+        let mut due = Vec::new();
+        match (what, smoke, self.place_of(by)) {
+            (Load::Smoke, Some(smoke), Some(from)) => {
+                let row = smoke.row(at, across(at, way, from), now, owner, by);
+                due.extend(row.map(|(tick, cloud)| (tick, Cargo::Smoke(cloud))));
+            }
+            (Load::Grenade, ..) => due.push((now, Cargo::Grenade(at))),
+            _ => return,
+        }
         let throws = self.throws.0.get_or_insert_default();
-        throws.due.extend(row.map(|(tick, cloud)| Due {
-            by: id,
-            tick,
-            cloud,
-        }));
-        throws.waits.push((id, what, now + smoke.wait));
+        let due = due.into_iter().map(|(tick, what)| Due { by, tick, what });
+        throws.due.extend(due);
+        self.count_out(what, unit);
     }
 
     /// From now on a unit has to wait until it can throw another one.
@@ -283,6 +327,18 @@ impl World {
         let (id, until) = (self.units[unit].id, self.tick + wait);
         let throws = self.throws.0.get_or_insert_default();
         throws.waits.push((id, what, until));
+    }
+
+    fn count_in(&mut self, what: Load, unit: UnitId) {
+        if let Some(throws) = &mut self.throws.0 {
+            throws.waits.retain(|w| (w.0, w.1) != (unit, what));
+        }
+    }
+
+    /// Whether a unit has been told to throw something that it still has.
+    pub(super) fn is_to_throw(&self, what: Load, unit: usize) -> bool {
+        let mut orders = self.units[unit].orders.iter();
+        orders.any(|o| matches!(o, Order::Throw { what: w, .. } if *w == what))
     }
 
     /// Lets units begin with a throw after their other orders.
@@ -317,8 +373,17 @@ impl World {
         let (due, rest) = throws.due.iter().partition(|t| t.tick <= now);
         throws.due = rest;
         let due: Vec<Due> = due;
-        for Due { by, cloud, .. } in due {
-            self.throw_smoke(by, cloud);
+        for Due { by, what, .. } in due {
+            match what {
+                Cargo::Smoke(cloud) => self.throw_smoke(by, cloud),
+                Cargo::Grenade(at) => {
+                    match self.aim_grenade(usize::from(by.0), at, &self.structures) {
+                        Ok(aim) => self.throw_grenade(&aim),
+                        // Somebody has got in the way in the meantime, so they keep it.
+                        Err(_) => self.count_in(Load::Grenade, by),
+                    }
+                }
+            }
         }
         // As it is once the tick is over. That is when the page looks at it.
         let now = self.tick + 1;
@@ -339,13 +404,16 @@ impl World {
         way: Option<Vec2>,
         held: u32,
     ) -> bool {
-        let asked = self.throw_ahead(what, unit, at, false);
+        let asked = self.throw_ahead(what, unit, at, false, &self.structures);
         match asked.map(|asked| asked.readiness) {
             Some(Readiness::Ready) => {
                 self.set_about_it(what, unit, at, way);
                 true
             }
-            Some(Readiness::Moves) => held >= PATIENCE_TICKS,
+            // All of that may be over soon.
+            Some(Readiness::Moves | Readiness::Busy | Readiness::OwnSide | Readiness::Walls) => {
+                held >= PATIENCE_TICKS
+            }
             Some(Readiness::Waits(ticks)) => held + ticks > PATIENCE_TICKS,
             Some(Readiness::TooFar) | None => true,
         }
@@ -399,7 +467,10 @@ impl World {
         (lands, bursts): (u32, u32),
     ) {
         let Entity {
-            id, unit, pos: from, ..
+            id,
+            unit,
+            pos: from,
+            ..
         } = self.entities[by];
         let until = self.tick + BUSY_TICKS;
         let throws = self.throws.0.get_or_insert_default();
@@ -419,7 +490,10 @@ impl World {
     /// Clouds that are still to be thrown.
     pub(super) fn clouds_to_come(&self) -> impl Iterator<Item = &Cloud> {
         let due = self.throws.0.iter().flat_map(|throws| &throws.due);
-        due.map(|due| &due.cloud)
+        due.filter_map(|due| match &due.what {
+            Cargo::Smoke(cloud) => Some(cloud),
+            Cargo::Grenade(_) => None,
+        })
     }
 }
 

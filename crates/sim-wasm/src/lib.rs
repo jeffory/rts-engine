@@ -387,10 +387,15 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "can_build": unit.can_build,
         "can_garrison": unit.can_garrison,
         "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),
-        "smoke": unit.smoke.0.map(|smoke| json!({
-            "fired": smoke.stands,
-            "flight_ms": smoke.flight * 1_000 / TICK_RATE as u32,
-        })),
+        "smoke": unit.smoke.0.is_some(),
+        "grenades": unit.grenades.0.map(|grenades| {
+            let weapon = data.weapon(grenades.weapon);
+            json!({
+                "range_cm": weapon.range.to_cm(),
+                "blast_cm": weapon.blast.map_or(0, |blast| blast.radius.to_cm()),
+                "wait_s": grenades.wait / TICK_RATE as u32,
+            })
+        }),
         "sees_m": unit.sees.0,
         "charges_cm": unit.charge.to_cm(),
         "learns": unit.learns.0,

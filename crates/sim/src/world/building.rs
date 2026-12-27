@@ -241,7 +241,7 @@ impl World {
                 let def = self.data.structure(self.structures[s].kind);
                 let site = self.structures[s].site;
                 let me = &mut self.entities[e];
-                if me.goal.is_some() || me.berth.is_some() {
+                if me.goal.is_some() || me.berth.is_some() || me.is_dodging() {
                     continue;
                 }
                 if site.distance(def, me.pos) <= Fx::from_cm(REACH_CM) {
