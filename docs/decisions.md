@@ -2262,7 +2262,7 @@ Left out:
 
 Known limits:
 
-- An order to move into a trench is not held back by any of this. Two squads that run side by side straight into a trench with fresh riflemen take it every time and lose 4.5 of 16. An attack with the same two squads loses 15.2. Whoever knows that does not need to prepare anything. This is for the project owner to decide.
+- Whoever runs in does not need to prepare anything. Two squads side by side with an order to move into a trench with fresh riflemen take it every time and lose 4.4 of 16, where the attack loses 15.2. To take such a move for an attack was tried, and it closes only that one way. With orders to move to 40 metres and to attack from there they lose 4.6, and with one to move past the trench 5. What makes the attack lose is that it stops at 52 metres, where 4 of the 16 can shoot. At 40 metres all of them can, and that alone keeps one squad down. This is for the project owner to decide.
 - A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 73% of battles and lose 15.2 instead of 11.8.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
 
