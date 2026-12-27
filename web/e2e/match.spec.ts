@@ -76,6 +76,25 @@ test("a chosen building trains whoever can be paid for, and sends them to its ma
   expect(problems).toEqual([]);
 });
 
+test("Tab chooses a building that trains somebody, if no units are selected", async ({ page }) => {
+  const problems = await openAt(page, "match-swarm", 1);
+  await page.keyboard.press("Tab");
+  await expect(quarters(page)).toContainText("Command post");
+  await page.keyboard.press("Escape");
+  await expect(quarters(page)).toBeHidden();
+  await page.keyboard.press("Shift+Tab");
+  await expect(quarters(page)).toContainText("Command post");
+  await page.keyboard.press("Escape");
+
+  // With units selected it goes through their kinds, as always.
+  const [rifles = -1] = await units(page, "rifle_squad");
+  await page.evaluate((unit) => window.rts?.select([unit]), rifles);
+  await page.keyboard.press("Tab");
+  await expect(quarters(page)).toBeHidden();
+  expect(await page.evaluate(() => window.rts?.selected())).toEqual([rifles]);
+  expect(problems).toEqual([]);
+});
+
 test("buildings show their price, and one that is too expensive cannot be chosen", async ({
   page,
 }, info) => {

@@ -43,6 +43,7 @@ export class MatchSight {
     const { player, view } = parts;
     this.quarters = new Quarters({
       player: PLAYER,
+      idle: () => player.selection.size === 0,
       order: (action) => player.order(action),
       refused: () => player.refused(),
       centre: ({ x, z }) => view.rig.glide(x, z),

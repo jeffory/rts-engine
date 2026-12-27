@@ -2377,7 +2377,7 @@ What to try next: a main building that lasts longer, since many matches end with
 
 This is a first version to play with. Its look is chosen separately, so everything that shows a match is in `web/src/match`, `render/point-marks.ts` and `minimap/points.ts`, and uses the styles that were there.
 
-**A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one training building to the next instead.
+**A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one training building to the next instead, and chooses the first one if nothing is selected.
 
 **The right mouse button sets where new units go,** as it sends units. Dragging the ground with it only works while nothing is chosen.
 

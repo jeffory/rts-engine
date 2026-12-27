@@ -21,6 +21,8 @@ const KEYS: readonly Key[] = ["KeyR", "KeyT", "KeyY", "KeyU", "KeyI"];
 
 export interface QuartersUse {
   player: number;
+  /** No units are selected. */
+  idle(): boolean;
   order(action: Action): void;
   /** What was asked for cannot be done now. */
   refused(): void;
@@ -241,27 +243,38 @@ export class Quarters {
     else this.#use.refused();
   }
 
-  /** The next building that trains somebody, or the one before. */
-  #next(by: 1 | -1): void {
+  /**
+   * The next building that trains somebody, or the one before. The first one if
+   * none is chosen. Returns false if there are none.
+   */
+  #next(by: 1 | -1): boolean {
     const { player } = this.#use;
     const all = this.#now?.all.filter((s) => s.owner === player && this.#trains(s)) ?? [];
     const at = all.findIndex(({ id }) => id === this.#chosen);
-    const next = all[(at + by + all.length) % all.length];
+    const next = all[at < 0 ? 0 : (at + by + all.length) % all.length];
     if (next) this.choose(next.id);
+    return next !== undefined;
   }
 
   #key(event: KeyboardEvent): void {
     const { chosen } = this;
-    if (!chosen) return;
-    const offer = event.shiftKey ? undefined : this.#row[KEYS.indexOf(keys.at(event) ?? "")];
     const wish = keys.wish(event);
+    const by = event.shiftKey ? -1 : 1;
+    if (!chosen) {
+      // Tab has nothing else to do then. All other keys are for somebody else.
+      if (wish !== "kind" || event.repeat || !this.#use.idle() || !this.#next(by)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    const offer = event.shiftKey ? undefined : this.#row[KEYS.indexOf(keys.at(event) ?? "")];
     if (!offer && wish !== "kind" && wish !== "giveUp" && wish !== "away") return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (offer) {
       if (!event.repeat) this.#train(offer.course);
     } else if (event.repeat) return;
-    else if (wish === "kind") this.#next(event.shiftKey ? -1 : 1);
+    else if (wish === "kind") this.#next(by);
     else if (wish === "giveUp") this.#giveUp(chosen);
     else this.choose(undefined);
   }
