@@ -2,6 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::armour::Armour;
+use crate::clears::{ClearsDef, ClearsKind};
 use crate::experience::{Lessons, LessonsDef};
 use crate::fx::{Fx, Turn};
 use crate::hash::{Added, Unhashed};
@@ -148,6 +149,10 @@ struct UnitDef {
     /// Units without this cannot lay smoke.
     #[serde(default)]
     smoke: Option<SmokeDef>,
+    /// Units with this get at people inside a structure through its door. All
+    /// others do it from any side of it.
+    #[serde(default)]
+    clears: Option<ClearsDef>,
 }
 
 #[derive(Deserialize)]
@@ -213,6 +218,7 @@ pub struct UnitKind {
     pub companion: Added<Companion>,
     pub learns: Unhashed<bool>,
     pub smoke: Unhashed<Option<SmokeKind>>,
+    pub clears: Unhashed<Option<ClearsKind>>,
 }
 
 /// What goes along with the people of a unit.
@@ -379,6 +385,8 @@ impl GameData {
             });
             let smoke = def.smoke.map(SmokeKind::new).transpose();
             let smoke = smoke.map_err(|e| format!("unit data: {name}: {e}"))?;
+            let clears = def.clears.map(ClearsKind::new).transpose();
+            let clears = clears.map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),
@@ -408,6 +416,7 @@ impl GameData {
                 weapons: carried,
                 learns: Unhashed(def.learns),
                 smoke: Unhashed(smoke),
+                clears: Unhashed(clears),
                 name: name.to_string(),
             });
         }

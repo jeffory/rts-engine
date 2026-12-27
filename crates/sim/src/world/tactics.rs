@@ -227,7 +227,7 @@ impl World {
                 continue;
             }
             self.stop_or_go_on(i);
-            if self.garrisoned(i).is_some() {
+            if self.garrisoned(i).is_some() || self.is_clearing(i) {
                 continue;
             }
             let unit = &self.units[i];

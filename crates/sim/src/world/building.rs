@@ -98,6 +98,7 @@ impl World {
             health: Fx::ZERO,
             finished: false,
             garrison: None,
+            alarm: Added(None),
             door_from: 0,
             unseen: Added(None),
         });
@@ -285,7 +286,7 @@ impl World {
         }
     }
 
-    fn collapse(&mut self, at: usize) {
+    pub(super) fn collapse(&mut self, at: usize) {
         let s = self.structures.remove(at);
         self.remember_fallen(&s);
         self.structure_changes += 1;
@@ -300,7 +301,7 @@ impl World {
                 if let Some((door, _)) = door.filter(|_| e.is_stowed()) {
                     e.pos = door;
                 }
-                e.berth = None;
+                (e.berth, e.inroad) = (None, Added(None));
                 e.spot = Some(e.pos);
                 e.health -= BURIED + self.rng.below(BURIED_MORE) as i32;
             }

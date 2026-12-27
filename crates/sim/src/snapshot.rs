@@ -14,7 +14,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 19;
+pub const SNAPSHOT_VERSION: i32 = 20;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
@@ -29,12 +29,13 @@ pub const HEADER_WORDS: usize = 8;
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
 /// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
 /// while something keeps it from that. The highest bit of the owner stands for 8
-/// more, which makes 8 to patrol and 9 to guard another unit. State is health in percent, rounded up |
-/// suppression in percent << 8 | 1 << 15 if their gun rests on an edge | weapon
-/// << 16, where 255 is none | how far that is set up, from 0 to 63, << 24 |
-/// `Stage` << 30. Turret is the way it points, written like facing. For a gun
-/// that is not packed it is the middle of its arc, and for everyone else the same
-/// as facing.
+/// more, which makes 8 to patrol and 9 to guard another unit. The two bits below
+/// that one are what somebody does who clears a structure, see `Role`. State is
+/// health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
+/// gun rests on an edge | weapon << 16, where 255 is none | how far that is set
+/// up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points, written
+/// like facing. For a gun that is not packed it is the middle of its arc, and for
+/// everyone else the same as facing.
 pub const COLUMNS: usize = 8;
 /// The events come after the columns: type | weapon << 8 | hit << 16, tick,
 /// entity, then x and z of where it began, x and z of where it ended, all raw
@@ -48,7 +49,11 @@ pub const COLUMNS: usize = 8;
 /// the way it faced and the number is its kind. 6 is that a unit is shot at by
 /// somebody out of sight. The entity is then the unit, and the end is roughly the
 /// way the shot came from. In a shot from there the entity is -1. So it is in a
-/// launch, which then begins where it ends.
+/// launch, which then begins where it ends. 7 is a wreck that somebody comes
+/// across, like a death. 8 is that somebody begins to throw a grenade into a
+/// structure, where the number is the ticks until it goes off. 9 is that it does,
+/// in the middle of the structure with that number, and the entity is the unit
+/// that it is from.
 pub const EVENT_WORDS: usize = 8;
 /// Then come the marks. Each is where a player saw an enemy unit before losing
 /// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
@@ -135,6 +140,7 @@ pub fn write_snapshot(
         i32::from(unit.kind)
             | i32::from(companion.unwrap_or(0)) << 8
             | i32::from(unit.owner.0) << 16
+            | (world.role_of(e) as i32) << 21
             | (order >> 3) << 23
             | flags << 24
     }));
@@ -269,6 +275,17 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             let number = i32::from(kind) | i32::from(owner) << 16;
             words(7, NO_WEAPON, entity.0 as i32, at, facing, number)
         }
+        Event::Toss {
+            by,
+            from,
+            to,
+            ticks,
+        } => words(8, NO_WEAPON, by.0 as i32, from, to, ticks as i32),
+        Event::Burst {
+            structure,
+            at,
+            unit,
+        } => words(9, NO_WEAPON, unit.0.into(), at, at, structure.0.into()),
     }
 }
 

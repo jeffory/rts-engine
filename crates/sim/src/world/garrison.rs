@@ -41,15 +41,20 @@ impl World {
 
     /// The structure that a unit has members in.
     pub(super) fn garrisoned(&self, unit: usize) -> Option<(&Structure, &StructureKind)> {
-        let mut members = self.units[unit].members.iter();
-        members.find_map(|&m| self.host_of(&self.entities[self.index_of(m)]))
+        let members = self.units[unit].members.iter();
+        let mut members = members.map(|&m| &self.entities[self.index_of(m)]);
+        // Those who clear it are only passing through.
+        members.find_map(|e| self.host_of(e).filter(|_| !e.is_raider()))
     }
 
     /// Whether a unit can go into a structure now.
     pub(super) fn can_enter(&self, unit: usize, id: StructureId) -> bool {
         let own = self.units[unit].id;
         self.structure(id).is_some_and(|s| {
-            s.finished && s.garrison.is_none_or(|g| g == own) && self.fits_into(unit, s)
+            s.finished
+                && s.garrison.is_none_or(|g| g == own)
+                && !self.is_raided(id, unit)
+                && self.fits_into(unit, s)
         })
     }
 
@@ -62,7 +67,7 @@ impl World {
 
     /// Whether everybody is inside who can get there.
     pub(super) fn is_all_inside(&self, unit: usize, id: StructureId) -> bool {
-        let inside = |e: &Entity| e.berth.is_some_and(|b| b.structure == id);
+        let inside = |e: &Entity| e.berth.is_some_and(|b| b.structure == id) && !e.is_raider();
         let mut members = self.units[unit].members.iter();
         members.all(|&m| {
             let e = &self.entities[self.index_of(m)];
@@ -159,7 +164,10 @@ impl World {
             return;
         };
         let members = self.units[unit].members.iter().map(|&m| self.index_of(m));
-        let inside = |&e: &usize| self.entities[e].berth.is_some_and(|b| b.structure == s.id);
+        let inside = |&e: &usize| {
+            let e = &self.entities[e];
+            e.berth.is_some_and(|b| b.structure == s.id) && !e.is_raider()
+        };
         let mut members = members.filter(inside);
         // They leave together, once their gun is packed up.
         if members.clone().any(|e| self.entities[e].set_up > 0) {
@@ -184,10 +192,12 @@ impl World {
         for m in 0..self.units[unit].members.len() {
             let e = self.index_of(self.units[unit].members[m]);
             let me = &self.entities[e];
-            if me.berth.is_some() {
+            // Whoever has cleared it is inside already, and goes to a port.
+            let there = me.is_raider() && me.berth.is_some_and(|b| b.structure == id);
+            if me.berth.is_some() && !there {
                 continue;
             }
-            if (me.pos - door).length() > Fx::from_cm(AT_DOOR_CM) {
+            if !there && (me.pos - door).length() > Fx::from_cm(AT_DOOR_CM) {
                 let lost = me.goal.is_none()
                     && !me.is_left_behind()
                     && (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS);
@@ -202,6 +212,7 @@ impl World {
             // The first member has the most important weapon, and the first
             // port is the best one.
             let mut inside = me.clone();
+            inside.inroad = Added(None);
             inside.berth = Some(Berth {
                 structure: id,
                 port: Added(None),

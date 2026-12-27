@@ -20,6 +20,21 @@
       ]
     ],
     "can_garrison": true,
+    "clears": {
+      "least_inside": 4,
+      "hit_percent": 60,
+      "hit_back_percent": 30,
+      "harm_percent": 150,
+      "walls_percent": 50,
+      "frame_percent": 75,
+      "surprise_ms": 900,
+      "grenade": {
+        "wait_s": 45,
+        "fuse_ms": 2200,
+        "damage": 60,
+        "suppression": 250
+      }
+    },
     "smoke": {
       "reach_cm": 3000,
       "clouds": 2,

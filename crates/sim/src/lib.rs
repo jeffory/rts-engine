@@ -10,6 +10,7 @@ extern crate std;
 
 pub mod armour;
 pub mod attacker;
+pub mod clears;
 pub mod command;
 pub mod cover;
 pub mod crowd;

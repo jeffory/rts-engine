@@ -25,7 +25,9 @@ mod movement;
 mod orders;
 mod outlook;
 mod patrol;
+mod raid;
 mod rests;
+mod room;
 mod route;
 mod smoke;
 mod tactics;
@@ -42,6 +44,7 @@ pub use garrison::Berth;
 pub use guns::Stage;
 pub use orders::Offer;
 pub use outlook::Catch;
+pub use raid::{Role, places_in};
 pub use route::Route;
 pub use smoke::{Laying, SmokePlan};
 pub use watch::Known;
@@ -71,6 +74,7 @@ use guard::Escort;
 use meeting::LetsPast;
 use orders::Spot;
 use patrol::Patrol;
+use raid::{Inroad, Raid, Tossed};
 use smoke::Smoke;
 use tactics::Threat;
 use watch::Fog;
@@ -146,6 +150,8 @@ pub struct Entity {
     pub aim: Vec2,
     /// Its place inside a structure.
     pub berth: Option<Berth>,
+    /// It is in there to clear it, or goes in or out.
+    inroad: Added<Inroad>,
     /// It is putting up or mending a structure.
     building: bool,
 }
@@ -293,6 +299,9 @@ pub struct Unit {
     /// Do not look for cover before this tick.
     cover_from: u32,
     experience: Experience,
+    raid: Added<Raid>,
+    /// The tick from which it has another grenade.
+    grenade_from: Added<u32>,
 }
 
 impl Unit {
@@ -343,6 +352,8 @@ pub struct World {
     arrivals: VecDeque<Arrival>,
     battle: Option<Battle>,
     shells: Vec<Shell>,
+    /// Grenades on their way into structures.
+    tossed: Added<Vec<Tossed>>,
     smoke: Added<Smoke>,
     /// What happened in the last tick.
     events: Vec<Event>,
@@ -382,6 +393,7 @@ impl World {
             arrivals: VecDeque::new(),
             battle: None,
             shells: Vec::new(),
+            tossed: Added(None),
             smoke: Added(None),
             events: Vec::new(),
         }
@@ -495,6 +507,7 @@ impl World {
                 set_up: 0,
                 aim: Vec2::ZERO,
                 berth: None,
+                inroad: Added(None),
                 building: false,
             });
         }
@@ -522,6 +535,8 @@ impl World {
             arrived: false,
             cover_from: 0,
             experience: Experience::default(),
+            raid: Added(None),
+            grenade_from: Added(None),
         });
         self.hand_out_weapons(usize::from(id.0));
         id
@@ -820,6 +835,7 @@ impl World {
         self.stand_guard();
         self.handle_guns();
         self.use_doors();
+        self.clear_structures();
         self.look_at_unseen();
         self.note_what_is_over();
         self.make_way();

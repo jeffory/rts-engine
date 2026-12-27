@@ -324,7 +324,8 @@ impl World {
                     };
                     let seen = self.sees_unit(owner, target);
                     let wall = seen.then(|| self.way_in(target, start)).flatten();
-                    (wall.unwrap_or(at), Vec2::ZERO)
+                    let door = self.door_to_clear(i, target);
+                    (door.or(wall).unwrap_or(at), Vec2::ZERO)
                 }
                 Order::Build { structure, .. } | Order::Enter { structure, .. } => {
                     let Some(s) = self.structure_or_ruin(structure) else {
@@ -382,7 +383,10 @@ impl World {
             } else if let Order::Build { structure, .. } = order {
                 self.surround(i, structure);
             } else if let Some(structure) = stormed {
-                self.surround(i, structure);
+                match self.clears_of(i) {
+                    Some(_) => self.line_up(i, structure, false),
+                    None => self.surround(i, structure),
+                }
             } else if !waits || looks || !self.stands_by(i, to) {
                 let facing = self.units[i].front.0.map(|front| front.way);
                 let spot = Spot {
@@ -688,7 +692,8 @@ impl World {
         let last = leading.find(|order| !stays(order));
         let last = last.filter(|_| after_orders);
         let door = || {
-            let (s, kind) = self.garrisoned(usize::from(unit.id.0))?;
+            let index = usize::from(unit.id.0);
+            let (s, kind) = self.garrisoned(index).or_else(|| self.raided_by(index))?;
             Some(s.site.door(kind)?.0)
         };
         last.and_then(|order| self.target(unit.owner, order))

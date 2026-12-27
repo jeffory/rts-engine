@@ -357,6 +357,17 @@ impl View {
             Event::Wreck { .. } => true,
             Event::Blast { at, .. } | Event::Collapse { at, .. } => self.sees_ground(world, at),
             Event::Alarm { unit, .. } => self.owns(world, unit) && self.is_due(unit, world.tick()),
+            Event::Toss { by, .. } => world.is_known(self.player, by),
+            Event::Burst {
+                structure,
+                at,
+                unit,
+            } => {
+                let mut all = world.structures().iter();
+                let garrison = all.find(|s| s.id == structure).and_then(|s| s.garrison);
+                let own = |unit: UnitId| self.owns(world, unit);
+                own(unit) || garrison.is_some_and(own) || self.sees_ground(world, at)
+            }
         };
         told.then(|| event.clone())
     }

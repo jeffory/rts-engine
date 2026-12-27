@@ -24,7 +24,7 @@ const EDGE_CM: i32 = 600;
 const LEVEL_CM: i32 = 120;
 /// How far in front of the wall someone at a port counts as being. No cell of
 /// the structure reaches this far out.
-const PORT_CM: i32 = 75;
+pub(crate) const PORT_CM: i32 = 75;
 /// Outside, and this close to the wall: close enough to fight those inside
 /// through the ports and the door.
 const TOUCHING_CM: i32 = 250;
@@ -349,6 +349,16 @@ impl Site {
     }
 }
 
+/// Somebody has come in through the door to fight.
+#[derive(Clone, Copy, Hash, Debug)]
+pub(crate) struct Alarm {
+    /// The ticks when that was, and when somebody was last there.
+    pub since: u32,
+    pub last: u32,
+    /// How long those inside need to notice, on average, in ticks.
+    pub surprise: u32,
+}
+
 /// One that was ordered, whether it is finished or not.
 #[derive(Clone, Hash, Debug)]
 pub struct Structure {
@@ -363,6 +373,8 @@ pub struct Structure {
     pub finished: bool,
     /// Who is inside, or going in or out.
     pub garrison: Option<UnitId>,
+    /// Those inside have been taken by surprise. See `world::raid`.
+    pub(crate) alarm: Added<Alarm>,
     /// Nobody can use the door before this tick.
     pub door_from: u32,
     /// It cannot be here, but those who planned it had not seen why.

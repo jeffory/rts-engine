@@ -275,7 +275,7 @@ impl Assertion {
             }
             Assertion::Garrisoned { units } => units.iter().all(|id| {
                 let mut members = world.entities().iter().filter(|e| e.unit == *id).peekable();
-                members.peek().is_some() && members.all(|e| e.berth.is_some())
+                members.peek().is_some() && members.all(|e| e.berth.is_some() && !e.is_raider())
             }),
             Assertion::Standing { at_cm, standing } => {
                 finished_at(world, *at_cm).is_some() == *standing

@@ -151,7 +151,10 @@ impl World {
     /// Which way someone aims: at whom they shoot at, or else at the place that
     /// they were told to fire at.
     pub(super) fn aims_at(&self, me: &Entity) -> Option<Vec2> {
-        let target = me.target.map(|t| self.entities[self.index_of(t)].pos);
+        let target = me.target.map(|t| {
+            let them = &self.entities[self.index_of(t)];
+            self.aims_inside(me, them).unwrap_or(them.pos)
+        });
         target.or_else(|| {
             let at = self.place_to_hit(me)?;
             Some(self.landscape().mark(self.weapon_of(me)?, me.pos, at).0)

@@ -3,6 +3,7 @@
 //! Everyone shoots at the state as it was at the start of the tick, and all
 //! hits are applied afterwards. Nobody gains from being listed first.
 
+use super::room::Between;
 use super::wrecks::Hull;
 use super::{Entity, EntityId, Landscape, World};
 use crate::armour::Side;
@@ -18,6 +19,8 @@ use alloc::vec::Vec;
 const LOOK_TICKS: u32 = 10;
 /// How many targets someone checks the view to before giving up for now.
 const LOOKS: usize = 5;
+/// More than anybody further away is ever worth.
+const IN_THE_ROOM: i32 = 10_000_000;
 
 /// A squad is suppressed from here, and pinned from the next one up until it
 /// has calmed down to the one below.
@@ -120,17 +123,33 @@ pub enum Event {
         /// Roughly where from. Always of length 1.
         way: Vec2,
     },
+    /// Somebody begins to throw a grenade into a structure.
+    Toss {
+        by: EntityId,
+        from: Vec2,
+        to: Vec2,
+        /// Until it goes off.
+        ticks: u32,
+    },
+    /// It goes off in there.
+    Burst {
+        structure: StructureId,
+        /// The middle of that.
+        at: Vec2,
+        /// Whose it was.
+        unit: UnitId,
+    },
 }
 
 /// What one tick of shooting does, until it is applied.
 #[derive(Default)]
 pub(super) struct Harm {
     /// Entity, and health it loses.
-    wounds: Vec<(usize, i32)>,
+    pub(super) wounds: Vec<(usize, i32)>,
     /// Unit, and how much more frightened it gets.
-    frights: Vec<(usize, i32)>,
+    pub(super) frights: Vec<(usize, i32)>,
     /// Unit shot at, and the unit that did it with where it was.
-    alarms: Vec<(usize, usize, Vec2)>,
+    pub(super) alarms: Vec<(usize, usize, Vec2)>,
     /// Structure, and health it loses.
     blows: Vec<(StructureId, i32)>,
 }
@@ -147,6 +166,7 @@ impl World {
         self.turn_turrets();
         let mut harm = Harm::default();
         self.land_shells(&mut harm);
+        self.burst_inside(&mut harm);
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);
         }
@@ -260,6 +280,9 @@ impl World {
             let target = self.entities.binary_search_by_key(&t, |e| e.id);
             target.is_ok_and(|t| {
                 let them = &self.entities[t];
+                if self.between(me, them) == Some(Between::Nothing) {
+                    return true;
+                }
                 self.is_seen(self.units[usize::from(me.unit.0)].owner, them)
                     && ((them.pos - me.pos).length() <= charge || self.in_range(weapon, me, them))
             })
@@ -267,7 +290,8 @@ impl World {
         if !still_there {
             self.entities[i].target = None;
         }
-        if !(self.tick + self.entities[i].id.0).is_multiple_of(LOOK_TICKS) {
+        let its_turn = (self.tick + self.entities[i].id.0).is_multiple_of(LOOK_TICKS);
+        if !its_turn && !self.looks_at_once(&self.entities[i]) {
             return;
         }
         let me = &self.entities[i];
@@ -294,7 +318,7 @@ impl World {
     /// where there is.
     fn try_other_ports(&mut self, i: usize) -> Option<usize> {
         let me = &self.entities[i];
-        me.berth?;
+        me.berth.filter(|_| !me.is_raider())?;
         let moved = self.free_ports(me).map(|port| self.moved_to_port(me, port));
         let better = moved.into_iter().find_map(|moved| {
             let target = self.choose_target(&moved)?;
@@ -336,6 +360,19 @@ impl World {
             let far = |a: Fx, b: Fx| a - b > weapon.range || b - a > weapon.range;
             if far(them.pos.x, me.pos.x) || far(them.pos.z, me.pos.z) || self.owner(them) == owner {
                 continue;
+            }
+            match self.between(me, them) {
+                None => {}
+                Some(Between::Nothing) if self.fights_inside(me, them) => {
+                    // Those in the room come before all others, the nearest first.
+                    let near = 1_000 - self.gap_inside(me, them).to_cm() / 10;
+                    let again = if me.target == Some(them.id) { 200 } else { 0 };
+                    let score = IN_THE_ROOM + near + again;
+                    best.insert(best.partition_point(|&(s, _)| s >= score), (score, t));
+                    best.truncate(LOOKS);
+                    continue;
+                }
+                Some(_) => continue,
             }
             if them.is_stowed() {
                 continue;
@@ -432,6 +469,9 @@ impl World {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
+        if let Some(between) = self.between(me, them) {
+            return between == Between::Nothing && self.fights_inside(me, them);
+        }
         if them.is_stowed() || !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
             return false;
         }
@@ -596,6 +636,10 @@ impl World {
 
     fn fire(&mut self, i: usize, t: usize, weapon: &Weapon, moving: bool, harm: &mut Harm) {
         let (me, them) = (&self.entities[i], &self.entities[t]);
+        if self.between(me, them) == Some(Between::Nothing) {
+            self.fire_inside(i, t, weapon, harm);
+            return;
+        }
         let breaks_in = self.breaks_in(weapon, me, them).is_some();
         let shelter = self.host_of(them).map(|(s, _)| s.id);
         let wall = self
