@@ -2227,7 +2227,7 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **The rule in one sentence:** squads that attack a trench charge into it together once there are two and a half of them for each one who could stop them, or one and a half from within 25 metres.
 
-**Who counts.** On their side all squads that attack the same 15 metres of trench, and they go at the same moment. On the other side everybody whom they see within 30 metres of there and who can shoot. Whoever is under heavy fire counts half, on both sides. A gun that has to be set up counts as twelve, and so does a vehicle. So a machine gun or a mortar helps twice: it kills some, and it keeps the others down. An enemy who is not seen does not count, because the squads cannot know of him.
+**Who counts.** On their side all squads that attack the same 15 metres of trench, and they go at the same moment. On the other side everybody whom they see within 30 metres of there and who can shoot. Those of them who are under heavy fire count half. A gun that has to be set up counts as twelve, and so does a vehicle. So a machine gun or a mortar helps twice: it kills some, and it keeps the others down. An enemy who is not seen does not count, because the squads cannot know of him.
 
 **Two squads alone do not charge at fresh riflemen.** That is 16 against 8, and `siege-rifles` wants them to fail, as it always did. A trench has to be prepared: by a machine gun, a mortar, a third squad, from the end of the trench, or with smoke. The last is why the limit is lower from close by. Whoever comes out of smoke 20 metres from a trench is under fire whatever they do, and the way in is shorter than the way back.
 
