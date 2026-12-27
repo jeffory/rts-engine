@@ -16,6 +16,14 @@ export interface Worker extends Place {
   idle: boolean;
 }
 
+/** A unit, as far as it can be repaired. */
+interface Vehicle extends Place {
+  unit: number;
+  owner: number;
+  kind: number;
+  health: readonly number[];
+}
+
 /** Whoever works no further away than this had a part in it. */
 const TOGETHER_M = 60;
 
@@ -33,6 +41,8 @@ export class Works {
   readonly #abandoned = new Set<number>();
   /** Bunkers of ours that are unfinished or damaged. */
   #sites = new Set<number>();
+  /** Vehicles of ours that are damaged. */
+  readonly #damaged = new Set<number>();
   /** Those who were seen at work, by unit. */
   readonly #jobs = new Map<number, Job>();
 
@@ -42,7 +52,8 @@ export class Works {
 
   /** For a new battle. */
   clear(): void {
-    for (const known of [this.#trenches, this.#abandoned, this.#sites, this.#jobs]) known.clear();
+    const known = [this.#trenches, this.#abandoned, this.#sites, this.#damaged, this.#jobs];
+    for (const all of known) all.clear();
   }
 
   /** Whoever gets another order was called away, and has nothing to report. */
@@ -82,6 +93,17 @@ export class Works {
     }
     this.#sites = sites;
     return this.#finish(finished);
+  }
+
+  /** The same for vehicles, which nobody but engineers can make whole again. */
+  vehicles(all: Iterable<Vehicle>, steers: (kind: number) => boolean): Place[] {
+    const whole: Place[] = [];
+    for (const { unit, owner, kind, health, x, z } of all) {
+      if (owner !== this.#player || !steers(kind)) continue;
+      if ((health[0] ?? 0) < 100) this.#damaged.add(unit);
+      else if (this.#damaged.delete(unit)) whole.push({ x, z });
+    }
+    return this.#finish(whole);
   }
 
   /** Units that have finished something and have found nothing more to do. */

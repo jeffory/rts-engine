@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { cameraStill, openAt } from "./battle.ts";
 
 const rendered = (page: Page) => page.evaluate(() => window.rts?.rendered());
 const step = (page: Page, ticks: number) =>
@@ -185,5 +185,71 @@ test("a group that has lost half of its people should go back, and gets new ones
   expect(await sizeOf(page, squad.unit)).toBe(8);
   await expect(sign).toHaveCount(0);
   await expect.poll(async () => (await fallBack(page))?.refuge?.left).toBe(24 - 8 + left);
+  expect(problems).toEqual([]);
+});
+
+test("a right-click on a damaged vehicle has engineers repair it, and the hammer says so", async ({
+  page,
+}, info) => {
+  // Until then the engineers have other things to do.
+  const problems = await openAt(page, "signs", 380);
+  const [tank] = await ours(page, "heavy_vehicle");
+  const [crew] = await ours(page, "engineer_squad");
+  if (!tank || !crew) throw new Error("somebody is missing");
+  const health = () =>
+    page.evaluate(
+      (tank) => window.rts?.state().entities.find(({ unit }) => unit === tank)?.health ?? 0,
+      tank.unit,
+    );
+  await page.evaluate(() => window.rts?.camera({ x: 134, z: 163, distance: 50, heading: 0 }));
+  await cameraStill(page);
+  await select(page, [crew.unit]);
+  const pointAtTank = async () => {
+    const at = await page.evaluate(
+      (tank) => window.rts?.bodies().find(({ unit }) => unit === tank),
+      tank.unit,
+    );
+    await page.mouse.move(at?.x ?? 0, at?.y ?? 0);
+  };
+  const sign = page.locator("#sign");
+  const hint = page.locator("#work");
+  await pointAtTank();
+  await expect(sign).toHaveAttribute("data-says", "move");
+
+  // It wins, but not without a scratch.
+  await page.evaluate(() =>
+    window.rts?.command(1, { spawn: { kind: "light_vehicle", at_cm: [14900, 17900] } }),
+  );
+  const enemies = () =>
+    page.evaluate(
+      () =>
+        window.rts?.state().entities.filter(({ owner, z = 0 }) => owner === 1 && z > 140).length,
+    );
+  await step(page, 20);
+  for (let i = 0; i < 40 && (await enemies()) !== 0; i++) await step(page, 20);
+  const left = await health();
+  expect(left).toBeLessThan(90);
+  await pointAtTank();
+  await expect(hint).toHaveText(`Repair ${left}%`);
+  await expect(sign).toBeHidden();
+  await page.screenshot({ path: info.outputPath("repair-offered.png") });
+
+  const { x, y } = await page.evaluate(
+    (tank) => window.rts?.bodies().find(({ unit }) => unit === tank) ?? { x: 0, y: 0 },
+    tank.unit,
+  );
+  await page.mouse.click(x, y, { button: "right" });
+  const doing = page.locator("#selection .doing");
+  await step(page, 200);
+  await expect(doing).toHaveText(/^Repairing a tank, \d+%$/);
+  expect(await health()).toBeGreaterThan(left);
+  // Half a minute at most for what is missing.
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath("repairs.png") });
+  await step(page, 600);
+  expect(await health()).toBe(100);
+  await expect(doing).not.toContainText("Repairing");
+  await pointAtTank();
+  await expect(sign).toHaveAttribute("data-says", "move");
   expect(problems).toEqual([]);
 });

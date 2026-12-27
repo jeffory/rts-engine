@@ -329,6 +329,10 @@ impl World {
                     let door = self.door_to_clear(i, target);
                     (door.or(wall).unwrap_or(at), Vec2::ZERO)
                 }
+                Order::Mend { target, .. } => match self.place_of(target) {
+                    Some(at) => (at, Vec2::ZERO),
+                    None => continue,
+                },
                 Order::Build { structure, .. } | Order::Enter { structure, .. } => {
                     let Some(s) = self.structure_or_ruin(structure) else {
                         continue;
@@ -388,6 +392,8 @@ impl World {
                 }
             } else if let Order::Build { structure, .. } = order {
                 self.surround(i, structure);
+            } else if let Order::Mend { target, .. } = order {
+                self.stand_around(i, target);
             } else if let Some(structure) = stormed {
                 match self.clears_of(i) {
                     Some(_) => self.line_up(i, structure, false),
@@ -637,6 +643,7 @@ impl World {
                 let kind = self.data.structure(structure.kind);
                 Some((kind.percent(structure.health), structure.finished))
             }
+            Order::Mend { target, .. } => Some((self.repaired(target)?, true)),
             _ => None,
         }
     }
@@ -669,6 +676,7 @@ impl World {
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
                 Some(&Order::Throw { over, .. }) => over,
+                Some(&Order::Mend { target, .. }) => !self.needs_repair(unit.owner, target),
                 Some(&Order::Enter { structure, over }) => {
                     self.is_all_inside(i, structure)
                         || !self.can_enter(i, structure) && self.is_over_at(i, structure, over)
@@ -736,6 +744,7 @@ impl World {
             }
             Order::Attack { target } => self.known_place(owner, *target),
             Order::Guard { ward } => self.place_of(*ward),
+            Order::Mend { target, .. } => self.place_of(*target),
             Order::Dig { trench } => {
                 let plan = self.plan_known_to(owner, *trench)?;
                 Some(plan.sections.last()?.at)

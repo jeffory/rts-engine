@@ -102,7 +102,7 @@
     "sets_off_mines": false
   },
   "engineer_squad": {
-    "about": "Digs trenches, builds bunkers and carries a launcher against tanks.",
+    "about": "Digs trenches, builds bunkers, repairs vehicles and carries a launcher against tanks.",
     "members": 4,
     "learns": true,
     "movement": "foot",
@@ -116,6 +116,7 @@
     "uses_cover": true,
     "suppressible": true,
     "digs_cm_s": 30,
+    "repairs_s": 4,
     "finds_mines_cm": 900,
     "weapons": [
       [

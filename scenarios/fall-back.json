@@ -1,0 +1,22 @@
+{
+  "name": "fall-back",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [75, 100],
+  "ticks": 3000,
+  "map": { "size_m": 256 },
+  "units": [
+    { "player": 0, "kind": "rifle_squad", "at_cm": [12800, 12800] },
+    { "player": 0, "kind": "machine_gun_squad", "at_cm": [11200, 13400] },
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12800, 7800] },
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [11600, 7800] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [12200, 8400] }
+  ],
+  "commands": [
+    { "tick": 120, "player": 0, "action": { "fall_back": { "units": [0, 1] } } }
+  ],
+  "assertions": [
+    { "units_near": { "units": [0, 1], "at_cm": [12400, 23600], "radius_cm": 2400 } },
+    { "alive": { "units": [0, 1], "min": 10 } }
+  ]
+}

@@ -64,6 +64,8 @@ export type Action =
   | { abandon_structure: { structure: number } }
   /** Only the first unit that fits goes in. */
   | { enter: { units: number[]; structure: number; queue?: boolean } }
+  /** Units that cannot repair vehicles ignore this. It has to be a damaged one of theirs. */
+  | { mend: { units: number[]; target: number; queue?: boolean } }
   /** Obeyed only in scenarios marked `sandbox`. */
   | { explode: { at_cm: [number, number]; radius_cm: number; depth_cm: number } }
   /** So is this. Creatures set off for the nearest enemy. */
@@ -154,7 +156,11 @@ export interface UnitKind {
   digs: boolean;
   /** Whether it can put up structures. */
   can_build: boolean;
-  /** Whether it can go inside them. */
+  /** Whether it can repair vehicles. */
+  repairs: boolean;
+  /** Whether it is a vehicle. */
+  steers: boolean;
+  /** Whether it can go inside structures. */
   can_garrison: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;

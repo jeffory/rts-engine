@@ -8,6 +8,12 @@ import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 import { type Caller, visit } from "./structures.ts";
 
+/** A vehicle of theirs, and how much of its health is left. */
+export interface Damaged {
+  unit: number;
+  percent: number;
+}
+
 /** What there is at the place that a click is about. */
 export interface Under {
   /** Nothing beside the map. */
@@ -18,6 +24,7 @@ export interface Under {
   isRemembered?: boolean;
   /** One where there is something to dig or to mend. */
   trench: Trench | undefined;
+  vehicle?: Damaged | undefined;
   /** One of their own whom they could guard, while that is asked for. */
   friend?: number | undefined;
 }
@@ -25,6 +32,7 @@ export interface Under {
 /** Somebody who is sent there. */
 export interface Sent extends Caller {
   digs: boolean;
+  repairs: boolean;
 }
 
 /** What some of them do there. */
@@ -32,6 +40,7 @@ export type Deed = { units: number[] } & (
   | { does: "attack" | "guard"; target: number }
   | { does: "build" | "repair" | "enter"; structure: Structure }
   | { does: "dig" | "mend"; trench: Trench }
+  | { does: "fix"; vehicle: Damaged }
   | { does: "move" | "attack-move" | "patrol" | "fire-at"; at: Ground }
 );
 
@@ -43,7 +52,7 @@ export type Does = Deed["does"];
  * `attacks` they stop to fight on their way.
  */
 export function deedsOf(
-  { at, enemy, structure, isRemembered, trench }: Under,
+  { at, enemy, structure, isRemembered, trench, vehicle }: Under,
   sent: readonly Sent[],
   attacks: boolean,
   player: number,
@@ -52,6 +61,11 @@ export function deedsOf(
   const all = sent.map(({ unit }) => unit);
   if (enemy !== undefined) {
     deeds.push({ does: "attack", units: all, target: enemy });
+  } else if (vehicle && at && sent.some(({ repairs }) => repairs)) {
+    const units = sent.filter(({ repairs }) => repairs).map(({ unit }) => unit);
+    const others = all.filter((unit) => !units.includes(unit) && unit !== vehicle.unit);
+    deeds.push({ does: "fix", units, vehicle });
+    deeds.push({ does: attacks ? "attack-move" : "move", units: others, at });
   } else if (structure) {
     const { attack, build, enter, move } = visit(structure, sent, player);
     const { finished, garrison, x, z } = structure;

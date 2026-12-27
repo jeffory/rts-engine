@@ -25,7 +25,8 @@ const WEAPONS = [
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
 /** Working on that order, as `orderIn` reads it. */
-const at = (order: Order) => WORKING | ((order & 7) << 29) | ((order & 8) << 20);
+const at = (order: Order) =>
+  WORKING | ((order & 7) << 29) | ((order & 8) << 20) | ((order & 16) << 16);
 
 interface Said {
   sound: string;
@@ -292,6 +293,7 @@ describe("BattleCues", () => {
     expect(wire.length).toBe(10);
     expect(wire.filter((sound) => sound === "stake").length).toBeGreaterThan(5);
     expect(new Set(heard(Order.LayMines))).toEqual(new Set(["dig", "mine-arm"]));
+    expect(new Set(heard(Order.Mend))).toEqual(new Set(["hammer"]));
   });
 
   /** Wire from 10 to 12 m, and bags that something drove over from 20 to 22 m. */

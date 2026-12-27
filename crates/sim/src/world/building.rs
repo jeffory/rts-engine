@@ -198,6 +198,12 @@ impl World {
         };
         let kind: UnitKindId = self.units[unit].kind;
         let places: Vec<Vec2> = self.places_around(s, kind).collect();
+        self.take_places(unit, &places);
+    }
+
+    /// Sends each member of a unit to the nearest of some places that is free.
+    pub(super) fn take_places(&mut self, unit: usize, places: &[Vec2]) {
+        let kind = self.units[unit].kind;
         let mut claims = self.claims(self.units[unit].owner, &[unit]);
         let radius = self.data.unit(kind).radius;
         for m in 0..self.units[unit].members.len() {

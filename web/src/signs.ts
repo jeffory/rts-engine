@@ -28,6 +28,7 @@ const PICTURES: Record<Deed["does"], IconName> = {
   repair: "hammer",
   dig: "spade",
   mend: "spade",
+  fix: "hammer",
   patrol: "patrol",
   guard: "guard",
   "fire-at": "shell",

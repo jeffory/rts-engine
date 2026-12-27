@@ -57,11 +57,12 @@ export const Order = {
   LayMines: 14,
   Grenade: 15,
   FallBack: 16,
+  Mend: 17,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */
 export const isWork = (order: Order | undefined): boolean =>
-  order === Order.Dig || order === Order.Build || isLaying(order);
+  order === Order.Dig || order === Order.Build || order === Order.Mend || isLaying(order);
 /** The same for what is laid along a line, which has the signs and sounds of digging. */
 export const isLaying = (order: Order | undefined): boolean =>
   order === Order.LayWall || order === Order.LayWire || order === Order.LayMines;

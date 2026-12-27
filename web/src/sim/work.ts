@@ -5,7 +5,7 @@ import { waitsFor } from "../words.ts";
 import type { BattleInfo } from "./module.ts";
 import { obstacleIn } from "./obstacle.ts";
 
-/** Undefined if the unit neither digs nor builds. */
+/** Undefined if the unit neither digs nor builds nor repairs. */
 export function decodeWork(
   buffer: ArrayBuffer,
   { unit_kinds, structures }: Pick<BattleInfo, "unit_kinds" | "structures">,
@@ -14,6 +14,6 @@ export function decodeWork(
   if (percent === undefined) return undefined;
   const obstacle = obstacleIn(inTheWay);
   const waits = obstacle && waitsFor(obstacle, unit_kinds);
-  const builds = structures[built]?.name;
+  const builds = ((marks & 4) > 0 ? unit_kinds : structures)[built]?.name;
   return { percent, mending: (marks & 1) > 0, another: (marks & 2) > 0, waits, builds };
 }

@@ -46,6 +46,8 @@ describe("the sign beside the mouse", () => {
     expect(signOf({ does: "dig", units, trench: {} as Trench }, undefined, false).says).toBe(
       "no-way",
     );
+    const vehicle = { unit: 3, percent: 40 };
+    expect(signOf({ does: "fix", units, vehicle }, undefined, false).says).toBe("no-way");
     // Weapons reach over what nobody can cross.
     expect(signOf(attack, undefined, false).says).toBe("attack");
   });

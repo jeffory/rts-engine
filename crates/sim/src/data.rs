@@ -143,6 +143,10 @@ struct UnitDef {
     /// mending. Units without this wait to be told.
     #[serde(default)]
     goes_on_cm: i32,
+    /// How much health one member gives a vehicle back in a second. Units without
+    /// this cannot repair any.
+    #[serde(default)]
+    repairs_s: i32,
     /// Can go into structures.
     #[serde(default)]
     can_garrison: bool,
@@ -274,6 +278,8 @@ pub struct UnitKind {
     /// Zero if it does not notice any.
     pub finds_mines: Unhashed<Fx>,
     pub sets_off_mines: Unhashed<bool>,
+    /// In a second. Zero for those who cannot repair vehicles.
+    pub repairs: Unhashed<i32>,
 }
 
 /// What goes along with the people of a unit.
@@ -377,6 +383,9 @@ impl GameData {
                 def.health,
                 def.eyes_cm,
             ];
+            if !(0..=100).contains(&def.repairs_s) {
+                return Err(format!("unit data: {name}: repairs_s must be 0 to 100"));
+            }
             if !(0..=400).contains(&def.digs_cm_s) || !(0..=4_000).contains(&def.charges_cm) {
                 return Err(format!(
                     "unit data: {name}: digs_cm_s must be 0 to 400, and charges_cm 0 to 4000"
@@ -488,6 +497,7 @@ impl GameData {
                 grenades: Unhashed(grenades),
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
                 sets_off_mines: Unhashed(def.sets_off_mines),
+                repairs: Unhashed(def.repairs_s),
                 name: name.to_string(),
             });
         }
@@ -809,6 +819,21 @@ mod tests {
         assert_eq!(of(""), (Fx::ZERO, true));
         let other = of(r#","finds_mines_cm":900,"sets_off_mines":false"#);
         assert_eq!(other, (Fx::from_int(9), false));
+    }
+
+    #[test]
+    fn who_repairs_vehicles_is_in_the_data() {
+        let repairs = |fields: &str| {
+            let data = with_unit(&format!(r#""members":1,"movement":"foot"{fields}"#))?;
+            Ok::<_, String>(data.unit(0).repairs.0)
+        };
+        assert_eq!(repairs(""), Ok(0));
+        assert_eq!(repairs(r#","repairs_s":4"#), Ok(4));
+        assert!(
+            repairs(r#","repairs_s":-1"#)
+                .unwrap_err()
+                .contains("repairs_s")
+        );
     }
 
     #[test]

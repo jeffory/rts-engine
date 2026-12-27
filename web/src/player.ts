@@ -3,6 +3,7 @@
 import { Clouds } from "./clouds.ts";
 import { CoverPreview, centimetres } from "./cover-preview.ts";
 import {
+  type Damaged,
   type Deed,
   type Does,
   deedsOf,
@@ -132,6 +133,8 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
       const order = { units, to_cm: centimetres(deed.at), queue };
       return { patrol: { ...order, together: together && isGroup(deed) } };
     }
+    case "fix":
+      return { mend: { units, target: deed.vehicle.unit, queue } };
     case "guard":
       return { guard: { units, target: deed.target, queue } };
     case "fire-at":
@@ -219,7 +222,7 @@ export class Player {
   #listed = -1;
   #nextRefresh = 0;
   /** What the only selected unit digs or builds. */
-  #work: { unit: number; progress: Progress | undefined } | undefined;
+  #work: { unit: number; order: Order | undefined; progress: Progress | undefined } | undefined;
   #nextWork = 0;
   /** The places that the selected units were told to fire at. */
   #firings: readonly Firing[] = [];
@@ -471,10 +474,11 @@ export class Player {
     const [unit, ...others] = this.selection.units;
     const order = others.length > 0 ? undefined : this.roster.units.get(unit ?? -1)?.order;
     const works = isWork(order);
-    if (!works || this.#work?.unit !== unit) this.#work = undefined;
+    // What was said about their last work does not fit another one.
+    if (this.#work?.unit !== unit || this.#work?.order !== order) this.#work = undefined;
     if (works && unit !== undefined && now >= this.#nextWork) {
       this.#nextWork = now + PROGRESS_MS;
-      void this.#askAbout(unit);
+      void this.#askAbout(unit, order);
     }
     const holds = this.#firings.find((firing) => firing.unit === unit && !firing.queued);
     const { unit_kinds: kinds = [], levels = [] } = this.#sim.info ?? {};
@@ -489,11 +493,11 @@ export class Player {
     this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
   }
 
-  async #askAbout(unit: number): Promise<void> {
+  async #askAbout(unit: number, order: Order | undefined): Promise<void> {
     const answer = await this.#sim.call("query", { work: { unit } });
     const { info } = this.#sim;
     const progress = info && decodeWork(answer, info);
-    this.#work = { unit, progress };
+    this.#work = { unit, order, progress };
   }
 
   /** The kinds of units that the player has. */
@@ -680,7 +684,18 @@ export class Player {
       structure,
       isRemembered: holder !== undefined && holder !== PLAYER && !isKnown,
       trench: at && this.trenches.workAt(at.x, at.z),
+      vehicle: this.#damagedAt(),
     };
+  }
+
+  /** A damaged vehicle of ours that the mouse is on, if any of the selected can repair it. */
+  #damagedAt(): Damaged | undefined {
+    if (this.#acting(({ repairs }) => repairs).size === 0) return undefined;
+    const state = this.roster.units.get(this.#input.hovered ?? -1);
+    const [percent = 100] = state?.health ?? [];
+    if (state?.owner !== PLAYER || percent === 100) return undefined;
+    if (!this.#sim.info?.unit_kinds[state.kind]?.steers) return undefined;
+    return { unit: state.unit, percent };
   }
 
   /** What a click does. Signs and orders both come from here. */
@@ -693,8 +708,10 @@ export class Player {
     const sent = units.map((unit): Sent => {
       const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
       const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
+      const { repairs = false } = kinds[kind] ?? {};
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
-      return { unit, distance, digs, builds: can_build, enters: can_garrison && room > 0 };
+      const enters = can_garrison && room > 0;
+      return { unit, distance, digs, repairs, builds: can_build, enters };
     });
     return deedsOf(under, sent, aim === "attack", PLAYER);
   }
@@ -748,8 +765,8 @@ export class Player {
 
   /** Whether they can get to what is below the mouse. */
   #isOpen(): boolean {
-    const { structure, friend = -1 } = this.#under ?? {};
-    const at = this.roster.units.get(friend) ?? this.#under?.at;
+    const { structure, friend, vehicle } = this.#under ?? {};
+    const at = this.roster.units.get(friend ?? vehicle?.unit ?? -1) ?? this.#under?.at;
     if (!structure) return !at || this.#outlook.leadsTo(at, CLOSE_M);
     const { width_cm = 0, depth_cm = 0 } = this.#sim.info?.structures[structure.kind] ?? {};
     return this.#outlook.leadsTo(structure, CLOSE_M + Math.max(width_cm, depth_cm) / 200);
@@ -774,6 +791,7 @@ export class Player {
       const { health: percent, obstacle } = deed.structure;
       return { work: deed.does, percent, obstacle };
     }
+    if (deed.does === "fix") return { work: "repair", percent: deed.vehicle.percent };
     if (deed.does !== "dig" && deed.does !== "mend") return undefined;
     const { id, percent } = deed.trench;
     const lays = deed.does === "dig" && workOf(deed.trench) !== TRENCH;
@@ -791,6 +809,10 @@ export class Player {
       this.#sites = worksites(structures, this.#sim.info?.structures ?? [], trenches, PLAYER);
       this.#badges.update(this.#sites);
     }
+    const kinds = this.#sim.info?.unit_kinds ?? [];
+    const steers = (kind: number) => kinds[kind]?.steers === true;
+    const whole = this.works.vehicles(this.roster.units.values(), steers);
+    if (whole.length > 0) this.finished = [...this.finished, ...whole];
     this.#badges.place(this.#sites, (x, z, up) => this.#view.onPage(x, z, up));
   }
 

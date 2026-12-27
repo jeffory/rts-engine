@@ -830,7 +830,7 @@ impl World {
 
 /// A way from the middle of a ring to one of `count` posts on it, as far ahead
 /// and to the right. They are spread evenly over all of it that is not free.
-fn on_ring(k: usize, count: usize) -> Vec2 {
+pub(super) fn on_ring(k: usize, count: usize) -> Vec2 {
     let mut degrees =
         FREE_DEG / 2 + (360 - FREE_DEG) * (2 * k as i32 + 1) / (2 * count.max(1) as i32);
     let mut way = Vec2::new(Fx::from_int(1), Fx::ZERO);

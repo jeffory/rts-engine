@@ -201,6 +201,7 @@ fn order_number(order: Option<&Order>) -> i32 {
             Load::Grenade => 15,
         },
         Some(Order::FallBack { .. }) => 16,
+        Some(Order::Mend { .. }) => 17,
         Some(Order::Move { attack: false, .. }) => 1,
         Some(Order::Move { .. } | Order::Attack { .. }) => 2,
         Some(Order::Dig { .. }) => 3,
@@ -571,6 +572,8 @@ mod tests {
             over: false,
         };
         assert_eq!(order_number(Some(&smoke)), 10);
+        let (target, at) = (one, Vec2::ZERO);
+        assert_eq!(order_number(Some(&Order::Mend { target, at })), 17);
     }
 
     #[test]

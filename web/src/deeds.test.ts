@@ -36,9 +36,10 @@ const sent = (unit: number, more: Partial<Sent> = {}): Sent => ({
   builds: false,
   enters: false,
   digs: false,
+  repairs: false,
   ...more,
 });
-const engineers = sent(1, { builds: true, enters: true, digs: true });
+const engineers = sent(1, { builds: true, enters: true, digs: true, repairs: true });
 const rifles = sent(2, { enters: true });
 const tank = sent(3);
 const ALL = [engineers, rifles, tank];
@@ -125,6 +126,24 @@ describe("a click", () => {
     ]);
     const [deed] = deedsOf({ ...ground, trench: damaged }, [engineers], false, 0);
     expect(deed).toEqual({ does: "mend", units: [1], trench: damaged });
+  });
+
+  test("on a damaged vehicle lets engineers repair it, whatever it stands on", () => {
+    const vehicle = { unit: 3, percent: 43 };
+    expect(click({ vehicle, trench, structure: bunker() }, [engineers, rifles])).toEqual([
+      ["fix", 1],
+      ["move", 2],
+    ]);
+    const [deed] = deedsOf({ ...ground, vehicle }, [engineers], true, 0);
+    expect(deed).toEqual({ does: "fix", units: [1], vehicle });
+    // It stays where it is for that, if it is selected too.
+    expect(click({ vehicle })).toEqual([
+      ["fix", 1],
+      ["move", 2],
+    ]);
+    expect(click({ vehicle }, [rifles, tank])).toEqual([["move", 2, 3]]);
+    expect(click({ vehicle, trench }, [rifles, tank])).toEqual([["move", 2, 3]]);
+    expect(click({ vehicle, enemy: 9 })).toEqual([["attack", 1, 2, 3]]);
   });
 });
 

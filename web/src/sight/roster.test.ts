@@ -28,6 +28,8 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   weapons: [],
   radius_cm: 40,
   digs: works,
+  repairs: works,
+  steers: false,
   can_build: works,
   can_garrison: true,
   uses_cover: true,
@@ -40,7 +42,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
 const KINDS = [
   kind("rifle_squad", 4),
   kind("engineer_squad", 2, true),
-  kind("heavy_vehicle", 1),
+  { ...kind("heavy_vehicle", 1), steers: true },
   { ...kind("machine_gun_squad", 2), companion: 4 },
   kind("ammo_drone", 1),
 ];
@@ -277,6 +279,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.LayWire, flags: FLAG.working }, "Laying wire", "dig"],
     [{ order: Order.LayMines, flags: FLAG.working }, "Laying mines", "dig"],
     [{ order: Order.Build, flags: FLAG.working }, "Building", "build"],
+    [{ order: Order.Mend, flags: FLAG.working }, "Repairing a vehicle", "build"],
     [{ fear: 4, order: Order.Dig }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
     [{ gun: Gun.settingUp }, "Setting up the gun", "idle"],
@@ -380,6 +383,10 @@ describe("what a unit is said to do", () => {
     const armoury = { builds: "armoury", another: false };
     expect(doing(building, { ...armoury, percent: 5, mending: false })).toBe(
       "Building an armoury, 5%",
+    );
+    const tank = { builds: "heavy_vehicle", another: false, mending: true };
+    expect(doing(unit({ order: Order.Mend }), { ...tank, percent: 43 })).toBe(
+      "Repairing a tank, 43%",
     );
     expect(doing(digging, { percent: 97, mending: true, another: false })).toBe(
       "Mending a trench, 97%",

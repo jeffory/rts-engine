@@ -1,0 +1,23 @@
+{
+  "name": "repaired",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [90, 100],
+  "ticks": 5200,
+  "sandbox": true,
+  "map": { "size_m": 256 },
+  "units": [
+    { "player": 0, "kind": "heavy_vehicle", "at_cm": [12800, 12000] },
+    { "player": 0, "kind": "engineer_squad", "at_cm": [12800, 19600] }
+  ],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "spawn": { "kind": "light_vehicle", "at_cm": [12800, 9000] } } },
+    { "tick": 300, "player": 0, "action": { "mend": { "units": [1], "target": 0 } } },
+    { "tick": 300, "player": 0, "action": { "move": { "units": [1], "to_cm": [12800, 19600], "queue": true } } },
+    { "tick": 1300, "player": 1, "action": { "spawn": { "kind": "light_vehicle", "at_cm": [12800, 9000] } } },
+    { "tick": 1600, "player": 0, "action": { "mend": { "units": [1], "target": 0 } } },
+    { "tick": 1600, "player": 0, "action": { "move": { "units": [1], "to_cm": [12800, 19600], "queue": true } } },
+    { "tick": 2600, "player": 1, "action": { "spawn": { "kind": "light_vehicle", "at_cm": [12800, 9000] } } }
+  ],
+  "assertions": [{ "alive": { "units": [0], "min": 1 } }]
+}

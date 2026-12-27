@@ -45,6 +45,30 @@ describe("Works", () => {
     expect(works.structures([bunker(1, true)])).toEqual([{ x: 10, z: 5 }]);
   });
 
+  test("so is a vehicle that was damaged, for those who were at work on it", () => {
+    const works = new Works(0);
+    const see = (health: number, owner = 0, kind = 2) =>
+      works.vehicles([{ unit: 5, owner, kind, health: [health], x: 2, z: 5 }], (k) => k === 2);
+    expect(see(100)).toEqual([]);
+    expect(see(40)).toEqual([]);
+    expect(works.through([worker(Order.Mend)], 10)).toEqual([]);
+    expect(see(99)).toEqual([]);
+    expect(see(100)).toEqual([{ x: 2, z: 5 }]);
+    expect(see(100)).toEqual([]);
+    expect(works.through([worker(Order.None, true)], 20)).toEqual([1]);
+    // Those of others are their own business, and soldiers are not repaired.
+    for (const [owner, kind] of [
+      [1, 2],
+      [0, 1],
+    ] as const) {
+      see(40, owner, kind);
+      expect(see(100, owner, kind)).toEqual([]);
+    }
+    see(40);
+    works.clear();
+    expect(see(100)).toEqual([]);
+  });
+
   test("a new battle finishes nothing", () => {
     const works = new Works(0);
     works.trenches([plan(1)]);

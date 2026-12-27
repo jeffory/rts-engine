@@ -30,6 +30,7 @@ mod outlook;
 mod patrol;
 mod raid;
 mod refill;
+mod repair;
 mod rests;
 mod room;
 mod route;
@@ -279,6 +280,12 @@ pub enum Order {
         facing: Vec2,
         /// It is not the edge of the map, but a place that the player chose.
         chosen: bool,
+    },
+    /// Repairs a vehicle of its own side.
+    Mend {
+        target: UnitId,
+        /// Where that was when they set off to it.
+        at: Vec2,
     },
 }
 
@@ -637,6 +644,22 @@ impl World {
                 let units = self.obeying(player, units);
                 self.order_throw(Load::Grenade, &units, at, None, *queue)
             }
+            Action::Mend {
+                units,
+                target,
+                queue,
+            } => {
+                let units = self.menders(player, units);
+                if units.is_empty() || !self.needs_repair(player, *target) {
+                    return false;
+                }
+                let Some(at) = self.place_of(*target) else {
+                    return false;
+                };
+                let target = *target;
+                self.give(&units, *queue, |_| Order::Mend { target, at });
+                true
+            }
             Action::FallBack { units } => {
                 let units = self.obeying(player, units);
                 self.order_fall_back(player, &units)
@@ -869,6 +892,7 @@ impl World {
         self.flatten_below();
         self.dig_everyone();
         self.build_everyone();
+        self.repair_everyone();
         self.look_for_mines();
         self.handle_throws();
         self.handle_smoke();

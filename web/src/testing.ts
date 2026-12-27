@@ -16,6 +16,7 @@ export const TEST_FILES = {
       spacing_cm: 150,
       digs_cm_s: 40,
       can_build: true,
+      repairs_s: 4,
       health: 100,
       uses_cover: true,
       suppressible: true,

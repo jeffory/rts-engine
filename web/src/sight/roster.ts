@@ -158,7 +158,7 @@ export class Roster {
     if (this.#left === undefined || state.order === Order.FallBack || state.tended) return false;
     const members = this.#kinds[state.kind]?.members ?? 1;
     // Engineers repair vehicles, however many people have come.
-    if (members === 1) return (state.health[0] ?? 0) <= WEAK_PERCENT;
+    if (this.#kinds[state.kind]?.steers) return (state.health[0] ?? 0) <= WEAK_PERCENT;
     return this.#left > 0 && (state.health.length * 100) / members <= WEAK_PERCENT;
   }
 
@@ -315,7 +315,7 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (getsBetter(state)) return "joins";
   // The spade stands for all that is laid too, until that has signs of its own.
   if (state.order === Order.Dig || isLaying(state.order)) return "dig";
-  if (state.order === Order.Build) return "build";
+  if (state.order === Order.Build || state.order === Order.Mend) return "build";
   return works && state.idle ? "idle" : undefined;
 }
 
@@ -380,6 +380,8 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
         (progress.another ? another : one)({ name: progress.builds }) +
         share
       );
+    case Order.Mend:
+      return `Repairing ${progress?.builds ? one({ name: progress.builds }) : "a vehicle"}${share}`;
     case Order.Enter:
       return "Going into a bunker";
     case Order.Move:

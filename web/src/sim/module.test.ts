@@ -5,7 +5,7 @@ import { TEST_DATA, TEST_FILES } from "../testing.ts";
 import { decodeBattle } from "./battle.ts";
 import { decodeFirings } from "./firing.ts";
 import { decodeMines } from "./mines.ts";
-import { joinData, SimModule } from "./module.ts";
+import { type Action, joinData, SimModule } from "./module.ts";
 import { decodeRefuge } from "./refuge.ts";
 import { decodeRoutes } from "./routes.ts";
 import {
@@ -84,6 +84,8 @@ describe("SimModule", () => {
           radius_cm: 35,
           digs: true,
           can_build: true,
+          repairs: true,
+          steers: false,
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
@@ -104,6 +106,8 @@ describe("SimModule", () => {
           radius_cm: 35,
           digs: false,
           can_build: false,
+          repairs: false,
+          steers: false,
           can_garrison: true,
           uses_cover: true,
           fires_at_places: false,
@@ -124,6 +128,8 @@ describe("SimModule", () => {
           radius_cm: 150,
           digs: false,
           can_build: false,
+          repairs: false,
+          steers: true,
           can_garrison: false,
           uses_cover: false,
           fires_at_places: false,
@@ -144,6 +150,8 @@ describe("SimModule", () => {
           radius_cm: 45,
           digs: false,
           can_build: false,
+          repairs: false,
+          steers: false,
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
@@ -164,6 +172,8 @@ describe("SimModule", () => {
           radius_cm: 35,
           digs: false,
           can_build: false,
+          repairs: false,
+          steers: false,
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
@@ -896,6 +906,30 @@ describe("SimModule", () => {
     ]);
     const { packed, unitIds } = decodeSnapshot(sim.snapshot());
     expect(Array.from(packed, isInside)).toEqual(Array.from(unitIds, (unit) => unit === 1));
+  });
+
+  test("engineers who repair a vehicle say which kind and how far they are", async () => {
+    const sim = await SimModule.create(wasm);
+    const units = [
+      { player: 0, kind: "sappers", at_cm: [5000, 8000] },
+      { player: 0, kind: "truck", at_cm: [5000, 7000] },
+      { player: 1, kind: "squad", at_cm: [5000, 3000] },
+    ];
+    const scenario = { name: "r", seed: 1, ticks: 1, map: { size_m: 96 }, fog: false, units };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const mend: Action = { mend: { units: [0], target: 1 } };
+    sim.command(0, mend);
+    sim.step(2);
+    const order = () => orderIn(decodeSnapshot(sim.snapshot()).packed[0] ?? 0);
+    expect(order(), "it is whole").toBe(Order.None);
+    sim.step(100);
+    sim.command(0, mend);
+    sim.step(2);
+    expect(order()).toBe(Order.Mend);
+    const work = decodeWork(sim.query({ work: { unit: 0 } }), sim.info());
+    expect(work).toMatchObject({ builds: "truck", another: false, waits: undefined });
+    expect(work?.percent).toBeLessThan(100);
+    expect(work?.percent).toBeGreaterThan(0);
   });
 
   test("those who clear a structure show what they do, and what they throw", async () => {

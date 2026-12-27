@@ -50,9 +50,11 @@ pub enum Query {
     Structures,
     /// How the battle stands. See `write_battle`. Nothing if it cannot be won.
     Battle,
-    /// How much of what a unit digs or builds is done, in percent, then 1 if it
-    /// was finished before, and 2 more if the unit found it by itself, and what
-    /// it has to wait for. See `pack_obstacle`. Nothing if it does neither.
+    /// How much of what a unit digs, builds or repairs is done, in percent. Then 1
+    /// if it was finished before, 2 more if the unit found it by itself, and 4 more
+    /// if it is a vehicle. Then what the unit has to wait for, see
+    /// `pack_obstacle`, and the kind of structure or vehicle, or -1. Nothing if it
+    /// does none of that.
     Work { unit: UnitId },
     /// Whether a structure can be put here: 1 or 0, then the height of its
     /// floor in centimetres, and what is in the way. See `pack_obstacle`.
@@ -193,8 +195,10 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             if let Some((percent, mending)) = work {
                 let found = i32::from(world.has_gone_on(*unit));
                 let waits = pack_obstacle(world.waits_for(*unit));
-                let kind = world.builds(*unit, land).map_or(-1, i32::from);
-                out.extend([percent, i32::from(mending) | found << 1, waits, kind]);
+                let kind = world.builds(*unit, land).map(i32::from);
+                let vehicle = world.repairs(*unit).map(i32::from);
+                let what = i32::from(mending) | found << 1 | i32::from(vehicle.is_some()) << 2;
+                out.extend([percent, what, waits, vehicle.or(kind).unwrap_or(-1)]);
             }
         }
         Query::SitePreview {

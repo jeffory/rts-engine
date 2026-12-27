@@ -101,6 +101,13 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Repairs a vehicle of their own side. Units that cannot do that ignore this.
+    Mend {
+        units: Vec<UnitId>,
+        target: UnitId,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Leaves the fight and goes to a place on its own side of the map, at the edge
     /// of it unless the player has chosen another one. This replaces all other
     /// orders.

@@ -204,6 +204,8 @@ export class BattleCues {
     if (order === Order.LayWall) return "sandbag";
     if (order === Order.LayWire) return count % 4 === 0 ? "wire-unroll" : "stake";
     if (order === Order.LayMines) return count % 3 === 0 ? "mine-arm" : "dig";
+    // Nobody saws at a vehicle.
+    if (order === Order.Mend) return "hammer";
     if (!builds) return "dig";
     return BUILDING[count % BUILDING.length] ?? "hammer";
   }
