@@ -300,6 +300,8 @@ describe("what a unit is said to do", () => {
     // The player has to see it, whatever else happens to them.
     [{ order: Order.Hold, gun: Gun.settingUp, fear: 4 }, "Holding fire", "held"],
     [{ order: Order.Hold, fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
+    // They are always under fire then.
+    [{ order: Order.Charge, fear: 40, flags: FLAG.target }, "Charging a trench", "charge"],
     [{ order: Order.FallBack }, "Falling back", "back"],
     [{ order: Order.FallBack, fear: 90, flags: FLAG.target }, "Falling back", "back"],
     [{ order: Order.FallBack, flags: FLAG.inside }, "Falling back", "back"],

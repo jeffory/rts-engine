@@ -54,11 +54,12 @@ test("while another one is being chosen only that one is marked", () => {
   expect(placesOf(refuge, true, at)).toEqual([{ ...at, radius: 16, words: "" }]);
 });
 
-test("a sign says what happens to a unit that goes back or gets better", () => {
+test("a sign says what happens to a unit that goes back, charges or gets better", () => {
   const sign = (order: Order, tended?: Partial<Tended>) =>
     signOf({ unit: 3, order, tended: tended && { ...waits, ...tended } });
   expect(sign(Order.Move)).toBeUndefined();
   expect(sign(Order.FallBack)).toEqual({ unit: 3, picture: "back", words: "" });
+  expect(sign(Order.Charge)).toEqual({ unit: 3, picture: "charge", words: "" });
   expect(sign(Order.None, {})).toEqual({
     ...{ unit: 3, picture: "joins", words: "4 of 8", percent: 50 },
   });

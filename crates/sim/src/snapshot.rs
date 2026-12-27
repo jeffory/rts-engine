@@ -15,7 +15,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 23;
+pub const SNAPSHOT_VERSION: i32 = 24;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
@@ -31,7 +31,8 @@ pub const HEADER_WORDS: usize = 8;
 /// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
 /// while something keeps it from that. The highest bit of the owner stands for 8
 /// more, which makes 8 to patrol and 9 to guard another unit, and its fifth one
-/// for 16 more, which makes 16 to fall back. The two bits between those are what
+/// for 16 more, which makes 16 to fall back. 18 is to attack as well, while it
+/// charges into a trench. The two bits between those are what
 /// somebody does who clears a structure, see `Role`. State is health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
 /// gun rests on an edge | weapon << 16, where 255 is none | how far that is set
 /// up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points, written
@@ -129,6 +130,7 @@ pub fn write_snapshot(
             view.is_none_or(|v| v.player() == unit.owner)
         });
         let order = match told {
+            Some(_) if world.is_charging(unit.id) => 18,
             Some(order) => world.lays(order).map_or(order_number(told), laying_number),
             None => 0,
         };
@@ -574,6 +576,35 @@ mod tests {
         assert_eq!(order_number(Some(&smoke)), 10);
         let (target, at) = (one, Vec2::ZERO);
         assert_eq!(order_number(Some(&Order::Mend { target, at })), 17);
+    }
+
+    #[test]
+    fn a_side_is_told_which_of_its_squads_charge() {
+        use crate::testing::SHIPPED;
+        use crate::testing::battle::{go, spawn, until};
+        let mut land = Terrain::flat(128);
+        land.dig_trench(&[[4_000, 8_000], [9_000, 8_000]]);
+        let mut w = World::new(GameData::from_json(SHIPPED).unwrap(), land, 1);
+        spawn(&mut w, 0, "rifle_squad", [6_400, 8_000]);
+        let squads = [5_000, 6_400, 7_800].map(|x| spawn(&mut w, 1, "rifle_squad", [x, 4_500]));
+        for squad in squads {
+            go(&mut w, 1, squad, [6_400, 11_000], true);
+        }
+        until(&mut w, 200, |w| w.is_charging(squads[1]));
+        let told = |player: u8| {
+            let mut out = Vec::new();
+            let view = View::new(PlayerId(player), &w);
+            write_snapshot(&w, Some(&view), &[], &mut out);
+            let n = out[2] as usize;
+            let units = &out[HEADER_WORDS + 3 * n..][..n];
+            let at = units
+                .iter()
+                .position(|&unit| unit == i32::from(squads[1].0));
+            let packed = out[HEADER_WORDS + 4 * n + at.unwrap()] as u32;
+            assert_eq!(packed >> 16 & 15, 1, "the owner");
+            packed >> 29 | packed >> 20 & 8 | packed >> 16 & 16
+        };
+        assert_eq!([told(1), told(0)], [18, 0]);
     }
 
     #[test]

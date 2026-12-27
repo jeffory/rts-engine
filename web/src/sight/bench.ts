@@ -36,6 +36,7 @@ const FEWEST = 3;
 
 export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
   back: "back",
+  charge: "charge",
   pinned: "pinned",
   held: "stop",
   fire: "fire",
@@ -46,13 +47,14 @@ export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
 };
 /** The worst first. */
 const ORDER_OF_PLIGHTS: readonly Plight[] = [
-  ...(["pinned", "back", "held", "fire"] as const),
+  ...(["pinned", "back", "charge", "held", "fire"] as const),
   ...(["joins", "dig", "build", "idle"] as const),
 ];
 
 /** After how many of them there are. */
 const STATES: Readonly<Record<Plight, string>> = {
   back: "falling back",
+  charge: "charging",
   pinned: "pinned down",
   held: "holding fire",
   fire: "under fire",

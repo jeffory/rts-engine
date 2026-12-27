@@ -1,4 +1,4 @@
-/** Small signs above units of ours that fall back or get new people, and words at the places for it. */
+/** Small signs above units of ours that fall back, charge or get new people, and words on the ground. */
 
 import { type IconName, icon } from "../icons.ts";
 import type { Frame } from "../sim/interpolator.ts";

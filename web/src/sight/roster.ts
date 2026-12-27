@@ -67,7 +67,8 @@ export interface UnitState {
   seenAt: number;
 }
 
-export type Plight = "back" | "pinned" | "held" | "fire" | "joins" | "dig" | "build" | "idle";
+export type Plight =
+  ("back" | "pinned" | "charge" | "held" | "fire") | ("joins" | "dig" | "build" | "idle");
 
 /** How far that has come what a unit digs or builds. */
 export interface Progress {
@@ -310,6 +311,7 @@ export function nextKind(
 export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (state.order === Order.FallBack) return "back";
   if (state.pinned) return "pinned";
+  if (state.order === Order.Charge) return "charge";
   if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
   if (getsBetter(state)) return "joins";
@@ -352,6 +354,7 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     const { waits = "" } = progress ?? {};
     return `Holding fire${waits && `: ${waits.charAt(0).toLowerCase()}${waits.slice(1)}`}`;
   }
+  if (state.order === Order.Charge) return "Charging a trench";
   if (state.struck) return `Under fire${where}`;
   if (state.gun === Gun.settingUp) return "Setting up the gun";
   if (state.gun === Gun.packingUp) return "Packing up the gun";

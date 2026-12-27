@@ -85,7 +85,9 @@ export class FallBack {
     const own = [...roster.units.values()].filter(({ owner }) => owner === this.#player);
     this.#signs = own.flatMap((state) => signOf(state) ?? []);
     const waits = tended.some(({ kept }) => kept !== Kept.nobodyLeft);
-    const shown = this.#signs.length > 0 || waits || this.pointed || now < this.#shownUntil;
+    // A charge has nothing to do with the place.
+    const goes = this.#signs.some(({ picture }) => picture !== "charge");
+    const shown = goes || waits || this.pointed || now < this.#shownUntil;
     const marks = placesOf(this.refuge, shown, this.tool.active ? this.tool.at : undefined);
     const named = marks.filter(({ words }) => words);
     this.#words = named.map(({ x, z, radius, words }) => ({ x, z: z - radius, words }));
@@ -112,10 +114,11 @@ export class FallBack {
   }
 }
 
-/** What is said above a unit, if it falls back or gets better. */
+/** What is said above a unit, if it falls back, charges or gets better. */
 export function signOf(state: Pick<UnitState, "unit" | "order" | "tended">): SquadSign | undefined {
   const { unit, order, tended } = state;
   if (order === Order.FallBack) return { unit, picture: "back", words: "" };
+  if (order === Order.Charge) return { unit, picture: "charge", words: "" };
   if (!tended || !getsBetter(state)) return undefined;
   const { has, full, percent, health } = tended;
   if (isJoined(tended)) return { unit, picture: "joins", words: `${has} of ${full}`, percent };
