@@ -23,23 +23,6 @@ pub struct ClearsDef {
     /// For so long, on average, those inside go on looking out after somebody
     /// has come in behind them.
     surprise_ms: i32,
-    grenade: Option<GrenadeDef>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct GrenadeDef {
-    /// Until a squad has the next one ready.
-    wait_s: i32,
-    /// From the beginning of the throw until it goes off.
-    fuse_ms: i32,
-    /// To everybody inside on average, and how much more or less one of them may
-    /// get. Then how much it frightens them.
-    damage: i32,
-    damage_spread: i32,
-    suppression: i32,
-    /// For so long, on average, they do nothing at all.
-    daze_ms: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -52,18 +35,6 @@ pub struct ClearsKind {
     pub frame: i32,
     /// In ticks.
     pub surprise: u32,
-    pub grenade: Option<GrenadeKind>,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct GrenadeKind {
-    /// These are in ticks.
-    pub wait: u32,
-    pub fuse: u32,
-    pub daze: u32,
-    pub damage: i32,
-    pub spread: i32,
-    pub suppression: i32,
 }
 
 impl ClearsKind {
@@ -80,28 +51,6 @@ impl ClearsKind {
         if !sound {
             return Err(String::from("clears: out of range"));
         }
-        let ticks = |ms: i32| (ms * TICK_RATE / 1_000) as u32;
-        let grenade = def.grenade.map(|it| {
-            // Whoever throws it has to get out of the way first.
-            let sound = (0..=600).contains(&it.wait_s)
-                && (1_000..=10_000).contains(&it.fuse_ms)
-                && (0..=1_000).contains(&it.damage)
-                && (0..=it.damage).contains(&it.damage_spread)
-                && (0..=10_000).contains(&it.daze_ms)
-                && (0..=1_000).contains(&it.suppression);
-            sound.then(|| GrenadeKind {
-                wait: (it.wait_s * TICK_RATE) as u32,
-                fuse: ticks(it.fuse_ms),
-                daze: ticks(it.daze_ms),
-                damage: it.damage,
-                spread: it.damage_spread,
-                suppression: it.suppression,
-            })
-        });
-        let grenade = match grenade {
-            Some(None) => return Err(String::from("clears: grenade: out of range")),
-            other => other.flatten(),
-        };
         Ok(ClearsKind {
             least_inside: usize::from(def.least_inside),
             hit: def.hit_percent,
@@ -109,8 +58,7 @@ impl ClearsKind {
             reload: def.reload_percent,
             walls: def.walls_percent,
             frame: def.frame_percent,
-            surprise: ticks(def.surprise_ms),
-            grenade,
+            surprise: (def.surprise_ms * TICK_RATE / 1_000) as u32,
         })
     }
 }
@@ -120,37 +68,22 @@ mod tests {
     use super::*;
     use alloc::format;
 
-    fn clears(surprise_ms: i32, grenade: &str) -> Result<ClearsKind, String> {
+    fn clears(surprise_ms: i32) -> Result<ClearsKind, String> {
         let def = format!(
             r#"{{ "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
                 "walls_percent": 50, "frame_percent": 75,
-                "reload_percent": 40, "surprise_ms": {surprise_ms}{grenade} }}"#
+                "reload_percent": 40, "surprise_ms": {surprise_ms} }}"#
         );
         ClearsKind::new(serde_json::from_str(&def).unwrap())
     }
 
-    fn grenade(fuse_ms: i32, spread: i32) -> String {
-        format!(
-            r#", "grenade": {{ "wait_s": 45, "fuse_ms": {fuse_ms}, "damage": 60,
-                "damage_spread": {spread}, "suppression": 250, "daze_ms": 1800 }}"#
-        )
-    }
-
     #[test]
-    fn times_are_ticks_and_a_grenade_is_optional() {
-        let without = clears(900, "").unwrap();
-        assert_eq!((without.surprise, without.grenade), (18, None));
-        let grenade = clears(900, &grenade(2_200, 40)).unwrap().grenade.unwrap();
-        assert_eq!((grenade.wait, grenade.fuse, grenade.daze), (900, 44, 36));
+    fn times_are_ticks() {
+        assert_eq!(clears(900).unwrap().surprise, 18);
     }
 
     #[test]
     fn what_makes_no_sense_is_refused() {
-        assert!(clears(-1, "").is_err());
-        assert!(clears(900, &grenade(0, 40)).is_err(), "it goes off at once");
-        assert!(
-            clears(900, &grenade(2_200, 80)).is_err(),
-            "it would heal some"
-        );
+        assert!(clears(-1).is_err());
     }
 }

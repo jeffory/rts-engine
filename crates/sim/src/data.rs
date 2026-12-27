@@ -5,6 +5,7 @@ use crate::armour::Armour;
 use crate::clears::{ClearsDef, ClearsKind};
 use crate::experience::{Lessons, LessonsDef};
 use crate::fx::{Fx, Turn};
+use crate::grenades::{GrenadesDef, GrenadesKind};
 use crate::hash::{Added, Unhashed};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
@@ -187,6 +188,9 @@ struct UnitDef {
     /// others do it from any side of it.
     #[serde(default)]
     clears: Option<ClearsDef>,
+    /// Units without this have none.
+    #[serde(default)]
+    grenades: Option<GrenadesDef>,
     /// Notices the mines of others this close. Units without this never do.
     #[serde(default)]
     finds_mines_cm: i32,
@@ -263,6 +267,7 @@ pub struct UnitKind {
     pub learns: Unhashed<bool>,
     pub smoke: Unhashed<Option<SmokeKind>>,
     pub clears: Unhashed<Option<ClearsKind>>,
+    pub grenades: Unhashed<Option<GrenadesKind>>,
     /// Zero if it does not notice any.
     pub finds_mines: Unhashed<Fx>,
     pub sets_off_mines: Unhashed<bool>,
@@ -442,6 +447,8 @@ impl GameData {
             let smoke = smoke.map_err(|e| format!("unit data: {name}: {e}"))?;
             let clears = def.clears.map(ClearsKind::new).transpose();
             let clears = clears.map_err(|e| format!("unit data: {name}: {e}"))?;
+            let grenades = def.grenades.map(GrenadesKind::new).transpose();
+            let grenades = grenades.map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),
@@ -472,6 +479,7 @@ impl GameData {
                 learns: Unhashed(def.learns),
                 smoke: Unhashed(smoke),
                 clears: Unhashed(clears),
+                grenades: Unhashed(grenades),
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
                 sets_off_mines: Unhashed(def.sets_off_mines),
                 name: name.to_string(),

@@ -258,7 +258,7 @@ impl World {
     /// Whether a unit does what it was told to from where it is.
     fn stays_put(&self, unit: usize) -> bool {
         match self.units[unit].orders.front() {
-            None | Some(Order::FireAt { .. } | Order::Smoke { .. }) => true,
+            None | Some(Order::FireAt { .. } | Order::Throw { .. }) => true,
             Some(Order::Attack { .. }) => self.garrisoned(unit).is_some(),
             _ => false,
         }
@@ -275,7 +275,7 @@ impl World {
             // Without another order they go on looking the way they were told.
             if let Some(order) = unit.orders.front() {
                 // Whoever stays where they are goes on looking that way too.
-                if !matches!(order, Order::FireAt { .. } | Order::Smoke { .. }) {
+                if !matches!(order, Order::FireAt { .. } | Order::Throw { .. }) {
                     unit.front = Added(Front::of(order));
                 }
             }
@@ -302,8 +302,8 @@ impl World {
                 self.stop_to_fire(i);
                 continue;
             }
-            if let Order::Smoke { .. } = order {
-                self.stop_for_smoke(i);
+            if let Order::Throw { .. } = order {
+                self.stop_to_throw(i);
                 continue;
             }
             self.refresh_grid(i);
@@ -315,7 +315,7 @@ impl World {
             let (mut waits, mut looks) = (false, false);
             let (to, offset) = match order {
                 Order::Move { to, offset, .. } => (to, offset),
-                Order::FireAt { .. } | Order::Guard { .. } | Order::Smoke { .. } => continue,
+                Order::FireAt { .. } | Order::Guard { .. } | Order::Throw { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
                 Order::Attack { target } => {
@@ -663,7 +663,7 @@ impl World {
                 }) => !self.needs_work(structure) && self.is_over_at(i, structure, over),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
-                Some(&Order::Smoke { over, .. }) => over,
+                Some(&Order::Throw { over, .. }) => over,
                 Some(&Order::Enter { structure, over }) => {
                     self.is_all_inside(i, structure)
                         || !self.can_enter(i, structure) && self.is_over_at(i, structure, over)
@@ -703,7 +703,7 @@ impl World {
     pub(super) fn position(&self, unit: usize, after_orders: bool) -> Vec2 {
         let unit = &self.units[unit];
         let mut leading = unit.orders.iter().rev();
-        let stays = |o: &Order| matches!(o, Order::FireAt { .. } | Order::Smoke { .. });
+        let stays = |o: &Order| matches!(o, Order::FireAt { .. } | Order::Throw { .. });
         let last = leading.find(|order| !stays(order));
         let last = last.filter(|_| after_orders);
         let door = || {
@@ -739,7 +739,7 @@ impl World {
                 Some(door.unwrap_or_else(|| s.site.edge(kind, s.site.at, Fx::from_int(1))))
             }
             // It is carried out from where they are.
-            Order::FireAt { .. } | Order::Smoke { .. } => None,
+            Order::FireAt { .. } | Order::Throw { .. } => None,
         }
     }
 

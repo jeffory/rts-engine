@@ -234,7 +234,7 @@ impl World {
             let unit = &self.units[i];
             let stands = matches!(
                 unit.orders.front(),
-                None | Some(Order::FireAt { .. } | Order::Smoke { .. })
+                None | Some(Order::FireAt { .. } | Order::Throw { .. })
             );
             let staying = stands || unit.halted || self.holds_post(i);
             if self.data.unit(unit.kind).charge > Fx::ZERO {

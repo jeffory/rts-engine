@@ -19,6 +19,7 @@ pub mod effect;
 pub mod experience;
 pub mod flow;
 pub mod fx;
+pub mod grenades;
 pub mod hash;
 pub mod known;
 pub mod map;

@@ -4,6 +4,7 @@
 //! hits are applied afterwards. Nobody gains from being listed first.
 
 use super::room::Between;
+use super::throws::Thrown;
 use super::wrecks::Hull;
 use super::{Entity, EntityId, Landscape, World};
 use crate::armour::Side;
@@ -123,15 +124,21 @@ pub enum Event {
         /// Roughly where from. Always of length 1.
         way: Vec2,
     },
-    /// Somebody begins to throw a grenade into a structure.
-    Toss {
+    /// Somebody begins to throw something, or fires smoke.
+    Throw {
         by: EntityId,
+        /// Whose that is.
+        unit: UnitId,
+        what: Thrown,
+        /// What fires it, or what it is. Nothing for smoke by hand.
+        weapon: Option<WeaponId>,
         from: Vec2,
         to: Vec2,
-        /// Until it goes off.
-        ticks: u32,
+        /// Until it comes down, and until it goes off.
+        lands: u32,
+        bursts: u32,
     },
-    /// It goes off in there.
+    /// A grenade goes off inside a structure.
     Burst {
         structure: StructureId,
         /// The middle of that.
@@ -166,7 +173,7 @@ impl World {
         self.turn_turrets();
         let mut harm = Harm::default();
         self.land_shells(&mut harm);
-        self.burst_inside(&mut harm);
+        self.burst_grenades(&mut harm);
         self.set_off_mines(&mut harm);
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);

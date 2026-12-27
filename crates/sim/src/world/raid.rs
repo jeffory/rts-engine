@@ -5,10 +5,10 @@
 //!
 //! How well they fight there is in `room`, and what they can do in the data.
 
-use super::combat::Harm;
-use super::{Berth, Entity, Event, Order, World};
+use super::throws::Load;
+use super::{Berth, Entity, Order, World};
 use crate::clears::ClearsKind;
-use crate::command::{PlayerId, UnitId};
+use crate::command::UnitId;
 use crate::crowd::Circle;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
@@ -88,21 +88,6 @@ enum Leg {
     Doorstep,
     Doorway,
     Room,
-}
-
-/// A grenade on its way into a structure.
-#[derive(Clone, Copy, Hash, Debug)]
-pub struct Tossed {
-    unit: usize,
-    from: Vec2,
-    into: StructureId,
-    /// The tick when it goes off.
-    bursts: u32,
-    damage: i32,
-    spread: i32,
-    suppression: i32,
-    /// How long it dazes them, on average, in ticks.
-    daze: u32,
 }
 
 /// What somebody does who clears a structure, for the page to show.
@@ -352,7 +337,7 @@ impl World {
                 let ready = there == count || since > 0 && since + PATIENCE_TICKS <= now;
                 if !ready || self.units[unit].pinned {
                     Stage::Gathers(since)
-                } else if let Some(bursts) = self.throw_in(unit, raid.structure, &door, &rules) {
+                } else if let Some(bursts) = self.throw_in(unit, raid.structure, &door) {
                     Stage::Waits(bursts + DUST_TICKS)
                 } else {
                     self.way_to_clear(unit, &rules)
@@ -412,100 +397,18 @@ impl World {
 
     /// Whoever of a unit is next to the door throws a grenade in, if they have
     /// one and none is on its way. Returns when it goes off.
-    fn throw_in(
-        &mut self,
-        unit: usize,
-        into: StructureId,
-        door: &Door,
-        rules: &ClearsKind,
-    ) -> Option<u32> {
+    fn throw_in(&mut self, unit: usize, into: StructureId, door: &Door) -> Option<u32> {
         let owner = self.units[unit].owner;
         if let Some(bursts) = self.bursts_in(into, owner) {
             return Some(bursts);
         }
-        let grenade = rules.grenade?;
-        if self.units[unit]
-            .grenade_from
-            .0
-            .is_some_and(|t| t > self.tick)
-        {
+        if self.waits_with(Load::Grenade, self.units[unit].id) > 0 {
             return None;
         }
         // Whoever has the door on their right hand.
         let by = self.next_at(unit, door.at(95, 85))?;
-        let (by, from) = (self.entities[by].id, self.entities[by].pos);
-        let to = door.sill + (door.sill - from).with_length(Fx::from_cm(TOSS_CM));
-        let bursts = self.tick + grenade.fuse;
-        self.units[unit].grenade_from = Added(Some(self.tick + grenade.wait));
-        self.tossed.0.get_or_insert_default().push(Tossed {
-            unit,
-            from,
-            into,
-            bursts,
-            damage: grenade.damage,
-            spread: grenade.spread,
-            suppression: grenade.suppression,
-            daze: grenade.daze,
-        });
-        self.events.push(Event::Toss {
-            by,
-            from,
-            to,
-            ticks: grenade.fuse,
-        });
-        Some(bursts)
-    }
-
-    /// When a grenade of a player goes off that is on its way into a structure.
-    fn bursts_in(&self, id: StructureId, owner: PlayerId) -> Option<u32> {
-        let all = self.tossed.0.iter().flatten();
-        let mut own = all.filter(|g| g.into == id && self.units[g.unit].owner == owner);
-        own.next().map(|g| g.bursts)
-    }
-
-    /// Grenades go off that were thrown in. They hurt everybody inside but those
-    /// of the side that threw them.
-    pub(super) fn burst_inside(&mut self, harm: &mut Harm) {
-        let now = self.tick;
-        let Some(all) = self.tossed.0.take() else {
-            return;
-        };
-        let (due, rest): (Vec<Tossed>, Vec<Tossed>) = all.iter().partition(|g| g.bursts <= now);
-        self.tossed = Added(Some(rest).filter(|rest| !rest.is_empty()));
-        for grenade in due {
-            let mut all = self.structures.iter_mut();
-            let Some(s) = all.find(|s| s.id == grenade.into) else {
-                continue;
-            };
-            let at = s.site.at;
-            s.alarm = Added(Some(Alarm {
-                since: now,
-                last: now,
-                surprise: grenade.daze,
-                dazed: true,
-            }));
-            let owner = self.units[grenade.unit].owner;
-            let mut rattled = None;
-            for (i, e) in self.entities.iter().enumerate() {
-                let unit = usize::from(e.unit.0);
-                let inside = e.berth.is_some_and(|b| b.structure == grenade.into);
-                if !inside || self.units[unit].owner == owner {
-                    continue;
-                }
-                let luck = self.rng.below(2 * grenade.spread as u32 + 1) as i32;
-                harm.wounds
-                    .push((i, grenade.damage - grenade.spread + luck));
-                if rattled.replace(unit) != Some(unit) {
-                    harm.frights.push((unit, grenade.suppression));
-                    harm.alarms.push((unit, grenade.unit, grenade.from));
-                }
-            }
-            self.events.push(Event::Burst {
-                structure: grenade.into,
-                at,
-                unit: self.units[grenade.unit].id,
-            });
-        }
+        let way = (door.sill - self.entities[by].pos).with_length(Fx::from_cm(TOSS_CM));
+        self.throw_inside(by, into, door.sill + way)
     }
 
     /// The one of a unit outside who is nearest to a point.
@@ -784,12 +687,13 @@ impl Raid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::Action;
+    use crate::command::{Action, PlayerId};
     use crate::data::GameData;
     use crate::terrain::Terrain;
     use crate::testing::battle::{alive, enter, go, hut, run, spawn, until};
     use crate::testing::{DATA, SHIPPED};
-    use crate::world::EntityId;
+    use crate::world::combat::Harm;
+    use crate::world::{EntityId, Event};
 
     /// Of the units in the test data nobody has it. The tests of other modules
     /// count those, so this one is only here.
@@ -800,10 +704,13 @@ mod tests {
         "clears": {
             "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
             "walls_percent": 50, "frame_percent": 75,
-            "reload_percent": 40, "surprise_ms": 1000,
-            "grenade": {
-                "wait_s": 45, "fuse_ms": 2000, "damage": 70, "damage_spread": 40,
-                "suppression": 250, "daze_ms": 2000
+            "reload_percent": 40, "surprise_ms": 1000
+        },
+        "grenades": {
+            "wait_s": 45,
+            "inside": {
+                "fuse_ms": 2000, "damage": 70, "damage_spread": 40, "suppression": 250,
+                "daze_ms": 2000
             }
         }
     }, "truck": {"#;
@@ -853,7 +760,9 @@ mod tests {
     }
 
     fn no_grenade(w: &mut World, unit: UnitId) {
-        w.units[usize::from(unit.0)].grenade_from = Added(Some(u32::MAX));
+        let tick = core::mem::replace(&mut w.tick, 1_000_000);
+        w.count_out(Load::Grenade, usize::from(unit.0));
+        w.tick = tick;
     }
 
     #[test]
@@ -863,7 +772,7 @@ mod tests {
         let toss = |w: &World| {
             let mut all = w.events().iter();
             all.find_map(|e| match *e {
-                Event::Toss { by, ticks, to, .. } => Some((by, ticks, to)),
+                Event::Throw { by, bursts, to, .. } => Some((by, bursts, to)),
                 _ => None,
             })
         };
@@ -908,7 +817,7 @@ mod tests {
         let waited = until(&mut w, 100, |w| raiders(w, wreckers) > 0);
         assert!(waited < 40, "{waited}");
         until(&mut w, 400, |w| {
-            assert!(!w.events().iter().any(|e| matches!(e, Event::Toss { .. })));
+            assert!(!w.events().iter().any(|e| matches!(e, Event::Throw { .. })));
             alive(w, holders) == 0
         });
     }
@@ -917,7 +826,7 @@ mod tests {
     fn a_grenade_hurts_nobody_of_the_side_that_threw_it() {
         let (mut w, holders, wreckers, id) = held("squad");
         storm(&mut w, wreckers);
-        until(&mut w, 400, |w| w.tossed.0.is_some());
+        until(&mut w, 400, |w| w.throws.0.is_some());
         // Friends of whoever threw it are in there already.
         let friends = spawn(&mut w, 1, "squad", [9_000, 9_000]);
         for m in w.units[usize::from(friends.0)].members.clone() {
@@ -929,14 +838,14 @@ mod tests {
         }
         let mut harm = Harm::default();
         w.tick += 100;
-        w.burst_inside(&mut harm);
+        w.burst_grenades(&mut harm);
         let hurt: Vec<UnitId> = harm
             .wounds
             .iter()
             .map(|&(i, _)| w.entities[i].unit)
             .collect();
         assert_eq!(hurt, alloc::vec![holders; 4]);
-        assert!(w.tossed.0.is_none());
+        assert!(w.bursts_in(id, PlayerId(1)).is_none());
     }
 
     #[test]

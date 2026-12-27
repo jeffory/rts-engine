@@ -8,7 +8,7 @@ use crate::terrain::Terrain;
 use crate::trench::{LineKind, Section, lay_out, lay_out_laid, percent, percent_dug, whole_cm};
 use crate::view::View;
 use crate::world::{
-    Entity, Firing, Laying, Obstacle, Outcome, Route, SmokePlan, Verdict, World, way_towards,
+    Entity, Firing, Load, Obstacle, Outcome, Readiness, Route, ThrowPlan, Verdict, World, way_towards,
 };
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -106,9 +106,10 @@ pub enum Query {
     FiredAt { units: Vec<UnitId> },
     /// All smoke. See `write_cloud`.
     Smoke,
-    /// What an order for smoke would come to. See `write_plan`. Nothing if none
-    /// of these units has any. The rest is as in `Action::Smoke`.
-    SmokeAt {
+    /// What an order to throw something would come to. See `write_plan`. Nothing if
+    /// none of these units has any. The rest is as in `Action::Smoke`.
+    ThrowAt {
+        what: Load,
         player: PlayerId,
         units: Vec<UnitId>,
         at_cm: [i32; 2],
@@ -117,9 +118,9 @@ pub enum Query {
         #[serde(default)]
         queue: bool,
     },
-    /// For each of these units that has smoke: its number, the ticks until it can
-    /// lay some again, and how many it waits in all.
-    SmokeWaits { units: Vec<UnitId> },
+    /// For each of these units that has any: its number, the ticks until it can
+    /// throw it again, and how many it waits in all.
+    ThrowWaits { what: Load, units: Vec<UnitId> },
     /// Where at least one of these units can get to: a bit for each cell of the
     /// ground, row by row, beginning with the lowest bit of each word.
     OpenTo { units: Vec<UnitId> },
@@ -283,7 +284,8 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
                 .clouds()
                 .for_each(|c| write_cloud(world, c, true, out)),
         },
-        Query::SmokeAt {
+        Query::ThrowAt {
+            what,
             player,
             units,
             at_cm,
@@ -292,13 +294,13 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
         } => {
             let units: Vec<_> = units.iter().copied().filter(|&unit| owns(unit)).collect();
             let (at, way) = (Vec2::from_cm(*at_cm), way_towards(*at_cm, *towards_cm));
-            if let Some(plan) = world.preview_smoke(*player, &units, at, way, *queue) {
+            if let Some(plan) = world.preview_throw(*what, *player, &units, at, way, *queue) {
                 write_plan(&plan, out);
             }
         }
-        Query::SmokeWaits { units } => {
+        Query::ThrowWaits { what, units } => {
             let units = units.iter().copied().filter(|&unit| owns(unit));
-            for (unit, ticks, all) in world.smoke_waits(units) {
+            for (unit, ticks, all) in world.throw_waits(*what, units) {
                 out.extend([i32::from(unit.0), ticks as i32, all as i32]);
             }
         }
@@ -441,26 +443,23 @@ fn write_cloud(world: &World, cloud: &Cloud, own: bool, out: &mut Vec<i32>) {
     out.extend(if own { [left, by] } else { [-1, -1] });
 }
 
-/// The unit that would lay it, and whether it can: 0 if so, 1 if it has to wait,
+/// The unit that would throw it, and whether it can: 0 if so, 1 if it has to wait,
 /// 2 if it has to stand still first and 3 if it is too far away. If nobody can,
 /// it is whoever could soonest. Then the ticks that it has to wait, which are 0
-/// if it is going to lay some elsewhere first. Then in centimetres where it lays
-/// it from, x and z, and how far away from there it can. Last x, z and radius of
+/// if it is going to throw some elsewhere first. Then in centimetres where it does
+/// that from, x and z, and how far away from there it can. Last x, z and radius of
 /// each cloud.
-fn write_plan(plan: &SmokePlan, out: &mut Vec<i32>) {
-    let (laying, ticks) = match plan.laying {
-        Laying::Ready => (0, 0),
-        Laying::Waits(ticks) => (1, ticks),
-        Laying::Moves => (2, 0),
-        Laying::TooFar => (3, 0),
+fn write_plan(plan: &ThrowPlan, out: &mut Vec<i32>) {
+    let (readiness, ticks) = match plan.readiness {
+        Readiness::Ready => (0, 0),
+        Readiness::Waits(ticks) => (1, ticks),
+        Readiness::Moves => (2, 0),
+        Readiness::TooFar => (3, 0),
     };
-    out.extend([i32::from(plan.unit.0), laying, ticks as i32]);
+    out.extend([i32::from(plan.unit.0), readiness, ticks as i32]);
     out.extend(plan.from.to_cm());
     out.push(plan.reach.to_cm());
-    for cloud in &plan.clouds {
-        out.extend(cloud.at_cm);
-        out.push(cloud.wide_cm);
-    }
+    out.extend(plan.places.iter().flatten());
 }
 
 /// 0 while it goes on, 1 if it is won and 2 if it is lost, how much of the time
@@ -791,7 +790,8 @@ mod tests {
             spawn(&mut w, 1, "squad", [6_000, 4_500]),
         ];
         let ask = |w: &World, units: &[UnitId], towards_cm: Option<[i32; 2]>| {
-            let query = Query::SmokeAt {
+            let query = Query::ThrowAt {
+                what: Load::Smoke,
                 player: PlayerId(0),
                 units: units.into(),
                 at_cm: [6_000, 4_000],
@@ -815,7 +815,8 @@ mod tests {
         assert_eq!(ask(&w, &units, east)[6..], told[6..]);
         let mut out = Vec::new();
         let units = units.into();
-        answer(&w, None, &Query::SmokeWaits { units }, &mut out);
+        let what = Load::Smoke;
+        answer(&w, None, &Query::ThrowWaits { what, units }, &mut out);
         assert_eq!(out, [0, 1_100, 1_200, 2, 0, 1_200]);
     }
 

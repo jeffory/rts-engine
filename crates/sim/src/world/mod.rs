@@ -13,6 +13,7 @@ mod experience;
 mod fire_at;
 mod front;
 mod garrison;
+mod grenades;
 mod guard;
 mod guns;
 mod lane;
@@ -32,6 +33,7 @@ mod room;
 mod route;
 mod smoke;
 mod tactics;
+mod throws;
 mod unseen;
 mod watch;
 mod wrecks;
@@ -47,7 +49,7 @@ pub use orders::Offer;
 pub use outlook::Catch;
 pub use raid::{Role, places_in};
 pub use route::Route;
-pub use smoke::{Laying, SmokePlan};
+pub use throws::{Load, Readiness, ThrowPlan, Thrown};
 pub use watch::Known;
 pub(crate) use watch::roughly;
 
@@ -75,9 +77,10 @@ use guard::Escort;
 use meeting::LetsPast;
 use orders::Spot;
 use patrol::Patrol;
-use raid::{Inroad, Raid, Tossed};
+use raid::{Inroad, Raid};
 use smoke::Smoke;
 use tactics::Threat;
+use throws::Throws;
 use watch::Fog;
 use wrecks::Wreck;
 
@@ -247,9 +250,11 @@ pub enum Order {
     Guard {
         ward: UnitId,
     },
-    Smoke {
+    /// Throws something from where it is. It goes on with the next one then.
+    Throw {
+        what: Load,
         at: Vec2,
-        /// The clouds stand across this way, or across the one to the place.
+        /// Clouds stand across this way, or across the one to the place.
         way: Option<Vec2>,
         /// Ticks for which it has not been able to, up to now.
         held: u32,
@@ -301,8 +306,6 @@ pub struct Unit {
     cover_from: u32,
     experience: Experience,
     raid: Added<Raid>,
-    /// The tick from which it has another grenade.
-    grenade_from: Added<u32>,
 }
 
 impl Unit {
@@ -357,8 +360,7 @@ pub struct World {
     arrivals: VecDeque<Arrival>,
     battle: Option<Battle>,
     shells: Vec<Shell>,
-    /// Grenades on their way into structures.
-    tossed: Added<Vec<Tossed>>,
+    throws: Added<Throws>,
     smoke: Added<Smoke>,
     /// What happened in the last tick.
     events: Vec<Event>,
@@ -400,7 +402,7 @@ impl World {
             arrivals: VecDeque::new(),
             battle: None,
             shells: Vec::new(),
-            tossed: Added(None),
+            throws: Added(None),
             smoke: Added(None),
             events: Vec::new(),
         }
@@ -539,7 +541,6 @@ impl World {
             cover_from: 0,
             experience: Experience::default(),
             raid: Added(None),
-            grenade_from: Added(None),
         });
         self.hand_out_weapons(usize::from(id.0));
         id
@@ -627,7 +628,8 @@ impl World {
             } => {
                 let at = self.clamp_to_map(Vec2::from_cm(*at_cm));
                 let units = self.obeying(player, units);
-                self.order_smoke(&units, at, way_towards(*at_cm, *towards_cm), *queue)
+                let way = way_towards(*at_cm, *towards_cm);
+                self.order_throw(Load::Smoke, &units, at, way, *queue)
             }
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
@@ -852,6 +854,7 @@ impl World {
         self.dig_everyone();
         self.build_everyone();
         self.look_for_mines();
+        self.handle_throws();
         self.handle_smoke();
         self.look_around();
         self.fight();

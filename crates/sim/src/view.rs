@@ -12,7 +12,7 @@ use crate::smoke::Cloud;
 use crate::structure::{Structure, StructureId};
 use crate::terrain::{Surface, Terrain};
 use crate::trench::TrenchId;
-use crate::world::{Entity, EntityId, Event, Landscape, World, roughly};
+use crate::world::{Entity, EntityId, Event, Landscape, Thrown, World, roughly};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
@@ -357,7 +357,13 @@ impl View {
             Event::Wreck { .. } => true,
             Event::Blast { at, .. } | Event::Collapse { at, .. } => self.sees_ground(world, at),
             Event::Alarm { unit, .. } => self.owns(world, unit) && self.is_due(unit, world.tick()),
-            Event::Toss { by, .. } => world.is_known(self.player, by),
+            // Smoke of others is only told of where somebody sees it.
+            Event::Throw {
+                unit,
+                what: Thrown::Smoke,
+                ..
+            } => self.owns(world, unit),
+            Event::Throw { by, .. } => world.is_known(self.player, by),
             Event::Burst {
                 structure,
                 at,

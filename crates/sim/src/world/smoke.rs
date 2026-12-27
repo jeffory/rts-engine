@@ -1,289 +1,50 @@
-//! Laying smoke: who does it, when they can do it again, and what it hides.
-//! What a cloud is stands in `crate::smoke`.
+//! The smoke of a battle, and what it hides. What a cloud is stands in
+//! `crate::smoke`, and how it gets there in `throws`.
 
-use super::fire_at::{SEEKS_CM, STOPS_CM};
-use super::orders::heading;
-use super::{Entity, Order, World};
-use crate::command::{PlayerId, UnitId};
+use super::{Entity, World};
 use crate::cover::clear_line;
-use crate::fx::{Fx, Vec2};
+use crate::fx::Vec2;
 use crate::hash::{Added, Unhashed};
 use crate::sight::Eyes;
-use crate::smoke::{Cloud, DEEP, Disc, SmokeKind, SmokeMap, TOP_CM};
+use crate::smoke::{Cloud, DEEP, Disc, SmokeMap, TOP_CM};
 use alloc::vec::Vec;
 
-/// Units with something else to do after it do not wait any longer than this
-/// until they can lay smoke.
-const PATIENCE_TICKS: u32 = 100;
-
-/// All smoke of a battle, and who has to wait.
+/// Clouds on the ground, or in the air on their way there.
 #[derive(Clone, Hash, Debug)]
 pub(super) struct Smoke {
-    /// On the ground, or in the air on their way there.
     clouds: Vec<Cloud>,
-    throws: Vec<Throw>,
-    /// Who can lay smoke again, and from which tick on.
-    waits: Vec<(UnitId, u32)>,
     /// Follows from the clouds and the tick.
     map: Unhashed<SmokeMap>,
-}
-
-/// A cloud that has not left the hands of its unit yet.
-#[derive(Clone, Copy, Hash, Debug)]
-struct Throw {
-    by: UnitId,
-    tick: u32,
-    cloud: Cloud,
-}
-
-/// Whether a unit can lay smoke at a place. What is over soonest comes first.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Laying {
-    Ready,
-    /// For so many ticks. That is 0 if it is going to lay some elsewhere first.
-    Waits(u32),
-    /// It has to stand still for it.
-    Moves,
-    TooFar,
-}
-
-/// A unit that has been asked for smoke at a place.
-#[derive(Clone, Copy, PartialEq, Debug)]
-struct Asked {
-    laying: Laying,
-    distance: Fx,
-    /// Where it would lay it from, and how far away from there it can.
-    from: Vec2,
-    reach: Fx,
-}
-
-/// What an order for smoke would come to.
-#[derive(Clone, PartialEq, Debug)]
-pub struct SmokePlan {
-    /// Who would lay it. If nobody can, whoever could soonest.
-    pub unit: UnitId,
-    pub laying: Laying,
-    pub from: Vec2,
-    pub reach: Fx,
-    pub clouds: Vec<Cloud>,
 }
 
 impl Smoke {
     fn new(size: usize) -> Smoke {
         Smoke {
             clouds: Vec::new(),
-            throws: Vec::new(),
-            waits: Vec::new(),
             map: Unhashed(SmokeMap::new(size)),
         }
-    }
-
-    fn is_over(&self) -> bool {
-        self.clouds.is_empty() && self.throws.is_empty() && self.waits.is_empty()
     }
 }
 
 impl World {
-    /// The nearest of these units that can lays smoke at a place, now or after
-    /// its other orders. Returns whether any can.
-    pub(super) fn order_smoke(
-        &mut self,
-        units: &[usize],
-        at: Vec2,
-        way: Option<Vec2>,
-        queue: bool,
-    ) -> bool {
-        let Some((unit, asked)) = self.who_lays(units, at, queue) else {
-            return false;
-        };
-        if asked.laying != Laying::Ready {
-            return false;
-        }
-        if self.is_later(unit, queue) {
-            let order = Order::Smoke {
-                at,
-                way,
-                held: 0,
-                over: false,
-            };
-            self.give(&[unit], true, |_| order.clone());
-        } else {
-            self.lay_smoke(unit, at, way);
-        }
-        true
-    }
-
-    /// Who of a player's units would lay it, and where. Nothing if none of them
-    /// has any smoke.
-    pub fn preview_smoke(
-        &self,
-        player: PlayerId,
-        ids: &[UnitId],
-        at: Vec2,
-        way: Option<Vec2>,
-        queue: bool,
-    ) -> Option<SmokePlan> {
-        let at = self.clamp_to_map(at);
-        let (unit, asked) = self.who_lays(&self.obeying(player, ids), at, queue)?;
-        let (unit, from) = (&self.units[unit], asked.from);
-        let kind = self.data.unit(unit.kind).smoke.0?;
-        let row = kind.row(at, across(at, way, from), self.tick, player, unit.id);
-        Some(SmokePlan {
-            unit: unit.id,
-            laying: asked.laying,
-            from,
-            reach: asked.reach,
-            clouds: row.map(|(_, cloud)| cloud).collect(),
-        })
-    }
-
-    /// For each of these units that has smoke, the ticks until it can lay some
-    /// again and how many it waits in all.
-    pub fn smoke_waits(
-        &self,
-        units: impl Iterator<Item = UnitId>,
-    ) -> impl Iterator<Item = (UnitId, u32, u32)> {
-        let units = units.filter_map(|id| self.units.get(usize::from(id.0)));
-        units.filter_map(|unit| {
-            let kind = self.data.unit(unit.kind).smoke.0?;
-            Some((unit.id, self.waits_with_smoke(unit.id), kind.wait))
-        })
-    }
-
-    /// The nearest unit that can lay smoke at a place, or else the one that could
-    /// soonest.
-    fn who_lays(&self, units: &[usize], at: Vec2, queue: bool) -> Option<(usize, Asked)> {
-        let all = units.iter().filter_map(|&i| {
-            let asked = self.smoke_ahead(i, at, self.is_later(i, queue))?;
-            Some((i, asked))
-        });
-        all.min_by_key(|(i, asked)| (asked.laying, asked.distance, *i))
-    }
-
-    /// Whether a unit comes to an order only after others.
-    fn is_later(&self, unit: usize, queue: bool) -> bool {
-        queue && !self.units[unit].orders.is_empty()
-    }
-
-    /// Whether a unit can lay smoke at a place from where it is, or else from
-    /// where its orders take it. Nothing if its kind has no smoke.
-    fn smoke_ahead(&self, unit: usize, at: Vec2, later: bool) -> Option<Asked> {
-        let unit = &self.units[unit];
-        let kind = self.data.unit(unit.kind);
-        let smoke = kind.smoke.0?;
-        let mut from = self.place_of(unit.id)?;
-        let mut off = Fx::ZERO;
-        if later && let Some(&end) = self.route_ahead(unit.id).way.last() {
-            // Nobody knows yet where exactly they are going to stand.
-            from = end;
-            off = Fx::from_cm(if kind.uses_cover { SEEKS_CM } else { STOPS_CM });
-        }
-        let (distance, reach) = ((at - from).length(), smoke.reach - off);
-        let ordered = unit.orders.iter().any(|o| matches!(o, Order::Smoke { .. }));
-        let laying = match self.waits_with_smoke(unit.id) {
-            _ if distance > reach => Laying::TooFar,
-            0 if later && ordered => Laying::Waits(0),
-            0 if !later && !self.is_steady(unit.id, &smoke) => Laying::Moves,
-            0 => Laying::Ready,
-            ticks => Laying::Waits(ticks),
-        };
-        Some(Asked {
-            laying,
-            distance,
-            from,
-            reach,
-        })
-    }
-
-    /// Ticks until a unit can lay smoke again.
-    fn waits_with_smoke(&self, unit: UnitId) -> u32 {
-        let waits = self.smoke.0.iter().flat_map(|s| &s.waits);
-        let mut waits = waits.filter(|w| w.0 == unit);
-        waits.next().map_or(0, |w| w.1.saturating_sub(self.tick))
-    }
-
-    /// Whether whoever has the most important weapon of a unit stands still, if
-    /// it takes that for smoke.
-    fn is_steady(&self, unit: UnitId, smoke: &SmokeKind) -> bool {
-        let unit = &self.units[usize::from(unit.0)];
-        let gun = self.data.unit(unit.kind).weapons.first();
-        let people = self.people(unit).iter();
-        let mut people = people.map(|&m| &self.entities[self.index_of(m)]);
-        let moves = |e: &Entity| e.weapon.as_ref() == gun && self.on_the_move(e);
-        !(smoke.stands && people.any(moves))
-    }
-
-    fn lay_smoke(&mut self, unit: usize, at: Vec2, way: Option<Vec2>) {
-        let (id, owner) = (self.units[unit].id, self.units[unit].owner);
-        let kind = self.data.unit(self.units[unit].kind).smoke.0;
-        let (Some(kind), Some(from)) = (kind, self.place_of(id)) else {
-            return;
-        };
-        let (now, size) = (self.tick, self.terrain.size());
+    /// A cloud has left the hands of whoever lays it.
+    pub(super) fn add_cloud(&mut self, cloud: Cloud) {
+        let size = self.terrain.size();
         let smoke = self.smoke.0.get_or_insert_with(|| Smoke::new(size));
-        let row = kind.row(at, across(at, way, from), now, owner, id);
-        smoke.throws.extend(row.map(|(tick, cloud)| Throw {
-            by: id,
-            tick,
-            cloud,
-        }));
-        smoke.waits.push((id, now + kind.wait));
+        smoke.clouds.push(cloud);
     }
 
-    /// Lets units begin with laying smoke after their other orders.
-    pub(super) fn stop_for_smoke(&mut self, unit: usize) {
-        if self.garrisoned(unit).is_none() {
-            self.halt(unit);
-        }
-    }
-
-    /// Everything about smoke that happens in a tick: units come to an order for
-    /// it, throw what they still have to, and clouds spread and go.
+    /// Clouds spread and go.
     pub(super) fn handle_smoke(&mut self) {
-        for i in 0..self.units.len() {
-            if let Some(&Order::Smoke { at, way, held, .. }) = self.units[i].orders.front() {
-                let done = self.try_smoke(i, at, way, held);
-                if let Some(Order::Smoke { held, over, .. }) = self.units[i].orders.front_mut() {
-                    (*held, *over) = (*held + 1, done);
-                }
-            }
-        }
         let Some(mut smoke) = self.smoke.0.take() else {
             return;
         };
-        let (due, rest) = smoke.throws.iter().partition(|t| t.tick <= self.tick);
-        smoke.throws = rest;
-        let due: Vec<Throw> = due;
-        let thrown = due.into_iter().filter(|t| self.still_throws(t.by));
-        smoke.clouds.extend(thrown.map(|t| t.cloud));
         // As it is once the tick is over. That is when the page looks at it.
         let now = self.tick + 1;
         smoke.clouds.retain(|c| c.until > now);
-        smoke.waits.retain(|w| w.1 > now);
         let discs = smoke.clouds.iter().filter_map(|c| c.disc(now));
         smoke.map.0.set(discs.collect());
-        self.smoke = Added(Some(smoke).filter(|s| !s.is_over()));
-    }
-
-    /// Returns whether a unit is done with an order for smoke, one way or the
-    /// other.
-    fn try_smoke(&mut self, unit: usize, at: Vec2, way: Option<Vec2>, held: u32) -> bool {
-        match self.smoke_ahead(unit, at, false).map(|asked| asked.laying) {
-            Some(Laying::Ready) => {
-                self.lay_smoke(unit, at, way);
-                true
-            }
-            Some(Laying::Moves) => held >= PATIENCE_TICKS,
-            Some(Laying::Waits(ticks)) => held + ticks > PATIENCE_TICKS,
-            Some(Laying::TooFar) | None => true,
-        }
-    }
-
-    /// Whether a unit that has begun to lay smoke can go on with it.
-    fn still_throws(&self, unit: UnitId) -> bool {
-        let of = &self.units[usize::from(unit.0)];
-        let smoke = self.data.unit(of.kind).smoke.0;
-        !self.people(of).is_empty() && smoke.is_some_and(|smoke| self.is_steady(unit, &smoke))
+        self.smoke = Added(Some(smoke).filter(|s| !s.clouds.is_empty()));
     }
 
     /// Nothing if there is no smoke anywhere.
@@ -318,10 +79,8 @@ impl World {
 
     /// All clouds, also those that are still to come.
     pub(crate) fn clouds(&self) -> impl Iterator<Item = &Cloud> {
-        self.smoke.0.iter().flat_map(|smoke| {
-            let to_come = smoke.throws.iter().map(|t| &t.cloud);
-            smoke.clouds.iter().chain(to_come)
-        })
+        let there = self.smoke.0.iter().flat_map(|smoke| &smoke.clouds);
+        there.chain(self.clouds_to_come())
     }
 
     /// Whether any of these see something of some smoke. What nobody sees hides
@@ -347,24 +106,19 @@ impl World {
     }
 }
 
-/// The direction that the clouds stand along: across the way there from whoever
-/// lays them, or across another one.
-fn across(at: Vec2, way: Option<Vec2>, from: Vec2) -> Vec2 {
-    way.unwrap_or_else(|| heading(at, from)).right()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::attacker::{AttackerDef, THINK_TICKS};
-    use crate::command::Action;
+    use crate::command::{Action, PlayerId, UnitId};
     use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::rng::Rng;
     use crate::terrain::Terrain;
     use crate::testing::DATA;
     use crate::testing::battle::*;
-    use crate::world::Event;
+    use crate::world::fire_at::SEEKS_CM;
+    use crate::world::{Event, Load, Readiness, ThrowPlan};
     use alloc::vec;
 
     const ME: PlayerId = PlayerId(0);
@@ -380,7 +134,7 @@ mod tests {
     }
 
     fn waits(w: &World, units: &[UnitId]) -> Vec<u32> {
-        units.iter().map(|&u| w.waits_with_smoke(u)).collect()
+        units.iter().map(|&u| w.waits_with(Load::Smoke, u)).collect()
     }
 
     fn at(w: &World, unit: UnitId) -> [i32; 2] {
@@ -461,13 +215,13 @@ mod tests {
         assert_eq!(waits(&w, &[gunners, squad]), [0, 0]);
     }
 
-    fn ask(w: &World, units: &[UnitId], at: [i32; 2], queue: bool) -> Option<SmokePlan> {
-        w.preview_smoke(ME, units, Vec2::from_cm(at), None, queue)
+    fn ask(w: &World, units: &[UnitId], at: [i32; 2], queue: bool) -> Option<ThrowPlan> {
+        w.preview_throw(Load::Smoke, ME, units, Vec2::from_cm(at), None, queue)
     }
 
     /// Where the clouds of a plan are, sorted.
-    fn planned(plan: &SmokePlan) -> Vec<[i32; 2]> {
-        let mut all: Vec<_> = plan.clouds.iter().map(|c| c.at_cm).collect();
+    fn planned(plan: &ThrowPlan) -> Vec<[i32; 2]> {
+        let mut all: Vec<_> = plan.places.iter().map(|&[x, z, _]| [x, z]).collect();
         all.sort_unstable();
         all
     }
@@ -482,7 +236,7 @@ mod tests {
         assert_eq!(ask(&w, &[gunners, theirs], [6_500, 4_500], false), None);
         for unit in [squads[1], squads[0]] {
             let plan = ask(&w, &all, [6_500, 4_500], false).unwrap();
-            assert_eq!((plan.unit, plan.laying), (unit, Laying::Ready));
+            assert_eq!((plan.unit, plan.readiness), (unit, Readiness::Ready));
             assert_eq!(plan.from, w.place_of(unit).unwrap());
             assert_eq!(plan.reach.to_cm(), 3_000);
             let before = places(&w, ME);
@@ -495,12 +249,12 @@ mod tests {
         // Nobody is ready. The second one was first.
         let plan = ask(&w, &all, [6_500, 4_500], false).unwrap();
         assert_eq!(
-            (plan.unit, plan.laying),
-            (squads[1], Laying::Waits(WAIT - 10))
+            (plan.unit, plan.readiness),
+            (squads[1], Readiness::Waits(WAIT - 10))
         );
         let plan = ask(&w, &all, [6_500, 1_000], false).unwrap();
-        assert_eq!((plan.unit, plan.laying), (squads[1], Laying::TooFar));
-        assert_eq!(plan.clouds.len(), 2, "it is shown all the same");
+        assert_eq!((plan.unit, plan.readiness), (squads[1], Readiness::TooFar));
+        assert_eq!(plan.places.len(), 2, "it is shown all the same");
     }
 
     #[test]
@@ -509,20 +263,20 @@ mod tests {
         let squad = spawn(&mut w, 0, "squad", [6_000, 11_000]);
         go(&mut w, 0, squad, [6_000, 6_000], false);
         let now = ask(&w, &[squad], [6_000, 4_000], false).unwrap();
-        assert_eq!(now.laying, Laying::TooFar);
+        assert_eq!(now.readiness, Readiness::TooFar);
         let later = ask(&w, &[squad], [6_000, 4_000], true).unwrap();
-        assert_eq!(later.laying, Laying::Ready);
+        assert_eq!(later.readiness, Readiness::Ready);
         let off = later.from - Vec2::from_cm([6_000, 6_000]);
         assert!(off.length().to_cm() < 150, "{:?}", later.from);
         assert_eq!(later.reach.to_cm(), 3_000 - SEEKS_CM);
         assert!(smoke(&mut w, &[squad], [6_000, 4_000], true));
         let more = ask(&w, &[squad], [6_000, 4_000], true).unwrap();
-        assert_eq!(more.laying, Laying::Waits(0), "one is enough");
+        assert_eq!(more.readiness, Readiness::Waits(0), "one is enough");
         let mortars = spawn(&mut w, 0, "mortars", [9_000, 11_000]);
         go(&mut w, 0, mortars, [9_000, 9_000], false);
         run(&mut w, 40);
         let walks = ask(&w, &[mortars], [9_000, 3_000], false).unwrap();
-        assert_eq!(walks.laying, Laying::Moves);
+        assert_eq!(walks.readiness, Readiness::Moves);
     }
 
     #[test]
@@ -532,7 +286,7 @@ mod tests {
         let gunners = spawn(&mut w, 0, "gunners", [6_500, 6_000]);
         let waits = |w: &World| {
             let units = [squad, gunners, UnitId(99)].into_iter();
-            w.smoke_waits(units).collect::<Vec<_>>()
+            w.throw_waits(Load::Smoke, units).collect::<Vec<_>>()
         };
         assert_eq!(waits(&w), [(squad, 0, WAIT)]);
         assert!(smoke(&mut w, &[squad], [6_000, 4_500], false));

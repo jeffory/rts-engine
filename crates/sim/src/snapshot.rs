@@ -9,12 +9,12 @@ use crate::smoke::Disc;
 use crate::terrain::{CHUNK, Surface, Terrain};
 use crate::trench::LineKind;
 use crate::view::View;
-use crate::world::{Entity, Event, Order, SUPPRESSED, World};
+use crate::world::{Entity, Event, Load, Order, SUPPRESSED, Thrown, World};
 use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 21;
+pub const SNAPSHOT_VERSION: i32 = 22;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
@@ -50,10 +50,11 @@ pub const COLUMNS: usize = 8;
 /// somebody out of sight. The entity is then the unit, and the end is roughly the
 /// way the shot came from. In a shot from there the entity is -1. So it is in a
 /// launch, which then begins where it ends. 7 is a wreck that somebody comes
-/// across, like a death. 8 is that somebody begins to throw a grenade into a
-/// structure, where the number is the ticks until it goes off. 9 is that it does,
-/// in the middle of the structure with that number, and the entity is the unit
-/// that it is from.
+/// across, like a death. 8 is that somebody begins to throw something, where the
+/// number is the ticks until it comes down | the ticks until it goes off << 16.
+/// Instead of a hit it has what that is: 0 smoke, 1 a grenade, and 2 one that goes
+/// into a structure. 9 is that a grenade goes off inside a structure, in the middle
+/// of the one with that number, and the entity is the unit that it is from.
 pub const EVENT_WORDS: usize = 8;
 /// Then come the marks. Each is where a player saw an enemy unit before losing
 /// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
@@ -194,7 +195,10 @@ fn order_number(order: Option<&Order>) -> i32 {
         None => 0,
         Some(order) if order.patrol().is_some() => 8,
         Some(Order::Guard { .. }) => 9,
-        Some(Order::Smoke { .. }) => 10,
+        Some(Order::Throw { what, .. }) => match what {
+            Load::Smoke => 10,
+            Load::Grenade => 15,
+        },
         Some(Order::Move { attack: false, .. }) => 1,
         Some(Order::Move { .. } | Order::Attack { .. }) => 2,
         Some(Order::Dig { .. }) => 3,
@@ -278,12 +282,30 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             let number = i32::from(kind) | i32::from(owner) << 16;
             words(7, NO_WEAPON, entity.0 as i32, at, facing, number)
         }
-        Event::Toss {
+        Event::Throw {
             by,
+            unit: _,
+            what,
+            weapon,
             from,
             to,
-            ticks,
-        } => words(8, NO_WEAPON, by.0 as i32, from, to, ticks as i32),
+            lands,
+            bursts,
+        } => {
+            let what = match what {
+                Thrown::Smoke => 0,
+                Thrown::Grenade => 1,
+                Thrown::Inside => 2,
+            };
+            words(
+                8 | what << 16,
+                weapon.unwrap_or(NO_WEAPON),
+                by.0 as i32,
+                from,
+                to,
+                lands as i32 | (bursts as i32) << 16,
+            )
+        }
         Event::Burst {
             structure,
             at,
@@ -529,7 +551,8 @@ mod tests {
             assert_eq!(packed >> 29 | packed >> 20 & 8, order);
             assert_eq!(packed >> 16 & 127, 1, "the owner");
         }
-        let smoke = Order::Smoke {
+        let smoke = Order::Throw {
+            what: Load::Smoke,
             at: Vec2::ZERO,
             way: None,
             held: 0,

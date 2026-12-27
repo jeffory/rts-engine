@@ -130,7 +130,7 @@ impl World {
                         | Order::Guard { .. },
                     ) => true,
                     Some(&Order::Enter { structure, .. }) => structure != id,
-                    Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Smoke { .. })
+                    Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Throw { .. })
                     | None => false,
                 };
                 if going {

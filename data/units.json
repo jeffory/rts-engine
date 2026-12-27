@@ -27,9 +27,11 @@
       "walls_percent": 50,
       "frame_percent": 75,
       "reload_percent": 50,
-      "surprise_ms": 900,
-      "grenade": {
-        "wait_s": 45,
+      "surprise_ms": 900
+    },
+    "grenades": {
+      "wait_s": 45,
+      "inside": {
         "fuse_ms": 2200,
         "damage": 80,
         "damage_spread": 50,
