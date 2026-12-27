@@ -107,6 +107,29 @@
 .waiting:hover:not(:disabled) {
   color: var(--red);
 }
+/* One of several buildings, with how many wait there */
+.among {
+  flex-wrap: wrap;
+  max-width: 26rem;
+}
+.waiting.one {
+  grid-auto-flow: column;
+  gap: 0.2rem;
+  justify-content: center;
+  width: 3.1rem;
+}
+.waiting.one b:empty {
+  display: none;
+}
+.waiting.one.unfinished {
+  opacity: 0.5;
+}
+.waiting.one.hurt {
+  color: var(--red);
+}
+.waiting.one:hover:not(:disabled) {
+  color: var(--amber);
+}
 .waiting:disabled {
   cursor: default;
 }
@@ -168,6 +191,11 @@
 .costs.dear,
 .to-train.dear :is(.costs, .wait) {
   color: var(--red);
+}
+/* What costs something without a row to choose from: below its name, as a second line */
+.order .costs {
+  justify-content: center;
+  white-space: nowrap;
 }
 .to-build .costs {
   font-size: 0.95rem;

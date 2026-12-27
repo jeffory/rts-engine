@@ -15,6 +15,7 @@ import {
   type Under,
 } from "./deeds.ts";
 import { FallBack } from "./fall-back.ts";
+import { Again } from "./input/again.ts";
 import { type Aim, CommandInput, type Goal, type How } from "./input/command-input.ts";
 import type { Ground } from "./input/facing.ts";
 import { FireTool } from "./input/fire-tool.ts";
@@ -205,6 +206,8 @@ export class Player {
     nextIdle: () => this.#nextIdle(),
     busy: () => this.usesTool,
   });
+  /** The building that was clicked on last. */
+  readonly #again = new Again<number>();
   /** The unit that was looked for last because it had nothing to do. */
   #visited: number | undefined;
   /** What there is to say about the selection, for as long as it stays the same. */
@@ -320,14 +323,20 @@ export class Player {
         empty: (x, y) => {
           const at = this.stand && this.#groundAt(x, y);
           const structure = at && this.structures.at(at.x, at.z);
-          this.quarters?.choose(structure?.owner === PLAYER ? structure.id : undefined);
+          const id = structure?.owner === PLAYER ? structure.id : undefined;
+          const [spot, now] = [{ x, y }, performance.now()];
+          if (id === undefined) this.quarters?.choose();
+          else if (this.#again.of(spot, now) === id) this.quarters?.chooseAll(id);
+          else {
+            this.quarters?.choose(id);
+            this.#again.note(spot, now, id);
+          }
         },
         aside: (x, y) => {
           const at = this.#groundAt(x, y);
-          const { chosen } = this.quarters ?? {};
-          if (!at || !chosen) return;
+          if (!at || !this.quarters?.chosen.length) return;
           view.commands.ping(at.x, at.z);
-          this.quarters?.rally(at, this.structures.at(at.x, at.z)?.id);
+          this.quarters.rally(at, this.structures.at(at.x, at.z)?.id);
         },
         stop: (units) => this.#order({ stop: { units } }),
         fallBack: (units, choose) => this.#fallBack(units, choose),
@@ -861,8 +870,8 @@ export class Player {
       );
     const ghost = this.#ghost();
     const attacked = this.#view.commands.targets.units;
-    const chosen = this.quarters?.chosen?.id;
-    const pointedAt = useful ? under?.id : chosen;
+    const meant = useful && under ? [under] : (this.quarters?.chosen ?? []);
+    const pointedAt = new Set(meant.map(({ id }) => id));
     this.#view.structures.mark(this.selection, attacked, pointedAt, ghost);
   }
 

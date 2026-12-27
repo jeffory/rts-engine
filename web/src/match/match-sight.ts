@@ -14,7 +14,7 @@ import { MatchNews } from "./news.ts";
 import { PointNames } from "./point-names.ts";
 import { Purse } from "./purse.ts";
 import { Quarters } from "./quarters.ts";
-import { type PointView, pointsOf, type Stand, standOf } from "./stand.ts";
+import { type PointView, pointsOf, type Stand, schoolOf, standOf } from "./stand.ts";
 
 /** An enemy building this close to their base is the base, and needs no sign. */
 const NEAR_M = 12;
@@ -57,7 +57,7 @@ export class MatchSight {
   clear(): void {
     this.#news.clear();
     this.#seen = [];
-    this.quarters.choose(undefined);
+    this.quarters.choose();
   }
 
   /** Call once per drawn frame, after the player's own part. */
@@ -67,8 +67,8 @@ export class MatchSight {
     const all = player.structures.all;
     const { version } = player.selection;
     // Whoever selects units is done with the building.
-    if (player.selection.size > 0 && this.quarters.chosen) this.quarters.choose(undefined);
-    const now = [newest, all, version, this.quarters.chosen?.id];
+    if (player.selection.size > 0 && this.quarters.chosen.length > 0) this.quarters.choose();
+    const now = [newest, all, version, this.quarters.chosen.map(({ id }) => id).join()];
     if (now.some((part, i) => part !== this.#seen[i])) {
       this.#seen = now;
       this.#update(newest, all);
@@ -89,10 +89,11 @@ export class MatchSight {
     // Other battles have nothing to choose.
     if (!stand) this.quarters.element.remove();
     else if (!this.quarters.element.isConnected) player.showInBar(this.quarters.element);
-    const { chosen } = this.quarters;
-    const school = stand?.ledger.schools.find(({ structure }) => structure === chosen?.id);
-    const rally = chosen && school?.rally && { from: chosen, to: school.rally };
-    view.points.show(this.points, rally);
+    const rallies = this.quarters.chosen.flatMap((from) => {
+      const to = stand && schoolOf(stand, from.id)?.rally;
+      return to ? [{ from, to }] : [];
+    });
+    view.points.show(this.points, rallies);
     minimap.points = this.points;
     minimap.bases = this.#unseenBases(stand, all);
     if (!stand || !newest || stand.ledger.outcome) return;

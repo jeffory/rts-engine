@@ -1,4 +1,4 @@
-/** The points of a match on the ground, and where the chosen building sends new units. */
+/** The points of a match on the ground, and where the chosen buildings send new units. */
 
 import * as THREE from "three";
 import type { PointView, Whose } from "../match/stand.ts";
@@ -27,6 +27,11 @@ interface Spot {
   z: number;
 }
 
+interface Rally {
+  from: Spot;
+  to: Spot;
+}
+
 export class PointMarks {
   readonly object = new THREE.Group();
   readonly #ground: TerrainField;
@@ -38,7 +43,7 @@ export class PointMarks {
   readonly #solid: THREE.Material;
   readonly #flags: THREE.Mesh[] = [];
   #points: readonly PointView[] = [];
-  #rally: { from: Spot; to: Spot } | undefined;
+  #rallies: readonly Rally[] = [];
   #seconds = 0;
 
   /** `solid` is the material of things with coloured corners. */
@@ -51,15 +56,15 @@ export class PointMarks {
       nobody: flag([0, 0, 0], BARE),
     };
     this.#rings = new GroundMarks(dashShape(), ground, 1024, 0.85);
-    this.#way = new GroundMarks(dashShape(), ground, 256, 0.85);
-    this.#end = new GroundMarks(ringShape(0.78, 1), ground, 1, 0.95);
+    this.#way = new GroundMarks(dashShape(), ground, 1024, 0.85);
+    this.#end = new GroundMarks(ringShape(0.78, 1), ground, 16, 0.95);
     this.object.add(this.#rings.object, this.#way.object, this.#end.object);
   }
 
   /** What there is now. Without points it is no match. */
-  show(points: readonly PointView[], rally: { from: Spot; to: Spot } | undefined): void {
+  show(points: readonly PointView[], rallies: readonly Rally[]): void {
     this.#points = points;
-    this.#rally = rally;
+    this.#rallies = rallies;
     while (this.#flags.length < points.length) {
       const flag = new THREE.Mesh(this.#cloths.nobody, this.#solid);
       flag.scale.setScalar(FLAG_SCALE);
@@ -86,8 +91,8 @@ export class PointMarks {
     this.#rings.finish();
     this.#way.start();
     this.#end.start();
-    if (this.#rally) {
-      const { from, to } = this.#rally;
+    const ends = new Set<string>();
+    for (const { from, to } of this.#rallies) {
       const line: [number, number][] = [
         [from.x, from.z],
         [to.x, to.z],
@@ -95,7 +100,10 @@ export class PointMarks {
       for (const { x, z, heading } of dashesAlong(line, GAP_M)) {
         this.#way.add(x, z, heading, 0.16, 0.9, OURS);
       }
-      this.#end.add(to.x, to.z, 0, 1.2, 1.2, OURS);
+      // Most of them send everybody to one place.
+      const end = `${to.x} ${to.z}`;
+      if (!ends.has(end)) this.#end.add(to.x, to.z, 0, 1.2, 1.2, OURS);
+      ends.add(end);
     }
     this.#way.finish();
     this.#end.finish();

@@ -207,13 +207,13 @@ export class StructureView {
   }
 
   /**
-   * Outlines, once per frame. `pointedAt` is what a click would mean, and
+   * Outlines, once per frame. `pointedAt` are those that a click would mean, and
    * `attacked` are the units that the selected ones are to attack.
    */
   mark(
     selection: Selection,
     attacked: ReadonlySet<number>,
-    pointedAt: number | undefined,
+    pointedAt: ReadonlySet<number>,
     ghost: Ghost | undefined,
   ): void {
     this.#lines.start();
@@ -222,7 +222,7 @@ export class StructureView {
       const def = this.#kinds()[kind];
       if (!def) continue;
       const held = garrison !== undefined && selection.has(garrison);
-      if (id === pointedAt) this.#outline(def, x, z, heading, POINTED_AT);
+      if (pointedAt.has(id)) this.#outline(def, x, z, heading, POINTED_AT);
       else if (held) this.#outline(def, x, z, heading, SELECTED);
       else if (garrison !== undefined && attacked.has(garrison))
         this.#outline(def, x, z, heading, ATTACKED);

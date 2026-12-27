@@ -2377,7 +2377,7 @@ What to try next: a main building that lasts longer, since many matches end with
 
 This is a first version to play with. Its look is chosen separately, so everything that shows a match is in `web/src/match`, `render/point-marks.ts` and `minimap/points.ts`, and uses the styles that were there.
 
-**A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one training building to the next instead, and chooses the first one if nothing is selected.
+**A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one kind of training building to the next instead, and chooses the first one if nothing is selected.
 
 **The right mouse button sets where new units go,** as it sends units. Dragging the ground with it only works while nothing is chosen.
 
@@ -2402,6 +2402,10 @@ This is a first version to play with. Its look is chosen separately, so everythi
 **A brood carrier that is sent to another place gives up the first one,** and its price comes back. It can only turn into one nest, so nobody would ever come to the other. The plan stays if somebody else still goes there. Engineers keep all their plans, as they can build one after the other.
 
 **Falling back is something that a kind of unit can be without** (`falls_back` in `units.json`). The swarm does not hide and gets no new people at the edge of the map, so an order to run there would only take it out of the fight. It would run no faster than it always does.
+
+**Several buildings of one kind can be chosen together,** with a double click, and Tab always chooses all of a kind. Every order to train goes where the queue is over soonest, and with Shift it is five at once. A swarm soon has six nests, and a carver pack takes nine seconds, so nobody could click on one after the other. The same rule holds for two barracks. A panel that trains wherever there is room, with no building chosen, would have needed a second place on the screen, and nobody could say where new units come from.
+
+**It is all of them on the map, and not only those in view as with units.** Nests stand beside points far from each other, and hardly ever are two of them in view. Where new units go is set for all of them with one click, which is how a swarm gathers. Whoever wants only one nest clicks on it, on the field or in the row of chosen ones.
 
 ## Things to remember
 

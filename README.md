@@ -77,7 +77,7 @@ You have the Regulars in the south, and the computer plays the swarm in the nort
 
 - **Supplies pay for everything.** What you have, what comes in every minute and how many people you have stand above the minimap. The command post brings a little, and each of the seven points on the map brings more. Supplies come in for as long as you hold a point, whether anybody is there or not.
 - **To take a point,** have your own people inside its ring for ten seconds, with no enemy there. The ring fills up meanwhile. Vehicles alone cannot take one, but they keep the enemy from it.
-- **To train units,** click on a building of yours. The buttons at the bottom, or the keys R and T and so on, put a unit into its queue, which holds five. The price is due at once. A click on a place in the queue cancels it, or Delete the last one, and you get everything back. Right-click on the ground to choose where new units go. Tab goes to the next building that trains somebody, also if none is chosen yet.
+- **To train units,** click on a building of yours. The buttons at the bottom, or the keys R and T and so on, put a unit into its queue, which holds five. The price is due at once. A click on a place in the queue cancels it, or Delete the last one, and you get everything back. With Shift it is up to five at once. Right-click on the ground to choose where new units go. A double click chooses all buildings of that kind, wherever they are, and each unit is then trained where the queue is over soonest. Tab does the same with the next kind of building, also if none is chosen yet.
 - **To build,** select engineers and press B as always. Each building shows its price, and one that you cannot pay yet shows how long that will take. The barracks train infantry, the motor pool scout cars and the tank works tanks. The other buildings are not part of a match yet.
 - **To tear down an enemy building,** right-click on it with tanks, engineers, mortars or scout cars. Rifles do nothing to a hive and machine guns hardly anything, but machine guns are good against nests. Whoever has nobody to shoot at fires at buildings in range by themselves.
 - **You can have 150 people,** with vehicles and drones counted as one each. The swarm can have 230.
@@ -131,7 +131,7 @@ The swarm takes the points on its side first, and its first attack comes after a
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Right-click on a damaged vehicle of yours | Engineers repair it, and go after it if it drives on. The hammer beside the mouse says how much of its health is left. With Shift, after the orders already given |
 | Click on a bunker | Select your squad inside. Any order to move brings it out |
-| Click on another building of yours, in a match | Choose it, to train units there. Escape lets go of it |
+| Click on another building of yours, in a match | Choose it, to train units there. Escape lets go of it. A double click chooses all of that kind, and a click on one of them at the bottom only that one |
 | Right-click on an enemy building, in a match | Tear it down, for those who have something that goes through its walls. The others go there and fight whoever they meet |
 | Delete, over an unfinished building | Give it up |
 | Escape | Take back the last piece of a planned trench, take back an order while dragging, put the current tool away, return to all kinds of the selected units, or clear the selection. When there is nothing of that left, open the menu |
