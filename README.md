@@ -73,7 +73,7 @@ Some things that help:
 
 ## A match
 
-You have the Regulars in the south, and the computer plays the swarm in the north. Whoever loses the main building has lost: your command post, or their hive.
+You have the Regulars in the south, and the computer plays the swarm in the north. Whoever loses the main building has lost: your command post, or their hive. On the start screen you can also choose the swarm yourself, below the name "Skirmish" or with the arrow keys Left and Right. Then the computer plays the Regulars.
 
 - **Supplies pay for everything.** What you have, what comes in every minute and how many people you have stand above the minimap. The command post brings a little, and each of the seven points on the map brings more. Supplies come in for as long as you hold a point, whether anybody is there or not.
 - **To take a point,** have your own people inside its ring for ten seconds, with no enemy there. The ring fills up meanwhile. Vehicles alone cannot take one, but they keep the enemy from it.

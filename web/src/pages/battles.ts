@@ -20,11 +20,27 @@ export interface Offer {
   /** Of its file in `scenarios/`. */
   file: string;
   name: string;
+  /** The side that one plays, if another offer of the same name has the other one. */
+  as?: string;
   /** Where the camera waits on the start screen, and where the battle begins. */
   waits: Pose;
   begins: Pose;
   tags: readonly Tag[];
 }
+
+/** The field is the same for both sides, and the player is always in the south. */
+const SKIRMISH = {
+  name: "Skirmish",
+  waits: { x: 128, z: 214, distance: 62, heading: -14, pitch: 11 },
+  begins: { x: 128, z: 222, distance: 80, heading: 0 },
+};
+const CROSSING: Tag = {
+  x: 128,
+  z: 128,
+  up: 3,
+  name: "The crossing",
+  more: "whoever holds it earns more",
+};
 
 export const BATTLES: readonly [Offer, ...Offer[]] = [
   {
@@ -45,13 +61,21 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
     tags: [{ x: 133.5, z: 106, up: 6, name: "The post", more: "theirs, and a gun guards it" }],
   },
   {
+    ...SKIRMISH,
     file: "match-swarm",
-    name: "Skirmish",
-    waits: { x: 128, z: 214, distance: 62, heading: -14, pitch: 11 },
-    begins: { x: 128, z: 222, distance: 80, heading: 0 },
+    as: "Regulars",
     tags: [
       { x: 128, z: 230, up: 1, name: "Your base", more: "if it falls, you have lost" },
-      { x: 128, z: 128, up: 3, name: "The crossing", more: "whoever holds it earns more" },
+      CROSSING,
+    ],
+  },
+  {
+    ...SKIRMISH,
+    file: "match-regulars",
+    as: "Swarm",
+    tags: [
+      { x: 128, z: 230, up: 0, name: "Your hive", more: "if it falls, you have lost" },
+      CROSSING,
     ],
   },
   {
@@ -62,6 +86,11 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
     tags: [],
   },
 ];
+
+/** The same by name, as the start screen lists them. */
+export const NAMES: readonly (readonly Offer[])[] = [
+  ...new Set(BATTLES.map(({ name }) => name)),
+].map((name) => BATTLES.filter((battle) => battle.name === name));
 
 const TICKS_PER_SECOND = 20;
 

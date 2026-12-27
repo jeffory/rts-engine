@@ -2,9 +2,9 @@
 
 import { icon } from "../icons.ts";
 import { keys } from "../keys.ts";
-import { make, makeButton, press, show } from "../sight/dom.ts";
+import { make, makeButton, press, show, write } from "../sight/dom.ts";
 import { hint, hintAt } from "../sight/key-hint.ts";
-import { BATTLES, type Brief, briefOn, type Offer, type Tag } from "./battles.ts";
+import { BATTLES, type Brief, briefOn, NAMES, type Offer, type Tag } from "./battles.ts";
 
 export interface StartUse {
   /** Where a point above the ground is on the page. */
@@ -16,16 +16,23 @@ export interface StartUse {
 }
 
 interface Line {
-  battle: Offer;
+  /** One for each side that can be played. */
+  offers: readonly Offer[];
+  /** Which one it was when the player last looked at this name. */
+  last: Offer;
   name: HTMLElement;
   more: HTMLElement;
-  tags: readonly { tag: Tag; element: HTMLElement }[];
+  sides: readonly HTMLElement[];
+  about: HTMLElement;
+  facts: HTMLElement;
 }
 
 export class StartPage {
   readonly element = make("section", "start");
   readonly #use: StartUse;
   #lines: readonly Line[] = [];
+  #briefs = new Map<Offer, Brief>();
+  #tags: readonly { battle: Offer; tag: Tag; element: HTMLElement }[] = [];
   #chosen: Offer = BATTLES[0];
 
   constructor(use: StartUse) {
@@ -37,8 +44,12 @@ export class StartPage {
   /** There is nothing on it before that. */
   async load(): Promise<void> {
     if (this.#lines.length > 0) return;
-    const briefs = await Promise.all(BATTLES.map(briefOn));
-    this.#lines = BATTLES.map((battle, i) => this.#line(battle, briefs[i]));
+    const briefs = BATTLES.map(async (battle) => [battle, await briefOn(battle)] as const);
+    this.#briefs = new Map(await Promise.all(briefs));
+    this.#lines = NAMES.flatMap((offers) => this.#line(offers));
+    this.#tags = BATTLES.flatMap((battle) =>
+      battle.tags.map((tag) => ({ battle, tag, element: written(tag) })),
+    );
     const settings = makeButton(
       "tool",
       icon("menu"),
@@ -50,7 +61,7 @@ export class StartPage {
     list.append(...this.#lines.map(({ name, more }) => make("div", "battle", name, more)));
     this.element.replaceChildren(
       make("div", "shade"),
-      ...this.#lines.flatMap(({ tags }) => tags.map(({ element }) => element)),
+      ...this.#tags.map(({ element }) => element),
       make("h1", "game", document.title),
       list,
       make("div", "corner", settings),
@@ -69,14 +80,14 @@ export class StartPage {
   }
 
   key(event: KeyboardEvent): void {
-    const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.code];
-    if (by) {
-      event.preventDefault();
-      const next = BATTLES.indexOf(this.#chosen) + by;
-      if (!event.repeat) this.#choose(BATTLES[(next + BATTLES.length) % BATTLES.length]);
-      return;
-    }
+    const battles = { ArrowUp: -1, ArrowDown: 1 }[event.code];
+    const sides = { ArrowLeft: -1, ArrowRight: 1 }[event.code];
+    if (battles || sides) event.preventDefault();
     if (event.repeat) return;
+    const line = this.#lines.find(({ offers }) => offers.includes(this.#chosen));
+    if (battles) this.#choose(after(this.#lines, line, battles)?.last);
+    else if (sides) this.#choose(after(line?.offers ?? [], this.#chosen, sides));
+    if (battles || sides) return;
     if (keys.released(event) === "settings") this.#use.settings();
     // On a button it presses that.
     else if (event.code === "Enter" && !(event.target instanceof HTMLButtonElement)) {
@@ -86,8 +97,8 @@ export class StartPage {
 
   /** Call once per drawn frame. The names of places stay with them. */
   frame(): void {
-    const line = this.#lines.find(({ battle }) => battle === this.#chosen);
-    for (const { tag, element } of line?.tags ?? []) {
+    for (const { battle, tag, element } of this.#tags) {
+      if (battle !== this.#chosen) continue;
       const at = this.#use.onPage(tag.x, tag.z, tag.up);
       element.classList.toggle("away", !at);
       if (at) element.style.translate = `${at.x.toFixed(1)}px ${at.y.toFixed(1)}px`;
@@ -101,33 +112,54 @@ export class StartPage {
   }
 
   #show(): void {
-    for (const { battle, name, more, tags } of this.#lines) {
-      const chosen = battle === this.#chosen;
-      press(name, chosen);
-      show(more, chosen);
-      for (const { element } of tags) show(element, chosen);
+    for (const { battle, element } of this.#tags) show(element, battle === this.#chosen);
+    for (const line of this.#lines) {
+      const chosen = line.offers.includes(this.#chosen);
+      if (chosen) line.last = this.#chosen;
+      press(line.name, chosen);
+      show(line.more, chosen);
+      line.offers.forEach((offer, i) => {
+        const side = line.sides[i];
+        if (side) press(side, offer === line.last);
+      });
+      const brief = this.#briefs.get(line.last);
+      write(line.about, brief?.about ?? "");
+      write(line.facts, brief?.facts ?? "");
     }
   }
 
-  #line(battle: Offer, brief: Brief | undefined): Line {
-    const name = makeButton("name", make("i", "tick"), battle.name);
+  #line(offers: readonly Offer[]): Line[] {
+    const [first] = offers;
+    if (!first) return [];
+    const name = makeButton("name", make("i", "tick"), first.name);
     name.addEventListener("click", () => {
-      if (battle === this.#chosen) this.#use.begin();
-      else this.#choose(battle);
+      if (offers.includes(this.#chosen)) this.#use.begin();
+      else this.#choose(line.last);
     });
     const begin = makeButton("begin", "Begin", hintAt("Enter"));
     begin.addEventListener("click", this.#use.begin);
-    const [about, facts] = [
-      make("p", "", brief?.about ?? ""),
-      make("p", "facts", brief?.facts ?? ""),
-    ];
-    const tags = battle.tags.map((tag) => {
-      const words = make("div", "", make("b", "", tag.name), make("span", "", tag.more));
-      const element = make("div", "tag", words);
-      // Only there to be seen, and not in the order of what is read out.
-      element.setAttribute("aria-hidden", "true");
-      return { tag, element };
+    const [about, facts] = [make("p"), make("p", "facts")];
+    const sides = offers.flatMap((offer) => {
+      if (!offer.as) return [];
+      const side = makeButton("as", offer.as);
+      side.addEventListener("click", () => this.#choose(offer));
+      return [side];
     });
-    return { battle, name, more: make("div", "more", about, facts, begin), tags };
+    const row = make("div", "sides", make("span", "", "You play"), ...sides);
+    const more = make("div", "more", ...(sides.length > 0 ? [row] : []), about, facts, begin);
+    const line: Line = { offers, last: first, name, more, sides, about, facts };
+    return [line];
   }
+}
+
+/** The one that comes so many places later, and round again at the end. */
+function after<T>(all: readonly T[], one: T | undefined, by: number): T | undefined {
+  return all[(all.indexOf(one as T) + by + all.length) % all.length];
+}
+
+function written({ name, more }: Tag): HTMLElement {
+  const element = make("div", "tag", make("div", "", make("b", "", name), make("span", "", more)));
+  // Only there to be seen, and not in the order of what is read out.
+  element.setAttribute("aria-hidden", "true");
+  return element;
 }

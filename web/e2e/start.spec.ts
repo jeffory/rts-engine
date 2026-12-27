@@ -110,12 +110,29 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await expect(page.locator(".start")).toContainText("7 points to take");
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("skirmish.png") });
+  // It can be played from both sides, and the words change with the side.
+  const as = page.locator('.start .as[aria-pressed="true"]');
+  await expect(as).toHaveText("Regulars");
+  await expect(page.locator(".start")).toContainText("tear down the hive");
+  await page.keyboard.press("ArrowRight");
+  await expect(as).toHaveText("Swarm");
+  await waiting(page);
+  await expect(chosen(page)).toHaveText("Skirmish");
+  await expect(page.locator(".start")).toContainText("tear down the command post");
+  await expect(page.locator(".tag", { hasText: "Your hive" })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("swarm.png") });
   await page.keyboard.press("ArrowDown");
   await expect(chosen(page)).toHaveText("Sandbox");
   await waiting(page);
   await expect(page.locator(".start")).toContainText("Nothing to hold");
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("sandbox.png") });
+  // The side that was chosen last is still chosen there.
+  await page.keyboard.press("ArrowUp");
+  await expect(as).toHaveText("Swarm");
+  await page.getByRole("button", { name: "Regulars" }).click();
+  await expect(page.locator(".start")).toContainText("tear down the hive");
   await page.getByRole("button", { name: "Hold the gap" }).click();
   await expect(chosen(page)).toHaveText("Hold the gap");
   // Quicker than anything can be loaded: only the last choice counts.

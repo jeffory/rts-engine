@@ -2391,6 +2391,12 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
 
+### The swarm for a player
+
+**A side is chosen within "Skirmish", on the start screen.** One line below the name says "You play", with both sides beside it. The words, the names on the field and the camera change with it. Left and Right choose the side, Up and Down the battle. A name for each side in the list was the alternative, and with a third side there would have been three names for one kind of battle.
+
+**Each pairing is a scenario of its own,** `match-swarm` and `match-regulars`, named after the opponent. The page always plays for player 0, and the address can open either one. The player is in the south in both, so that north is up on the screen and on the minimap. A switch in one scenario would have had to turn the sides round while loading, for the page and for `sim-cli`.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
