@@ -2118,12 +2118,17 @@ What they are worth, in 240 battles each:
 | One squad beats a pack of creatures | 75%, 3.7 of 8 lost | 100%, nobody lost |
 | Two packs overrun a squad in a trench (`swarm-trench`) | 100%, 8.3 of 24 creatures fall | 99%, 14.9 fall |
 | Three packs kill a squad in a bunker (`swarm-bunker`). Nobody throws out of one | 100% | 100% |
-| A player who digs in holds the gap (`gap-held`) | 80%, 62.7 lost | 78%, 62.1 lost |
-| An idle player loses it (`hold-the-gap`) | 84% | 73% |
 
 So against people who shoot they decide little by themselves. Against creatures one of them is worth about a pack, once.
 
-The waves of the big battle are as they were. An idle player loses it less often than before, but still within the limit of 70%.
+**The 6th wave of `hold-the-gap` has seven packs instead of five.** An idle player held the post more often with grenades, and lost only 73% of the battles. The gate begins at 70% and plays 20 of them, so it would have failed now and then by chance alone. In 240 battles each, the first of which is 1001 and then 9001:
+
+| Scenario | Wanted | Before grenades | With them | Two more packs | Fresh seeds, same waves | Fresh seeds, two more packs |
+| --- | --- | --- | --- | --- | --- | --- |
+| `hold-the-gap`, an idle player loses | 70 to 100% | 84% | 73% | 83% | 79% | 86% |
+| `gap-held`, a player who digs in wins | 60 to 100% | 80% | 78% | 80% | 88% | 85% |
+
+One more pack in the 2nd or the 4th wave hardly changed anything for the idle player. But the one who digs in had not finished by then, and won 57% and 50% of 120 battles instead of 85%. One more in the 8th did nothing for either. In the 6th there are trenches to meet them, and whoever has none feels it.
 
 **Wire and mines are now compared in a battle with three packs.** `swarm-gun` is to be a fight that can go either way, and `swarm-wire` and `swarm-mines` show what those two add to it. It was a rifle squad and a machine gun against two packs. With grenades they won 98% of those, so there was nothing left for wire to add. Now engineers stand beside them, and three packs come on a wider front:
 

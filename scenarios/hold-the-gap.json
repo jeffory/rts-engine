@@ -410,6 +410,22 @@
         },
         {
           "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            10300,
+            1600
+          ]
+        },
+        {
+          "player": 1,
+          "kind": "carver_pack",
+          "at_cm": [
+            15300,
+            1600
+          ]
+        },
+        {
+          "player": 1,
           "kind": "light_vehicle",
           "at_cm": [
             17800,
