@@ -214,7 +214,7 @@ Known limits:
 
 **The door is data as well, on any wall** (`door` in `data/structures.json`). It used to be in the middle of the back, in the simulation and in the model, and other buildings will have theirs elsewhere. There is one for each structure. A second would need a rule for who takes which, and nothing needs that yet. The data is refused if a port is less than a metre beside the door, because the two would be one hole. A structure without room for anybody needs no door and gets none. One with room gets it in the middle of the back if the data does not say. Nothing changes for the bunker, and all scenarios have the same hashes as before.
 
-**Someone inside stands at a port, just outside the wall.** Shots start there and are aimed there. That is what lets the normal rules for sight and hits apply to a garrison. The person takes up no room and is not drawn.
+**Someone inside stands at a port, just outside the wall.** Shots start there and are aimed there. That is what lets the normal rules for sight and hits apply to a garrison. The person takes up no room and is not drawn. (In a fight inside this is different, see "Clearing a structure" below.)
 
 **What protects a garrison:**
 
@@ -227,7 +227,7 @@ Known limits:
 
 When it falls, everyone inside is hurt or killed, and rubble is left that gives a little cover. Those inside hit attackers at the wall with less than half their normal aim.
 
-**Attacking a garrison means what the weapons allow.** A tank stops at a distance and breaks the walls. A rifle squad has nothing that does, so the same order makes it run right up to them.
+**Attacking a garrison means what the weapons allow.** A tank stops at a distance and breaks the walls. A rifle squad has nothing that does, so the same order makes it run right up to them, and since "Clearing a structure" below it goes in.
 
 **Whoever is inside uses it.** A structure has no lasting owner once it is finished, and a flag shows who holds it. One unit fits inside. The door is at the back, and one person at a time goes through it. An order to move, dig or build brings the squad out again. Orders to attack or stop do not.
 
@@ -248,6 +248,7 @@ When it falls, everyone inside is hurt or killed, and rubble is left that gives 
 | `bunker-build` | Engineers build it, one squad goes in and out, another goes in | always | 100% |
 | `bunker-holds` | A garrison beats twice as many riflemen from the front | at least 80% | 100% |
 | `bunker-stormed` | One rifle squad clears it from behind and leaves it standing | at least 80% | 100% |
+| `bunkers-in-a-row` | One rifle squad clears two from behind, the second without a grenade | at least 80% | 95% |
 | `bunker-broken` | A tank brings it down | at least 80% | 100% |
 | `swarm-trench` | Two packs overrun a squad in a trench | at least 80% | 100% |
 | `swarm-bunker` | Three packs clear a bunker | at least 80% | 100% |
@@ -1911,6 +1912,77 @@ The first and the last column are the same 480 battles, which nothing had been c
 
 Long fights around cover change, short ones do not. A single assault is over before anybody has learned enough. In `take-the-gap-careful` the machine gun in the bunker and the squads in the ruins shoot at each other for so long that both are experienced before the bunker is stormed. That helps the gun more.
 
+## Clearing a structure
+
+Rifle squads clear a structure from the inside (issue #53). The rules are in `crates/sim/src/world/raid.rs` and `room.rs`, and all numbers are at the rifle squad in `data/units.json` under `clears`. The project owner tried a page with both ways, going in and shooting in from the door, and decided what is marked with "owner" here.
+
+**An attack on whoever is inside is the order.** There is no button. That is what a right-click on a bunker with an enemy in it did before, and squads then stood around it and shot at the slits.
+
+**The squad decides how (owner).** With four or more left they go in, otherwise they shoot in from the door. Three who go in are lost too often, and at the door they still do some good.
+
+**They go in with a grenade or without one (owner).** With one ready they throw it first, and nobody waits for the next one, which takes 45 seconds. The grenade hurts everybody inside but those of the side that threw it.
+
+**It has to be seen that the grenade works.** At first it did 60 damage to each, so nobody fell, and all of them stood there as before. Now it does between 30 and 130, so about a third of them fall with the flash. The others cover their heads and do nothing for 1.2 to 2.8 seconds.
+
+**The attackers surprise those inside (owner).** Those inside look out. Once somebody is through the door, each of them needs between 0.5 and 1.3 seconds to notice, 0.9 on average. Until then they go on looking out, do not shoot and do not duck. This is a time and not a better chance to hit, because one can see a time: they turn round one after the other. Without it a squad loses 3.0 from behind instead of 0.6, and from the side it wins 57% instead of 99%.
+
+**Who shoots at whom inside has a rule of its own.** Somebody at a slit counts as standing in front of the wall, which is right for a shot from outside and wrong for one from the same room. So inside there is a chance to hit and nothing else: 95% for those who come in and 60% for those who hold it. Everybody shoots again after 0.75 seconds instead of 1.5. Through the door they hit less, because neither side sees all of the other. What a unit has learned counts as everywhere else.
+
+**It is fast.** At first a shot across the room hit in 60% of cases, and 1.5 seconds passed until the next. Then both sides stood two metres apart for four seconds and hardly anything happened. Now it is decided about three seconds after the first one is through the door.
+
+**This is no general rule for short distances.** One was tried that lets every shot below 3 metres hit in 95% of cases. It changed seven scenarios, among them `hold-the-gap`, `gap-held`, `guard-tank`, `skirmish` and `swarm-trench`, in which nobody attacks a structure. So it holds only inside.
+
+**All of the squad takes part (owner).** They go in one after the other, a quarter of a second apart. The first ones stop a step behind the door on both sides, and the next ones further in, where they look between those of the first row. Four go in at once. After that a place is only taken once nobody who holds the structure is within 1.55 metres of it, or they would stand nose to nose. Whoever has a friend in the line of fire takes another target. The places are worked out from the size of the room and the openings, so this works for each structure with a door. Who has no place in there yet shoots in past the door posts, or through the next opening. The others stand along the wall, and the last two on each side look outwards.
+
+**Another order brings all of them out,** as does the end of the fight. They leave through the door, one after the other. An order for the next structure works as well. In `bunkers-in-a-row` a squad clears two.
+
+**The roof goes away while the player's own people fight in there (owner).** That is also so when the enemy comes into a bunker of ours. A bunker that we only hold keeps its roof, because nothing happens in there, and a field of open boxes would be hard to read. It comes back 1.6 seconds after the last of them is out, or it would flicker.
+
+**What an enemy squad does in a bunker that none of ours are in stays hidden,** apart from the dust and the sound.
+
+**The explosion shows only as dust from the slits and the door (owner).** The simulation tells the page about the throw and the explosion with events of their own.
+
+**The grenade goes in with a low arm (owner).** Whoever has the door on their right-hand side throws it. The hand goes past the hip and lets go below the chest after 0.55 seconds. For this throw the arm swings straight ahead, while the one over the head leans inwards. That one stays for smoke.
+
+**The page draws those at the door up to half a metre from where they are.** The simulation keeps people a step away from walls. On the page they press their backs against the logs, and whoever shoots leans round the post.
+
+**What is inside is only for the eye.** `web/src/render/things.ts` has a table with the things of each kind of structure. The bunker has barrels, a rack with rifles, boxes, a bunk, a table with a radar screen and a lamp. The simulation knows nothing of them. A test checks that they stand clear of everybody who shoots out or comes in, of the door and of the way between. The corners are free, and a strip across the middle between those at the front slits and those who come in. A structure without an entry is empty.
+
+**All things of a bunker are one mesh with one texture,** made of six models from Tripo with `scripts/prepare-things.sh`. They have 6,400 triangles together and are drawn once for all open bunkers. As with the other models, the meshes are always in the scene and empty until they are needed, so that no shader is compiled in the middle of a battle.
+
+**The light of the lamp is painted on.** It is a flat shape over the planks that is added to the picture, bright below the lamp and nothing at the walls. A real light would cost something in every pixel of the battle.
+
+**The ground is left out inside open rooms.** The floor is as high as the ground below is on average, and that may differ by up to 1.2 metres. On a slope the ground came up through the planks. The shader of the ground leaves it out up to the walls, for up to eight open rooms.
+
+**How it ends, over 240 battles each:**
+
+| Who attacks, and what is inside | Without a grenade | Lost | With one | Lost |
+| --- | --- | --- | --- | --- |
+| One rifle squad from behind, against a rifle squad | 100% | 0.6 of 8 | 100% | 0.0 |
+| The same from the side | 99% | 2.8 | 100% | 1.4 |
+| The same from the front | 23% | 7.3 | 100% | 3.1 |
+| Two from behind | 100% | 0.2 of 16 | 100% | 0.0 |
+| Two from the front | 100% | 2.5 | 100% | 2.3 |
+| One from behind, against a machine gun team | 100% | 0.0 of 8 | 100% | 0.0 |
+| One from the front, against a machine gun team | 0% | 8.0 | 0% | 8.0 |
+| Two from the front, against a machine gun team | 0% | 16.0 of 16 | 0% | 16.0 |
+
+A machine gun kills whoever runs at it before they get to throw. Without a grenade the fight takes 3.1 seconds from behind, and nine of ten are over after 3.5. With one it is less than a second.
+
+**From the front and without a grenade one squad wins less often than before, 23% instead of 58%.** The way there is the same as it was: of the eight, five arrive on average. Before, those five stood at the wall and shot in through the slits for 19 seconds. They hit with 54% of their shots, and the eight inside, who had to shoot down at the foot of their own wall, with only 20%. Now the five go in, where it is 74% against 42%, and everybody shoots twice as fast. So the walls no longer help those outside, and eight against five decides it. With six the squad wins 53%, with five 10%. This was left as it is: from the front the grenade or a second squad is needed, and from behind neither.
+
+Left out:
+
+- A better chance to hit instead of the surprise. It could lead to the same numbers, but nobody would see why.
+- Going in only with a grenade. Then a squad would stand at the door for up to 45 seconds.
+- Half of the squad going in and half staying at the door. That was on the page that the project owner tried, and those at the door looked as if they had nothing to do.
+
+Known limits:
+
+- Only rifle squads do this. Engineers and gun teams stand around a bunker and shoot at the slits, as before.
+- A squad throws a grenade only to clear a structure. Grenades elsewhere are not decided (#25).
+- Those who fall inside may lie across a box or the bunk.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -1924,6 +1996,7 @@ Long fights around cover change, short ones do not. A single assault is over bef
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
+- A new kind of structure is empty inside until it has an entry in `THINGS` (`web/src/render/things.ts`). Another floor plan has other free corners. The test there says what is in the way.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.

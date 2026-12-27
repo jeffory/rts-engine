@@ -14,6 +14,7 @@ scripts/soak.sh             battles of 400 for 20 minutes, watching memory
 scripts/qa.sh               browser and frame-rate tests, with screenshots in
                             web/test-results
 scripts/prepare-model.sh    turn a generated GLB into a game model
+scripts/prepare-things.sh   join generated GLBs into the things inside a structure
 scripts/prepare-sounds.sh   cut generated recordings into the sounds of the game
 
 target/release/sim-cli run scenarios/crossing.json
@@ -47,6 +48,7 @@ Some things that help:
 
 - Rest the mouse on a portrait, on a kind in the next wave or on an order. After 0.4 seconds a card says what it is good for: how far it shoots and sees, whom it is strong, weak and useless against, and what to beware of.
 - Rifles and machine guns do nothing to a tank. Engineers carry one launcher per squad, which reaches as far as a tank gun. Your own tanks do the rest.
+- To clear a bunker, order a rifle squad to attack it, and come from behind. They throw a grenade in through the door and go in after it. It kills some of those inside, and the others can do nothing for about two seconds. The next grenade takes 45 seconds, and without one they go in at once. Those inside look out and need about a second to turn round, so it is over within a few seconds. With fewer than four left, a squad shoots in from the door instead. The roof is gone while your people fight in there, so that you see it. Any other order brings them out again. From the front it costs far more, and a machine gun in there stops them.
 - Vehicles have thinner armour at the sides and the thinnest at the back, and a hit there does more. An arc on the ground shows it: amber at the side, red at the back. So keep the front of your tanks to the enemy, and send something round to the back of theirs.
 - Vehicles sent a short way back reverse, which is slower than driving ahead. To make one back off further, drag with the right button and point back at the enemy.
 - A trench keeps off most of the fire from the front. It does not stop the creatures, which jump in, so shoot them before they get there.
