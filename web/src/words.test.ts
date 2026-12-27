@@ -1,6 +1,17 @@
 import { expect, test } from "vitest";
 import type { Obstacle } from "./sim/obstacle.ts";
-import { clock, count, counted, inTheWay, label, listed, short, waitsFor } from "./words.ts";
+import {
+  another,
+  clock,
+  count,
+  counted,
+  inTheWay,
+  label,
+  listed,
+  one,
+  short,
+  waitsFor,
+} from "./words.ts";
 
 test("kinds of units have names that can be read", () => {
   expect(label("rifle_squad", 1)).toBe("Rifle squad");
@@ -10,6 +21,13 @@ test("kinds of units have names that can be read", () => {
   expect(label("heavy_vehicle", 2)).toBe("Tanks");
   expect(label("machine_gun_squad", 2)).toBe("Machine gun teams");
   expect(count(2, "heavy_vehicle")).toBe("2 tanks");
+});
+
+test("tank traps are always several", () => {
+  const [traps, station] = [{ name: "tank_traps" }, { name: "aid_station" }];
+  expect([label("tank_traps", 1), label("tank_traps", 2)]).toEqual(["Tank traps", "Tank traps"]);
+  expect([one(traps), one(station)]).toEqual(["tank traps", "an aid station"]);
+  expect([another(traps), another(station)]).toEqual(["more tank traps", "another aid station"]);
 });
 
 test("short names leave out what the picture says", () => {

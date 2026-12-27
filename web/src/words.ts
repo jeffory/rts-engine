@@ -10,12 +10,18 @@ const NAMES: Readonly<Record<string, string>> = {
   machine_gun_squad: "Machine gun team",
   light_vehicle: "Scout car",
   heavy_vehicle: "Tank",
+  low_wall: "Sandbags",
+  wire: "Wire",
 };
+/** Those of which there are always several. */
+const SEVERAL: ReadonlySet<string> = new Set(["tank_traps", "low_wall"]);
 
 /** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */
 export function label(name: string, count: number): string {
   const words = NAMES[name] ?? name.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1) + (count === 1 ? "" : "s");
+  return (
+    words.charAt(0).toUpperCase() + words.slice(1) + (count === 1 || SEVERAL.has(name) ? "" : "s")
+  );
 }
 
 /** For where a picture already says that it is a squad. */
@@ -38,7 +44,13 @@ type Named = Pick<UnitKind, "name">;
 /** "a tank" */
 export function one(kind: Named | undefined): string {
   const name = label(kind?.name ?? "?", 1).toLowerCase();
+  if (SEVERAL.has(kind?.name ?? "")) return name;
   return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** "another tank" */
+export function another(kind: Named): string {
+  return `${SEVERAL.has(kind.name) ? "more" : "another"} ${label(kind.name, 1).toLowerCase()}`;
 }
 
 /** Why nobody can work somewhere yet, for someone who plans it. */

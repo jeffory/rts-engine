@@ -1,7 +1,8 @@
-/** Everything the page does about trenches: the tool, and plans already made. */
+/** Everything the page does about trenches, low walls and wire: the tool, and plans already made. */
 
 import type { Point } from "./input/chain.ts";
-import { TrenchTool } from "./input/trench-tool.ts";
+import { LineTool } from "./input/line-tool.ts";
+import { type LineWork, TRENCH } from "./line-works.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
@@ -10,7 +11,7 @@ import { decodeTrenches, nearestOn, type Trench, toDigBy, trenchAt } from "./sim
 const centimetres = ([x, z]: Point): [number, number] => [Math.round(x * 100), Math.round(z * 100)];
 
 export class Trenches {
-  readonly tool: TrenchTool;
+  readonly tool: LineTool;
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #player: number;
@@ -34,28 +35,27 @@ export class Trenches {
     this.#view = view;
     this.#sim = sim;
     this.#player = player;
-    this.tool = new TrenchTool(surface, {
+    this.tool = new LineTool(surface, {
       groundAt: (x, y) => view.groundAt(x, y),
-      trenchNear: (x, z, reach) => this.#near(x, z, reach),
+      near: (work, x, z, reach) => this.#near(work, x, z, reach),
       onPage: (x, z) => view.onPage(x, z),
-      preview: async (line) => {
-        const line_cm = line.map(centimetres);
-        const answer = await sim.call("query", { trench_preview: { player, line_cm } });
-        return decodeTrenches(answer)[0]?.sections ?? [];
-      },
+      preview: async (work, line) =>
+        work.read(await sim.call("query", work.ask(player, line.map(centimetres)))),
       kinds: () => sim.info?.unit_kinds ?? [],
-      dig: (line, queue) => {
+      order: (work, line, queue) => {
         const line_cm = line.map(centimetres);
-        order((units) => ({ dig: { units, line_cm, queue } }));
+        order((units) => work.order(units, line_cm, queue));
       },
       changed: () => this.#draw(),
     });
   }
 
-  /** The nearest point in a trench, or where there is something to dig. */
-  #near(x: number, z: number, reach: number): Point | undefined {
-    const planned = [...this.#plans, ...this.#damaged].flatMap(({ sections }) => sections);
-    const both = [this.#view.ground.trenchNear(x, z, reach), nearestOn(planned, x, z, reach)];
+  /** The nearest point in a trench, or where there is something to do of the same kind. */
+  #near(work: LineWork, x: number, z: number, reach: number): Point | undefined {
+    const alike = [...this.#plans, ...this.#damaged].filter(work.is);
+    const planned = alike.flatMap(({ sections }) => sections);
+    const dug = work === TRENCH ? this.#view.ground.trenchNear(x, z, reach) : undefined;
+    const both = [dug, nearestOn(planned, x, z, reach)];
     const far = ([a, b]: Point) => Math.hypot(a - x, b - z);
     return both.filter((at) => at !== undefined).sort((a, b) => far(a) - far(b))[0];
   }
@@ -77,6 +77,12 @@ export class Trenches {
     this.#plans = [];
     this.#damaged = [];
     this.tool.stop();
+  }
+
+  /** What is being planned, if it was chosen from the row. */
+  get placed(): string | undefined {
+    const { active, work } = this.tool;
+    return active && work !== TRENCH ? work.name : undefined;
   }
 
   /** Our unfinished ones. */

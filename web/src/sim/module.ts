@@ -205,6 +205,12 @@ export type Opening = [right: number, front: number, facesRight: number, facesFr
 
 export interface StructureKind {
   name: string;
+  /** What it is for, in a sentence. */
+  about: string;
+  /** Whether anybody can put one up in this battle. */
+  may_build: boolean;
+  /** For how many seconds one person would work on it. */
+  build_s: number;
   width_cm: number;
   /** From the front to the back. */
   depth_cm: number;
@@ -213,7 +219,7 @@ export interface StructureKind {
   port_height_cm: number;
   /** How far round someone at a port can see and hit. */
   port_arc_deg: number;
-  /** One for everyone who fits inside. */
+  /** One for everyone who fits inside. Nobody can go into a building that has none. */
   ports: Opening[];
   /** Where people go in and out, one step in front of it. Null if nobody can. */
   door: Opening | null;
@@ -253,6 +259,8 @@ export interface BattleInfo {
   weapons: WeaponKind[];
   /** Indexed by the kind number in a `Structure`. */
   structures: StructureKind[];
+  /** What engineers may lay along a line in this battle, besides trenches. */
+  may_lay: string[];
   /** The lowest first. Beginners are below it. */
   levels: Level[];
   /** Soldiers first, then other units by their armour, then structures. */

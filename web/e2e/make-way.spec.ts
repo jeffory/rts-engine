@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { openAt, placeBunker } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -51,7 +51,7 @@ test("a plan says who is in the way, and whether they will move", async ({ page 
   const words = page.locator("#work");
   const fits = () => page.evaluate(() => window.rts?.site()?.fits);
 
-  await page.keyboard.press("b");
+  await placeBunker(page);
   await hover(page, TANK_SITE);
   await expect(words).toHaveText("A tank is in the way and will move");
   expect(await fits()).toBe(true);
@@ -62,6 +62,7 @@ test("a plan says who is in the way, and whether they will move", async ({ page 
   await page.screenshot({ path: info.outputPath("enemy-in-the-way.png") });
   await hover(page, [128, 145]);
   await expect(words).toHaveText("Press here, and drag to where it faces");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
   // The same along a line: a scout car of ours, and then the one of the enemy.

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { openAt, placeBunker } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -259,7 +259,7 @@ test("holding the right button shows it too, but a click does not", async ({ pag
 test("a bunker that is to be built shows what could be hit from it", async ({ page }, info) => {
   const problems = await openAt(page, "sandbox", 1);
   await look(page, [12], [146, 186], 80);
-  await page.keyboard.press("b");
+  await placeBunker(page);
   await mouseOver(page, [144, 188]);
   await expect.poll(async () => (await ranges(page))?.next).toBeGreaterThan(3);
   await page.screenshot({ path: info.outputPath("site.png") });
@@ -271,6 +271,13 @@ test("a bunker that is to be built shows what could be hit from it", async ({ pa
   expect(back).toBeGreaterThan(5);
   // Nothing can be hit from where it does not fit.
   await mouseOver(page, [150, 161]);
+  await expect.poll(async () => (await ranges(page))?.next).toBe(0);
+  // Nor from a building that nobody goes into.
+  await mouseOver(page, [144, 188]);
+  await expect.poll(async () => (await ranges(page))?.next).toBeGreaterThan(3);
+  await page.keyboard.press("4");
+  await mouseOver(page, [144, 189]);
+  await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
   await expect.poll(async () => (await ranges(page))?.next).toBe(0);
   expect(problems).toEqual([]);
 });

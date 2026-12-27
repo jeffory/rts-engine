@@ -2,17 +2,18 @@
 
 import type { Progress } from "../sight/roster.ts";
 import { waitsFor } from "../words.ts";
-import type { UnitKind } from "./module.ts";
+import type { BattleInfo } from "./module.ts";
 import { obstacleIn } from "./obstacle.ts";
 
 /** Undefined if the unit neither digs nor builds. */
 export function decodeWork(
   buffer: ArrayBuffer,
-  kinds: readonly Pick<UnitKind, "name">[],
+  { unit_kinds, structures }: Pick<BattleInfo, "unit_kinds" | "structures">,
 ): Progress | undefined {
-  const [percent, marks = 0, inTheWay = 0] = new Int32Array(buffer);
+  const [percent, marks = 0, inTheWay = 0, built = -1] = new Int32Array(buffer);
   if (percent === undefined) return undefined;
   const obstacle = obstacleIn(inTheWay);
-  const waits = obstacle && waitsFor(obstacle, kinds);
-  return { percent, mending: (marks & 1) > 0, another: (marks & 2) > 0, waits };
+  const waits = obstacle && waitsFor(obstacle, unit_kinds);
+  const builds = structures[built]?.name;
+  return { percent, mending: (marks & 1) > 0, another: (marks & 2) > 0, waits, builds };
 }

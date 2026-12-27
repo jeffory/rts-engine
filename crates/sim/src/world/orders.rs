@@ -11,6 +11,7 @@ use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::nav::{Cell, NavGrid};
 use crate::rng::Rng;
+use crate::structure::StructureKindId;
 use crate::trench::percent_dug;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -629,6 +630,16 @@ impl World {
             }
             _ => None,
         }
+    }
+
+    /// What a unit was told to build or to repair, if it is about that now.
+    pub fn builds(&self, unit: UnitId, known: Landscape) -> Option<StructureKindId> {
+        let unit = self.units.get(usize::from(unit.0))?;
+        let Order::Build { structure, .. } = *unit.orders.front()? else {
+            return None;
+        };
+        let structure = known.structures.iter().find(|s| s.id == structure)?;
+        Some(structure.kind)
     }
 
     pub(super) fn finish_orders(&mut self) {

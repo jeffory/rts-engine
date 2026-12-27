@@ -50,6 +50,12 @@ describe("work that is not finished", () => {
     ]);
   });
 
+  test("is laid, not dug, if it is a low wall or wire", () => {
+    expect(worksites([], [], [trench({ wall: true })], 0)[0]?.work).toBe("lay");
+    expect(worksites([], [], [trench({ wire: true })], 0)[0]?.work).toBe("lay");
+    expect(offerOf("lay", 0)).toEqual({ picture: "spade", words: "Lay 0%" });
+  });
+
   test("is not shown where nothing can be dug", () => {
     const sections = [section(10), section(11, "done"), section(12, "blocked"), section(13)];
     const [site] = worksites([], [], [trench({ sections: [...sections, section(14)] })], 0);

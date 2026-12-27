@@ -8,6 +8,7 @@ import type { BattleEvent } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { hash } from "../terrain/noise.ts";
+import { buildingModel, hasBlocks } from "./building-model.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 import type { OpenRooms } from "./open-rooms.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
@@ -34,10 +35,10 @@ export interface Ghost {
   fits: boolean;
 }
 
-/** With and without its roof. */
+/** With and without its roof, which stays on if nobody can be inside. */
 interface Models {
   whole: StructureModel;
-  open: StructureModel;
+  open?: StructureModel;
 }
 
 interface Shown {
@@ -45,7 +46,7 @@ interface Shown {
   solid: THREE.Mesh;
   earth: THREE.Mesh;
   /** The same two without the roof. They are there from the start, but empty. */
-  open: [solid: THREE.Mesh, earth: THREE.Mesh];
+  open: THREE.Mesh[];
   /** How much there is of the ones with the roof. */
   drawn: [solid: number, earth: number];
   flags: THREE.Mesh[];
@@ -58,7 +59,8 @@ export class StructureView {
   readonly #kinds: () => readonly StructureKind[];
   readonly #solid: THREE.Material;
   readonly #soil: THREE.Material;
-  readonly #models: Models[] = [];
+  /** By kind, and by whose it is if that can be seen on it. */
+  readonly #models = new Map<string, Models>();
   readonly #things: ThingsView;
   readonly #rooms: OpenRooms;
   /** Those without their roof. */
@@ -114,7 +116,8 @@ export class StructureView {
     return this.#open.has(id);
   }
 
-  #cut({ solid, earth, open, flags, drawn }: Shown, away: boolean): void {
+  #cut({ solid, earth, open, flags, drawn }: Shown, wanted: boolean): void {
+    const away = wanted && open.length > 0;
     solid.geometry.setDrawRange(0, away ? 0 : drawn[0]);
     earth.geometry.setDrawRange(0, away ? 0 : drawn[1]);
     const all = away ? Number.POSITIVE_INFINITY : 0;
@@ -154,7 +157,7 @@ export class StructureView {
   clear(): void {
     for (const id of [...this.#shown.keys()]) this.#remove(id);
     for (const wreck of this.#wrecks.splice(0)) this.#drop(wreck);
-    this.#models.length = 0;
+    this.#models.clear();
     this.openUp(new Set());
     this.show([]);
   }
@@ -174,7 +177,7 @@ export class StructureView {
     const standing = new Set(structures.map(({ id }) => id));
     for (const id of [...this.#shown.keys()]) if (!standing.has(id)) this.#remove(id);
     for (const structure of structures) {
-      const model = this.#modelOf(structure.kind);
+      const model = this.#modelOf(structure);
       if (!model) continue;
       const shown = this.#shown.get(structure.id) ?? this.#raise(structure, model);
       const { finished, health, holder } = structure;
@@ -284,12 +287,20 @@ export class StructureView {
     });
   }
 
-  #modelOf(kind: number): Models | undefined {
+  #modelOf({ kind, owner }: Structure): Models | undefined {
     const def = this.#kinds()[kind];
-    if (def) {
-      this.#models[kind] ??= { whole: structureModel(def), open: structureModel(def, true) };
-    }
-    return this.#models[kind];
+    if (!def) return undefined;
+    const team = owner % TEAM_COLOURS.length;
+    // What people go into has a flag that says whose it is now.
+    const isShelter = def.ports.length > 0 && !hasBlocks(def.name);
+    const key = isShelter ? `${kind}` : `${kind} of ${team}`;
+    const known = this.#models.get(key);
+    if (known) return known;
+    const models = isShelter
+      ? { whole: structureModel(def), open: structureModel(def, true) }
+      : { whole: buildingModel(def, TEAM_COLOURS[team] ?? 0) };
+    this.#models.set(key, models);
+    return models;
   }
 
   #raise({ id, kind, x, z, heading, floor }: Structure, { whole, open }: Models): Shown {
@@ -311,7 +322,9 @@ export class StructureView {
       group: new THREE.Group(),
       solid: mesh(whole.solid.geometry, this.#solid),
       earth: mesh(whole.earth.geometry, this.#soil),
-      open: [mesh(open.solid.geometry, this.#solid), mesh(open.earth.geometry, this.#soil)],
+      open: open
+        ? [mesh(open.solid.geometry, this.#solid), mesh(open.earth.geometry, this.#soil)]
+        : [],
       drawn: [0, 0],
       place,
       flags: TEAM_COLOURS.map((hex) => mesh(flag(at, hex), this.#solid)),

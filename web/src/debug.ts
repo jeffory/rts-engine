@@ -117,6 +117,8 @@ export function createDebugApi(
     site: () => player.structures.tool.ghost,
     /** Whether the trench tool is in use. */
     planning: () => player.trenches.tool.active,
+    /** What it shows on the ground. */
+    planned: () => player.trenches.tool.preview,
     /** Order markers on screen at this moment. */
     pings: () => view.commands.live.length,
     /** Where the sights are on those who are to be attacked, by unit. */

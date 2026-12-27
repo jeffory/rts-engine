@@ -9,6 +9,8 @@ export interface Alert extends Place {
   kind: AlertKind;
   units: readonly Member[];
   structure: number | undefined;
+  /** The kind of that building. */
+  built: number | undefined;
   percent: number | undefined;
   /** Seconds since it was told, and for how many more its line is there. */
   age: number;
@@ -72,7 +74,7 @@ export class AlertLog {
   }
 
   /** Returns false if it only adds to a line that is there. */
-  add({ kind, x, z, units, joins, structure, percent }: News): boolean {
+  add({ kind, x, z, units, joins, structure, built, percent }: News): boolean {
     const left = GRAVE.has(kind) ? SHOWN_GRAVE : SHOWN;
     const same = this.#all.find(
       (alert) =>
@@ -90,7 +92,8 @@ export class AlertLog {
     if (joins) return false;
     if (kind === "fallen") this.#all = this.#all.filter((alert) => alert.structure !== structure);
     const id = ++this.#id;
-    this.#all.unshift({ id, kind, x, z, units, structure, percent, age: 0, left, seen: 0 });
+    const about = { kind, x, z, units, structure, built, percent };
+    this.#all.unshift({ id, ...about, age: 0, left, seen: 0 });
     this.#all.length = Math.min(this.#all.length, MOST_KEPT);
     this.#visited = undefined;
     return true;

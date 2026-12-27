@@ -48,6 +48,10 @@ pub struct Scenario {
     /// Finished ones that stand there from the start.
     #[serde(default)]
     pub structures: Vec<StructurePlacement>,
+    /// The kinds of structures that can be built in this battle, and what can be
+    /// laid along a line. Without it all. Trenches can always be dug.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub may_build: Option<Vec<String>>,
     /// Units that arrive during the battle.
     #[serde(default)]
     pub waves: Vec<WaveDef>,
@@ -202,6 +206,18 @@ impl Scenario {
                 return Err(format!("scenario: {name}: percent must be 1 to 100"));
             }
             world.wear_down(id, structure.percent);
+        }
+        if let Some(names) = &self.may_build {
+            let (mut built, mut laid) = (Vec::new(), Vec::new());
+            for name in names {
+                match (data.find_structure(name), LineKind::named(name)) {
+                    (Some(kind), _) => built.push(kind),
+                    (None, Some(kind)) => laid.push(kind),
+                    _ => return Err(format!("scenario: nothing to build called {name}")),
+                }
+            }
+            world.restrict_building(built);
+            world.restrict_laying(laid);
         }
         let find = |name: &str| {
             data.find_unit(name)
@@ -437,6 +453,32 @@ mod tests {
         assert!(!holds(&world, &away.replace("3000", "5000")));
         let open = r#"{"protected":{"unit":0,"from_cm":[5000,9000],"min_percent":1}}"#;
         assert!(!holds(&world, open));
+    }
+
+    #[test]
+    fn a_battle_can_say_what_may_be_built() {
+        let data = GameData::from_json(DATA).unwrap();
+        let build = |more: &str| {
+            let body = alloc::format!(r#""units":[]{more}"#);
+            scenario(&body).unwrap().build(&data, 1)
+        };
+        let [hut, shed] = ["hut", "shed"].map(|name| data.find_structure(name).unwrap());
+        let all = build("").unwrap();
+        assert!(all.may_build(hut) && all.may_build(shed));
+        let some = build(r#","may_build":["hut"]"#).unwrap();
+        assert!(some.may_build(hut) && !some.may_build(shed));
+        assert!(all.may_lay(LineKind::LowWall) && !some.may_lay(LineKind::LowWall));
+        let both = build(r#","may_build":["low_wall","hut"]"#).unwrap();
+        assert!(
+            both.may_lay(LineKind::LowWall)
+                && !both.may_lay(LineKind::Wire)
+                && both.may_build(hut)
+                && !both.may_build(shed)
+        );
+        let only = build(r#","may_build":["low_wall"]"#).unwrap();
+        assert!(only.may_lay(LineKind::LowWall) && !only.may_build(hut));
+        let wrong = build(r#","may_build":["castle"]"#).unwrap_err();
+        assert!(wrong.contains("castle"));
     }
 
     #[test]

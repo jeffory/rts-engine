@@ -86,6 +86,8 @@ pub fn targets(data: &GameData) -> Vec<Target> {
         (What::Units(kinds), body)
     });
     let structures = (0..).zip(data.structures());
+    // Units are only ever told to attack those who are inside one.
+    let structures = structures.filter(|(_, kind)| kind.room() > 0);
     let structures = structures.map(|(id, kind)| (What::Structure(id), Body::of_structure(kind)));
     let all = units.chain(structures).map(|(what, body)| Target {
         what,

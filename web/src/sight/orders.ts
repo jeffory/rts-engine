@@ -37,8 +37,8 @@ export const ORDERS: readonly Order[] = [
   },
   {
     name: "structure",
-    words: "Build a bunker",
-    picture: "bunker",
+    words: "Build",
+    picture: "hammer",
     key: "bunker",
     able: ({ can_build }) => can_build,
   },

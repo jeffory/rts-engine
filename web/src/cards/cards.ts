@@ -6,6 +6,7 @@
 import { keys, type Wish } from "../keys.ts";
 import { make } from "../sight/dom.ts";
 import type { BattleInfo } from "../sim/module.ts";
+import { buildingCard } from "./building-card.ts";
 import { orderCard } from "./order-card.ts";
 import { type Block, beside, roomAt } from "./placing.ts";
 import { type Point, Pointing } from "./pointing.ts";
@@ -49,6 +50,12 @@ function widthOf(text: HTMLElement): number {
   return Math.max(...ends) - text.getBoundingClientRect().left;
 }
 
+function cardOf(subject: Subject, info: BattleInfo, mine: ReadonlySet<number>): HTMLElement {
+  if (subject.about === "order") return orderCard(subject.order, subject.able, info);
+  if (subject.about === "building") return buildingCard(subject.kind, info);
+  return unitCard(subject, info, mine);
+}
+
 export class Cards {
   readonly element = make("div", "cards");
   readonly #behind: Behind;
@@ -85,10 +92,7 @@ export class Cards {
     if (part !== this.#open?.part || from !== this.#open.from) {
       const fresh = !this.#open;
       this.#close();
-      const card =
-        subject.about === "order"
-          ? orderCard(subject.order, subject.able, info)
-          : unitCard(subject, info, mine);
+      const card = cardOf(subject, info, mine);
       card.id = "card";
       card.role = "tooltip";
       card.classList.toggle("fresh", fresh);
@@ -169,7 +173,7 @@ export class Cards {
       card.style.setProperty("--y", `${Math.round(y)}px`);
     };
 
-    if (subject.about === "order") {
+    if (subject.about === "order" || subject.about === "building") {
       const half = card.offsetWidth / 2;
       let y = box.top;
       let x = middle;
@@ -223,7 +227,7 @@ export class Cards {
   /** How high the panel is: the heads in the row, or everything between two places. */
   #topOf(between?: [left: number, right: number]): number {
     const parts = between
-      ? ".line .bust, .stand .bust, .facts, .orders, .says:not(:empty)"
+      ? ".line .bust, .stand .bust, .facts, .orders, .says:not(:empty), .build-menu"
       : ".line .bust, .line .above > :not([hidden], :empty)";
     const blocks: Block[] = [...document.querySelectorAll(`#selection :is(${parts})`)]
       .filter((part) => part.checkVisibility())

@@ -179,9 +179,11 @@ test("whoever uses the mouse for something else is left alone", async ({ page })
     await pick(page, "engineer_squad", "heavy_vehicle");
   }
 
-  for (const key of ["KeyT", "KeyB", "KeyZ", "KeyF"]) {
+  // The second is a bunker, which is chosen first.
+  for (const keys of [["KeyT"], ["KeyB", "KeyZ"], ["KeyZ"], ["KeyF"]]) {
+    const key = keys.join();
     await page.mouse.move(800, 400);
-    await page.keyboard.press(key);
+    for (const one of keys) await page.keyboard.press(one);
     await page.mouse.move(x, y, { steps: 5 });
     await page.waitForTimeout(RESTED);
     await expect(card(page), key).toHaveCount(0);
@@ -189,7 +191,7 @@ test("whoever uses the mouse for something else is left alone", async ({ page })
     await page.waitForTimeout(100);
     await expect(card(page), `${key} and V`).toHaveCount(0);
     await page.keyboard.up("KeyV");
-    await page.keyboard.press("Escape");
+    for (const _ of keys) await page.keyboard.press("Escape");
   }
   // With nobody selected the right button pulls the ground.
   await page.mouse.move(800, 400);
@@ -277,12 +279,12 @@ test("a portrait says what they do and how they are, and the browser says nothin
 test("those who cannot do something are told who can", async ({ page }) => {
   await openAt(page, "sandbox", 1);
   await pick(page, "rifle_squad");
-  await pointAt(page, order(page, "Build a bunker"));
+  await pointAt(page, order(page, "Build"));
   await expect(card(page).locator(".unable")).toHaveText("Only engineer squads can do this");
   await page.mouse.move(800, 300);
   await pick(page, "engineer_squad");
-  await pointAt(page, order(page, "Build a bunker"));
-  await expect(card(page)).toContainText("Press where it should stand");
+  await pointAt(page, order(page, "Build"));
+  await expect(card(page)).toContainText("press where it should stand");
   await expect(card(page).locator(".unable")).toHaveCount(0);
 });
 

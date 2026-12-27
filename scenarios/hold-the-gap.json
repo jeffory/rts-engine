@@ -11,6 +11,9 @@
   "map": {
     "base": "broken_ridge"
   },
+  "may_build": [
+    "bunker"
+  ],
   "hold": {
     "player": 0,
     "at_cm": [

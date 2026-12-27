@@ -4,13 +4,14 @@
  */
 
 import { type IconName, icon } from "./icons.ts";
+import { TRENCH, workOf } from "./line-works.ts";
 import { show } from "./sight/dom.ts";
 import type { StructureKind } from "./sim/module.ts";
 import { stays } from "./sim/obstacle.ts";
 import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 
-export type Work = "build" | "repair" | "dig" | "mend";
+export type Work = "build" | "repair" | "dig" | "lay" | "mend";
 
 /** Something unfinished, with the point that its badge belongs to. */
 export interface Worksite {
@@ -39,17 +40,19 @@ interface Spot {
   y: number;
 }
 
-/** Bunkers are built and repaired, trenches are dug and mended. */
+/** Buildings are built and repaired, trenches are dug and mended, sandbags are laid. */
 const ICONS: Record<Work, IconName> = {
   build: "hammer",
   repair: "hammer",
   dig: "spade",
+  lay: "spade",
   mend: "spade",
 };
 const WORDS: Record<Work, string> = {
   build: "Build",
   repair: "Repair",
   dig: "Dig",
+  lay: "Lay",
   mend: "Repair",
 };
 
@@ -67,13 +70,15 @@ export function worksites(
     const held = stays(obstacle);
     sites.push({ key: `structure ${id}`, work: "build", percent: health, x, z, up, held });
   }
-  for (const { id, owner, percent, sections } of trenches) {
+  for (const plan of trenches) {
+    const { id, owner, percent, sections } = plan;
     const useful = sections.filter(({ state }) => state !== "blocked");
     const middle = useful[useful.length >> 1];
     if (!middle || owner !== player) continue;
     const held = useful.every(({ state, obstacle }) => state === "done" || stays(obstacle));
     const { x, z } = middle;
-    sites.push({ key: `trench ${id}`, work: "dig", percent, x, z, up: 0, held });
+    const work = workOf(plan) === TRENCH ? "dig" : "lay";
+    sites.push({ key: `trench ${id}`, work, percent, x, z, up: 0, held });
   }
   return sites;
 }

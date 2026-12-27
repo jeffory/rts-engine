@@ -45,6 +45,12 @@ export async function openAt(
   return problems;
 }
 
+/** Has the selected engineers look for a place for a bunker. */
+export async function placeBunker(page: Page): Promise<void> {
+  await page.keyboard.press("KeyB");
+  await page.keyboard.press("KeyZ");
+}
+
 /**
  * From now on everybody in this scenario begins with so many seconds in fights
  * behind them. Nobody has that in the game, and waiting for it takes minutes.

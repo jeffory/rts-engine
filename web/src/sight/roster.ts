@@ -23,6 +23,7 @@ import {
   roleIn,
   type Snapshot,
 } from "../sim/snapshot.ts";
+import { another, one } from "../words.ts";
 
 /** What lasts shorter than this is not worth a word, or words would flicker. */
 const CALM_TICKS = 40;
@@ -70,6 +71,8 @@ export interface Progress {
   mending: boolean;
   /** Nobody told it to: it went on to this by itself. */
   another: boolean;
+  /** The name of the kind of building that it works on, if it is one. */
+  builds?: string | undefined;
   /** What keeps it from working, in words. */
   waits?: string | undefined;
   /** Whom it guards, in words. */
@@ -310,7 +313,12 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       return `Laying ${progress?.another ? "more " : ""}wire${share}`;
     case Order.Build:
       if (progress?.waits) return progress.waits;
-      return `${progress?.mending ? "Mending" : "Building"} ${which} bunker${share}`;
+      if (!progress?.builds) return "Building";
+      return (
+        (progress.mending ? "Mending " : "Building ") +
+        (progress.another ? another : one)({ name: progress.builds }) +
+        share
+      );
     case Order.Enter:
       return "Going into a bunker";
     case Order.Move:

@@ -34,6 +34,10 @@ impl LineKind {
         }
     }
 
+    pub fn named(name: &str) -> Option<LineKind> {
+        LineKind::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
     /// The steps in which it is laid.
     fn layers(self) -> u8 {
         match self {

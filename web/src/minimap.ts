@@ -36,7 +36,8 @@ const VEHICLE = { width: 9, height: 6 };
 /** Enemies are arrowheads, so that their colour is not all that tells them apart. */
 const ENEMY = { width: 11, height: 10 };
 const BORDER = 2.2;
-const BUNKER = { width: 9, height: 7 };
+/** A building is never smaller than this, or nobody would see whose it is. */
+const BUILDING = { width: 9, height: 7 };
 /** A ring around whoever is under fire. */
 const STRUCK = 7.5;
 /** Half of the disc behind the letter of a saved view. */
@@ -446,12 +447,19 @@ export class Minimap {
     const structures = this.#player.structures.all;
     const { selection } = this.#player;
     const px = this.#ratio;
+    const kinds = this.#sim.info?.structures;
     for (let i = 0; i < structures.length; i++) {
       const structure = structures[i];
       if (!structure) continue;
-      const { finished, holder, owner, garrison } = structure;
+      const { finished, holder, owner, garrison, heading } = structure;
       const [x, z] = [structure.x * this.#scale, structure.z * this.#scale];
-      const [width, height] = [BUNKER.width * px, BUNKER.height * px];
+      const kind = kinds?.[structure.kind];
+      // North is up. One that looks to the side lies on its side.
+      const turned = Math.abs(Math.sin(heading)) > Math.SQRT1_2;
+      const [w, d] = [kind?.width_cm ?? 0, kind?.depth_cm ?? 0];
+      const [across, up] = turned ? [d, w] : [w, d];
+      const width = Math.max(BUILDING.width * px, (across / 100) * this.#scale);
+      const height = Math.max(BUILDING.height * px, (up / 100) * this.#scale);
       context.beginPath();
       context.rect(x - width / 2, z - height / 2, width, height);
       const chosen = garrison !== undefined && selection.has(garrison);

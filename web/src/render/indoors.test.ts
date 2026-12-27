@@ -8,6 +8,9 @@ import { Indoors } from "./indoors.ts";
 /** It looks north from (50, 40), with its door in the south. */
 const HOUSE: StructureKind = {
   name: "house",
+  about: "",
+  may_build: true,
+  build_s: 20,
   width_cm: 800,
   depth_cm: 600,
   height_cm: 210,

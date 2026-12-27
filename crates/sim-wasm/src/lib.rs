@@ -20,6 +20,7 @@ use sim::session::Session;
 use sim::snapshot::{Sight, read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
 use sim::structure::Site;
 use sim::terrain::Terrain;
+use sim::trench::LineKind;
 use sim::view::View;
 use sim::world::{World, places_in};
 use std::cell::RefCell;
@@ -457,7 +458,8 @@ pub extern "C" fn info() {
             .data()
             .structures()
             .iter()
-            .map(|s| {
+            .enumerate()
+            .map(|(id, s)| {
                 let [half_width, half_depth] = s.half.to_cm();
                 // To the right and to the front of its middle, then the way it
                 // faces, which is also to the right and the front.
@@ -473,6 +475,9 @@ pub extern "C" fn info() {
                 });
                 serde_json::json!({
                     "name": s.name,
+                    "about": s.about.0,
+                    "may_build": session.world().may_build(id as u8),
+                    "build_s": s.build_s.0,
                     "width_cm": half_width * 2,
                     "depth_cm": half_depth * 2,
                     "height_cm": s.height_cm,
@@ -492,10 +497,14 @@ pub extern "C" fn info() {
                 json!({ "name": l.name, "after_s": after_s, "hit_percent": l.hit_percent })
             })
             .collect();
+        let laid = LineKind::ALL.into_iter();
+        let laid = laid.filter(|&kind| session.world().may_lay(kind));
+        let may_lay: Vec<_> = laid.map(LineKind::name).collect();
         h.text = serde_json::json!({
             "weapons": weapons,
             "levels": levels,
             "structures": structures,
+            "may_lay": may_lay,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
             "targets": targets,

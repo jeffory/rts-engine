@@ -68,6 +68,8 @@ export class Structures {
   readonly tool: BuildTool;
   readonly #view: View;
   readonly #sim: SimClient;
+  /** The name of the kind that the tool is about. */
+  #kind = "";
   #all: readonly Structure[] = [];
   /** `structureChanges` of the snapshot they were last asked for. */
   #known = -1;
@@ -89,22 +91,33 @@ export class Structures {
       Math.round(x * 100),
       Math.round(z * 100),
     ];
-    /** There is only one kind to choose from so far. */
-    const kind = () => sim.info?.structures[0]?.name ?? "";
     this.tool = new BuildTool(surface, {
       groundAt: (x, y) => view.groundAt(x, y),
       ahead: () => (-view.rig.pose.heading * Math.PI) / 180,
       preview: async ({ x, z, towards }) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
-        const question = { site_preview: { player, kind: kind(), ...site } };
+        const question = { site_preview: { player, kind: this.#kind, ...site } };
         return decodeSite(await sim.call("query", question));
       },
       build: ({ x, z, towards }, queue) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
-        order((units) => ({ build: { units, kind: kind(), ...site, queue } }));
+        const kind = this.#kind;
+        order((units) => ({ build: { units, kind, ...site, queue } }));
       },
       refused,
     });
+  }
+
+  /** Looks for a place for one of these. */
+  place(kind: string): void {
+    this.tool.stop();
+    this.#kind = kind;
+    this.tool.start();
+  }
+
+  /** The kind that a place is being looked for. */
+  get placed(): string | undefined {
+    return this.tool.active ? this.#kind : undefined;
   }
 
   get all(): readonly Structure[] {

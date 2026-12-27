@@ -1,0 +1,366 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+
+type Point = readonly [x: number, z: number];
+
+const row = (page: Page) => page.getByRole("region", { name: "What to build" });
+const names = (page: Page) => row(page).locator(".to-build:visible .name").allTextContents();
+const lit = (page: Page) => row(page).locator('.to-build[aria-pressed="true"] .name');
+const placing = (page: Page) => page.evaluate(() => window.rts?.site() !== undefined);
+const structures = (page: Page) => page.evaluate(() => window.rts?.structures() ?? []);
+const step = (page: Page, ticks: number) =>
+  page.evaluate(async (ticks) => {
+    await window.rts?.step(ticks);
+    await window.rts?.rendered();
+  }, ticks);
+
+async function onPage(page: Page, [x, z]: Point): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate(([x, z]) => window.rts?.onPage(x, z), [x, z] as const);
+  if (!at) throw new Error(`${x}, ${z} is not in view`);
+  return at;
+}
+
+/** Selects the last unit of a kind that the player has, and returns it. */
+const select = (page: Page, kind: string) =>
+  page.evaluate((kind) => {
+    const all = window.rts?.state().entities.filter((e) => e.kind === kind && e.owner === 0);
+    const unit = Math.max(...(all ?? []).map((e) => e.unit ?? -1));
+    window.rts?.select([unit]);
+    return unit;
+  }, kind);
+
+async function engineers(page: Page, scenario = "sandbox") {
+  const problems = await openAt(page, scenario, 1);
+  await select(page, "engineer_squad");
+  await page.evaluate(() => window.rts?.camera({ x: 150, z: 192, distance: 66, heading: 0 }));
+  await page.waitForTimeout(500);
+  return problems;
+}
+
+test("the row shows six at a time in place of the orders, and nothing else moves", async ({
+  page,
+}, info) => {
+  const problems = await engineers(page);
+  const facts = page.locator("#selection .facts");
+  const before = await facts.boundingBox();
+  await expect(row(page)).toBeHidden();
+  await page.keyboard.press("b");
+  await expect(row(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Patrol$/ })).toBeHidden();
+  expect(await facts.boundingBox()).toEqual(before);
+  expect(await names(page)).toEqual([
+    "Command post",
+    "Supply depot",
+    "Landing pad",
+    "Signal mast",
+    "Aid station",
+    "Repair yard",
+  ]);
+  await page.screenshot({ path: info.outputPath("row.png") });
+  await page.keyboard.press("Tab");
+  expect(await names(page)).toContain("Barracks");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  expect(await names(page)).toContain("Bunker");
+  await row(page).getByRole("button", { name: "Army" }).click();
+  expect(await names(page)).toContain("Barracks");
+
+  await page.keyboard.press("b");
+  await expect(row(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: /Patrol$/ })).toBeVisible();
+  // Whoever cannot build has no use for it.
+  await page.keyboard.press("b");
+  await select(page, "rifle_squad");
+  await expect(row(page)).toBeHidden();
+  await page.keyboard.press("b");
+  await expect(row(page)).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("every building has a key, whichever group is shown, and Escape goes one step back", async ({
+  page,
+}) => {
+  const problems = await engineers(page);
+  // T is for trenches and 2 for a group otherwise.
+  await page.keyboard.press("Shift+Digit2");
+  await page.keyboard.press("b");
+  await page.keyboard.press("t");
+  await expect(lit(page)).toHaveText("Barracks");
+  expect(await page.evaluate(() => window.rts?.planning())).toBe(false);
+  const { x, y } = await onPage(page, [150, 196]);
+  await page.mouse.move(x, y);
+  await expect.poll(() => placing(page)).toBe(true);
+  await page.keyboard.press("2");
+  await expect(lit(page)).toHaveText("Supply depot");
+  await page.mouse.move(x + 5, y);
+  await expect.poll(() => placing(page)).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(lit(page)).toHaveCount(0);
+  await expect(row(page)).toBeVisible();
+  expect(await placing(page)).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(row(page)).toBeHidden();
+  // They are themselves again.
+  await page.keyboard.press("t");
+  expect(await page.evaluate(() => window.rts?.planning())).toBe(true);
+  await page.keyboard.press("Escape");
+  // The right button puts everything away at once, and sends nobody anywhere.
+  await page.keyboard.press("b");
+  await page.keyboard.press("z");
+  await page.mouse.click(x, y, { button: "right" });
+  await expect(row(page)).toBeHidden();
+  await expect(page.locator("#selection .doing")).toHaveText("Waiting for orders");
+  expect(problems).toEqual([]);
+});
+
+test("keys that come faster than frames are taken one after the other", async ({ page }) => {
+  const problems = await engineers(page);
+  const { x, y } = await onPage(page, [150, 196]);
+  await page.mouse.move(x, y);
+  const press = (...codes: string[]) =>
+    page.evaluate((codes) => {
+      for (const code of codes) {
+        const key = code.replace(/^(Key|Digit)/, "").toLowerCase();
+        const init = { code, key, bubbles: true, cancelable: true };
+        document.body.dispatchEvent(new KeyboardEvent("keydown", init));
+        document.body.dispatchEvent(new KeyboardEvent("keyup", init));
+      }
+    }, codes);
+  // The second one is chosen instead of the first, and is no group of units.
+  await press("KeyB", "KeyZ", "Digit2");
+  await expect(lit(page)).toHaveText("Supply depot");
+  // As soon as the row is away, T is for trenches again.
+  await press("Escape", "Escape", "KeyT");
+  await expect.poll(() => page.evaluate(() => window.rts?.planning())).toBe(true);
+  await expect(row(page)).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("the camera still moves with its keys", async ({ page }) => {
+  await engineers(page);
+  await page.keyboard.press("b");
+  const at = () => page.evaluate(() => window.rts?.camera({}).x ?? 0);
+  const before = await at();
+  await page.keyboard.down("d");
+  await expect.poll(at).toBeGreaterThan(before + 2);
+  await page.keyboard.up("d");
+  await expect(row(page)).toBeVisible();
+});
+
+test("a card says what a building is for, and that it does nothing yet", async ({ page }, info) => {
+  await engineers(page);
+  await page.keyboard.press("b");
+  const card = page.locator("#card");
+  await row(page)
+    .getByRole("button", { name: /Supply depot$/ })
+    .hover();
+  await expect(card.locator("h3")).toHaveText("Supply depot");
+  await expect(card).toContainText("20 s for a squad of engineers");
+  await expect(card).toContainText("So far it only stands in the way");
+  const drawn = () => card.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect.poll(drawn).toBeGreaterThan(100);
+  await page.screenshot({ path: info.outputPath("card.png") });
+  await page.keyboard.press("Shift+Tab");
+  await row(page)
+    .getByRole("button", { name: /Bunker$/ })
+    .hover();
+  await expect(card.locator("h3")).toHaveText("Bunker");
+  await expect(card).not.toContainText("So far");
+});
+
+test("engineers put up what was chosen, and nobody goes into it", async ({ page }, info) => {
+  const problems = await engineers(page);
+  const programs = () => page.evaluate(() => window.rts?.cost().programs);
+  const shaders = await programs();
+  await page.keyboard.press("b");
+  await page.keyboard.press("5");
+  const { x, y } = await onPage(page, [152, 196]);
+  await page.mouse.move(x, y);
+  await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 90, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await structures(page)).length).toBe(1);
+  await expect(row(page)).toBeHidden();
+  await step(page, 400);
+  await expect(page.locator("#selection .doing")).toHaveText(/^Building an aid station, \d+%$/);
+  await page.screenshot({ path: info.outputPath("half.png") });
+  await step(page, 700);
+  expect(await structures(page)).toMatchObject([{ finished: true, health: 100 }]);
+
+  await select(page, "rifle_squad");
+  await page.mouse.click(x, y, { button: "right" });
+  await step(page, 5);
+  await expect(page.locator("#selection .doing")).toHaveText("Moving");
+  await step(page, 400);
+  expect(await structures(page)).toMatchObject([{ garrison: undefined, inside: 0 }]);
+  await page.screenshot({ path: info.outputPath("finished.png") });
+  expect(await programs()).toBe(shaders);
+  expect(problems).toEqual([]);
+});
+
+test("in the defence mode there is only the bunker to choose", async ({ page }) => {
+  const problems = await engineers(page, "hold-the-gap");
+  await page.keyboard.press("b");
+  expect(await names(page)).toEqual(["Bunker"]);
+  await expect(row(page).getByRole("button", { name: "Base" })).toBeHidden();
+  await expect(row(page)).not.toContainText("the next", { useInnerText: true });
+  // The key of the sandbags does nothing here, and neither does the order itself.
+  await page.keyboard.press("m");
+  expect(await page.evaluate(() => window.rts?.planning())).toBe(false);
+  const plans = await page.evaluate(async () => {
+    const line_cm: [number, number][] = [
+      [15_000, 19_000],
+      [16_000, 19_000],
+    ];
+    const units = [...(window.rts?.selected() ?? [])];
+    await window.rts?.command(0, { lay_wall: { units, line_cm } });
+    await window.rts?.step(1);
+    await window.rts?.rendered();
+    return window.rts?.trenches().length;
+  });
+  expect(plans).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test("sandbags are laid from corner to corner", async ({ page }, info) => {
+  const problems = await engineers(page);
+  const bubble = page.locator("#trench");
+  const click = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  };
+  await page.keyboard.press("b");
+  await row(page).getByRole("button", { name: "Defence" }).click();
+  await row(page).getByRole("button", { name: "Sandbags" }).hover();
+  await expect(page.locator(".building-card")).toContainText("Cover from either side");
+  await page.screenshot({ path: info.outputPath("card.png") });
+  await page.keyboard.press("m");
+  await expect(lit(page)).toHaveText("Sandbags");
+  await page.mouse.move(800, 400);
+  await expect(bubble).toContainText("Click where the sandbags start");
+  await page.screenshot({ path: info.outputPath("defence.png") });
+  await click([140, 196]);
+  await click([152, 196]);
+  await expect(bubble).toContainText("12 m to lay");
+  await expect(bubble.getByRole("button", { name: /^Lay/ })).toBeVisible();
+  await click([152, 202]);
+  await expect(bubble).toContainText(/1[78] m to lay/);
+  await page.screenshot({ path: info.outputPath("sandbags.png") });
+
+  // One step back at a time, and in the end to the row.
+  await page.keyboard.press("Escape");
+  await expect(bubble).toContainText("12 m to lay");
+  await page.keyboard.press("Escape");
+  await expect(bubble).toBeHidden();
+  await expect(row(page)).toBeVisible();
+  await expect(lit(page)).toHaveCount(0);
+
+  await page.keyboard.press("m");
+  await click([140, 196]);
+  await click([152, 196]);
+  await expect(bubble).toContainText("12 m to lay");
+  await page.keyboard.press("Enter");
+  await expect(row(page)).toBeHidden();
+  await step(page, 60);
+  await expect(page.locator("#selection .doing")).toHaveText(/^Laying sandbags/);
+  const plans = () => page.evaluate(() => window.rts?.trenches() ?? []);
+  expect(await plans()).toMatchObject([{ wall: true, finished: false }]);
+  await expect(page.getByText(/^Lay \d+%$/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("laying.png") });
+  // A trench is not joined to them.
+  await page.keyboard.press("t");
+  await click([146, 197]);
+  const [corner] = await page.evaluate(() => window.rts?.planned().corners ?? []);
+  expect(corner?.[1]).toBeCloseTo(197, 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await step(page, 500);
+  expect(await plans()).toEqual([]);
+  await page.screenshot({ path: info.outputPath("laid.png") });
+  expect(problems).toEqual([]);
+});
+
+test("a side has only so many sandbags, and the tool says so", async ({ page }, info) => {
+  const problems = await engineers(page);
+  const bubble = page.locator("#trench");
+  await page.keyboard.press("b");
+  await page.keyboard.press("m");
+  // Five rows of 27 m, one below the other.
+  const rows = [190, 193.5, 197, 200.5, 204];
+  const corners = rows.flatMap((z, i): Point[] => {
+    const ends: Point[] = [
+      [141, z],
+      [168, z],
+    ];
+    return i % 2 === 0 ? ends : ends.reverse();
+  });
+  for (const at of corners) {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  }
+  await expect(bubble).toContainText("then your side has all of its 120 m");
+  await page.screenshot({ path: info.outputPath("all-of-them.png") });
+  while (await page.evaluate(() => window.rts?.planning())) await page.keyboard.press("Escape");
+
+  // Without turns, as two sections share their ground there and count once.
+  await page.evaluate(async (rows) => {
+    const units = window.rts?.selected() ?? [];
+    for (const z of rows) {
+      const line_cm: [number, number][] = [
+        [14_100, z * 100],
+        [16_800, z * 100],
+      ];
+      await window.rts?.command(0, { lay_wall: { units: [...units], line_cm, queue: true } });
+    }
+  }, rows);
+  await step(page, 1);
+  await page.keyboard.press("m");
+  const spent = /^Your side has all of its 120 m already/;
+  await page.mouse.move(700, 300);
+  await expect(bubble).toHaveText(spent);
+  await page.mouse.click(700, 300);
+  await page.mouse.click(900, 300);
+  await expect(bubble).toHaveText(spent);
+  await expect(bubble.getByRole("button", { name: /^Lay/ })).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("wire is laid like sandbags, and is not joined to them", async ({ page }, info) => {
+  const problems = await engineers(page);
+  const bubble = page.locator("#trench");
+  const click = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.click(x, y);
+  };
+  const plans = () => page.evaluate(() => window.rts?.trenches() ?? []);
+  await page.keyboard.press("b");
+  await page.keyboard.press("m");
+  await click([142, 196]);
+  await click([152, 196]);
+  await expect(bubble).toContainText("10 m to lay");
+  await page.keyboard.press("Enter");
+  await step(page, 1);
+  await page.keyboard.press("b");
+  await page.keyboard.press(",");
+  await expect(lit(page)).toHaveText("Wire");
+  await page.mouse.move(800, 400);
+  await expect(bubble).toContainText("Click where the wire starts");
+  await click([142, 197.5]);
+  await click([152, 197.5]);
+  await expect(bubble).toContainText("10 m to lay");
+  const corners = await page.evaluate(() => window.rts?.planned().corners ?? []);
+  for (const [, z] of corners) expect(z).toBeCloseTo(197.5, 0);
+  await page.screenshot({ path: info.outputPath("both.png") });
+  await page.keyboard.press("Shift+Enter");
+  await step(page, 1);
+  expect((await plans()).map(({ wall, wire }) => [wall, wire])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  await step(page, 900);
+  expect(await plans()).toEqual([]);
+  await page.screenshot({ path: info.outputPath("both-laid.png") });
+  expect(problems).toEqual([]);
+});

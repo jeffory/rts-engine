@@ -143,6 +143,10 @@ pub const DATA: &str = r#"{
                 { "side": "front" }, { "side": "front", "offset_cm": 100 },
                 { "side": "front", "offset_cm": -100 }, { "side": "right" }, { "side": "left" }
             ]
+        },
+        "shed": {
+            "width_cm": 600, "depth_cm": 400, "height_cm": 300, "health": 400, "armour": 40,
+            "build_s": 40
         }
     },
     "works": {

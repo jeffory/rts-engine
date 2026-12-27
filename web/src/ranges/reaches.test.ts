@@ -34,6 +34,9 @@ const WEAPONS = [
 /** One port to the front, one to the left and one to the right. */
 const HUT: StructureKind = {
   name: "hut",
+  about: "",
+  may_build: true,
+  build_s: 20,
   width_cm: 400,
   depth_cm: 400,
   height_cm: 200,

@@ -86,7 +86,7 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
       row(key("idle"), "Go to the next ones with nothing to do"),
       row([...key("trench"), word("clicks")], "Plan a trench"),
       row(key("dig"), "Dig it"),
-      row([...key("bunker"), word("drag")], "Build a bunker, facing the way of the drag"),
+      row([...key("bunker"), word("drag")], "Choose what to build, then drag to where it faces"),
       row([fixed("Right-click")], "Go on with unfinished or damaged work"),
       row(key("giveUp"), "Over unfinished work: give it up"),
     ],

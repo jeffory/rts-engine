@@ -169,7 +169,8 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             if let Some((percent, mending)) = work {
                 let found = i32::from(world.has_gone_on(*unit));
                 let waits = pack_obstacle(world.waits_for(*unit));
-                out.extend([percent, i32::from(mending) | found << 1, waits]);
+                let kind = world.builds(*unit, land).map_or(-1, i32::from);
+                out.extend([percent, i32::from(mending) | found << 1, waits, kind]);
             }
         }
         Query::SitePreview {
@@ -817,10 +818,10 @@ mod tests {
                 queue,
             },
         );
-        assert_eq!(ask(&w), [0, 0, 0]);
+        assert_eq!(ask(&w), [0, 0, 0, -1]);
         run(&mut w, 60);
         let dug = percent_dug(w.terrain(), &w.trenches()[0].sections);
-        assert!(dug > 0 && ask(&w) == [dug, 0, 0]);
+        assert!(dug > 0 && ask(&w) == [dug, 0, 0, -1]);
         let build = Action::Build {
             units,
             kind: "hut".into(),
@@ -832,7 +833,8 @@ mod tests {
         until(&mut w, 800, |w| w.structures()[0].health > Fx::from_int(20));
         let built = &w.structures()[0];
         let percent = w.data().structure(built.kind).percent(built.health);
-        assert!(percent > 0 && ask(&w) == [percent, 0, 0]);
+        let kind = i32::from(built.kind);
+        assert!(percent > 0 && ask(&w) == [percent, 0, 0, kind]);
         assert!(ask(&field()).is_empty(), "nobody has this number");
     }
 
@@ -871,7 +873,7 @@ mod tests {
         let words = ask(&w, &Query::Trenches);
         assert!((1..100).contains(&percent) && words[3] == percent);
         assert_eq!(words[5 + 3 * 5 + 3], 60);
-        assert_eq!(ask(&w, &Query::Work { unit }), [percent, 0, 0]);
+        assert_eq!(ask(&w, &Query::Work { unit }), [percent, 0, 0, -1]);
         until(&mut w, 600, |w| w.unit_is_idle(unit));
         assert!(ask(&w, &Query::Trenches).is_empty());
         w.allow_sandbox();

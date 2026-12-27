@@ -18,12 +18,14 @@ import { FireTool } from "./input/fire-tool.ts";
 import type { Body } from "./input/pick-units.ts";
 import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
+import { laidAs, TRENCH, workOf } from "./line-works.ts";
 import { Outlook } from "./outlook.ts";
 import { Overlays } from "./overlays.ts";
 import { type Plans, Ranges } from "./ranges/ranges.ts";
 import { areasOf } from "./render/fire-marks.ts";
 import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
+import { BuildMenu } from "./sight/build-menu.ts";
 import { Ladder } from "./sight/ladder.ts";
 import type { OrderName } from "./sight/orders.ts";
 import {
@@ -38,7 +40,7 @@ import { fireSign, guardSign, type Sign, SignPost, signOf, smokeSign } from "./s
 import type { SimClient } from "./sim/client.ts";
 import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
-import type { Action, UnitKind } from "./sim/module.ts";
+import type { Action, StructureKind, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { isWork, Order, type Snapshot } from "./sim/snapshot.ts";
@@ -62,8 +64,11 @@ interface Job {
   obstacle?: Obstacle | undefined;
 }
 
-const PLACE: Hint = { picture: "bunker", words: "Press here, and drag to where it faces" };
-const NO_ROOM: Hint = { picture: "bunker", words: "It does not fit here" };
+const PLACE: Hint = { picture: "hammer", words: "Press here, and drag to where it faces" };
+const NO_ROOM: Hint = { picture: "hammer", words: "It does not fit here" };
+
+/** What there is to build before anybody has said it. */
+const NOTHING: readonly StructureKind[] = [];
 
 /** How often routes are asked for while something is selected. */
 const ROUTES_MS = 120;
@@ -147,12 +152,24 @@ export class Player {
   readonly #view: View;
   readonly #sim: SimClient;
   readonly #input: CommandInput;
-  readonly #bench = new Bench({
-    select: (units) => this.selection.replace(units),
-    remove: (units) => this.selection.remove(units),
-    centre: (units) => this.#centre(units),
-    order: (order) => this.#use(order),
-  });
+  readonly #menu = new BuildMenu(
+    (kind) => {
+      this.#putAway();
+      const work = laidAs(kind);
+      if (work) this.trenches.tool.start(work);
+      else this.structures.place(kind);
+    },
+    () => this.structures.placed ?? this.trenches.placed,
+  );
+  readonly #bench = new Bench(
+    {
+      select: (units) => this.selection.replace(units),
+      remove: (units) => this.selection.remove(units),
+      centre: (units) => this.#centre(units),
+      order: (order) => this.#use(order),
+    },
+    this.#menu.element,
+  );
   readonly #ladder = new Ladder({
     recall: (group, go) => {
       if (this.selection.recall(group) && go) this.#centre(this.selection.units);
@@ -289,8 +306,15 @@ export class Player {
           return this.#putAway();
         },
         back: () => {
-          if (tool.active) tool.back();
-          else if (!this.#putAway()) {
+          if (tool.active) {
+            const chosen = this.trenches.placed;
+            tool.back();
+            if (chosen && !tool.active) this.#menu.start();
+          } else if (this.structures.tool.active) {
+            // Perhaps another building fits there.
+            this.structures.tool.stop();
+            this.#menu.start();
+          } else if (!this.#putAway()) {
             if (this.selection.picked === undefined) return false;
             this.selection.pick(undefined);
           }
@@ -366,7 +390,10 @@ export class Player {
       const kinds = this.roster.kindsOf(this.selection.units);
       if (picked !== undefined && !kinds.includes(picked)) this.selection.pick(undefined);
       if (!this.#canDig()) this.trenches.tool.stop();
-      if (!this.#canBuild()) this.structures.tool.stop();
+      if (!this.#canBuild()) {
+        this.structures.tool.stop();
+        this.#menu.stop();
+      }
       if (this.#gunners().size === 0) this.fire.stop();
       if (!this.#hasSmoke()) this.smoke.tool.stop();
       if (this.selection.size === 0) this.#input.aim(undefined);
@@ -378,6 +405,7 @@ export class Player {
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
+    this.#menu.frame(this.#sim.info);
     this.#seen = {};
     this.fire.frame(now);
     this.smoke.frame(now);
@@ -429,7 +457,8 @@ export class Player {
 
   async #askAbout(unit: number): Promise<void> {
     const answer = await this.#sim.call("query", { work: { unit } });
-    const progress = decodeWork(answer, this.#sim.info?.unit_kinds ?? []);
+    const { info } = this.#sim;
+    const progress = info && decodeWork(answer, info);
     this.#work = { unit, progress };
   }
 
@@ -446,10 +475,11 @@ export class Player {
 
   get #tool(): OrderName | undefined {
     if (this.#input.awaiting) return this.#input.awaiting;
+    if (this.trenches.placed) return "structure";
     if (this.trenches.tool.active) return "trench";
     if (this.fire.active) return "fire";
     if (this.smoke.tool.active) return "smoke";
-    return this.structures.tool.active ? "structure" : undefined;
+    return this.structures.tool.active || this.#menu.active ? "structure" : undefined;
   }
 
   /** What the buttons do. The one of the tool in use puts it away. */
@@ -513,10 +543,12 @@ export class Player {
     else this.refused();
   }
 
+  /** Shows what there is to build, or closes that again. */
   #planStructure(): void {
+    const { active } = this.#menu;
     this.#putAway();
-    if (this.#canBuild()) this.structures.tool.start();
-    else this.refused();
+    if (!this.#canBuild()) this.refused();
+    else if (!active) this.#menu.start();
   }
 
   #planFire(): void {
@@ -535,7 +567,7 @@ export class Player {
   /** Puts the tool in use away. Returns false if there is none. */
   #putAway(): boolean {
     const { trenches, structures, fire, smoke, sandbox } = this;
-    const tools = [trenches.tool, structures.tool, fire, smoke.tool, sandbox];
+    const tools = [trenches.tool, structures.tool, fire, smoke.tool, sandbox, this.#menu];
     const inUse = tools.filter((tool) => tool?.active);
     for (const tool of inUse) tool?.stop();
     return inUse.length > 0;
@@ -593,11 +625,12 @@ export class Player {
     if (aim === "guard") return guardsAt(under, units);
     const kinds = this.#sim.info?.unit_kinds ?? [];
     const to = under.structure ?? under.at;
+    const room = this.#room(under.structure?.kind ?? -1);
     const sent = units.map((unit): Sent => {
       const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
       const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
-      return { unit, distance, digs, builds: can_build, enters: can_garrison };
+      return { unit, distance, digs, builds: can_build, enters: can_garrison && room > 0 };
     });
     return deedsOf(under, sent, aim === "attack", PLAYER);
   }
@@ -675,7 +708,8 @@ export class Player {
     }
     if (deed.does !== "dig" && deed.does !== "mend") return undefined;
     const { id, percent } = deed.trench;
-    return { work: deed.does, percent, trench: id };
+    const lays = deed.does === "dig" && workOf(deed.trench) !== TRENCH;
+    return { work: lays ? "lay" : deed.does, percent, trench: id };
   }
 
   /** Shows how far everything unfinished has come. */
@@ -694,7 +728,6 @@ export class Player {
 
   /** Outlines what a click would send the selected units to, or select. */
   #markStructures(): void {
-    const { tool } = this.structures;
     const under = this.#under?.structure;
     const useful =
       under?.holder === PLAYER ||
@@ -703,7 +736,7 @@ export class Player {
       this.#deeds.some((deed) =>
         deed.does === "attack" ? deed.target === under?.garrison : "structure" in deed,
       );
-    const ghost = tool.ghost && { kind: 0, ...tool.ghost };
+    const ghost = this.#ghost();
     const attacked = this.#view.commands.targets.units;
     this.#view.structures.mark(this.selection, attacked, useful ? under?.id : undefined, ghost);
   }
@@ -793,10 +826,23 @@ export class Player {
 
   /** What is about to be built, as if those who build it went in. */
   #newHome(): Plans["enters"] {
-    const { ghost } = this.structures.tool;
-    if (!ghost?.fits) return undefined;
+    const ghost = this.#ghost();
+    if (!ghost?.fits || this.#room(ghost.kind) === 0) return undefined;
     const [unit] = this.#selected(({ can_build, can_garrison }) => can_build && can_garrison);
-    return unit === undefined ? undefined : { unit, structure: { kind: 0, ...ghost } };
+    return unit === undefined ? undefined : { unit, structure: ghost };
+  }
+
+  /** The building that a place is being looked for, where it would stand. */
+  #ghost() {
+    const { ghost } = this.structures.tool;
+    const kinds = this.#sim.info?.structures ?? NOTHING;
+    const kind = kinds.findIndex(({ name }) => name === this.structures.placed);
+    return ghost && { kind, ...ghost };
+  }
+
+  /** How many can shoot from inside a building. */
+  #room(kind: number): number {
+    return this.#sim.info?.structures[kind]?.ports.length ?? 0;
   }
 
   /** Tells units to do what a click there does. */

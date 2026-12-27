@@ -285,7 +285,8 @@ export class Bench {
   #arranged = "";
   #holdUntil = 0;
 
-  constructor(actions: BenchActions) {
+  /** `menu` takes the place of the orders while it is shown. */
+  constructor(actions: BenchActions, menu: HTMLElement) {
     const hold = (act: (units: number[]) => void) => (units: number[]) => {
       this.#holdUntil = performance.now() + HOLD_MS;
       act(units);
@@ -300,7 +301,7 @@ export class Bench {
     this.#panel.id = "selection";
     this.#panel.setAttribute("aria-label", "Selected units");
     this.#panel.hidden = this.#single.element.hidden = this.#line.hidden = true;
-    const side = make("div", "side", this.#says, this.#orders.element);
+    const side = make("div", "side", this.#says, this.#orders.element, menu);
     this.#panel.append(this.#single.element, this.#line, side);
     this.element.append(this.#panel);
     new ResizeObserver(() => this.#measure()).observe(this.element);

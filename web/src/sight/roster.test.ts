@@ -271,7 +271,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
     [{ order: Order.LayWall, flags: FLAG.working }, "Laying sandbags", "dig"],
     [{ order: Order.LayWire, flags: FLAG.working }, "Laying wire", "dig"],
-    [{ order: Order.Build, flags: FLAG.working }, "Building a bunker", "build"],
+    [{ order: Order.Build, flags: FLAG.working }, "Building", "build"],
     [{ fear: 4, order: Order.Dig }, "Under fire", "fire"],
     [{ fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
     [{ gun: Gun.settingUp }, "Setting up the gun", "idle"],
@@ -331,8 +331,13 @@ describe("what a unit is said to do", () => {
     expect(doing(digging, { percent: 43, mending: false, another: false })).toBe(
       "Digging a trench, 43%",
     );
-    expect(doing(building, { percent: 64, mending: true, another: false })).toBe(
+    const bunker = { builds: "bunker", another: false };
+    expect(doing(building, { ...bunker, percent: 64, mending: true })).toBe(
       "Mending a bunker, 64%",
+    );
+    const armoury = { builds: "armoury", another: false };
+    expect(doing(building, { ...armoury, percent: 5, mending: false })).toBe(
+      "Building an armoury, 5%",
     );
     expect(doing(digging, { percent: 97, mending: true, another: false })).toBe(
       "Mending a trench, 97%",
@@ -354,8 +359,11 @@ describe("what a unit is said to do", () => {
     const building = unit({ order: Order.Build, flags: FLAG.working });
     const found = { percent: 5, another: true };
     expect(doing(digging, { ...found, mending: false })).toBe("Digging another trench, 5%");
-    expect(doing(building, { ...found, mending: false })).toBe("Building another bunker, 5%");
-    expect(doing(building, { ...found, mending: true })).toBe("Mending another bunker, 5%");
+    const bunker = { ...found, builds: "bunker" };
+    expect(doing(building, { ...bunker, mending: false })).toBe("Building another bunker, 5%");
+    expect(doing(building, { ...bunker, mending: true })).toBe("Mending another bunker, 5%");
+    const traps = { ...found, builds: "tank_traps" };
+    expect(doing(building, { ...traps, mending: false })).toBe("Building more tank traps, 5%");
     const laying = unit({ order: Order.LayWall, flags: FLAG.working });
     expect(doing(laying, { ...found, mending: false })).toBe("Laying more sandbags, 5%");
     expect(doing(laying, { ...found, mending: true })).toBe("Mending another low wall, 5%");

@@ -1,5 +1,6 @@
 {
   "bunker": {
+    "about": "Walls with slits, from which a squad shoots and is hard to hit.",
     "width_cm": 700,
     "depth_cm": 500,
     "height_cm": 210,
@@ -20,5 +21,149 @@
       { "side": "left", "offset_cm": -60 },
       { "side": "right", "offset_cm": 60 }
     ]
+  },
+  "command_post": {
+    "about": "The heart of a base, from which everything else is led.",
+    "width_cm": 1400,
+    "depth_cm": 1100,
+    "height_cm": 600,
+    "health": 3000,
+    "armour": 40,
+    "build_s": 240
+  },
+  "supply_depot": {
+    "about": "Keeps what an army needs.",
+    "width_cm": 1200,
+    "depth_cm": 900,
+    "height_cm": 420,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 80
+  },
+  "landing_pad": {
+    "about": "Lets transports land close to the front.",
+    "width_cm": 1900,
+    "depth_cm": 1900,
+    "height_cm": 240,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 160
+  },
+  "signal_mast": {
+    "about": "Keeps the base in touch with everybody further out.",
+    "width_cm": 600,
+    "depth_cm": 600,
+    "height_cm": 600,
+    "health": 600,
+    "armour": 40,
+    "build_s": 60
+  },
+  "aid_station": {
+    "about": "Looks after the wounded.",
+    "width_cm": 1300,
+    "depth_cm": 700,
+    "height_cm": 400,
+    "health": 1000,
+    "armour": 40,
+    "build_s": 100
+  },
+  "repair_yard": {
+    "about": "Puts damaged vehicles back in order.",
+    "width_cm": 1400,
+    "depth_cm": 1200,
+    "height_cm": 600,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 120
+  },
+  "barracks": {
+    "about": "Houses the infantry of a base.",
+    "width_cm": 1700,
+    "depth_cm": 750,
+    "height_cm": 380,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 100
+  },
+  "armoury": {
+    "about": "Keeps the heavy weapons of the infantry.",
+    "width_cm": 1000,
+    "depth_cm": 900,
+    "height_cm": 500,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 120
+  },
+  "motor_pool": {
+    "about": "Garages for everything on wheels.",
+    "width_cm": 1600,
+    "depth_cm": 1200,
+    "height_cm": 500,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 140
+  },
+  "tank_works": {
+    "about": "A hall that is large enough to put tanks together.",
+    "width_cm": 2000,
+    "depth_cm": 1700,
+    "height_cm": 600,
+    "health": 2500,
+    "armour": 40,
+    "build_s": 240
+  },
+  "drone_hangar": {
+    "about": "Launches drones from its roof.",
+    "width_cm": 1400,
+    "depth_cm": 1300,
+    "height_cm": 500,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 160
+  },
+  "laboratory": {
+    "about": "Works on better weapons and armour.",
+    "width_cm": 1100,
+    "depth_cm": 1100,
+    "height_cm": 600,
+    "health": 1200,
+    "armour": 40,
+    "build_s": 180
+  },
+  "sentry_gun": {
+    "about": "A gun on a mount that needs nobody to serve it.",
+    "width_cm": 300,
+    "depth_cm": 300,
+    "height_cm": 240,
+    "health": 600,
+    "armour": 40,
+    "build_s": 60
+  },
+  "gun_pit": {
+    "about": "A heavy gun behind a ring of sandbags.",
+    "width_cm": 900,
+    "depth_cm": 900,
+    "height_cm": 150,
+    "health": 1200,
+    "armour": 40,
+    "build_s": 160
+  },
+  "watchtower": {
+    "about": "Looks over walls and rocks from high up.",
+    "width_cm": 400,
+    "depth_cm": 400,
+    "height_cm": 600,
+    "health": 500,
+    "armour": 40,
+    "build_s": 48
+  },
+  "tank_traps": {
+    "about": "Blocks that no vehicle gets across.",
+    "width_cm": 900,
+    "depth_cm": 300,
+    "height_cm": 150,
+    "health": 1500,
+    "armour": 40,
+    "build_s": 32
   }
 }

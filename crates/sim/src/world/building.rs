@@ -16,7 +16,8 @@ const OUTSIDE_CM: i32 = 110;
 const APART_CM: i32 = 140;
 /// The least room between two structures.
 const GAP_CM: i32 = 200;
-const MOST_PER_PLAYER: usize = 12;
+/// For each player.
+const MOST_OF_A_KIND: usize = 12;
 /// How often someone who is not where they should be sets off again.
 const AGAIN_TICKS: u32 = 20;
 /// What a falling structure does to those inside, and how much more by chance.
@@ -34,6 +35,17 @@ impl World {
     /// or left.
     pub fn structure_changes(&self) -> u32 {
         self.structure_changes
+    }
+
+    /// Leaves only these for the players to build. What stands there from the
+    /// start may be anything.
+    pub fn restrict_building(&mut self, kinds: Vec<StructureKindId>) {
+        self.buildable = Added(Some(kinds));
+    }
+
+    pub fn may_build(&self, kind: StructureKindId) -> bool {
+        let Added(only) = &self.buildable;
+        only.as_ref().is_none_or(|only| only.contains(&kind))
     }
 
     pub(super) fn structure(&self, id: StructureId) -> Option<&Structure> {
@@ -112,10 +124,14 @@ impl World {
         kind: StructureKindId,
         site: Site,
     ) -> Option<StructureId> {
-        let owned = self.structures.iter().filter(|s| s.owner == owner).count();
+        if !self.may_build(kind) {
+            return None;
+        }
+        let alike = |s: &&Structure| s.owner == owner && s.kind == kind;
+        let owned = self.structures.iter().filter(alike).count();
         let (floor, obstacle) = self.look_at_site(&self.landscape(), owner, kind, site);
         let unseen = floor.is_none() && self.may_not_know(owner, kind, site);
-        if owned >= MOST_PER_PLAYER || obstacle.is_some_and(|o| o.stays()) {
+        if owned >= MOST_OF_A_KIND || obstacle.is_some_and(|o| o.stays()) {
             return None;
         }
         let floor = floor.or_else(|| unseen.then(|| self.ground_cm(site.at)))?;
@@ -365,6 +381,57 @@ mod tests {
         assert!(!build(&mut w, sappers, [6_750, 6_000]), "wall to wall");
         assert!(build(&mut w, sappers, [6_900, 6_000]));
         assert_eq!(w.structures().len(), 2);
+    }
+
+    #[test]
+    fn only_what_the_battle_allows_is_built() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_500]);
+        let hut = w.data().find_structure("hut").unwrap();
+        assert!(w.may_build(hut));
+        w.restrict_building(Vec::new());
+        assert!(!w.may_build(hut) && !build(&mut w, sappers, [6_000, 6_000]));
+        w.restrict_building(vec![hut]);
+        assert!(build(&mut w, sappers, [6_000, 6_000]));
+    }
+
+    #[test]
+    fn nobody_goes_into_what_has_no_room() {
+        let mut w = field();
+        let (sappers, shed) = (spawn(&mut w, 0, "sappers", [6_000, 7_500]), "shed");
+        let kind = w.data().find_structure(shed).unwrap();
+        assert_eq!(w.data().structure(kind).room(), 0);
+        let site = Site::new(Vec2::from_cm([6_000, 6_000]), Vec2::ZERO);
+        let id = w.place_structure(PlayerId(0), kind, site).unwrap();
+        assert!(!enter(&mut w, 0, sappers, id));
+        run(&mut w, 40);
+        assert!(w.unit_is_idle(sappers) && w.structures()[0].garrison.is_none());
+        // It can fall like any other.
+        w.strike_structures(&[(id, 10_000)]);
+        assert!(w.structures().is_empty());
+    }
+
+    #[test]
+    fn there_is_a_limit_for_each_kind() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 11_000]);
+        let mut put = |kind: &str, x: i32, z: i32| {
+            let at_cm = [1_500 + 900 * x, 1_500 + 900 * z];
+            let (units, kind) = (vec![sappers], String::from(kind));
+            let towards_cm = [at_cm[0], 0];
+            let queue = true;
+            let order = Action::Build {
+                units,
+                kind,
+                at_cm,
+                towards_cm,
+                queue,
+            };
+            w.apply(PlayerId(0), &order)
+        };
+        assert!((0..MOST_OF_A_KIND as i32).all(|i| put("hut", i % 6, i / 6)));
+        assert!(!put("hut", 0, 4));
+        assert!(put("shed", 0, 4));
     }
 
     #[test]

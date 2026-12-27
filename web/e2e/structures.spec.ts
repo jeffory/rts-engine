@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { openAt, placeBunker } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -54,8 +54,8 @@ test("a bunker is placed, faced, built, entered and left with the mouse", async 
   const { problems, engineers, rifles } = await sandbox(page);
   const shaders = await programs(page);
 
-  await page.keyboard.press("b");
-  await expect(page.getByRole("button", { name: "Build a bunker" })).toHaveAttribute(
+  await placeBunker(page);
+  await expect(page.getByRole("button", { name: /Bunker$/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -155,7 +155,9 @@ test("a site that does not fit is refused, and one that was begun can be given u
   page,
 }, info) => {
   const { problems } = await sandbox(page);
-  await page.getByRole("button", { name: "Build a bunker" }).click();
+  await page.getByRole("button", { name: /Build$/ }).click();
+  await page.getByRole("button", { name: "Defence" }).click();
+  await page.getByRole("button", { name: /Bunker$/ }).click();
   // Across the trench.
   const across = await onPage(page, [150, 161]);
   await page.mouse.move(across.x, across.y);
@@ -180,9 +182,10 @@ test("a site that does not fit is refused, and one that was begun can be given u
   await step(page, 2);
   await expect.poll(async () => structures(page)).toEqual([]);
 
-  await page.keyboard.press("b");
+  await placeBunker(page);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Build a bunker" })).toHaveAttribute(
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Build$/ })).toHaveAttribute(
     "aria-pressed",
     "false",
   );

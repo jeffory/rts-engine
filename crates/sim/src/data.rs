@@ -686,6 +686,18 @@ mod tests {
     }
 
     #[test]
+    fn every_shipped_structure_says_in_one_sentence_what_it_is_for() {
+        let data = GameData::from_json(SHIPPED).unwrap();
+        assert!(data.structures().len() > 10);
+        for kind in data.structures() {
+            let (name, about) = (&kind.name, &kind.about.0);
+            assert!(about.starts_with(char::is_uppercase), "{name}: {about}");
+            assert_eq!(about.find('.'), Some(about.len() - 1), "{name}: {about}");
+            assert!((20..90).contains(&about.len()), "{name}: {about}");
+        }
+    }
+
+    #[test]
     fn a_companion_exists_and_neither_fights_nor_works() {
         let unit = |fields: &str| {
             format!(

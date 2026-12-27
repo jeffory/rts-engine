@@ -39,6 +39,9 @@ pub struct StructureId(pub u16);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StructureDef {
+    /// For whoever chooses what to build. Changes no battle.
+    #[serde(default)]
+    about: String,
     width_cm: i32,
     /// From the front to the back.
     depth_cm: i32,
@@ -49,10 +52,15 @@ pub struct StructureDef {
     /// How long one builder needs for it.
     build_s: i32,
     /// How much of the fire that goes at a port is kept off whoever is behind.
+    #[serde(default)]
     protection_percent: i32,
+    #[serde(default)]
     port_height_cm: i32,
+    #[serde(default = "right_angle")]
     port_arc_deg: i32,
-    /// One for everyone who fits inside. The first are taken first.
+    /// One for everyone who fits inside. The first are taken first. Nobody can
+    /// go into a structure that has none.
+    #[serde(default)]
     ports: Vec<OpeningDef>,
     /// The only way in and out. If nothing is said, it is in the middle of the
     /// back, or missing where there is no room for anybody.
@@ -64,6 +72,10 @@ const IN_THE_BACK: OpeningDef = OpeningDef {
     side: Side::Back,
     offset_cm: 0,
 };
+
+fn right_angle() -> i32 {
+    90
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +122,9 @@ impl OpeningDef {
 #[derive(Clone, Hash, Debug)]
 pub struct StructureKind {
     pub name: String,
+    pub about: Unhashed<String>,
+    /// How long one builder needs for it.
+    pub build_s: Unhashed<i32>,
     /// Half of its width and half of its depth.
     pub half: Vec2,
     pub height_cm: i32,
@@ -163,6 +178,8 @@ impl StructureKind {
         let health = Fx::from_int(def.health);
         Ok(StructureKind {
             name,
+            about: Unhashed(def.about),
+            build_s: Unhashed(def.build_s),
             half,
             height_cm: def.height_cm,
             health,

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { open, openAt } from "./battle.ts";
+import { open, openAt, placeBunker } from "./battle.ts";
 
 const tick = (page: Page) => page.evaluate(() => window.rts?.state().tick ?? -1);
 const sign = (page: Page) => page.locator(".paused");
@@ -104,7 +104,7 @@ test("orders that are given during a pause show at once", async ({ page }, info)
   await page.waitForTimeout(300);
   await page.keyboard.press("Enter");
   await expect.poll(() => page.evaluate(() => window.rts?.trenches().length)).toBe(1);
-  await page.keyboard.press("KeyB");
+  await placeBunker(page);
   await page.mouse.move(1000, 330);
   await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
   const known = await page.evaluate(() => window.rts?.structures().length ?? 0);

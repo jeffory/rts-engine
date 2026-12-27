@@ -3,16 +3,18 @@
 import { type IconName, icon } from "../icons.ts";
 import { explain, make, makeButton, show, write } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
+import { mark } from "../sight/pictures.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { counted, label, listed } from "../words.ts";
 import { type Alert, isGrave } from "./log.ts";
 import type { AlertKind } from "./lookout.ts";
 
+/** Of a building, its name comes first, and it has its own sign. */
 const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> = {
   attack: { picture: "fire", words: "Under attack" },
   lost: { picture: "lost", words: "Lost" },
-  bunker: { picture: "bunker", words: "Bunker in danger" },
-  fallen: { picture: "bunker", words: "Bunker destroyed" },
+  bunker: { picture: "bunker", words: "in danger" },
+  fallen: { picture: "bunker", words: "destroyed" },
   post: { picture: "flag", words: "Enemy on the post" },
   help: { picture: "arrive", words: "Reinforcements" },
   work: { picture: "hammer", words: "Work finished" },
@@ -21,7 +23,7 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
 /** For how many seconds an answer of the page can be read. */
 const SAID = 4;
 
-type Known = Pick<BattleInfo, "unit_kinds" | "levels">;
+type Known = Pick<BattleInfo, "unit_kinds" | "structures" | "levels">;
 
 class Line {
   readonly #words = make("b");
@@ -29,13 +31,14 @@ class Line {
   readonly #key = hint("alert");
   readonly element: HTMLButtonElement;
 
-  constructor({ kind }: Alert, go: () => void) {
+  constructor({ kind, built }: Alert, { structures }: Known, go: () => void) {
     const { picture, words } = LOOKS[kind];
-    write(this.#words, words);
+    const building = structures[built ?? -1];
+    write(this.#words, building ? `${label(building.name, 1)} ${words}` : words);
     const says = make("span", "says-what", this.#words, this.#about);
     this.element = makeButton(
       isGrave(kind) ? "alert grave" : "alert",
-      icon(picture),
+      building ? mark(building.name) : icon(picture),
       says,
       this.#key,
     );
@@ -89,7 +92,7 @@ export class AlertLines {
     shown.forEach((alert, i) => {
       let line = this.#lines.get(alert.id);
       if (!line) {
-        line = new Line(alert, () => this.#go(alert));
+        line = new Line(alert, known, () => this.#go(alert));
         this.#lines.set(alert.id, line);
         this.#list.insertBefore(line.element, this.#list.children[i] ?? null);
       }

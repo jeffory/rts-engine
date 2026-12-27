@@ -211,6 +211,9 @@ describe("SimModule", () => {
       structures: [
         {
           name: "hut",
+          about: "",
+          may_build: true,
+          build_s: 20,
           width_cm: 400,
           depth_cm: 400,
           height_cm: 210,
@@ -230,6 +233,7 @@ describe("SimModule", () => {
           ],
         },
       ],
+      may_lay: ["low_wall", "wire"],
       levels: [
         { name: "Trained", after_s: 10, hit_percent: 120 },
         { name: "Master", after_s: 20, hit_percent: 140 },
@@ -485,7 +489,7 @@ describe("SimModule", () => {
     expect(preview?.sections[9]?.state).toBe("blocked");
 
     const before = decodeSnapshot(sim.snapshot()).trenchChanges;
-    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toBeUndefined();
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), sim.info())).toBeUndefined();
     sim.command(0, { dig: { units: [0], line_cm } });
     sim.step(150);
     const snapshot = decodeSnapshot(sim.snapshot());
@@ -499,11 +503,12 @@ describe("SimModule", () => {
     expect(preview?.percent).toBe(0);
     expect(plan?.percent).toBeGreaterThan(0);
     expect(plan?.percent).toBeLessThan(50);
-    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toEqual({
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), sim.info())).toEqual({
       percent: plan?.percent,
       mending: false,
       another: false,
       waits: undefined,
+      builds: undefined,
     });
   });
 
@@ -612,7 +617,9 @@ describe("SimModule", () => {
     expect(damaged).toMatchObject({ owner: -1, finished: true });
     sim.command(0, { resume_digging: { units: [0], trench: damaged?.id ?? -1, queue: false } });
     sim.step(20);
-    expect(decodeWork(sim.query({ work: { unit: 0 } }), [])).toMatchObject({ mending: true });
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), sim.info())).toMatchObject({
+      mending: true,
+    });
     sim.step(600);
     expect(listed()).toEqual([]);
   });
@@ -786,6 +793,10 @@ describe("SimModule", () => {
     expect(plan?.heading).toBeCloseTo(Math.PI / 2);
     expect(plan?.health).toBeGreaterThan(5);
     expect(plan?.health).toBeLessThan(60);
+    expect(decodeWork(sim.query({ work: { unit: 0 } }), sim.info())).toMatchObject({
+      builds: "hut",
+      percent: plan?.health,
+    });
 
     sim.step(400);
     sim.command(0, { enter: { units: [1], structure: 0 } });

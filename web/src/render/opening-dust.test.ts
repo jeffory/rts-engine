@@ -5,6 +5,9 @@ import { dustFrom, type Hole, holesOf } from "./opening-dust.ts";
 
 const HOUSE: StructureKind = {
   name: "house",
+  about: "",
+  may_build: true,
+  build_s: 20,
   width_cm: 800,
   depth_cm: 600,
   height_cm: 210,

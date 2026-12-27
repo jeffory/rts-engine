@@ -15,6 +15,7 @@ const learned = (unit: Watched, level: number): Watched => ({
 });
 const bunker = (health: number, holder?: number, finished = true) => ({
   id: 4,
+  kind: 2,
   owner: 0,
   holder,
   finished,

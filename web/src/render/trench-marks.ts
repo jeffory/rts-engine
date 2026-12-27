@@ -1,13 +1,13 @@
-/** Outlines of trenches that are planned or being dug. */
+/** Outlines of trenches, low walls and wire that are planned or being made. */
 
 import * as THREE from "three";
-import type { TrenchPreview } from "../input/trench-tool.ts";
+import type { LinePreview } from "../input/line-tool.ts";
+import { workOf } from "../line-works.ts";
 import { stays } from "../sim/obstacle.ts";
 import type { Section, Trench } from "../sim/trenches.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 
-const WIDTH_M = 2.2;
 const CORNER_M = 0.75;
 const PLANNED = 0xf0dca0;
 const PREVIEW = 0xffe9a8;
@@ -16,7 +16,7 @@ const BLOCKED = 0xe0452c;
 
 export class TrenchMarks {
   readonly object = new THREE.Group();
-  /** The two edges of the trench, so that the ground stays visible. */
+  /** The two edges, so that the ground stays visible. */
   readonly #edges: GroundMarks;
   readonly #fill: GroundMarks;
   readonly #crosses: GroundMarks;
@@ -29,23 +29,25 @@ export class TrenchMarks {
   }
 
   /** `pointedAt` is the plan that a click would send the selected units to. */
-  show(plans: readonly Trench[], pointedAt: number | undefined, preview: TrenchPreview): void {
+  show(plans: readonly Trench[], pointedAt: number | undefined, preview: LinePreview): void {
     for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.start();
-    for (const { id, sections } of plans) {
-      for (const section of sections) {
-        this.#outline(section, id === pointedAt ? POINTED_AT : PLANNED);
+    for (const plan of plans) {
+      const { wide_m } = workOf(plan);
+      for (const section of plan.sections) {
+        this.#outline(section, wide_m, plan.id === pointedAt ? POINTED_AT : PLANNED);
         if (stays(section.obstacle)) this.#cross(section);
       }
     }
+    const { wide_m } = preview.work;
     for (const section of preview.sure) {
       if (section.state === "open" && !section.obstacle) {
-        this.#fill.add(section.x, section.z, section.heading, WIDTH_M, 0.92, PREVIEW);
+        this.#fill.add(section.x, section.z, section.heading, wide_m, 0.92, PREVIEW);
       }
     }
     // What the next click would add has only its edges.
     for (const section of [...preview.sure, ...preview.next]) {
       if (section.state === "blocked" || stays(section.obstacle)) this.#cross(section);
-      else this.#outline(section, PREVIEW);
+      else this.#outline(section, wide_m, PREVIEW);
     }
     for (const [x, z] of preview.corners) {
       this.#edges.add(x, z, Math.PI / 4, CORNER_M, CORNER_M, PREVIEW);
@@ -53,10 +55,10 @@ export class TrenchMarks {
     for (const marks of [this.#edges, this.#fill, this.#crosses]) marks.finish();
   }
 
-  #outline({ x, z, heading, state }: Section, hex: number): void {
+  #outline({ x, z, heading, state }: Section, wide_m: number, hex: number): void {
     if (state !== "open") return;
     const [aside, down] = [Math.cos(heading), Math.sin(heading)];
-    for (const side of [-WIDTH_M / 2, WIDTH_M / 2]) {
+    for (const side of [-wide_m / 2, wide_m / 2]) {
       this.#edges.add(x + aside * side, z + down * side, heading, 0.12, 0.7, hex);
     }
   }

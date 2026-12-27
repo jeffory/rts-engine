@@ -1732,7 +1732,7 @@ So smoke is not the only way, but by far the best one. A player will do better o
 
 ## Low walls
 
-Engineers lay them on command. The entry in the row for buildings is not there yet. A map can have some from the beginning (`low_walls`).
+Engineers lay them, and they are chosen in the row for buildings. A map can have some from the beginning (`low_walls`).
 
 **A low wall is quicker than a trench and worth less.** Engineers lay sandbags along a line, 90 cm high and one cell wide. A squad needs 10 seconds for 10 m, and 20 for as much trench. It protects both sides from each other, through the same rules as all other ground. A rifle squad attacked by two others never wins in the open, 32% of the time behind a wall and 75% in a trench (scenarios `outnumbered-open`, `-wall` and `-trench`, 40 seeds each).
 
@@ -1776,7 +1776,7 @@ Engineers lay them on command. The entry in the row for buildings is not there y
 
 ## Wire
 
-Engineers lay it on command, and here too the entry in the row is still missing. A map can have some from the beginning (`wires`).
+Engineers lay it, and it is chosen in the row for buildings. A map can have some from the beginning (`wires`).
 
 **Wire costs time and stops nobody.** People and creatures cross it at a quarter of their speed, those of the own side as well. It is 2 m deep, so a rifleman needs about two seconds instead of half of one, and a creature one. It gives no cover, and shots and sight pass through it. The project owner chose coils on stakes from a page that had other kinds too.
 
@@ -1854,6 +1854,28 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 **Sandbags, wire and mines belong to the Defence group** (issue #23), and not to a second menu with a button of its own. Mines and the minefield are the same thing.
 
 **What needs no economy is built first:** several kinds of buildings, the row to choose them, and engineers who put them up. Prices, income, what a building trains and what has to be there before it are not decided. The numbers in the mockup were only examples. They stay with the later goals (issues #15 to #17).
+
+### How it is made
+
+**A kind of building is an entry in `data/structures.json`** with its size, its health, a line about what it is for and how long one builder needs. The page adds a sign, a picture, a model and a place in the row (`web/src/buildings.ts`), all found by the name of the kind. The tests fail if one of them is missing. A kind without a model of its own is a plain block of the right size, so a new one can be tried with the entry alone.
+
+**Without openings to shoot from, nobody goes inside.** Those fields are only for what people fight from, which so far is the bunker. A right-click on any other building is an order to walk there, and none of them does anything yet. The card says so: "So far it only stands in the way."
+
+**A scenario can say what may be built** (`may_build`), which includes what is laid along a line, such as `low_wall`. `hold-the-gap` allows only the bunker, so the defence mode plays as before, and its row has one entry and no groups. Without the list everything may be built. Trenches can always be dug. The simulation refuses the rest, so it is no matter of what the page shows.
+
+**A player may have twelve of each kind,** which was the limit for bunkers. Before, all buildings together would have counted. It only keeps the map from filling up while nothing has a price.
+
+**The keys are rows of the keyboard:** 1 to 6 for Base, T to P for Army and Z to comma for Defence, as long as the row is shown. They go by where a key is, so that nothing moves when a building is missing. W, A, S, D, Q and E still move the camera. Escape goes one step back at a time, from the place to the row and from there to the orders, because another building may fit where the first does not.
+
+**The row looks at what is being placed whenever a key is pressed,** and not once per frame. Otherwise Escape, Escape and T in quick succession chose the barracks, and not the trench.
+
+**The battles are the same as before.** All data is part of the hash of a battle, so each new entry changes every hash. A comparison that left the data out gave the same battles in all 57 scenarios with 6 seeds each, except where `may_build` was added, and there it was the same without that line.
+
+**One tool plans whatever follows a line** (`web/src/input/line-tool.ts`). What is laid is a value that is handed in (`web/src/line-works.ts`): its words, how wide it is, which question shows it and which order makes it. So far these are the trench, which keeps its own order, sandbags and wire. New lines join only to others of the same kind. Mines become one more value.
+
+**The row shows what both sides know.** The simulation says which lines may be laid in a battle (`may_lay`), and the page leaves out those that it has no words and no tool for. So mines can be in the simulation first.
+
+**A side has 120 m of sandbags and 60 m of wire, and the tool says when they are used up,** before the first click if there are none left. Where a wall turns, two sections share their ground and count once, so sometimes a metre more is left than the line would suggest.
 
 ## Experience
 

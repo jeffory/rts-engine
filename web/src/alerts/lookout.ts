@@ -21,8 +21,9 @@ export interface News extends Place {
   units: readonly Member[];
   /** It adds these units to a fight that was told already. */
   joins: boolean;
-  /** Which bunker it is about, and what is left of it. */
+  /** Which building it is about, of which kind it is, and what is left of it. */
   structure?: number;
+  built?: number;
   percent?: number;
 }
 
@@ -39,7 +40,7 @@ export interface Scene {
   units: Iterable<Watched>;
   structures: readonly Pick<
     Structure,
-    "id" | "owner" | "holder" | "finished" | "health" | "x" | "z"
+    "id" | "kind" | "owner" | "holder" | "finished" | "health" | "x" | "z"
   >[];
   /** The post, while the enemy has it to themselves. */
   taken: Place | undefined;
@@ -53,10 +54,16 @@ export interface Scene {
 export const NEAR_M = 40;
 /** A fight is over when nobody was hit for this long. The next shot begins another one. */
 const CALM_TICKS = 600;
-/** A bunker is in danger from here on, which is also when it begins to smoke. */
+/** A building is in danger from here on, which is also when it begins to smoke. */
 const DANGER = 50;
 /** It has to be mended this far before it can be in danger again. */
 const SAFE = 75;
+
+interface Built extends Place {
+  /** Its kind. */
+  built: number;
+  health: number;
+}
 
 interface Fight extends Place {
   last: number;
@@ -72,8 +79,8 @@ export class Lookout {
   #fights: Fight[] = [];
   /** The fight that a unit is in, and when it was last hit. */
   readonly #fighting = new Map<number, { fight: Fight; at: number }>();
-  /** What is left of our bunkers. */
-  #bunkers = new Map<number, Place & { health: number }>();
+  /** What is left of our buildings. */
+  #buildings = new Map<number, Built>();
   readonly #warned = new Set<number>();
   #post = { told: false, taken: Number.NEGATIVE_INFINITY };
 
@@ -86,7 +93,7 @@ export class Lookout {
     this.#units = undefined;
     this.#fights = [];
     this.#fighting.clear();
-    this.#bunkers.clear();
+    this.#buildings.clear();
     this.#warned.clear();
     this.#post = { told: false, taken: Number.NEGATIVE_INFINITY };
   }
@@ -150,22 +157,23 @@ export class Lookout {
 
   #damage(structures: Scene["structures"], hidden: (at: Place) => boolean): News[] {
     const news: News[] = [];
-    const now = new Map<number, Place & { health: number }>();
-    for (const { id, owner, holder, finished, health, x, z } of structures) {
+    const now = new Map<number, Built>();
+    for (const { id, kind: built, owner, holder, finished, health, x, z } of structures) {
       if (!finished || (holder ?? owner) !== this.#player) continue;
-      now.set(id, { x, z, health });
+      now.set(id, { x, z, built, health });
       if (health >= SAFE) this.#warned.delete(id);
-      const hit = health < (this.#bunkers.get(id)?.health ?? 0);
+      const hit = health < (this.#buildings.get(id)?.health ?? 0);
       if (!hit || health >= DANGER || this.#warned.has(id) || !hidden({ x, z })) continue;
       this.#warned.add(id);
-      news.push({ kind: "bunker", x, z, units: [], joins: false, structure: id, percent: health });
+      const about = { units: [], joins: false, structure: id, built, percent: health };
+      news.push({ kind: "bunker", x, z, ...about });
     }
     const all = new Set(structures.map(({ id }) => id));
-    for (const [id, { x, z }] of this.#bunkers) {
+    for (const [id, { x, z, built }] of this.#buildings) {
       if (all.has(id) || !hidden({ x, z })) continue;
-      news.push({ kind: "fallen", x, z, units: [], joins: false, structure: id });
+      news.push({ kind: "fallen", x, z, units: [], joins: false, structure: id, built });
     }
-    this.#bunkers = now;
+    this.#buildings = now;
     return news;
   }
 

@@ -70,8 +70,8 @@ export class Alerts {
       (unit) => units.get(unit),
     );
     this.#calls.pass(seconds);
-    const { unit_kinds = [], levels = [] } = this.#sim.info ?? {};
-    this.#lines.update(seconds, this.log.shown, this.log.next, { unit_kinds, levels });
+    const { info } = this.#sim;
+    if (info) this.#lines.update(seconds, this.log.shown, this.log.next, info);
   }
 
   #look(): void {

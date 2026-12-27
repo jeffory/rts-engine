@@ -47,7 +47,8 @@ const TABLE = {
   idle: { name: "Idle engineers", key: "Period" },
   trench: { name: "Plan a trench", key: "KeyT" },
   dig: { name: "Dig the trench", key: "Enter" },
-  bunker: { name: "Build a bunker", key: "KeyB" },
+  // Named after the only building that there once was, because browsers remember that.
+  bunker: { name: "Build", key: "KeyB" },
   giveUp: { name: "Give work up", key: "Delete", also: ["Backspace"] },
   pause: { name: "Pause", key: "Space" },
   slower: { name: "Slower", key: "-" },
@@ -106,7 +107,14 @@ export class Keys {
     return this.released(press);
   }
 
-  /** The same for a key that is let go, whatever else is held or going on meanwhile. */
+  /** Which key went down, for something that goes only by where that is. */
+  at(press: Press): Key | undefined {
+    if (this.#isElsewhere(press) || press.ctrlKey || press.altKey || press.metaKey)
+      return undefined;
+    return keyOf(press);
+  }
+
+  /** What the player wanted with a key that is let go, whatever else is held or going on meanwhile. */
   released(press: Pick<KeyboardEvent, "code" | "key">): Wish | undefined {
     return this.holder(keyOf(press));
   }

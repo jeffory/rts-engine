@@ -1,9 +1,10 @@
 /**
- * Planning a trench: click where it starts, then on every corner, look at what
- * the simulation makes of it, and confirm. The page never decides by itself
- * where digging is possible.
+ * Planning a trench, or whatever else follows a line: click where it starts,
+ * then on every corner, look at what the simulation makes of it, and confirm.
+ * The page never decides by itself where that is possible.
  */
 
+import { type Laid, type LineWork, TRENCH } from "../line-works.ts";
 import { make, makeButton, show, write } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
 import type { UnitKind } from "../sim/module.ts";
@@ -13,7 +14,7 @@ import { inTheWay } from "../words.ts";
 import { Chain, type Point } from "./chain.ts";
 import { DRAG_PX } from "./right-button.ts";
 
-/** Corners this close to another trench are joined to it. */
+/** Corners this close to another one are joined to it. */
 const SNAP_M = 2.5;
 /** If the preview ends further than this from the line, it was cut short. */
 const CUT_M = 1.5;
@@ -22,6 +23,7 @@ const MOVED_M = 0.05;
 /** Between the bar and the corner below it, or the mouse, in pixels. */
 const APART = 24;
 const EDGE = 12;
+const NOTHING: Laid = { sections: [] };
 /** The part of the window that is left to the bar. Below it are the selected units. */
 const ABOVE_UNITS = 0.78;
 
@@ -30,22 +32,23 @@ interface Spot {
   y: number;
 }
 
-export interface TrenchTarget {
+export interface LineTarget {
   groundAt(x: number, y: number): { x: number; z: number } | undefined;
-  /** The nearest trench, finished or planned, if one is that close. */
-  trenchNear(x: number, z: number, reach: number): Point | undefined;
+  /** The nearest of the same, finished or planned, if one is that close. */
+  near(work: LineWork, x: number, z: number, reach: number): Point | undefined;
   /** Where a point on the ground is on the page. */
   onPage(x: number, z: number): Spot | undefined;
-  preview(line: Point[]): Promise<Section[]>;
+  preview(work: LineWork, line: Point[]): Promise<Laid>;
   kinds(): readonly UnitKind[];
-  dig(line: Point[], queue: boolean): void;
+  order(work: LineWork, line: Point[], queue: boolean): void;
   /** Called whenever the preview changed. */
   changed(): void;
 }
 
 /** What is drawn on the ground. */
-export interface TrenchPreview {
-  /** What confirming would dig. */
+export interface LinePreview {
+  work: LineWork;
+  /** What confirming would have done. */
   sure: readonly Section[];
   /** What the next click would add to that. */
   next: readonly Section[];
@@ -53,12 +56,13 @@ export interface TrenchPreview {
   corners: readonly Point[];
 }
 
-export class TrenchTool {
-  readonly #target: TrenchTarget;
+export class LineTool {
+  readonly #target: LineTarget;
   readonly #view: HTMLElement;
   readonly #text = make("b");
   readonly #hint = make("small");
-  readonly #confirm = makeButton("main", "Dig", hint("dig"));
+  readonly #does = make("span");
+  readonly #confirm = makeButton("main", this.#does, hint("dig"));
   readonly #back = make("span");
   readonly #cancel = makeButton("", this.#back, hint("away"));
   readonly #bar = make(
@@ -71,6 +75,7 @@ export class TrenchTool {
   /** Of the bar, in pixels. */
   #size = { width: 0, height: 0 };
   #active = false;
+  #work = TRENCH;
   /** Where the mouse is on the page, if it is over the battlefield. */
   #pointer: Spot | undefined;
   /** Where the left button went down, and whether that began the line. */
@@ -80,11 +85,13 @@ export class TrenchTool {
   #chain = new Chain();
   #sure: Section[] = [];
   #next: Section[] = [];
+  /** How much the player may have of it, by the last answer. */
+  #limit: Laid = NOTHING;
   /** The line that is being looked at, and whether a newer one is waiting. */
   #asking = false;
   #stale = false;
 
-  constructor(view: HTMLElement, target: TrenchTarget) {
+  constructor(view: HTMLElement, target: LineTarget) {
     this.#target = target;
     this.#view = view;
     this.#bar.id = "trench";
@@ -131,14 +138,21 @@ export class TrenchTool {
     return this.#active;
   }
 
-  get preview(): TrenchPreview {
-    const { placed } = this.#chain;
-    const corners = placed.length === 0 && this.#aim ? [this.#aim] : placed;
-    return { sure: this.#sure, next: this.#next, corners };
+  /** What is being planned, or was last. */
+  get work(): LineWork {
+    return this.#work;
   }
 
-  start(): void {
+  get preview(): LinePreview {
+    const { placed } = this.#chain;
+    const corners = placed.length === 0 && this.#aim ? [this.#aim] : placed;
+    return { work: this.#work, sure: this.#sure, next: this.#next, corners };
+  }
+
+  start(work = TRENCH): void {
     this.#active = true;
+    this.#work = work;
+    write(this.#does, work.words.does);
     this.#view.classList.add("planning");
     this.#clear();
   }
@@ -151,7 +165,7 @@ export class TrenchTool {
 
   confirm(queue: boolean): void {
     if (count(this.#sure, "open") === 0) return;
-    this.#target.dig(this.#chain.sure, queue);
+    this.#target.order(this.#work, this.#chain.sure, queue);
     this.stop();
   }
 
@@ -183,13 +197,14 @@ export class TrenchTool {
     this.#chain = new Chain();
     this.#sure = [];
     this.#next = [];
+    this.#limit = NOTHING;
     this.#describe();
     this.#target.changed();
   }
 
   #pointAt({ x, y }: Spot): Point | undefined {
     const at = this.#target.groundAt(x, y);
-    return at && (this.#target.trenchNear(at.x, at.z, SNAP_M) ?? [at.x, at.z]);
+    return at && (this.#target.near(this.#work, at.x, at.z, SNAP_M) ?? [at.x, at.z]);
   }
 
   #place(event: PointerEvent): void {
@@ -217,43 +232,45 @@ export class TrenchTool {
       this.#stale = false;
       const chain = this.#chain;
       const [sure, line] = [chain.sure, chain.line];
-      const ask = async (line: Point[]) => (line.length > 1 ? this.#target.preview(line) : []);
+      const ask = async (line: Point[]): Promise<Laid> =>
+        line.length > 1 || this.#work.limited ? this.#target.preview(this.#work, line) : NOTHING;
       const longer = line.length > sure.length;
-      const [now, all] = await Promise.all([ask(sure), longer ? ask(line) : []]);
+      const [now, all] = await Promise.all([ask(sure), longer ? ask(line) : NOTHING]);
       // Cancelled, or begun afresh, while the question was on its way.
       if (this.#chain !== chain) continue;
-      this.#sure = now;
+      this.#sure = now.sections;
       // Both begin alike, with about one section for every metre.
-      this.#next = all.slice(now.length);
-      this.#describe(isCut(sure, now), longer && isCut(line, all));
+      this.#next = all.sections.slice(now.sections.length);
+      this.#limit = longer ? all : now;
+      this.#describe(whyCut(sure, now), longer && whyCut(line, all) !== undefined);
       this.#target.changed();
     }
     this.#asking = false;
   }
 
-  /** `full` if the line is longer than a trench can be, `fills` if the next click makes it so. */
-  #describe(full = false, fills = false): void {
+  /** `full` is why the line cannot be longer, `fills` if the next click makes it so. */
+  #describe(full?: string, fills = false): void {
     const { placed, pieces } = this.#chain;
     const following = pieces === 0;
+    const { starts, toDo } = this.#work.words;
+    const { left, most } = this.#limit;
     this.#bar.classList.toggle("following", following);
-    if (following && this.#sure.length === 0) {
-      write(
-        this.#text,
-        placed.length === 0 ? "Click where the trench starts" : "Click where it ends or turns",
-      );
+    write(this.#back, pieces > 1 ? "Take back" : "Cancel");
+    if (left === 0 || (following && this.#sure.length === 0)) {
+      const next = placed.length === 0 ? starts : "Click where it ends or turns";
+      write(this.#text, left === 0 ? `Your side has all of its ${most} m already` : next);
       this.#hint.hidden = this.#confirm.hidden = true;
       return;
     }
     const [open, blocked] = [count(this.#sure, "open"), count(this.#sure, "blocked")];
-    const parts = [open > 0 ? `${open} m to dig` : "Nothing to dig here"];
+    const parts = [open > 0 ? `${open} m ${toDo}` : `Nothing ${toDo} here`];
     if (blocked > 0) parts.push(`${blocked} m blocked`);
     parts.push(...this.#obstacles());
-    if (full) parts.push("as long as one can be");
+    if (full) parts.push(full);
     write(this.#text, `${parts.join(", ")}${full ? "" : ","}`);
-    this.#hint.hidden = full;
+    this.#hint.hidden = full !== undefined;
     write(this.#hint, following ? "click where it ends or turns" : this.#offer(fills));
     this.#confirm.hidden = open === 0;
-    write(this.#back, pieces > 1 ? "Take back" : "Cancel");
   }
 
   /** Who is in the way, each once. */
@@ -269,7 +286,7 @@ export class TrenchTool {
   #offer(fills: boolean): string {
     if (this.#next.length === 0) return "click to add more";
     const more = count(this.#next, "open");
-    if (more === 0) return "nothing more to dig there";
+    if (more === 0) return `nothing more ${this.#work.words.toDo} there`;
     return `click to add ${fills ? "the last " : ""}${more} m`;
   }
 }
@@ -281,8 +298,17 @@ function count(sections: readonly Section[], state: "blocked" | "open"): number 
   return sections.filter((section) => of(section) === state).length;
 }
 
-/** Whether the simulation made less of a line than was asked for. */
-function isCut(line: readonly Point[], sections: readonly Section[]): boolean {
+/** Why the simulation made less of a line than was asked for, if it did. */
+function whyCut(line: readonly Point[], { left, most, sections }: Laid): string | undefined {
+  if (left !== undefined && lengthOf(line) > left) return `then your side has all of its ${most} m`;
   const [end, last] = [line.at(-1), sections.at(-1)];
-  return Boolean(end && last && Math.hypot(end[0] - last.x, end[1] - last.z) > CUT_M);
+  const isCut = end && last && Math.hypot(end[0] - last.x, end[1] - last.z) > CUT_M;
+  return isCut ? "as long as one can be" : undefined;
+}
+
+function lengthOf(line: readonly Point[]): number {
+  return line.reduce((sum, [x, z], i) => {
+    const [fromX, fromZ] = line[i - 1] ?? [x, z];
+    return sum + Math.hypot(x - fromX, z - fromZ);
+  }, 0);
 }

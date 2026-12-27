@@ -371,7 +371,7 @@ test("units that cannot dig get no trench tool", async ({ page }) => {
   });
   await expect(page.locator("#selection h2")).toHaveText("Rifle squad");
   await expect(page.getByRole("button", { name: "Dig a trench" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Build a bunker" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Build$/ })).toBeDisabled();
   await page.keyboard.press("KeyT");
   expect(await planning(page)).toBe(false);
 });

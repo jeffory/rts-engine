@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { openAt, placeBunker } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -318,10 +318,10 @@ test("the tools for trenches and bunkers stay in use", async ({ page }) => {
   expect(await page.evaluate(() => window.rts?.planning())).toBe(true);
   await expect(page.locator("#trench")).toContainText(text?.match(/^\d+ m to dig/)?.[0] ?? "?");
 
-  await page.keyboard.press("b");
+  await placeBunker(page);
   await page.mouse.click(at.x, at.y);
   await page.mouse.click(at.x, at.y, { button: "right" });
-  await expect(page.getByRole("button", { name: "Build a bunker" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /Bunker$/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

@@ -58,7 +58,7 @@ use crate::fx::{Fx, Vec2};
 use crate::hash::{Added, Unhashed};
 use crate::nav::NavGrid;
 use crate::rng::Rng;
-use crate::structure::{Site, Structure, StructureId};
+use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
 use crate::trench::{LineKind, TrenchId, Trenches};
 use crate::weapon::WeaponId;
@@ -331,13 +331,15 @@ pub struct World {
     /// How many groups were sent somewhere to go together.
     groups: Added<u32>,
     trenches: Trenches,
-    /// The only things that may be laid along a line, if not all.
-    layable: Added<Vec<LineKind>>,
     next_trench: u16,
     trench_changes: u32,
     /// How often a finished one was hit. Only the page wants to know.
     trench_hits: Unhashed<u32>,
     structures: Vec<Structure>,
+    /// The only kinds that may be built, if not all.
+    buildable: Added<Vec<StructureKindId>>,
+    /// The only things that may be laid along a line, if not all.
+    layable: Added<Vec<LineKind>>,
     next_structure: u16,
     structure_changes: u32,
     /// Structures that not every side saw fall.
@@ -378,11 +380,12 @@ impl World {
             next_entity: 0,
             groups: Added(None),
             trenches: Trenches::default(),
-            layable: Added(None),
             next_trench: 0,
             trench_changes: 0,
             trench_hits: Unhashed(0),
             structures: Vec::new(),
+            buildable: Added(None),
+            layable: Added(None),
             next_structure: 0,
             structure_changes: 0,
             fallen: Added(None),
