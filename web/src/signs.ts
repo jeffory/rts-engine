@@ -116,6 +116,7 @@ export class SignPost {
   /** What it shows now, and what it showed last. */
   shown: Sign | undefined;
   #drawn: Sign | undefined;
+  #width = 0;
 
   constructor() {
     this.#element.id = "sign";
@@ -136,7 +137,10 @@ export class SignPost {
       Object.assign(this.#element.dataset, { says, harm });
       const parts = effect ? [icon(picture), icon(effect)] : [icon(picture)];
       this.#element.replaceChildren(...parts, ...(words ? [words] : []));
+      this.#width = this.#element.offsetWidth;
     }
-    put(this.#element, { x: mouse.x + 16, y: mouse.y + 14 });
+    // On the other side of the mouse where the page ends.
+    const fits = mouse.x + 16 + this.#width <= innerWidth;
+    put(this.#element, { x: mouse.x + (fits ? 16 : -10 - this.#width), y: mouse.y + 14 });
   }
 }

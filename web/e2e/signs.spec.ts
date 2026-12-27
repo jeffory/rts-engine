@@ -136,6 +136,21 @@ test("the sign beside the mouse is what the click then orders", async ({ page })
   expect(problems).toEqual([]);
 });
 
+test("the sign can be read at the right edge of the page too", async ({ page }) => {
+  await battlefield(page);
+  await select(page, RIFLES);
+  const width = page.viewportSize()?.width ?? 0;
+  for (const x of [width - 200, width - 8]) {
+    await page.mouse.move(x, 300);
+    await expect(sign(page)).toBeVisible();
+    await page.evaluate(() => window.rts?.rendered());
+    const box = await sign(page).boundingBox();
+    expect((box?.x ?? width) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    // It does not lie below the mouse either.
+    expect(x < (box?.x ?? 0) || x > (box?.x ?? 0) + (box?.width ?? 0)).toBe(true);
+  }
+});
+
 test("where there is no way, they go as near as they can", async ({ page }) => {
   await battlefield(page);
   await select(page, RIFLES);
