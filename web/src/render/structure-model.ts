@@ -17,6 +17,7 @@ const SLIT_WIDTH_M = 0.9;
 const SLIT_REACH_M = 0.3;
 const DOOR_WIDTH_M = 1.1;
 const DOOR_HEIGHT_M = 1.75;
+const PLANK_M = 0.3;
 /** How far the walls go into the ground, which is not quite level. */
 const FOOT_M = 0.7;
 
@@ -49,7 +50,8 @@ export function drawnAt({ ends }: Piece, done: number): number {
 /** `gaps` are the middles of the slits, and `door` is that of the door if it is here. */
 type Wall = { length: number; out: number; turn: number; gaps: number[]; door?: number };
 
-export function structureModel(kind: StructureKind): StructureModel {
+/** `open` is without the roof, so that one looks into it. */
+export function structureModel(kind: StructureKind, open = false): StructureModel {
   const [solid, earth] = [new Builder(), new Builder()];
   const next = () => {
     solid.step();
@@ -68,9 +70,12 @@ export function structureModel(kind: StructureKind): StructureModel {
     for (const z of [-hz, hz]) solid.log([x, -FOOT_M, z], [x, top, z], LOG_M * 1.25, TIMBER);
     next();
   }
-  // Fills the inside, and is only seen through the slits and the door.
-  const inside = new THREE.BoxGeometry(2 * hx - 0.5, top + FOOT_M, 2 * hz - 0.5);
-  solid.add(inside.translate(0, (top - FOOT_M) / 2, 0), DARKNESS);
+  if (open) solid.planks(hx - 0.2, hz - 0.2);
+  else {
+    // Fills the inside, and is only seen through the slits and the door.
+    const inside = new THREE.BoxGeometry(2 * hx - 0.5, top + FOOT_M, 2 * hz - 0.5);
+    solid.add(inside.translate(0, (top - FOOT_M) / 2, 0), DARKNESS);
+  }
 
   const courses = Math.round((top + FOOT_M) / (2 * LOG_M * 0.93));
   for (let i = 0; i < courses; i++) {
@@ -92,17 +97,19 @@ export function structureModel(kind: StructureKind): StructureModel {
   if (entrance) solid.doorway(entrance, DOOR_WIDTH_M, DOOR_HEIGHT_M);
   next();
 
-  // The roof: logs from front to back that stick out, then earth on top.
-  const count = Math.round((2 * hx + 0.7) / (2 * LOG_M));
-  for (let i = 0; i < count; i++) {
-    const x = ((i + 0.5) / count - 0.5) * (2 * hx + 0.7);
-    const [front, back] = [0.42 + 0.2 * hash(i, 3), 0.3 + 0.2 * hash(i, 5)];
-    solid.log([x, top + 0.1, -hz - front], [x, top + 0.1, hz + back], LOG_M, TIMBER);
-    if (i % 5 === 4) next();
+  if (!open) {
+    // The roof: logs from front to back that stick out, then earth on top.
+    const count = Math.round((2 * hx + 0.7) / (2 * LOG_M));
+    for (let i = 0; i < count; i++) {
+      const x = ((i + 0.5) / count - 0.5) * (2 * hx + 0.7);
+      const [front, back] = [0.42 + 0.2 * hash(i, 3), 0.3 + 0.2 * hash(i, 5)];
+      solid.log([x, top + 0.1, -hz - front], [x, top + 0.1, hz + back], LOG_M, TIMBER);
+      if (i % 5 === 4) next();
+    }
+    earth.earth(roof(hx, hz, top + 0.18));
+    next();
+    solid.pipe(hx * 0.5, top + 0.4, hz * 0.45);
   }
-  earth.earth(roof(hx, hz, top + 0.18));
-  next();
-  solid.pipe(hx * 0.5, top + 0.4, hz * 0.45);
 
   // Bags along the walls without the door, and around the edge of the roof.
   for (const wall of walls.filter((wall) => wall !== entrance)) {
@@ -112,7 +119,7 @@ export function structureModel(kind: StructureKind): StructureModel {
     }
     next();
   }
-  for (const wall of walls) {
+  for (const wall of open ? [] : walls) {
     const half = wall.length / 2 + 0.05;
     solid.bags(wall, -half, half, -0.02, top + 0.36, 7);
     solid.bags(wall, -half + 0.3, half - 0.3, -0.12, top + 0.55, 8);
@@ -307,6 +314,24 @@ export class Builder {
     const beam = new THREE.BoxGeometry(...size).rotateY((-wall.turn * Math.PI) / 2);
     const seed = Math.round(along * 31 + y * 17) + wall.turn;
     this.add(beam.translate(...onWall(wall, along, before, y)), TIMBER, 1.1 + 0.5 * hash(seed, 2));
+  }
+
+  /** A floor, this far to each side of the middle. */
+  planks(halfWidth: number, halfDepth: number): void {
+    const count = Math.round((2 * halfDepth) / PLANK_M);
+    const wide = (2 * halfDepth) / count;
+    for (let i = 0; i < count; i++) {
+      // No plank is as long as the room.
+      const cut = (hash(i, 11) - 0.5) * halfWidth;
+      for (const [from, to] of [
+        [-halfWidth, cut],
+        [cut, halfWidth],
+      ] as const) {
+        const plank = new THREE.BoxGeometry(to - from - 0.02, 0.05, wide - 0.025);
+        plank.translate((from + to) / 2, 0.02, (i + 0.5) * wide - halfDepth);
+        this.add(plank, TIMBER, 0.95 + 0.6 * hash(i, to > cut ? 9 : 10));
+      }
+    }
   }
 
   /** Squared timber around a slit. */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../sim/module.ts";
-import { Gun, Order, type Snapshot } from "../sim/snapshot.ts";
+import { Gun, Order, Role, type Snapshot } from "../sim/snapshot.ts";
 import {
   aboutHolding,
   arrange,
@@ -53,6 +53,7 @@ interface Member {
   health?: number;
   fear?: number;
   flags?: number;
+  role?: Role;
   order?: Order;
   gun?: Gun;
   resting?: boolean;
@@ -73,8 +74,13 @@ function snapshot(
     ids: column(({ id }) => id),
     unitIds: column(({ unit }) => unit),
     packed: column(
-      ({ kind = 0, own = -1, flags = 0, order = Order.None }) =>
-        kind | ((own + 1) << 8) | ((order >> 3) << 23) | (flags << 24) | ((order & 7) << 29),
+      ({ kind = 0, own = -1, flags = 0, role = Role.None, order = Order.None }) =>
+        kind |
+        ((own + 1) << 8) |
+        (role << 21) |
+        ((order >> 3) << 23) |
+        (flags << 24) |
+        ((order & 7) << 29),
     ),
     state: column(
       ({ health = 100, fear = 0, resting = false, gun = Gun.packed }) =>
@@ -104,6 +110,13 @@ describe("the roster", () => {
       ]),
     );
     expect(roster.units.get(3)).toMatchObject({ x: 15, z: 50 });
+  });
+
+  test("those who clear a structure do not hold it", () => {
+    const at = (role: Role) =>
+      seen(snapshot([{ id: 1, unit: 3, flags: FLAG.inside, role }])).units.get(3);
+    expect(at(Role.Inside)).toMatchObject({ inside: false, clears: true });
+    expect(at(Role.None)).toMatchObject({ inside: true, clears: false });
   });
 
   test("lists the health of everyone alive, best first", () => {
@@ -245,6 +258,12 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Move }, "Moving", undefined],
     [{ order: Order.Attack }, "Attacking", undefined],
     [{ order: Order.Attack, flags: FLAG.target }, "Firing", undefined],
+    [{ order: Order.Attack, role: Role.Beside }, "Clearing a bunker", undefined],
+    [
+      { order: Order.Attack, role: Role.Inside, flags: FLAG.inside | FLAG.target },
+      "Clearing a bunker",
+      undefined,
+    ],
     [{ order: Order.Enter }, "Going into a bunker", undefined],
     [{ order: Order.Patrol }, "Patrolling", undefined],
     [{ order: Order.Smoke }, "Laying smoke", undefined],

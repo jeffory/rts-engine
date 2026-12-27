@@ -116,6 +116,9 @@ export class BattleCues {
       } else if (type === "blast") {
         const size = (weapon?.blast_cm || 500) / 500;
         this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
+      } else if (type === "burst") {
+        // The walls keep most of it in.
+        this.#say("explosion-far", x, z, 0, 1);
       } else if (type === "collapse") {
         this.#say("collapse", x, z, 0, 1);
       } else if (type === "death") {

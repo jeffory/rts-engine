@@ -37,7 +37,7 @@ export function createDebugApi(
 ) {
   /** Resolves once the newest snapshot and terrain are on screen, and what is seen of it. */
   async function rendered(): Promise<void> {
-    await Promise.all([view.units.ready, view.smoke.ready]);
+    await Promise.all([view.units.ready, view.smoke.ready, view.things.ready]);
     do await new Promise((done) => requestAnimationFrame(done));
     while (!sim.playback.settled || !sim.looked || !view.terrain.settled);
     view.terrain.seen.finish();

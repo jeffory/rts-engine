@@ -224,7 +224,8 @@ export class Pages {
   }
 
   async #uncover(run: number): Promise<void> {
-    await this.#use.view.units.ready;
+    const { units, things } = this.#use.view;
+    await Promise.all([units.ready, things.ready]);
     // The first frames take long, as everything goes to the graphics card.
     for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
     if (run === this.#run) document.body.classList.remove("covered");

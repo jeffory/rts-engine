@@ -17,6 +17,8 @@ import {
   orderIn,
   ownerIn,
   ownKindIn,
+  Role,
+  roleIn,
   suppressionIn,
   weaponIn,
 } from "./snapshot.ts";
@@ -219,6 +221,12 @@ describe("SimModule", () => {
             [275, 0, 1, 0],
           ],
           door: [40, -300, 0, -1],
+          // On the side of the door where there is room, the one furthest in first.
+          places: [
+            [-55, 60],
+            [-55, -25],
+            [-55, -110],
+          ],
         },
       ],
       levels: [
@@ -786,6 +794,49 @@ describe("SimModule", () => {
     ]);
     const { packed, unitIds } = decodeSnapshot(sim.snapshot());
     expect(Array.from(packed, isInside)).toEqual(Array.from(unitIds, (unit) => unit === 1));
+  });
+
+  test("those who clear a structure show what they do, and what they throw", async () => {
+    const sim = await SimModule.create(wasm);
+    const kinds = JSON.parse(TEST_FILES.units);
+    kinds.squad.clears = {
+      ...{ least_inside: 2, hit_percent: 60, hit_back_percent: 45, harm_percent: 150 },
+      ...{ walls_percent: 50, frame_percent: 75, surprise_ms: 900 },
+      grenade: { wait_s: 45, fuse_ms: 2000, damage: 10, suppression: 100 },
+    };
+    const units = [
+      { player: 0, kind: "squad", at_cm: [5000, 5500] },
+      { player: 1, kind: "squad", at_cm: [5000, 7000] },
+    ];
+    const structures = [
+      { player: 0, kind: "hut", at_cm: [5000, 5000], towards_cm: [5000, 0] as const },
+    ];
+    const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, fog: false };
+    const data = joinData({ ...TEST_FILES, units: JSON.stringify(kinds) });
+    sim.load(data, JSON.stringify({ ...scenario, units, structures }));
+    sim.command(0, { enter: { units: [0], structure: 0 } });
+    sim.step(200);
+    sim.command(1, { attack: { units: [1], target: 0 } });
+    const [events, roles]: [BattleEvent[], Set<Role>] = [[], new Set()];
+    for (let i = 0; i < 300; i++) {
+      sim.step(1);
+      const now = decodeSnapshot(sim.snapshot());
+      events.push(...now.events);
+      for (const packed of now.packed) {
+        const role = roleIn(packed);
+        if (role !== Role.None) expect(ownerIn(packed)).toBe(1);
+        if (role === Role.Inside) expect(isInside(packed)).toBe(true);
+        roles.add(role);
+      }
+    }
+    expect(roles).toContain(Role.Beside);
+    expect(roles).toContain(Role.Inside);
+    const [toss, burst] = ["toss", "burst"].map((type) => events.find((e) => e.type === type));
+    expect(toss).toMatchObject({ seconds: 2 });
+    // From behind it, to the inside.
+    expect(toss?.z).toBeGreaterThan(51);
+    if (toss?.type === "toss") expect(Math.abs(toss.toZ - 50)).toBeLessThan(2.5);
+    expect(burst).toMatchObject({ structure: 0, tick: (toss?.tick ?? 0) + 40 });
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

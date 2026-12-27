@@ -10,6 +10,7 @@ import type { TerrainField } from "../terrain/field.ts";
 import { hash } from "../terrain/noise.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
+import type { ThingsView } from "./things.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
 /** Damage takes this share of the model away, from the top. */
@@ -32,11 +33,22 @@ export interface Ghost {
   fits: boolean;
 }
 
+/** With and without its roof. */
+interface Models {
+  whole: StructureModel;
+  open: StructureModel;
+}
+
 interface Shown {
   group: THREE.Group;
   solid: THREE.Mesh;
   earth: THREE.Mesh;
+  /** The same two without the roof. They are there from the start, but empty. */
+  open: [solid: THREE.Mesh, earth: THREE.Mesh];
+  /** How much there is of the ones with the roof. */
+  drawn: [solid: number, earth: number];
   flags: THREE.Mesh[];
+  place: THREE.Matrix4;
 }
 
 export class StructureView {
@@ -45,7 +57,10 @@ export class StructureView {
   readonly #kinds: () => readonly StructureKind[];
   readonly #solid: THREE.Material;
   readonly #soil: THREE.Material;
-  readonly #models: StructureModel[] = [];
+  readonly #models: Models[] = [];
+  readonly #things: ThingsView;
+  /** Those without their roof. */
+  #open: ReadonlySet<number> = new Set();
   readonly #shown = new Map<number, Shown>();
   readonly #wrecks: THREE.Mesh[] = [];
   readonly #lines: GroundMarks;
@@ -69,15 +84,50 @@ export class StructureView {
     kinds: () => readonly StructureKind[],
     solid: THREE.Material,
     soil: THREE.Material,
+    things: ThingsView,
   ) {
     this.#ground = ground;
     this.#kinds = kinds;
-    [this.#solid, this.#soil] = [solid, soil];
+    [this.#solid, this.#soil, this.#things] = [solid, soil, things];
     this.#lines = new GroundMarks(dashShape(), ground, 2048, 0.85);
     this.#crosses = new GroundMarks(dashShape(), ground, 64, 0.95);
     this.#ghost.frustumCulled = false;
     this.#ghost.geometry.setDrawRange(0, 0);
     this.object.add(this.#lines.object, this.#crosses.object, this.#ghost);
+  }
+
+  /** Takes the roof off these, and puts it back on all others. */
+  openUp(ids: ReadonlySet<number>): void {
+    const same = ids.size === this.#open.size && [...ids].every((id) => this.#open.has(id));
+    if (same) return;
+    this.#open = ids;
+    for (const [id, shown] of this.#shown) this.#cut(shown, ids.has(id));
+    this.#furnish();
+  }
+
+  /** Whether one looks into it. */
+  isOpen(id: number): boolean {
+    return this.#open.has(id);
+  }
+
+  #cut({ solid, earth, open, flags, drawn }: Shown, away: boolean): void {
+    solid.geometry.setDrawRange(0, away ? 0 : drawn[0]);
+    earth.geometry.setDrawRange(0, away ? 0 : drawn[1]);
+    const all = away ? Number.POSITIVE_INFINITY : 0;
+    for (const { geometry } of open) geometry.setDrawRange(0, all);
+    // The pole stands on the roof.
+    for (const { geometry } of flags) {
+      geometry.setDrawRange(0, away ? 0 : Number.POSITIVE_INFINITY);
+    }
+  }
+
+  #furnish(): void {
+    this.#things.show(
+      this.#structures.flatMap(({ id, kind }) => {
+        const [shown, def] = [this.#shown.get(id), this.#kinds()[kind]];
+        return shown && def && this.#open.has(id) ? [{ kind: def.name, place: shown.place }] : [];
+      }),
+    );
   }
 
   /** The height of the slit that someone at this point looks through, if any. */
@@ -99,6 +149,7 @@ export class StructureView {
     for (const id of [...this.#shown.keys()]) this.#remove(id);
     for (const wreck of this.#wrecks.splice(0)) this.#drop(wreck);
     this.#models.length = 0;
+    this.openUp(new Set());
     this.show([]);
   }
 
@@ -122,12 +173,13 @@ export class StructureView {
       const shown = this.#shown.get(structure.id) ?? this.#raise(structure, model);
       const { finished, health, holder } = structure;
       const done = finished ? 1 - BREAKABLE * (1 - health / 100) : health / 100;
-      shown.solid.geometry.setDrawRange(0, drawnAt(model.solid, done));
-      shown.earth.geometry.setDrawRange(0, drawnAt(model.earth, done));
+      shown.drawn = [drawnAt(model.whole.solid, done), drawnAt(model.whole.earth, done)];
+      this.#cut(shown, this.#open.has(structure.id));
       shown.flags.forEach((flag, team) => {
         flag.visible = holder !== undefined && holder % shown.flags.length === team;
       });
     }
+    if (this.#open.size > 0) this.#furnish();
   }
 
   /** Timber and bags lie about where something fell down. */
@@ -226,13 +278,15 @@ export class StructureView {
     });
   }
 
-  #modelOf(kind: number): StructureModel | undefined {
+  #modelOf(kind: number): Models | undefined {
     const def = this.#kinds()[kind];
-    if (def) this.#models[kind] ??= structureModel(def);
+    if (def) {
+      this.#models[kind] ??= { whole: structureModel(def), open: structureModel(def, true) };
+    }
     return this.#models[kind];
   }
 
-  #raise({ id, kind, x, z, heading, floor }: Structure, model: StructureModel): Shown {
+  #raise({ id, kind, x, z, heading, floor }: Structure, { whole, open }: Models): Shown {
     // Turned here and not by the scene, because the ground's material expects
     // points and slopes as they are on the map.
     const place = new THREE.Matrix4().makeRotationY(-heading).setPosition(x, floor, z);
@@ -249,11 +303,14 @@ export class StructureView {
     ] as const;
     const shown: Shown = {
       group: new THREE.Group(),
-      solid: mesh(model.solid.geometry, this.#solid),
-      earth: mesh(model.earth.geometry, this.#soil),
+      solid: mesh(whole.solid.geometry, this.#solid),
+      earth: mesh(whole.earth.geometry, this.#soil),
+      open: [mesh(open.solid.geometry, this.#solid), mesh(open.earth.geometry, this.#soil)],
+      drawn: [0, 0],
+      place,
       flags: TEAM_COLOURS.map((hex) => mesh(flag(at, hex), this.#solid)),
     };
-    shown.group.add(shown.solid, shown.earth, ...shown.flags);
+    shown.group.add(shown.solid, shown.earth, ...shown.open, ...shown.flags);
     this.object.add(shown.group);
     this.#shown.set(id, shown);
     return shown;
@@ -262,7 +319,8 @@ export class StructureView {
   #remove(id: number): void {
     const shown = this.#shown.get(id);
     if (!shown) return;
-    for (const mesh of [shown.solid, shown.earth, ...shown.flags]) mesh.geometry.dispose();
+    const all = [shown.solid, shown.earth, ...shown.open, ...shown.flags];
+    for (const mesh of all) mesh.geometry.dispose();
     this.object.remove(shown.group);
     this.#shown.delete(id);
   }

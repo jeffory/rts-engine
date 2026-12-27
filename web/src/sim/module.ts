@@ -217,6 +217,8 @@ export interface StructureKind {
   ports: Opening[];
   /** Where people go in and out, one step in front of it. Null if nobody can. */
   door: Opening | null;
+  /** Where those stand who have come in to clear it, to the right and to the front. */
+  places?: [right: number, front: number][];
 }
 
 /** The place that a player has to hold until all waves are beaten. */

@@ -81,11 +81,13 @@ export interface Pose {
   /**
    * Whether the right hand has let go to throw. It is on a circle round its
    * shoulder then: `swing` is 0 above it and positive ahead of it, and `reach`
-   * is how far the arm is stretched, from 0 to 1.
+   * is how far the arm is stretched, from 0 to 1. The circle leans inwards, and
+   * `apart` is how much less it does, in radians.
    */
   throws: number;
   swing: number;
   reach: number;
+  apart: number;
   /**
    * How far the barrels are turned, for those that do. They turn on by
    * themselves, so `mix` leaves this alone.
@@ -134,6 +136,7 @@ const STRAIGHT = {
   throws: 0,
   swing: 0,
   reach: 0,
+  apart: 0,
 };
 
 /** The pose in which the model was made, with some things changed. */
@@ -252,8 +255,8 @@ export function bend(
     right = grip.copy(right);
     goTo(right, rig.stands.right, p.planted, rig.rightArm.wrist);
   }
-  bendArm(LEFT_ARM, rig.leftArm, held, item.left, left, p.cover, 0, 0, 0);
-  bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover, p.throws, p.swing, p.reach);
+  bendArm(LEFT_ARM, rig.leftArm, held, item.left, left, p.cover);
+  bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover, p);
   if (rig.barrels) hinge(barrels.copy(weapon), rig.barrels, 0, 0, p.spun);
   writeBones(out, offset, some[bonesIn(rig) - 1] ?? bones);
 }
@@ -318,10 +321,10 @@ function middleOf(
 const [FROM_SIDE, TO_SIDE] = [0.3, 0.25];
 
 /** Where the hand of an arm is that throws. */
-function swung(arm: Arm, swing: number, reach: number): THREE.Matrix4 {
+function swung(arm: Arm, swing: number, reach: number, apart: number): THREE.Matrix4 {
   hanging.multiplyMatrices(torso, shift.makeTranslation(...arm.shoulder));
   hanging.multiply(turn.makeRotationX(-swing));
-  hanging.multiply(turn.makeRotationZ(TO_SIDE * swing - FROM_SIDE));
+  hanging.multiply(turn.makeRotationZ(TO_SIDE * swing - FROM_SIDE - apart));
   hanging.multiply(shift.makeTranslation(0, reach * (arm.upper + arm.fore), 0));
   return hanging.multiply(arm.throwing);
 }
@@ -337,14 +340,15 @@ function bendArm(
   grip: THREE.Matrix4,
   loose: number,
   cover: number,
-  throws: number,
-  swing: number,
-  reach: number,
+  thrown?: Pose,
 ): void {
   const hand = boneAt(bone + 2).multiplyMatrices(held, grip);
   goTo(hand, hanging.multiplyMatrices(torso, arm.hanging), loose, arm.wrist);
   goTo(hand, hanging.multiplyMatrices(head, arm.covering), cover, arm.wrist);
-  if (throws > 0) goTo(hand, swung(arm, swing, reach), throws, arm.wrist);
+  if (thrown && thrown.throws > 0) {
+    const { throws, swing, reach, apart } = thrown;
+    goTo(hand, swung(arm, swing, reach, apart), throws, arm.wrist);
+  }
   wrist.set(...arm.wrist).applyMatrix4(hand);
   shoulder.set(...arm.shoulder).applyMatrix4(torso);
   way.subVectors(wrist, shoulder);

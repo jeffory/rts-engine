@@ -9,6 +9,13 @@ import type { Rig } from "./rig.ts";
 
 /** When it leaves the hand, and when both hands are back on the weapon, in seconds. */
 export const [RELEASE_SECONDS, THROW_SECONDS] = [0.6, 1.25];
+/** The same for a throw from below. */
+export const [UNDER_RELEASE_SECONDS, UNDER_THROW_SECONDS] = [0.55, 1.15];
+
+/** From above the head, or with a low arm, through a door for one. */
+export type Way = "over" | "under";
+export const secondsOf = (way: Way): number =>
+  way === "under" ? UNDER_THROW_SECONDS : THROW_SECONDS;
 
 /** A throw that somebody has begun. */
 export interface Throw {
@@ -16,6 +23,7 @@ export interface Throw {
   ago: number;
   /** Where the target is, in radians to the right of straight ahead. */
   side: number;
+  way?: Way;
 }
 export const NO_THROW: Throw = { ago: Number.POSITIVE_INFINITY, side: 0 };
 
@@ -44,7 +52,9 @@ function forward(ago: number): number {
 }
 
 /** Has somebody throw with the upper body, whatever the legs do. */
-export function throwing(manner: Manner, p: Pose, { ago, side }: Throw, room = 1): Pose {
+export function throwing(manner: Manner, p: Pose, thrown: Throw, room = 1): Pose {
+  const { ago, side, way } = thrown;
+  if (way === "under") return bowling(manner, p, thrown);
   if (ago <= 0 || ago >= THROW_SECONDS) return p;
   const share = smooth(0, 0.25, ago) * smooth(THROW_SECONDS, THROUGH_SECONDS, ago);
   const swung = forward(ago);
@@ -58,14 +68,45 @@ export function throwing(manner: Manner, p: Pose, { ago, side }: Throw, room = 1
   p.bend += lerp(lerp(-0.2, 0.12, first), 0.3, then) * room * share;
   // The eyes stay on the target.
   p.look = lerp(p.look, 0.35 * side - 0.8 * twist, share);
-  // The left hand lets the weapon sink, unless that lies on the shoulder.
-  if (!manner.planted) {
-    p.raise = lerp(p.raise, -0.1, share);
-    p.across = lerp(p.across, 0.1, share);
-    p.heave = lerp(p.heave, -0.1, share);
-    p.back = lerp(p.back, 0, share);
-  }
+  return lower(manner, p, share);
+}
+
+/** The left hand lets the weapon sink, unless that lies on the shoulder. */
+function lower(manner: Manner, p: Pose, share: number): Pose {
+  if (manner.planted) return p;
+  p.raise = lerp(p.raise, -0.1, share);
+  p.across = lerp(p.across, 0.1, share);
+  p.heave = lerp(p.heave, -0.1, share);
+  p.back = lerp(p.back, 0, share);
   return p;
+}
+
+/** The low arm is back by the first, and on its way home by the second. */
+const [LOW_BACK_SECONDS, LOW_THROUGH_SECONDS] = [0.3, 0.75];
+/** Where it is then, and as it lets go: behind the hip, below the chest, and before it. */
+const [LOW_BACK, LOW_LETS_GO, LOW_THROUGH] = [4.05, 2.15, 1.45];
+/** How far out to its side it goes past the hip, in radians. */
+const PAST_HIP = 0.17;
+
+/** The upper body of a throw from below. */
+function bowling(manner: Manner, p: Pose, { ago, side }: Throw): Pose {
+  if (ago <= 0 || ago >= UNDER_THROW_SECONDS) return p;
+  const share = smooth(0, 0.22, ago) * smooth(UNDER_THROW_SECONDS, LOW_THROUGH_SECONDS, ago);
+  const comes = clamp((ago - LOW_BACK_SECONDS) / (UNDER_RELEASE_SECONDS - LOW_BACK_SECONDS));
+  const first = comes ** 1.7;
+  const then = smooth(UNDER_RELEASE_SECONDS, LOW_THROUGH_SECONDS, ago);
+  p.throws = share;
+  p.swing = lerp(lerp(LOW_BACK, LOW_LETS_GO, first), LOW_THROUGH, then);
+  p.reach = lerp(lerp(0.9, 0.97, first), 0.8, then);
+  // Straight ahead, and not inwards like the other one.
+  p.apart = 0.25 * p.swing - 0.3 + PAST_HIP;
+  const turned = 0.65 * Math.min(MOST_SIDE, Math.max(-MOST_SIDE, side));
+  const twist = lerp(lerp(0.4, -0.12, first), -0.2, then);
+  p.twist = lerp(p.twist, turned + twist, share);
+  p.bend += lerp(lerp(0.34, 0.26, first), 0.1, then) * share;
+  p.nod += -0.2 * share;
+  p.look = lerp(p.look, 0.35 * side - 0.8 * twist, share);
+  return lower(manner, p, share);
 }
 
 /** The same for somebody who stays in place. */
@@ -77,10 +118,27 @@ export function toss(
   seconds: number,
 ): Pose {
   const { ago } = thrown;
+  if (thrown.way === "under") {
+    return bowling(
+      manner,
+      bowler(rig, smooth(LOW_BACK_SECONDS, UNDER_RELEASE_SECONDS, ago)),
+      thrown,
+    );
+  }
   const steps = smooth(BACK_SECONDS - 0.06, RELEASE_SECONDS, ago);
   const p = STANCES[footing](rig, steps);
   p.bend += 0.01 * Math.sin(seconds * 1.7);
   return throwing(manner, p, thrown, footing === "below" ? 0.5 : 1);
+}
+
+/** Low in the knees, with the left foot ahead. */
+function bowler(rig: Rig, steps: number): Pose {
+  return pose(rig, {
+    up: lerp(-0.2, -0.17, steps),
+    ahead: lerp(-0.1, 0.12, steps),
+    left: { ahead: 0.3, x: -0.16, turn: -0.1, kneeOut: 0.15 },
+    right: { ahead: -0.32, x: 0.15, turn: 0.5, pitch: lerp(0.2, 0.6, steps) },
+  });
 }
 
 /** `steps` goes from 0 to 1 as the weight goes forward. */

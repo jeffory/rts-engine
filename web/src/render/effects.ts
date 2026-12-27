@@ -6,6 +6,7 @@ import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { dustFrom, type Hole } from "./opening-dust.ts";
 import { Particles } from "./particles.ts";
 import type { SmokeField } from "./smoke/field.ts";
 import { Tracers } from "./tracers.ts";
@@ -91,6 +92,7 @@ export class Effects {
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
   readonly #slitAt: (x: number, z: number) => number | undefined;
+  readonly #floorAt: (x: number, z: number) => number | undefined;
   readonly #muzzleOf: (entity: number) => THREE.Vector3 | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
@@ -105,9 +107,11 @@ export class Effects {
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
     slitAt: (x: number, z: number) => number | undefined,
+    floorAt: (x: number, z: number) => number | undefined,
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
   ) {
     this.#slitAt = slitAt;
+    this.#floorAt = floorAt;
     this.#muzzleOf = muzzleOf;
     this.#ground = ground;
     this.#kinds = kinds;
@@ -148,6 +152,11 @@ export class Effects {
     this.#smokeWrecks(seconds);
     this.#smokeStructures(damaged, seconds);
     if (seconds > 0) this.#raiseDust(frame, seconds);
+  }
+
+  /** Something goes off inside a structure with these openings. */
+  burst(holes: readonly Hole[]): void {
+    for (const puff of dustFrom(holes, 1)) this.#particles.add(puff);
   }
 
   /** Somebody throws a can with smoke in it, which leaves a thin thread behind. */
@@ -213,7 +222,8 @@ export class Effects {
     const { x, z, toX, toZ, hit } = event;
     const from = this.#muzzle(event, muzzle);
     const seen = event.entity >= 0;
-    const ground = this.#ground.heightAt(toX, toZ);
+    // Inside a structure the ground is as high as its roof.
+    const ground = this.#floorAt(toX, toZ) ?? this.#ground.heightAt(toX, toZ);
     const slit = this.#slitAt(toX, toZ);
     const body = slit ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
     const to: Point = [toX, hit || slit !== undefined ? body : ground, toZ];

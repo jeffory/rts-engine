@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 19;
+export const SNAPSHOT_VERSION = 20;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -14,8 +14,20 @@ export const kindIn = (packed: number): number => packed & 0xff;
 export const isCompanion = (packed: number): boolean => (packed & 0xff00) !== 0;
 export const ownKindIn = (packed: number): number =>
   isCompanion(packed) ? ((packed >>> 8) & 0xff) - 1 : kindIn(packed);
-/** The bit above it belongs to the order. */
-export const ownerIn = (packed: number): number => (packed >>> 16) & 0x7f;
+/** The two bits above it are the role, and the next one belongs to the order. */
+export const ownerIn = (packed: number): number => (packed >>> 16) & 0x1f;
+/** What somebody does who clears a structure. */
+export const Role = {
+  None: 0,
+  /** Waits beside the door, or keeps the others covered. */
+  Beside: 1,
+  /** Shoots in from there. */
+  Doorway: 2,
+  /** Is inside to clear it. Those who hold it are inside without a role. */
+  Inside: 3,
+} as const;
+export type Role = (typeof Role)[keyof typeof Role];
+export const roleIn = (packed: number): Role => ((packed >>> 21) & 3) as Role;
 /** Digging or building. */
 export const isWorking = (packed: number): boolean => (packed & (1 << 24)) !== 0;
 /** Under so much fire that it moves and shoots worse. */
@@ -106,6 +118,10 @@ export type BattleEvent = Happening &
       }
     /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
     | { type: "collapse"; kind: number; heading: number }
+    /** Somebody begins to throw a grenade into a structure, which goes off after some seconds. */
+    | { type: "toss"; toX: number; toZ: number; seconds: number }
+    /** It goes off inside the structure with that id. */
+    | { type: "burst"; structure: number }
     /** Somebody has come across the wreck of a vehicle that nobody saw go. */
     | { type: "wreck"; kind: number; owner: number; heading: number }
     /** One of our units is shot at by somebody out of sight. The heading is roughly where from. */
@@ -242,6 +258,10 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
     }
     case 6:
       return { ...common, type: "alarm", unit: entity, heading: Math.atan2(toX, -toZ) };
+    case 8:
+      return { ...common, type: "toss", toX, toZ, seconds: number / 20 };
+    case 9:
+      return { ...common, type: "burst", structure: number };
     default:
       throw new Error(`unknown event ${head & 0xff}`);
   }

@@ -24,6 +24,7 @@ import { CreatureFigures } from "./creature/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
 import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
+import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
 import { around, place } from "./place.ts";
@@ -220,7 +221,12 @@ interface Fallen {
   shutDown: boolean;
 }
 
+/** Where those are drawn who are inside structures or at their doors. */
+type Doors = Pick<Indoors, "place" | "within" | "floorAt">;
+
 export class UnitView {
+  /** Without it nobody is seen inside a structure. */
+  indoors: Doors | undefined;
   readonly object = new THREE.Group();
   /** Resolves when every model has loaded. */
   readonly ready: Promise<unknown>;
@@ -277,8 +283,8 @@ export class UnitView {
   }
 
   /**
-   * Those who died fall down where they stood, unless `atPort` says that this
-   * was inside a structure.
+   * Those who died fall down where they stood. If `atPort` says that this was
+   * inside a structure, one has to see into it.
    */
   show(events: readonly BattleEvent[], atPort: (x: number, z: number) => boolean): void {
     for (const event of events) {
@@ -291,13 +297,14 @@ export class UnitView {
       if (event.type !== "death" && !found) continue;
       // They fall, and do not fade.
       this.#walkers.delete(event.entity);
-      if (atPort(event.x, event.z)) continue;
+      const laid = atPort(event.x, event.z) ? this.indoors?.within(event.x, event.z) : event;
+      if (!laid) continue;
       const { owner, entity } = event;
       const look = this.#lookOf(event.kind, event.weapon);
       const figures = this.#figures.get(look.model);
       const luck = ((entity * 37) % 100) / 100;
       const place = this.#places.of(entity);
-      const { x, z } = place?.between ? place : event;
+      const { x, z } = place?.between ? place : laid;
       const heading = event.heading + (walker?.actor?.turned ?? 0);
       const fall =
         place?.between && look.body === "soldier"
@@ -365,15 +372,18 @@ export class UnitView {
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
       const [id, heading] = [frame.ids[i] ?? 0, frame.heading[i] ?? 0];
-      if (isInside(packed)) {
+      const indoor = this.indoors ? this.indoors.place(frame, i) : !isInside(packed) && undefined;
+      if (indoor === false) {
         this.#walkers.delete(id);
         continue;
       }
-      const [x, z, owner] = [frame.x[i] ?? 0, frame.z[i] ?? 0, ownerIn(packed)];
+      const owner = ownerIn(packed);
+      const [x, z] = [indoor?.x ?? frame.x[i] ?? 0, indoor?.z ?? frame.z[i] ?? 0];
       const state = frame.state[i] ?? 0;
       const aim = frame.aim[i] ?? heading;
       const look = this.#lookOf(ownKindIn(packed), weaponIn(state));
-      const height = ground.heightAt(x, z);
+      const over = ground.heightAt(x, z);
+      const height = indoor?.y ?? over;
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const stay =
@@ -404,6 +414,8 @@ export class UnitView {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
         const now = situation(ground, x, z, heading, aim, packed, state, stay, walker.y);
         if (stay?.between) now.ledge = this.#ledgeOf(stay);
+        now.door = indoor?.door;
+        if (indoor?.y !== undefined) now.ground = level;
         now.went = went;
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
@@ -418,10 +430,11 @@ export class UnitView {
         else walker.rest = rest;
       }
       const { rest } = walker;
-      const above = rest ? 0 : walker.y - height;
+      const above = rest ? 0 : walker.y - over;
       if (actor && figures) {
         this.#standOn(actor, x, height, z, heading);
-        const standing = { x, z, above, heading: heading + (actor.turned ?? 0), rest };
+        const turned = heading + (actor.turned ?? 0);
+        const standing = { x, z, above, heading: turned, rest, level: indoor?.y !== undefined };
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
         walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
         walker.last = { standing: at, colour };
@@ -511,8 +524,8 @@ export class UnitView {
   }
 
   /** Has someone begin to throw. It leaves their hand `RELEASE_SECONDS` later. */
-  throw(entity: number, bearing: number): void {
-    this.#walkers.get(entity)?.actor?.throw?.(bearing);
+  throw(entity: number, bearing: number, way?: "over" | "under"): void {
+    this.#walkers.get(entity)?.actor?.throw?.(bearing, way);
   }
 
   /** Where the hand is that throws, if that is in the picture. */
@@ -592,8 +605,9 @@ export class UnitView {
         ? BURNT
         : own;
     const { rest } = body;
-    const over = ledge ? body.floor - ground.heightAt(x, z) : (down?.above ?? 0);
-    const standing = { x, z, above: above + over, heading, rest, level: ledge !== undefined };
+    const floor = ledge ? body.floor : this.indoors?.floorAt(x, z);
+    const over = floor === undefined ? (down?.above ?? 0) : floor - ground.heightAt(x, z);
+    const standing = { x, z, above: above + over, heading, rest, level: floor !== undefined };
     const copy = figures.show(standing, pose, ground, colour, { ready: still?.bones });
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
@@ -636,6 +650,8 @@ export class UnitView {
     this.object.add(mesh);
   }
 }
+
+const level = () => 0;
 
 /** What goes on around someone in some place. `packed` is from the snapshot. */
 function situation(

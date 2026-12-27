@@ -167,6 +167,14 @@ describe("BattleCues", () => {
     expect(sounds()).toEqual(["fall", "creature-death", "wreck", "wreck", "collapse"]);
   });
 
+  test("a grenade inside a structure is a dull bang", () => {
+    const { cues, sounds } = listener();
+    cues.take([{ ...COMMON, type: "toss", weapon: 255, toX: 12, toZ: 20, seconds: 2.2 }]);
+    expect(sounds()).toEqual([]);
+    cues.take([{ ...COMMON, type: "burst", weapon: 255, structure: 0 }]);
+    expect(sounds()).toEqual(["explosion-far"]);
+  });
+
   test("diggers are heard stroke by stroke, and nobody else", () => {
     const { cues, said, sounds } = listener();
     const now = frame([

@@ -18,9 +18,10 @@ use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
 use sim::session::Session;
 use sim::snapshot::{Sight, read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
+use sim::structure::Site;
 use sim::terrain::Terrain;
 use sim::view::View;
-use sim::world::World;
+use sim::world::{World, places_in};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -464,6 +465,12 @@ pub extern "C" fn info() {
                     let ([x, z], [right, front]) = (at.to_cm(), way.to_cm());
                     [x, z, right / 100, front / 100]
                 };
+                // The same for a structure in the middle of the map that faces north.
+                let north = Site::new(Vec2::ZERO, Vec2::from_cm([0, -100]));
+                let places = places_in(north, s).into_iter().map(|p| {
+                    let [x, z] = p.to_cm();
+                    [x, -z]
+                });
                 serde_json::json!({
                     "name": s.name,
                     "width_cm": half_width * 2,
@@ -473,6 +480,7 @@ pub extern "C" fn info() {
                     "port_arc_deg": s.arc_deg,
                     "ports": s.ports().iter().copied().map(opening).collect::<Vec<_>>(),
                     "door": s.door().map(opening),
+                    "places": places.collect::<Vec<_>>(),
                 })
             })
             .collect();

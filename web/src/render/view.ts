@@ -15,13 +15,16 @@ import { CommandView } from "./command-view.ts";
 import { Effects } from "./effects.ts";
 import { FireMarks } from "./fire-marks.ts";
 import { footprint } from "./footprint.ts";
+import { Grenades } from "./grenades.ts";
 import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
+import { Indoors } from "./indoors.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { SmokeMarks } from "./smoke-marks.ts";
 import { SmokeView } from "./smoke-view.ts";
 import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
+import { ThingsView } from "./things.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
 import { WeakHits } from "./weak-hits.ts";
@@ -45,6 +48,10 @@ export class View {
   readonly aiming: FireMarks;
   readonly trenches: TrenchMarks;
   readonly structures: StructureView;
+  /** Fights in there, and what lies about in there. */
+  readonly indoors: Indoors;
+  readonly things: ThingsView;
+  readonly grenades: Grenades;
   readonly effects: Effects;
   /** Smoke that blocks the view, and where some would stand after a click. */
   readonly smoke: SmokeView;
@@ -90,6 +97,7 @@ export class View {
       kinds,
       weapons,
       (x, z) => this.structures.slitAt(x, z),
+      (x, z) => this.indoors.floorAt(x, z),
       (entity) => this.units.muzzle(entity),
     );
     const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
@@ -106,12 +114,18 @@ export class View {
     this.health = new HealthBars(this.ground, kinds, structures, player);
     this.guns = new GunView(this.ground, player);
     const { wood, soil } = this.terrain;
-    this.structures = new StructureView(this.ground, structures, wood, soil);
+    this.things = new ThingsView(this.terrain.seen);
+    this.grenades = new Grenades(this.terrain.seen);
+    this.structures = new StructureView(this.ground, structures, wood, soil, this.things);
+    this.indoors = new Indoors(this.structures, structures, player);
+    this.units.indoors = this.indoors;
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,
       this.units.object,
       this.structures.object,
+      this.things.object,
+      this.grenades.object,
       this.trenches.object,
       this.overlays.object,
       this.commands.object,
@@ -151,6 +165,8 @@ export class View {
     this.terrain.ranges.setMap(size);
     this.smoke.setMap(size);
     this.units.clear();
+    this.indoors.clear();
+    this.grenades.clear();
     this.structures.clear();
     this.effects.clear();
     this.weakHits.clear();
@@ -279,8 +295,11 @@ export class View {
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
+    this.indoors.update(frame, events, elapsed);
+    this.#throwIn(events);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
     this.units.update(frame, elapsed, this.ground, this.#lens, seconds);
+    this.grenades.advance(elapsed, (entity) => this.units.hand(entity));
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
@@ -313,6 +332,18 @@ export class View {
     this.terrain.ranges.draw(this.#renderer);
     this.smoke.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
+  }
+
+  /** Grenades that go into structures, and what comes out when they go off. */
+  #throwIn(events: readonly BattleEvent[]): void {
+    for (const event of events) {
+      if (event.type === "burst") this.effects.burst(this.indoors.holes(event.structure));
+      if (event.type !== "toss") continue;
+      const { entity, x, z, toX, toZ, seconds } = event;
+      this.units.throw(entity, Math.atan2(toX - x, z - toZ), "under");
+      const floor = this.indoors.floorAt(toX, toZ) ?? this.ground.heightAt(toX, toZ);
+      this.grenades.add(entity, { x: toX, y: floor, z: toZ }, seconds);
+    }
   }
 
   /** What the graphics card knows about the ranges, for any point. For tests. */

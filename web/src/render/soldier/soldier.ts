@@ -1,8 +1,9 @@
 /** What one soldier is seen doing. It follows from what the simulation says. */
 
-import { Gun } from "../../sim/snapshot.ts";
-import type { Actor, Cover, Ledge, Situation, Step } from "../figures.ts";
+import { Gun, Role } from "../../sim/snapshot.ts";
+import type { Actor, AtDoor, Cover, Ledge, Situation, Step } from "../figures.ts";
 import * as barrels from "./barrels.ts";
+import * as doorMoves from "./door-moves.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
@@ -11,6 +12,8 @@ import * as throwMoves from "./throw-moves.ts";
 import * as wallMoves from "./wall-moves.ts";
 
 type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
+/** Beside a door, in it, and through it. */
+type AtDoors = "press" | "shield" | "lean" | "storm";
 type Doing =
   | "stand"
   | "aim"
@@ -28,6 +31,7 @@ type Doing =
   | "ready"
   /** Shoots over a low wall. They can also hide behind one. */
   | "over"
+  | AtDoors
   | OnLedge;
 /** How they hide on the ledge: on their feet, or sitting there with the legs over the side or not. */
 type Hiding = "crouch" | "sit" | "along";
@@ -45,6 +49,8 @@ const AIMING_SECONDS = 3;
 /** How long it takes to do something else. */
 const CHANGE_SECONDS = 0.45;
 const AIM_SECONDS = 0.15;
+/** From the wall round the post of a door, or back. */
+const LEAN_SECONDS = 0.28;
 /** Down to the ground or up again, by way of the knees. */
 const LIE_SECONDS = 0.75;
 /** From below the edge of a trench up to it. */
@@ -114,7 +120,7 @@ export class Soldier implements Actor<Pose> {
   #target = 0;
   #shots: number;
   /** The last throw, and where that went. */
-  readonly #throw = { ...throwMoves.NO_THROW };
+  readonly #throw = { ...throwMoves.NO_THROW, way: "over" as throwMoves.Way };
   // With a 0 the engine would take it for a whole number, and the first throw of a
   // battle would cost it all code that it has compiled for soldiers.
   #thrownTo = Number.NaN;
@@ -123,6 +129,7 @@ export class Soldier implements Actor<Pose> {
   #ledge: Ledge | undefined;
   /** The low wall that they are behind. */
   #cover: Cover | undefined;
+  #door: AtDoor | undefined;
   #rises = false;
   #hiding: Hiding = "crouch";
   #suppressed = false;
@@ -164,9 +171,9 @@ export class Soldier implements Actor<Pose> {
     this.#shot.ago = 0;
   }
 
-  throw(bearing: number): void {
+  throw(bearing: number, way: throwMoves.Way = "over"): void {
     this.#thrownTo = bearing;
-    this.#throw.ago = 0;
+    [this.#throw.ago, this.#throw.way] = [0, way];
   }
 
   advance(moved: number, around: Situation, seconds: number): void {
@@ -197,6 +204,7 @@ export class Soldier implements Actor<Pose> {
 
     this.#rises = (around.ledge?.climbed ?? 0) > (this.#ledge?.climbed ?? 0);
     this.#ledge = around.ledge;
+    this.#door = around.door;
     [this.#suppressed, this.#pinned] = [around.suppressed, around.pinned];
     this.#dugIn = around.dugIn;
     this.#gunUp = around.gunUp;
@@ -217,6 +225,7 @@ export class Soldier implements Actor<Pose> {
       this.#change = lies ? LIE_SECONDS : doing === "aim" ? AIM_SECONDS : CHANGE_SECONDS;
       const comesUp = doing === "over" && this.#doing === "hide";
       if (doing === "brace" || doing === "blind" || comesUp) this.#change = UP_SECONDS;
+      if (doing === "lean" || this.#doing === "lean") this.#change = LEAN_SECONDS;
       if (doing === "throw") this.#change = lies ? RISE_SECONDS : READY_SECONDS;
     }
     [this.#doing, this.#stance] = [doing, stance];
@@ -251,7 +260,7 @@ export class Soldier implements Actor<Pose> {
     const atGun = gun !== Gun.packed && this.#manner.setsUp;
     const handles = gun === Gun.ready ? "ready" : "mount";
     const ducks = dugIn || typeof stance === "object";
-    const throws = this.#throw.ago < throwMoves.THROW_SECONDS;
+    const throws = this.#throw.ago < throwMoves.secondsOf(this.#throw.way);
     if (ledge && ledge.climbed > 0) {
       if (ledge.climbed < 1) return "climb";
       if (atGun && !pinned && !ledge.below) return handles;
@@ -264,6 +273,8 @@ export class Soldier implements Actor<Pose> {
       return pinned && handles === "ready" ? "prone" : handles;
     }
     if (throws) return !this.#moving ? "throw" : suppressed || pinned ? "duck" : "run";
+    const atDoor = this.#chooseAtDoor(aimed);
+    if (atDoor) return atDoor;
     if (this.#cover && !this.#moving && (pinned || !working)) {
       if (pinned) return this.#shot.ago < PEEKS_SECONDS ? "over" : "hide";
       if (suppressed || (aimed && this.#cover.away < FIRST_ROW_M)) return "over";
@@ -274,6 +285,22 @@ export class Soldier implements Actor<Pose> {
     if (working && this.#manner.digs) return "dig";
     if (suppressed) return "kneel";
     return aimed ? "aim" : "stand";
+  }
+
+  /** What there is to do for those who clear a structure, unless they are on their way there. */
+  #chooseAtDoor(aimed: boolean): Doing | undefined {
+    if (!this.#door) return undefined;
+    const { role, at, braces } = this.#door;
+    if (role === Role.Inside) return this.#moving ? "storm" : "aim";
+    if (this.#moving) return undefined;
+    if (at === "away") return aimed || this.#id % 3 > 0 ? "aim" : "kneel";
+    if (braces) return "shield";
+    return at === "post" && this.#shot.ago < doorMoves.LEANS_SECONDS ? "lean" : "press";
+  }
+
+  /** On which side of them the door is once they have their back to the wall. */
+  get #doorSide(): number {
+    return (this.#door?.aside ?? 0) > 0 ? -1 : 1;
   }
 
   #chooseOnLedge(
@@ -310,6 +337,9 @@ export class Soldier implements Actor<Pose> {
 
   #facing(heading: number): number | undefined {
     if (this.#doing === "throw") return this.#thrownTo;
+    if (this.#door && (this.#doing === "press" || this.#doing === "shield")) {
+      return this.#door.out + 0.12 * this.#doorSide;
+    }
     if (this.#cover && this.#doing === "hide") {
       const { way } = this.#cover;
       const off = wrap(heading - way);
@@ -366,6 +396,15 @@ export class Soldier implements Actor<Pose> {
         return throwing(manner, moves.duck(rig, manner, phase, speed, shot), this.#throw);
       case "throw":
         return toss(rig, manner, this.#throw, this.#footing(), seconds);
+      case "press":
+        return doorMoves.press(rig, manner, this.#doorSide, seconds);
+      case "shield":
+        return doorMoves.shield(rig, manner, this.#doorSide, seconds);
+      case "lean":
+        // They look the other way than with the back to the wall.
+        return doorMoves.lean(rig, manner, moment, -this.#doorSide);
+      case "storm":
+        return doorMoves.storm(rig, manner, phase, speed, shot);
       case "stand":
         return moves.stand(rig, manner, seconds);
       case "aim":

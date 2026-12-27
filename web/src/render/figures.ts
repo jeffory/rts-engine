@@ -1,7 +1,7 @@
 /** All copies of one model with joints, each in a pose of its own, in one draw call. */
 
 import * as THREE from "three";
-import type { Gun } from "../sim/snapshot.ts";
+import type { Gun, Role } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
@@ -24,6 +24,8 @@ export interface Situation {
   ledge?: Ledge | undefined;
   /** A low wall that they can get behind. */
   cover?: Cover | undefined;
+  /** For those who clear a structure. */
+  door?: AtDoor | undefined;
   /** What it does with a gun that has to be set up, and how far that is, from 0 to 1. */
   gun: Gun;
   gunUp: number;
@@ -41,6 +43,20 @@ export interface Cover {
   /** Metres to its middle, and from their feet to its top. */
   away: number;
   high: number;
+}
+
+/** Where somebody is who clears a structure, as seen from its door. */
+export interface AtDoor {
+  role: Role;
+  /** The way out of it, in the same terms as `heading`. */
+  out: number;
+  /** Metres to the right of its middle for whoever comes out, and in front of the wall. */
+  aside: number;
+  before: number;
+  /** At its post, along the wall beside it, or neither. */
+  at: "post" | "wall" | "away";
+  /** Something is about to go off in there. */
+  braces: boolean;
 }
 
 export interface Ledge {
@@ -70,7 +86,7 @@ export interface Actor<P> {
   /** It has just fired or struck in some direction. */
   fire(bearing: number): void;
   /** It begins to throw something by hand, for those who can. */
-  throw?(bearing: number): void;
+  throw?(bearing: number, way?: "over" | "under"): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
   advance(moved: number, around: Situation, seconds: number): void;
   /** How it holds itself now. Only needed while it is in view. */

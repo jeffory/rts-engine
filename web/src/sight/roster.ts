@@ -19,6 +19,8 @@ import {
   Order,
   orderIn,
   ownerIn,
+  Role,
+  roleIn,
   type Snapshot,
 } from "../sim/snapshot.ts";
 
@@ -40,6 +42,8 @@ export interface UnitState {
   /** It is being shot at. */
   struck: boolean;
   inside: boolean;
+  /** It clears a structure, from inside or at the door. */
+  clears: boolean;
   /** What is done about the gun of its team, or packed for those without one. */
   gun: Gun;
   /** That gun rests on the edge of something. */
@@ -104,7 +108,10 @@ export class Roster {
         state.z += z;
       }
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
-      if (isInside(packed)) state.inside = true;
+      const role = roleIn(packed);
+      if (role !== Role.None) state.clears = true;
+      // Those who clear one do not hold it.
+      if (isInside(packed) && role !== Role.Inside) state.inside = true;
       if (hasTarget(packed)) state.firedAt = tick;
       if (isWorking(packed)) state.busyAt = tick;
     }
@@ -179,6 +186,7 @@ export class Roster {
       pinned: false,
       struck: false,
       inside: false,
+      clears: false,
       gun: Gun.packed,
       resting: false,
       firing: false,
@@ -200,7 +208,7 @@ function begin(state: UnitState, packed: number, look: number): void {
   state.companion = undefined;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
-  state.struck = state.inside = state.resting = false;
+  state.struck = state.inside = state.clears = state.resting = false;
   state.gun = Gun.packed;
 }
 
@@ -316,6 +324,7 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     case Order.Smoke:
       return "Laying smoke";
     case Order.Attack:
+      if (state.clears) return "Clearing a bunker";
       return state.firing ? "Firing" : "Attacking";
     default:
       if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
