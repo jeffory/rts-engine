@@ -2252,6 +2252,20 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **The player sees it coming.** With the mouse on somebody in a trench the sign says "Will charge" or "Too few to charge". While they run, the line on the card says "Charging a trench", and a sign with an arrow into a trench stands above the squad. The snapshot has order 18 for it, which only their own side is told.
 
+**Two squads still take a trench without any preparation, if they do not attack from far away.** These are two fresh squads against one in a trench, 60 battles each, with grenades:
+
+| Order | Taken | Lost of 16 |
+| --- | --- | --- |
+| Attack, side by side | 0% | 15.2 |
+| Attack, one behind the other | 0% | 14.4 |
+| Move into the trench, side by side | 100% | 4.4 |
+| Move into the trench, one behind the other | 87% | 9.4 |
+| Move to 40 m, then attack, side by side | 100% | 4.6 |
+
+The cause is where an attack stops. It does so as soon as the first of them can shoot, at 52 metres, and there 3 or 4 of the 16 have a target, while 7 of those inside shoot back. At 40 metres all 16 shoot. After about seven seconds those inside have their heads down, and then the rule sends the squads in. So `siege-rifles` holds because the attack stops early, and not because a trench is strong enough against two squads. An order to move does not stop there and gets round it.
+
+It is not the grenades: without those that squads throw by themselves the numbers are the same. To take a move into a held trench for an attack was tried as well (branch `charge-trial-move-order`). It closes that one way, and the last row stays as it is, as does an order to move past the trench. It is left as it is for now. The way to the cause would be attacks that close up until most of them can shoot, together with trenches that are worth more. That changes many battles and is a task of its own.
+
 **Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 97%, and 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 95%.
 
 Left out:
@@ -2262,7 +2276,7 @@ Left out:
 
 Known limits:
 
-- Whoever runs in does not need to prepare anything. Two squads side by side with an order to move into a trench with fresh riflemen take it every time and lose 4.4 of 16, where the attack loses 15.2. To take such a move for an attack was tried, and it closes only that one way. With orders to move to 40 metres and to attack from there they lose 4.6, and with one to move past the trench 5. What makes the attack lose is that it stops at 52 metres, where 4 of the 16 can shoot. At 40 metres all of them can, and that alone keeps one squad down. This is for the project owner to decide.
+- Two squads get round the rule with other orders than an attack from far away, see above.
 - A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 73% of battles and lose 15.2 instead of 11.8.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
 
