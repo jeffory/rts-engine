@@ -14,8 +14,6 @@ pub struct ClearsDef {
     /// who were there.
     hit_percent: i32,
     hit_back_percent: i32,
-    /// How much of its usual damage a shot of those who come in does.
-    harm_percent: i32,
     /// How much of the usual time passes between two shots across a room.
     reload_percent: i32,
     /// What keeps shots through the door off those inside, once they know, and
@@ -49,7 +47,6 @@ pub struct ClearsKind {
     pub least_inside: usize,
     pub hit: i32,
     pub hit_back: i32,
-    pub harm: i32,
     pub reload: i32,
     pub walls: i32,
     pub frame: i32,
@@ -78,7 +75,6 @@ impl ClearsKind {
             def.frame_percent,
         ];
         let sound = shares.iter().all(|share| (0..=100).contains(share))
-            && (0..=1_000).contains(&def.harm_percent)
             && (1..=100).contains(&def.reload_percent)
             && (0..=10_000).contains(&def.surprise_ms);
         if !sound {
@@ -110,7 +106,6 @@ impl ClearsKind {
             least_inside: usize::from(def.least_inside),
             hit: def.hit_percent,
             hit_back: def.hit_back_percent,
-            harm: def.harm_percent,
             reload: def.reload_percent,
             walls: def.walls_percent,
             frame: def.frame_percent,
@@ -128,7 +123,7 @@ mod tests {
     fn clears(surprise_ms: i32, grenade: &str) -> Result<ClearsKind, String> {
         let def = format!(
             r#"{{ "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
-                "harm_percent": 150, "walls_percent": 50, "frame_percent": 75,
+                "walls_percent": 50, "frame_percent": 75,
                 "reload_percent": 40, "surprise_ms": {surprise_ms}{grenade} }}"#
         );
         ClearsKind::new(serde_json::from_str(&def).unwrap())

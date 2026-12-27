@@ -801,7 +801,7 @@ describe("SimModule", () => {
     const sim = await SimModule.create(wasm);
     const kinds = JSON.parse(TEST_FILES.units);
     kinds.squad.clears = {
-      ...{ least_inside: 2, hit_percent: 60, hit_back_percent: 45, harm_percent: 150 },
+      ...{ least_inside: 2, hit_percent: 60, hit_back_percent: 45 },
       ...{ walls_percent: 50, frame_percent: 75, reload_percent: 50, surprise_ms: 900 },
       grenade: {
         ...{ wait_s: 45, fuse_ms: 2000, damage: 10, damage_spread: 5 },

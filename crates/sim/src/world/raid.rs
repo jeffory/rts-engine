@@ -791,7 +791,7 @@ mod tests {
         "suppressible": true, "weapons": [["rifle", 8]], "can_garrison": true, "learns": true,
         "clears": {
             "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
-            "harm_percent": 150, "walls_percent": 50, "frame_percent": 75,
+            "walls_percent": 50, "frame_percent": 75,
             "reload_percent": 40, "surprise_ms": 1000,
             "grenade": {
                 "wait_s": 45, "fuse_ms": 2000, "damage": 70, "damage_spread": 40,
@@ -1119,7 +1119,7 @@ mod tests {
         until(&mut w, 600, |w| raiders(w, wreckers) > 0);
         let chance = |w: &World| {
             let me = members(w, wreckers).find(|e| e.is_raider()).unwrap();
-            w.odds_inside(me, members(w, holders).next().unwrap()).0
+            w.odds_inside(me, members(w, holders).next().unwrap())
         };
         let before = chance(&w);
         assert_eq!(before, 6_000);

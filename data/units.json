@@ -24,10 +24,9 @@
       "least_inside": 4,
       "hit_percent": 95,
       "hit_back_percent": 60,
-      "harm_percent": 170,
       "walls_percent": 50,
       "frame_percent": 75,
-      "reload_percent": 40,
+      "reload_percent": 50,
       "surprise_ms": 900,
       "grenade": {
         "wait_s": 45,

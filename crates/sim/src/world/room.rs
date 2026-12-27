@@ -118,13 +118,12 @@ impl World {
         open.then(|| me.pos + self.stands_at(them) - self.stands_at(me))
     }
 
-    /// The chance to hit somebody there, in 10,000, and how much of its usual
-    /// damage a shot does, in percent.
-    pub(super) fn odds_inside(&self, me: &Entity, them: &Entity) -> (i32, i32) {
+    /// The chance to hit somebody there, in 10,000.
+    pub(super) fn odds_inside(&self, me: &Entity, them: &Entity) -> i32 {
         let attacks = self.attacks_here(me);
         let raider = if attacks { me } else { them };
         let Some(rules) = self.clears_of(usize::from(raider.unit.0)) else {
-            return (0, 100);
+            return 0;
         };
         // Through the door neither side sees everything of the other.
         let kept_off = match (raider.is_raider(), attacks) {
@@ -134,12 +133,8 @@ impl World {
             (false, true) => rules.walls,
             (false, false) => rules.frame,
         };
-        let (hit, harm) = if attacks {
-            (rules.hit, rules.harm)
-        } else {
-            (rules.hit_back, 100)
-        };
-        (hit * (100 - kept_off) * self.aim_of(me) / 100, harm)
+        let hit = if attacks { rules.hit } else { rules.hit_back };
+        hit * (100 - kept_off) * self.aim_of(me) / 100
     }
 
     /// How long someone waits after a shot if the last one was at somebody in
@@ -156,9 +151,8 @@ impl World {
     /// Fires at somebody in the same room, or through the door.
     pub(super) fn fire_inside(&mut self, i: usize, t: usize, weapon: &Weapon, harm: &mut Harm) {
         let (me, them) = (&self.entities[i], &self.entities[t]);
-        let (chance, share) = self.odds_inside(me, them);
         let (unit, their_unit) = (usize::from(me.unit.0), usize::from(them.unit.0));
-        let chance = self.shaken(unit, chance);
+        let chance = self.shaken(unit, self.odds_inside(me, them));
         let (from, at) = (self.stands_at(me), self.stands_at(them));
         let (by, id) = (me.id, me.weapon.expect("it is firing one"));
         let (effect, weak) = self.harm_from(weapon, them, me.pos);
@@ -177,8 +171,7 @@ impl World {
             weak: weak.filter(|_| hit),
         });
         if hit {
-            let damage = weapon.damage * effect / 100 * share / 100;
-            harm.wounds.push((t, damage));
+            harm.wounds.push((t, weapon.damage * effect / 100));
         }
         harm.frights.push((their_unit, weapon.suppression));
         harm.alarms.push((their_unit, unit, from));
