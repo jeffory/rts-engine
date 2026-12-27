@@ -12,7 +12,10 @@
     "base": "broken_ridge"
   },
   "may_build": [
-    "bunker"
+    "bunker",
+    "low_wall",
+    "wire",
+    "mines"
   ],
   "hold": {
     "player": 0,

@@ -1905,7 +1905,9 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 
 **Without openings to shoot from, nobody goes inside.** Those fields are only for what people fight from, which so far is the bunker. A right-click on any other building is an order to walk there, and none of them does anything yet. The card says so: "So far it only stands in the way."
 
-**A scenario can say what may be built** (`may_build`), which includes what is laid along a line, such as `low_wall`. `hold-the-gap` allows only the bunker, so the defence mode plays as before, and its row has one entry and no groups. Without the list everything may be built. Trenches can always be dug. The simulation refuses the rest, so it is no matter of what the page shows.
+**A scenario can say what may be built** (`may_build`), which includes what is laid along a line, such as `low_wall`. `hold-the-gap` allows the bunker, sandbags, wire and mines, so its row has four entries and no other groups. Without the list everything may be built. Trenches can always be dug. The simulation refuses the rest, so it is no matter of what the page shows.
+
+**In the defence mode everything may be built that helps to dig in, and nothing else (owner).** At first `hold-the-gap` allowed only the bunker, so that the battle stayed as it was. But sandbags, wire and mines were made for just such a battle. The other buildings do nothing yet, and would only stand in the way there. No wave had to change. A scripted player who digs in won 82% before. With 12 mines as well it is 85%, with all three there from the start 75%, and with all three laid by engineers 78%. They cost the engineers time that they otherwise spend in the trench, so they are a choice and no free help. A player who does nothing has none of them.
 
 **A player may have twelve of each kind,** which was the limit for bunkers. Before, all buildings together would have counted. It only keeps the map from filling up while nothing has a price.
 

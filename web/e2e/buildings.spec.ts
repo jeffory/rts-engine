@@ -247,27 +247,55 @@ test("the longest group has room for its names and keys at every size", async ({
   }
 });
 
-test("in the defence mode there is only the bunker to choose", async ({ page }) => {
+test("in the defence mode there is only what helps to dig in", async ({ page }, info) => {
   const problems = await engineers(page, "hold-the-gap");
   await page.keyboard.press("b");
-  expect(await names(page)).toEqual(["Bunker"]);
+  const sizes = [
+    [1920, 1080],
+    [1366, 768],
+  ] as const;
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.rts?.rendered());
+    expect(await names(page)).toEqual(["Bunker", "Sandbags", "Wire", "Minefield"]);
+    await page.screenshot({ path: info.outputPath(`row-${width}.png`) });
+  }
   await expect(row(page).getByRole("button", { name: "Base" })).toBeHidden();
+  await expect(row(page).getByRole("button", { name: "Army" })).toBeHidden();
   await expect(row(page)).not.toContainText("the next", { useInnerText: true });
-  // The key of the sandbags does nothing here, and neither does the order itself.
+  // The key of the command post does nothing here, and neither does the order itself.
+  await page.keyboard.press("1");
+  await expect(lit(page)).toHaveCount(0);
+  expect(await placing(page)).toBe(false);
+  const ordered = (kind: string) =>
+    page.evaluate(async (kind) => {
+      const units = [...(window.rts?.selected() ?? [])];
+      const at_cm: [number, number] = [15_500, 19_000];
+      const towards_cm: [number, number] = [15_500, 15_000];
+      await window.rts?.command(0, { build: { units, kind, at_cm, towards_cm } });
+      await window.rts?.step(1);
+      await window.rts?.rendered();
+      return window.rts?.structures().length;
+    }, kind);
+  expect(await ordered("command_post")).toBe(0);
+  expect(await ordered("barracks")).toBe(0);
+  expect(await ordered("bunker")).toBe(1);
+
   await page.keyboard.press("m");
-  expect(await page.evaluate(() => window.rts?.planning())).toBe(false);
-  const plans = await page.evaluate(async () => {
-    const line_cm: [number, number][] = [
-      [15_000, 19_000],
-      [16_000, 19_000],
-    ];
-    const units = [...(window.rts?.selected() ?? [])];
-    await window.rts?.command(0, { lay_wall: { units, line_cm } });
-    await window.rts?.step(1);
-    await window.rts?.rendered();
-    return window.rts?.trenches().length;
-  });
-  expect(plans).toBe(0);
+  await expect(lit(page)).toHaveText("Sandbags");
+  expect(await page.evaluate(() => window.rts?.planning())).toBe(true);
+  for (const corner of [
+    [140, 196],
+    [150, 196],
+  ] as const) {
+    const { x, y } = await onPage(page, corner);
+    await page.mouse.click(x, y);
+  }
+  await expect(page.locator("#trench")).toContainText("10 m to lay");
+  await page.keyboard.press("Enter");
+  await step(page, 1);
+  const plans = await page.evaluate(() => window.rts?.trenches() ?? []);
+  expect(plans).toMatchObject([{ wall: true, finished: false }]);
   expect(problems).toEqual([]);
 });
 
