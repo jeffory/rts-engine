@@ -30,7 +30,7 @@ describe("the nearest point on a planned trench", () => {
 
 describe("the trench below a click", () => {
   const trench = (id: number, ...sections: Section[]): Trench => {
-    return { id, owner: 0, finished: true, wall: false, percent: 90, sections };
+    return { id, owner: 0, finished: true, wall: false, wire: false, percent: 90, sections };
   };
   const whole = trench(1, section(10.5, 20, "done"), section(11.5, 20, "done"));
   const damaged = trench(2, section(20.5, 20, "done"), section(21.5, 20));
@@ -48,7 +48,7 @@ describe("the trench below a click", () => {
 test("a player has plans to dig and trenches to mend, each at the place of the work", () => {
   const long = Array.from({ length: 160 }, (_, i) => section(i, 20, i < 3 ? "open" : "done"));
   const trench = (id: number, owner: number, finished: boolean): Trench => {
-    return { id, owner, finished, wall: false, percent: 90, sections: long };
+    return { id, owner, finished, wall: false, wire: false, percent: 90, sections: long };
   };
   const all = [trench(1, 0, false), trench(2, 0, true), trench(3, 1, true), trench(4, -1, true)];
   const ours = toDigBy(all, 0);

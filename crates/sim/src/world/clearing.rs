@@ -110,7 +110,7 @@ impl World {
         if !empty {
             self.send_aside();
         }
-        self.ask_to_leave(&self.left_on_walls());
+        self.ask_to_leave(&self.left_on_laid());
     }
 
     /// What goes on at the moment, and what is in its way. Work begins when
@@ -207,14 +207,15 @@ impl World {
 
     /// Whether somebody at a point is in the way there, or would be if they
     /// were wider by `more`. Soldiers can stand where a trench is dug, but not
-    /// where a low wall goes up.
+    /// where a low wall or wire is laid.
     fn is_in_the_way(&self, ground: Ground, kind: UnitKindId, at: Vec2, more: Fx) -> bool {
         let grid = self.grid(kind);
         let room = self.data.unit(kind).radius.max(grid.clear_of()) + more;
         match ground {
             Ground::Site(built, site) => site.distance(self.data.structure(built), at) < room,
             Ground::Trench(sections) => {
-                (grid.has_clearance() || sections.first().is_some_and(Section::is_wall))
+                let laid = sections.first().is_some_and(|s| s.laid().is_some());
+                (grid.has_clearance() || laid)
                     && sections.iter().any(|s| self.is_above(s, grid, at, room))
             }
         }
@@ -243,10 +244,10 @@ impl World {
     }
 
     /// Whether nobody may take up position at a point, because people work
-    /// there, or because it is the top of a low wall.
+    /// there, or because it is the top of a low wall or in wire.
     pub(super) fn is_kept_clear(&self, kind: UnitKindId, at: Vec2) -> bool {
         let more = Fx::from_cm(TO_SPARE_CM);
-        self.is_on_a_wall(at)
+        self.is_on_laid(at)
             || self
                 .grounds()
                 .any(|(_, ground)| self.is_in_the_way(ground, kind, at, more))
@@ -538,7 +539,7 @@ impl World {
             let at = grid.centre(cell);
             let mut work = work.iter();
             !grid.trapped(cell)
-                && !self.is_on_a_wall(at)
+                && !self.is_on_laid(at)
                 && claims.near(at, radius).all(|c| c.tag == e)
                 && !work.any(|&ground| self.is_in_the_way(ground, kind, at, more))
         };

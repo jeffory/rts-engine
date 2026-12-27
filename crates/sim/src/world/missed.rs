@@ -1,5 +1,5 @@
 //! What has changed without a side seeing it: a bunker that has fallen or is
-//! taken, a trench that is mended, a low wall that is flat.
+//! taken, a trench that is mended, a low wall or wire that is flat.
 //!
 //! To refuse an order because of that would tell of it. So whoever cannot see how
 //! something is can send people there. The order is over as soon as somebody on
@@ -150,11 +150,11 @@ impl World {
     }
 
     /// Whether these see how a finished section is. `View` goes by the middle of
-    /// it for damage, and by each cell for how much of a low wall there is.
+    /// it for damage, and by each cell for what is laid there.
     pub(super) fn see_change(&self, eyes: &[Eyes], section: &Section) -> bool {
-        match section.is_wall() {
-            true => self.see_section(eyes, section),
-            false => !self.has_fog() || self.is_looked_at(eyes, section.at),
+        match section.laid() {
+            Some(_) => self.see_section(eyes, section),
+            None => !self.has_fog() || self.is_looked_at(eyes, section.at),
         }
     }
 
@@ -171,12 +171,12 @@ impl World {
         self.trenches[plan].sections[section].be_missed_by(sides);
     }
 
-    /// Changes the ground in a way that can break low walls, and notes which of
-    /// them come down without their owners seeing it.
-    pub(super) fn break_walls(&mut self, change: impl FnOnce(&mut Terrain)) {
+    /// Changes the ground in a way that can break low walls and wire, and notes
+    /// where that happens without their owners seeing it.
+    pub(super) fn break_laid(&mut self, change: impl FnOnce(&mut Terrain)) {
         let mut standing: Vec<(usize, usize)> = Vec::new();
         for (p, plan) in self.trenches.iter().enumerate() {
-            if self.has_fog() && plan.finished && plan.is_wall() && plan.owner.is_some() {
+            if self.has_fog() && plan.finished && plan.laid().is_some() && plan.owner.is_some() {
                 let sections = plan.sections.iter().enumerate();
                 let sections = sections.filter(|(_, s)| s.stands(&self.terrain));
                 standing.extend(sections.map(|(k, _)| (p, k)));
@@ -204,7 +204,7 @@ impl World {
     }
 
     /// Whether a side may still take a section for one that is damaged, or for a
-    /// low wall that stands.
+    /// low wall or wire that stands.
     pub(super) fn has_missed(&self, player: PlayerId, section: &Section) -> bool {
         self.has_fog() && section.missed_by().contains(&player)
     }
@@ -259,6 +259,7 @@ mod tests {
     use crate::testing::battle::*;
     use crate::testing::dark::Thing::{Bunker, Nothing};
     use crate::testing::dark::*;
+    use crate::trench::LineKind;
     use crate::view::View;
     use crate::world::World;
     use alloc::vec;
@@ -645,7 +646,7 @@ mod tests {
         let (mut w, mut view) = dark(Nothing, false);
         let line = [[2_000, 3_050], [2_000 + metres * 100, 3_050]];
         w.terrain.lay_wall(&line);
-        w.note_wall(&line);
+        w.note_laid(LineKind::LowWall, &line);
         w.trenches[0].owner = Some(ME);
         scout(&mut w, &mut view);
         assert_eq!(metres_left(&w, &view), 60 - metres);

@@ -4,16 +4,16 @@
 //! read from the ground, so work can stop, go on later or be undone by a shell
 //! without anything here having to know.
 
-mod low_wall;
+mod laid;
 
-pub use low_wall::lay_out_wall;
+pub use laid::{LineKind, lay_out_laid};
 
 use crate::command::PlayerId;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::terrain::{
-    LAYER_CM, LOW_WALL_CM, PARAPET_CM, Surface, TRENCH_BANK_CM, TRENCH_DEPTH_CM,
-    TRENCH_HALF_WIDTH_CM, Terrain, cell_centre_cm, line_length_cm, nearest_on_line_cm,
+    LAYER_CM, PARAPET_CM, Surface, TRENCH_BANK_CM, TRENCH_DEPTH_CM, TRENCH_HALF_WIDTH_CM, Terrain,
+    cell_centre_cm, line_length_cm, nearest_on_line_cm,
 };
 use alloc::vec::Vec;
 use core::hash::{Hash, Hasher};
@@ -58,13 +58,13 @@ pub struct Section {
     bank: Vec<(u16, u16)>,
     /// Digging done, in metres, since the ground last changed.
     work: Fx,
-    /// It is part of a low wall. That goes up on what is the floor of others.
-    wall: Added<bool>,
+    /// It is part of something that is laid on what is the floor of others.
+    laid: Added<LineKind>,
     /// There was nothing to do here when it was planned, but whoever did that had
     /// not seen it. It counts as open until one of them does. False from then on.
     unseen: Added<bool>,
-    /// Those who have not seen that it was mended, or that it fell if it is a low
-    /// wall and theirs.
+    /// Those who have not seen that it was mended, or that it was broken if it is a
+    /// low wall or wire and theirs.
     missed: Added<Vec<PlayerId>>,
 }
 
@@ -113,7 +113,7 @@ fn lay_out_line(
                 floor: Vec::new(),
                 bank: Vec::new(),
                 work: Fx::ZERO,
-                wall: Added(None),
+                laid: Added(None),
             }
         })
         .collect();
@@ -142,11 +142,8 @@ pub fn percent_dug(terrain: &Terrain, sections: &[Section]) -> i32 {
 
 /// How far each of these has to go down in all, or up.
 pub fn whole_cm(sections: &[Section]) -> i32 {
-    if sections.first().is_some_and(Section::is_wall) {
-        LOW_WALL_CM
-    } else {
-        TRENCH_DEPTH_CM
-    }
+    let laid = sections.first().and_then(Section::laid);
+    laid.map_or(TRENCH_DEPTH_CM, |kind| kind.whole_cm())
 }
 
 /// The same from how far each section still has to go, and how far that is in
@@ -259,9 +256,9 @@ impl DerefMut for Trenches {
 }
 
 impl TrenchPlan {
-    /// It is a low wall.
-    pub fn is_wall(&self) -> bool {
-        self.sections.first().is_some_and(Section::is_wall)
+    /// What it is, if it is no trench.
+    pub fn laid(&self) -> Option<LineKind> {
+        self.sections.first().and_then(Section::laid)
     }
 
     /// Whether there is anything to dig.
@@ -300,10 +297,10 @@ impl Section {
     }
 
     /// The same, but 0 once it is done and at least 1 before that. Nothing where
-    /// nobody can dig. For a wall it is how far that has to go up.
+    /// nobody can dig. For what is laid it is how far that has to go up.
     pub fn to_dig_cm(&self, terrain: &Terrain) -> Option<i32> {
-        if self.is_wall() {
-            return self.missing_cm(terrain).filter(|_| self.valid);
+        if let Some(kind) = self.laid() {
+            return self.missing_cm(kind, terrain).filter(|_| self.valid);
         }
         let left = || self.left_cm(terrain).max(1);
         let to_dig = |done: bool| if done { 0 } else { left() };
@@ -336,7 +333,7 @@ impl Section {
     /// there may be something to do.
     pub fn find_out(&mut self, terrain: &Terrain) {
         self.unseen = Added(Some(false));
-        if !self.is_wall() {
+        if self.laid().is_none() {
             self.valid = self.is_on_map(terrain) && self.is_earth(terrain);
         }
         if self.is_open(terrain) {
@@ -372,8 +369,8 @@ impl Section {
     /// Whether it is trench everywhere, and nowhere much too shallow. Shells
     /// throw earth into trenches, and a little of that is no damage.
     pub fn is_done(&self, terrain: &Terrain) -> bool {
-        if self.is_wall() {
-            return self.missing_cm(terrain).is_none_or(|left| left == 0);
+        if let Some(kind) = self.laid() {
+            return self.missing_cm(kind, terrain).is_none_or(|left| left == 0);
         }
         self.is_dug(terrain)
     }
@@ -392,7 +389,7 @@ impl Section {
         if self.is_unseen() {
             return true;
         }
-        if self.is_wall() {
+        if self.laid().is_some() {
             return self.to_dig_cm(terrain).is_some_and(|left| left > 0);
         }
         self.valid && !self.is_dug(terrain) && !self.is_built_over(terrain)
@@ -412,14 +409,14 @@ impl Section {
         others: impl Fn(&Terrain, (u16, u16)) -> bool,
     ) -> bool {
         self.work += amount;
-        let step = Fx::from_cm(if self.is_wall() { LAYER_CM } else { STEP_CM });
+        let laid = self.laid();
+        let step = Fx::from_cm(laid.map_or(STEP_CM, |_| LAYER_CM));
         let mut changed = false;
         while self.work >= step && self.is_open(terrain) {
             self.work -= step;
-            if self.is_wall() {
-                self.raise(terrain);
-            } else {
-                self.deepen(terrain, &others);
+            match laid {
+                Some(kind) => self.raise(kind, terrain),
+                None => self.deepen(terrain, &others),
             }
             changed = true;
         }
@@ -438,7 +435,7 @@ impl Section {
         };
         for &(x, z) in &self.floor {
             let (x, z) = (usize::from(x), usize::from(z));
-            terrain.clear_wall(x, z);
+            terrain.clear_laid(x, z);
             // What is trench already stays one, for its timber and for those
             // who are in there.
             let surface = match terrain.surface(x, z) {
@@ -464,7 +461,8 @@ impl Section {
                 let height = terrain
                     .height_cm(x, z)
                     .max(terrain.original_cm(x, z) + bank);
-                terrain.move_earth(x, z, height, Surface::Spoil);
+                let on_top = there.coils().map(|_| there);
+                terrain.move_earth(x, z, height, on_top.unwrap_or(Surface::Spoil));
             }
         }
     }

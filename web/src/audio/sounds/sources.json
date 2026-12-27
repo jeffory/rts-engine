@@ -270,6 +270,36 @@
       "seconds": 10,
       "seed": 8202,
       "prompt": "Constant strong hiss of pressurised gas escaping from a narrow metal nozzle. Dense airy hiss, the same level from beginning to end. No bang, no rumble, no voices, no music."
+    },
+    "e-sandbag-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "Six heavy sandbags are laid down one after another, with pauses. Each is a dull heavy thud of packed sand in coarse cloth, with a short rustle. Dry, outdoors, close. No voices, no footsteps."
+    },
+    "p-stake-1": {
+      "model": "Pika SFX",
+      "seconds": 8,
+      "seed": 8101,
+      "prompt": "Six slow separate blows of a sledgehammer driving a steel stake into hard dry ground, with clear gaps. Dull ringing metal strike with an earthy thud. Outdoors, dry. No voices."
+    },
+    "e-wire-unroll-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 10,
+      "influence": 0.5,
+      "prompt": "A coil of barbed wire is pulled out across dry ground in four separate pulls, with pauses. Springy thin steel wire scrapes, twangs and jingles. Outdoors, dry, close. No voices."
+    },
+    "e-wire-rattle-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Somebody pushes through a barbed wire fence, four separate times with pauses. Loose thin steel wire rattles and scrapes, cloth catches on the barbs. Outdoors, dry, close. No voices, no footsteps."
+    },
+    "e-wire-crush-2": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "A steel plate slowly crushes a coil of barbed wire, three separate times with pauses. Many thin wires creak, twang and snap one after another, wooden posts break. No crash, no engine, no voices."
     }
   },
   "sounds": {
@@ -854,6 +884,102 @@
       "from": 5.167,
       "seconds": 0.5,
       "loud": -23
+    },
+    "sandbag-1": {
+      "take": "e-sandbag-1",
+      "from": 0.446,
+      "seconds": 1,
+      "loud": -22
+    },
+    "sandbag-2": {
+      "take": "e-sandbag-1",
+      "from": 2.889,
+      "seconds": 1,
+      "loud": -22
+    },
+    "sandbag-3": {
+      "take": "e-sandbag-1",
+      "from": 5.08,
+      "seconds": 1,
+      "loud": -22
+    },
+    "sandbag-4": {
+      "take": "e-sandbag-1",
+      "from": 9.159,
+      "seconds": 0.7,
+      "loud": -22
+    },
+    "stake-1": {
+      "take": "p-stake-1",
+      "from": 4.213,
+      "seconds": 0.35,
+      "loud": -26
+    },
+    "stake-2": {
+      "take": "p-stake-1",
+      "from": 5.381,
+      "seconds": 0.35,
+      "loud": -26
+    },
+    "stake-3": {
+      "take": "p-stake-1",
+      "from": 0.051,
+      "seconds": 0.35,
+      "loud": -26
+    },
+    "stake-4": {
+      "take": "p-stake-1",
+      "from": 1.213,
+      "seconds": 0.35,
+      "loud": -26
+    },
+    "wire-unroll-1": {
+      "take": "e-wire-unroll-1",
+      "from": 2.696,
+      "seconds": 1.8,
+      "loud": -22
+    },
+    "wire-unroll-2": {
+      "take": "e-wire-unroll-1",
+      "from": 0.57,
+      "seconds": 1.1,
+      "loud": -22
+    },
+    "wire-rattle-1": {
+      "take": "e-wire-rattle-1",
+      "from": 0.257,
+      "seconds": 1.1,
+      "loud": -22
+    },
+    "wire-rattle-2": {
+      "take": "e-wire-rattle-1",
+      "from": 2.853,
+      "seconds": 1,
+      "loud": -22
+    },
+    "wire-rattle-3": {
+      "take": "e-wire-rattle-1",
+      "from": 4.745,
+      "seconds": 1.2,
+      "loud": -22
+    },
+    "wire-crush-1": {
+      "take": "e-wire-crush-2",
+      "from": 3.413,
+      "seconds": 1.3,
+      "loud": -21
+    },
+    "wire-crush-2": {
+      "take": "e-wire-crush-2",
+      "from": 1.755,
+      "seconds": 1.5,
+      "loud": -21
+    },
+    "wire-crush-3": {
+      "take": "e-wire-crush-2",
+      "from": 4.849,
+      "seconds": 1.4,
+      "loud": -21
     }
   },
   "loops": {

@@ -101,6 +101,8 @@ export function createDebugApi(
     /** The order that is being drawn with the mouse, if there is one. */
     march: () => view.commands.march,
     heightAt: (x: number, z: number) => view.ground.heightAt(x, z),
+    /** One of `Surface`, as the player last saw it. */
+    surfaceAt: (x: number, z: number) => view.ground.surfaceAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
     onPage: (x: number, z: number) => view.onPage(x, z),
     select: (units: number[]) => player.selection.replace(units),

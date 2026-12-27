@@ -99,7 +99,7 @@ impl World {
         let grid = self.grid(unit.kind);
         let open = |&&(_, t): &&(Fx, usize)| {
             let them = &self.entities[t];
-            self.reaches(me, them) || self.sees(grid, me.pos, self.approach(me, them))
+            self.reaches(me, them) || self.gets_at(grid, me.pos, self.approach(me, them))
         };
         best.iter().find(open).map(|&(_, t)| t)
     }

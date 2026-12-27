@@ -73,6 +73,7 @@ export class Sound {
       (loop, x, z, speed) => {
         if (this.#counting && this.#ear.listen(x, z)) this.#loops.add(loop, this.#ear, speed);
       },
+      (x, z) => view.ground.surfaceAt(x, z),
     );
     this.#smoke = new SmokeCues(
       (sound, x, z) => this.#say(sound, x, z, 0, 1),

@@ -1,0 +1,100 @@
+{
+  "name": "wire-crossed",
+  "seed": 1,
+  "ticks": 1900,
+  "truce": true,
+  "map": {
+    "size_m": 128
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [6400, 7400]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [7200, 2000]
+    },
+    {
+      "player": 1,
+      "kind": "light_vehicle",
+      "at_cm": [6400, 2000]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [5600, 3500]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 1,
+      "player": 0,
+      "action": {
+        "lay_wire": {
+          "units": [0],
+          "line_cm": [
+            [4400, 6400],
+            [8400, 6400]
+          ]
+        }
+      }
+    },
+    {
+      "tick": 1100,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [1],
+          "to_cm": [7200, 10500]
+        }
+      }
+    },
+    {
+      "tick": 1100,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [2],
+          "to_cm": [6400, 10500]
+        }
+      }
+    },
+    {
+      "tick": 1100,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [3],
+          "to_cm": [5600, 10500]
+        }
+      }
+    }
+  ],
+  "assertions": [
+    "all_idle",
+    {
+      "units_near": {
+        "units": [1],
+        "at_cm": [7200, 10500],
+        "radius_cm": 500
+      }
+    },
+    {
+      "units_near": {
+        "units": [2],
+        "at_cm": [6400, 10500],
+        "radius_cm": 500
+      }
+    },
+    {
+      "units_near": {
+        "units": [3],
+        "at_cm": [5600, 10500],
+        "radius_cm": 500
+      }
+    }
+  ]
+}

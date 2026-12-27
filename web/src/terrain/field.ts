@@ -104,6 +104,13 @@ export class TerrainField {
     return areas;
   }
 
+  /** What the ground is at a point, if that is on the map. */
+  surfaceAt(x: number, z: number): number | undefined {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)];
+    const inside = cx >= 0 && cz >= 0 && cx < this.size && cz < this.size;
+    return inside ? this.surface[this.index(cx, cz)] : undefined;
+  }
+
   /** For tests that put a map together by hand. */
   findWalls(): void {
     this.#walls.update(this, [{ x0: 0, z0: 0, x1: this.size, z1: this.size }]);

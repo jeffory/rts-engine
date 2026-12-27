@@ -1,63 +1,135 @@
-//! A low wall as line work. It is planned, given up and gone on with like a
-//! trench, but it goes up instead of down. It gives way to everything else: it
-//! leaves out what is there, and whoever digs or builds there later takes it
-//! away.
+//! What is laid on the ground along a line: low walls and wire. It is planned,
+//! given up and gone on with like a trench, but it goes up instead of down. It
+//! gives way to everything else: it leaves out what is there, and whoever digs or
+//! builds there later takes it away.
 
 use super::{Section, lay_out_line, shorten};
 use crate::hash::Added;
-use crate::terrain::{LAYER_CM, Terrain, WHOLE, cells_along};
+use crate::terrain::{COILS, LAYER_CM, Terrain, WHOLE, WIRE_HALF_WIDTH_CM, cells_along};
 use alloc::vec::Vec;
+use core::hash::{Hash, Hasher};
 
-/// Cuts a line into sections of a wall, but only as many metres as may be built.
-pub fn lay_out_wall(terrain: &Terrain, line_cm: &[[i32; 2]], most_m: i32) -> Vec<Section> {
-    let line = shorten(terrain, line_cm, most_m.max(0) * 100);
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum LineKind {
+    LowWall = 1,
+    Wire = 2,
+}
+
+/// Replays from when there were only low walls stay valid.
+impl Hash for LineKind {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u8(*self as u8);
+    }
+}
+
+impl LineKind {
+    pub const ALL: [LineKind; 2] = [LineKind::LowWall, LineKind::Wire];
+
+    /// What it is called in `data/works.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            LineKind::LowWall => "low_wall",
+            LineKind::Wire => "wire",
+        }
+    }
+
+    /// The steps in which it is laid.
+    fn layers(self) -> u8 {
+        match self {
+            LineKind::LowWall => WHOLE,
+            LineKind::Wire => COILS,
+        }
+    }
+
+    /// The work on one section. For wire that is not how high it gets.
+    pub fn whole_cm(self) -> i32 {
+        i32::from(self.layers()) * LAYER_CM
+    }
+}
+
+/// Cuts a line into sections, but only as many metres as may be laid.
+pub fn lay_out_laid(
+    terrain: &Terrain,
+    kind: LineKind,
+    line_cm: &[[i32; 2]],
+    most_m: i32,
+) -> Vec<Section> {
+    let line = &shorten(terrain, line_cm, most_m.max(0) * 100)[..];
     if most_m <= 0 {
         return Vec::new();
     }
-    let mut cells = cells_along(&line);
+    let mut cells = match kind {
+        LineKind::LowWall => cells_along(line),
+        LineKind::Wire => terrain.cells_around(line, WIRE_HALF_WIDTH_CM).collect(),
+    };
     cells.retain(|&(x, z)| x < terrain.size() && z < terrain.size());
     cells.sort_unstable();
     cells.dedup();
-    let mut sections = lay_out_line(terrain, &line, cells.into_iter(), |section, cell, _| {
-        section.floor.push(cell);
+    let cells = cells.into_iter();
+    let mut sections = lay_out_line(terrain, line, cells, |section, cell, distance| {
+        if kind == LineKind::LowWall || distance <= WIRE_HALF_WIDTH_CM {
+            section.floor.push(cell);
+        }
     });
-    sections.iter_mut().for_each(|s| s.wall = Added(Some(true)));
+    sections.iter_mut().for_each(|s| s.laid = Added(Some(kind)));
     sections.retain(|s| !s.floor.is_empty());
     sections
 }
 
 impl Section {
-    pub fn is_wall(&self) -> bool {
-        self.wall.0.is_some()
+    /// What it is part of, if that is no trench.
+    pub fn laid(&self) -> Option<LineKind> {
+        self.laid.0
     }
 
     /// Layers that are missing in each cell that can have some.
-    fn missing(&self, terrain: &Terrain) -> impl Iterator<Item = u8> {
+    fn missing(&self, kind: LineKind, terrain: &Terrain) -> impl Iterator<Item = u8> {
         let cells = self.floor.iter().map(|&(x, z)| (x.into(), z.into()));
-        let cells = cells.filter(|&(x, z)| terrain.takes_wall(x, z));
-        cells.map(|(x, z)| WHOLE - terrain.surface(x, z).low_wall().map_or(0, |w| w.layers))
+        let cells = cells.filter(move |&(x, z)| match kind {
+            LineKind::LowWall => terrain.takes_wall(x, z),
+            LineKind::Wire => terrain.takes_wire(x, z),
+        });
+        cells.map(move |(x, z)| kind.layers() - layers_in(kind, terrain, x, z))
     }
 
-    pub(super) fn missing_cm(&self, terrain: &Terrain) -> Option<i32> {
-        self.missing(terrain).max().map(|n| i32::from(n) * LAYER_CM)
+    pub(super) fn missing_cm(&self, kind: LineKind, terrain: &Terrain) -> Option<i32> {
+        let missing = self.missing(kind, terrain).max();
+        missing.map(|n| i32::from(n) * LAYER_CM)
     }
 
-    /// Whether any sandbags of it are there.
+    /// Whether anything of what was laid here is there.
     pub fn stands(&self, terrain: &Terrain) -> bool {
-        self.valid && self.missing(terrain).any(|missing| missing < WHOLE)
+        let stands = |kind: LineKind| {
+            let mut missing = self.missing(kind, terrain);
+            missing.any(|missing| missing < kind.layers())
+        };
+        self.valid && self.laid().is_some_and(stands)
     }
 
     /// Lays one more layer where the fewest are.
-    pub(super) fn raise(&self, terrain: &mut Terrain) {
-        let most = self.missing(terrain).max();
+    pub(super) fn raise(&self, kind: LineKind, terrain: &mut Terrain) {
+        let most = self.missing(kind, terrain).max();
         for &(x, z) in &self.floor {
             let (x, z) = (x.into(), z.into());
-            let layers = terrain.surface(x, z).low_wall().map_or(0, |w| w.layers);
-            if most == Some(WHOLE - layers) {
-                terrain.add_layer(x, z);
+            if most != Some(kind.layers() - layers_in(kind, terrain, x, z)) {
+                continue;
+            }
+            match kind {
+                LineKind::LowWall => terrain.add_layer(x, z),
+                LineKind::Wire => terrain.add_coil(x, z),
             }
         }
     }
+}
+
+fn layers_in(kind: LineKind, terrain: &Terrain, x: usize, z: usize) -> u8 {
+    let surface = terrain.surface(x, z);
+    let layers = match kind {
+        LineKind::LowWall => surface.low_wall().map(|w| w.layers),
+        LineKind::Wire => surface.coils(),
+    };
+    layers.unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -81,7 +153,11 @@ mod tests {
     }
 
     fn wall(terrain: &Terrain, line_cm: &[[i32; 2]]) -> TrenchPlan {
-        plan(lay_out_wall(terrain, line_cm, 120))
+        plan(lay_out_laid(terrain, LineKind::LowWall, line_cm, 120))
+    }
+
+    fn wire(terrain: &Terrain, line_cm: &[[i32; 2]]) -> TrenchPlan {
+        plan(lay_out_laid(terrain, LineKind::Wire, line_cm, 120))
     }
 
     fn trench(terrain: &Terrain, line_cm: &[[i32; 2]]) -> TrenchPlan {
@@ -110,7 +186,7 @@ mod tests {
     fn it_has_a_section_for_every_metre_and_every_cell_is_in_one_of_them() {
         for line in [&LINE[..], &LEVEL, &[[1_000, 1_000], [4_000, 4_000]]] {
             let terrain = Terrain::flat(64);
-            let sections = lay_out_wall(&terrain, line, 120);
+            let sections = wall(&terrain, line).sections;
             assert_eq!(sections.len(), lay_out(&terrain, line).len());
             let mut cells: Vec<_> = sections.iter().flat_map(|s| s.floor.clone()).collect();
             cells.sort_unstable();
@@ -121,19 +197,22 @@ mod tests {
             all.sort_unstable();
             let all = all.iter().map(|&(x, z)| (x as u16, z as u16));
             assert!(all.eq(cells), "none left out");
-            assert!(sections.iter().all(|s| s.is_wall() && s.valid));
+            let is_wall = |s: &Section| s.laid() == Some(LineKind::LowWall);
+            assert!(sections.iter().all(|s| is_wall(s) && s.valid));
         }
-        assert!(!lay_out(&Terrain::flat(64), &LEVEL)[0].is_wall());
+        assert_eq!(lay_out(&Terrain::flat(64), &LEVEL)[0].laid(), None);
     }
 
     #[test]
     fn it_ends_where_the_player_has_no_more_to_build_with() {
         let terrain = Terrain::flat(64);
-        let sections = lay_out_wall(&terrain, &LEVEL, 15);
-        assert_eq!(sections.len(), 15);
-        assert_eq!(sections[14].at.to_cm(), [2_450, 3_050]);
-        assert!(lay_out_wall(&terrain, &LEVEL, 0).is_empty());
-        assert!(lay_out_wall(&terrain, &[], 10).is_empty());
+        for kind in LineKind::ALL {
+            let sections = lay_out_laid(&terrain, kind, &LEVEL, 15);
+            assert_eq!(sections.len(), 15);
+            assert_eq!(sections[14].at.to_cm(), [2_450, 3_050]);
+            assert!(lay_out_laid(&terrain, kind, &LEVEL, 0).is_empty());
+            assert!(lay_out_laid(&terrain, kind, &[], 10).is_empty());
+        }
     }
 
     #[test]
@@ -257,5 +336,67 @@ mod tests {
             assert!(work(&mut terrain, &mut plans, 30), "round {round}");
             assert!((10..50).all(|x| layers(&terrain, x, 30) == WHOLE));
         }
+    }
+
+    #[test]
+    fn wire_covers_all_cells_beside_its_line_and_comes_in_two_steps() {
+        for line in [&LINE[..], &[[1_000, 3_000], [5_000, 3_000]]] {
+            let mut terrain = Terrain::flat(64);
+            let mut laid = terrain.clone();
+            laid.lay_wire(line);
+            let mut plans = [wire(&terrain, line)];
+            let count = plans[0].sections.len();
+            assert_eq!(count, lay_out(&terrain, line).len());
+            for section in 0..count {
+                dig(&mut plans, 0, section, &mut terrain, Fx::from_cm(30));
+            }
+            assert_eq!(percent_dug(&terrain, &plans[0].sections), 50);
+            assert!(plans[0].sections.iter().all(|s| s.stands(&terrain)));
+            assert!(work(&mut terrain, &mut plans, 30));
+            for (x, z) in (0..64).flat_map(|z| (0..64).map(move |x| (x, z))) {
+                assert_eq!(terrain.surface(x, z), laid.surface(x, z), "{x}, {z}");
+            }
+        }
+    }
+
+    #[test]
+    fn whatever_is_made_across_wire_takes_its_place_and_comes_to_an_end() {
+        let across = [[3_050, 2_000], [3_050, 4_000]];
+        let level = [[1_000, 3_000], [5_000, 3_000]];
+        for at_once in [false, true] {
+            let mut terrain = Terrain::flat(64);
+            let sections = wire(&terrain, &level).sections;
+            let mut plans = [
+                plan(sections),
+                wall(&terrain, &across),
+                trench(&terrain, &[[4_000, 2_000], [4_000, 4_000]]),
+            ];
+            if !at_once {
+                assert!(work(&mut terrain, &mut plans[..1], 20));
+            }
+            assert!(work(&mut terrain, &mut plans, 20), "{at_once}");
+            assert_eq!(layers(&terrain, 30, 30), WHOLE);
+            assert_eq!(terrain.surface(40, 30), Surface::Trench);
+            assert_eq!(terrain.height_cm(40, 30), -TRENCH_DEPTH_CM);
+            for x in [12, 29, 31, 45] {
+                assert!(terrain.surface(x, 30).is_wire(), "{at_once} {x}");
+            }
+            // The bank is there too, with the wire on top.
+            assert!(terrain.surface(38, 30).is_wire());
+            assert!(terrain.height_cm(38, 30) > 60);
+        }
+    }
+
+    #[test]
+    fn wire_that_was_broken_can_be_mended() {
+        let mut terrain = Terrain::flat(64);
+        let mut plans = [wire(&terrain, &[[1_000, 3_000], [5_000, 3_000]])];
+        assert!(work(&mut terrain, &mut plans, 30));
+        terrain.explode(Vec2::from_cm([2_000, 3_000]), 180, 55);
+        (28..32).for_each(|x| assert!(terrain.flatten(x, 30)));
+        assert!(!plans[0].sections[20].stands(&terrain) || terrain.surface(30, 29).is_wire());
+        assert!(plans[0].needs_work(&terrain));
+        assert!(work(&mut terrain, &mut plans, 30));
+        assert!((10..50).all(|x| terrain.surface(x, 30).is_wire()));
     }
 }

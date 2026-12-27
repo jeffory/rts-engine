@@ -196,6 +196,7 @@ mod tests {
     use crate::testing::battle::*;
     use crate::testing::dark::Thing::{Bunker, LowWall, Nothing, Rubble, Trench, Wreck};
     use crate::testing::dark::*;
+    use crate::trench::LineKind;
     use crate::view::View;
     use crate::world::World;
     use alloc::format;
@@ -373,7 +374,9 @@ mod tests {
                 assert!(w.trenches().is_empty(), "{thing:?} {all}");
                 // The wall of somebody else is none of theirs.
                 if thing == LowWall && all {
-                    assert_eq!(w.wall_left_m(ME, w.terrain()), w.most_wall_m());
+                    let kind = LineKind::LowWall;
+                    let left = w.laid_left_m(ME, kind, w.terrain());
+                    assert_eq!(left, w.most_laid_m(kind));
                 }
             }
         }

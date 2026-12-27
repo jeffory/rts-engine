@@ -679,7 +679,7 @@ Known limits:
 
 **A shot begins within 6 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
 
-**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 96 files have 1.8 MB in all, and are loaded once the battle is on the screen.
+**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 112 files have 2.0 MB in all, and are loaded once the battle is on the screen.
 
 **Loops hide their seam in the file.** MP3 adds silence at both ends. Each loop file therefore has 0.1 seconds more on either side than is played. Every loop runs twice, half a round apart, once for each ear, so it is wide without a second channel.
 
@@ -1721,7 +1721,7 @@ Engineers lay them on command. The entry in the row for buildings is not there y
 
 **It is part of the ground, not a structure.** The surface of a cell says how many of its three layers are left and whether something has hit it (`terrain/low_wall.rs`). So cover, ways, craters and fog of war know about it without a rule of their own: a wall is seen, remembered and forgotten like a crater. As a structure it would have needed health, an owner and a place in every one of those.
 
-**It is planned and laid like a trench.** It is a line cut into metres, and what is done is read from the ground. So several squads can work on it, it can be given up and gone on with, and damage can be mended by those who mend trenches. Both are the same kind of plan with the same numbers (`trench/low_wall.rs`). A kind of plan of its own would have meant every order, every ring and every rule about going on by themselves twice. It also means that engineers who have finished a wall go on to an unfinished trench nearby.
+**It is planned and laid like a trench.** It is a line cut into metres, and what is done is read from the ground. So several squads can work on it, it can be given up and gone on with, and damage can be mended by those who mend trenches. Both are the same kind of plan with the same numbers (`trench/laid.rs`). A kind of plan of its own would have meant every order, every ring and every rule about going on by themselves twice. It also means that engineers who have finished a wall go on to an unfinished trench nearby.
 
 **A wall gives way to everything else.** That is the only rule for lines that cross. A wall leaves out rock, ruins, trenches, bunkers and wrecks, and goes on behind them. Whoever digs a trench or puts up a bunker where a wall stands takes it away there. The bank of a trench is not thrown over it. Nothing has to wait for anything else, and no trench is ever blocked by sandbags. The opposite, a trench that ends at a wall, would leave a gap in the better cover of the two.
 
@@ -1752,6 +1752,46 @@ Engineers lay them on command. The entry in the row for buildings is not there y
 **The ground is drawn, and driven on, without the wall.** People climb over the bags as they lie there. Before that the whole ground rose beside a wall, and those behind it stood on a slope that nobody could see.
 
 **Behind a wall soldiers kneel to shoot, and nobody lies down.** On their knees the weapon is just above it. A second row shoots over the first on its feet, until it is shot at. The pinned get down behind the wall and along it, and come up for a second whenever the simulation has them fire. They used to lie flat with their rifles in the bags. The simulation knows nothing of all this: for it they are as safe as before.
+
+**They thud.** Each engineer who lays bags is heard stroke by stroke, like those who dig. So is a vehicle that drives onto flattened ones.
+
+## Wire
+
+Engineers lay it on command, and here too the entry in the row is still missing. A map can have some from the beginning (`wires`).
+
+**Wire costs time and stops nobody.** People and creatures cross it at a quarter of their speed, those of the own side as well. It is 2 m deep, so a rifleman needs about two seconds instead of half of one, and a creature one. It gives no cover, and shots and sight pass through it. The project owner chose coils on stakes from a page that had other kinds too.
+
+**What crossing does belongs to the way somebody moves** (`wire_speed_percent` in `movement.json`). It is 25 for people and creatures. It is 100 for tanks, which flatten it as they flatten sandbags. It is 0 for wheels, which means that they never enter it and go round. The code names no unit.
+
+**Ways count the lost time.** A cell with wire is as slow as it is dear to the search for ways, so nobody needs a rule about when to go round. Whoever has a short way round takes it, and the others go through. Shortcuts between the points of a way do not cut across wire, or they would undo that choice.
+
+**A gap draws nearly all creatures, and nowhere do they stand still.** 48 of them ran at people behind wire across the whole field. Without it the last one was past it after 143 ticks, with it after 209, and with a gap of 8 m after 173. Only 4 of the 48 went through the wire then. The longest that one of them made no headway was two seconds, in the crowd. So it pays to leave a gap in front of a machine gun, but it holds up fewer: two packs against a rifle squad and a machine gun in a trench lose 45% of 240 battles without wire, 90% with a closed line and 60% with a gap.
+
+**Creatures who rest in front of wire run at those behind it.** They only look for prey that they can run at in a straight line, and wire bends every line. So people stood 20 m behind it and were left alone. For this one question wire now counts as open ground.
+
+**A side may have 60 m, and a squad lays that in 69 seconds.** The wall has 120 m and needs 145. 60 m are one line in front of a trench with three squads, or two that are too short to matter. These are 240 battles each, with one line 15 m ahead of a trench:
+
+| Attackers and defenders | without | with 60 m |
+| --- | --- | --- |
+| 2 packs, 2 units | 45% | 90% |
+| 3 packs, 2 units | 0% | 0% |
+| 3 packs, 3 units | 75% | 98% |
+| 4 packs, 3 units | 0% | 9% |
+| 6 rifle squads, 2 units | 88% | 90% |
+| 7 rifle squads, 2 units | 30% | 35%, and 39% at 30 m ahead |
+| 8 rifle squads, 2 units | 8% | 8%, and 9% at 30 m ahead |
+
+So it turns a fight that could go either way, and wins none that is lost. Against people who shoot it is worth little, because they have no need to come close. 40 m would do the same against the creatures. With 80 m there is room for two lines as wide as the trench, and then the first and the third of these battles were won 60 times out of 60.
+
+**It is part of the ground and planned like a wall,** so all of the chapter above holds for it: several squads, mending, the limit, what nobody has seen, and that it gives way to trenches, bunkers and rock. Where sandbags stand there is none either. `world/laying.rs` has the rules for both, and what differs is in `LineKind`. It is laid in two steps, stakes with a first coil and then the rest. Only finished wire catches anybody.
+
+**Engineers stand 2 m beside the line,** and nobody is sent into it. Whoever comes to a stop there climbs out.
+
+**One place says what the players of a scenario may lay** (`may_lay`). Walls ask it as well.
+
+**It rattles, but not once for each creature.** Whoever climbs through is heard as they enter and every 0.9 seconds. 36 of them who cross together do so more than 36 times. The mixer plays at most two at once and one every 0.4 seconds, so fewer than six are heard. A vehicle is heard once as it drives onto the wire that it flattens, and again if it comes back over it.
+
+**The coils are copies of a few shapes,** made together with the ground like the sandbags, from nothing but the cells. So wire that was broken out of sight stands there as it was last seen. A browser test looks at that for wire and sandbags, with the scenario `broken-unseen`.
 
 ## Whoever is cut off
 

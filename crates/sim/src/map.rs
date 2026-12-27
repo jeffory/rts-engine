@@ -26,6 +26,8 @@ pub struct MapDef {
     pub trenches: Vec<Line>,
     /// The same for low walls. Those give way to the trenches.
     pub low_walls: Unhashed<Vec<Line>>,
+    /// And for wire, which gives way to the walls too.
+    pub wires: Unhashed<Vec<Line>>,
 }
 
 /// Gentle rolling ground, with grass in patches.
@@ -104,6 +106,9 @@ impl MapDef {
         for line in self.all_low_walls(maps) {
             terrain.lay_wall(line);
         }
+        for line in self.all_wires(maps) {
+            terrain.lay_wire(line);
+        }
         Ok(terrain)
     }
 
@@ -120,6 +125,13 @@ impl MapDef {
         maps: &'a BTreeMap<String, MapDef>,
     ) -> impl Iterator<Item = &'a Line> {
         self.with_base(maps).flat_map(|map| &map.low_walls.0)
+    }
+
+    pub fn all_wires<'a>(
+        &'a self,
+        maps: &'a BTreeMap<String, MapDef>,
+    ) -> impl Iterator<Item = &'a Line> {
+        self.with_base(maps).flat_map(|map| &map.wires.0)
     }
 
     fn with_base<'a>(

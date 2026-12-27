@@ -244,6 +244,14 @@ impl World {
         (to - from).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear(grid, from, to)
     }
 
+    /// Whether someone who runs at an enemy gets there, through wire if need be.
+    /// Otherwise they would stand in front of it and be shot.
+    pub(super) fn gets_at(&self, grid: &NavGrid, from: Vec2, to: Vec2) -> bool {
+        let distance = (to - from).length();
+        let may_climb = distance <= Fx::from_cm(STRAIGHT_CLIMB_CM);
+        distance <= Fx::from_cm(STRAIGHT_CM) && grid.straight_over_wire(from, to, may_climb)
+    }
+
     /// Whether someone can simply walk to their place, the way they mean to go.
     fn sees_place(&self, grid: &NavGrid, e: &Entity, place: Vec2) -> bool {
         (place - e.pos).length() <= Fx::from_cm(STRAIGHT_CM) && self.clear_for(grid, e, place)

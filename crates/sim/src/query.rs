@@ -5,7 +5,7 @@ use crate::fx::{Fx, Vec2};
 use crate::smoke::Cloud;
 use crate::structure::{Site, Structure};
 use crate::terrain::Terrain;
-use crate::trench::{Section, lay_out, lay_out_wall, percent, percent_dug, whole_cm};
+use crate::trench::{LineKind, Section, lay_out, lay_out_laid, percent, percent_dug, whole_cm};
 use crate::view::View;
 use crate::world::{
     Entity, Firing, Laying, Obstacle, Outcome, Route, SmokePlan, Verdict, World, way_towards,
@@ -29,6 +29,11 @@ pub enum Query {
     /// The same for a low wall, as far as the player may have one. Before that
     /// come the metres that they can still plan, and how many a side may have.
     WallPreview {
+        player: PlayerId,
+        line_cm: Vec<[i32; 2]>,
+    },
+    /// And for wire.
+    WirePreview {
         player: PlayerId,
         line_cm: Vec<[i32; 2]>,
     },
@@ -112,8 +117,14 @@ pub enum Query {
     OpenTo { units: Vec<UnitId> },
 }
 
-/// Marks a low wall among the trenches.
-const WALL: i32 = 2;
+/// Marks what is laid among the trenches.
+fn mark(laid: Option<LineKind>) -> i32 {
+    match laid {
+        None => 0,
+        Some(LineKind::LowWall) => 2,
+        Some(LineKind::Wire) => 4,
+    }
+}
 
 /// The largest reach of `Query::Cover`, in metres.
 const MOST_REACH: i32 = 40;
@@ -138,11 +149,15 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             let sections = lay_out(ground, line_cm);
             write_preview(world, ground, *player, &sections, out);
         }
-        Query::WallPreview { player, line_cm } => {
+        Query::WallPreview { player, line_cm } | Query::WirePreview { player, line_cm } => {
+            let kind = match query {
+                Query::WirePreview { .. } => LineKind::Wire,
+                _ => LineKind::LowWall,
+            };
             let ground = known.map_or(world.terrain(), View::terrain);
-            let left = world.wall_left_m(*player, ground);
-            out.extend([left, world.most_wall_m()]);
-            let sections = lay_out_wall(ground, line_cm, left);
+            let left = world.laid_left_m(*player, kind, ground);
+            out.extend([left, world.most_laid_m(kind)]);
+            let sections = lay_out_laid(ground, kind, line_cm, left);
             write_preview(world, ground, *player, &sections, out);
         }
         Query::Structures => write_structures(world, view, out),
@@ -300,13 +315,8 @@ fn write_preview(
     sections: &[Section],
     out: &mut Vec<i32>,
 ) {
-    let wall = sections.first().is_some_and(Section::is_wall);
-    let head = [
-        -1,
-        -1,
-        WALL * i32::from(wall),
-        percent_dug(ground, sections),
-    ];
+    let laid = sections.first().and_then(Section::laid);
+    let head = [-1, -1, mark(laid), percent_dug(ground, sections)];
     let all = sections.iter().zip(world.look_at_line(player, sections));
     let all = all.map(|(s, obstacle)| (s, s.to_dig_cm(ground), obstacle));
     write_trench(head, all, out);
@@ -344,7 +354,7 @@ pub(crate) fn write_trenches(world: &World, view: Option<&View>, out: &mut Vec<i
         }
         let owner = plan.owner.filter(|_| own);
         let owner = owner.map_or(-1, |player| i32::from(player.0));
-        let state = i32::from(plan.finished) | (WALL * i32::from(plan.is_wall()));
+        let state = i32::from(plan.finished) | mark(plan.laid());
         let head = [i32::from(plan.id.0), owner, state, dug];
         let obstacles = world.obstacles_to_digging(plan.id);
         let obstacle = |k: usize| obstacles.get(k).copied().flatten().filter(|_| own);
@@ -523,8 +533,8 @@ fn write_routes(world: &World, units: impl Iterator<Item = UnitId>, out: &mut Ve
     }
 }
 
-/// Its id, its owner or -1, 1 if it was finished once and 2 more if it is a low
-/// wall, how much of it is dug in percent, the number of sections, then five
+/// Its id, its owner or -1, 1 if it was finished once with 2 more for a low wall and
+/// 4 for wire, how much of it is dug in percent, the number of sections, then five
 /// words for each: x and z in centimetres, the way it runs as x | z << 16 where
 /// 1 is 16384, how far it still has to go down, or up, in centimetres, which is
 /// -1 where nothing can be dug, and what is in the way.
@@ -875,6 +885,35 @@ mod tests {
             3,
             "finished, a wall, and damaged"
         );
+    }
+
+    #[test]
+    fn wire_is_reported_in_the_same_way_with_a_mark_of_its_own() {
+        let mut w = field();
+        let unit = spawn(&mut w, 0, "sappers", [3_000, 3_600]);
+        let ask = |w: &World, query: &Query| {
+            let mut out = Vec::new();
+            answer(w, None, query, &mut out);
+            out
+        };
+        let line_cm = alloc::vec![[2_000, 3_000], [2_600, 3_000]];
+        let preview = Query::WirePreview {
+            player: PlayerId(0),
+            line_cm: line_cm.clone(),
+        };
+        let words = ask(&w, &preview);
+        assert_eq!(words[..7], [40, 40, -1, -1, 4, 0, 6]);
+        assert_eq!(words[7..12], [2_050, 3_000, 1 << 14, 60, 0]);
+        let lay = Action::LayWire {
+            units: alloc::vec![unit],
+            line_cm,
+            queue: false,
+        };
+        assert!(w.apply(PlayerId(0), &lay));
+        assert_eq!(ask(&w, &preview)[0], 34);
+        assert_eq!(ask(&w, &Query::Trenches)[..5], [0, 0, 4, 0, 6]);
+        until(&mut w, 600, |w| w.unit_is_idle(unit));
+        assert!(ask(&w, &Query::Trenches).is_empty());
     }
 
     #[test]

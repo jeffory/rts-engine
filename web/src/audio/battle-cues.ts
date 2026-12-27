@@ -2,12 +2,15 @@
 
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
-import { type BattleEvent, isWorking, ownKindIn } from "../sim/snapshot.ts";
+import { type BattleEvent, isWorking, Order, orderIn, ownKindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
+import { Surface } from "../terrain/surface.ts";
 import type { LoopName, SoundName } from "./catalogue.ts";
 
 type Say = (sound: SoundName, x: number, z: number, delay: number, level: number) => void;
 type Move = (loop: LoopName, x: number, z: number, speed: number) => void;
+/** What the ground is at a place, as far as the player knows. */
+type Ground = (x: number, z: number) => number | undefined;
 type Site = Pick<Structure, "x" | "z" | "finished" | "health">;
 
 export interface Kinds {
@@ -32,10 +35,18 @@ const WHISTLE_SECONDS = 0.9;
 const STROKE_SECONDS = 1.7;
 /** How often each creature on the run calls. */
 const CALL_SECONDS = 8;
+/** How often someone who climbs through wire makes it rattle. */
+const RATTLE_SECONDS = 0.9;
+const CLIMBS_SPEED = 0.2;
 /** Work this close to an unfinished bunker is work on it. */
 const SITE_M = 6;
 /** A vehicle is larger than this, a body is not. */
 const BODY_CM = 100;
+/** What a vehicle is heard with as it drives onto it. */
+const CRUSHED: Readonly<Record<number, SoundName>> = {
+  [Surface.FlatWire]: "wire-crush",
+  [Surface.BrokenWall0]: "sandbag",
+};
 /** Faster than anything goes: it was put there. */
 const JUMP_SPEED = 40;
 const RUNS_SPEED = 1;
@@ -56,6 +67,7 @@ export class BattleCues {
   info: Kinds | undefined;
   readonly #say: Say;
   readonly #move: Move;
+  readonly #ground: Ground;
   /** The first `#waiting` of these are in use. */
   readonly #later: Later[] = Array.from({ length: MOST_LATER }, () => ({
     sound: "impact",
@@ -71,9 +83,10 @@ export class BattleCues {
   #x = new Float32Array(512);
   #z = new Float32Array(512);
 
-  constructor(say: Say, move: Move) {
+  constructor(say: Say, move: Move, ground: Ground) {
     this.#say = say;
     this.#move = move;
+    this.#ground = ground;
   }
 
   /** For a new battle. */
@@ -128,7 +141,15 @@ export class BattleCues {
       const packed = frame.packed[i] ?? 0;
       const kind = this.info?.unit_kinds[ownKindIn(packed)];
       if (!kind) continue;
+      const below = this.#ground(x, z);
+      const last = seen ? this.#ground(this.#x[known] ?? 0, this.#z[known] ?? 0) : below;
+      if (below === Surface.Wire2 && kind.radius_cm <= BODY_CM && speed > CLIMBS_SPEED) {
+        const rattles = last !== below || this.#beat(id, RATTLE_SECONDS, before) >= 0;
+        if (rattles) this.#say("wire-rattle", x, z, 0, 1);
+      }
       if (kind.radius_cm > BODY_CM) {
+        const crushed = last !== below && below !== undefined ? CRUSHED[below] : undefined;
+        if (crushed) this.#say(crushed, x, z, 0, 1);
         this.#move(kind.name === "light_vehicle" ? "engine-light" : "engine-heavy", x, z, speed);
       } else if (!kind.uses_cover) {
         if (speed < RUNS_SPEED) continue;
@@ -137,11 +158,19 @@ export class BattleCues {
       } else if (isWorking(packed)) {
         const beat = this.#beat(id, STROKE_SECONDS, before);
         if (beat < 0) continue;
-        const digs = !isSite(sites, x, z);
-        this.#say(digs ? "dig" : (beat + id) % 4 === 0 ? "timber" : "hammer", x, z, 0, 1);
+        this.#say(this.#stroke(packed, beat + id, isSite(sites, x, z)), x, z, 0, 1);
       }
     }
     this.#remember(frame);
+  }
+
+  /** What someone at work is heard with. Only of their own side is it known what they lay. */
+  #stroke(packed: number, count: number, builds: boolean): SoundName {
+    const order = orderIn(packed);
+    if (order === Order.LayWall) return "sandbag";
+    if (order === Order.LayWire) return count % 4 === 0 ? "wire-unroll" : "stake";
+    if (!builds) return "dig";
+    return count % 4 === 0 ? "timber" : "hammer";
   }
 
   /** The number of the beat that has just begun for someone, or -1. */

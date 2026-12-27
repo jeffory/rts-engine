@@ -960,6 +960,36 @@ mod tests {
     }
 
     #[test]
+    fn nobody_learns_of_wire_that_they_have_not_seen() {
+        let mut w = divided();
+        let theirs = spawn(&mut w, 1, "sappers", [5_500, 3_500]);
+        let truck = spawn(&mut w, 0, "truck", [11_000, 9_000]);
+        let mut view = View::new(ME, &w);
+        let before = told(&w, &view).trenches;
+        let action = Action::LayWire {
+            units: vec![theirs],
+            line_cm: [[4_500, 3_000], [6_500, 3_000]].into(),
+            queue: false,
+        };
+        assert!(w.apply(THEM, &action));
+        until(&mut w, 2_000, |w| w.unit_is_idle(theirs));
+        listen(&mut w, &mut view, PARTS as u32);
+        let wheels = w.data().unit(w.units()[usize::from(truck.0)].kind).movement;
+        let fits = |grids: &[NavGrid]| {
+            let grid = &grids[usize::from(wheels)];
+            grid.fits(grid.cell_at(Vec2::from_cm([5_550, 3_050])))
+        };
+        assert!(w.terrain().surface(55, 30).is_wire() && !fits(w.grids()));
+        assert!(!view.terrain().surface(55, 30).is_wire() && fits(view.ways()));
+        assert_eq!(told(&w, &view).trenches, before);
+        assert_eq!(asked(&w, &view, r#""trenches""#), NOTHING);
+        // Somebody looks, and then it is known.
+        spawn(&mut w, 0, "truck", [6_000, 5_000]);
+        listen(&mut w, &mut view, PARTS as u32);
+        assert!(view.terrain().surface(55, 30).is_wire() && !fits(view.ways()));
+    }
+
+    #[test]
     fn at_the_beginning_the_ground_is_known_as_it_is_on_the_map() {
         let mut map = Terrain::flat(128);
         (20..108).for_each(|x| map.build_wall(x, 62, 500));

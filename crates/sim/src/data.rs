@@ -9,6 +9,7 @@ use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
 use crate::smoke::{SmokeDef, SmokeKind};
 use crate::structure::{StructureDef, StructureKind, StructureKindId};
+use crate::trench::LineKind;
 use crate::weapon::{Weapon, WeaponDef, WeaponId};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -41,6 +42,16 @@ struct Files {
 #[serde(deny_unknown_fields)]
 struct Works {
     low_wall: Option<LineWork>,
+    wire: Option<LineWork>,
+}
+
+impl Works {
+    fn get(&self, kind: LineKind) -> Option<&LineWork> {
+        match kind {
+            LineKind::LowWall => self.low_wall.as_ref(),
+            LineKind::Wire => self.wire.as_ref(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -244,20 +255,24 @@ impl GameData {
             let sound = def.max_step_cm > 0
                 && (0..=1_000).contains(&def.climb_cost_cm)
                 && (10..=100).contains(&def.trench_speed_percent)
-                && (0..=4).contains(&def.clearance_m);
+                && (0..=4).contains(&def.clearance_m)
+                && (0..=100).contains(&def.wire_speed_percent.0);
             if !sound {
                 return Err(format!("movement data: {}: out of range", class.name));
             }
         }
-        if let Some(LineWork {
-            most_m,
-            effort_percent,
-        }) = files.works.low_wall
-            && !((0..=1_000).contains(&most_m) && (10..=1_000).contains(&effort_percent))
-        {
-            return Err(String::from(
-                "works data: low_wall: most_m must be 0 to 1000, and effort_percent 10 to 1000",
-            ));
+        for kind in LineKind::ALL {
+            if let Some(&LineWork {
+                most_m,
+                effort_percent,
+            }) = files.works.get(kind)
+                && !((0..=1_000).contains(&most_m) && (10..=1_000).contains(&effort_percent))
+            {
+                return Err(format!(
+                    "works data: {}: most_m must be 0 to 1000, and effort_percent 10 to 1000",
+                    kind.name()
+                ));
+            }
         }
         let weapons = files.weapons.into_iter();
         let weapons: Vec<Weapon> = weapons
@@ -442,8 +457,8 @@ impl GameData {
         &self.lessons.0
     }
 
-    pub fn low_wall(&self) -> Option<&LineWork> {
-        self.works.0.low_wall.as_ref()
+    pub fn line_work(&self, kind: LineKind) -> Option<&LineWork> {
+        self.works.0.get(kind)
     }
 
     pub fn classes(&self) -> &[MoveClass] {
@@ -523,7 +538,7 @@ mod tests {
     fn with_unit(fields: &str) -> Result<GameData, String> {
         GameData::from_json(&format!(
             r#"{{"units":{{"a":{{"speed_cm_s":100,"accel_cm_s2":100,"turn_deg_s":90,"radius_cm":30,"spacing_cm":100,{fields}}}}},
-            "movement":{{"foot":{{"max_step_cm":110,"climb_step_cm":260,"climb_cost_cm":220,"trench_speed_percent":85,"clearance_m":0}}}}}}"#
+            "movement":{{"foot":{{"max_step_cm":110,"climb_step_cm":260,"climb_cost_cm":220,"trench_speed_percent":85,"clearance_m":0,"wire_speed_percent":25}}}}}}"#
         ))
     }
 
@@ -538,7 +553,8 @@ mod tests {
     fn without_a_limit_there_are_no_low_walls() {
         let with = |works: &str| {
             let files = format!(r#"{{"units":{{}},"movement":{{}},"works":{works}}}"#);
-            GameData::from_json(&files).map(|data| data.low_wall().map(|w| w.most_m))
+            GameData::from_json(&files)
+                .map(|data| data.line_work(LineKind::LowWall).map(|w| w.most_m))
         };
         assert_eq!(with("{}"), Ok(None));
         let wall = |most: i32, effort: i32| {
@@ -668,7 +684,7 @@ mod tests {
             )
         };
         let load = |a: &str, b: &str| {
-            let class = r#"{"max_step_cm":110,"climb_step_cm":260,"climb_cost_cm":220,"trench_speed_percent":85,"clearance_m":0}"#;
+            let class = r#"{"max_step_cm":110,"climb_step_cm":260,"climb_cost_cm":220,"trench_speed_percent":85,"clearance_m":0,"wire_speed_percent":25}"#;
             let data = GameData::from_json(&format!(
                 r#"{{"units":{{"a":{},"b":{}}},"movement":{{"foot":{class},"hover":{class}}},
                 "weapons":{{"claws":{{"range_cm":170,"near_percent":80,"far_percent":80,"reload_ms":800,"damage":40,"penetration":25,"melee":true}}}}}}"#,

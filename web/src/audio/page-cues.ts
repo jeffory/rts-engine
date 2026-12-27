@@ -16,6 +16,9 @@ export const ALERT_SOUNDS: Readonly<Record<AlertKind, PageSound>> = {
   post: "ui-wave",
 };
 
+/** Orders that put something on the ground. */
+const PLANS = ["dig", "build", "lay_wall", "lay_wire"];
+
 export class PageCues {
   readonly #say: (sound: PageSound) => void;
   #selected = new Set<number>();
@@ -36,6 +39,7 @@ export class PageCues {
   }
 
   ordered(action: Action): void {
-    this.#say("dig" in action || "build" in action ? "ui-placed" : "ui-order");
+    const placed = PLANS.some((plan) => plan in action);
+    this.#say(placed ? "ui-placed" : "ui-order");
   }
 }

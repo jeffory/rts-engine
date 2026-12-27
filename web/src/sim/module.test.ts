@@ -545,6 +545,40 @@ describe("SimModule", () => {
     expect(decodeTrenches(sim.query("trenches"))).toEqual([]);
   });
 
+  test("wire is planned and laid in the same way, with a mark of its own", async () => {
+    const sim = await SimModule.create(wasm);
+    const scenario = {
+      name: "t",
+      seed: 1,
+      ticks: 1,
+      map: { size_m: 96 },
+      units: [{ player: 0, kind: "sappers", at_cm: [2000, 2700] }],
+    };
+    sim.load(TEST_DATA, JSON.stringify(scenario));
+    const field = new TerrainField();
+    field.apply(sim.terrain() ?? new ArrayBuffer(0));
+    const line_cm: [number, number][] = [
+      [2000, 3000],
+      [3000, 3000],
+    ];
+    const ask = () => decodeWallPreview(sim.query({ wire_preview: { player: 0, line_cm } }));
+    expect(ask()).toMatchObject({ left: 30, most: 30 });
+    expect(ask().sections).toHaveLength(10);
+    sim.command(0, { lay_wire: { units: [0], line_cm } });
+    sim.step(100);
+    expect(ask()).toMatchObject({ left: 20 });
+    expect(orderIn(decodeSnapshot(sim.snapshot()).packed[0] ?? 0)).toBe(Order.LayWire);
+    const [plan] = decodeTrenches(sim.query("trenches"));
+    expect(plan).toMatchObject({ owner: 0, finished: false, wall: false, wire: true });
+    sim.step(1000);
+    expect(decodeTrenches(sim.query("trenches"))).toEqual([]);
+    const patch = sim.terrain();
+    if (patch) field.apply(patch);
+    expect(field.surface[field.index(25, 29)]).toBe(Surface.Wire2);
+    expect(field.surface[field.index(25, 30)]).toBe(Surface.Wire2);
+    expect(field.heightAt(25.5, 30)).toBe(0);
+  });
+
   test("a trench of the map is listed once it is damaged, and can be mended", async () => {
     const sim = await SimModule.create(wasm);
     const line_cm: [number, number][] = [

@@ -7,13 +7,14 @@ use crate::query::{write_structures, write_trenches};
 use crate::sight::Eyes;
 use crate::smoke::Disc;
 use crate::terrain::{CHUNK, Surface, Terrain};
+use crate::trench::LineKind;
 use crate::view::View;
 use crate::world::{Entity, Event, Order, SUPPRESSED, World};
 use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 18;
+pub const SNAPSHOT_VERSION: i32 = 19;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
@@ -121,8 +122,8 @@ pub fn write_snapshot(
             view.is_none_or(|v| v.player() == unit.owner)
         });
         let order = match told {
-            Some(order) if world.lays_wall(order) => LAYS_WALL,
-            _ => order_number(told),
+            Some(order) => world.lays(order).map_or(order_number(told), laying_number),
+            None => 0,
         };
         let flags = i32::from(e.is_working())
             | i32::from(unit.suppression >= SUPPRESSED) << 1
@@ -171,8 +172,13 @@ pub fn write_snapshot(
 
 const NO_WEAPON: u8 = 255;
 
-/// To the simulation a wall is a trench. The player reads what it is.
-const LAYS_WALL: i32 = 11;
+/// To the simulation all of these are trenches. The player reads what it is.
+fn laying_number(kind: LineKind) -> i32 {
+    match kind {
+        LineKind::LowWall => 11,
+        LineKind::Wire => 13,
+    }
+}
 
 fn order_number(order: Option<&Order>) -> i32 {
     match order {
@@ -513,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn laying_a_wall_is_told_from_digging_and_only_to_its_owner() {
+    fn what_somebody_lays_is_told_from_digging_and_only_to_its_owner() {
         use crate::testing::battle::{field, spawn};
         let mut w = field();
         let units = [3_000, 6_000].map(|x| spawn(&mut w, 1, "sappers", [x, 3_000]));
@@ -527,7 +533,12 @@ mod tests {
             line_cm: alloc::vec![[5_000, 3_550], [6_000, 3_550]],
             queue: false,
         };
-        for action in [lay, dig] {
+        let wire = Action::LayWire {
+            units: alloc::vec![spawn(&mut w, 1, "moles", [9_000, 3_000])],
+            line_cm: alloc::vec![[8_000, 3_500], [9_000, 3_500]],
+            queue: false,
+        };
+        for action in [lay, dig, wire] {
             assert!(w.apply(PlayerId(1), &action));
         }
         let orders = |view: Option<&View>| {
@@ -540,9 +551,9 @@ mod tests {
             packed.iter().map(|p| p >> 29 | p >> 20 & 8).collect()
         };
         let all: Vec<u32> = orders(None);
-        assert_eq!(all, [11, 11, 11, 11, 3, 3, 3, 3]);
+        assert_eq!(all, [11, 11, 11, 11, 3, 3, 3, 3, 13, 13]);
         assert_eq!(orders(Some(&View::new(PlayerId(1), &w))), all);
-        assert_eq!(orders(Some(&View::new(PlayerId(0), &w))), [0; 8]);
+        assert_eq!(orders(Some(&View::new(PlayerId(0), &w))), [0; 10]);
     }
 
     #[test]

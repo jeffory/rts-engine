@@ -296,8 +296,9 @@ impl Site {
         let earth = |&(x, z): &(usize, usize)| {
             use Surface::{Grass, Scorched, Soil, Spoil};
             let surface = terrain.surface(x, z);
-            // The sandbags of a low wall are cleared away for it.
-            matches!(surface, Soil | Grass | Spoil | Scorched) || surface.low_wall().is_some()
+            // Sandbags and wire are cleared away for it.
+            let laid = surface.low_wall().is_some() || surface.coils().is_some();
+            laid || matches!(surface, Soil | Grass | Spoil | Scorched)
         };
         let heights = cells.iter().map(|&(x, z)| terrain.bare_cm(x, z));
         let (low, high) = (heights.clone().min()?, heights.clone().max()?);

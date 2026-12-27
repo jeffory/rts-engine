@@ -823,7 +823,7 @@ impl World {
                 harm.alarms.push((unit, by, from));
             }
         }
-        self.break_walls(|ground| {
+        self.break_laid(|ground| {
             ground.explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
         });
         let near = |p: &TrenchPlan| {

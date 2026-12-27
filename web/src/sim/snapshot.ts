@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 18;
+export const SNAPSHOT_VERSION = 19;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -40,11 +40,15 @@ export const Order = {
   Guard: 9,
   Smoke: 10,
   LayWall: 11,
+  LayWire: 13,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */
 export const isWork = (order: Order | undefined): boolean =>
-  order === Order.Dig || order === Order.Build || order === Order.LayWall;
+  order === Order.Dig || order === Order.Build || isLaying(order);
+/** The same for what is laid along a line, which has the signs and sounds of digging. */
+export const isLaying = (order: Order | undefined): boolean =>
+  order === Order.LayWall || order === Order.LayWire;
 /** Its highest bit had no more room beside the others. */
 export const orderIn = (packed: number): Order =>
   ((packed >>> 29) | ((packed >>> 20) & 8)) as Order;

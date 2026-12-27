@@ -10,6 +10,7 @@ import {
   healthIn,
   isCompanion,
   isInside,
+  isLaying,
   isPinned,
   isResting,
   isWorking,
@@ -269,8 +270,8 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (state.pinned) return "pinned";
   if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
-  // The spade stands for a low wall too, until that has a sign of its own.
-  if (state.order === Order.Dig || state.order === Order.LayWall) return "dig";
+  // The spade stands for low walls and wire too, until they have signs of their own.
+  if (state.order === Order.Dig || isLaying(state.order)) return "dig";
   if (state.order === Order.Build) return "build";
   return works && state.idle ? "idle" : undefined;
 }
@@ -295,6 +296,10 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       if (progress?.waits) return progress.waits;
       if (progress?.mending) return `Mending ${which} low wall${share}`;
       return `Laying ${progress?.another ? "more " : ""}sandbags${share}`;
+    case Order.LayWire:
+      if (progress?.waits) return progress.waits;
+      if (progress?.mending) return `Mending ${progress.another ? "other " : ""}wire${share}`;
+      return `Laying ${progress?.another ? "more " : ""}wire${share}`;
     case Order.Build:
       if (progress?.waits) return progress.waits;
       return `${progress?.mending ? "Mending" : "Building"} ${which} bunker${share}`;

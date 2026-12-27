@@ -32,9 +32,11 @@ pub struct ClassDef {
     pub trench_speed_percent: i32,
     /// Obstacles this close block it, because its body is wider than a cell.
     pub clearance_m: i32,
-    /// Heavy enough to flatten the low walls that it drives over.
+    /// Heavy enough to flatten the low walls and the wire that it drives over.
     #[serde(default)]
     pub flattens_walls: Unhashed<bool>,
+    /// How fast it still is in wire. 0 if it has to go round.
+    pub wire_speed_percent: Unhashed<i32>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -55,6 +57,8 @@ pub const OPEN_COST: i32 = 16;
 const TRAP: u32 = u32::MAX;
 /// In `NavGrid::drops`: the cell is one of so few that only a drop leads out.
 const SHELF: u8 = 0x10;
+/// In `NavGrid::drops`: there is wire that slows this class down.
+const TANGLE: u8 = 0x20;
 /// Room on both sides of the way from one corner of a detour to the next. Less
 /// than half a cell, so that it fits through a gap of one.
 pub const ROOM_CM: i32 = 40;
@@ -62,7 +66,7 @@ const TRAP_CELLS: usize = 150;
 /// Someone climbs a wall only if the way they mean to go leads at least this
 /// far into it per metre. Being jostled along a trench is no reason to leave.
 const CLIMB_ANGLE_CM: i32 = 50;
-/// Even the steepest ground is not slower than this.
+/// Even the steepest ground is not slower than this, as long as nothing is on it.
 const SLOWEST_PERCENT: i32 = 40;
 
 /// How much of a direction points to one side of a cell.
@@ -316,6 +320,9 @@ impl NavGrid {
                     _ => 0x10 << side,
                 };
             }
+            if self.is_tangled(terrain, x, z) {
+                drops |= TANGLE;
+            }
             let old = &mut self.drops.0[(z * self.size + x) as usize];
             *old = *old & SHELF | drops;
             let old = &mut self.links[(z * self.size + x) as usize];
@@ -323,6 +330,10 @@ impl NavGrid {
             *old = links;
         }
         changed
+    }
+
+    fn is_tangled(&self, terrain: &Terrain, x: i32, z: i32) -> bool {
+        self.def.wire_speed_percent.0 < 100 && terrain.surface(x as usize, z as usize).is_wire()
     }
 
     fn judge_step(&self, terrain: &Terrain, a: (i32, i32), b: (i32, i32)) -> Step {
@@ -359,10 +370,16 @@ impl NavGrid {
             return 0;
         }
         let k = self.def.clearance_m;
+        let through_wire = self.def.wire_speed_percent.0;
+        if through_wire == 0 && k == 0 && self.is_tangled(terrain, x, z) {
+            return 0;
+        }
         if k > 0 {
             for nz in z - k..=z + k {
                 for nx in x - k..=x + k {
-                    if self.is_closed(nx, nz) {
+                    let on_map = self.join(nx, nz).is_some();
+                    let wire = on_map && through_wire == 0 && self.is_tangled(terrain, nx, nz);
+                    if wire || self.is_closed(nx, nz) {
                         return 0;
                     }
                     let bad = |to| {
@@ -401,25 +418,37 @@ impl NavGrid {
         let slope = 100 - (100 - SLOWEST_PERCENT) * steepest / self.def.max_step_cm.max(1);
         let ground = match terrain.surface(x as usize, z as usize) {
             Surface::Trench => self.def.trench_speed_percent,
+            surface if surface.is_wire() => through_wire,
             _ => 100,
         };
         let percent = (slope * ground / 100).max(10);
         (OPEN_COST * 100 / percent) as u8
     }
 
-    /// Whether nothing is in the way straight from one point to another.
+    /// Whether nothing is in the way straight from one point to another. Wire is
+    /// something to climb over here: it may be quicker to go round it.
     pub fn straight(&self, from: Vec2, to: Vec2, may_climb: bool) -> bool {
-        self.goes_straight(from, to, |_, climbs| may_climb || !climbs)
+        self.goes_straight(from, to, |_, climbs, caught| {
+            may_climb || !climbs && !caught
+        })
+    }
+
+    /// The same for someone who does not mind wire.
+    pub fn straight_over_wire(&self, from: Vec2, to: Vec2, may_climb: bool) -> bool {
+        self.goes_straight(from, to, |_, climbs, _| may_climb || !climbs)
     }
 
     /// The same for someone who does not climb and keeps to some of the cells.
     pub fn straight_on(&self, from: Vec2, to: Vec2, on: impl Fn(Cell) -> bool) -> bool {
-        self.goes_straight(from, to, |cell, climbs| !climbs && on(cell))
+        self.goes_straight(from, to, |cell, climbs, caught| {
+            !climbs && !caught && on(cell)
+        })
     }
 
     /// Steps from one point to the other, cell by cell. `may` says whether a
-    /// step onto a cell is allowed, and is told if it is a climb.
-    fn goes_straight(&self, from: Vec2, to: Vec2, may: impl Fn(Cell, bool) -> bool) -> bool {
+    /// step onto a cell is allowed, and is told if it is a climb and if there is
+    /// wire.
+    fn goes_straight(&self, from: Vec2, to: Vec2, may: impl Fn(Cell, bool, bool) -> bool) -> bool {
         let (mut x, mut z) = self.split(self.cell_at(from));
         let (end_x, end_z) = self.split(self.cell_at(to));
         let raw = |v: Fx| i64::from(v.raw());
@@ -440,7 +469,9 @@ impl NavGrid {
             x += SIDES[side].0;
             z += SIDES[side].1;
             let next = (z * self.size + x) as Cell;
-            if links & (1 << side) == 0 || !may(next, links & (0x10 << side) != 0) {
+            let climbs = links & (0x10 << side) != 0;
+            let caught = self.drops.0[next as usize] & TANGLE != 0;
+            if links & (1 << side) == 0 || !may(next, climbs, caught) {
                 return false;
             }
         }
@@ -880,6 +911,7 @@ pub(crate) mod tests {
             trench_speed_percent: 85,
             clearance_m: 0,
             flattens_walls: Unhashed(false),
+            wire_speed_percent: Unhashed(25),
         }
     }
 
@@ -891,6 +923,7 @@ pub(crate) mod tests {
             trench_speed_percent: 100,
             clearance_m: 1,
             flattens_walls: Unhashed(false),
+            wire_speed_percent: Unhashed(0),
         }
     }
 
@@ -902,6 +935,7 @@ pub(crate) mod tests {
             trench_speed_percent: 25,
             clearance_m: 1,
             flattens_walls: Unhashed(true),
+            wire_speed_percent: Unhashed(100),
         }
     }
 
@@ -986,6 +1020,48 @@ pub(crate) mod tests {
             (0..64).for_each(|x| assert!(terrain.flatten(x, 32)));
             assert!(joined(wheels(), &terrain, north, south));
         }
+    }
+
+    #[test]
+    fn wire_slows_people_down_keeps_wheels_out_and_does_nothing_to_tracks() {
+        let mut terrain = Terrain::flat(64);
+        terrain.lay_wire(&[[-500, 3_200], [7_000, 3_200]]);
+        let (north, south) = (at(3_200, 1_000), at(3_200, 5_400));
+        let cost = |def: ClassDef| {
+            let grid = NavGrid::new(def, &terrain);
+            [3_050, 3_150, 3_250].map(|z| grid.cost(grid.cell_at(at(3_250, z))))
+        };
+        assert_eq!(cost(foot()), [OPEN_COST, 4 * OPEN_COST, 4 * OPEN_COST]);
+        assert_eq!(cost(tracks()), [OPEN_COST; 3]);
+        assert_eq!(cost(wheels()), [0; 3], "they keep their distance");
+        assert!(joined(foot(), &terrain, north, south));
+        assert!(!joined(wheels(), &terrain, north, south));
+        let mut careful = foot();
+        careful.wire_speed_percent = Unhashed(0);
+        assert!(!joined(careful, &terrain, north, south));
+        // Whoever is far away looks for a way round first.
+        let grid = NavGrid::new(foot(), &terrain);
+        assert!(grid.straight(north, south, true) && !grid.straight(north, south, false));
+        assert!(!grid.roomy(north, south));
+        assert!(NavGrid::new(tracks(), &terrain).straight(north, south, false));
+        // Broken wire keeps nobody.
+        for (x, z) in (0..64).flat_map(|x| [31, 32].map(|z| (x, z))) {
+            assert!(terrain.flatten(x, z));
+        }
+        assert!(joined(wheels(), &terrain, north, south));
+        assert!(NavGrid::new(foot(), &terrain).straight(north, south, false));
+    }
+
+    #[test]
+    fn a_way_through_wire_is_taken_only_if_the_way_round_takes_longer() {
+        let mut terrain = Terrain::flat(64);
+        terrain.lay_wire(&[[1_500, 3_200], [7_000, 3_200]]);
+        let grid = NavGrid::new(foot(), &terrain);
+        let through = |x: i32| {
+            let corners = grid.detour(at(x, 2_800), at(x, 3_600), 4_096).unwrap();
+            corners.iter().all(|c| c.x > Fx::from_cm(1_450))
+        };
+        assert!(!through(1_700) && through(4_000));
     }
 
     #[test]

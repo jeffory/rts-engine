@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { Frame } from "../sim/interpolator.ts";
-import type { BattleEvent } from "../sim/snapshot.ts";
+import { type BattleEvent, Order } from "../sim/snapshot.ts";
+import { Surface } from "../terrain/surface.ts";
 import { BattleCues } from "./battle-cues.ts";
+import { Mixer } from "./mixer.ts";
 
 const KINDS = [
   { name: "rifle_squad", radius_cm: 35, uses_cover: true },
@@ -19,6 +21,8 @@ const WEAPONS = [
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
+/** Working on that order, as `orderIn` reads it. */
+const at = (order: Order) => WORKING | ((order & 7) << 29) | ((order & 8) << 20);
 
 interface Said {
   sound: string;
@@ -28,12 +32,13 @@ interface Said {
   level: number;
 }
 
-function listener() {
+function listener(ground: (x: number, z: number) => number = () => Surface.Soil) {
   const said: Said[] = [];
   const moved: { loop: string; x: number; z: number; speed: number }[] = [];
   const cues = new BattleCues(
     (sound, x, z, delay, level) => said.push({ sound, x, z, delay, level }),
     (loop, x, z, speed) => moved.push({ loop, x, z, speed }),
+    ground,
   );
   cues.info = { unit_kinds: KINDS, weapons: WEAPONS };
   return { cues, said, moved, sounds: () => said.map(({ sound }) => sound) };
@@ -183,6 +188,69 @@ describe("BattleCues", () => {
     const other = listener();
     pass(other.cues, 20, now, [{ x: 8, z: 0, finished: true, health: 100 }]);
     expect(new Set(other.sounds())).toEqual(new Set(["dig"]));
+  });
+
+  test("sandbags thud, stakes are driven in, and wire is unrolled between them", () => {
+    const heard = (order: Order) => {
+      const { cues, sounds } = listener();
+      pass(cues, 17, frame([{ id: 1, kind: 0, x: 5, bits: at(order) }]));
+      return sounds();
+    };
+    expect(new Set(heard(Order.LayWall))).toEqual(new Set(["sandbag"]));
+    const wire = heard(Order.LayWire);
+    expect(new Set(wire)).toEqual(new Set(["stake", "wire-unroll"]));
+    expect(wire.length).toBe(10);
+    expect(wire.filter((sound) => sound === "stake").length).toBeGreaterThan(5);
+  });
+
+  /** Wire from 10 to 12 m, and bags that something drove over from 20 to 22 m. */
+  const laid = (kind: number) => (x: number) =>
+    x >= 10 && x < 12 ? kind : x >= 20 && x < 22 ? Surface.BrokenWall0 : Surface.Soil;
+
+  /** Some of a kind go past all that side by side, as fast as they do. */
+  function cross(kind: number, count: number, wire: number, metresPerSecond: number) {
+    const { cues, said } = listener(laid(wire));
+    const heard: { sound: string; at: number }[] = [];
+    let now = 0;
+    for (let x = 5; x < 25; x += metresPerSecond / 60) {
+      now += 1 / 60;
+      const row = Array.from({ length: count }, (_, id) => ({ id, kind, x: x - id * 0.02, z: id }));
+      cues.frame(frame(row), 1 / 60, []);
+      for (const { sound } of said.splice(0)) heard.push({ sound, at: now });
+    }
+    return heard;
+  }
+
+  test("whoever is caught in wire rattles it, and flat wire does not rattle", () => {
+    const of = (heard: { sound: string }[]) => heard.map(({ sound }) => sound);
+    const rattles = of(cross(0, 1, Surface.Wire2, 1));
+    expect(new Set(rattles)).toEqual(new Set(["wire-rattle"]));
+    expect(rattles.length).toBeGreaterThan(1);
+    expect(rattles.length).toBeLessThan(5);
+    expect(cross(0, 1, Surface.FlatWire, 1)).toEqual([]);
+    expect(cross(0, 1, Surface.Wire1, 1)).toEqual([]);
+  });
+
+  test("whoever stands in wire is quiet", () => {
+    const { cues, said } = listener(() => Surface.Wire2);
+    pass(cues, 10, frame([{ id: 1, kind: 0, x: 5 }]));
+    expect(said).toEqual([]);
+  });
+
+  test("a tank crushes wire and sandbags once each", () => {
+    const heard = cross(3, 1, Surface.FlatWire, 5);
+    expect(heard.map(({ sound }) => sound)).toEqual(["wire-crush", "sandbag"]);
+  });
+
+  test("a whole pack in the wire is a few rattles and not one for each", () => {
+    const heard = cross(1, 36, Surface.Wire2, 2).filter(({ sound }) => sound === "wire-rattle");
+    expect(heard.length).toBeGreaterThan(36);
+    const mixer = new Mixer(24, new Map([["wire-rattle", [0.9, 0.9, 0.9]]]), () => 0.5);
+    const here = { gain: 1, pan: 0, cutoff: 20_000 };
+    const played = heard.filter(({ at }) => mixer.offer("wire-rattle", here, at, 0));
+    // The pack takes a little over a second.
+    expect(played.length).toBeGreaterThan(1);
+    expect(played.length).toBeLessThan(6);
   });
 
   test("engines run, louder on the move, and creatures only scuttle when they run", () => {

@@ -21,4 +21,9 @@ export const Surface = {
   BrokenWall0: 12,
   BrokenWall1: 13,
   BrokenWall2: 14,
+  /** Stakes with the first coils on them, which catch nobody yet. */
+  Wire1: 15,
+  Wire2: 16,
+  /** Something heavy has driven over it. */
+  FlatWire: 17,
 } as const;

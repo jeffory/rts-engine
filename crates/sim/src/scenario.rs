@@ -8,6 +8,7 @@ use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::map::MapDef;
 use crate::structure::{Site, Structure};
+use crate::trench::LineKind;
 use crate::world::{Arrival, Entity, HoldDef, Outcome, World};
 use alloc::format;
 use alloc::string::String;
@@ -175,7 +176,10 @@ impl Scenario {
             world.note_trench(line);
         }
         for line in self.map.all_low_walls(data.maps()) {
-            world.note_wall(line);
+            world.note_laid(LineKind::LowWall, line);
+        }
+        for line in self.map.all_wires(data.maps()) {
+            world.note_laid(LineKind::Wire, line);
         }
         if self.sandbox {
             world.allow_sandbox();
@@ -474,6 +478,27 @@ mod tests {
     }
 
     #[test]
+    fn wire_of_a_map_is_there_from_the_beginning_and_can_be_mended() {
+        let data = GameData::from_json(DATA).unwrap();
+        let line = "[[2000,2000],[3000,2000]]";
+        let json = format!(
+            r#"{{"name":"t","seed":1,"ticks":1,"map":{{"size_m":64,"wires":[{line}]}},"units":[]}}"#
+        );
+        let mut world = Scenario::from_json(&json).unwrap().build(&data, 1).unwrap();
+        assert!(world.terrain().surface(25, 20).is_wire());
+        assert_eq!(world.trenches_to_dig().count(), 0);
+        world.allow_sandbox();
+        let blast = Action::Explode {
+            at_cm: [2_500, 2_000],
+            radius_cm: 180,
+            depth_cm: 55,
+        };
+        assert!(world.apply(PlayerId(0), &blast));
+        let damaged: Vec<_> = world.trenches_to_dig().map(|p| p.laid()).collect();
+        assert_eq!(damaged, [Some(LineKind::Wire)]);
+    }
+
+    #[test]
     fn low_walls_of_a_map_stand_from_the_beginning_and_can_be_mended() {
         let json = r#"{"name":"t","seed":1,"ticks":1,"sandbox":true,"units":[],
             "map":{"base":"field","low_walls":[[[2000,6050],[3000,6050]]]}}"#;
@@ -493,7 +518,12 @@ mod tests {
         };
         assert!(world.apply(PlayerId(0), &blast));
         let mut damaged = world.trenches_to_dig();
-        assert!(damaged.next().is_some_and(|p| p.is_wall()) && damaged.next().is_none());
+        assert!(
+            damaged
+                .next()
+                .is_some_and(|p| p.laid() == Some(LineKind::LowWall))
+                && damaged.next().is_none()
+        );
     }
 
     #[test]

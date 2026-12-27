@@ -13,6 +13,7 @@ import { List } from "./list.ts";
 import { laySacks, type SackMesh } from "./low-wall.ts";
 import { hash, layeredNoise, noise } from "./noise.ts";
 import { frontOf, type Point, type Stretch, TimberBuilder, type TimberMesh } from "./timber.ts";
+import { layWire, type WireMesh } from "./wire.ts";
 
 export interface GroundMesh {
   position: Float32Array<ArrayBuffer>;
@@ -36,6 +37,7 @@ export interface ChunkMesh {
   grass: Float32Array<ArrayBuffer>;
   stones: Float32Array<ArrayBuffer>;
   sacks: SackMesh;
+  wire: WireMesh;
 }
 
 const SMOOTHING_PASSES = 4;
@@ -118,6 +120,7 @@ class ChunkBuilder {
       ledge,
       ...this.#scatter(),
       sacks: laySacks(this.#field, chunkArea(this.#chunk, this.#field.size)),
+      wire: layWire(this.#field, chunkArea(this.#chunk, this.#field.size)),
     };
   }
 

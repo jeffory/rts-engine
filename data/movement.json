@@ -4,14 +4,16 @@
     "climb_step_cm": 260,
     "climb_cost_cm": 220,
     "trench_speed_percent": 85,
-    "clearance_m": 0
+    "clearance_m": 0,
+    "wire_speed_percent": 25
   },
   "wheels": {
     "max_step_cm": 65,
     "climb_step_cm": 0,
     "climb_cost_cm": 0,
     "trench_speed_percent": 100,
-    "clearance_m": 1
+    "clearance_m": 1,
+    "wire_speed_percent": 0
   },
   "tracks": {
     "max_step_cm": 105,
@@ -19,13 +21,15 @@
     "climb_cost_cm": 0,
     "trench_speed_percent": 50,
     "clearance_m": 1,
-    "flattens_walls": true
+    "flattens_walls": true,
+    "wire_speed_percent": 100
   },
   "scuttle": {
     "max_step_cm": 130,
     "climb_step_cm": 260,
     "climb_cost_cm": 60,
     "trench_speed_percent": 100,
-    "clearance_m": 0
+    "clearance_m": 0,
+    "wire_speed_percent": 25
   }
 }

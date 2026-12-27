@@ -80,7 +80,10 @@ export const TEST_FILES = {
       armour: 5,
     },
   }),
-  works: JSON.stringify({ low_wall: { most_m: 40, effort_percent: 100 } }),
+  works: JSON.stringify({
+    low_wall: { most_m: 40, effort_percent: 100 },
+    wire: { most_m: 30, effort_percent: 100 },
+  }),
   structures: JSON.stringify({
     hut: {
       width_cm: 400,
@@ -142,6 +145,7 @@ export const TEST_FILES = {
       climb_cost_cm: 220,
       trench_speed_percent: 85,
       clearance_m: 0,
+      wire_speed_percent: 25,
     },
     wheels: {
       max_step_cm: 65,
@@ -149,6 +153,7 @@ export const TEST_FILES = {
       climb_cost_cm: 0,
       trench_speed_percent: 100,
       clearance_m: 1,
+      wire_speed_percent: 0,
     },
   }),
 };

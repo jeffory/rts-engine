@@ -4,9 +4,11 @@
 //! cell wide can be vertical. Heights are whole centimetres.
 
 mod low_wall;
+mod wire;
 
 pub(crate) use low_wall::cells_along;
 pub use low_wall::{LAYER_CM, LOW_WALL_CM, LowWall, WHOLE};
+pub use wire::{COILS, WIRE_HALF_WIDTH_CM};
 
 use crate::fx::Vec2;
 use alloc::vec;
@@ -52,6 +54,12 @@ pub enum Surface {
     BrokenWall0 = 12,
     BrokenWall1 = 13,
     BrokenWall2 = 14,
+    /// Stakes with the first coil of wire. That keeps nobody yet.
+    Wire1 = 15,
+    /// Finished wire. The ground below any of it is as it was.
+    Wire2 = 16,
+    /// Something heavy has driven over it.
+    FlatWire = 17,
 }
 
 impl Surface {
@@ -78,6 +86,9 @@ impl Surface {
             BrokenWall0,
             BrokenWall1,
             BrokenWall2,
+            Wire1,
+            Wire2,
+            FlatWire,
         ];
         all.get(usize::from(number)).copied()
     }
@@ -85,7 +96,8 @@ impl Surface {
     /// Loose enough to get a hold where it is too steep to walk.
     pub fn can_be_climbed(self) -> bool {
         use Surface::*;
-        matches!(self, Trench | Spoil | Scorched) || self.low_wall().is_some()
+        let laid = self.low_wall().is_some() || self.coils().is_some();
+        laid || matches!(self, Trench | Spoil | Scorched)
     }
 
     /// Nobody can get onto it, dig it up or blow it away.
@@ -272,6 +284,8 @@ impl Terrain {
                 let top = height.max(self.original_cm(x, z) + depth_cm / 5);
                 let surface = match surface {
                     Surface::Trench | Surface::Rock | Surface::BrokenWall0 => surface,
+                    // It lies on top of the earth, or is thrown up with it.
+                    _ if surface.coils().is_some() => surface,
                     _ => Surface::Spoil,
                 };
                 self.move_earth(x, z, (height + rim).min(top), surface);

@@ -1,17 +1,20 @@
-//! Low walls: how much of them a side may have, where people stand to lay them,
-//! and what flattens them. The rest is as with trenches, see `digging`.
+//! Low walls and wire: how much of them a side may have, where people stand to lay
+//! them, and what flattens them. The rest is as with trenches, see `digging`.
 
 use super::digging::cell_at;
 use super::{Order, Task, World};
-use crate::command::PlayerId;
+use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::terrain::{Terrain, cell_centre_cm};
-use crate::trench::{LONGEST_CM, Section, TrenchId, TrenchPlan, lay_out_wall};
+use crate::trench::{LONGEST_CM, LineKind, Section, TrenchId, TrenchPlan, lay_out_laid};
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-/// Whoever lays a wall stands this far from the middle of it.
+/// Whoever lays something stands this far from the middle of it. Wire is deeper,
+/// and they have to get past each other without stepping into it.
 const BESIDE_CM: i32 = 150;
+const BESIDE_WIRE_CM: i32 = 200;
 /// Where that is not possible, or somebody is there, this far along it, one way
 /// or the other.
 const ALONG_CM: i32 = 100;
@@ -19,36 +22,61 @@ const ALONG_CM: i32 = 100;
 const APART_CM: i32 = 80;
 
 impl World {
-    /// Makes a plan, as far as the player may have more of it.
-    pub(super) fn plan_wall(&mut self, owner: PlayerId, line_cm: &[[i32; 2]]) -> Option<TrenchId> {
-        let sections = lay_out_wall(
-            &self.terrain,
-            line_cm,
-            self.wall_left_m(owner, &self.terrain),
-        );
-        self.plan_sections(owner, sections)
+    /// Leaves only these for the players to lay. What is there from the start may
+    /// be anything.
+    pub fn restrict_laying(&mut self, kinds: Vec<LineKind>) {
+        self.layable = Added(Some(kinds));
     }
 
-    /// Remembers one that is there from the beginning.
-    pub(crate) fn note_wall(&mut self, line_cm: &[[i32; 2]]) {
-        self.note_sections(lay_out_wall(&self.terrain, line_cm, LONGEST_CM / 100));
+    pub fn may_lay(&self, kind: LineKind) -> bool {
+        let Added(only) = &self.layable;
+        only.as_ref().is_none_or(|only| only.contains(&kind))
+    }
+
+    /// Sends units to lay something. Returns whether any of them does it.
+    pub(super) fn order_laying(
+        &mut self,
+        player: PlayerId,
+        units: &[UnitId],
+        kind: LineKind,
+        line_cm: &[[i32; 2]],
+        queue: bool,
+    ) -> bool {
+        let units = self.diggers(player, units);
+        if units.is_empty() || !self.may_lay(kind) {
+            return false;
+        }
+        // As far as the player may have more of it.
+        let left = self.laid_left_m(player, kind, &self.terrain);
+        let sections = lay_out_laid(&self.terrain, kind, line_cm, left);
+        let Some(trench) = self.plan_sections(player, sections) else {
+            return false;
+        };
+        self.give(&units, queue, |_| Order::Dig { trench });
+        true
+    }
+
+    /// Remembers something that is there from the beginning.
+    pub(crate) fn note_laid(&mut self, kind: LineKind, line_cm: &[[i32; 2]]) {
+        let most = LONGEST_CM / 100;
+        self.note_sections(lay_out_laid(&self.terrain, kind, line_cm, most));
     }
 
     /// How many metres a player can still plan, if the ground is like this.
-    pub fn wall_left_m(&self, player: PlayerId, ground: &Terrain) -> i32 {
-        (self.most_wall_m() - self.wall_of(player, ground)).max(0)
+    pub fn laid_left_m(&self, player: PlayerId, kind: LineKind, ground: &Terrain) -> i32 {
+        (self.most_laid_m(kind) - self.laid_m(player, kind, ground)).max(0)
     }
 
-    pub fn most_wall_m(&self) -> i32 {
-        self.data.low_wall().map_or(0, |work| work.most_m)
+    pub fn most_laid_m(&self, kind: LineKind) -> i32 {
+        self.data.line_work(kind).map_or(0, |work| work.most_m)
     }
 
-    /// Metres that a player has, or is going to have. Of a finished wall only
+    /// Metres that a player has, or is going to have. Of what is finished only
     /// what stands counts, unless somebody is mending it.
-    fn wall_of(&self, player: PlayerId, ground: &Terrain) -> i32 {
+    fn laid_m(&self, player: PlayerId, kind: LineKind, ground: &Terrain) -> i32 {
         let mut counted = BTreeSet::new();
-        let walls = self.trenches.iter().filter(|p| p.is_wall());
-        let sections = walls.filter(|p| p.owner == Some(player)).flat_map(|p| {
+        let plans = self.trenches.iter().filter(|p| p.laid() == Some(kind));
+        let sections = plans.filter(|p| p.owner == Some(player)).flat_map(|p| {
             let all = !p.finished || self.is_worked_on(p.id);
             // One that came down unseen still counts for those who had it.
             let stood = move |s: &Section| self.has_missed(player, s) && !s.stands(&self.terrain);
@@ -70,16 +98,18 @@ impl World {
         first.any(|order| matches!(order, Order::Dig { trench } if *trench == id))
     }
 
-    /// Whether an order is about a low wall and not about a trench.
-    pub(crate) fn lays_wall(&self, order: &Order) -> bool {
-        let walls = || self.trenches.iter().filter(|p| p.is_wall());
-        matches!(order, Order::Dig { trench } if walls().any(|p| p.id == *trench))
+    /// What an order is about, if that is no trench.
+    pub(crate) fn lays(&self, order: &Order) -> Option<LineKind> {
+        let Order::Dig { trench } = order else {
+            return None;
+        };
+        self.trenches.iter().find(|p| p.id == *trench)?.laid()
     }
 
-    /// Whoever begins to mend a wall must not end up with more than their side
-    /// may have. Gaps that would be too much stay as they are for good.
-    pub(super) fn leave_gaps(&mut self, player: PlayerId, id: TrenchId) {
-        let excess = self.wall_of(player, &self.terrain) - self.most_wall_m();
+    /// Whoever begins to mend something must not end up with more of it than their
+    /// side may have. Gaps that would be too much stay as they are for good.
+    pub(super) fn leave_gaps(&mut self, player: PlayerId, kind: LineKind, id: TrenchId) {
+        let excess = self.laid_m(player, kind, &self.terrain) - self.most_laid_m(kind);
         let terrain = &self.terrain;
         let Some(plan) = self.trenches.iter_mut().find(|p| p.id == id) else {
             return;
@@ -92,12 +122,10 @@ impl World {
 
     /// What someone does in a tick, in metres, if they dig that fast.
     pub(super) fn work_per_tick(&self, digs: Fx, plan: &TrenchPlan) -> Fx {
-        let effort = self.data.low_wall().map_or(100, |work| work.effort_percent);
-        if plan.is_wall() {
-            digs * Fx::from_int(100) / Fx::from_int(effort)
-        } else {
-            digs
-        }
+        let work = plan.laid().and_then(|kind| self.data.line_work(kind));
+        work.map_or(digs, |work| {
+            digs * Fx::from_int(100) / Fx::from_int(work.effort_percent)
+        })
     }
 
     /// Where one of a unit can stand to lay a section: on the side where the unit
@@ -111,6 +139,10 @@ impl World {
         reachable: impl Fn(Vec2) -> bool,
     ) -> Option<Vec2> {
         let Section { at, along, .. } = plan.sections[section];
+        let beside_cm = match plan.laid() {
+            Some(LineKind::Wire) => BESIDE_WIRE_CM,
+            _ => BESIDE_CM,
+        };
         let (right, grid) = (along.right(), self.grid(self.units[unit].kind));
         let here = (self.position(unit, false) - at).dot(right) >= Fx::ZERO;
         let near = if here { right } else { -right };
@@ -118,12 +150,12 @@ impl World {
             let cell = cell_at(at);
             let mut cells = plan.sections.iter().flat_map(|s| s.cells(false));
             grid.fits(grid.cell_at(at))
-                && !self.is_on_a_wall(at)
+                && !self.is_on_laid(at)
                 && !cells.any(|&other| other == cell)
                 && reachable(at)
         };
         let spots = [near, -near].map(|side| {
-            let beside = at + side * Fx::from_cm(BESIDE_CM);
+            let beside = at + side * Fx::from_cm(beside_cm);
             let spots = [0, ALONG_CM, -ALONG_CM].map(|far| beside + along * Fx::from_cm(far));
             spots.into_iter().filter(good).collect::<Vec<Vec2>>()
         });
@@ -133,29 +165,30 @@ impl World {
         spots.into_iter().find(free)
     }
 
-    /// Whether a point is on top of a wall, where nobody stays.
-    pub(super) fn is_on_a_wall(&self, at: Vec2) -> bool {
+    /// Whether a point is on top of a wall or in wire, where nobody stays.
+    pub(super) fn is_on_laid(&self, at: Vec2) -> bool {
         let (x, z) = cell_at(at);
         let last = self.terrain.size() - 1;
         let (x, z) = (usize::from(x).min(last), usize::from(z).min(last));
-        let wall = self.terrain.surface(x, z).low_wall();
-        wall.is_some_and(|wall| wall.layers > 0)
+        let surface = self.terrain.surface(x, z);
+        let wall = surface.low_wall();
+        wall.is_some_and(|wall| wall.layers > 0) || surface.is_wire()
     }
 
-    /// Those who have come to a stop on top of a wall, on their way somewhere
-    /// else or because somebody pushed them.
-    pub(super) fn left_on_walls(&self) -> Vec<usize> {
+    /// Those who have come to a stop on top of a wall or in wire, on their way
+    /// somewhere else or because somebody pushed them.
+    pub(super) fn left_on_laid(&self) -> Vec<usize> {
         let all = self.entities.iter().enumerate();
         let left = all.filter(|(_, e)| {
             let stands = e.goal.is_none() && e.task.is_none() && e.berth.is_none();
-            stands && e.target.is_none() && self.is_on_a_wall(e.pos)
+            stands && e.target.is_none() && self.is_on_laid(e.pos)
         });
         left.map(|(e, _)| e).collect()
     }
 
-    /// Whatever is heavy enough flattens the walls that it drives over, those of
-    /// its own side as well.
-    pub(super) fn flatten_walls(&mut self) {
+    /// Whatever is heavy enough flattens the walls and the wire that it drives
+    /// over, those of its own side as well.
+    pub(super) fn flatten_below(&mut self) {
         let mut below: Vec<(usize, usize)> = Vec::new();
         for e in self.entities.iter().filter(|e| e.velocity != Vec2::ZERO) {
             let kind = self.data.unit(self.kind_of(e));
@@ -170,8 +203,9 @@ impl World {
             };
             for (x, z) in cells(e.pos.x).flat_map(|x| cells(e.pos.z).map(move |z| (x, z))) {
                 let centre = Vec2::from_cm(cell_centre_cm(x, z));
-                let wall = self.terrain.surface(x, z).low_wall();
-                let stands = wall.is_some_and(|wall| wall.layers > 0);
+                let surface = self.terrain.surface(x, z);
+                let wall = surface.low_wall().is_some_and(|wall| wall.layers > 0);
+                let stands = wall || surface.coils().is_some_and(|coils| coils > 0);
                 if stands && (centre - e.pos).length() <= kind.radius {
                     below.push((x, z));
                 }
@@ -179,7 +213,7 @@ impl World {
         }
         if !below.is_empty() {
             self.trench_changes += 1;
-            self.break_walls(|ground| {
+            self.break_laid(|ground| {
                 for (x, z) in below {
                     ground.flatten(x, z);
                 }
@@ -197,6 +231,7 @@ mod tests {
     use crate::terrain::{LOW_WALL_CM, LowWall, Surface, Terrain, WHOLE};
     use crate::testing::DATA;
     use crate::testing::battle::*;
+    use crate::trench::LineKind;
     use crate::world::{Entity, Event, Stage, World};
     use alloc::string::String;
     use alloc::vec;
@@ -219,7 +254,7 @@ mod tests {
     }
 
     fn left_m(w: &World, player: u8) -> i32 {
-        w.wall_left_m(PlayerId(player), w.terrain())
+        w.laid_left_m(PlayerId(player), LineKind::LowWall, w.terrain())
     }
 
     fn wall_at(w: &World, x: usize, z: usize) -> Option<LowWall> {
@@ -464,7 +499,7 @@ mod tests {
             for _ in 0..300 {
                 w.step();
                 for (now, before) in at(&w).into_iter().zip(&before) {
-                    assert!(!w.is_on_a_wall(now), "{now:?}");
+                    assert!(!w.is_on_laid(now), "{now:?}");
                     assert!((now - *before).length() < Fx::from_cm(50), "{now:?}");
                 }
             }
@@ -506,7 +541,7 @@ mod tests {
         assert!(z(&w, tank) < Fx::from_int(48));
         let all = w.entities().iter().filter(|e| e.unit == guards);
         for e in all {
-            assert!(e.pos.z < Fx::from_int(56) && !w.is_on_a_wall(e.pos));
+            assert!(e.pos.z < Fx::from_int(56) && !w.is_on_laid(e.pos));
         }
         assert!((15..=17).contains(&whole(&w, 50..70)));
     }
@@ -808,5 +843,292 @@ mod tests {
                 assert!(!busy, "seed {seed}: {line:?}");
             }
         }
+    }
+
+    /// Between two rows of cells, along the front.
+    const WIRE: [[i32; 2]; 2] = [[4_000, 6_000], [8_000, 6_000]];
+
+    fn lay_wire(w: &mut World, units: &[UnitId], line_cm: &[[i32; 2]]) -> bool {
+        let action = Action::LayWire {
+            units: units.to_vec(),
+            line_cm: line_cm.to_vec(),
+            queue: false,
+        };
+        w.apply(PlayerId(0), &action)
+    }
+
+    fn wired(line_cm: &[[i32; 2]]) -> World {
+        let mut terrain = Terrain::flat(128);
+        terrain.lay_wire(line_cm);
+        World::new(GameData::from_json(DATA).unwrap(), terrain, 1)
+    }
+
+    fn is_wire(w: &World, at: Vec2) -> bool {
+        let (x, z) = cell(at);
+        w.terrain().surface(x, z).is_wire()
+    }
+
+    #[test]
+    fn sappers_lay_wire_from_beside_it_and_stay_out_of_it() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
+        assert!(lay_wire(
+            &mut w,
+            &[sappers],
+            &[[5_000, 6_000], [7_000, 6_000]]
+        ));
+        assert_eq!(w.trenches()[0].sections.len(), 20);
+        for tick in 0..2_000 {
+            w.step();
+            for e in w.entities() {
+                assert!(!is_wire(&w, e.pos), "tick {tick}: {:?}", e.pos);
+            }
+            if w.unit_is_idle(sappers) {
+                break;
+            }
+        }
+        for x in 50..70 {
+            let both = [59, 60].map(|z| w.terrain().surface(x, z));
+            assert_eq!(both, [Surface::Wire2; 2], "at {x}");
+        }
+        assert!(w.trenches().is_empty(), "it is finished");
+        assert!(w.entities().iter().all(|e| e.pos.z > Fx::from_int(61)));
+    }
+
+    #[test]
+    fn it_holds_up_people_and_beasts_but_never_stops_them() {
+        for kind in ["squad", "beasts"] {
+            let time = |mut w: World| {
+                let unit = spawn(&mut w, 0, kind, [6_000, 6_600]);
+                for (k, e) in w.entities.iter_mut().enumerate() {
+                    e.pos = Vec2::from_cm([5_750 + 100 * k as i32, 6_600]);
+                }
+                go(&mut w, 0, unit, [6_000, 5_000], false);
+                let past = |e: &Entity| e.pos.z < Fx::from_int(58);
+                until(&mut w, 300, |w| w.entities().iter().all(past))
+            };
+            let (open, through) = (time(field()), time(wired(&WIRE)));
+            // Two metres at a quarter of the speed take four times as long.
+            let data = GameData::from_json(DATA).unwrap();
+            let speed = data.unit(data.find_unit(kind).unwrap()).speed_per_tick;
+            let lost = Fx::from_int((through - open) as i32);
+            let expected = Fx::from_int(6) / speed;
+            assert!(lost > expected * Fx::from_cm(70) && lost < expected * Fx::from_cm(150));
+        }
+    }
+
+    #[test]
+    fn whoever_has_a_short_way_round_takes_it_and_others_go_through() {
+        for (x, goes_through) in [(7_700, false), (6_000, true)] {
+            let mut w = wired(&WIRE);
+            let unit = spawn(&mut w, 0, "squad", [x, 8_500]);
+            go(&mut w, 0, unit, [x, 3_000], false);
+            let mut caught = 0;
+            for _ in 0..800 {
+                w.step();
+                caught += w.entities().iter().filter(|e| is_wire(&w, e.pos)).count();
+                if w.unit_is_idle(unit) {
+                    break;
+                }
+            }
+            assert_eq!(caught > 0, goes_through, "from {x}: {caught}");
+        }
+    }
+
+    /// How a crowd of beasts gets past wire across the whole field, on their way
+    /// to people behind it: how many go through it, the longest that one of them
+    /// makes no headway, and the ticks until all are there.
+    fn rush(wires: &[[[i32; 2]; 2]]) -> (usize, u32, u32) {
+        let mut terrain = Terrain::flat(128);
+        wires.iter().for_each(|line| terrain.lay_wire(line));
+        let mut w = World::new(GameData::from_json(DATA).unwrap(), terrain, 1);
+        w.declare_truce();
+        let packs: Vec<_> = (0..8)
+            .map(|k| spawn(&mut w, 1, "beasts", [3_600 + 800 * k, 2_000]))
+            .collect();
+        let action = Action::Move {
+            units: packs,
+            to_cm: [6_400, 9_000],
+            queue: false,
+            attack: true,
+            towards_cm: None,
+            together: false,
+        };
+        assert!(w.apply(PlayerId(1), &action));
+        let mut caught = vec![false; w.entities().len()];
+        let mut nearest = vec![(u32::MAX, 0); caught.len()];
+        let mut longest = 0;
+        for tick in 0..2_000 {
+            w.step();
+            let mut there = true;
+            for (k, e) in w.entities().iter().enumerate() {
+                caught[k] |= is_wire(&w, e.pos);
+                if e.pos.z > Fx::from_int(70) {
+                    continue;
+                }
+                there = false;
+                // On the way to a gap it is the way there that counts.
+                let unit = &w.units[usize::from(e.unit.0)];
+                let grid = w.grid(unit.kind);
+                let route = unit.route.and_then(|key| w.flows.view(key));
+                let left = route
+                    .and_then(|r| r.time(grid.cell_at(e.pos)))
+                    .unwrap_or(u32::MAX);
+                let (best, since) = &mut nearest[k];
+                if left < *best {
+                    (*best, *since) = (left, tick);
+                }
+                longest = longest.max(tick - *since);
+            }
+            if there {
+                return (caught.iter().filter(|c| **c).count(), longest, tick);
+            }
+        }
+        panic!("some never get there");
+    }
+
+    #[test]
+    fn a_gap_draws_all_beasts_and_nowhere_do_they_stand_still() {
+        let open = rush(&[]);
+        let closed = rush(&[[[-500, 6_000], [13_300, 6_000]]]);
+        let gap = rush(&[
+            [[-500, 6_000], [6_000, 6_000]],
+            [[6_800, 6_000], [13_300, 6_000]],
+        ]);
+        // Ticks: not much longer than the way through takes one of them alone.
+        assert!(closed.1 < 60 && gap.1 < 60, "{closed:?} {gap:?}");
+        assert_eq!((open.0, closed.0), (0, 48));
+        assert!(gap.0 < 10 && gap.2 < closed.2, "{closed:?} {gap:?}");
+    }
+
+    #[test]
+    fn beasts_that_rest_in_front_of_wire_run_at_those_behind_it() {
+        for apart in [1_000, 1_400, 1_800, 2_100] {
+            let time = |mut w: World| {
+                spawn(&mut w, 1, "beasts", [6_000, 5_800 - apart / 2]);
+                let prey = spawn(&mut w, 0, "moles", [6_000, 5_800 + apart / 2]);
+                let caught = |w: &World| w.units()[usize::from(prey.0)].members.is_empty();
+                until(&mut w, 400, caught)
+            };
+            let (open, through) = (time(field()), time(wired(&WIRE)));
+            assert!(through <= open + 60, "{apart}: {open}, {through} ticks");
+        }
+    }
+
+    #[test]
+    fn trucks_go_round_it_and_a_tank_flattens_it_without_losing_time() {
+        let mut w = wired(&WIRE);
+        let truck = spawn(&mut w, 0, "truck", [6_000, 7_500]);
+        go(&mut w, 0, truck, [6_000, 4_500], false);
+        until(&mut w, 2_000, |w| {
+            assert!(!is_wire(w, w.entities()[0].pos));
+            w.unit_is_idle(truck)
+        });
+        assert!(w.entities()[0].pos.z < Fx::from_int(47));
+
+        let time = |w: &mut World| {
+            let tank = spawn(w, 0, "tank", [5_000, 8_000]);
+            go(w, 0, tank, [5_000, 3_000], false);
+            finish(w, &[tank], 2_000)
+        };
+        let (open, over) = (time(&mut field()), time(&mut w));
+        assert!(over <= open + 20, "{open} ticks without, {over} with it");
+        let flat = |x: &usize| w.terrain().surface(*x, 60) == Surface::FlatWire;
+        let flat = (40..80).filter(flat).count();
+        assert!((3..=5).contains(&flat), "{flat}");
+    }
+
+    #[test]
+    fn nobody_is_sent_into_wire_and_whoever_stops_there_leaves_it() {
+        let mut w = wired(&WIRE);
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_600]);
+        go(&mut w, 0, squad, [6_000, 6_000], false);
+        finish(&mut w, &[squad], 600);
+        run(&mut w, 40);
+        assert!(w.entities().iter().all(|e| !is_wire(&w, e.pos)));
+        for (k, e) in w.entities.iter_mut().enumerate() {
+            e.pos = Vec2::from_cm([5_850 + 100 * k as i32, 5_950]);
+        }
+        run(&mut w, 100);
+        assert!(w.entities().iter().all(|e| !is_wire(&w, e.pos)));
+    }
+
+    #[test]
+    fn it_neither_protects_nor_hides_anybody() {
+        let mut w = wired(&WIRE);
+        let squad = spawn(&mut w, 0, "squad", [6_000, 6_200]);
+        w.step();
+        let from = Vec2::from_cm([6_000, 3_000]);
+        assert_eq!(w.protection_of_unit(squad, from), Some(0));
+        w.raise_fog();
+        let enemy = spawn(&mut w, 1, "squad", [6_000, 4_500]);
+        w.step();
+        assert!(w.sees_unit(PlayerId(0), enemy));
+        let fired = |e: &Event| matches!(e, Event::Shot { hit: true, .. });
+        until(&mut w, 200, |w| w.events().iter().any(fired));
+    }
+
+    #[test]
+    fn it_has_a_limit_of_its_own() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
+        let left =
+            |w: &World| LineKind::ALL.map(|kind| w.laid_left_m(PlayerId(0), kind, w.terrain()));
+        assert_eq!(left(&w), [60, 40]);
+        assert!(lay_wire(
+            &mut w,
+            &[sappers],
+            &[[5_000, 6_000], [8_000, 6_000]]
+        ));
+        assert_eq!(left(&w), [60, 10]);
+        assert!(lay(&mut w, 0, &[sappers], &LINE));
+        assert_eq!(left(&w), [40, 10]);
+        assert!(lay_wire(
+            &mut w,
+            &[sappers],
+            &[[5_000, 5_000], [8_000, 5_000]]
+        ));
+        assert_eq!(w.trenches()[2].sections.len(), 10);
+        assert!(!lay_wire(
+            &mut w,
+            &[sappers],
+            &[[5_000, 4_000], [8_000, 4_000]]
+        ));
+    }
+
+    #[test]
+    fn a_battle_can_say_what_may_be_laid() {
+        let mut w = field();
+        let sappers = spawn(&mut w, 0, "sappers", [6_000, 7_000]);
+        assert!(LineKind::ALL.iter().all(|&kind| w.may_lay(kind)));
+        w.restrict_laying(vec![LineKind::Wire]);
+        assert!(!w.may_lay(LineKind::LowWall) && !lay(&mut w, 0, &[sappers], &LINE));
+        assert!(lay_wire(&mut w, &[sappers], &WIRE));
+        w.restrict_laying(Vec::new());
+        assert!(!lay_wire(
+            &mut w,
+            &[sappers],
+            &[[4_000, 7_000], [5_000, 7_000]]
+        ));
+    }
+
+    #[test]
+    fn wire_that_was_broken_unseen_still_counts() {
+        let mut w = wired(&WIRE);
+        w.note_laid(LineKind::Wire, &WIRE);
+        w.trenches[0].owner = Some(PlayerId(0));
+        let left = |w: &World| w.laid_left_m(PlayerId(0), LineKind::Wire, w.terrain());
+        spawn(&mut w, 0, "sappers", [1_000, 12_500]);
+        w.raise_fog();
+        assert_eq!(left(&w), 0);
+        let tank = spawn(&mut w, 1, "tank", [6_000, 5_000]);
+        w.declare_truce();
+        go(&mut w, 1, tank, [6_000, 7_000], false);
+        run(&mut w, 150);
+        assert!((55..65).any(|x| w.terrain().surface(x, 60) == Surface::FlatWire));
+        assert_eq!(left(&w), 0);
+        spawn(&mut w, 0, "squad", [6_000, 6_500]);
+        run(&mut w, 40);
+        assert!(left(&w) >= 3);
     }
 }

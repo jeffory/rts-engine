@@ -88,19 +88,20 @@ impl Terrain {
         }
     }
 
-    /// Something heavy has driven over it. Returns whether that made a
-    /// difference.
+    /// Something heavy has driven over it, or over wire. Returns whether that made
+    /// a difference.
     pub fn flatten(&mut self, x: usize, z: usize) -> bool {
-        let stood = self.surface(x, z).layers() > 0;
-        if stood {
+        if self.surface(x, z).layers() > 0 {
             self.leave_layers(x, z, 0, true);
+            return true;
         }
-        stood
+        self.flatten_wire(x, z)
     }
 
-    /// Takes the sandbags away, so that somebody can dig there.
-    pub(crate) fn clear_wall(&mut self, x: usize, z: usize) {
-        if self.surface(x, z).low_wall().is_some() {
+    /// Takes the sandbags or the wire away, so that somebody can dig there.
+    pub(crate) fn clear_laid(&mut self, x: usize, z: usize) {
+        let surface = self.surface(x, z);
+        if surface.low_wall().is_some() || surface.coils().is_some() {
             self.set(x, z, self.bare_cm(x, z), Surface::Spoil);
         }
     }
@@ -277,7 +278,7 @@ mod tests {
     fn every_state_has_a_number_of_its_own() {
         for number in 0..=u8::MAX {
             let Some(surface) = Surface::from_number(number) else {
-                assert!(number > 14);
+                assert!(number > 17);
                 continue;
             };
             assert_eq!(surface as u8, number);

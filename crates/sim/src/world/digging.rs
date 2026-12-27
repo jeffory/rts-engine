@@ -18,7 +18,7 @@ const REACH_CM: i32 = 250;
 const STRETCH_CM: i32 = 1_000;
 /// Two can work on a section, side by side this far from its middle.
 const ASIDE_CM: i32 = 55;
-/// This many can lay a section of a wall.
+/// This many can lay a section of a wall or of wire.
 const MOST_BESIDE: usize = 2;
 /// This many can work on a section from inside a trench.
 const MOST_BELOW: usize = 4;
@@ -155,10 +155,10 @@ impl World {
         };
         let mut sections = self.trenches.remove(plan).sections;
         self.trench_changes += 1;
-        sections.retain(|s| match s.is_wall() {
+        sections.retain(|s| match s.laid() {
             _ if s.is_unseen() => false,
-            true => s.stands(&self.terrain),
-            false => s.valid && s.is_done(&self.terrain),
+            Some(_) => s.stands(&self.terrain),
+            None => s.valid && s.is_done(&self.terrain),
         });
         if !sections.is_empty() {
             self.add_trench(owner, true, sections);
@@ -188,9 +188,9 @@ impl World {
             let owner = Some(self.units[unit].owner);
             self.trench_changes += u32::from(plan.owner != owner);
             plan.owner = owner;
-            if plan.is_wall() {
+            if let Some(kind) = plan.laid() {
                 self.units[unit].inside = Some(false);
-                self.leave_gaps(self.units[unit].owner, trench);
+                self.leave_gaps(self.units[unit].owner, kind, trench);
             }
         }
         let members = &self.units[unit].members;
@@ -368,7 +368,7 @@ impl World {
             // They go there to look. Whether they can is not known.
             return free_spot(k, section, taken);
         }
-        if section.is_wall() {
+        if section.laid().is_some() {
             let room = busy_with(k, taken) < MOST_BESIDE;
             return room.then(|| self.spot_beside(unit, plan, k, taken, reachable))?;
         }
@@ -650,7 +650,7 @@ impl World {
             if section.is_unseen() {
                 return;
             }
-            if me.below || section.is_wall() {
+            if me.below || section.laid().is_some() {
                 look_at(me, section, kind.turn_per_tick);
             }
             let (terrain, section) = (&mut self.terrain, usize::from(task.section));

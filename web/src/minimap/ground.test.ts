@@ -112,6 +112,18 @@ describe("the ground on the minimap", () => {
     for (const z of [46, 47, 49, 50]) expect(clear(map, field.index(40, z))).toBe(0);
   });
 
+  test("shows wire less strongly than low walls", async () => {
+    const line = [
+      [1000, 4800],
+      [8000, 4800],
+    ];
+    const { field } = await simulate({ size_m: 96, wires: [line] });
+    const map = paint(field);
+    expect(clear(map, field.index(40, 48))).toBeGreaterThan(80);
+    expect(clear(map, field.index(40, 48))).toBeLessThan(150);
+    for (const z of [45, 46, 49, 50]) expect(clear(map, field.index(40, z))).toBe(0);
+  });
+
   test("after a change only the cells in it are painted, and none is missed", async () => {
     const { sim, field } = await simulate({ base: "broken_ridge" });
     const contours = new Contours();

@@ -16,8 +16,8 @@ mod garrison;
 mod guard;
 mod guns;
 mod lane;
+mod laying;
 mod left_behind;
-mod low_walls;
 mod marching;
 mod meeting;
 mod missed;
@@ -57,7 +57,7 @@ use crate::nav::NavGrid;
 use crate::rng::Rng;
 use crate::structure::{Site, Structure, StructureId};
 use crate::terrain::{MAX_DEPTH_CM, Terrain};
-use crate::trench::{TrenchId, Trenches};
+use crate::trench::{LineKind, TrenchId, Trenches};
 use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
@@ -322,6 +322,8 @@ pub struct World {
     /// How many groups were sent somewhere to go together.
     groups: Added<u32>,
     trenches: Trenches,
+    /// The only things that may be laid along a line, if not all.
+    layable: Added<Vec<LineKind>>,
     next_trench: u16,
     trench_changes: u32,
     /// How often a finished one was hit. Only the page wants to know.
@@ -365,6 +367,7 @@ impl World {
             next_entity: 0,
             groups: Added(None),
             trenches: Trenches::default(),
+            layable: Added(None),
             next_trench: 0,
             trench_changes: 0,
             trench_hits: Unhashed(0),
@@ -639,17 +642,12 @@ impl World {
                 units,
                 line_cm,
                 queue,
-            } => {
-                let units = self.diggers(player, units);
-                if units.is_empty() {
-                    return false;
-                }
-                let Some(trench) = self.plan_wall(player, line_cm) else {
-                    return false;
-                };
-                self.give(&units, *queue, |_| Order::Dig { trench });
-                true
-            }
+            } => self.order_laying(player, units, LineKind::LowWall, line_cm, *queue),
+            Action::LayWire {
+                units,
+                line_cm,
+                queue,
+            } => self.order_laying(player, units, LineKind::Wire, line_cm, *queue),
             Action::ResumeDigging {
                 units,
                 trench,
@@ -738,7 +736,7 @@ impl World {
                     let radius_cm = (*radius_cm).min(MAX_CRATER_RADIUS_CM);
                     let depth_cm = (*depth_cm).min(MAX_DEPTH_CM);
                     let at = Vec2::from_cm(*at_cm);
-                    self.break_walls(|ground| ground.explode(at, radius_cm, depth_cm));
+                    self.break_laid(|ground| ground.explode(at, radius_cm, depth_cm));
                     // It may have undone somebody's work.
                     self.trench_changes += 1;
                 }
@@ -826,7 +824,7 @@ impl World {
         self.note_what_is_over();
         self.make_way();
         self.move_everyone();
-        self.flatten_walls();
+        self.flatten_below();
         self.dig_everyone();
         self.build_everyone();
         self.handle_smoke();

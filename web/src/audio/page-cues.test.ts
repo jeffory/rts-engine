@@ -23,6 +23,8 @@ describe("PageCues", () => {
     cues.ordered({ move: { units: [1], to_cm: [0, 0] } });
     cues.ordered({ dig: { units: [1], line_cm: [] } });
     cues.ordered({ build: { units: [1], kind: "bunker", at_cm: [0, 0], towards_cm: [0, 0] } });
-    expect(said).toEqual(["ui-order", "ui-placed", "ui-placed"]);
+    cues.ordered({ lay_wall: { units: [1], line_cm: [] } });
+    cues.ordered({ lay_wire: { units: [1], line_cm: [] } });
+    expect(said).toEqual(["ui-order", ...Array(4).fill("ui-placed")]);
   });
 });

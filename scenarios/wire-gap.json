@@ -1,0 +1,69 @@
+{
+  "name": "wire-gap",
+  "seed": 1,
+  "ticks": 560,
+  "truce": true,
+  "map": {
+    "size_m": 128,
+    "wires": [
+      [
+        [-100, 6400],
+        [6000, 6400]
+      ],
+      [
+        [6800, 6400],
+        [12900, 6400]
+      ]
+    ]
+  },
+  "units": [
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [2800, 2200]
+    },
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [4600, 2200]
+    },
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [6400, 2200]
+    },
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [8200, 2200]
+    },
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [10000, 2200]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 1,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [0, 1, 2, 3, 4],
+          "to_cm": [6400, 10000],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    "all_idle",
+    {
+      "units_near": {
+        "units": [0, 1, 2, 3, 4],
+        "at_cm": [6400, 10000],
+        "radius_cm": 2500
+      }
+    }
+  ]
+}

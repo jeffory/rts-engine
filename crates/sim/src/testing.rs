@@ -145,19 +145,23 @@ pub const DATA: &str = r#"{
             ]
         }
     },
-    "works": { "low_wall": { "most_m": 60, "effort_percent": 100 } },
+    "works": {
+        "low_wall": { "most_m": 60, "effort_percent": 100 },
+        "wire": { "most_m": 40, "effort_percent": 100 }
+    },
     "movement": {
         "foot": {
             "max_step_cm": 110, "climb_step_cm": 260, "climb_cost_cm": 220,
-            "trench_speed_percent": 85, "clearance_m": 0
+            "trench_speed_percent": 85, "clearance_m": 0, "wire_speed_percent": 25
         },
         "tracks": {
             "max_step_cm": 105, "climb_step_cm": 260, "climb_cost_cm": 0,
-            "trench_speed_percent": 50, "clearance_m": 1, "flattens_walls": true
+            "trench_speed_percent": 50, "clearance_m": 1, "flattens_walls": true,
+            "wire_speed_percent": 100
         },
         "wheels": {
             "max_step_cm": 65, "climb_step_cm": 0, "climb_cost_cm": 0,
-            "trench_speed_percent": 100, "clearance_m": 1
+            "trench_speed_percent": 100, "clearance_m": 1, "wire_speed_percent": 0
         }
     }
 }"#;

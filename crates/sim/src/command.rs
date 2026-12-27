@@ -112,6 +112,13 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// The same for coils of wire.
+    LayWire {
+        units: Vec<UnitId>,
+        line_cm: Vec<[i32; 2]>,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Goes to work on a trench that is unfinished or damaged.
     ResumeDigging {
         units: Vec<UnitId>,

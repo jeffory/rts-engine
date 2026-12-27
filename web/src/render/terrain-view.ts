@@ -6,6 +6,8 @@ import { CHUNK, chunkArea } from "../terrain/field.ts";
 import type { MeshBatch } from "../terrain/mesh.worker.ts";
 import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
+import { WIRE_LOOKS } from "../terrain/wire.ts";
+import { coilGeometry } from "./coil.ts";
 import { Ledges } from "./ledges.ts";
 import { RangeField } from "./range-field.ts";
 import { sackGeometry } from "./sack.ts";
@@ -41,16 +43,23 @@ export class TerrainView {
     roughness: 1,
     flatShading: true,
   });
+  readonly #steel = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.55,
+    metalness: 0.25,
+    side: THREE.DoubleSide,
+  });
   readonly #tuft = tuftGeometry();
   readonly #pebble = stoneGeometry();
   readonly #sack = sackGeometry();
+  readonly #coils = WIRE_LOOKS.map((look) => ({ look, shape: coilGeometry(look) }));
   #size = 0;
   #sent = 0;
   #shown = 0;
 
   constructor() {
     this.rebuilt.visible = false;
-    for (const material of [this.soil, this.wood, this.#straw, this.#stone]) {
+    for (const material of [this.soil, this.wood, this.#straw, this.#stone, this.#steel]) {
       this.seen.cover(material);
     }
     this.object.add(this.#chunkRoot, this.#specks());
@@ -101,6 +110,7 @@ export class TerrainView {
     specks.add(shadowed(new THREE.Mesh(wood, this.wood)), grass);
     specks.add(shadowed(instances(this.#pebble, this.#stone, none)));
     specks.add(shadowed(instances(this.#sack, this.wood, none, new Float32Array(3))));
+    for (const { shape } of this.#coils) specks.add(shadowed(instances(shape, this.#steel, none)));
     for (const speck of specks.children) speck.frustumCulled = false;
     return specks;
   }
@@ -165,6 +175,10 @@ export class TerrainView {
     const { place, tone } = mesh.sacks;
     if (place.length > 0) {
       chunk.group.add(shadowed(instances(this.#sack, this.wood, place, tone)));
+    }
+    for (const { look, shape } of this.#coils) {
+      const wire = mesh.wire[look];
+      if (wire.length > 0) chunk.group.add(shadowed(instances(shape, this.#steel, wire)));
     }
 
     const { x0, z0 } = chunkArea(mesh.chunk, this.#size);
