@@ -59,6 +59,7 @@ impl World {
             let [x, z] = pos.to_cm().map(|cm| (cm as usize / 100).min(last));
             terrain.surface(x, z) == Surface::Wreck
         };
+        let mut buried = false;
         for i in 0..self.entities.len() {
             let e = &self.entities[i];
             if e.berth.is_some() || !covered(e.pos) {
@@ -77,6 +78,14 @@ impl World {
                 self.entities[i].pos = there;
                 self.entities[i].climbing = 0;
             }
+            buried |= free.is_none();
+        }
+        // Nobody could get at them in there, and they could not get out.
+        if buried {
+            for (x, z) in cells {
+                self.terrain.clear_wreck(x.into(), z.into());
+            }
+            return;
         }
         self.wrecks.push_back(Wreck { cells });
         if self.wrecks.len() > MOST_WRECKS {
@@ -171,6 +180,28 @@ mod tests {
             // The squad does not end up behind the wall either.
             assert!(z < 6_200, "{x} {z}");
         }
+    }
+
+    /// Nobody could get at them there, and they could not get out.
+    #[test]
+    fn nobody_is_buried_who_has_no_room_to_step_aside() {
+        let mut w = field();
+        for (x, z) in (45..76).flat_map(|x| (45..76).map(move |z| (x, z))) {
+            let inside = (56..64).contains(&x) && (58..63).contains(&z);
+            // Pillars, since the top of a broad wall is ground as well.
+            if !inside && (x + z) % 2 == 0 {
+                w.terrain.build_wall(x, z, 300);
+            }
+        }
+        run(&mut w, 1);
+        let tank = spawn(&mut w, 1, "tank", [6_000, 6_000]);
+        let other = spawn(&mut w, 0, "tank", [6_000, 6_080]);
+        w.entities[0].facing = Vec2::from_cm([100, 0]);
+        w.entities[1].pos = Vec2::from_cm([6_000, 6_080]);
+        w.kill(tank);
+        let e = w.entities().iter().find(|e| e.unit == other).unwrap();
+        let [x, z] = e.pos.to_cm().map(|cm| (cm / 100) as usize);
+        assert_ne!(w.terrain().surface(x, z), Surface::Wreck, "{x} {z}");
     }
 
     #[test]
