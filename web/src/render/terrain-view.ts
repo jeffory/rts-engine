@@ -49,6 +49,11 @@ export class TerrainView {
     metalness: 0.25,
     side: THREE.DoubleSide,
   });
+  /**
+   * Three.js has one material for all shadows. With that it would look for a program
+   * again whenever ground follows on stones, so twice for each chunk in every frame.
+   */
+  readonly #stoneShade = new THREE.MeshDepthMaterial();
   readonly #tuft = tuftGeometry();
   readonly #pebble = stoneGeometry();
   readonly #sack = sackGeometry();
@@ -108,11 +113,17 @@ export class TerrainView {
     const grass = instances(this.#tuft, this.#straw, none);
     grass.receiveShadow = true;
     specks.add(shadowed(new THREE.Mesh(wood, this.wood)), grass);
-    specks.add(shadowed(instances(this.#pebble, this.#stone, none)));
+    specks.add(this.#stones(none));
     specks.add(shadowed(instances(this.#sack, this.wood, none, new Float32Array(3))));
     for (const { shape } of this.#coils) specks.add(shadowed(instances(shape, this.#steel, none)));
     for (const speck of specks.children) speck.frustumCulled = false;
     return specks;
+  }
+
+  #stones(matrices: Float32Array): THREE.InstancedMesh {
+    const stones = shadowed(instances(this.#pebble, this.#stone, matrices));
+    stones.customDepthMaterial = this.#stoneShade;
+    return stones;
   }
 
   #show({ size, patches, chunks }: MeshBatch): void {
@@ -171,7 +182,7 @@ export class TerrainView {
 
     const grass = instances(this.#tuft, this.#straw, mesh.grass);
     grass.receiveShadow = true;
-    chunk.group.add(grass, shadowed(instances(this.#pebble, this.#stone, mesh.stones)));
+    chunk.group.add(grass, this.#stones(mesh.stones));
     const { place, tone } = mesh.sacks;
     if (place.length > 0) {
       chunk.group.add(shadowed(instances(this.#sack, this.wood, place, tone)));

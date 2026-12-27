@@ -69,6 +69,8 @@ export class View {
   readonly #lens = new THREE.PerspectiveCamera(34, 1, 1, 900);
   readonly #target = new THREE.Vector3();
   readonly #ray = new THREE.Raycaster();
+  /** Where the picture is on the page. Asking the page for it can take a millisecond. */
+  #box = { left: 0, top: 0, width: 1, height: 1 };
 
   constructor(container: HTMLElement, info: () => BattleInfo | undefined, player: number) {
     this.#info = info;
@@ -182,7 +184,7 @@ export class View {
   }
 
   #rayAt(clientX: number, clientY: number): THREE.Ray {
-    const box = this.#renderer.domElement.getBoundingClientRect();
+    const box = this.#box;
     const x = ((clientX - box.left) / box.width) * 2 - 1;
     const y = 1 - ((clientY - box.top) / box.height) * 2;
     this.#ray.setFromCamera(new THREE.Vector2(x, y), this.#lens);
@@ -215,7 +217,7 @@ export class View {
 
   /** Where a point `up` metres above the ground is on the page, if it is in front of us. */
   onPage(x: number, z: number, up = 0): { x: number; y: number } | undefined {
-    const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
+    const { width, height, left, top } = this.#box;
     const point = new THREE.Vector3(x, this.ground.heightAt(x, z) + up, z).project(this.#lens);
     if (point.z > 1) return undefined;
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
@@ -231,7 +233,7 @@ export class View {
 
   /** Everyone as they appear on the page now, for selecting. */
   bodies(frame: Frame): Body[] {
-    const { width, height, left, top } = this.#renderer.domElement.getBoundingClientRect();
+    const { width, height, left, top } = this.#box;
     const kinds = this.#info()?.unit_kinds ?? [];
     const point = new THREE.Vector3();
     const perMetre = height / (2 * Math.tan(THREE.MathUtils.degToRad(this.#lens.fov / 2)));
@@ -285,7 +287,7 @@ export class View {
     this.weakHits.update(frame, events, elapsed);
     this.alarms.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
-    const { clientWidth: width, clientHeight: height } = this.#renderer.domElement;
+    const { width, height } = this.#box;
     // A structure and whoever is inside show their health together.
     const structures = this.structures.finished.filter(
       ({ id, garrison }) =>
@@ -340,6 +342,8 @@ export class View {
     if (width === 0 || height === 0) return;
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.#renderer.setSize(width, height);
+    const { left, top } = container.getBoundingClientRect();
+    this.#box = { left, top, width, height };
     this.#lens.aspect = width / height;
     this.#lens.updateProjectionMatrix();
   }
