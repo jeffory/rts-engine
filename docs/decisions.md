@@ -204,7 +204,7 @@ Known limits:
 - Vehicles give no cover to infantry, because cover comes from the ground.
 - Wrecks were only a picture until milestone 7.
 - A squad fires at what its members see for themselves. There is no fog of war, so the player sees every enemy.
-- Soldiers do not throw grenades. Two rifle squads cannot clear a trench from the front.
+- Soldiers do not throw grenades. Two rifle squads cannot clear a trench from the front. (With help they do, see "Charging into a trench" below.)
 
 ## Milestone 6: bunkers and swarm
 
@@ -2218,6 +2218,53 @@ Two small battles keep an eye on it. In `fall-back` two squads are caught in the
 Known limits:
 
 - Nobody is brought by a vehicle or walks on from off the map. New people appear 6 m from the edge and walk to their squad.
+
+## Charging into a trench
+
+An attack on a trench ends in a charge into it (issue #51, decided by the project owner). The rules are in `crates/sim/src/world/assault.rs`, and the numbers are at the rifle squad in `data/units.json` under `assaults`.
+
+**The order that is called attack was the worst one.** Two rifle squads that attacked a squad in a trench never took it and lost 14.4 of 16. With an order to move into the trench they took it in 80% of battles and lost 10.1. The reason is where they halt: as soon as the first two or three of the eight see somebody they can hit, the squad stops there, and shoots from open ground at people who stand behind a bank.
+
+**The rule in one sentence:** squads that attack a trench charge into it together once there are two and a half of them for each one who could stop them, or one and a half from within 25 metres.
+
+**Who counts.** On their side all squads that attack the same 15 metres of trench, and they go at the same moment. On the other side everybody whom they see within 30 metres of there and who can shoot. Whoever is under heavy fire counts half, on both sides. A gun that has to be set up counts as twelve, and so does a vehicle. So a machine gun or a mortar helps twice: it kills some, and it keeps the others down. An enemy who is not seen does not count, because the squads cannot know of him.
+
+**Two squads alone do not charge at fresh riflemen.** That is 16 against 8, and `siege-rifles` wants them to fail, as it always did. A trench has to be prepared: by a machine gun, a mortar, a third squad, from the end of the trench, or with smoke. The last is why the limit is lower from close by. Whoever comes out of smoke 20 metres from a trench is under fire whatever they do, and the way in is shorter than the way back.
+
+**These rules were compared.** The first figure is how often the trench is taken, the second how many riflemen the attackers lose. The first three columns are 240 battles each, the others 40 of a first version:
+
+| Who attacks a rifle squad in a trench | Nobody charges | 3 for each one, 1.5 up close | 2.5 for each one, 1.5 up close | 2 for each one | Once those inside are pinned | Once they are under heavy fire |
+| --- | --- | --- | --- | --- | --- | --- |
+| Two squads from the front (`siege-rifles`, has to fail) | fails | fails | fails | **gets through too often** | fails | fails |
+| One squad and a machine gun | 4%, 2.7 of 8 | 66%, 3.1 | 78%, 3.4 | 43%, 6.8 | 35%, 6.8 | 43%, 6.8 |
+| Two squads out of smoke | 4%, 15.8 of 16 | 85%, 8.2 | 85%, 8.3 | 33%, 12.4 | 8%, 15.7 | 8%, 15.7 |
+| Three squads | 6%, 15.8 of 24 | 96%, 4.2 | 100%, 3.0 | 100%, 3.5 | 3%, 16.1 | 3%, 16.1 |
+
+"Once those inside are pinned" is the easiest to say, but it does nothing for three squads or for smoke. It also sent one squad with two machine guns against two squads in a trench, and lost all 8 where the chosen rule loses 3.3. With two for each one `siege-rifles` and `outnumbered-trench` no longer hold.
+
+**They shoot while they run.** With their weapons down three squads lost 10.6 instead of 5.0. They run at their usual speed, and slow down under heavy fire like everybody else.
+
+**It ends when they are pinned down, or when they have become too few.** Too few is fewer than there are of those who could stop them, counted as above. In the last ten metres they go on whatever happens, because from there the trench is nearer than any other cover. Any other order ends it at once. Once inside they fight by the rules for trenches.
+
+**Wire, sandbags and mines are nothing special.** They run through wire at the speed that wire allows, climb over sandbags, and go round mines that they know of.
+
+**It holds for each order that attacks:** on a unit, attack-move and patrols, and for the squads of the computer. Those who guard somebody stay with them, and those who move go on moving. It does not hold for low walls and ruins, where there is nothing to jump into.
+
+**The player sees it coming.** With the mouse on somebody in a trench the sign says "Will charge" or "Too few to charge". While they run, the line on the card says "Charging a trench", and a sign with an arrow into a trench stands above the squad. The snapshot has order 18 for it, which only their own side is told.
+
+**Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 97%, and 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 95%.
+
+Left out:
+
+- A button for it. The attack is the order, as with a bunker.
+- Weapons down while they run, see above.
+- Making the run itself safer or more dangerous. The fight in the trench goes by the rules that were there.
+
+Known limits:
+
+- An order to move into a trench is not held back by any of this. Two squads that run side by side straight into a trench with fresh riflemen take it every time and lose 4.5 of 16. An attack with the same two squads loses 15.2. Whoever knows that does not need to prepare anything. This is for the project owner to decide.
+- A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 73% of battles and lose 15.2 instead of 11.8.
+- Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
 
 ## Things to remember
 

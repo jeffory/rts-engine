@@ -517,6 +517,26 @@ mod tests {
     }
 
     #[test]
+    fn they_run_round_mines_that_they_know_of() {
+        for known in [true, false] {
+            let mut w = trench();
+            let [them, one, two] = two_against_one(&mut w);
+            for x in [5_600, 5_900, 6_200, 6_500, 6_800, 7_100] {
+                w.lay_mine(PlayerId(0), Vec2::from_cm([x, 7_000]));
+            }
+            if known {
+                w.find_all_mines(PlayerId(1));
+            }
+            go(&mut w, 1, one, BEHIND, true);
+            go(&mut w, 1, two, BEHIND, true);
+            let low = [(them, SUPPRESSED), (one, 0), (two, 0)];
+            assert_eq!(who(&mut w, 400, &low), [one, two]);
+            assert_eq!([below(&w, one), below(&w, two)], [4, 4]);
+            assert_eq!(w.mines(None).count() == 6, known);
+        }
+    }
+
+    #[test]
     fn any_order_ends_it_at_once() {
         for stop in [false, true] {
             let mut w = trench();
