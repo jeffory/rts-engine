@@ -1,0 +1,32 @@
+{
+  "name": "bunkers-in-a-row",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 1800,
+  "map": { "size_m": 256 },
+  "structures": [
+    { "player": 1, "kind": "bunker", "at_cm": [12800, 12800], "towards_cm": [12800, 0] },
+    { "player": 1, "kind": "bunker", "at_cm": [14600, 10600], "towards_cm": [14600, 0] }
+  ],
+  "units": [
+    { "player": 1, "kind": "rifle_squad", "at_cm": [12800, 13600] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [14600, 11400] },
+    { "player": 0, "kind": "rifle_squad", "at_cm": [13800, 16600] }
+  ],
+  "commands": [
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [0], "structure": 0 } } },
+    { "tick": 0, "player": 1, "action": { "enter": { "units": [1], "structure": 1 } } },
+    { "tick": 80, "player": 0, "action": { "attack": { "units": [2], "target": 0 } } },
+    {
+      "tick": 80,
+      "player": 0,
+      "action": { "attack": { "units": [2], "target": 1, "queue": true } }
+    }
+  ],
+  "assertions": [
+    { "destroyed": { "units": [0, 1] } },
+    { "alive": { "units": [2], "min": 4 } },
+    { "standing": { "at_cm": [14600, 10600], "standing": true } }
+  ]
+}

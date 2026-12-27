@@ -413,7 +413,8 @@ impl World {
         {
             return None;
         }
-        let by = self.next_at(unit, door.step)?;
+        // Whoever has the door on their right hand.
+        let by = self.next_at(unit, door.at(95, 85))?;
         let (by, from) = (self.entities[by].id, self.entities[by].pos);
         let to = door.sill + (door.sill - from).with_length(Fx::from_cm(TOSS_CM));
         let bursts = self.tick + grenade.fuse;
@@ -647,15 +648,15 @@ impl World {
         posts
     }
 
-    /// Everybody of a unit who is outside goes to one of the `posts`.
+    /// Everybody of a unit who is not inside goes to one of the `posts`.
     pub(super) fn line_up(&mut self, unit: usize, id: StructureId, fights: bool) {
         let posts = self.posts(unit, id, fights);
         let radius = self.data.unit(self.units[unit].kind).radius;
         let mut claims = self.claims(self.units[unit].owner, &[unit]);
         let members = self.units[unit].members.iter().map(|&m| self.index_of(m));
-        let mut outside: Vec<usize> = members
-            .filter(|&i| self.entities[i].berth.is_none())
-            .collect();
+        // Those too who come out of another one first.
+        let is_in = |i: usize| self.entities[i].berth.is_some_and(|b| b.structure == id);
+        let mut outside: Vec<usize> = members.filter(|&i| !is_in(i)).collect();
         for pos in posts {
             let away = |&k: &usize| ((self.entities[outside[k]].pos - pos).length(), k);
             let Some(k) = (0..outside.len()).min_by_key(away) else {
@@ -824,6 +825,11 @@ mod tests {
         let thrower = &w.entities[w.index_of(by)];
         assert_eq!(thrower.unit, wreckers);
         assert!((thrower.pos - Vec2::from_cm([6_000, 6_200])).length() < Fx::from_int(3));
+        // They come out to the south, so the right side is the west.
+        assert!(
+            thrower.pos.x < Fx::from_int(60),
+            "it is thrown with the right hand"
+        );
         let burst = |w: &World| {
             let mut all = w.events().iter();
             all.any(|e| matches!(*e, Event::Burst { structure, .. } if structure == id))
@@ -993,6 +999,31 @@ mod tests {
         assert_eq!(raiders(&w, wreckers), 0);
         assert_eq!(w.structures()[0].garrison, Some(wreckers));
         assert!(members(&w, wreckers).all(|e| e.berth.is_some_and(|b| b.port.0.is_some())));
+    }
+
+    #[test]
+    fn from_one_they_go_on_to_the_next() {
+        for queued in [true, false] {
+            let (mut w, _, wreckers, _) = held("squad");
+            let next = hut(&mut w, [8_500, 6_000]);
+            let others = spawn(&mut w, 0, "squad", [8_500, 6_600]);
+            assert!(enter(&mut w, 0, others, next));
+            until(&mut w, 200, |w| w.unit_is_idle(others));
+            storm(&mut w, wreckers);
+            if !queued {
+                until(&mut w, 600, |w| raiders(w, wreckers) > 2);
+            }
+            let action = Action::Attack {
+                units: alloc::vec![wreckers],
+                target: others,
+                queue: queued,
+            };
+            assert!(w.apply(PlayerId(1), &action));
+            until(&mut w, 1_600, |w| alive(w, others) == 0);
+            // Those too who were inside the first one when the second one's turn came.
+            let far = |e: &Entity| (e.pos - Vec2::from_cm([8_500, 6_000])).length();
+            assert!(members(&w, wreckers).all(|e| far(e) < Fx::from_int(12)));
+        }
     }
 
     #[test]
