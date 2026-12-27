@@ -28,8 +28,8 @@
     "width_cm": 1400,
     "depth_cm": 1100,
     "height_cm": 600,
-    "health": 3000,
-    "armour": 32,
+    "health": 4000,
+    "armour": 34,
     "build_s": 240,
     "sees_cm": 4500
   },

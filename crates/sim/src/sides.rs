@@ -6,6 +6,7 @@
 use crate::TICK_RATE;
 use crate::data::{UnitKind, UnitKindId};
 use crate::hash::{Unhashed, state_hash};
+use crate::plan::{Plan, PlanDef};
 use crate::structure::{StructureKind, StructureKindId};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -39,6 +40,9 @@ pub struct SideDef {
     /// What can be trained in which structure.
     #[serde(default)]
     trains: BTreeMap<String, Vec<CourseDef>>,
+    /// How the computer plays it.
+    #[serde(default)]
+    plan: PlanDef,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +95,8 @@ pub struct Side {
     pub starts_with: Vec<UnitKindId>,
     builds: Vec<(StructureKindId, i32)>,
     trains: Vec<(StructureKindId, Vec<Course>)>,
+    /// Its orders are what counts, and not why it gives them.
+    pub plan: Unhashed<Plan>,
 }
 
 /// Something that can be trained somewhere.
@@ -222,6 +228,7 @@ impl Side {
             builds,
             trains,
             about: Unhashed(def.about),
+            plan: Unhashed(def.plan.find(units, structures).map_err(problem)?),
             name,
         })
     }

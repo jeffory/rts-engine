@@ -1,0 +1,1189 @@
+//! A computer player in a match. It plays by the rules that everybody plays by:
+//! it gives the same commands and pays the same prices, and of its enemies it
+//! knows what its people see or have seen. Where the main buildings and the
+//! points are, and who has which, is on everybody's map.
+//!
+//! What makes one side play differently from another is in the data, see `Plan`.
+
+use crate::command::{Action, PlayerId, UnitId};
+use crate::data::UnitKindId;
+use crate::fx::{Fx, Vec2};
+use crate::plan::Plan;
+use crate::structure::{Site, Structure, StructureId, StructureKindId};
+use crate::world::{Order, Point, World};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+
+/// An enemy this close to one of its buildings attacks that.
+const ALARM_M: i32 = 45;
+/// Attacks that are further apart than this are two.
+const ELSEWHERE_M: i32 = 35;
+/// Whoever is sent to an attack does not get another order until that has gone
+/// this far.
+const MOVED_M: i32 = 12;
+/// Whoever has finished an order looks for enemies this far around.
+const CHASE_M: i32 = 50;
+/// New people wait this far in front of the base.
+const GATHER_M: i32 = 26;
+/// Buildings further away than this are no part of the base.
+const NEAR_BASE_M: i32 = 70;
+/// How far from the base it builds, and how far from a point.
+const AROUND_BASE_M: [i32; 6] = [22, 28, 34, 41, 48, 56];
+const AROUND_POINT_M: [i32; 3] = [11, 15, 20];
+/// One outpost is enough for a point.
+const SERVED_M: i32 = 26;
+/// To the right and ahead, seen from the base. Straight ahead is where new people
+/// come out.
+const WAYS: [[i32; 2]; 10] = [
+    [1, 0],
+    [-1, 0],
+    [3, 2],
+    [-3, 2],
+    [3, -2],
+    [-3, -2],
+    [1, -2],
+    [-1, -2],
+    [1, 1],
+    [-1, 1],
+];
+/// So many are in training or wait for it in one building. The price is taken at
+/// once, so more would only lie there.
+const QUEUED: usize = 2;
+/// A column goes by a point only if that is at most this much further.
+const DETOUR: [i32; 2] = [7, 5];
+/// As many as this go to a point that cost it some before.
+const MOST_SETBACKS: usize = 4;
+/// After so many attacks that were beaten off, the next ones get no larger.
+const MOST_BEATEN: usize = 4;
+/// Whoever is this close to where a group gathers is there.
+const GATHERED_M: i32 = 25;
+/// Nobody waits any longer than this for others who may be stuck.
+const LATE_S: u32 = 90;
+
+pub struct Commander {
+    player: PlayerId,
+    /// The enemy's buildings that it has seen, and not seen gone.
+    found: Vec<Target>,
+    errands: BTreeMap<UnitId, Errand>,
+    parties: Vec<Party>,
+    struck: u32,
+    strikes: usize,
+    /// How many groups were beaten off. Less than that once it tears something down.
+    beaten: usize,
+    /// How many have died on their way to each point since it had that last.
+    setbacks: Vec<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Errand {
+    /// To the point with this number.
+    Take(usize),
+    Defend(Vec2),
+    Strike,
+}
+
+/// Those who were sent to strike together, by one way.
+struct Party {
+    units: Vec<UnitId>,
+    heads: usize,
+    /// Which attack it belongs to.
+    strike: usize,
+    /// Where it waits for the others of that, and since when it has been there.
+    waits: Option<Vec2>,
+    there: Option<u32>,
+}
+
+/// A unit of its own.
+struct Own {
+    id: UnitId,
+    kind: UnitKindId,
+    at: Vec2,
+    heads: usize,
+    /// How far the best of its weapons shoots.
+    range: Fx,
+    idle: bool,
+    fights: bool,
+    builds: bool,
+    takes: bool,
+}
+
+/// Where it is now, for all of the questions below.
+struct Now<'a> {
+    world: &'a World,
+    plan: &'a Plan,
+    me: PlayerId,
+    base: Vec2,
+    /// The enemy base that is nearest.
+    target: Target,
+    own: Vec<Own>,
+    enemies: Vec<Vec2>,
+    /// What it can still spend.
+    purse: i32,
+    /// Somebody is at its buildings.
+    alarmed: bool,
+    out: Vec<Action>,
+}
+
+#[derive(Clone, Copy)]
+struct Target {
+    id: StructureId,
+    kind: StructureKindId,
+    at: Vec2,
+}
+
+fn metres(m: i32) -> Fx {
+    Fx::from_int(m)
+}
+
+fn nearest(places: impl Iterator<Item = Vec2>, to: Vec2) -> Option<Vec2> {
+    places.min_by_key(|&p| (p - to).length())
+}
+
+impl<'a> Now<'a> {
+    fn new(world: &'a World, me: PlayerId) -> Option<Now<'a>> {
+        let (now, camp, side) = (world.skirmish()?, world.camp(me)?, world.side_of(me)?);
+        if now.is_over() || camp.fallen {
+            return None;
+        }
+        let others = now.camps().iter().filter(|c| c.player != me && !c.fallen);
+        let other = others.min_by_key(|c| (c.base - camp.base).length())?;
+        let main = world.structures().iter().find(|s| s.id == other.main)?;
+        Some(Now {
+            world,
+            plan: &side.plan.0,
+            me,
+            base: camp.base,
+            target: Target {
+                id: main.id,
+                kind: main.kind,
+                at: other.base,
+            },
+            own: muster(world, me),
+            enemies: world.whereabouts(me),
+            purse: camp.supplies(),
+            alarmed: false,
+            out: Vec::new(),
+        })
+    }
+
+    fn points(&self) -> &'a [Point] {
+        self.world.skirmish().map_or(&[], |now| now.points())
+    }
+
+    fn mine(&self) -> impl Iterator<Item = &'a Structure> + use<'a> {
+        let me = self.me;
+        self.world
+            .structures()
+            .iter()
+            .filter(move |s| s.owner == me)
+    }
+
+    fn go(&mut self, units: Vec<UnitId>, to: Vec2, how: How) {
+        if units.is_empty() {
+            return;
+        }
+        self.out.push(Action::Move {
+            units,
+            to_cm: to.to_cm(),
+            queue: how.queue,
+            attack: how.attack,
+            towards_cm: None,
+            together: how.together,
+        });
+    }
+
+    fn raze(&mut self, units: Vec<UnitId>, structure: StructureId, queue: bool) {
+        self.out.push(Action::Raze {
+            units,
+            structure,
+            queue,
+        });
+    }
+
+    fn own(&self, id: UnitId) -> Option<&Own> {
+        let at = self.own.binary_search_by_key(&id, |own| own.id);
+        at.ok().map(|at| &self.own[at])
+    }
+
+    /// Where new people wait.
+    fn gathering(&self) -> Vec2 {
+        self.base + (self.target.at - self.base).with_length(metres(GATHER_M))
+    }
+
+    /// How many units of a kind there are, with those that are in a queue.
+    fn count(&self, wanted: impl Fn(UnitKindId) -> bool) -> usize {
+        let there = self.own.iter().filter(|u| wanted(u.kind)).count();
+        there + self.queued().filter(|&(kind, _)| wanted(kind)).count()
+    }
+
+    /// Everybody who waits to be trained, one by one, and how many heads that is.
+    fn queued(&self) -> impl Iterator<Item = (UnitKindId, usize)> {
+        let side = self.world.side_of(self.me);
+        let schools = self.world.skirmish().map_or(&[][..], |now| now.schools());
+        let schools = schools.iter().filter(|school| school.owner == self.me);
+        schools.flat_map(move |school| {
+            school.queue.iter().flat_map(move |&kind| {
+                let courses = side.map_or(&[][..], |side| side.trained_in(school.kind));
+                let course = courses.iter().find(|course| course.unit == kind);
+                let count = course.map_or(0, |course| usize::from(course.count));
+                core::iter::repeat_n((kind, self.world.data().unit(kind).heads()), count)
+            })
+        })
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct How {
+    queue: bool,
+    attack: bool,
+    together: bool,
+}
+
+const FIGHTING: How = How {
+    queue: false,
+    attack: true,
+    together: false,
+};
+
+/// All units of a player, in the order of their numbers.
+fn muster(world: &World, me: PlayerId) -> Vec<Own> {
+    let mut leaders: BTreeMap<UnitId, Vec2> = BTreeMap::new();
+    for e in world.entities() {
+        leaders.entry(e.unit).or_insert(e.pos);
+    }
+    let mine = world.units().iter().filter(|u| u.owner == me);
+    let mine = mine.filter_map(|unit| {
+        let kind = world.data().unit(unit.kind);
+        let ranges = kind.weapons.iter().map(|&w| world.data().weapon(w).range);
+        Some(Own {
+            id: unit.id,
+            kind: unit.kind,
+            at: *leaders.get(&unit.id)?,
+            heads: unit.members.len(),
+            range: ranges.max().unwrap_or(Fx::ZERO),
+            idle: unit.orders.is_empty(),
+            fights: !kind.weapons.is_empty() && !kind.can_build,
+            builds: kind.can_build,
+            takes: kind.takes_points.0,
+        })
+    });
+    mine.collect()
+}
+
+impl Commander {
+    pub fn new(player: PlayerId) -> Commander {
+        Commander {
+            player,
+            found: Vec::new(),
+            errands: BTreeMap::new(),
+            parties: Vec::new(),
+            struck: 0,
+            strikes: 0,
+            beaten: 0,
+            setbacks: Vec::new(),
+        }
+    }
+
+    pub fn player(&self) -> PlayerId {
+        self.player
+    }
+
+    /// What it orders now. Call it every `THINK_TICKS`.
+    pub fn orders(&mut self, world: &World) -> Vec<Action> {
+        let Some(mut now) = Now::new(world, self.player) else {
+            return Vec::new();
+        };
+        self.look(&now);
+        self.count_losses(&now);
+        self.defend(&mut now);
+        self.take_points(&mut now);
+        self.go_on(&mut now);
+        self.strike(&mut now);
+        // Few people need company sooner than they need another building.
+        if fighting(&now) < now.plan.numbers.saves_with {
+            train(&mut now);
+            build(&mut now);
+        } else {
+            build(&mut now);
+            train(&mut now);
+        }
+        now.out
+    }
+
+    /// Which enemy buildings its people see, and which of them are gone.
+    fn look(&mut self, now: &Now) {
+        let there = |s: &&Structure| s.owner != now.me && (s.finished || s.health > Fx::ZERO);
+        let all: Vec<&Structure> = now.world.structures().iter().filter(there).collect();
+        let places: Vec<Vec2> = all.iter().map(|s| s.site.at).collect();
+        let seen = now.world.sees_places(now.me, &places);
+        for (s, _) in all.iter().zip(seen).filter(|(_, seen)| *seen) {
+            if self.found.iter().all(|known| known.id != s.id) {
+                self.found.push(Target {
+                    id: s.id,
+                    kind: s.kind,
+                    at: s.site.at,
+                });
+            }
+        }
+        let places: Vec<Vec2> = self.found.iter().map(|known| known.at).collect();
+        let mut seen = now.world.sees_places(now.me, &places).into_iter();
+        let before = self.found.len();
+        self.found.retain(|known| {
+            let looked = seen.next().unwrap_or_default();
+            !looked || all.iter().any(|s| s.id == known.id)
+        });
+        if self.found.len() < before {
+            self.beaten = self.beaten.saturating_sub(2);
+        }
+    }
+
+    fn count_losses(&mut self, now: &Now) {
+        let points = now.points();
+        self.setbacks.resize(points.len(), 0);
+        let setbacks = &mut self.setbacks;
+        self.errands.retain(|&id, errand| {
+            let alive = now.own(id).is_some();
+            if let (Errand::Take(p), false) = (*errand, alive) {
+                setbacks[p] = (setbacks[p] + 1).min(MOST_SETBACKS);
+            }
+            alive
+        });
+        for (point, setbacks) in points.iter().zip(setbacks) {
+            if point.owner == Some(now.me) {
+                *setbacks = 0;
+            }
+        }
+    }
+
+    /// Whoever is near comes when somebody is at one of its buildings.
+    fn defend(&mut self, now: &mut Now) {
+        let mut attacks: Vec<Vec2> = Vec::new();
+        for s in now.mine() {
+            let near = nearest(now.enemies.iter().copied(), s.site.at);
+            let near = near.filter(|&at| (at - s.site.at).length() <= metres(ALARM_M));
+            let new = |at: &Vec2| {
+                let mut known = attacks.iter();
+                known.all(|a| (*a - *at).length() > metres(ELSEWHERE_M))
+            };
+            if let Some(at) = near.filter(new) {
+                attacks.push(at);
+            }
+        }
+        now.alarmed = !attacks.is_empty();
+        let mut called: Vec<Vec<UnitId>> = attacks.iter().map(|_| Vec::new()).collect();
+        for unit in now.own.iter().filter(|u| u.fights) {
+            let nearest = (0..attacks.len()).min_by_key(|&a| (attacks[a] - unit.at).length());
+            let reach = metres(now.plan.numbers.calls_m);
+            let nearest = nearest.filter(|&a| (attacks[a] - unit.at).length() <= reach);
+            let before = self.errands.get(&unit.id);
+            let Some(a) = nearest else {
+                if matches!(before, Some(Errand::Defend(_))) && unit.idle {
+                    self.errands.remove(&unit.id);
+                }
+                continue;
+            };
+            let moved = |to: Vec2| (to - attacks[a]).length() > metres(MOVED_M);
+            let on_it = matches!(before, Some(&Errand::Defend(to)) if !unit.idle && !moved(to));
+            // Whoever can shoot from where they are does not get up for it.
+            let far = (attacks[a] - unit.at).length();
+            let in_place = unit.idle && far <= unit.range * Fx::from_int(3) / Fx::from_int(4);
+            if !on_it && !in_place {
+                called[a].push(unit.id);
+                self.errands.insert(unit.id, Errand::Defend(attacks[a]));
+            }
+        }
+        for (units, at) in called.into_iter().zip(attacks) {
+            now.go(units, at, FIGHTING);
+        }
+    }
+
+    fn is_free(&self, unit: &Own) -> bool {
+        unit.fights && !self.errands.contains_key(&unit.id)
+    }
+
+    /// Sends somebody to the nearest points that it does not have.
+    fn take_points(&mut self, now: &mut Now) {
+        let radius = Fx::from_cm(now.world.data().sides().rules.radius_cm);
+        self.errands.retain(|&id, errand| {
+            let Errand::Take(p) = *errand else {
+                return true;
+            };
+            let point = &now.points()[p];
+            let there = now
+                .own(id)
+                .is_some_and(|u| (u.at - point.at).length() < radius);
+            // Whoever stopped on the way gets a new order.
+            point.owner != Some(now.me) && (there || now.own(id).is_some_and(|u| !u.idle))
+        });
+        let points = now.points();
+        let going = |p: usize| self.errands.values().any(|e| *e == Errand::Take(p));
+        let mut wanted: Vec<usize> = (0..points.len()).collect();
+        wanted.retain(|&p| points[p].owner != Some(now.me));
+        let mut under_way = wanted.iter().filter(|&&p| going(p)).count();
+        wanted.retain(|&p| !going(p));
+        wanted.sort_by_key(|&p| ((points[p].at - now.base).length(), p));
+        for p in wanted {
+            if under_way >= now.plan.numbers.takers {
+                return;
+            }
+            let at = points[p].at;
+            let mut free: Vec<&Own> = now.own.iter().filter(|u| self.is_free(u)).collect();
+            free.sort_by_key(|u| ((u.at - at).length(), u.id));
+            // They go together, or they would fall one after the other.
+            let needed = 1 + self.setbacks[p];
+            let Some(first) = free.iter().position(|u| u.takes) else {
+                return;
+            };
+            if free.len() < needed {
+                continue;
+            }
+            let taker = free.remove(first);
+            let party = free.into_iter().take(needed - 1).chain([taker]);
+            let party: Vec<UnitId> = party.map(|u| u.id).collect();
+            self.errands
+                .extend(party.iter().map(|&id| (id, Errand::Take(p))));
+            now.go(party, at, FIGHTING);
+            under_way += 1;
+        }
+    }
+
+    /// Those who strike and have nobody left there, or too few of them.
+    fn go_on(&mut self, now: &mut Now) {
+        let least = now.plan.numbers.turns_back_percent;
+        for mut party in core::mem::take(&mut self.parties) {
+            let striking = |id: &UnitId| self.errands.get(id) == Some(&Errand::Strike);
+            party.units.retain(striking);
+            let left = party.units.iter().filter_map(|&id| now.own(id));
+            let left: usize = left.map(|u| u.heads).sum();
+            if left == 0 || left * 100 < party.heads * least {
+                self.beaten = (self.beaten + 1).min(MOST_BEATEN);
+                for id in &party.units {
+                    self.errands.remove(id);
+                }
+                let home = now.gathering();
+                now.go(party.units, home, How::default());
+                continue;
+            }
+            if let Some(via) = party.waits {
+                let close = |u: &&Own| (u.at - via).length() <= metres(GATHERED_M);
+                let there = party.units.iter().filter_map(|&id| now.own(id));
+                let there: usize = there.filter(close).map(|u| u.heads).sum();
+                if there * 2 >= left {
+                    party.there = party.there.or(Some(now.world.tick()));
+                }
+                self.parties.push(party);
+                continue;
+            }
+            for &id in &party.units {
+                if let Some((at, kind)) = now.own(id).filter(|u| u.idle).map(|u| (u.at, u.kind)) {
+                    self.find_more(now, id, at, kind);
+                }
+            }
+            self.parties.push(party);
+        }
+        self.charge(now);
+    }
+
+    /// Groups that have waited for each other go on together.
+    fn charge(&mut self, now: &mut Now) {
+        let passed = |since: u32, s: u32| now.world.tick() - since >= s * crate::TICK_RATE as u32;
+        let patience = now.plan.numbers.gathers_s;
+        let mut ready: Vec<usize> = Vec::new();
+        for strike in self.parties.iter().map(|party| party.strike) {
+            let waiting = || {
+                let all = self.parties.iter();
+                all.filter(move |party| party.strike == strike && party.waits.is_some())
+            };
+            let late = strike + 1 < self.strikes || passed(self.struck, LATE_S);
+            let bored = waiting().any(|p| p.there.is_some_and(|since| passed(since, patience)));
+            if late || bored || waiting().all(|party| party.there.is_some()) {
+                ready.push(strike);
+            }
+        }
+        for party in &mut self.parties {
+            if party.waits.is_some() && ready.contains(&party.strike) {
+                party.waits = None;
+                now.raze(party.units.clone(), now.target.id, false);
+            }
+        }
+    }
+
+    /// The nearest enemies, or else the nearest building that it can do something
+    /// to. Those who cannot do anything to buildings stay with the others.
+    fn find_more(&self, now: &mut Now, id: UnitId, at: Vec2, kind: UnitKindId) {
+        let near = nearest(now.enemies.iter().copied(), at);
+        if let Some(near) = near.filter(|&p| (p - at).length() <= metres(CHASE_M)) {
+            now.go(Vec::from([id]), near, FIGHTING);
+            return;
+        }
+        let known = self.found.iter().chain([&now.target]).copied();
+        let nearest = known.min_by_key(|s| ((s.at - at).length(), s.id));
+        let target = nearest.unwrap_or(now.target);
+        if now.world.kind_can_raze(kind, target.kind) {
+            now.raze(Vec::from([id]), target.id, false);
+        } else if (target.at - at).length() > metres(CHASE_M / 2) {
+            now.go(Vec::from([id]), target.at, FIGHTING);
+        }
+    }
+
+    /// Attacks once there are enough of them, or once it has waited long enough.
+    fn strike(&mut self, now: &mut Now) {
+        let numbers = &now.plan.numbers;
+        let mut free: Vec<&Own> = now.own.iter().filter(|u| self.is_free(u)).collect();
+        let waited = now.world.tick() - self.struck;
+        // Whoever was beaten off comes back with more, and takes the time for it.
+        let percent = 100 + self.beaten * numbers.grows_percent;
+        let after_s = numbers.strikes_after_s * percent as u32 / 100;
+        let restless = waited >= after_s * crate::TICK_RATE as u32;
+        if free.len() * 100 < numbers.strikes_with * percent && !restless {
+            return;
+        }
+        // Whoever is nearest to the base stays there.
+        free.sort_by_key(|u| ((u.at - now.base).length(), u.id));
+        let free: Vec<&Own> = free.split_off(numbers.keeps_home.min(free.len()));
+        if free.is_empty() {
+            return;
+        }
+        let columns = numbers.columns.min(free.len().div_ceil(2)).max(1);
+        // All columns get some of each kind.
+        let mut free = free;
+        free.sort_by_key(|u| (u.kind, u.id));
+        let column = |k: usize| free.iter().skip(k).step_by(columns);
+        let columns: Vec<(Vec<UnitId>, usize)> = (0..columns)
+            .map(|k| {
+                let heads = column(k).map(|u| u.heads).sum();
+                (column(k).map(|u| u.id).collect(), heads)
+            })
+            .collect();
+        let ways = ways_to(now);
+        let gathers = numbers.gathers_s > 0;
+        let how = How {
+            together: numbers.together,
+            ..FIGHTING
+        };
+        for (k, (units, heads)) in columns.into_iter().enumerate() {
+            let way = (!ways.is_empty()).then(|| ways[(self.strikes + k) % ways.len()]);
+            if let Some(via) = way {
+                now.go(units.clone(), via, how);
+            }
+            let waits = way.filter(|_| gathers);
+            if waits.is_none() {
+                now.raze(units.clone(), now.target.id, way.is_some());
+            }
+            for &id in &units {
+                self.errands.insert(id, Errand::Strike);
+            }
+            self.parties.push(Party {
+                units,
+                heads,
+                strike: self.strikes,
+                waits,
+                there: None,
+            });
+        }
+        (self.struck, self.strikes) = (now.world.tick(), self.strikes + 1);
+    }
+}
+
+fn fighting(now: &Now) -> usize {
+    now.own.iter().filter(|u| u.fights).map(|u| u.heads).sum()
+}
+
+/// The points by which a column can go to the enemy's base, from one side to the
+/// other.
+fn ways_to(now: &Now) -> Vec<Vec2> {
+    let (from, to) = (now.base, now.target.at);
+    let straight = (to - from).length();
+    let furthest = straight * Fx::from_int(DETOUR[0]) / Fx::from_int(DETOUR[1]);
+    let points = now.points().iter().map(|point| point.at);
+    let mut ways: Vec<Vec2> = points
+        .filter(|&at| {
+            let way = (at - from).length() + (to - at).length();
+            way <= furthest && (to - at).length() > straight / Fx::from_int(4)
+        })
+        .collect();
+    let right = (to - from).with_length(Fx::from_int(1)).right();
+    ways.sort_by_key(|&at| ((at - from).dot(right), at.x, at.z));
+    ways
+}
+
+/// Puts up the next building of the list, and goes on with what nobody finishes.
+fn build(now: &mut Now) {
+    let works_on = |id: StructureId| {
+        let units = now.world.units().iter().filter(|u| u.owner == now.me);
+        let mut orders = units.flat_map(|u| &u.orders);
+        orders.any(|o| matches!(o, Order::Build { structure, .. } if *structure == id))
+    };
+    let used_up = |u: &Own| now.world.data().unit(u.kind).is_used_up();
+    let grows = |s: &Structure| s.health > Fx::ZERO && now.world.data().structure(s.kind).grows();
+    let mut idle: Vec<(UnitId, Vec2, bool)> = Vec::new();
+    let builders = now.own.iter().filter(|u| u.builds && u.idle);
+    idle.extend(builders.map(|u| (u.id, u.at, used_up(u))));
+    let mut resumed = Vec::new();
+    for s in now
+        .mine()
+        .filter(|s| !s.finished && !grows(s) && !works_on(s.id))
+    {
+        let fits = |used_up: bool| !used_up || s.health == Fx::ZERO;
+        let near = idle
+            .iter()
+            .enumerate()
+            .filter(|(_, (.., used_up))| fits(*used_up));
+        let near = near.min_by_key(|(_, (id, at, _))| ((*at - s.site.at).length(), *id));
+        match near.map(|(k, _)| k) {
+            Some(k) => resumed.push(Action::ResumeBuilding {
+                units: Vec::from([idle.swap_remove(k).0]),
+                structure: s.id,
+                queue: false,
+            }),
+            // Nobody will come, so the supplies are of more use elsewhere.
+            None if now.own.iter().all(|u| !u.builds) => {
+                resumed.push(Action::AbandonStructure { structure: s.id });
+            }
+            None => {}
+        }
+    }
+    now.out.append(&mut resumed);
+    let (Some(kind), Some(&(builder, at, _))) = (next_building(now), idle.first()) else {
+        return;
+    };
+    let price = now
+        .world
+        .side_of(now.me)
+        .and_then(|side| side.price_of(kind));
+    let Some(price) = price.filter(|&price| price <= now.purse) else {
+        return;
+    };
+    let Some(place) = find_place(now, kind, at) else {
+        return;
+    };
+    now.purse -= price;
+    now.out.push(Action::Build {
+        units: Vec::from([builder]),
+        kind: now.world.data().structure(kind).name.clone(),
+        at_cm: place.to_cm(),
+        towards_cm: now.target.at.to_cm(),
+        queue: false,
+    });
+}
+
+/// The first of its list that it does not have, or that it has too few of.
+fn next_building(now: &Now) -> Option<StructureKindId> {
+    let list = &now.plan.builds;
+    let missing = |k: &usize| {
+        let wanted = list[..=*k].iter().filter(|kind| **kind == list[*k]);
+        now.mine().filter(|s| s.kind == list[*k]).count() < wanted.count()
+    };
+    (0..list.len()).find(missing).map(|k| list[k])
+}
+
+/// Somewhere around the base, or around a point that has no building yet.
+fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
+    let land = now.world.landscape();
+    let fits = |at: &Vec2| {
+        let site = Site::new(*at, now.target.at);
+        let (floor, obstacle) = now.world.look_at_site(&land, now.me, kind, site);
+        floor.is_some() && !obstacle.is_some_and(|o| o.stays())
+    };
+    let ahead = (now.target.at - now.base).with_length(Fx::from_int(1));
+    let around = |middle: Vec2, out: i32| {
+        WAYS.iter().map(move |&[right, front]| {
+            let way = ahead.right() * Fx::from_int(right) + ahead * Fx::from_int(front);
+            middle + way.with_length(metres(out))
+        })
+    };
+    if !now.plan.numbers.outposts {
+        let places = AROUND_BASE_M.iter().flat_map(|&out| around(now.base, out));
+        return places.into_iter().find(fits);
+    }
+    let served = |at: Vec2| {
+        let mut others = now.mine().filter(|s| s.kind == kind);
+        others.any(|s| (s.site.at - at).length() <= metres(SERVED_M))
+    };
+    let points = now.points().iter();
+    let own = points.filter(|p| p.owner == Some(now.me) && !served(p.at));
+    let mut own: Vec<Vec2> = own.map(|p| p.at).collect();
+    own.sort_by_key(|&p| (p - builder).length());
+    let mut places = own.iter().flat_map(|&point| {
+        AROUND_POINT_M
+            .iter()
+            .flat_map(move |&out| around(point, out))
+    });
+    places.find(fits)
+}
+
+/// Keeps every building busy with whatever there is too little of.
+fn train(now: &mut Now) {
+    let Some(side) = now.world.side_of(now.me) else {
+        return;
+    };
+    let data = now.world.data();
+    let schools = now.world.skirmish().map_or(&[][..], |now| now.schools());
+    let school = |s: &Structure| schools.iter().find(|school| school.structure == s.id);
+    let open: Vec<&Structure> = now
+        .mine()
+        .filter(|s| s.finished && !side.trained_in(s.kind).is_empty())
+        .collect();
+    let gathering = now.gathering();
+    for s in &open {
+        let near = (s.site.at - now.base).length() <= metres(NEAR_BASE_M);
+        if near && school(s).is_none_or(|school| school.rally.is_none()) {
+            now.out.push(Action::Rally {
+                structure: s.id,
+                at_cm: Some(gathering.to_cm()),
+            });
+        }
+    }
+    let next = next_building(now);
+    let builds = |kind: UnitKindId| data.unit(kind).can_build;
+    let builders = now.count(builds);
+    let has_builder = now.own.iter().any(|u| u.builds);
+    let price = next.and_then(|kind| side.price_of(kind)).unwrap_or(0);
+    let saves = has_builder && !now.alarmed && fighting(now) >= now.plan.numbers.saves_with;
+    let reserve = if saves { price } else { 0 };
+    let mut heads: usize = now.own.iter().map(|u| u.heads).sum();
+    heads += now.queued().map(|(_, heads)| heads).sum::<usize>();
+
+    let mut choices = Vec::new();
+    for s in &open {
+        if school(s).is_some_and(|school| school.queue.len() >= QUEUED) {
+            continue;
+        }
+        for course in side.trained_in(s.kind) {
+            let share = now.plan.wants.iter().find(|(kind, _)| *kind == course.unit);
+            let lack = match share {
+                // Without a builder nothing else is worth waiting for.
+                _ if builds(course.unit) => {
+                    let wanted = next.is_some() && builders < now.plan.numbers.builders;
+                    wanted.then_some(0)
+                }
+                Some(&(kind, share)) => {
+                    Some(1 + now.count(|k| k == kind) as i32 * 1_000 / share as i32)
+                }
+                None => None,
+            };
+            choices.extend(lack.map(|lack| (lack, s.id, course)));
+        }
+    }
+    choices.sort_by_key(|(lack, id, course)| (*lack, course.supplies, *id));
+    let mut busy: Vec<StructureId> = Vec::new();
+    for (lack, id, course) in choices {
+        let more = data.unit(course.unit).heads() * usize::from(course.count);
+        if busy.contains(&id) || heads + more > side.most_heads {
+            continue;
+        }
+        let kept = if lack == 0 { 0 } else { reserve };
+        if now.purse < course.supplies + kept {
+            // Somebody else is better than nobody when there is no time to wait.
+            if now.alarmed {
+                continue;
+            }
+            break;
+        }
+        now.purse -= course.supplies;
+        heads += more;
+        busy.push(id);
+        now.out.push(Action::Train {
+            structure: id,
+            kind: data.unit(course.unit).name.clone(),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::Command;
+    use crate::data::GameData;
+    use crate::scenario::Scenario;
+    use crate::session::Session;
+    use crate::testing::matches::*;
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec;
+
+    /// How these two are played here.
+    const PLANS: [(&str, &str); 2] = [
+        (
+            r#""main": "keep", "supplies": 100,"#,
+            r#""plan": { "builds": ["shed"], "wants": { "squad": 2, "tank": 1 },
+                "strikes_with": 3, "strikes_after_s": 60, "takers": 1, "columns": 1 },"#,
+        ),
+        (
+            r#""main": "keep", "supplies": 60,"#,
+            r#""plan": { "builds": ["burrow", "burrow"], "wants": { "beasts": 1 },
+                "outposts": true, "strikes_with": 4, "strikes_after_s": 20, "takers": 2,
+                "columns": 2 },"#,
+        ),
+    ];
+
+    fn data() -> GameData {
+        let planned = PLANS.iter().fold(data_with(""), |data, (side, plan)| {
+            assert!(data.contains(side));
+            data.replacen(side, &format!("{side} {plan}"), 1)
+        });
+        GameData::from_json(&planned).unwrap()
+    }
+
+    /// A match in which the computer plays some of the sides.
+    fn session_of(scenario: Scenario, computers: &[PlayerId]) -> Session {
+        let mut scenario = scenario;
+        for side in &mut scenario.skirmish.as_mut().unwrap().sides {
+            side.computer = computers.contains(&side.player);
+        }
+        Session::new(&data(), scenario, None).unwrap()
+    }
+
+    fn session(computers: &[PlayerId]) -> Session {
+        session_of(scenario(), computers)
+    }
+
+    fn points_of(s: &Session, player: PlayerId) -> usize {
+        let points = s.world().skirmish().unwrap().points().iter();
+        points.filter(|p| p.owner == Some(player)).count()
+    }
+
+    fn built(s: &Session, player: PlayerId, kind: &str) -> usize {
+        let kind = s.world().data().find_structure(kind).unwrap();
+        let all = s.world().structures().iter();
+        all.filter(|b| b.owner == player && b.kind == kind && b.finished)
+            .count()
+    }
+
+    #[test]
+    fn it_takes_points_trains_and_builds_whichever_side_it_plays() {
+        for (side, unit, building) in [("diggers", "squad", "shed"), ("pack", "beasts", "burrow")] {
+            let mut s = session_of(scenario_of("diggers", side), &[THEM]);
+            let before = count(s.world(), THEM, unit);
+            s.run(20 * 90);
+            assert!(points_of(&s, THEM) > 0, "{side}");
+            assert!(count(s.world(), THEM, unit) > before, "{side}");
+            assert!(built(&s, THEM, building) > 0, "{side}");
+            // Nobody gives orders for the other one.
+            assert_eq!(s.world().camp(ME).unwrap().spent, 0);
+        }
+    }
+
+    #[test]
+    fn it_goes_for_the_base_until_that_falls() {
+        let mut s = session(&[THEM]);
+        for _ in 0..20 * 600 {
+            s.step();
+            if s.world().skirmish().unwrap().is_over() {
+                assert_eq!(s.world().skirmish().unwrap().winner(), Some(THEM));
+                return;
+            }
+        }
+        panic!("nobody has won after ten minutes, against nobody");
+    }
+
+    #[test]
+    fn it_can_play_against_itself_and_be_replayed() {
+        let mut s = session(&[ME, THEM]);
+        s.run(20 * 120);
+        let replay = s.replay_json();
+        assert!(!replay.contains("computer"), "its orders are in the log");
+        let planned = PLANS.iter().fold(data_with(""), |data, (side, plan)| {
+            data.replacen(side, &format!("{side} {plan}"), 1)
+        });
+        assert_eq!(Session::verify_replay(&planned, &replay), Ok(20 * 120));
+    }
+
+    #[test]
+    fn a_side_of_builders_that_are_used_up_can_have_others_without_new_code() {
+        // The burrow is then put up like everything else.
+        let planned = PLANS.iter().fold(data_with(""), |data, (side, plan)| {
+            data.replacen(side, &format!("{side} {plan}"), 1)
+        });
+        let planned = planned
+            .replace(
+                r#""starts_with": ["beasts", "mother"]"#,
+                r#""starts_with": ["beasts", "sappers"]"#,
+            )
+            .replace(r#""unit": "mother""#, r#""unit": "sappers""#)
+            // They stay at home, or it would all be over too soon.
+            .replace(
+                r#""strikes_with": 4, "strikes_after_s": 20"#,
+                r#""strikes_with": 40"#,
+            )
+            .replace(
+                r#""outposts": true"#,
+                r#""strikes_after_s": 900, "outposts": true"#,
+            );
+        let mut scenario = scenario();
+        scenario.skirmish.as_mut().unwrap().sides[1].computer = true;
+        let data = GameData::from_json(&planned).unwrap();
+        let mut s = Session::new(&data, scenario, None).unwrap();
+        s.run(20 * 90);
+        assert_eq!(built(&s, THEM, "burrow"), 2);
+        assert!(count(s.world(), THEM, "sappers") > 0);
+    }
+
+    fn commander(player: PlayerId) -> Commander {
+        Commander::new(player)
+    }
+
+    #[test]
+    fn it_never_spends_more_than_it_has() {
+        let mut s = session(&[ME, THEM]);
+        for _ in 0..20 * 200 {
+            s.step();
+            for camp in s.world().skirmish().unwrap().camps() {
+                assert!(camp.supplies() >= 0);
+            }
+        }
+        // Nor does it ask for what it cannot pay.
+        let mut w = begun();
+        let mut them = commander(THEM);
+        let mut asked = 0;
+        for action in them.orders(&w) {
+            if matches!(action, Action::Train { .. } | Action::Build { .. }) {
+                asked += 1;
+                assert!(w.apply(THEM, &action), "{action:?}");
+            }
+        }
+        assert!(asked < 10);
+    }
+
+    #[test]
+    fn whoever_is_near_comes_when_it_is_attacked() {
+        let mut w = data_world(|_| {});
+        w.declare_truce();
+        let beasts = unit(&w, THEM, "beasts");
+        crate::testing::battle::spawn(&mut w, 0, "squad", [6_400, 3_400]);
+        w.step();
+        let sent = commander(THEM).orders(&w);
+        let to = sent.iter().find_map(|action| match action {
+            Action::Move {
+                units,
+                to_cm,
+                attack: true,
+                ..
+            } if units.contains(&beasts) => Some(*to_cm),
+            _ => None,
+        });
+        let [x, z] = to.expect("nobody was sent");
+        assert!((x - 6_400).abs() < 600 && (z - 3_400).abs() < 600);
+    }
+
+    fn data_world(change: impl Fn(&mut Scenario)) -> World {
+        let mut scenario = scenario();
+        change(&mut scenario);
+        scenario.build(&data(), 1).unwrap()
+    }
+
+    #[test]
+    fn it_only_knows_the_buildings_that_its_people_have_seen() {
+        let mut w = data_world(|scenario| scenario.fog = true);
+        let shed = place(&mut w, ME, "shed", [11_000, 11_500]);
+        let mut them = commander(THEM);
+        for _ in 0..3 {
+            w.step();
+            them.orders(&w);
+        }
+        assert!(them.found.is_empty());
+        w.declare_truce();
+        crate::testing::battle::spawn(&mut w, 1, "beasts", [11_000, 9_000]);
+        for _ in 0..30 {
+            w.step();
+        }
+        them.orders(&w);
+        assert!(them.found.iter().any(|known| known.id == shed));
+    }
+
+    #[test]
+    fn many_strike_in_several_columns() {
+        let mut w = data_world(|_| {});
+        for x in [2_000, 4_000, 6_000, 8_000, 10_000, 11_500] {
+            crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+        }
+        w.step();
+        let sent = commander(THEM).orders(&w);
+        let main = main_of(&w, ME);
+        let strikes = sent.iter().filter(
+            |action| matches!(action, Action::Raze { structure, .. } if *structure == main),
+        );
+        assert_eq!(strikes.count(), 2);
+        let mut vias: Vec<[i32; 2]> = Vec::new();
+        for action in &sent {
+            if let Action::Move {
+                units,
+                to_cm,
+                queue: false,
+                ..
+            } = action
+                && units.len() > 1
+            {
+                vias.push(*to_cm);
+            }
+        }
+        vias.dedup();
+        assert_eq!(vias.len(), 2, "{sent:?}");
+    }
+
+    #[test]
+    fn a_match_that_is_over_gets_no_more_orders() {
+        let mut s = session(&[THEM]);
+        for _ in 0..20 * 600 {
+            if !s.world().skirmish().unwrap().is_over() {
+                s.step();
+            }
+        }
+        assert!(s.world().skirmish().unwrap().is_over());
+        assert!(commander(THEM).orders(s.world()).is_empty());
+    }
+
+    fn data_where(from: &str, to: &str) -> GameData {
+        let planned = PLANS.iter().fold(data_with(""), |data, (side, plan)| {
+            data.replacen(side, &format!("{side} {plan}"), 1)
+        });
+        assert!(planned.contains(from));
+        GameData::from_json(&planned.replace(from, to)).unwrap()
+    }
+
+    /// Lets it give its orders, as in a match, until `done`.
+    fn play(w: &mut World, them: &mut Commander, s: u32, done: impl Fn(&[Action]) -> bool) {
+        for _ in 0..s {
+            let orders = them.orders(w);
+            for action in &orders {
+                w.apply(THEM, action);
+            }
+            if done(&orders) {
+                return;
+            }
+            seconds(w, 1);
+        }
+        panic!("it never happened");
+    }
+
+    fn charges(orders: &[Action]) -> usize {
+        let razes = orders.iter().filter(|a| matches!(a, Action::Raze { .. }));
+        razes.count()
+    }
+
+    #[test]
+    fn columns_wait_for_each_other_and_charge_together() {
+        let data = data_where(r#""columns": 2"#, r#""columns": 2, "gathers_s": 30"#);
+        let mut w = scenario().build(&data, 1).unwrap();
+        for x in [2_000, 4_000, 6_000, 8_000, 10_000, 11_500] {
+            crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+        }
+        w.step();
+        let mut them = commander(THEM);
+        play(&mut w, &mut them, 60, |orders| charges(orders) == 2);
+        // They are where they were to gather, and not at the base.
+        let waited: Vec<Vec2> = muster(&w, THEM).iter().map(|own| own.at).collect();
+        assert!(waited.iter().all(|at| at.to_cm()[1] < 8_500), "{waited:?}");
+        let near = |x: i32| {
+            waited
+                .iter()
+                .filter(move |at| (at.to_cm()[0] - x).abs() < 2_500)
+        };
+        assert!(
+            near(3_000).count() >= 2 && near(9_800).count() >= 2,
+            "{waited:?}"
+        );
+    }
+
+    #[test]
+    fn nobody_waits_for_ever_for_those_who_do_not_come() {
+        let after = |patience: u32| {
+            let wait = format!(r#""columns": 2, "gathers_s": {patience}"#);
+            let data = data_where(r#""columns": 2"#, &wait);
+            let mut w = scenario().build(&data, 1).unwrap();
+            for x in [2_000, 4_000, 6_000, 8_000, 10_000, 11_500] {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+            }
+            w.step();
+            let mut them = commander(THEM);
+            for second in 0..200 {
+                let orders = them.orders(&w);
+                if charges(&orders) > 0 {
+                    return second;
+                }
+                // Those who should go by the right hand side never hear of it.
+                let heard =
+                    |a: &&Action| !matches!(a, Action::Move { to_cm: [x, _], .. } if *x > 6_400);
+                for action in orders.iter().filter(heard) {
+                    w.apply(THEM, action);
+                }
+                seconds(&mut w, 1);
+            }
+            panic!("they still wait");
+        };
+        let (soon, later) = (after(5), after(25));
+        assert!(later >= soon + 15, "{soon} {later}");
+        assert!(after(1_000) <= LATE_S + 1);
+    }
+
+    #[test]
+    fn whoever_was_beaten_off_comes_back_with_more() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 40, "grows_percent": 50, "takers": 0"#;
+        let data = data_where(from, to);
+        let mut w = scenario().build(&data, 1).unwrap();
+        w.take_supplies(THEM);
+        let mut them = commander(THEM);
+        let reinforce = |w: &mut World, count: i32| {
+            for i in 0..count {
+                crate::testing::battle::spawn(w, 1, "beasts", [2_000 + 1_500 * i, 3_500]);
+            }
+            w.step();
+        };
+        reinforce(&mut w, 3);
+        assert_eq!(charges(&them.orders(&w)), 2, "four are enough at first");
+        let all: Vec<UnitId> = muster(&w, THEM).iter().map(|own| own.id).collect();
+        for unit in all {
+            w.kill(unit);
+        }
+        w.step();
+        them.orders(&w);
+        assert_eq!(them.beaten, 2);
+        // Two groups were beaten off, so twice as many are needed now.
+        reinforce(&mut w, 7);
+        assert_eq!(charges(&them.orders(&w)), 0);
+        reinforce(&mut w, 1);
+        assert_eq!(charges(&them.orders(&w)), 2);
+    }
+
+    /// What is left of a side that has lost nearly everything.
+    #[test]
+    fn it_gets_back_on_its_feet_whichever_side_it_plays() {
+        for side in ["diggers", "pack"] {
+            let mut s = session_of(scenario_of("diggers", side), &[THEM]);
+            let everybody: Vec<UnitId> = s.world().units().iter().map(|u| u.id).collect();
+            for unit in everybody {
+                s.world_mut().kill(unit);
+            }
+            s.world_mut().take_supplies(THEM);
+            s.run(20 * 240);
+            assert!(points_of(&s, THEM) > 0, "{side}");
+            assert!(s.world().heads(THEM) > 4, "{side}");
+        }
+    }
+
+    #[test]
+    fn a_plan_can_only_have_what_exists() {
+        let (side, plan) = PLANS[0];
+        for (right, wrong) in [
+            (r#"["shed"]"#, r#"["castle"]"#),
+            (r#""squad": 2"#, r#""elf": 2"#),
+        ] {
+            let bad =
+                data_with("").replacen(side, &format!("{side} {}", plan.replace(right, wrong)), 1);
+            let error: String = GameData::from_json(&bad).map(|_| ()).unwrap_err();
+            assert!(
+                error.contains("diggers") && error.contains("no "),
+                "{error}"
+            );
+        }
+        let _ = (
+            vec![0],
+            Command {
+                tick: 0,
+                player: ME,
+                action: Action::Stop { units: vec![] },
+            },
+        );
+    }
+}

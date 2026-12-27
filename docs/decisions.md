@@ -2324,6 +2324,23 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **An order's place in the list is part of the hash.** The new order first stood in the middle of `Order`, and a guard's hashes changed with it. New orders go to the end.
 
+### The computer in a match
+
+**The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
+
+**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks every 45 seconds with whatever it has, in three groups, and keeps nobody at home. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
+
+**It helps itself out of trouble, or a match has no end.** These rules all come from watching it play against itself:
+
+- **Two rounds in each queue, and no more.** The price is due at once, so a long queue is money that lies there.
+- **People come before buildings while it has few of them.** After that it saves for the next building first. A building that nobody can finish is given up for its supplies.
+- **More go to a point where the last ones fell,** up to five units at once.
+- **Groups wait for each other.** Each goes to a point on the way, and they attack the base together once all are there. Nobody waits longer than the plan says. Without that they came one after the other, and five squads who only stood there held a base for half an hour.
+- **A group that was beaten off makes the next attack larger,** and gives it more time. Tearing something down makes it bold again. At a fixed size, some matches went back and forth for 40 minutes.
+- **Whoever can shoot from where they are stays there** when the base is attacked. They used to run at the enemy and out of their cover.
+
+**`sim-cli play` lets it play against itself** over many seeds. It says who won and when, for how long nothing happened, and whether a side was left without anybody who can take a point. A match that is not over after an hour counts as one without an end, and the command fails. With `--sides nobody,swarm`, one side does nothing, which shows whether an attack is worth anything by itself.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

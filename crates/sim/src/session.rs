@@ -4,6 +4,7 @@
 use crate::attacker::THINK_TICKS;
 use crate::chronicle::{Chronicle, MatchReport};
 use crate::command::{Command, PlayerId};
+use crate::commander::Commander;
 use crate::data::GameData;
 use crate::hash::state_hash;
 use crate::map::MapDef;
@@ -41,6 +42,9 @@ pub struct Session {
     foreseen: Option<((u32, u32), World)>,
     /// Not part of the state.
     chronicle: Chronicle,
+    /// Whoever the computer plays in a match. What they remember is not part of
+    /// the state either, because their orders are in the log.
+    commanders: Vec<Commander>,
 }
 
 /// More events than this are forgotten. Nobody is looking.
@@ -96,6 +100,9 @@ impl Session {
     pub fn new(data: &GameData, scenario: Scenario, seed: Option<u64>) -> Result<Session, String> {
         let seed = seed.unwrap_or(scenario.seed);
         let world = scenario.build(data, seed)?;
+        let sides = scenario.skirmish.iter().flat_map(|def| &def.sides);
+        let computers = sides.filter(|side| side.computer);
+        let commanders = computers.map(|side| Commander::new(side.player)).collect();
         let mut session = Session {
             hashes: alloc::vec![(0, state_hash(&world))],
             scenario,
@@ -109,6 +116,7 @@ impl Session {
             view: None,
             foreseen: None,
             chronicle: Chronicle::default(),
+            commanders,
         };
         session.chronicle.watch(&session.world);
         for command in session.scenario.commands.clone() {
@@ -215,6 +223,7 @@ impl Session {
     pub fn step(&mut self) {
         self.foreseen = None;
         self.command_attacker();
+        self.command_matches();
         while let Some(entry) = self.pending.first_entry() {
             if entry.key().0 > self.world.tick() {
                 break;
@@ -263,12 +272,44 @@ impl Session {
         }
     }
 
+    /// The same for those who play a match.
+    fn command_matches(&mut self) {
+        let tick = self.world.tick();
+        if !tick.is_multiple_of(THINK_TICKS) {
+            return;
+        }
+        let mut commanders = core::mem::take(&mut self.commanders);
+        for commander in &mut commanders {
+            for action in commander.orders(&self.world) {
+                let player = commander.player();
+                let command = Command {
+                    tick,
+                    player,
+                    action,
+                };
+                self.submit(command).expect("this tick has not run yet");
+            }
+        }
+        self.commanders = commanders;
+    }
+
+    /// For tests that change a battle from outside.
+    #[cfg(test)]
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     pub fn replay_json(&self) -> String {
+        let mut skirmish = self.scenario.skirmish.clone();
+        for side in skirmish.iter_mut().flat_map(|def| &mut def.sides) {
+            side.computer = false;
+        }
         let replay = Replay {
             scenario: Scenario {
                 commands: Vec::new(),
                 // Its orders are in the log.
                 attacker: None,
+                skirmish,
                 ..self.scenario.clone()
             },
             seed: self.seed,

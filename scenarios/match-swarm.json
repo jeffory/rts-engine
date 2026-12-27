@@ -2,7 +2,7 @@
   "name": "match-swarm",
   "briefing": "Take the points on the map, build up your base and tear down the hive. If your command post falls, you have lost.",
   "seed": 1,
-  "ticks": 36000,
+  "ticks": 6000,
   "map": { "base": "three_ways" },
   "units": [],
   "skirmish": {

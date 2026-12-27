@@ -20,6 +20,7 @@ scripts/prepare-sounds.sh   cut generated recordings into the sounds of the game
 target/release/sim-cli run scenarios/crossing.json
 target/release/sim-cli check scenarios/crossing.json     (with several seeds)
 target/release/sim-cli replay saved.replay.json
+target/release/sim-cli play scenarios/match-swarm.json     (the computer against itself)
 ```
 
 ## Hosting

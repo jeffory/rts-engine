@@ -11,10 +11,17 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+mod matches;
+
 const USAGE: &str = "usage:
   sim-cli run <scenario.json> [--seed N] [--save-replay FILE]
   sim-cli check <scenario.json>     run it with every seed it asks for
   sim-cli replay <replay.json>
+  sim-cli play <match.json> [--seeds N] [--seed FIRST] [--sides A,B] [--minutes N]
+                            [--quiet | --trace]
+                                    the computer plays all sides against each other,
+                                    or leaves one alone if that is called nobody,
+                                    for an hour at most
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {
@@ -24,6 +31,7 @@ fn main() -> ExitCode {
         ["run", scenario, options @ ..] => run(scenario, options),
         ["check", scenario] => check(scenario),
         ["replay", replay] => verify(replay),
+        ["play", scenario, options @ ..] => play(scenario, options),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -105,6 +113,10 @@ fn run(path: &str, options: &[&str]) -> Result<bool, String> {
     output["timings"] = timings(&mut micros);
     println!("{output}");
     Ok(report.passed)
+}
+
+fn play(path: &str, options: &[&str]) -> Result<bool, String> {
+    matches::play(&game_data()?, &scenario(path)?, options)
 }
 
 /// Runs all seeds side by side and prints which of them failed.

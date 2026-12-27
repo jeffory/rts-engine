@@ -1,0 +1,234 @@
+//! The computer against itself in a match, over many seeds: who wins, how long
+//! that takes, and whether anything stands still for long.
+
+use serde_json::{Value, json};
+use sim::TICK_RATE;
+use sim::command::PlayerId;
+use sim::data::GameData;
+use sim::scenario::Scenario;
+use sim::session::Session;
+use sim::world::{Event, World};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How one of them went.
+struct Played {
+    seed: u64,
+    /// Nobody if it did not end, or if they fell together.
+    winner: Option<PlayerId>,
+    over: bool,
+    seconds: u32,
+    /// The longest time in which nobody died and no point changed hands.
+    lull: u32,
+    /// The longest time in which a side had nobody who could take a point.
+    helpless: u32,
+    slowest_us: f64,
+    report: Value,
+}
+
+/// Whatever is not over by then has no end.
+const MINUTES: u32 = 60;
+
+pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String> {
+    let (mut seeds, mut sides, mut quiet, mut trace) = (20, None, false, false);
+    let mut minutes = MINUTES;
+    let mut scenario = Scenario::from_json(scenario)?;
+    let mut options = options.iter();
+    while let Some(option) = options.next() {
+        match *option {
+            "--quiet" => quiet = true,
+            "--trace" => trace = true,
+            "--seed" => {
+                let first = options.next().and_then(|n| n.parse().ok());
+                scenario.seed = first.ok_or("--seed needs a number")?;
+            }
+            "--seeds" => {
+                let count = options.next().and_then(|n| n.parse().ok());
+                seeds = count.ok_or("--seeds needs a number")?;
+            }
+            "--minutes" => {
+                let most = options.next().and_then(|n| n.parse().ok());
+                minutes = most.ok_or("--minutes needs a number")?;
+            }
+            "--sides" => sides = Some(options.next().ok_or("--sides needs names")?),
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    scenario.ticks = minutes * 60 * TICK_RATE as u32;
+    let data = GameData::from_json(data)?;
+    let def = scenario.skirmish.as_mut().ok_or("this is no match")?;
+    let names = sides.iter().flat_map(|names| names.split(','));
+    let names: Vec<Option<&str>> = names
+        .map(Some)
+        .chain(std::iter::repeat_n(None, 9))
+        .collect();
+    for (side, name) in def.sides.iter_mut().zip(names) {
+        side.computer = name != Some("nobody");
+        if let Some(name) = name.filter(|_| side.computer) {
+            name.clone_into(&mut side.side);
+        }
+    }
+    let (next, all) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(seeds) {
+            scope.spawn(|| {
+                loop {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    if n >= seeds {
+                        return;
+                    }
+                    let played = play_one(&data, &scenario, scenario.seed + n as u64, trace);
+                    if let (Ok(played), false) = (&played, quiet) {
+                        println!("{}", line(played));
+                    }
+                    all.lock().expect("no match panicked").push(played);
+                }
+            });
+        }
+    });
+    let all = all.into_inner().expect("no match panicked");
+    let all = all.into_iter().collect::<Result<Vec<_>, _>>()?;
+    println!("{}", summary(&all));
+    Ok(all.iter().all(|played| played.over))
+}
+
+fn play_one(
+    data: &GameData,
+    scenario: &Scenario,
+    seed: u64,
+    trace: bool,
+) -> Result<Played, String> {
+    let mut session = Session::new(data, scenario.clone(), Some(seed))?;
+    let (mut quiet_since, mut lull, mut helpless, mut slowest_us) = (0, 0, 0, 0.0_f64);
+    let mut alone_since = Vec::new();
+    let mut owners = Vec::new();
+    for _ in 0..scenario.ticks {
+        let start = std::time::Instant::now();
+        session.step();
+        slowest_us = slowest_us.max(start.elapsed().as_secs_f64() * 1e6);
+        let world = session.world();
+        let now = world.skirmish().ok_or("no match")?;
+        let tick = world.tick();
+        let owned: Vec<_> = now.points().iter().map(|point| point.owner).collect();
+        let died = |event: &Event| matches!(event, Event::Death { .. } | Event::Collapse { .. });
+        if owned != owners || world.events().iter().any(died) {
+            (owners, quiet_since) = (owned, tick);
+        }
+        lull = lull.max(tick - quiet_since);
+        alone_since.resize(now.camps().len(), tick);
+        for (camp, since) in now.camps().iter().zip(&mut alone_since) {
+            if has_people(world, camp.player) {
+                *since = tick;
+            }
+            helpless = helpless.max(tick - *since);
+        }
+        if trace && tick.is_multiple_of(60 * TICK_RATE as u32) {
+            print_minute(world);
+        }
+        if now.is_over() {
+            break;
+        }
+    }
+    let now = session.world().skirmish().ok_or("no match")?;
+    let rate = TICK_RATE as u32;
+    Ok(Played {
+        seed,
+        winner: now.winner(),
+        over: now.is_over(),
+        seconds: session.world().tick() / rate,
+        lull: lull / rate,
+        helpless: helpless / rate,
+        slowest_us,
+        report: json!(session.report().skirmish),
+    })
+}
+
+/// What each side has at this moment, in a line each.
+fn print_minute(world: &World) {
+    let Some(now) = world.skirmish() else {
+        return;
+    };
+    for camp in now.camps() {
+        let mut units = BTreeMap::new();
+        let mine = world.units().iter().filter(|u| u.owner == camp.player);
+        for unit in mine.filter(|u| !u.members.is_empty()) {
+            let name = &world.data().unit(unit.kind).name;
+            *units.entry(name.clone()).or_insert(0) += 1;
+        }
+        let mut buildings = BTreeMap::new();
+        for s in world.structures().iter().filter(|s| s.owner == camp.player) {
+            let name = &world.data().structure(s.kind).name;
+            let percent = world.data().structure(s.kind).percent(s.health);
+            let all: &mut Vec<i32> = buildings.entry(name.clone()).or_default();
+            all.push(percent);
+        }
+        let points = now.points().iter();
+        println!(
+            "{}",
+            json!({
+                "minute": world.tick() / (60 * TICK_RATE as u32),
+                "player": camp.player,
+                "points": points.filter(|p| p.owner == Some(camp.player)).count(),
+                "supplies": camp.supplies(),
+                "spent": camp.spent,
+                "heads": world.heads(camp.player),
+                "units": units,
+                "buildings": buildings,
+            })
+        );
+    }
+}
+
+fn has_people(world: &World, player: PlayerId) -> bool {
+    let mut mine = world.units().iter().filter(|u| u.owner == player);
+    mine.any(|u| !u.members.is_empty() && world.data().unit(u.kind).takes_points.0)
+}
+
+fn line(played: &Played) -> Value {
+    let sides = played.report["sides"].as_array().into_iter().flatten();
+    let sides = sides.map(|side| {
+        let points = side["points"].as_array().into_iter().flatten();
+        let points: Vec<u64> = points.step_by(6).filter_map(Value::as_u64).collect();
+        json!([
+            side["side"],
+            side["spent"],
+            side["killed"],
+            points.iter().map(u64::to_string).collect::<String>()
+        ])
+    });
+    json!({
+        "seed": played.seed,
+        "winner": played.winner,
+        "over": played.over,
+        "time": format!("{}:{:02}", played.seconds / 60, played.seconds % 60),
+        "lull_s": played.lull,
+        "helpless_s": played.helpless,
+        "slowest_us": played.slowest_us.round(),
+        "sides_spent_killed_points_per_minute": sides.collect::<Vec<_>>(),
+    })
+}
+
+fn summary(all: &[Played]) -> Value {
+    let mut minutes: Vec<f64> = all.iter().map(|p| f64::from(p.seconds) / 60.0).collect();
+    minutes.sort_by(f64::total_cmp);
+    let at = |share: f64| {
+        let last = minutes.len().saturating_sub(1) as f64;
+        minutes.get((last * share).round() as usize).copied()
+    };
+    let wins = |player: u8| {
+        all.iter()
+            .filter(|p| p.winner == Some(PlayerId(player)))
+            .count()
+    };
+    json!({
+        "matches": all.len(),
+        "wins": [wins(0), wins(1)],
+        "without_an_end": all.iter().filter(|p| !p.over).count(),
+        "fell_together": all.iter().filter(|p| p.over && p.winner.is_none()).count(),
+        "minutes_least_10_50_90_most": [at(0.0), at(0.1), at(0.5), at(0.9), at(1.0)],
+        "longest_lull_s": all.iter().map(|p| p.lull).max(),
+        "longest_helpless_s": all.iter().map(|p| p.helpless).max(),
+    })
+}
