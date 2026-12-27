@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { hash, layeredNoise, noise } from "../terrain/noise.ts";
+import { type OpenRooms, ROOM_FUNCTIONS } from "./open-rooms.ts";
 import { RANGE_FUNCTIONS, type RangeField } from "./range-field.ts";
 import { FIELD_FUNCTIONS, type SmokeField } from "./smoke/field.ts";
 
@@ -80,12 +81,14 @@ export function soilMaterial(
   detail: THREE.Texture,
   ranges: RangeField,
   smoke: SmokeField,
+  rooms: OpenRooms,
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0 });
   const uniforms: Record<string, THREE.IUniform> = {
     detail: { value: detail },
     ...ranges.uniforms,
     ...smoke.uniforms,
+    ...rooms.uniforms,
   };
   for (const [name, hex] of Object.entries(COLOURS)) {
     uniforms[name] = { value: new THREE.Color(hex) };
@@ -123,7 +126,8 @@ export function soilMaterial(
         }
         vec3 groundTilt = vec3(0.0);
         ${RANGE_FUNCTIONS}
-        ${SMOKE_EDGE}`,
+        ${SMOKE_EDGE}
+        ${ROOM_FUNCTIONS}`,
       )
       .replace(
         "#include <dithering_fragment>",
@@ -134,7 +138,8 @@ export function soilMaterial(
       )
       .replace(
         "#include <color_fragment>",
-        `float rockiness = vSoil.w, built = step(0.5, vCover.y);
+        `if (inOpenRoom(vGround.xz)) discard;
+        float rockiness = vSoil.w, built = step(0.5, vCover.y);
         float fine = layer(2.3, 0.7 + 0.6 * rockiness, groundTilt);
         float middle = layer(7.0, 0.9 + 1.6 * rockiness, groundTilt);
         float broad = texture2D(detail, vGround.xz / 31.0 + 0.37).r;

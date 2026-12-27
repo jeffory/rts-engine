@@ -9,6 +9,7 @@ import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { hash } from "../terrain/noise.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
+import type { OpenRooms } from "./open-rooms.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
 import type { ThingsView } from "./things.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
@@ -59,6 +60,7 @@ export class StructureView {
   readonly #soil: THREE.Material;
   readonly #models: Models[] = [];
   readonly #things: ThingsView;
+  readonly #rooms: OpenRooms;
   /** Those without their roof. */
   #open: ReadonlySet<number> = new Set();
   readonly #shown = new Map<number, Shown>();
@@ -85,10 +87,12 @@ export class StructureView {
     solid: THREE.Material,
     soil: THREE.Material,
     things: ThingsView,
+    rooms: OpenRooms,
   ) {
     this.#ground = ground;
     this.#kinds = kinds;
-    [this.#solid, this.#soil, this.#things] = [solid, soil, things];
+    [this.#solid, this.#soil] = [solid, soil];
+    [this.#things, this.#rooms] = [things, rooms];
     this.#lines = new GroundMarks(dashShape(), ground, 2048, 0.85);
     this.#crosses = new GroundMarks(dashShape(), ground, 64, 0.95);
     this.#ghost.frustumCulled = false;
@@ -122,12 +126,14 @@ export class StructureView {
   }
 
   #furnish(): void {
-    this.#things.show(
-      this.#structures.flatMap(({ id, kind }) => {
-        const [shown, def] = [this.#shown.get(id), this.#kinds()[kind]];
-        return shown && def && this.#open.has(id) ? [{ kind: def.name, place: shown.place }] : [];
-      }),
-    );
+    const open = this.#structures.flatMap(({ id, kind, x, z, heading }) => {
+      const [shown, def] = [this.#shown.get(id), this.#kinds()[kind]];
+      if (!shown || !def || !this.#open.has(id)) return [];
+      const [halfWidth, halfDepth] = [def.width_cm / 200, def.depth_cm / 200];
+      return [{ kind: def.name, place: shown.place, x, z, heading, halfWidth, halfDepth }];
+    });
+    this.#things.show(open);
+    this.#rooms.show(open);
   }
 
   /** The height of the slit that someone at this point looks through, if any. */

@@ -754,7 +754,7 @@ mod tests {
     const WRECKERS: &str = r#""wreckers": {
         "members": 8, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
         "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
-        "suppressible": true, "weapons": [["rifle", 8]], "can_garrison": true,
+        "suppressible": true, "weapons": [["rifle", 8]], "can_garrison": true, "learns": true,
         "clears": {
             "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
             "harm_percent": 150, "walls_percent": 50, "frame_percent": 75,
@@ -765,7 +765,11 @@ mod tests {
 
     /// A hut with some of player 0 inside, and wreckers of player 1 behind it.
     fn held(by: &str) -> (World, UnitId, UnitId, StructureId) {
-        let data = GameData::from_json(&DATA.replace(r#""truck": {"#, WRECKERS)).unwrap();
+        held_in(DATA, by)
+    }
+
+    fn held_in(data: &str, by: &str) -> (World, UnitId, UnitId, StructureId) {
+        let data = GameData::from_json(&data.replace(r#""truck": {"#, WRECKERS)).unwrap();
         let mut w = World::new(data, Terrain::flat(128), 1);
         let id = hut(&mut w, [6_000, 6_000]);
         let holders = spawn(&mut w, 0, by, [6_000, 6_600]);
@@ -933,6 +937,25 @@ mod tests {
         }
         // They take 60 to 140 percent of a second.
         assert!(first.is_none_or(|ticks| ticks >= 12), "{first:?}");
+    }
+
+    #[test]
+    fn whoever_has_fought_before_hits_more_often_inside_too() {
+        let lessons = r#"{"experience": {
+            "lull_s": 5, "levels": [{ "name": "Trained", "after_s": 60, "hit_percent": 150 }]
+        },"#;
+        let (mut w, holders, wreckers, _) = held_in(&DATA.replacen('{', lessons, 1), "squad");
+        no_grenade(&mut w, wreckers);
+        storm(&mut w, wreckers);
+        until(&mut w, 600, |w| raiders(w, wreckers) > 0);
+        let chance = |w: &World| {
+            let me = members(w, wreckers).find(|e| e.is_raider()).unwrap();
+            w.odds_inside(me, members(w, holders).next().unwrap()).0
+        };
+        let before = chance(&w);
+        assert_eq!(before, 6_000);
+        w.season(wreckers, 1_000_000);
+        assert_eq!(chance(&w), before * 3 / 2);
     }
 
     #[test]

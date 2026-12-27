@@ -9,6 +9,7 @@ import { hash } from "../terrain/noise.ts";
 import { WIRE_LOOKS } from "../terrain/wire.ts";
 import { coilGeometry } from "./coil.ts";
 import { Ledges } from "./ledges.ts";
+import { OpenRooms } from "./open-rooms.ts";
 import { RangeField } from "./range-field.ts";
 import { sackGeometry } from "./sack.ts";
 import { SeenGround } from "./seen-ground.ts";
@@ -29,7 +30,9 @@ export class TerrainView {
   /** Where smoke ends. */
   readonly smoke = new SmokeField();
   readonly seen = new SeenGround(this.#detail);
-  readonly soil = soilMaterial(this.#detail, this.ranges, this.smoke);
+  /** Inside structures that one looks into there is a floor instead of the ground. */
+  readonly rooms = new OpenRooms();
+  readonly soil = soilMaterial(this.#detail, this.ranges, this.smoke, this.rooms);
   readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
 
   readonly #chunkRoot = new THREE.Group();

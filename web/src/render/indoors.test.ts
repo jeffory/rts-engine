@@ -53,6 +53,7 @@ function frame(people: readonly Person[]): Frame {
     z: metres(({ at }) => at[1]),
     heading: metres(() => 0),
     aim: metres(() => 0),
+    learned: new Map(),
   };
 }
 

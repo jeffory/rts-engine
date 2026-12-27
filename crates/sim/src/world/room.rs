@@ -92,9 +92,9 @@ impl World {
         open.then(|| me.pos + self.stands_at(them) - self.stands_at(me))
     }
 
-    /// The chance to hit somebody there, and how much of its usual damage a shot
-    /// does, both in percent.
-    fn odds_inside(&self, me: &Entity, them: &Entity) -> (i32, i32) {
+    /// The chance to hit somebody there, in 10,000, and how much of its usual
+    /// damage a shot does, in percent.
+    pub(super) fn odds_inside(&self, me: &Entity, them: &Entity) -> (i32, i32) {
         let attacks = self.attacks_here(me);
         let raider = if attacks { me } else { them };
         let Some(rules) = self.clears_of(usize::from(raider.unit.0)) else {
@@ -113,7 +113,7 @@ impl World {
         } else {
             (rules.hit_back, 100)
         };
-        (hit * (100 - kept_off) / 100, harm)
+        (hit * (100 - kept_off) * self.aim_of(me) / 100, harm)
     }
 
     /// Fires at somebody in the same room, or through the door.
@@ -121,7 +121,7 @@ impl World {
         let (me, them) = (&self.entities[i], &self.entities[t]);
         let (chance, share) = self.odds_inside(me, them);
         let (unit, their_unit) = (usize::from(me.unit.0), usize::from(them.unit.0));
-        let chance = self.shaken(unit, chance * 100);
+        let chance = self.shaken(unit, chance);
         let (from, at) = (self.stands_at(me), self.stands_at(them));
         let (by, id) = (me.id, me.weapon.expect("it is firing one"));
         let (effect, weak) = self.harm_from(weapon, them, me.pos);

@@ -113,10 +113,10 @@ export class View {
     const structures = () => info()?.structures ?? [];
     this.health = new HealthBars(this.ground, kinds, structures, player);
     this.guns = new GunView(this.ground, player);
-    const { wood, soil } = this.terrain;
+    const { wood, soil, rooms } = this.terrain;
     this.things = new ThingsView(this.terrain.seen);
     this.grenades = new Grenades(this.terrain.seen);
-    this.structures = new StructureView(this.ground, structures, wood, soil, this.things);
+    this.structures = new StructureView(this.ground, structures, wood, soil, this.things, rooms);
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
     this.#scene.add(

@@ -1,13 +1,18 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { Gun } from "../../sim/snapshot.ts";
-import type { Situation } from "../figures.ts";
+import { Gun, Role } from "../../sim/snapshot.ts";
+import type { AtDoor, Situation } from "../figures.ts";
 import { carry, loadGeometry } from "../testing.ts";
 import { MANNERS, strideAt } from "./moves.ts";
 import { bend, boneNumbers, type Pose } from "./pose.ts";
 import { giveJoints, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
 import { MODELS } from "./testing.ts";
-import { RELEASE_SECONDS, THROW_SECONDS } from "./throw-moves.ts";
+import {
+  RELEASE_SECONDS,
+  THROW_SECONDS,
+  UNDER_RELEASE_SECONDS,
+  UNDER_THROW_SECONDS,
+} from "./throw-moves.ts";
 
 const FRAME = 1 / 60;
 const CALM: Situation = {
@@ -64,6 +69,49 @@ describe("what a soldier does", () => {
     expect(doing(0, { suppressed: true })).toBe("kneel");
     expect(doing(0, { suppressed: true, pinned: true })).toBe("prone");
     expect(doing(1.4, { suppressed: true, pinned: true })).toBe("crawl");
+  });
+
+  test("at a door that it clears is never to just stand there", () => {
+    const at = (more: Partial<AtDoor>): Partial<Situation> => ({
+      door: {
+        ...{ role: Role.Beside, out: 0, aside: 1, before: 0.8, at: "wall", braces: false },
+        ...more,
+      },
+    });
+    const doing = (more: Partial<AtDoor>, speed = 0) => new Actor().live(1, speed, at(more)).doing;
+    expect(doing({})).toBe("press");
+    expect(doing({ braces: true })).toBe("shield");
+    // The others are further along the wall, and look out for all of them.
+    for (const aside of [2.5, -3.2]) {
+      expect(["aim", "kneel"]).toContain(doing({ aside }));
+      expect(doing({ aside, braces: true })).toBe("shield");
+    }
+    expect(["aim", "kneel"]).toContain(doing({ at: "away" }));
+    expect(doing({}, 4)).toBe("run");
+    expect(doing({ role: Role.Inside }, 4)).toBe("storm");
+    expect(doing({ role: Role.Inside })).toBe("aim");
+  });
+
+  test("in the door is to lean round its post for a shot, and back", () => {
+    const door: AtDoor = {
+      ...{ role: Role.Doorway, out: 0, aside: 0.9, before: 0.8 },
+      ...{ at: "post", braces: false },
+    };
+    const actor = new Actor().live(1, 0, { door });
+    expect(actor.doing).toBe("press");
+    actor.soldier.fire(0);
+    expect(actor.live(0.3, 0, { door }).doing).toBe("lean");
+    expect(actor.live(1.5, 0, { door }).doing).toBe("press");
+  });
+
+  test("throws with a low arm if it is told to", () => {
+    const actor = new Actor().live(0.5);
+    actor.soldier.throw(0, "under");
+    const poses = actor.live(UNDER_THROW_SECONDS + 0.5).seen;
+    // Hanging down is half a turn.
+    const release = poses[Math.round((0.5 + UNDER_RELEASE_SECONDS) / FRAME)];
+    expect(release?.swing).toBeGreaterThan(1.8);
+    expect(poses.at(-1)?.throws).toBe(0);
   });
 
   test("in a trench is never to lie down", () => {

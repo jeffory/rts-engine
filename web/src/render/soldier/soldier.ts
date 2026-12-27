@@ -49,6 +49,8 @@ const AIMING_SECONDS = 3;
 /** How long it takes to do something else. */
 const CHANGE_SECONDS = 0.45;
 const AIM_SECONDS = 0.15;
+/** Those this far from a door look outwards, as in the simulation, and the last one is low. */
+const [COVERS_M, KNEELS_M] = [2.1, 2.85];
 /** From the wall round the post of a door, or back. */
 const LEAN_SECONDS = 0.28;
 /** Down to the ground or up again, by way of the knees. */
@@ -290,11 +292,13 @@ export class Soldier implements Actor<Pose> {
   /** What there is to do for those who clear a structure, unless they are on their way there. */
   #chooseAtDoor(aimed: boolean): Doing | undefined {
     if (!this.#door) return undefined;
-    const { role, at, braces } = this.#door;
+    const { role, at, braces, aside } = this.#door;
     if (role === Role.Inside) return this.#moving ? "storm" : "aim";
     if (this.#moving) return undefined;
     if (at === "away") return aimed || this.#id % 3 > 0 ? "aim" : "kneel";
     if (braces) return "shield";
+    // The outer two of each side keep the others covered.
+    if (Math.abs(aside) > COVERS_M) return Math.abs(aside) > KNEELS_M ? "kneel" : "aim";
     return at === "post" && this.#shot.ago < doorMoves.LEANS_SECONDS ? "lean" : "press";
   }
 
