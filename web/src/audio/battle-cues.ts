@@ -128,6 +128,7 @@ export class BattleCues {
         const size = (weapon?.blast_cm || 500) / 500;
         this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
       } else if (type === "toss") {
+        this.#wait("throw", x, z, UNDER_RELEASE_SECONDS);
         this.#wait("grenade-roll", event.toX, event.toZ, UNDER_RELEASE_SECONDS + TOSS_SECONDS);
       } else if (type === "burst") {
         this.#say("bunker-blast", x, z, 0, 1);

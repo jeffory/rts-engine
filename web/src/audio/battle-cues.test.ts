@@ -168,16 +168,17 @@ describe("BattleCues", () => {
     expect(sounds()).toEqual(["fall", "creature-death", "wreck", "wreck", "collapse"]);
   });
 
-  test("a grenade lands on the floor of a structure, and is a dull bang there", () => {
+  test("a grenade leaves the hand, lands on the floor of a structure, and is a dull bang there", () => {
     const { cues, said, sounds } = listener();
     cues.take([{ ...COMMON, type: "toss", weapon: 255, toX: 12, toZ: 20, seconds: 2.2 }]);
-    // It has to leave the hand first.
-    pass(cues, UNDER_RELEASE_SECONDS);
+    pass(cues, UNDER_RELEASE_SECONDS - 0.1);
     expect(sounds()).toEqual([]);
-    pass(cues, 0.6);
-    expect(said).toMatchObject([{ sound: "grenade-roll", x: 12, z: 20 }]);
+    pass(cues, 0.2);
+    expect(said).toMatchObject([{ sound: "throw", x: COMMON.x, z: COMMON.z }]);
+    pass(cues, 0.5);
+    expect(said[1]).toMatchObject({ sound: "grenade-roll", x: 12, z: 20 });
     cues.take([{ ...COMMON, type: "burst", weapon: 255, structure: 0 }]);
-    expect(sounds()).toEqual(["grenade-roll", "bunker-blast"]);
+    expect(sounds()).toEqual(["throw", "grenade-roll", "bunker-blast"]);
   });
 
   test("whoever storms a structure is heard on its planks while they run", () => {
