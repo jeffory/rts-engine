@@ -44,12 +44,13 @@ export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
   joins: "joins",
   dig: "spade",
   build: "hammer",
+  grow: "grow",
   idle: "idle",
 };
 /** The worst first. */
 const ORDER_OF_PLIGHTS: readonly Plight[] = [
   ...(["pinned", "back", "charge", "held", "fire"] as const),
-  ...(["joins", "dig", "build", "idle"] as const),
+  ...(["joins", "dig", "build", "grow", "idle"] as const),
 ];
 
 /** After how many of them there are. */
@@ -62,6 +63,7 @@ const STATES: Readonly<Record<Plight, string>> = {
   joins: "getting better",
   dig: "digging",
   build: "building",
+  grow: "going to grow",
   idle: "with nothing to do",
 };
 
@@ -173,7 +175,7 @@ class Single {
       nameIt(this.#stand, `${label(name, 1)}: go there`);
       this.#stand.replaceChildren(portrait(name));
     }
-    this.#plight.set(plightOf(state, worksIn(kind)));
+    this.#plight.set(plightOf(state, worksIn(kind), kind?.used_up));
     write(this.#doing, doing(state, progress));
     this.#scale.update(state.health, kind?.members ?? 1, companion, comingTo(state));
     write(this.#count, describeHealth(state, kind, companion));
@@ -231,7 +233,7 @@ class Card {
     this.#kind = first.kind;
     const kind = kinds[first.kind];
     const name = kind?.name ?? "?";
-    const plights = states.map((state) => plightOf(state, worksIn(kind)));
+    const plights = states.map((state) => plightOf(state, worksIn(kind), kind?.used_up));
     const worst = ORDER_OF_PLIGHTS.find((plight) => plights.includes(plight));
     this.#plight.set(worst);
     this.#button.classList.toggle(

@@ -351,6 +351,9 @@ describe("what a unit is said to do", () => {
     const nest = { builds: "nest", percent: 0, grows: true };
     expect(doing(goes, nest)).toBe("Going to grow a nest");
     expect(doing(goes, { ...nest, waits: "A wreck is in the way" })).toBe("A wreck is in the way");
+    expect(plightOf(goes, true)).toBe("build");
+    expect(plightOf(goes, true, true)).toBe("grow");
+    expect(plightOf(unit({}), true, true)).toBe("idle");
   });
 
   test("why it does not fire at a place is said as soon as it is known", () => {

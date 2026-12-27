@@ -68,7 +68,7 @@ export interface UnitState {
 }
 
 export type Plight =
-  ("back" | "pinned" | "charge" | "held" | "fire") | ("joins" | "dig" | "build" | "idle");
+  ("back" | "pinned" | "charge" | "held" | "fire") | ("joins" | "dig" | "build" | "grow" | "idle");
 
 /** How far that has come what a unit digs or builds. */
 export interface Progress {
@@ -310,8 +310,11 @@ export function nextKind(
   return kinds.findLast((kind) => kind < (picked ?? Infinity)) ?? kinds.at(-1);
 }
 
-/** The one thing about a unit that matters most now. `works` is for those who dig or build. */
-export function plightOf(state: UnitState, works: boolean): Plight | undefined {
+/**
+ * The one thing about a unit that matters most now. `works` is for those who dig
+ * or build, and `turns` for those who turn into what they build.
+ */
+export function plightOf(state: UnitState, works: boolean, turns = false): Plight | undefined {
   if (state.order === Order.FallBack) return "back";
   if (state.pinned) return "pinned";
   if (state.order === Order.Charge) return "charge";
@@ -320,6 +323,7 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (getsBetter(state)) return "joins";
   // The spade stands for all that is laid too, until that has signs of its own.
   if (state.order === Order.Dig || isLaying(state.order)) return "dig";
+  if (state.order === Order.Build && turns) return "grow";
   if (state.order === Order.Build || state.order === Order.Mend) return "build";
   return works && state.idle ? "idle" : undefined;
 }

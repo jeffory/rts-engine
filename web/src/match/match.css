@@ -202,6 +202,11 @@
   line-height: 1;
 }
 
+/* Whoever is selected could not do it with all the supplies in the world */
+.order:disabled .costs.dear {
+  color: inherit;
+}
+
 /* Names of the points over the field */
 #point-names {
   position: absolute;
