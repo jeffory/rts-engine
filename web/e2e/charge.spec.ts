@@ -37,6 +37,14 @@ test("squads charge into a trench once a gun keeps it down, with a sign above th
   await charging(page);
   await expect(doing).toHaveText("Charging a trench");
   await expect(page.locator(".squad-sign")).toHaveCount(2);
+  const offCentre = await page.evaluate(() => {
+    const middle = (selector: string) => {
+      const box = document.querySelector(selector)?.getBoundingClientRect();
+      return box ? box.x + box.width / 2 : Number.NaN;
+    };
+    return Math.abs(middle(".squad-sign > span") - middle(".squad-sign .icon"));
+  });
+  expect(offCentre, "the picture is in the middle of its sign").toBeLessThan(1);
   const programs = await page.evaluate(() => window.rts?.cost().programs);
   await page.evaluate(() => window.rts?.camera({ x: 128, z: 108, distance: 52, heading: 0 }));
   await step(page, 120);

@@ -1295,7 +1295,7 @@ input[type="range"]:focus-visible {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.05rem 0.35rem;
+  row-gap: 0.05rem;
   padding: 0.18rem 0.45rem 0.22rem;
   translate: -50% -100%;
   background: rgb(var(--glass) / 0.72);
@@ -1304,6 +1304,9 @@ input[type="range"]:focus-visible {
 .squad-sign .icon {
   display: block;
   height: 1.2rem;
+}
+.squad-sign b {
+  margin-left: 0.35rem;
 }
 .squad-sign b:empty {
   display: none;
