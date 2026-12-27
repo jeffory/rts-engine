@@ -271,6 +271,7 @@ impl World {
             let unit = &mut self.units[i];
             (unit.route, unit.diverted) = (None, false);
             (unit.halted, unit.quiet) = (false, 0);
+            unit.assault = Added(None);
             unit.waiting = false;
             // Without another order they go on looking the way they were told.
             if let Some(order) = unit.orders.front() {
@@ -571,7 +572,7 @@ impl World {
         places
     }
 
-    fn assign(&mut self, unit: usize, places: &[Vec2]) {
+    pub(super) fn assign(&mut self, unit: usize, places: &[Vec2]) {
         let front = places.first().and_then(|&at| self.front_for_gun(unit, at));
         for (who, place) in self.share_out(unit, places, front) {
             self.entities[who].head_for(Some(place));
@@ -687,7 +688,8 @@ impl World {
                         Some(_) => self.people(unit),
                         None => &unit.members,
                     };
-                    !unit.halted && !unit.waiting && who.iter().all(there)
+                    let charges = unit.assault.0.is_some();
+                    !unit.halted && !unit.waiting && !charges && who.iter().all(there)
                 }
             };
             if done && self.is_on_patrol(i) {

@@ -10,6 +10,7 @@ use super::{Entity, EntityId, Landscape, World};
 use crate::armour::Side;
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::smoke::dimmed;
 use crate::structure::{StructureId, StructureKindId};
 use crate::trench::TrenchPlan;
@@ -975,6 +976,7 @@ impl World {
             if unit.members.is_empty() {
                 unit.orders.clear();
                 (unit.route, unit.halted, unit.suppression) = (None, false, 0);
+                unit.assault = Added(None);
                 unit.pinned = false;
             }
             self.hand_out_weapons(i);

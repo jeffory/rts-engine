@@ -94,7 +94,10 @@ pub enum Query {
     /// How well units could hurt an enemy: 0 for not at all, 1 for a little and
     /// 2 for well. Then what there is to say about it: 1 if they have to go right
     /// up to the walls that it is behind, and 2 if they could from somewhere
-    /// else, but would not go there. Nothing if there is no such enemy.
+    /// else, but would not go there. Last whether they would charge into the
+    /// trench that it is in: 0 if this is not about one, or if they never do, 1
+    /// if they are not strong enough now, and 2 if they are. Nothing if there is
+    /// no such enemy.
     Harm { units: Vec<UnitId>, target: UnitId },
     /// What an order to fire at a place would come to for each unit that has a
     /// weapon for it. See `write_firing`. The rest is as in `Action::FireAt`.
@@ -262,7 +265,12 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             let seen = view.is_none_or(|v| world.sees_unit(v.player(), *target));
             let harm = seen.then(|| world.harm_ahead(units, *target)).flatten();
             if let Some((harm, catch)) = harm {
-                out.extend([harm as i32, catch as i32]);
+                let charge = match world.would_charge(units, *target) {
+                    None => 0,
+                    Some(false) => 1,
+                    Some(true) => 2,
+                };
+                out.extend([harm as i32, catch as i32, charge]);
             }
         }
         Query::FireAt {
@@ -1465,10 +1473,13 @@ mod tests {
         for (player, kind, z) in [(0, "squad", 3_000), (0, "tank", 3_000), (1, "tank", 9_000)] {
             spawn(&mut w, player, kind, [6_000, z]);
         }
-        assert_eq!(numbers(&w, r#"{"harm":{"units":[0],"target":2}}"#), [0, 0]);
+        assert_eq!(
+            numbers(&w, r#"{"harm":{"units":[0],"target":2}}"#),
+            [0, 0, 0]
+        );
         assert_eq!(
             numbers(&w, r#"{"harm":{"units":[0,1],"target":2}}"#),
-            [2, 0]
+            [2, 0, 0]
         );
         assert!(numbers(&w, r#"{"harm":{"units":[0],"target":7}}"#).is_empty());
         let open = numbers(&w, r#"{"open_to":{"units":[0]}}"#);

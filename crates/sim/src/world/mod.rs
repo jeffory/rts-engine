@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod assault;
 mod battle;
 mod building;
 mod charge;
@@ -72,6 +73,7 @@ use crate::trench::{LineKind, TrenchId, Trenches};
 use crate::weapon::WeaponId;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
+use assault::Assault;
 use clearing::Clearing;
 use combat::Shell;
 use driving::Gear;
@@ -335,6 +337,7 @@ pub struct Unit {
     raid: Added<Raid>,
     /// How many ticks somebody new has been on the way to it.
     refill: Added<u32>,
+    assault: Added<Assault>,
 }
 
 impl Unit {
@@ -545,6 +548,7 @@ impl World {
             experience: Experience::default(),
             raid: Added(None),
             refill: Added(None),
+            assault: Added(None),
         });
         self.hand_out_weapons(usize::from(id.0));
         id

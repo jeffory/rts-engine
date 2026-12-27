@@ -2,6 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::armour::Armour;
+use crate::assault::{AssaultDef, AssaultKind};
 use crate::clears::{ClearsDef, ClearsKind};
 use crate::experience::{Lessons, LessonsDef};
 use crate::fall_back::{FallBack, FallBackDef};
@@ -198,6 +199,10 @@ struct UnitDef {
     /// Units without this have none.
     #[serde(default)]
     grenades: Option<GrenadesDef>,
+    /// Ends an attack on a trench with a charge into it. The others stay
+    /// outside and shoot.
+    #[serde(default)]
+    assaults: Option<AssaultDef>,
     /// Notices the mines of others this close. Units without this never do.
     #[serde(default)]
     finds_mines_cm: i32,
@@ -275,6 +280,7 @@ pub struct UnitKind {
     pub smoke: Unhashed<Option<SmokeKind>>,
     pub clears: Unhashed<Option<ClearsKind>>,
     pub grenades: Unhashed<Option<GrenadesKind>>,
+    pub assaults: Unhashed<Option<AssaultKind>>,
     /// Zero if it does not notice any.
     pub finds_mines: Unhashed<Fx>,
     pub sets_off_mines: Unhashed<bool>,
@@ -464,6 +470,8 @@ impl GameData {
             let grenades = grenades
                 .transpose()
                 .map_err(|e| format!("unit data: {name}: {e}"))?;
+            let assaults = def.assaults.map(AssaultKind::new).transpose();
+            let assaults = assaults.map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),
@@ -495,6 +503,7 @@ impl GameData {
                 smoke: Unhashed(smoke),
                 clears: Unhashed(clears),
                 grenades: Unhashed(grenades),
+                assaults: Unhashed(assaults),
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
                 sets_off_mines: Unhashed(def.sets_off_mines),
                 repairs: Unhashed(def.repairs_s),

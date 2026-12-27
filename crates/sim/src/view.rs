@@ -1150,10 +1150,10 @@ mod tests {
             let target = alloc::format!("{target}");
             asked(w, view, &query.replace("TARGET", &target)).len()
         };
-        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [0, 2]);
+        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [0, 3]);
         w.lift_fog();
         view.look(&w);
-        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [2, 2]);
+        assert_eq!([1, 2].map(|target| ask(&w, &view, target)), [3, 3]);
     }
 
     /// How a unit's shells would come down at a place: whether they get there,

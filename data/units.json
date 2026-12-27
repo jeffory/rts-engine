@@ -44,6 +44,13 @@
         "daze_ms": 2000
       }
     },
+    "assaults": {
+      "odds_percent": 250,
+      "close_odds_percent": 150,
+      "close_cm": 2500,
+      "low_percent": 50,
+      "gun_counts": 12
+    },
     "smoke": {
       "reach_cm": 3000,
       "clouds": 2,

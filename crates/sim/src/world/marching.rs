@@ -135,7 +135,8 @@ impl World {
     /// for it then, and it is on its own until it can go on.
     pub(super) fn falls_out(&self, unit: &Unit) -> bool {
         let on_its_way = matches!(unit.orders.front(), Some(Order::Move { .. }));
-        if !on_its_way || unit.members.is_empty() || unit.halted || unit.pinned {
+        let charges = unit.assault.0.is_some();
+        if !on_its_way || unit.members.is_empty() || unit.halted || unit.pinned || charges {
             return true;
         }
         let mut members = unit

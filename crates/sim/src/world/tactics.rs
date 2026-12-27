@@ -1,5 +1,6 @@
 //! What squads do without being told: stopping to fight, and taking cover.
 
+use super::digging::cell_at;
 use super::guns::READY;
 use super::orders::heading;
 use super::rests::Edge;
@@ -230,6 +231,7 @@ impl World {
     /// Everything that squads decide for themselves each tick.
     pub(super) fn think(&mut self) {
         self.forget();
+        self.begin_charges();
         for i in 0..self.units.len() {
             if self.units[i].members.is_empty() {
                 continue;
@@ -295,6 +297,9 @@ impl World {
     /// Whether a unit is to fight what it meets on its way, and whether it is
     /// in a fight now.
     fn stop_or_go_on(&mut self, i: usize) {
+        if self.carry_on_charge(i) {
+            return;
+        }
         let wanted = self.attack_target(i);
         let fights = matches!(
             self.units[i].orders.front(),
@@ -364,6 +369,9 @@ impl World {
         let reach = self.cover_reach(i).unwrap_or(POST_REACH);
         let mut ground = self.judge_ground(Some(i), post, ahead, reach);
         self.keep_posts(i, &mut ground);
+        if self.fights_below(i) {
+            ground.keep(|at| self.is_dug(cell_at(at)));
+        }
         let dangers = self.dangers(Some(i), post, ahead);
         let mut claims = self.claims(self.units[i].owner, &[]);
         for m in 0..self.units[i].members.len() {

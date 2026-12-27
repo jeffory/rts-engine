@@ -186,7 +186,8 @@ impl World {
 
     /// Nothing if it goes right up to the target.
     fn hunt(&self, unit: usize, target: UnitId) -> Option<Hunt> {
-        let charges = self.data.unit(self.units[unit].kind).charge > Fx::ZERO;
+        let charges = self.data.unit(self.units[unit].kind).charge > Fx::ZERO
+            || self.is_charging(self.units[unit].id);
         if self.truce || charges || self.storms(unit, target) {
             return None;
         }

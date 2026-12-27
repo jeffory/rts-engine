@@ -9,6 +9,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod armour;
+pub mod assault;
 pub mod attacker;
 pub mod clears;
 pub mod command;
