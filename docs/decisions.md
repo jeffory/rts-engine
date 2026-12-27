@@ -2146,6 +2146,79 @@ Left out:
 - Squads that go nearer to throw. They would leave their cover for it.
 - Throwing one back. It would look good, but nobody could plan with it.
 
+## Falling back, new people and repairs
+
+The project owner tried all of this on a page with the real battles, and chose small signs over the squads from three ways to show it (issues #28 and #27). The rules are in `data/fall_back.json`, `crates/sim/src/world/fall_back.rs`, `refill.rs` and `repair.rs`.
+
+**Y sends units back to their own edge of the map.** People run 30% faster than usual, get up at once even when they are pinned down, and do not shoot. Any other order ends it. Until now a squad under fire could only be told to move, which it did slowly and not at all while it was pinned. These are 240 battles each, with one squad of eight on open ground that is given the order when it is pinned:
+
+| Soldiers lost of 8 | stays | is told to move | falls back |
+| --- | --- | --- | --- |
+| Machine gun at 50 m | 7.6 | 2.5 | 1.5 |
+| Two rifle squads at 30 m | 8.0 | 7.9 | 6.4 |
+| Tank at 40 m, after 5 seconds | 8.0 | 1.4 | 0.8 |
+| Creatures at 40 m, after 1 second | 0.1 | 1.3 | 7.7 |
+
+Four of the eight have already fallen to the two rifle squads when they are pinned, so there it saves 1.6 of the four who are left.
+
+**Nobody runs away from creatures.** They are faster than people, and whoever turns their back neither shoots nor throws a grenade. The card of the order says so. Making people faster than that would have made every fight harmless.
+
+**Vehicles drive back at their usual speed and go on shooting.** That is their way of getting out of a fight already, with the front to the enemy if it is not far. It would be odd if a tank stopped shooting because it leaves.
+
+**The edge is the one that a side has its back to.** Nobody has to put it into a scenario: the game takes the middle of a side's units and of all others, including those that come later, and the edge that lies the most away from the enemy. The place is 20 m from it, right behind the units, where there is room. In `hold-the-gap`, `take-the-gap` and `sandbox` that is the southern edge for the player and the northern one for the enemy, and a test says so. In `hold-the-gap` it is about 100 m from the post. That matters: in the trial new people came at the post itself, and 98% of the battles were won.
+
+**They go round enemies that their side knows of.** Ground that such an enemy can see and reach counts as three times as far for them, and as five times close to him. Each side only goes by what it knows, so the way tells nobody about enemies that were not seen. If there is no way round they run past. Known mines are avoided in the same way as by everybody, and wire counts as the time that it costs, so they take a gap in their own wire if there is one.
+
+**On the way they throw no grenades by themselves,** as they do not shoot either. They do run from one that lands beside them, and then go on.
+
+**Shift+Y chooses another place,** for everybody who falls back from then on. Those who are already on their way go on to where they were sent. Twice in a row, it is the edge again. New people do not come there, as otherwise that place would be the trench itself. Whoever falls back to a place of the player's and runs straight at an enemy that is known can be pinned like everybody else. Otherwise the order would be the best way to charge.
+
+**Whatever they were doing is dropped.** Whoever digs, builds or lays something leaves it, and the plan stays for others. A squad in a trench climbs out and runs. One in a bunker comes out through the door one by one, and a gun team packs up first, three times as fast under fire, as always. Those who storm a bunker come out again. Smoke and grenades that they were still to throw are not thrown, but the player can have them throw either while they run. The alternative was to refuse the order in some of these cases. But this is the order for when things have gone wrong, and it should always do something.
+
+**New people come only at the edge.** A soldier takes 8 seconds and a drone 15, the people first. The wounded are treated there as well. Nobody comes within 5 seconds of a shot at the squad, or while an enemy is known within 40 m of the place. The time that they have already waited is not lost by that.
+
+**At most 24 come in a battle, for all squads of a side together.** Without a limit the best way to play was to exchange squads all the time, and no loss counted. The place itself says how many are left, and beside the portrait stands why nobody comes. When the map is full, new people wait, and those of a wave that is about to arrive go first.
+
+**They come after a side's first order to fall back, and not before.** So a squad that happens to begin near its edge does not get any for nothing, and all battles in which nobody falls back are the same as before to the last bit.
+
+**What a squad has learned is shared out over its people.** With each new one who has learned nothing it gets less, and it can lose a stripe. Four veterans and four new people know half as much as eight veterans. A drone changes nothing about it. The alternatives were to keep everything, and then it would pay to have a veteran squad shot to pieces, as the last one would teach seven others for nothing. Or to lose everything, and then nobody would send veterans back.
+
+**An arrow in the list of groups marks those who should go back.** A squad should if it has lost half of its people, and a vehicle with half of its health. It is not there while they go or are treated, nor for squads when nobody can come any more. Wounds alone do not count, or the arrow would be there after every fight.
+
+**The row has ten places now.** On a small screen each of them is narrower than before, and the seconds until the next smoke ran into the picture beside them. So they go above the picture wherever a button has no room next to it, and no longer only below a certain width of the page.
+
+**Engineers repair vehicles after a right-click on one.** It is an order of its own, as the one for buildings names a building. One person gives back 4 health a second, so four bring a tank from 30% to full in about 40 seconds, and one alone would need almost three minutes. They stand around it and leave its front free, so that it can drive on, and then they go after it. They work under fire, as they do on buildings, but not while they are pinned. Two squads are twice as fast.
+
+**Vehicles never mend by themselves, not at the edge either.** The project owner wanted engineers to be needed for it. When a vehicle is whole they stop and do not look for another one. Buildings stay where they are and vehicles do not, so engineers who went after them by themselves would end up in the middle of a fight.
+
+**What it is worth.** `gap-held` is played by a script that never sends anybody back. These are 480 battles each, half of them from seed 1 and half from 9001. In the other rows the player sends back squads that have lost half of their people, and brings them out again when they are whole. Between the waves means that no enemy is known within 70 m:
+
+| `gap-held` | won | new people | lost |
+| --- | --- | --- | --- |
+| nobody falls back | 81% | 0 | 60.0 of 95.7 |
+| squads fall back between the waves | 77% | 19.9 | 71.7 of 115.4 |
+| squads fall back at once, also in the middle of a fight | 65% | 23.8 | 82.9 of 118.2 |
+| engineers repair between the waves | 82% | 0 | 58.6 of 95.5 |
+| both between the waves | 78% | 20.0 | 71.1 of 115.4 |
+
+So new people do not decide the battle, which was the worry. They do not help this player either. Chance alone moves the difference between two of these numbers by 3 points, so 77 and 82% are hardly apart, but 20 more people should have shown. They come 100 m behind the trench, and a squad is missing there until it is back. The script also goes by a fixed rule, where a person would choose the moment. What falling back does for certain is in the first table: the squad lives.
+
+Whoever sends squads back in the middle of a fight wins clearly less. It is not because creatures run them down: a player who stands against those, and only leaves people who shoot, won 60% of 240 battles. Most likely half a squad is worth more in the trench than on the way to the edge, but that was not measured. So the arrow in the list means that a squad should go back when there is time for it, and not at any price.
+
+If it should be worth more in a long battle, the numbers to turn are the 8 seconds and the 24 in `data/fall_back.json`.
+
+It does not save an idle player either. In 240 battles of `hold-the-gap` they lose 86% as before, 88% if they only send weak squads back between the waves, and 98% if they always do it at once.
+
+**The computer does not fall back for now.** Its waves are there to be beaten, and one that came back at full strength would only make the battle longer. Its units have an edge already, so it can learn that later.
+
+The snapshot has version 23. Falling back is order number 16, and repairing a vehicle 17. Battles in which nobody does either keep their hashes: 186 of 186 runs of the 62 scenarios are the same as before. When the whole side falls back in `big-battle`, the longest tick takes 7 ms instead of 3.5, and there are 50 ms for one.
+
+Two small battles keep an eye on it. In `fall-back` two squads are caught in the open by two machine guns and a rifle squad. 37 of 40 times both are back at full strength in the end, and if they stay or only move, never. In `repaired` three scout cars attack a tank one after the other. It survives 40 of 40 times if engineers repair it in between, and 7 of 40 if not.
+
+Known limits:
+
+- Nobody is brought by a vehicle or walks on from off the map. New people appear 6 m from the edge and walk to their squad.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

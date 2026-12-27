@@ -886,6 +886,45 @@ mod tests {
         assert!(w.mines(None).count() > 3);
     }
 
+    /// Runs home from a wire of theirs behind them. Returns the ticks until the
+    /// last of them is there, and how often somebody was in the wire.
+    fn across_wire(line_cm: &[[i32; 2]]) -> (u32, usize) {
+        let mut t = Terrain::flat(128);
+        t.lay_wire(line_cm);
+        let mut w = World::new(crate::data::GameData::from_json(DATA).unwrap(), t, 1);
+        spawn(&mut w, 1, "truck", NORTH);
+        let squad = spawn(&mut w, 0, "squad", [6_400, 4_000]);
+        w.find_homes();
+        fall_back(&mut w, &[squad]);
+        let (mut ticks, mut caught) = (0, 0);
+        while !w.unit_is_idle(squad) && ticks < 1_000 {
+            w.step();
+            ticks += 1;
+            let inside = w.entities().iter().filter(|e| {
+                let [x, z] = w.cell_of(e.pos);
+                let surface = w.terrain().surface(x as usize, z as usize);
+                e.unit == squad && surface.is_wire()
+            });
+            caught += inside.count();
+        }
+        assert_eq!(alive(&w, squad), 4);
+        (ticks, caught)
+    }
+
+    #[test]
+    fn they_run_round_wire_if_its_end_is_near_and_through_it_if_not() {
+        let (open, _) = across_wire(&[]);
+        let (round, caught) = across_wire(&[[4_000, 7_000], [6_900, 7_000]]);
+        assert_eq!(caught, 0);
+        assert!(round < open + 40, "{round} {open}");
+        let (through, caught) = across_wire(&[[0, 7_000], [12_800, 7_000]]);
+        assert!(caught > 0);
+        assert!(
+            (open + 10..open + 200).contains(&through),
+            "{through} {open}"
+        );
+    }
+
     #[test]
     fn the_same_happens_every_time() {
         let run = || {
