@@ -6,11 +6,14 @@
 //! there are enough of them they all go for the enemy's base. Nobody digs, falls
 //! back, throws anything on an order or picks a target.
 
+mod settler;
+
 use sim::TICK_RATE;
 use sim::command::{Action, PlayerId, UnitId};
 use sim::fx::{Fx, Vec2};
+use sim::sides::Side;
 use sim::structure::{StructureId, StructureKindId};
-use sim::world::World;
+use sim::world::{Camp, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What it builds, as places in the list of kinds that train somebody. The next
@@ -20,6 +23,8 @@ const BUILDS: [usize; 5] = [0, 1, 0, 2, 0];
 const SITES: [[i32; 2]; 5] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8]];
 /// So many go for the enemy's base together.
 const ARMY: usize = 12;
+/// The same for a side whose builders turn into buildings.
+const SWARM: usize = 10;
 /// With less of them than this left, those who are there come back.
 const TOO_FEW: usize = 3;
 /// An enemy this close to the base calls everybody who is not at a point.
@@ -42,6 +47,61 @@ pub struct StandIn {
     trained: BTreeMap<StructureId, usize>,
 }
 
+/// What it sees when it looks at everything.
+struct Look<'a> {
+    world: &'a World,
+    now: &'a Skirmish,
+    camp: &'a Camp,
+    side: &'a Side,
+    enemy: &'a Camp,
+    /// Towards the enemy's base, one metre long.
+    ahead: Vec2,
+    mine: Vec<&'a Unit>,
+    /// Where everybody is.
+    at: BTreeMap<UnitId, Vec2>,
+    /// Where enemies are, as far as it knows.
+    known: Vec<Vec2>,
+}
+
+impl Look<'_> {
+    fn new(world: &World, player: PlayerId) -> Option<Look<'_>> {
+        let (now, camp, side) = (
+            world.skirmish()?,
+            world.camp(player)?,
+            world.side_of(player)?,
+        );
+        let enemy = now.camps().iter().find(|c| c.player != player)?;
+        let mut at: BTreeMap<UnitId, Vec2> = BTreeMap::new();
+        for e in world.entities() {
+            at.entry(e.unit).or_insert(e.pos);
+        }
+        let mine = world.units().iter().filter(|u| u.owner == player);
+        Some(Look {
+            world,
+            now,
+            camp,
+            side,
+            enemy,
+            ahead: (enemy.base - camp.base).with_length(Fx::from_int(1)),
+            mine: mine.filter(|u| at.contains_key(&u.id)).collect(),
+            at,
+            known: world.whereabouts(player),
+        })
+    }
+
+    /// So many metres to the right of the base and in front of it.
+    fn place(&self, [right, front]: [i32; 2]) -> Vec2 {
+        let (right, front) = (Fx::from_int(right), Fx::from_int(front));
+        self.camp.base + self.ahead.right() * right + self.ahead * front
+    }
+
+    /// Whether its builders turn into what they build.
+    fn settles(&self) -> bool {
+        let mut kinds = self.side.trains().iter().flat_map(|(_, courses)| courses);
+        kinds.any(|course| self.world.data().unit(course.unit).is_used_up())
+    }
+}
+
 impl StandIn {
     pub fn new(player: PlayerId) -> StandIn {
         StandIn {
@@ -61,36 +121,29 @@ impl StandIn {
         {
             return out;
         }
-        self.give(world, &mut out);
+        if let Some(look) = Look::new(world, self.player) {
+            if look.settles() {
+                self.settle(&look, &mut out);
+            } else {
+                self.build_up(&look, &mut out);
+            }
+            self.send(&look, &mut out);
+        }
         out
     }
 
-    fn give(&mut self, world: &World, out: &mut Vec<Action>) -> Option<()> {
-        let (now, camp, side) = (
-            world.skirmish()?,
-            world.camp(self.player)?,
-            world.side_of(self.player)?,
-        );
-        let enemy = now.camps().iter().find(|c| c.player != self.player)?;
-        let ahead = (enemy.base - camp.base).with_length(Fx::from_int(1));
-        let place = |[right, front]: [i32; 2]| {
-            camp.base + ahead.right() * Fx::from_int(right) + ahead * Fx::from_int(front)
-        };
+    /// Trains and builds for a side whose builders stay who they are.
+    fn build_up(&mut self, look: &Look, out: &mut Vec<Action>) {
+        let &Look {
+            world,
+            now,
+            camp,
+            side,
+            enemy,
+            ref mine,
+            ..
+        } = look;
         let data = world.data();
-        let mut at: BTreeMap<UnitId, Vec2> = BTreeMap::new();
-        for e in world.entities() {
-            at.entry(e.unit).or_insert(e.pos);
-        }
-        let mine = world.units().iter().filter(|u| u.owner == self.player);
-        let mine: Vec<_> = mine.filter(|u| at.contains_key(&u.id)).collect();
-        let fights = |unit: UnitId| {
-            let kind = world.units()[usize::from(unit.0)].kind;
-            !data.unit(kind).can_build
-        };
-        let alive = |id: &UnitId| at.contains_key(id);
-        self.posts.retain(|id, _| alive(id));
-        self.army.retain(alive);
-
         let mut purse = camp.supplies();
         let kinds = side.builds().iter().copied();
         let kinds: Vec<(StructureKindId, i32)> = kinds
@@ -165,12 +218,33 @@ impl StandIn {
             out.push(Action::Build {
                 units: vec![builder.id],
                 kind: data.structure(kind).name.clone(),
-                at_cm: place(SITES[self.built]).to_cm(),
+                at_cm: look.place(SITES[self.built]).to_cm(),
                 towards_cm: enemy.base.to_cm(),
                 queue: false,
             });
             self.built += 1;
         }
+    }
+
+    /// Tells everybody who fights where to go.
+    fn send(&mut self, look: &Look, out: &mut Vec<Action>) -> Option<()> {
+        let &Look {
+            world,
+            now,
+            camp,
+            enemy,
+            ref mine,
+            ref at,
+            ..
+        } = look;
+        let data = world.data();
+        let fights = |unit: UnitId| {
+            let kind = world.units()[usize::from(unit.0)].kind;
+            !data.unit(kind).can_build
+        };
+        let alive = |id: &UnitId| at.contains_key(id);
+        self.posts.retain(|id, _| alive(id));
+        self.army.retain(alive);
 
         // Somebody at each point, the nearest first.
         let free = |posts: &BTreeMap<UnitId, usize>, army: &BTreeSet<UnitId>| -> Vec<UnitId> {
@@ -200,13 +274,13 @@ impl StandIn {
         }
 
         // Everybody else.
-        let gathering = place([0, 30]);
-        let alarm = world.whereabouts(self.player).into_iter();
-        let alarm = alarm
+        let gathering = look.place([0, 30]);
+        let alarm = (look.known.iter().copied())
             .filter(|&at| (at - camp.base).length() <= Fx::from_int(ALARM_M))
             .min_by_key(|&at| (at - camp.base).length());
         let waiting = free(&self.posts, &self.army);
-        if waiting.len() >= ARMY {
+        let enough = if look.settles() { SWARM } else { ARMY };
+        if waiting.len() >= enough {
             self.army.extend(&waiting);
             out.push(go(waiting.clone(), now.points().last()?.at, true));
             out.push(Action::Raze {
@@ -252,5 +326,83 @@ fn go(units: Vec<UnitId>, to: Vec2, attack: bool) -> Action {
         attack,
         towards_cm: None,
         together: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim::command::Command;
+    use sim::data::GameData;
+    use sim::scenario::Scenario;
+    use sim::session::Session;
+
+    const ME: PlayerId = PlayerId(0);
+
+    /// A match in which nobody plays the other side.
+    fn alone(scenario: &str) -> Session {
+        let data = crate::data_in("../../data").unwrap();
+        let scenario = crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap();
+        let mut scenario = Scenario::from_json(&scenario).unwrap();
+        for side in &mut scenario.skirmish.as_mut().unwrap().sides {
+            side.computer = false;
+        }
+        Session::new(&GameData::from_json(&data).unwrap(), scenario, None).unwrap()
+    }
+
+    fn play(session: &mut Session, person: &mut StandIn, seconds: u32) {
+        for _ in 0..seconds * TICK_RATE as u32 {
+            for action in person.orders(session.world()) {
+                let command = Command {
+                    tick: session.world().tick(),
+                    player: ME,
+                    action,
+                };
+                session.submit(command).unwrap();
+            }
+            session.step();
+        }
+    }
+
+    /// The kinds of its finished buildings, apart from the first one.
+    fn built(world: &World) -> Vec<&str> {
+        let own = world.structures().iter();
+        own.filter(|s| s.owner == ME && s.finished)
+            .skip(1)
+            .map(|s| world.data().structure(s.kind).name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn it_can_play_a_side_whose_builders_stay() {
+        let mut s = alone("match-swarm");
+        let mut person = StandIn::new(ME);
+        play(&mut s, &mut person, 300);
+        let built = built(s.world());
+        assert!(built.contains(&"barracks") && built.len() > 1, "{built:?}");
+        play(&mut s, &mut person, 600);
+        assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn it_can_play_a_side_whose_builders_turn_into_buildings() {
+        let mut s = alone("match-regulars");
+        let mut person = StandIn::new(ME);
+        play(&mut s, &mut person, 240);
+        let built = built(s.world());
+        assert!(built.len() > 2, "{built:?}");
+        assert!(built.iter().all(|&kind| kind == "nest"), "{built:?}");
+        // They stand apart, near what it holds.
+        let sites: Vec<Vec2> = (s.world().structures().iter())
+            .filter(|b| b.owner == ME)
+            .map(|b| b.site.at)
+            .collect();
+        for (n, &a) in sites.iter().enumerate() {
+            for &b in &sites[n + 1..] {
+                assert!((a - b).length() > Fx::from_int(20), "{a:?} {b:?}");
+            }
+        }
+        play(&mut s, &mut person, 360);
+        assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
     }
 }

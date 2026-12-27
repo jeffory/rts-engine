@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
                                     the computer plays all sides against each other,
                                     or leaves one alone if that is called nobody,
                                     for an hour at most. person is a simple script
-                                    for the side of the scenario
+                                    for the side of the scenario, whichever that is
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {
@@ -52,8 +52,11 @@ fn read(path: &str) -> Result<String, String> {
 
 /// Joins the files in the data directory into one object, keyed by file name.
 fn game_data() -> Result<String, String> {
-    let dir = std::env::var("RTS_DATA").unwrap_or_else(|_| "data".to_owned());
-    let entries = fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?;
+    data_in(&std::env::var("RTS_DATA").unwrap_or_else(|_| "data".to_owned()))
+}
+
+fn data_in(dir: &str) -> Result<String, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?;
     let mut files = Vec::new();
     for entry in entries {
         let path = entry.map_err(|e| format!("{dir}: {e}"))?.path();
