@@ -1,10 +1,10 @@
 /**
- * Choosing a place for smoke with the left button. A click puts it across the way
- * there, and whoever drags turns it. The simulation says who does it, where it
- * would stand and what keeps everybody from it.
+ * Choosing where to throw something with the left button. A row of smoke stands
+ * across the way there, and whoever drags turns it. The simulation says who does
+ * it, where it comes down and what keeps everybody from it.
  */
 
-import type { SmokePlan } from "../sim/smoke.ts";
+import type { ThrowPlan } from "../sim/throws.ts";
 import { Again } from "./again.ts";
 import { type FacingTarget, facing, type Ground } from "./facing.ts";
 import type { Spot } from "./right-button.ts";
@@ -14,27 +14,29 @@ const MOVING_MS = 50;
 /** ...and this often while it does not, because units move and seconds go by. */
 const RESTING_MS = 250;
 
-/** Where it is to stand, and what it is to stand across. */
+/** Where it is to come down, and what a row is to stand across. */
 export interface Screen {
   at: Ground;
-  /** Without it, the way there from whoever lays it. */
+  /** Without it, the way there from whoever throws it. */
   towards: Ground | undefined;
 }
 
-export interface SmokeTarget extends FacingTarget {
+export interface ThrowTarget extends FacingTarget {
+  /** Whether it makes a difference which way it stands. */
+  readonly turns: boolean;
   groundAt(x: number, y: number): Ground | undefined;
   /** Those who may do it. */
   units(): number[];
-  plan(units: number[], screen: Screen, queue: boolean): Promise<SmokePlan | undefined>;
-  lay(units: number[], screen: Screen, queue: boolean): void;
-  /** Nobody can lay any there now. */
+  plan(units: number[], screen: Screen, queue: boolean): Promise<ThrowPlan | undefined>;
+  throwAt(units: number[], screen: Screen, queue: boolean): void;
+  /** Nobody can throw any there now. */
   refused(): void;
 }
 
 const spotOf = ({ clientX, clientY }: PointerEvent): Spot => ({ x: clientX, y: clientY });
 
-export class SmokeTool {
-  readonly #target: SmokeTarget;
+export class ThrowTool {
+  readonly #target: ThrowTarget;
   readonly #view: HTMLElement;
   #active = false;
   #mouse: Spot | undefined;
@@ -43,11 +45,11 @@ export class SmokeTool {
   /** The last click, which may be the first of two. */
   readonly #clicked = new Again<true>();
   #screen: Screen | undefined;
-  #answer: SmokePlan | undefined;
+  #answer: ThrowPlan | undefined;
   #asked: { about: string; when: number } | undefined;
   #asking = false;
 
-  constructor(view: HTMLElement, target: SmokeTarget) {
+  constructor(view: HTMLElement, target: ThrowTarget) {
     this.#target = target;
     this.#view = view;
     // While in use, the tool has the left button to itself.
@@ -99,7 +101,7 @@ export class SmokeTool {
   }
 
   /** What a click would do. Nothing until there is an answer about it. */
-  get plan(): SmokePlan | undefined {
+  get plan(): ThrowPlan | undefined {
     return this.#screen && this.#answer;
   }
 
@@ -131,11 +133,10 @@ export class SmokeTool {
   }
 
   #screenNow(): Screen | undefined {
-    const mouse = this.#mouse;
-    const at = this.#pressed ?? (mouse && this.#target.groundAt(mouse.x, mouse.y));
+    const [mouse, pressed] = [this.#mouse, this.#target.turns ? this.#pressed : undefined];
+    const at = pressed ?? (mouse && this.#target.groundAt(mouse.x, mouse.y));
     if (!at) return undefined;
-    const towards = this.#pressed && mouse && facing(this.#target, this.#pressed, mouse);
-    return { at, towards };
+    return { at, towards: pressed && mouse && facing(this.#target, pressed, mouse) };
   }
 
   async #ask(units: number[], screen: Screen, queue: boolean): Promise<void> {
@@ -148,17 +149,17 @@ export class SmokeTool {
     }
   }
 
-  /** Lays it, unless nobody can. Then the tool stays in use. */
+  /** Has it thrown, unless nobody can. Then the tool stays in use. */
   async #finish(screen: Screen, queue: boolean): Promise<void> {
     // Before the answer is there, the player may have put the tool away or
     // selected somebody else.
     const units = this.#target.units();
     const plan = await this.#target.plan(units, screen, queue);
-    if (plan?.laying !== "ready") {
+    if (plan?.ready !== "ready") {
       this.#target.refused();
       return;
     }
-    this.#target.lay(units, screen, queue);
+    this.#target.throwAt(units, screen, queue);
     // With Shift held, the next one can be chosen right away.
     if (!queue && this.#active) this.stop();
   }

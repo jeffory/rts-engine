@@ -1,16 +1,18 @@
 /** Turns what happens in the battle into sounds at places on the map. */
 
-import { UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
+import { releaseOf } from "../render/thrown.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import {
   type BattleEvent,
+  isFired,
   isWorking,
   Order,
   orderIn,
   ownKindIn,
   Role,
   roleIn,
+  Thrown,
 } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import { Surface } from "../terrain/surface.ts";
@@ -38,8 +40,6 @@ const GUNS: Record<string, SoundName> = {
 const BULLET_SPEED = 260;
 /** Events of one tick are spread over it. */
 const TICK_SECONDS = 0.05;
-/** From the hand through a door to the floor. */
-const TOSS_SECONDS = 0.35;
 /** How long before it lands a shell is heard. */
 const WHISTLE_SECONDS = 0.9;
 /** One stroke of a spade, as the soldiers dig on the screen. */
@@ -139,9 +139,13 @@ export class BattleCues {
         const size = (weapon?.blast_cm || 500) / 500;
         if (weapon?.name === "mine") this.#say("mine-blast", x, z, 0, 1);
         else this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
-      } else if (type === "toss") {
-        this.#wait("throw", x, z, UNDER_RELEASE_SECONDS);
-        this.#wait("grenade-roll", event.toX, event.toZ, UNDER_RELEASE_SECONDS + TOSS_SECONDS);
+      } else if (type === "throw") {
+        if (isFired(event)) {
+          this.#say("mortar", x, z, delay, 1);
+          this.#wait("incoming", event.toX, event.toZ, event.seconds - WHISTLE_SECONDS);
+        } else if (entity >= 0) this.#wait("throw", x, z, releaseOf(event));
+        const lands = event.what === Thrown.Smoke ? "impact" : "grenade-roll";
+        this.#wait(lands, event.toX, event.toZ, event.seconds);
       } else if (type === "burst") {
         this.#say("bunker-blast", x, z, 0, 1);
       } else if (type === "collapse") {

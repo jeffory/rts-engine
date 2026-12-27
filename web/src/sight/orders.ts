@@ -4,12 +4,21 @@ import { cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Wish } from "../keys.ts";
 import type { UnitKind } from "../sim/module.ts";
-import type { Wait } from "../sim/smoke.ts";
+import type { Load, Wait } from "../sim/throws.ts";
 import { make, makeButton, press, write } from "./dom.ts";
 import { hint } from "./key-hint.ts";
 
 export type OrderName =
-  "move" | "attack" | "patrol" | "guard" | "stop" | "trench" | "structure" | "smoke" | "fire";
+  | "move"
+  | "attack"
+  | "patrol"
+  | "guard"
+  | "stop"
+  | "trench"
+  | "structure"
+  | "smoke"
+  | "grenade"
+  | "fire";
 
 interface Order {
   name: OrderName;
@@ -47,9 +56,17 @@ export const ORDERS: readonly Order[] = [
     words: "Lay smoke",
     picture: "cloud",
     key: "smoke",
-    able: ({ smoke }) => smoke !== null,
+    able: ({ smoke }) => smoke,
   },
-  // The last one, as it is hidden from most. Its room stays, or the others would move.
+  // These two have one key and one place, as hardly anybody can do both. It is the
+  // last one, because nobody else sees it. Its room stays, or the others would move.
+  {
+    name: "grenade",
+    words: "Throw a grenade",
+    picture: "grenade",
+    key: "fire",
+    able: ({ grenades }) => grenades !== null,
+  },
   {
     name: "fire",
     words: "Fire at a place",
@@ -86,24 +103,37 @@ class Refill {
   }
 }
 
+/**
+ * What is in the last place of the row. If some fire at places, then it is that,
+ * because whoever selects a gun together with others wants the gun.
+ */
+export function lastOf(kinds: readonly UnitKind[]): "grenade" | "fire" {
+  if (kinds.some(({ fires_at_places }) => fires_at_places)) return "fire";
+  return kinds.some(({ grenades }) => grenades !== null) ? "grenade" : "fire";
+}
+
 export class Orders {
   readonly element = make("div", "orders");
-  readonly count = ORDERS.length;
+  readonly count = ORDERS.length - 1;
   readonly #buttons = new Map<OrderName, HTMLButtonElement>();
-  readonly #smoke = new Refill("cloud");
+  readonly #refills: Readonly<Record<Load, Refill>> = {
+    smoke: new Refill("cloud"),
+    grenade: new Refill("grenade"),
+  };
 
   constructor(give: (order: OrderName) => void) {
     for (const { name, words, picture, key } of ORDERS) {
+      const refill = name === "smoke" || name === "grenade" ? this.#refills[name] : undefined;
       const button = makeButton(
         "order",
-        name === "smoke" ? this.#smoke.element : icon(picture),
+        refill?.element ?? icon(picture),
         make("i", "stroke"),
         key ? hint(key) : make("kbd", "", icon("mouse")),
         make("span", "name", words),
       );
       button.addEventListener("click", () => give(name));
       cardFor(button, () => ({ about: "order", order: name, able: !button.disabled }));
-      if (name === "smoke") this.#smoke.button = button;
+      if (refill) refill.button = button;
       this.#buttons.set(name, button);
       this.element.append(button);
     }
@@ -114,18 +144,20 @@ export class Orders {
     for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
   }
 
-  /** How long those who can lay smoke have to wait. */
-  set smoke(waits: readonly Wait[]) {
-    this.#smoke.show(waits);
+  /** How long those who have any have to wait for the next. */
+  wait(what: Load, waits: readonly Wait[]): void {
+    this.#refills[what].show(waits);
   }
 
   /** Offers what any of these can do. */
   allow(kinds: readonly UnitKind[]): void {
+    const last = lastOf(kinds);
     for (const { name, able } of ORDERS) {
-      const allowed = !able || kinds.some(able);
       const button = this.#buttons.get(name);
       if (!button) continue;
+      const allowed = !able || kinds.some(able);
       if (button.disabled === allowed) button.disabled = !allowed;
+      if (name === "grenade" || name === "fire") button.hidden = name !== last;
       if (name === "fire") button.classList.toggle("away", !allowed);
     }
   }

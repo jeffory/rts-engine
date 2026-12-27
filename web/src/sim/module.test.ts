@@ -22,10 +22,12 @@ import {
   Role,
   roleIn,
   suppressionIn,
+  Thrown,
   weaponIn,
 } from "./snapshot.ts";
 import { decodeSite, decodeStructures } from "./structures.ts";
 import { decodeLinesOfFire, decodePlaces, decodeWorth } from "./tactics.ts";
+import { decodePlan, decodeWaits } from "./throws.ts";
 import { decodeTrenches, decodeWallPreview } from "./trenches.ts";
 import { decodeWork } from "./work.ts";
 
@@ -84,7 +86,8 @@ describe("SimModule", () => {
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
-          smoke: null,
+          smoke: false,
+          grenades: null,
           members: 3,
           sees_m: 65,
           charges_cm: 0,
@@ -103,7 +106,8 @@ describe("SimModule", () => {
           can_garrison: true,
           uses_cover: true,
           fires_at_places: false,
-          smoke: null,
+          smoke: false,
+          grenades: null,
           members: 3,
           sees_m: 65,
           charges_cm: 0,
@@ -122,7 +126,8 @@ describe("SimModule", () => {
           can_garrison: false,
           uses_cover: false,
           fires_at_places: false,
-          smoke: null,
+          smoke: false,
+          grenades: null,
           members: 1,
           sees_m: 65,
           charges_cm: 0,
@@ -141,7 +146,8 @@ describe("SimModule", () => {
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
-          smoke: null,
+          smoke: false,
+          grenades: null,
           members: 1,
           sees_m: 0,
           charges_cm: 0,
@@ -160,7 +166,8 @@ describe("SimModule", () => {
           can_garrison: false,
           uses_cover: true,
           fires_at_places: false,
-          smoke: null,
+          smoke: false,
+          grenades: null,
           members: 2,
           sees_m: 65,
           charges_cm: 0,
@@ -874,8 +881,11 @@ describe("SimModule", () => {
     kinds.squad.clears = {
       ...{ least_inside: 2, hit_percent: 60, hit_back_percent: 45 },
       ...{ walls_percent: 50, frame_percent: 75, reload_percent: 50, surprise_ms: 900 },
-      grenade: {
-        ...{ wait_s: 45, fuse_ms: 2000, damage: 10, damage_spread: 5 },
+    };
+    kinds.squad.grenades = {
+      ...{ weapon: "mortar", wait_s: 45, fuse_ms: 1500, notice_ms: 300, least: 3, crowd: 5 },
+      inside: {
+        ...{ fuse_ms: 2000, damage: 10, damage_spread: 5 },
         ...{ suppression: 100, daze_ms: 1000 },
       },
     };
@@ -913,13 +923,76 @@ describe("SimModule", () => {
     }
     expect(roles).toContain(Role.Beside);
     expect(roles).toContain(Role.Inside);
-    const [toss, burst] = ["toss", "burst"].map((type) => events.find((e) => e.type === type));
-    expect(toss).toMatchObject({ seconds: 2 });
+    const [toss, burst] = ["throw", "burst"].map((type) => events.find((e) => e.type === type));
+    expect(toss).toMatchObject({ what: Thrown.Inside, seconds: 0.9, bursts: 2 });
     // From behind it, to the inside.
     expect(toss?.z).toBeGreaterThan(51);
-    if (toss?.type === "toss") expect(Math.abs(toss.toZ - 50)).toBeLessThan(2.5);
+    if (toss?.type === "throw") expect(Math.abs(toss.toZ - 50)).toBeLessThan(2.5);
     expect(burst).toMatchObject({ structure: 0, tick: (toss?.tick ?? 0) + 40 });
     expect(dazed).toBeGreaterThan(20);
+  });
+
+  test("a grenade is an order, and what comes of it is told before and afterwards", async () => {
+    const sim = await SimModule.create(wasm);
+    const kinds = JSON.parse(TEST_FILES.units);
+    const weapons = JSON.parse(TEST_FILES.weapons);
+    kinds.squad.grenades = {
+      ...{ weapon: "grenade", wait_s: 45, fuse_ms: 1500, notice_ms: 300, least: 3, crowd: 5 },
+      inside: { fuse_ms: 2000, damage: 10, damage_spread: 5, suppression: 100, daze_ms: 1000 },
+    };
+    weapons.grenade = {
+      ...{ range_cm: 2500, near_percent: 100, far_percent: 100, reload_ms: 1000 },
+      ...{ damage: 100, penetration: 4, suppression: 250 },
+      blast: { radius_cm: 300, crater_radius_cm: 0, crater_depth_cm: 0, cover_percent: 60 },
+      lob: { shell_cm_s: 1600, scatter_cm: 0 },
+    };
+    const files = { units: JSON.stringify(kinds), weapons: JSON.stringify(weapons) };
+    const units = [
+      { player: 0, kind: "squad", at_cm: [5000, 5000] },
+      { player: 0, kind: "squad", at_cm: [2000, 5000] },
+    ];
+    const scenario = { name: "b", seed: 1, ticks: 1, map: { size_m: 96 }, fog: false, units };
+    sim.load(joinData({ ...TEST_FILES, ...files }), JSON.stringify(scenario));
+    const { unit_kinds, weapons: all } = sim.info();
+    const squad = unit_kinds.find(({ name }) => name === "squad");
+    expect(squad?.grenades).toEqual({ range_cm: 2500, blast_cm: 300, wait_s: 45 });
+    const plan = (at_cm: [number, number]) => {
+      const about = { what: "grenade" as const, player: 0, units: [0, 1], at_cm };
+      return decodePlan(sim.query({ throw_at: about }));
+    };
+    expect(plan([5000, 7000])).toMatchObject({ unit: 0, ready: "ready", reach: 25 });
+    expect(plan([5000, 7000])?.places).toEqual([{ x: 50, z: 70, wide: 3 }]);
+    expect(plan([9000, 9000])?.ready).toBe("too-far");
+    expect(plan([5000, 5100])?.ready).toBe("own-side");
+    sim.command(0, { grenade: { units: [0, 1], at_cm: [5000, 7000] } });
+    const events: BattleEvent[] = [];
+    for (let i = 0; i < 80; i++) {
+      sim.step(1);
+      events.push(...decodeSnapshot(sim.snapshot()).events);
+    }
+    const [thrown, blast] = ["throw", "blast"].map((type) => events.find((e) => e.type === type));
+    if (thrown?.type !== "throw" || !blast) throw new Error("nobody has thrown it");
+    expect(thrown).toMatchObject({ what: Thrown.Grenade, toX: 50, toZ: 70 });
+    expect(all[thrown.weapon]?.name).toBe("grenade");
+    expect(thrown.bursts - thrown.seconds).toBeCloseTo(1.5);
+    expect(blast.tick - thrown.tick).toBe(Math.round(thrown.bursts * 20));
+    const waits = decodeWaits(sim.query({ throw_waits: { what: "grenade", units: [0, 1] } }));
+    expect(waits).toEqual([
+      { unit: 0, left: expect.closeTo(41, 0), all: 45 },
+      { unit: 1, left: 0, all: 45 },
+    ]);
+    // Afterwards it is one of their orders. They wait a while for the others to go.
+    sim.command(0, { move: { units: [1], to_cm: [3500, 5000] } });
+    sim.command(0, { grenade: { units: [1], at_cm: [5000, 5000], queue: true } });
+    const orders = new Set<Order>();
+    for (let i = 0; i < 200; i++) {
+      sim.step(1);
+      const now = decodeSnapshot(sim.snapshot());
+      now.packed.forEach((packed, k) => {
+        if (now.unitIds[k] === 1) orders.add(orderIn(packed));
+      });
+    }
+    expect(orders).toContain(Order.Grenade);
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

@@ -5,39 +5,37 @@ import type { Body } from "../input/pick-units.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { BattleInfo } from "../sim/module.ts";
-import { type BattleEvent, kindIn, ownerIn, ownKindIn } from "../sim/snapshot.ts";
+import { type BattleEvent, isFired, kindIn, ownerIn, ownKindIn, Thrown } from "../sim/snapshot.ts";
 import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
+import { DangerMarks } from "./danger.ts";
 import { Effects } from "./effects.ts";
 import { FireMarks } from "./fire-marks.ts";
 import { footprint } from "./footprint.ts";
-import { Grenades } from "./grenades.ts";
 import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
 import { OverlayView } from "./overlay-view.ts";
-import { SmokeMarks } from "./smoke-marks.ts";
+import { rimAt } from "./rings.ts";
 import { SmokeView } from "./smoke-view.ts";
 import { StructureView } from "./structure-view.ts";
 import { TerrainView } from "./terrain-view.ts";
 import { ThingsView } from "./things.ts";
+import { ThrowMarks } from "./throw-marks.ts";
+import { type Surroundings, ThrownThings } from "./thrown.ts";
 import { TrenchMarks } from "./trench-marks.ts";
 import { UnitView } from "./unit-view.ts";
 import { WeakHits } from "./weak-hits.ts";
 
-/** A place on the map. */
-interface Spot {
-  x: number;
-  z: number;
-}
-
 /** The camera never gets closer to the ground than this. */
 const CLEARANCE_M = 2.5;
+/** Whatever is thrown into something as deep as this has to come over its edge. */
+const DEEP_M = 0.8;
 
 export class View {
   readonly rig = new CameraRig();
@@ -53,11 +51,14 @@ export class View {
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
   readonly things: ThingsView;
-  readonly grenades: Grenades;
+  /** What is thrown by hand, and which of it is a danger to us. */
+  readonly thrown: ThrownThings;
+  readonly danger: DangerMarks;
   readonly effects: Effects;
-  /** Smoke that blocks the view, and where some would stand after a click. */
+  /** Smoke that blocks the view. */
   readonly smoke: SmokeView;
-  readonly smokePlan: SmokeMarks;
+  /** What a click would throw where. */
+  readonly throwPlan: ThrowMarks;
   readonly weakHits: WeakHits;
   readonly alarms: Alarms;
   readonly overlays: OverlayView;
@@ -73,16 +74,24 @@ export class View {
   readonly ground = new TerrainField();
 
   readonly #info: () => BattleInfo | undefined;
+  readonly #player: number;
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
   readonly #lens = new THREE.PerspectiveCamera(34, 1, 1, 900);
   readonly #target = new THREE.Vector3();
   readonly #ray = new THREE.Raycaster();
+  readonly #throwing: Surroundings = {
+    handOf: (entity) => this.units.hand(entity),
+    slitAt: (x, z) => this.structures.slitAt(x, z),
+    trail: (at, smoke) => this.effects.trail(at, smoke),
+    pops: ({ x, z }) => this.effects.pop(x, z),
+  };
+  readonly #blastOf = (weapon: number) => (this.#info()?.weapons[weapon]?.blast_cm ?? 0) / 100;
   /** Where the picture is on the page. Asking the page for it can take a millisecond. */
   #box = { left: 0, top: 0, width: 1, height: 1 };
 
   constructor(container: HTMLElement, info: () => BattleInfo | undefined, player: number) {
-    this.#info = info;
+    [this.#info, this.#player] = [info, player];
     const kinds = () => info()?.unit_kinds ?? [];
     const weapons = () => info()?.weapons ?? [];
     this.#renderer = new THREE.WebGLRenderer({
@@ -107,7 +116,8 @@ export class View {
     this.alarms = new Alarms(this.ground);
     this.overlays = new OverlayView(this.ground);
     this.smoke = new SmokeView(this.terrain.smoke, this.ground, kinds);
-    this.smokePlan = new SmokeMarks(this.ground);
+    this.throwPlan = new ThrowMarks(this.ground);
+    this.danger = new DangerMarks(this.ground, player);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
@@ -118,7 +128,7 @@ export class View {
     const { wood, soil, rooms } = this.terrain;
     this.things = new ThingsView(this.terrain.seen);
     this.mines = new MineView(this.ground, wood);
-    this.grenades = new Grenades(this.terrain.seen);
+    this.thrown = new ThrownThings(this.terrain.seen);
     this.structures = new StructureView(this.ground, structures, wood, soil, this.things, rooms);
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
@@ -128,7 +138,7 @@ export class View {
       this.units.object,
       this.structures.object,
       this.things.object,
-      this.grenades.object,
+      this.thrown.object,
       this.trenches.object,
       this.mines.object,
       this.overlays.object,
@@ -139,7 +149,8 @@ export class View {
       this.alarms.object,
       this.effects.object,
       this.smoke.object,
-      this.smokePlan.object,
+      this.throwPlan.object,
+      this.danger.object,
       this.health.object,
       this.guns.object,
     );
@@ -170,7 +181,7 @@ export class View {
     this.smoke.setMap(size);
     this.units.clear();
     this.indoors.clear();
-    this.grenades.clear();
+    this.thrown.clear();
     this.structures.clear();
     this.effects.clear();
     this.weakHits.clear();
@@ -215,14 +226,6 @@ export class View {
   readSmoke(x: number, z: number): { inside: number; wisps: number; open: number } {
     const [inside, wisps, open] = this.smoke.read(this.#renderer, x, z);
     return { inside, wisps, open };
-  }
-
-  /** Somebody throws something that lands after so many seconds. */
-  hurl(entity: number, { x, z }: Spot, to: Spot, seconds: number): void {
-    const hand = this.units.hand(entity);
-    // Whoever is inside does it through the slit.
-    const height = this.structures.slitAt(x, z) ?? this.ground.heightAt(x, z) + 1.5;
-    this.effects.hurl(hand ? [hand.x, hand.y, hand.z] : [x, height, z], to, seconds);
   }
 
   /** From the camera to a point on the ground. */
@@ -300,10 +303,11 @@ export class View {
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
     this.indoors.update(frame, events, elapsed);
-    this.#throwIn(events);
+    this.#beginThrows(events, frame);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
     this.units.update(frame, elapsed, this.ground, this.#lens, seconds);
-    this.grenades.advance(elapsed, (entity) => this.units.hand(entity));
+    this.thrown.advance(elapsed, this.#throwing);
+    this.danger.update(this.thrown.all, frame, this.#blastOf);
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
@@ -338,15 +342,20 @@ export class View {
     this.#renderer.render(this.#scene, this.#lens);
   }
 
-  /** Grenades that go into structures, and what comes out when they go off. */
-  #throwIn(events: readonly BattleEvent[]): void {
+  /** Somebody throws something by hand. Dust comes out where one has gone off inside. */
+  #beginThrows(events: readonly BattleEvent[], frame: Frame): void {
     for (const event of events) {
       if (event.type === "burst") this.effects.burst(this.indoors.holes(event.structure));
-      if (event.type !== "toss") continue;
-      const { entity, x, z, toX, toZ, seconds } = event;
-      this.units.throw(entity, Math.atan2(toX - x, z - toZ), "under");
-      const floor = this.indoors.floorAt(toX, toZ) ?? this.ground.heightAt(toX, toZ);
-      this.grenades.add(entity, { x: toX, y: floor, z: toZ }, seconds);
+      if (event.type !== "throw" || isFired(event)) continue;
+      const { entity, x, z, toX, toZ, what } = event;
+      const inside = what === Thrown.Inside;
+      this.units.throw(entity, Math.atan2(toX - x, z - toZ), inside ? "under" : "over");
+      const floor = inside ? this.indoors.floorAt(toX, toZ) : undefined;
+      const y = floor ?? this.ground.heightAt(toX, toZ);
+      const by = entity < 0 ? -1 : frame.ids.subarray(0, frame.count).indexOf(entity);
+      const own = by >= 0 && ownerIn(frame.packed[by] ?? 0) === this.#player;
+      const rim = inside ? y : rimAt(this.ground, toX, toZ);
+      this.thrown.add(event, own, { x: toX, y, z: toZ }, rim - y > DEEP_M ? rim : y);
     }
   }
 

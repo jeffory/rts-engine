@@ -3,9 +3,10 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { Surface, TerrainField } from "../terrain/field.ts";
 import { TEST_DATA } from "../testing.ts";
 import { GroundModule, SimModule } from "./module.ts";
-import { decodePlan, decodeSmoke, decodeWaits } from "./smoke.ts";
+import { decodeSmoke } from "./smoke.ts";
 import { type BattleEvent, decodeSnapshot } from "./snapshot.ts";
 import { decodeStructures } from "./structures.ts";
+import { decodePlan, decodeWaits } from "./throws.ts";
 
 const SIZE = 128;
 /** Mine in the west, theirs in the east, 100 metres apart. */
@@ -190,22 +191,22 @@ describe("what a player can know", () => {
     const { sim } = await smokers();
     const kinds = sim.info().unit_kinds;
     const smokes = kinds.map(({ name, smoke }) => [name, smoke] as const).filter(([, s]) => s);
-    expect(smokes).toEqual([["smokers", { fired: false, flight_ms: 1000 }]]);
-    const about = { player: 0, units: [0], queue: false };
+    expect(smokes).toEqual([["smokers", true]]);
+    const about = { what: "smoke" as const, player: 0, units: [0], queue: false };
     const plan = (at_cm: [number, number]) =>
-      decodePlan(sim.query({ smoke_at: { ...about, at_cm } }));
+      decodePlan(sim.query({ throw_at: { ...about, at_cm } }));
     const near = plan([3500, 6400]);
-    expect(near).toMatchObject({ unit: 0, laying: "ready", waits: 0, reach: 50 });
+    expect(near).toMatchObject({ unit: 0, ready: "ready", waits: 0, reach: 50 });
     expect(near?.from.x).toBeCloseTo(10, -1);
-    expect(near?.clouds.map(({ wide }) => wide)).toEqual([5, 5, 5]);
-    expect(plan([9000, 6400])?.laying).toBe("too-far");
-    const waits = () => decodeWaits(sim.query({ smoke_waits: { units: [0] } }));
+    expect(near?.places.map(({ wide }) => wide)).toEqual([5, 5, 5]);
+    expect(plan([9000, 6400])?.ready).toBe("too-far");
+    const waits = () => decodeWaits(sim.query({ throw_waits: { what: "smoke", units: [0] } }));
     expect(waits()).toEqual([{ unit: 0, left: 0, all: 60 }]);
     sim.command(0, { smoke: { units: [0], at_cm: [3500, 6400] } });
     sim.step(21);
     expect(waits()[0]?.left).toBeCloseTo(59, 0);
-    expect(plan([3500, 6400])).toMatchObject({ laying: "waits", waits: waits()[0]?.left });
-    expect(decodePlan(sim.query({ smoke_at: { ...about, units: [], at_cm: [0, 0] } }))).toBe(
+    expect(plan([3500, 6400])).toMatchObject({ ready: "waits", waits: waits()[0]?.left });
+    expect(decodePlan(sim.query({ throw_at: { ...about, units: [], at_cm: [0, 0] } }))).toBe(
       undefined,
     );
   });

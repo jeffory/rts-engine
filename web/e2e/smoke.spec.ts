@@ -27,7 +27,7 @@ const sounds = (page: Page) =>
   });
 const sign = (page: Page) => page.locator("#sign");
 const button = (page: Page) => page.getByRole("button", { name: "Lay smoke" });
-const countdown = (page: Page) => page.locator(".order .wait");
+const countdown = (page: Page) => button(page).locator(".wait");
 
 async function battlefield(page: Page): Promise<string[]> {
   const problems = await openAt(page, "take-the-gap", 1);
@@ -78,7 +78,7 @@ test("the nearest squad throws smoke where the player clicks, and has to wait th
   await expect(sign(page)).toHaveText("Drag to turn");
   await expect.poll(async () => (await smoke(page))?.plan).toMatchObject({ unit: RIGHT });
   const plan = (await smoke(page))?.plan;
-  expect(plan?.clouds).toHaveLength(BY_HAND);
+  expect(plan?.places).toHaveLength(BY_HAND);
   await page.screenshot({ path: info.outputPath("before.png") });
   await click(page);
   await expect(button(page)).toHaveAttribute("aria-pressed", "false");
@@ -101,7 +101,7 @@ test("the nearest squad throws smoke where the player clicks, and has to wait th
   await page.evaluate(() => window.rts?.rendered());
   // It stands where it was shown to stand before the click.
   const known = (await smoke(page))?.known ?? [];
-  for (const { x, z } of plan?.clouds ?? []) {
+  for (const { x, z } of plan?.places ?? []) {
     expect(Math.min(...known.map((it) => Math.hypot(it.x - x, it.z - z)))).toBeLessThan(0.1);
   }
   await page.screenshot({ path: info.outputPath("after.png") });
@@ -132,7 +132,7 @@ test("a drag turns the smoke, and a place too far away is refused", async ({ pag
   const at = await pointAt(page, 128, 162);
   await expect(sign(page)).toHaveText("Drag to turn");
   const across = async () => {
-    const [a, b] = (await smoke(page))?.plan?.clouds ?? [];
+    const [a, b] = (await smoke(page))?.plan?.places ?? [];
     return Math.abs((a?.x ?? 0) - (b?.x ?? 0)) - Math.abs((a?.z ?? 0) - (b?.z ?? 0));
   };
   // Two clouds, six metres apart.
@@ -277,7 +277,7 @@ test("the countdown on the button has room beside the others", async ({ page }, 
     await expect(countdown(page)).toHaveText(/ s$/);
     const [words, next] = await page.evaluate(() => {
       const box = (part: string) => document.querySelector(part)?.getBoundingClientRect();
-      const all = [...document.querySelectorAll(".orders .order")];
+      const all = [...document.querySelectorAll(".orders .order:not([hidden])")];
       const after = all[all.findIndex((one) => one.querySelector(".wait")) + 1];
       return [box(".order .wait"), after?.querySelector(".icon")?.getBoundingClientRect()];
     });

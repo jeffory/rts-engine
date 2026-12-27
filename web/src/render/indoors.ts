@@ -6,7 +6,7 @@
 
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind } from "../sim/module.ts";
-import { type BattleEvent, isInside, ownerIn, Role, roleIn } from "../sim/snapshot.ts";
+import { type BattleEvent, isInside, ownerIn, Role, roleIn, Thrown } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { AtDoor } from "./figures.ts";
 import { type Hole, holesOf } from "./opening-dust.ts";
@@ -110,9 +110,9 @@ export class Indoors {
       else this.#throwers.delete(entity);
     }
     for (const event of events) {
-      if (event.type === "toss") {
+      if (event.type === "throw" && event.what === Thrown.Inside) {
         const site = this.#at(event.toX, event.toZ);
-        if (site) site.fuse = event.seconds;
+        if (site) site.fuse = event.bursts;
         this.#throwers.set(event.entity, UNDER_THROW_SECONDS);
       }
       if (event.type === "burst") {

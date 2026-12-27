@@ -86,8 +86,6 @@ export class Sound {
     this.volume.watch(() => this.#adjust());
     player.ordered = (action) => this.#answers.ordered(action);
     player.refused = () => this.#answer("ui-refused");
-    player.smoke.thrown = (x, z) => this.#say("throw", x, z, 0, 1);
-    player.smoke.landed = (x, z) => this.#say("impact", x, z, 0, 1);
     battle.happened = (what) => this.#answer(`ui-${what}`);
     alerts.raised = (kind) => this.#answer(ALERT_SOUNDS[kind]);
 
@@ -119,7 +117,7 @@ export class Sound {
     if (this.#counting) this.#loops.begin();
     this.#cues.take(events);
     this.#cues.frame(playback.frame, elapsed, this.#player.structures.all);
-    this.#smoke.frame(this.#player.smoke.clouds, elapsed);
+    this.#smoke.frame(this.#player.clouds.all, elapsed);
     if (this.#counting) this.#setLoops(now);
   }
 

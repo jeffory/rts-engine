@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
-import { type BattleEvent, kindIn } from "../sim/snapshot.ts";
+import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
@@ -22,9 +22,11 @@ const DIRT = colour(0x5c4630);
 const SMOKE = colour(0x4d463d);
 const SOOT = colour(0x1d1a17);
 const BLOOD = colour(0x3a0d08);
-/** Of smoke that blocks the view, and what it comes out of. */
+/** Of smoke that blocks the view, and behind what is thrown. */
 const WHITE = colour(0xd8cbb8);
-const CAN = colour(0x3b3a34);
+const HAZE = colour(0xe8dcc4);
+/** Smoke that comes down spreads about this wide. */
+const POP_M = 4.5;
 
 /** Events that happen in the same tick are spread over its length. */
 const TICK_SECONDS = 0.05;
@@ -138,7 +140,11 @@ export class Effects {
       if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
       else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
-      else if (event.type === "blast") {
+      else if (event.type === "throw") {
+        if (!isFired(event)) continue;
+        this.#launch(event, look, delay);
+        this.pop(event.toX, event.toZ, event.seconds);
+      } else if (event.type === "blast") {
         const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;
         this.#blast(event.x, event.z, radius);
       } else if (event.type === "collapse") this.#fall(event.x, event.z);
@@ -163,34 +169,21 @@ export class Effects {
     for (const puff of dustFrom(holes, 1)) this.#particles.add(puff);
   }
 
-  /** Somebody throws a can with smoke in it, which leaves a thin thread behind. */
-  hurl(from: Point, { x, z }: { x: number; z: number }, seconds: number): void {
-    const gravity = 9.8;
-    const speed: Point = [
-      (x - from[0]) / seconds,
-      (this.#ground.heightAt(x, z) - from[1]) / seconds + (gravity * seconds) / 2,
-      (z - from[2]) / seconds,
-    ];
-    const can = { at: from, speed, seconds, colour: CAN, opacity: 1, size: 0.42, gravity };
-    this.#particles.add(can);
-    for (let i = 1; i < 14; i++) {
-      const t = (i / 14) * seconds;
-      const [at, up] = [(k: 0 | 1 | 2) => from[k] + speed[k] * t, (gravity * t * t) / 2];
-      this.#particles.add({
-        at: [at(0), at(1) - up, at(2)],
-        speed: [0.3, 0.1, 0.2],
-        seconds: 1.1,
-        colour: WHITE,
-        opacity: 0.7,
-        size: 0.32,
-        grows: 0.5,
-        delay: t,
-      });
-    }
+  /** A bit of the thread behind something that flies. That of smoke is thicker. */
+  trail({ x, y, z }: { x: number; y: number; z: number }, smoke: boolean): void {
+    this.#particles.add({
+      at: [x, y, z],
+      speed: smoke ? [0.3, 0.1, 0.2] : [0, 0, 0],
+      seconds: smoke ? 1.1 : 0.55,
+      colour: smoke ? WHITE : HAZE,
+      opacity: smoke ? 0.5 : 0.6,
+      size: smoke ? 0.26 : 0.17,
+      grows: smoke ? 0.5 : 0.08,
+    });
   }
 
-  /** It comes down, bursts and gives off smoke that spreads `wide` metres. */
-  pop(x: number, z: number, wide: number): void {
+  /** Smoke comes down after `delay` seconds, and bursts. */
+  pop(x: number, z: number, delay = 0): void {
     const at: Point = [x, this.#ground.heightAt(x, z) + 0.3, z];
     this.#particles.add({
       at,
@@ -201,10 +194,11 @@ export class Effects {
       size: 1,
       grows: 9,
       glows: true,
+      delay,
     });
     for (let i = 0; i < 14; i++) {
       const turn = ((i + Math.random()) / 14) * 2 * Math.PI;
-      const out = wide * (1.5 + Math.random());
+      const out = POP_M * (1.5 + Math.random());
       this.#particles.add({
         at,
         speed: [Math.cos(turn) * out, 1.4 + 2 * Math.random(), Math.sin(turn) * out],
@@ -214,6 +208,7 @@ export class Effects {
         size: 0.5,
         grows: 2,
         drag: 2.6,
+        delay,
       });
     }
   }
@@ -307,7 +302,7 @@ export class Effects {
     }
   }
 
-  #launch(event: BattleEvent & { type: "launch" }, look: GunLook, delay: number): void {
+  #launch(event: BattleEvent & { type: "launch" | "throw" }, look: GunLook, delay: number): void {
     const { x, z, toX, toZ, seconds } = event;
     // It can only be heard.
     if (event.entity < 0) return;
@@ -489,7 +484,7 @@ export class Effects {
    * of whoever fires. In a trench the muzzle rests on the edge.
    */
   #muzzle(
-    { entity, x, z, toX, toZ }: BattleEvent & { type: "shot" | "launch" },
+    { entity, x, z, toX, toZ }: BattleEvent & { type: "shot" | "launch" | "throw" },
     height: number,
   ): Point {
     const [dx, dz] = [toX - x, toZ - z];

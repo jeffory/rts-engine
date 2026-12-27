@@ -334,6 +334,8 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       return "Firing at a place";
     case Order.Smoke:
       return "Laying smoke";
+    case Order.Grenade:
+      return "Throwing a grenade";
     case Order.Attack:
       if (state.clears) return "Clearing a bunker";
       return state.firing ? "Firing" : "Attacking";

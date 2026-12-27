@@ -84,6 +84,11 @@ describe("what a card says about a kind", () => {
   test("tells what the player has to know to use it", () => {
     const notes = (name: string) => factsOf(kind(name), info).notes;
     expect(notes("squad")).toEqual([]);
+    const grenades = { range_cm: 2500, blast_cm: 300, wait_s: 45 };
+    const armed = info.unit_kinds.map((unit) => ({ ...unit, grenades }));
+    expect(factsOf(kind("squad"), { ...info, unit_kinds: armed }).notes).toEqual([
+      "Throws a grenade up to 25 m, one every 45 s",
+    ]);
     expect(notes("gun_team")).toEqual(["Takes 2 s to set up after every move, then covers 90°"]);
     expect(notes("weapon_team")).toEqual([
       "Takes 2 s to set up after every move, then covers 90°",

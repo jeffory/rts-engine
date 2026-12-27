@@ -24,6 +24,8 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
     "Choose a building. Then press where it should stand, and drag towards what it should face.",
   smoke: () =>
     "For some 20 seconds nobody sees or aims through it, on either side. Good for crossing open ground and for blinding a gun. Bad against creatures: they need no aim, and come out of it at once. Drag to turn it.",
+  grenade: () =>
+    "One of them throws it up to 25 metres. Whoever is not pinned runs from it, and vehicles do not notice it. By themselves they throw only at those who cannot get away: pinned squads, people in a bunker, and creatures that come running.",
   fire: () =>
     "They fire there until they get another order, whether they see anybody there or not.",
 };

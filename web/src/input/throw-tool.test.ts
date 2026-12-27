@@ -1,31 +1,32 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import type { Laying, SmokePlan } from "../sim/smoke.ts";
-import { type Screen, SmokeTool } from "./smoke-tool.ts";
+import type { Ready, ThrowPlan } from "../sim/throws.ts";
+import { type Screen, ThrowTool } from "./throw-tool.ts";
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 };
 
 /** A flat map seen straight from above, where ten pixels are a metre. */
-function battlefield() {
+function battlefield(turns = true) {
   const view = Object.assign(new EventTarget(), {
     classList: { add: () => {}, remove: () => {} },
     setPointerCapture: () => {},
   });
   vi.stubGlobal("addEventListener", () => {});
-  const state = { laying: "ready" as Laying, refused: 0, units: [1], now: 0 };
+  const state = { ready: "ready" as Ready, refused: 0, units: [1], now: 0 };
   const asked: Screen[] = [];
   const orders: (Screen & { units: number[]; queue: boolean })[] = [];
   const ground = (x: number, y: number) => ({ x: x / 10, z: y / 10 });
-  const plan = ({ at }: Screen): SmokePlan => ({
+  const plan = ({ at }: Screen): ThrowPlan => ({
     unit: 1,
-    laying: state.laying,
+    ready: state.ready,
     waits: 0,
     from: { x: 0, z: 0 },
     reach: 30,
-    clouds: [{ ...at, wide: 4.5 }],
+    places: [{ ...at, wide: 4.5 }],
   });
-  const tool = new SmokeTool(view as unknown as HTMLElement, {
+  const tool = new ThrowTool(view as unknown as HTMLElement, {
+    turns,
     groundAt: ground,
     groundPast: (_, x, y) => ground(x, y),
     onPage: (x, z) => ({ x: x * 10, y: z * 10 }),
@@ -34,7 +35,7 @@ function battlefield() {
       asked.push(screen);
       return plan(screen);
     },
-    lay: (units, screen, queue) => orders.push({ units, ...screen, queue }),
+    throwAt: (units, screen, queue) => orders.push({ units, ...screen, queue }),
     refused: () => state.refused++,
   });
   const mouse = (type: string, x: number, y: number, more: object = {}) => {
@@ -105,15 +106,29 @@ describe("a click with the tool for smoke", () => {
     expect(tool.active).toBe(true);
   });
 
-  test.each(["waits", "moves", "too-far"] as const)("does nothing if it %s", async (laying) => {
-    const { tool, state, orders, click } = field;
-    state.laying = laying;
-    tool.start();
-    await click(200, 300);
-    expect(orders).toEqual([]);
-    expect(state.refused).toBe(1);
-    expect(tool.active, "somewhere else, or a little later, it may").toBe(true);
-  });
+  test.each(["waits", "moves", "too-far", "own-side"] as const)(
+    "does nothing if it %s",
+    async (ready) => {
+      const { tool, state, orders, click } = field;
+      state.ready = ready;
+      tool.start();
+      await click(200, 300);
+      expect(orders).toEqual([]);
+      expect(state.refused).toBe(1);
+      expect(tool.active, "somewhere else, or a little later, it may").toBe(true);
+    },
+  );
+});
+
+test("a grenade comes down where the button is let go, and is not turned", async () => {
+  const { tool, orders, mouse } = battlefield(false);
+  tool.start();
+  mouse("pointermove", 200, 300);
+  mouse("pointerdown", 200, 300);
+  mouse("pointermove", 260, 300);
+  mouse("pointerup", 260, 300);
+  await settle();
+  expect(orders).toEqual([{ units: [1], at: { x: 26, z: 30 }, towards: undefined, queue: false }]);
 });
 
 test("a plan is shown before any click, and not after the tool is put away", async () => {
@@ -123,7 +138,7 @@ test("a plan is shown before any click, and not after the tool is put away", asy
   expect(tool.plan, "the mouse is nowhere yet").toBeUndefined();
   mouse("pointermove", 200, 300);
   await frame();
-  expect(tool.plan?.clouds).toEqual([{ x: 20, z: 30, wide: 4.5 }]);
+  expect(tool.plan?.places).toEqual([{ x: 20, z: 30, wide: 4.5 }]);
   tool.stop();
   expect(tool.plan).toBeUndefined();
 });

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { Deed } from "./deeds.ts";
-import { fireSign, guardSign, signOf } from "./signs.ts";
+import { fireSign, guardSign, signOf, throwSign } from "./signs.ts";
 import type { Firing, Verdict } from "./sim/firing.ts";
 import type { Chance, Harm } from "./sim/outlook.ts";
+import type { ThrowPlan } from "./sim/throws.ts";
 import type { Trench } from "./sim/trenches.ts";
 
 const at = { x: 1, z: 2 };
@@ -114,5 +115,30 @@ describe("the sign for a place to fire at", () => {
     // The best of them counts.
     const both = says(firing("fires", { walls: "nothing" }), firing("fires", { walls: "well" }));
     expect(both.harm).toBe("well");
+  });
+});
+
+describe("the sign for something that is thrown", () => {
+  const plan = (more: Partial<ThrowPlan> = {}): ThrowPlan => ({
+    ...{ unit: 1, ready: "ready", waits: 0, from: { x: 0, z: 0 }, reach: 25, places: [] },
+    ...more,
+  });
+
+  test("tells smoke from a grenade, and only smoke is turned", () => {
+    expect(throwSign("smoke", plan(), false)).toMatchObject({ says: "smoke", picture: "cloud" });
+    expect(throwSign("smoke", plan(), false).words).toBe("Drag to turn");
+    expect(throwSign("smoke", plan(), true).words).toBe("Let go");
+    expect(throwSign("grenade", plan(), false)).toEqual({
+      ...{ says: "grenade", picture: "grenade", words: "" },
+    });
+  });
+
+  test("says before the click why nobody throws it", () => {
+    const why = (more: Partial<ThrowPlan>) => throwSign("grenade", plan(more), false);
+    expect(why({ ready: "waits", waits: 38.2 })).toMatchObject({ says: "no-way" });
+    expect(why({ ready: "waits", waits: 38.2 }).words).toBe("Ready in 39 s");
+    expect(why({ ready: "too-far" }).words).toBe("Too far away");
+    expect(why({ ready: "own-side" }).words).toBe("Our own people are too close");
+    expect(why({ ready: "walls" }).words).toBe("Only through a slit, from close by");
   });
 });

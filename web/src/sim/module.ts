@@ -1,6 +1,7 @@
 /** Typed wrapper around the WASM exports. Used by the worker and by Node tools. */
 
 import type { Harm } from "./outlook.ts";
+import type { Load } from "./throws.ts";
 
 export type Action =
   | {
@@ -32,6 +33,8 @@ export type Action =
         queue?: boolean;
       };
     }
+  /** The same for a grenade. Nobody throws one where it would hurt their own side. */
+  | { grenade: { units: number[]; at_cm: [number, number]; queue?: boolean } }
   /** Units that cannot dig ignore these five. */
   | { dig: { units: number[]; line_cm: [number, number][]; queue?: boolean } }
   /** A low wall counts as a trench from then on. */
@@ -119,9 +122,10 @@ export type Query =
   | { fired_at: { units: number[] } }
   /** The smoke that the player knows of, for `decodeSmoke`. */
   | "smoke"
-  /** What an order for smoke would come to, for `decodePlan`. */
+  /** What an order to throw something would come to, for `decodePlan`. */
   | {
-      smoke_at: {
+      throw_at: {
+        what: Load;
         player: number;
         units: number[];
         at_cm: [number, number];
@@ -129,8 +133,8 @@ export type Query =
         queue?: boolean;
       };
     }
-  /** How long units have to wait until they can lay smoke again, for `decodeWaits`. */
-  | { smoke_waits: { units: number[] } }
+  /** How long units have to wait until they can do that again, for `decodeWaits`. */
+  | { throw_waits: { what: Load; units: number[] } }
   /** Where units can get to, for `OpenGround`. */
   | { open_to: { units: number[] } };
 
@@ -150,8 +154,10 @@ export interface UnitKind {
   uses_cover: boolean;
   /** Whether anybody in it has a weapon that can be fired at a place. */
   fires_at_places: boolean;
-  /** How it lays smoke, or null: fired from a gun or thrown by hand, and how long that flies. */
-  smoke: { fired: boolean; flight_ms: number } | null;
+  /** Whether it can lay smoke, by hand or with a gun. */
+  smoke: boolean;
+  /** How far it throws grenades, how far those reach and how long it waits for the next, or null. */
+  grenades: { range_cm: number; blast_cm: number; wait_s: number } | null;
   /** How many there are at full strength. */
   members: number;
   /** How far it sees. */

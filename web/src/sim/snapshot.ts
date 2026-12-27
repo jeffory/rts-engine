@@ -1,12 +1,13 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 21;
+export const SNAPSHOT_VERSION = 22;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
 export const MARK_WORDS = 5;
 
 const METRES = 1 / 65536;
+const NO_WEAPON = 255;
 
 /** What one entry of the `packed` column holds. The kind is that of the unit. */
 export const kindIn = (packed: number): number => packed & 0xff;
@@ -54,6 +55,7 @@ export const Order = {
   LayWall: 11,
   LayWire: 13,
   LayMines: 14,
+  Grenade: 15,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */
@@ -97,6 +99,16 @@ interface Happening {
 export type WeakSide = "side" | "back";
 const WEAK: readonly (WeakSide | undefined)[] = [undefined, "side", "back"];
 
+/** What somebody throws. Those who fire smoke from a gun count as well. */
+export const Thrown = {
+  Smoke: 0,
+  /** It lands in the open. */
+  Grenade: 1,
+  /** It goes into a structure. */
+  Inside: 2,
+} as const;
+export type Thrown = (typeof Thrown)[keyof typeof Thrown];
+
 /** Something to see that is over as soon as it has happened. */
 export type BattleEvent = Happening &
   (
@@ -121,8 +133,19 @@ export type BattleEvent = Happening &
       }
     /** A structure fell down. The kind is an index into `BattleInfo.structures`. */
     | { type: "collapse"; kind: number; heading: number }
-    /** Somebody begins to throw a grenade into a structure, which goes off after some seconds. */
-    | { type: "toss"; toX: number; toZ: number; seconds: number }
+    /**
+     * Somebody begins to throw something, which comes down after some seconds and
+     * goes off after `bursts`. The weapon is the one that a grenade counts as, or
+     * the gun that fires smoke.
+     */
+    | {
+        type: "throw";
+        what: Thrown;
+        toX: number;
+        toZ: number;
+        seconds: number;
+        bursts: number;
+      }
     /** It goes off inside the structure with that id. */
     | { type: "burst"; structure: number }
     /** Somebody has come across the wreck of a vehicle that nobody saw go. */
@@ -130,6 +153,10 @@ export type BattleEvent = Happening &
     /** One of our units is shot at by somebody out of sight. The heading is roughly where from. */
     | { type: "alarm"; unit: number; heading: number }
   );
+
+/** Whether something that is thrown comes out of a gun, as some smoke does. */
+export const isFired = ({ what, weapon }: BattleEvent & { type: "throw" }): boolean =>
+  what === Thrown.Smoke && weapon !== NO_WEAPON;
 
 /** Where an enemy unit was when we lost sight of it. */
 export interface Mark {
@@ -262,7 +289,11 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
     case 6:
       return { ...common, type: "alarm", unit: entity, heading: Math.atan2(toX, -toZ) };
     case 8:
-      return { ...common, type: "toss", toX, toZ, seconds: number / 20 };
+      return {
+        ...common,
+        ...{ type: "throw", what: (head >>> 16) as Thrown, toX, toZ },
+        ...{ seconds: (number & 0xffff) / 20, bursts: (number >>> 16) / 20 },
+      };
     case 9:
       return { ...common, type: "burst", structure: number };
     default:

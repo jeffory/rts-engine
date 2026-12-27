@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
+import { RELEASE_SECONDS, UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
-import { type BattleEvent, Order, Role } from "../sim/snapshot.ts";
+import { type BattleEvent, Order, Role, Thrown } from "../sim/snapshot.ts";
 import { Surface } from "../terrain/surface.ts";
 import { BattleCues } from "./battle-cues.ts";
 import { SOUNDS } from "./catalogue.ts";
@@ -178,7 +178,8 @@ describe("BattleCues", () => {
 
   test("a grenade leaves the hand, lands on the floor of a structure, and is a dull bang there", () => {
     const { cues, said, sounds } = listener();
-    cues.take([{ ...COMMON, type: "toss", weapon: 255, toX: 12, toZ: 20, seconds: 2.2 }]);
+    const into = { what: Thrown.Inside, toX: 12, toZ: 20, seconds: 0.9, bursts: 2.2 };
+    cues.take([{ ...COMMON, type: "throw", weapon: 255, ...into }]);
     pass(cues, UNDER_RELEASE_SECONDS - 0.1);
     expect(sounds()).toEqual([]);
     pass(cues, 0.2);
@@ -187,6 +188,38 @@ describe("BattleCues", () => {
     expect(said[1]).toMatchObject({ sound: "grenade-roll", x: 12, z: 20 });
     cues.take([{ ...COMMON, type: "burst", weapon: 255, structure: 0 }]);
     expect(sounds()).toEqual(["throw", "grenade-roll", "bunker-blast"]);
+  });
+
+  test("one in the open is heard where it leaves the hand and where it comes down", () => {
+    const thrown = { type: "throw", toX: 30, toZ: 20, seconds: 1.8 } as const;
+    const { cues, said, sounds } = listener();
+    cues.take([{ ...COMMON, ...thrown, weapon: 5, what: Thrown.Grenade, bursts: 3.3 }]);
+    pass(cues, RELEASE_SECONDS + 0.1);
+    expect(sounds()).toEqual(["throw"]);
+    pass(cues, 1.2);
+    expect(said[1]).toMatchObject({ sound: "grenade-roll", x: 30, z: 20 });
+    // Nobody has seen who threw this one.
+    const other = listener();
+    other.cues.take([
+      { ...COMMON, ...thrown, entity: -1, weapon: 5, what: Thrown.Grenade, bursts: 3.3 },
+    ]);
+    pass(other.cues, 2);
+    expect(other.sounds()).toEqual(["grenade-roll"]);
+  });
+
+  test("smoke is heard as it is thrown or fired, and as it comes down", () => {
+    const smoke = { what: Thrown.Smoke, toX: 30, toZ: 20, seconds: 1.8, bursts: 1.8 };
+    for (const [weapon, first] of [
+      [255, ["throw"]],
+      [2, ["mortar", "incoming"]],
+    ] as const) {
+      const { cues, sounds } = listener();
+      cues.take([{ ...COMMON, type: "throw", weapon, ...smoke }]);
+      pass(cues, 1.7);
+      expect(sounds()).toEqual(first);
+      pass(cues, 0.2);
+      expect(sounds()).toEqual([...first, "impact"]);
+    }
   });
 
   test("whoever storms a structure is heard on its planks while they run", () => {

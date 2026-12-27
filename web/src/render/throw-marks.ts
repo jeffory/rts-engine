@@ -1,13 +1,15 @@
 /**
- * Shows before a click where smoke would stand: a dashed line round all clouds
- * together, a ring as far away as they can lay it, and what the enemies that we
- * know of would not see any more, between two pale lines for each.
+ * Shows before a click what would come of throwing something: a line round what it
+ * covers, and a ring as far away as they can throw it. For smoke also what the
+ * enemies that we know of would not see any more, between two pale lines for each,
+ * and for a grenade from where it would come.
  */
 
 import * as THREE from "three";
-import type { SmokePlan } from "../sim/smoke.ts";
+import type { Load, ThrowPlan } from "../sim/throws.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
+import { ring } from "./rings.ts";
 
 interface Point {
   x: number;
@@ -25,11 +27,11 @@ const MOST_ENEMIES = 4;
 /** One can look through this many metres of smoke, so its rim hides nothing. */
 const THIN_M = 1.5;
 
-export class SmokeMarks {
+export class ThrowMarks {
   readonly object: THREE.Group;
   readonly #lines: GroundMarks;
   readonly #ground: TerrainField;
-  #shown: SmokePlan | undefined;
+  #shown: ThrowPlan | undefined;
   #enemies: readonly Point[] = [];
 
   constructor(ground: TerrainField) {
@@ -41,26 +43,34 @@ export class SmokeMarks {
   }
 
   /** What is shown now, for tests. */
-  get shown(): SmokePlan | undefined {
+  get shown(): ThrowPlan | undefined {
     return this.#shown;
   }
 
   /** Call once per drawn frame. The same lists again mean that nothing has changed. */
-  show(plan: SmokePlan | undefined, enemies: readonly Point[]): void {
+  show(what: Load, plan: ThrowPlan | undefined, enemies: readonly Point[]): void {
     if (plan === this.#shown && (!plan || enemies === this.#enemies)) return;
     [this.#shown, this.#enemies] = [plan, enemies];
     this.#lines.start();
     if (plan) {
-      const { clouds, from, reach, laying } = plan;
-      this.#outline(clouds, laying === "ready" ? AMBER : RED);
-      this.#ring(from, reach, laying === "too-far" ? RED : AMBER);
-      if (laying === "ready")
-        for (const enemy of near(clouds, enemies)) this.#hidden(clouds, enemy);
+      const { places, from, reach, ready } = plan;
+      const hex = ready === "ready" ? AMBER : RED;
+      this.#reach(from, reach, ready === "too-far" ? RED : AMBER);
+      if (what === "grenade") {
+        for (const at of places) {
+          ring(this.#lines, this.#ground, at, at.wide, 0.2, hex);
+          if (ready === "ready") this.#way(from, at, at.wide);
+        }
+      } else {
+        this.#outline(places, hex);
+        if (ready === "ready")
+          for (const enemy of near(places, enemies)) this.#hidden(places, enemy);
+      }
     }
     this.#lines.finish();
   }
 
-  #outline(clouds: SmokePlan["clouds"], hex: number): void {
+  #outline(clouds: ThrowPlan["places"], hex: number): void {
     for (const one of clouds) {
       const count = Math.round((2 * Math.PI * one.wide) / 0.8);
       for (let k = 0; k < count; k++) {
@@ -72,7 +82,17 @@ export class SmokeMarks {
     }
   }
 
-  #ring({ x, z }: Point, radius: number, hex: number): void {
+  /** From whoever would throw it to the edge of what it covers. */
+  #way(from: Point, to: Point, wide: number): void {
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    const far = Math.hypot(dx, dz);
+    for (let d = 1.5; d < far - wide; d += 1.8) {
+      const [x, z] = [from.x + (dx / far) * d, from.z + (dz / far) * d];
+      this.#add(x, z, Math.atan2(dx, -dz), 0.13, 0.9, AMBER);
+    }
+  }
+
+  #reach({ x, z }: Point, radius: number, hex: number): void {
     const count = Math.round((2 * Math.PI * radius) / 2.6);
     for (let k = 0; k < count; k++) {
       const turn = (k / count) * 2 * Math.PI;
@@ -81,7 +101,7 @@ export class SmokeMarks {
     }
   }
 
-  #hidden(clouds: SmokePlan["clouds"], { x, z }: Point): void {
+  #hidden(clouds: ThrowPlan["places"], { x, z }: Point): void {
     for (const { turn, from } of shadowOf(clouds, { x, z })) {
       for (let d = from; d < from + HIDES_M; d += 1.7) {
         this.#add(x + Math.sin(turn) * d, z - Math.cos(turn) * d, turn, 0.15, 1, PALE);
@@ -97,7 +117,7 @@ export class SmokeMarks {
 }
 
 /** The nearest enemies, without those who would be in the smoke themselves. */
-function near(clouds: SmokePlan["clouds"], enemies: readonly Point[]): Point[] {
+function near(clouds: ThrowPlan["places"], enemies: readonly Point[]): Point[] {
   const [middle] = clouds;
   if (!middle) return [];
   const far = ({ x, z }: Point) => Math.hypot(x - middle.x, z - middle.z);
@@ -108,7 +128,7 @@ function near(clouds: SmokePlan["clouds"], enemies: readonly Point[]): Point[] {
 
 /** The two edges of what smoke hides from somebody, and how far from them each begins. */
 export function shadowOf(
-  clouds: SmokePlan["clouds"],
+  clouds: ThrowPlan["places"],
   { x, z }: Point,
 ): { turn: number; from: number }[] {
   const [first] = clouds;

@@ -3,7 +3,7 @@
 import type { Firing } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
-import type { SmokePlan } from "./sim/smoke.ts";
+import type { Load, ThrowPlan } from "./sim/throws.ts";
 
 /** Kinds whose name in the data is not what a player would call them. */
 const NAMES: Readonly<Record<string, string>> = {
@@ -93,17 +93,28 @@ export function whyNot({ verdict, whom }: Firing, kinds: readonly Named[]): stri
   }
 }
 
-/** Why nobody lays smoke at a place, or not yet. Empty if somebody does. */
-export function whyNoSmoke({ laying, waits }: Pick<SmokePlan, "laying" | "waits">): string {
-  switch (laying) {
+/** Why nobody throws anything at a place, or not yet. Empty if somebody does. */
+export function whyNoThrow(
+  what: Load,
+  { ready, waits }: Pick<ThrowPlan, "ready" | "waits">,
+): string {
+  switch (ready) {
     case "ready":
       return "";
     case "waits":
-      return waits > 0 ? `Ready in ${Math.ceil(waits)} s` : "Has other smoke to lay first";
+      return waits > 0
+        ? `Ready in ${Math.ceil(waits)} s`
+        : `Has ${what === "smoke" ? "other smoke to lay" : "one to throw"} first`;
     case "moves":
       return "Has to stand still first";
     case "too-far":
       return "Too far away";
+    case "busy":
+      return "Nobody can throw now";
+    case "own-side":
+      return "Our own people are too close";
+    case "walls":
+      return "Only through a slit, from close by";
   }
 }
 

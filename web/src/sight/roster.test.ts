@@ -31,7 +31,8 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   can_garrison: true,
   uses_cover: true,
   fires_at_places: false,
-  smoke: null,
+  smoke: false,
+  grenades: null,
   companion: null,
   unfed_reload_percent: 100,
 });
@@ -267,6 +268,7 @@ describe("what a unit is said to do", () => {
     [{ order: Order.Enter }, "Going into a bunker", undefined],
     [{ order: Order.Patrol }, "Patrolling", undefined],
     [{ order: Order.Smoke }, "Laying smoke", undefined],
+    [{ order: Order.Grenade }, "Throwing a grenade", undefined],
     [{ flags: FLAG.inside }, "In a bunker", undefined],
     [{ order: Order.Dig, flags: FLAG.working }, "Digging a trench", "dig"],
     [{ order: Order.LayWall, flags: FLAG.working }, "Laying sandbags", "dig"],

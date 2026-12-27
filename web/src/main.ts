@@ -123,7 +123,7 @@ function draw(now: number): void {
   const seconds = Math.min(LONGEST_FRAME_SECONDS, Math.max(0, (now - last) / 1000));
   last = now;
   const elapsed = sim.playback.advance(seconds);
-  const events = [...sim.playback.takeEvents(), ...player.smoke.fired(elapsed)];
+  const events = sim.playback.takeEvents();
   player.frame(now);
   battle.frame(now);
   alerts.frame(seconds);

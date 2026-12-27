@@ -65,6 +65,12 @@ export const SKETCHES: Readonly<Record<OrderName, () => string>> = {
     `${ring(110, 58)}<path class="drag" d="M119 58h22m-8-6 9 6-9 6"/>` +
     last(94, `${keys.label("smoke")}, then click`) +
     words(152, 24, "Drag"),
+  grenade: () =>
+    `${SQUAD}<path class="way" d="M34 58C70 14 124 10 160 50"/>` +
+    '<path class="ditch" d="M130 66h76"/>' +
+    '<g class="solid"><circle cx="150" cy="60" r="3.4"/><circle cx="184" cy="60" r="3.4"/></g>' +
+    '<path class="shot" d="m176 34 5-8M188 44l9-4M154 38l-6-7"/>' +
+    `${ring(168, 56)}${last(94, `${keys.label("fire")}, then click`)}`,
   fire: () =>
     `${SQUAD}<path class="solid" d="M92 44h12v36H92Z"/>` +
     '<path class="way" d="M34 58C60 4 132 2 164 48"/>' +

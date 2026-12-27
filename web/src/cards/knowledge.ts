@@ -108,6 +108,10 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
     }
     if (melee) notes.push("Has to be right beside whoever it attacks");
   }
+  if (unit.grenades) {
+    const { range_cm, wait_s } = unit.grenades;
+    notes.push(`Throws a grenade up to ${tenths(range_cm / 100)} m, one every ${wait_s} s`);
+  }
   if (unit.charges_cm > 0) {
     notes.push(`Goes after whoever comes within ${tenths(unit.charges_cm / 100)} m`);
   }

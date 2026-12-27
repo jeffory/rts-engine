@@ -37,7 +37,7 @@ const TABLE = {
   attack: { name: "Attack-move", key: "KeyF" },
   patrol: { name: "Patrol", key: "KeyJ" },
   guard: { name: "Guard a unit", key: "KeyN" },
-  fire: { name: "Fire at a place", key: "KeyZ" },
+  fire: { name: "Fire at a place, or a grenade", key: "KeyZ" },
   smoke: { name: "Lay smoke", key: "KeyR" },
   stop: { name: "Stop", key: "KeyX" },
   range: { name: "Show how far they shoot", key: "KeyV" },

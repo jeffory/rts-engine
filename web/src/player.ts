@@ -1,5 +1,6 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
+import { Clouds } from "./clouds.ts";
 import { CoverPreview, centimetres } from "./cover-preview.ts";
 import {
   type Deed,
@@ -36,7 +37,7 @@ import {
   type Progress,
   Roster,
 } from "./sight/roster.ts";
-import { fireSign, guardSign, type Sign, SignPost, signOf, smokeSign } from "./signs.ts";
+import { fireSign, guardSign, type Sign, SignPost, signOf, throwSign } from "./signs.ts";
 import type { SimClient } from "./sim/client.ts";
 import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
@@ -44,9 +45,10 @@ import type { Action, StructureKind, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { isWork, Order, type Snapshot } from "./sim/snapshot.ts";
+import type { Load } from "./sim/throws.ts";
 import { decodeWork } from "./sim/work.ts";
-import { Smoke } from "./smoke.ts";
 import { Structures } from "./structures.ts";
+import { Enemies, Throwing } from "./throwing.ts";
 import { Trenches } from "./trenches.ts";
 import { inTheWay, one, whyNot } from "./words.ts";
 import { type Place, Works } from "./works.ts";
@@ -69,6 +71,9 @@ const NO_ROOM: Hint = { picture: "hammer", words: "It does not fit here" };
 
 /** What there is to build before anybody has said it. */
 const NOTHING: readonly StructureKind[] = [];
+
+/** The same list each time, as marks are laid again for another one. */
+const NOBODY: readonly { x: number; z: number }[] = [];
 
 /** How often routes are asked for while something is selected. */
 const ROUTES_MS = 120;
@@ -144,7 +149,9 @@ export class Player {
   readonly trenches: Trenches;
   readonly structures: Structures;
   readonly fire: FireTool;
-  readonly smoke: Smoke;
+  readonly smoke: Throwing;
+  readonly grenades: Throwing;
+  readonly clouds: Clouds;
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
   readonly ranges: Ranges;
@@ -206,6 +213,7 @@ export class Player {
   #nextWork = 0;
   /** The places that the selected units were told to fire at. */
   #firings: readonly Firing[] = [];
+  readonly #enemies = new Enemies(PLAYER);
   /** Whom each of the selected units guards. */
   #wards: ReadonlyMap<number, number> = new Map();
 
@@ -252,15 +260,16 @@ export class Player {
       },
       refused: () => this.refused(),
     });
-    this.smoke = new Smoke(
-      view,
-      sim,
-      surface,
-      PLAYER,
-      () => [...this.#acting(({ smoke }) => smoke !== null)],
-      (action) => this.#order(action),
-      () => this.refused(),
-    );
+    const throwing = (what: Load, wanted: (kind: UnitKind) => boolean) =>
+      new Throwing(
+        ...([what, view, sim, surface, PLAYER] as const),
+        () => [...this.#acting(wanted)],
+        (action) => this.#order(action),
+        () => this.refused(),
+      );
+    this.smoke = throwing("smoke", ({ smoke }) => smoke);
+    this.grenades = throwing("grenade", ({ grenades }) => grenades !== null);
+    this.clouds = new Clouds(sim, (clouds, tick) => view.smoke.told(clouds, tick));
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
     this.#outlook = new Outlook((query) => sim.call("query", query));
@@ -300,7 +309,7 @@ export class Player {
         planTrench: () => this.#planTrench(),
         planStructure: () => this.#planStructure(),
         planFire: () => this.#planFire(),
-        planSmoke: () => this.#planSmoke(),
+        planSmoke: () => this.#planThrow(this.smoke),
         confirm: (queue) => tool.confirm(queue),
         cancel: () => {
           return this.#putAway();
@@ -342,6 +351,8 @@ export class Player {
     this.structures.reset();
     this.fire.stop();
     this.smoke.reset();
+    this.grenades.reset();
+    this.clouds.reset();
     this.roster.clear();
     // The first units may have come before the news that the battle has begun.
     this.#checked = undefined;
@@ -395,7 +406,9 @@ export class Player {
         this.#menu.stop();
       }
       if (this.#gunners().size === 0) this.fire.stop();
-      if (!this.#hasSmoke()) this.smoke.tool.stop();
+      for (const { tool, units } of this.#throws) if (units().length === 0) tool.stop();
+      // Now Z means something else.
+      if (this.#gunners().size > 0) this.grenades.tool.stop();
       if (this.selection.size === 0) this.#input.aim(undefined);
     }
     if (now >= this.#nextRefresh) {
@@ -408,8 +421,14 @@ export class Player {
     this.#menu.frame(this.#sim.info);
     this.#seen = {};
     this.fire.frame(now);
-    this.smoke.frame(now);
-    this.#bench.smoke = this.smoke.waits;
+    this.clouds.frame();
+    for (const throwing of this.#throws) {
+      throwing.frame(now);
+      this.#bench.wait(throwing.what, throwing.waits);
+    }
+    const thrown = this.#throwing;
+    const enemies = thrown?.tool.plan ? this.#enemies.in(newest) : NOBODY;
+    this.#view.throwPlan.show(thrown?.what ?? "smoke", thrown?.tool.plan, enemies);
     const goal = this.#busy() ? undefined : this.#input.goal;
     const { units } = this.selection;
     this.#guards = goal?.aim === "guard";
@@ -478,7 +497,7 @@ export class Player {
     if (this.trenches.placed) return "structure";
     if (this.trenches.tool.active) return "trench";
     if (this.fire.active) return "fire";
-    if (this.smoke.tool.active) return "smoke";
+    if (this.#throwing) return this.#throwing.what;
     return this.structures.tool.active || this.#menu.active ? "structure" : undefined;
   }
 
@@ -495,7 +514,7 @@ export class Player {
     if (order === "trench") this.#planTrench();
     if (order === "structure") this.#planStructure();
     if (order === "fire") this.#planFire();
-    if (order === "smoke") this.#planSmoke();
+    if (order === "smoke" || order === "grenade") this.#planThrow(this.#throwingOf(order));
   }
 
   /** Selects the next engineers who have nothing to do, and goes there. */
@@ -551,23 +570,41 @@ export class Player {
     else if (!active) this.#menu.start();
   }
 
+  /** Those who do not fire at places throw a grenade there. */
   #planFire(): void {
+    if (this.#gunners().size === 0) {
+      this.#planThrow(this.grenades);
+      return;
+    }
     this.#putAway();
-    if (this.#gunners().size > 0) this.fire.start();
-    else this.refused();
+    this.fire.start();
   }
 
   /** Also while they still have to wait. Then the sign says for how long. */
-  #planSmoke(): void {
+  #planThrow({ tool, units }: Throwing): void {
     this.#putAway();
-    if (this.#hasSmoke()) this.smoke.tool.start();
+    if (units().length > 0) tool.start();
     else this.refused();
+  }
+
+  get #throws(): readonly Throwing[] {
+    return [this.smoke, this.grenades];
+  }
+
+  #throwingOf(what: Load): Throwing {
+    return what === "smoke" ? this.smoke : this.grenades;
+  }
+
+  /** What a place is being chosen for, if anything is to be thrown there. */
+  get #throwing(): Throwing | undefined {
+    return this.#throws.find(({ tool }) => tool.active);
   }
 
   /** Puts the tool in use away. Returns false if there is none. */
   #putAway(): boolean {
-    const { trenches, structures, fire, smoke, sandbox } = this;
-    const tools = [trenches.tool, structures.tool, fire, smoke.tool, sandbox, this.#menu];
+    const { trenches, structures, fire, sandbox } = this;
+    const thrown = this.#throwing?.tool;
+    const tools = [trenches.tool, structures.tool, fire, thrown, sandbox, this.#menu];
     const inUse = tools.filter((tool) => tool?.active);
     for (const tool of inUse) tool?.stop();
     return inUse.length > 0;
@@ -576,10 +613,6 @@ export class Player {
   /** Those who are to fire at a place. */
   #gunners(): Set<number> {
     return this.#acting(({ fires_at_places }) => fires_at_places);
-  }
-
-  #hasSmoke(): boolean {
-    return this.#acting(({ smoke }) => smoke !== null).size > 0;
   }
 
   #canDig(): boolean {
@@ -649,11 +682,11 @@ export class Player {
   #showSign(units: number[]): void {
     const { pointer } = this.#input;
     const [deed] = this.#deeds;
-    const { tool } = this.smoke;
-    if (deed?.does === "fire-at" || tool.active) {
+    const { what, tool } = this.#throwing ?? {};
+    if (deed?.does === "fire-at" || tool) {
       const kinds = this.#sim.info?.unit_kinds ?? [];
-      const sign = tool.active
-        ? tool.plan && smokeSign(tool.plan, tool.pressed)
+      const sign = tool
+        ? tool.plan && what && throwSign(what, tool.plan, tool.pressed)
         : fireSign(this.fire.aim?.firings ?? [], kinds);
       this.#job = undefined;
       this.#badges.hint(undefined, pointer);
@@ -743,8 +776,8 @@ export class Player {
 
   /** Whether the mouse is in use for something other than orders. */
   #busy(): boolean {
-    const { trenches, structures, fire, smoke, sandbox } = this;
-    const tools = [trenches.tool, structures.tool, fire, smoke.tool, sandbox];
+    const { trenches, structures, fire, sandbox } = this;
+    const tools = [trenches.tool, structures.tool, fire, this.#throwing?.tool, sandbox];
     return tools.some((tool) => tool?.active);
   }
 

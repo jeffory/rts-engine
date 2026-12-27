@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind } from "../sim/module.ts";
-import { type BattleEvent, Role } from "../sim/snapshot.ts";
+import { type BattleEvent, Role, Thrown } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import { Indoors } from "./indoors.ts";
 
@@ -75,6 +75,8 @@ function watch() {
   return { indoors, finished, update, open: () => open };
 }
 const COMMON = { tick: 1, entity: 1, x: 50, z: 44 };
+/** A grenade that somebody throws in through the door. */
+const INTO = { what: Thrown.Inside, toX: 50, toZ: 41, seconds: 0.9, bursts: 2.2 };
 
 describe("the roof of a structure", () => {
   test("goes away while our people are inside to clear it", () => {
@@ -229,10 +231,7 @@ describe("somebody at the door", () => {
 
   test("braces right before the grenade goes off, and not before", () => {
     const { indoors, update } = watch();
-    const [who, toss] = [
-      beside(51.8),
-      { ...COMMON, type: "toss", toX: 50, toZ: 41, seconds: 2.2 } as BattleEvent,
-    ];
+    const [who, toss] = [beside(51.8), { ...COMMON, type: "throw", ...INTO } as BattleEvent];
     const braces = () => (indoors.place(frame([who]), 0) || undefined)?.door?.braces;
     update([who], [toss]);
     expect(braces()).toBe(false);
@@ -243,7 +242,7 @@ describe("somebody at the door", () => {
   });
 
   test("whoever throws has room for the arm", () => {
-    const toss = { ...COMMON, type: "toss", entity: 3, toX: 50, toZ: 41, seconds: 2.2 };
+    const toss = { ...COMMON, type: "throw", entity: 3, ...INTO };
     const { indoors, update } = watch();
     const who = beside(49.05);
     update([who], [toss as BattleEvent]);

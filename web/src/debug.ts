@@ -91,10 +91,17 @@ export function createDebugApi(
     fire: () => ({ ordered: view.firing.shown, aimed: view.aiming.shown }),
     /** Smoke as it is drawn, who has to wait for more, and where it would be after a click. */
     smoke: () => ({
-      known: player.smoke.clouds.map((cloud) => ({ ...cloud })),
+      known: player.clouds.all.map((cloud) => ({ ...cloud })),
       drawn: Array.from(view.smoke.clouds, (cloud) => ({ ...cloud })),
       waits: player.smoke.waits.map((wait) => ({ ...wait })),
-      plan: view.smokePlan.shown,
+      plan: player.smoke.tool.plan,
+    }),
+    /** The same for grenades, those that are on their way or lie there, and what is marked. */
+    grenades: () => ({
+      waits: player.grenades.waits.map((wait) => ({ ...wait })),
+      plan: player.grenades.tool.plan,
+      thrown: view.thrown.all.map(({ event, own, to, ago }) => ({ ...event, own, to, ago })),
+      marked: view.danger.shown.map((danger) => ({ ...danger })),
     }),
     /** What the graphics card has of it at this moment, for any point. */
     smokeAt: (x: number, z: number) => view.readSmoke(x, z),
@@ -145,7 +152,7 @@ export function createDebugApi(
     indoors: () => ({
       open: player.structures.all.map(({ id }) => id).filter((id) => view.structures.isOpen(id)),
       furnished: view.things.shown,
-      grenades: view.grenades.shown,
+      grenades: view.thrown.shown,
     }),
     /** How many guns have a ring over them. */
     guns: () => ({
