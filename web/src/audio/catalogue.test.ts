@@ -7,7 +7,7 @@ const MOST_BYTES = 2.5 * 1024 * 1024;
 
 interface Sources {
   takes: Record<string, { model: string; prompt: string }>;
-  sounds: Record<string, { take: string }>;
+  sounds: Record<string, { take: string; seconds: number }>;
   loops: Record<string, { take: string; seconds: number }>;
 }
 const sources: Sources = JSON.parse(readFileSync(new URL("sources.json", FOLDER), "utf8"));
@@ -34,6 +34,15 @@ describe("the recordings", () => {
     for (const { take } of Object.values(cuts)) {
       expect(sources.takes[take]?.model, take).toBeTruthy();
       expect(sources.takes[take]?.prompt, take).toBeTruthy();
+    }
+  });
+
+  test("one stroke of a saw is over before the next one", () => {
+    const cuts = Object.entries(sources.sounds).filter(([name]) => /^saw-/.test(name));
+    const slowest = 1 - SOUNDS.saw.pitch;
+    expect(cuts.length).toBeGreaterThan(1);
+    for (const [name, { seconds }] of cuts) {
+      expect(seconds / slowest, name).toBeLessThan(SOUNDS.saw.gap);
     }
   });
 

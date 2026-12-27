@@ -682,7 +682,7 @@ Known limits:
 
 **A shot begins within 6 ms.** A recording often starts with silence. The script cuts it off, and the page skips what an MP3 decoder adds in front. Horns and whistles may swell.
 
-**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 126 files have 2.2 MB in all, and are loaded once the battle is on the screen.
+**All files are MP3 with one channel.** Every browser decodes MP3. Opus would be smaller, but older versions of Safari do not take it in every container. The page decides what comes from the left and the right, so a second channel would be wasted. The 130 files have 2.3 MB in all, and are loaded once the battle is on the screen.
 
 **Loops hide their seam in the file.** MP3 adds silence at both ends. Each loop file therefore has 0.1 seconds more on either side than is played. Every loop runs twice, half a round apart, once for each ear, so it is wide without a second channel.
 
@@ -696,7 +696,7 @@ Known limits:
 
 **The page listens to the simulation, and the simulation knows nothing of it.** Shots, hits and explosions come from the events of the snapshots. Spades, hammers, engines and creatures follow from what the units on the screen are doing.
 
-**Digging and building sound by the strokes, not as a loop.** Each engineer has a stroke of its own, and a few of them together sound like people at work.
+**Digging and building sound by the strokes, not as a loop.** Each engineer has a stroke of its own, and a few of them together sound like people at work. Whoever builds hammers five times out of eight, sets a timber down twice and saws once. Each one is a stroke ahead of the next, so that no two of them saw in step.
 
 **The sound starts without speakers and gets them a moment later.** Browsers allow sound only after the first click or key press. Asking for the speakers then held the page up for 50 to 140 ms, and dropped frames once per visit. Chrome can make an audio context that is connected to nothing, which takes 1 to 5 ms, and connect it in the background within about 100 ms. Nothing is played before that, because it would be lost. To make the context while the page loads would also have been quick at the first click, but Chrome complains about that in the console each time. Browsers that cannot choose their speakers start as before.
 

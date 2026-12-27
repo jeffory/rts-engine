@@ -342,6 +342,12 @@
       "seconds": 3,
       "seed": 8202,
       "prompt": "One small land mine goes off. A single sudden hard crack with a tight deep punch, then dirt and pebbles fall for half a second. Dry, outdoors, close. No voices."
+    },
+    "p-saw-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8101,
+      "prompt": "A hand saw cuts through a thick timber beam with slow strong strokes, with clear gaps between the strokes. Coarse dry rasp of steel teeth in wood. Outdoors, close. No voices."
     }
   },
   "sounds": {
@@ -1109,6 +1115,30 @@
       "from": 0.945,
       "seconds": 0.9,
       "loud": -17
+    },
+    "saw-1": {
+      "take": "p-saw-1",
+      "from": 0.962,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "saw-2": {
+      "take": "p-saw-1",
+      "from": 1.759,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "saw-3": {
+      "take": "p-saw-1",
+      "from": 2.582,
+      "seconds": 0.4,
+      "loud": -22
+    },
+    "saw-4": {
+      "take": "p-saw-1",
+      "from": 3.362,
+      "seconds": 0.4,
+      "loud": -22
     }
   },
   "loops": {

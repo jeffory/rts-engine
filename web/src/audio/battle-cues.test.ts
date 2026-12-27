@@ -4,6 +4,7 @@ import type { Frame } from "../sim/interpolator.ts";
 import { type BattleEvent, Order, Role } from "../sim/snapshot.ts";
 import { Surface } from "../terrain/surface.ts";
 import { BattleCues } from "./battle-cues.ts";
+import { SOUNDS } from "./catalogue.ts";
 import { Mixer } from "./mixer.ts";
 
 const KINDS = [
@@ -217,11 +218,33 @@ describe("BattleCues", () => {
     const { cues, sounds } = listener();
     const now = frame([{ id: 1, kind: 0, x: 5, bits: WORKING }]);
     pass(cues, 20, now, [{ x: 8, z: 0, finished: false, health: 40 }]);
-    expect(new Set(sounds())).toEqual(new Set(["hammer", "timber"]));
+    expect(new Set(sounds())).toEqual(new Set(["hammer", "timber", "saw"]));
     // Mending is, too. Beside one that is whole they must be digging.
     const other = listener();
     pass(other.cues, 20, now, [{ x: 8, z: 0, finished: true, health: 100 }]);
     expect(new Set(other.sounds())).toEqual(new Set(["dig"]));
+  });
+
+  test("a saw is heard now and then between the hammers, and never two of them in step", () => {
+    for (const first of [1, 6, 11, 40]) {
+      const { cues, said } = listener();
+      // Two squads.
+      const all = Array.from({ length: 8 }, (_, k) => k);
+      const people = all.map((k) => ({ id: first + k, kind: 0, x: k / 2, bits: WORKING }));
+      const saws: { at: number; who: number }[] = [];
+      for (let i = 0; i < 60 * 60; i++) {
+        const before = said.length;
+        cues.frame(frame(people), 1 / 60, [{ x: 2, z: 3, finished: false, health: 40 }]);
+        const now = said.slice(before).filter(({ sound }) => sound === "saw");
+        saws.push(...now.map(({ x }) => ({ at: i / 60, who: x })));
+      }
+      expect(new Set(saws.map(({ who }) => who)).size, "each of them has a turn").toBe(8);
+      const gaps = saws.slice(1).map(({ at }, i) => at - (saws[i]?.at ?? 0));
+      expect(Math.min(...gaps), "they saw in step").toBeGreaterThan(SOUNDS.saw.gap);
+      const share = saws.length / said.length;
+      expect(share).toBeGreaterThan(0.08);
+      expect(share).toBeLessThan(0.17);
+    }
   });
 
   test("sandbags thud, stakes are driven in, and wire is unrolled between them", () => {

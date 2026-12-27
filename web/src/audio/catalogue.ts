@@ -36,6 +36,7 @@ export const SOUNDS = {
   dig: kind(0.45, 4, 0.5, 0.09, 0.09),
   hammer: kind(0.5, 3, 0.5, 0.11),
   timber: kind(0.45, 2, 0.5, 0.3),
+  saw: kind(0.4, 2, 0.4, 0.45),
   sandbag: kind(0.5, 3, 0.5, 0.3, 0.08),
   stake: kind(0.7, 3, 0.5, 0.11),
   "wire-unroll": kind(0.4, 2, 0.5, 0.8),

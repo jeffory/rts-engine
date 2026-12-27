@@ -44,6 +44,17 @@ const TOSS_SECONDS = 0.35;
 const WHISTLE_SECONDS = 0.9;
 /** One stroke of a spade, as the soldiers dig on the screen. */
 const STROKE_SECONDS = 1.7;
+/** What someone who puts up or repairs a building does, stroke by stroke. */
+const BUILDING: readonly SoundName[] = [
+  "hammer",
+  "hammer",
+  "saw",
+  "timber",
+  "hammer",
+  "hammer",
+  "hammer",
+  "timber",
+];
 /** How often each creature on the run calls. */
 const CALL_SECONDS = 8;
 /** How often someone who climbs through wire makes it rattle. */
@@ -190,7 +201,7 @@ export class BattleCues {
     if (order === Order.LayWire) return count % 4 === 0 ? "wire-unroll" : "stake";
     if (order === Order.LayMines) return count % 3 === 0 ? "mine-arm" : "dig";
     if (!builds) return "dig";
-    return count % 4 === 0 ? "timber" : "hammer";
+    return BUILDING[count % BUILDING.length] ?? "hammer";
   }
 
   /** The number of the beat that has just begun for someone, or -1. */
