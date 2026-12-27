@@ -80,6 +80,7 @@ You have the Regulars in the south, and the computer plays the swarm in the nort
 - **To train units,** click on a building of yours. The buttons at the bottom, or the keys R and T and so on, put a unit into its queue, which holds five. The price is due at once. A click on a place in the queue cancels it, or Delete the last one, and you get everything back. With Shift it is up to five at once. Right-click on the ground to choose where new units go. A double click chooses all buildings of that kind, wherever they are, and each unit is then trained where the queue is over soonest. Tab does the same with the next kind of building, also if none is chosen yet.
 - **To build,** select engineers and press B as always. Each building shows its price, and one that you cannot pay yet shows how long that will take. The barracks train infantry, the motor pool scout cars and the tank works tanks. The other buildings are not part of a match yet.
 - **To tear down an enemy building,** right-click on it with tanks, engineers, mortars or scout cars. Rifles do nothing to a hive and machine guns hardly anything, but machine guns are good against nests. Whoever has nobody to shoot at fires at buildings in range by themselves.
+- **With the swarm,** the hive trains carver packs and brood carriers. To grow a nest, select a brood carrier, press B and click where it is to be. The carrier goes there and turns into it, and the nest then grows by itself and trains more packs. The swarm tears buildings down with its blades. It cannot dig, build cover, throw or fall back, so there are no buttons for that.
 - **You can have 150 people,** with vehicles and drones counted as one each. The swarm can have 230.
 
 The swarm takes the points on its side first, and its first attack comes after about two minutes. From then on it attacks every minute or so, from several sides once it is large, and grows nests beside its points. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
@@ -108,7 +109,7 @@ The swarm takes the points on its side first, and its first attack comes after a
 | G | Select everybody who fights, without engineers and without those in a bunker. Again: without those in trenches or at guns that are set up |
 | Tab | With several kinds selected, pick out one of them, then the next. Shift and Tab goes back. The buttons for digging and building are then for that kind only |
 | Hold H | Show the health, the stripes and the group numbers of everybody |
-| . (full stop), or a click on the mark for idle engineers | Select the next engineers who have nothing to do, and move the camera there |
+| . (full stop), or a click on the mark for idle builders | Select the next engineers or brood carriers who have nothing to do, and move the camera there |
 | Right-click | Move. Several units go together, as fast as the slowest of them. With Shift, after the orders already given |
 | Right-click twice on the same place | Each goes there as fast as it can. The same after F with two clicks of the left button, and on the minimap |
 | Drag with the right button | Move to where the drag began, and look the way of the drag. An arrow and marks on the ground show where each one will stand. A vehicle that is sent back, but is to go on looking ahead, drives there backwards. With Shift, after the orders already given |
@@ -126,7 +127,7 @@ The swarm takes the points on its side first, and its first attack comes after a
 | Enter | Dig the planned trench. With Shift, after the orders already given. Engineers in a trench that it joins dig on from in there |
 | Right-click on an unfinished or damaged trench | Send the selected engineers to go on with it, or to dig it out again |
 | Delete, over an unfinished trench | Give the plan up. What has been dug stays |
-| B | Choose what to build, with engineers selected. The buildings take the place of the orders, and Tab shows the next group of them. B or Escape goes back to the orders |
+| B | Choose what to build, with engineers selected. The buildings take the place of the orders, and Tab shows the next group of them. B or Escape goes back to the orders. A brood carrier can only turn into a nest, so there is nothing to choose and a click puts it there |
 | The key below a building or a click on it, then press, drag and let go | Put it up there. Drag towards what it should face. Escape goes back to choosing. For a bunker, the amber outline shows what these engineers could shoot at from inside |
 | Right-click on a bunker | The nearest infantry squad goes in. Engineers finish or mend it. If the enemy holds it, attack |
 | Right-click on a damaged vehicle of yours | Engineers repair it, and go after it if it drives on. The hammer beside the mouse says how much of its health is left. With Shift, after the orders already given |

@@ -84,6 +84,8 @@ export class Structures {
     player: number,
     order: (action: (units: number[]) => Action) => void,
     refused: () => void,
+    /** Whether one of these can be paid now. */
+    affords: (kind: string) => boolean,
   ) {
     this.#view = view;
     this.#sim = sim;
@@ -97,7 +99,8 @@ export class Structures {
       preview: async ({ x, z, towards }) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
         const question = { site_preview: { player, kind: this.#kind, ...site } };
-        return decodeSite(await sim.call("query", question));
+        const answer = decodeSite(await sim.call("query", question));
+        return { ...answer, fits: answer.fits && affords(this.#kind) };
       },
       build: ({ x, z, towards }, queue) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };

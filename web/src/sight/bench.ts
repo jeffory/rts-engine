@@ -7,13 +7,14 @@ import { type Clicks, cardFor } from "../cards/subjects.ts";
 import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
+import { ownKinds } from "../sim/kinds.ts";
 import type { BattleInfo, UnitKind } from "../sim/module.ts";
 import { isJoined, type Tended } from "../sim/refuge.ts";
 import type { Load, Wait } from "../sim/throws.ts";
 import { label, short } from "../words.ts";
 import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
 import { HealthScale } from "./health-scale.ts";
-import { type OrderName, Orders } from "./orders.ts";
+import { type OnlyBuilding, type OrderName, Orders } from "./orders.ts";
 import { portrait } from "./pictures.ts";
 import { gainsOf, RankLine, RankMark } from "./rank.ts";
 import {
@@ -106,7 +107,7 @@ function describeHealth(
 ): string {
   const members = kind?.members ?? 1;
   const strength = strengthIn(state, kind);
-  if (members === 1) return `Hull ${strength}%`;
+  if (members === 1) return `${kind?.steers ? "Hull" : "Health"} ${strength}%`;
   const who = kind?.uses_cover ? "soldiers" : "left";
   const people = `${state.health.length} of ${members} ${who}, ${strength}%`;
   if (!companion?.health) return people;
@@ -293,6 +294,7 @@ export class Bench {
   /** Kept for the whole battle, by unit or kind. */
   readonly #cards = new Map<string, Card>();
   #row: Card[] = [];
+  #battle: BattleInfo | undefined;
   #alone: number | undefined;
   /** How many units fit in. */
   #most = 8;
@@ -324,6 +326,20 @@ export class Bench {
 
   set using(tool: OrderName | undefined) {
     this.#orders.using = tool;
+  }
+
+  /** What there is to build, if it is only one thing. */
+  set building(only: OnlyBuilding | undefined) {
+    this.#orders.building = only;
+  }
+
+  /** Call when there may be another battle. Only what somebody there can do is offered. */
+  limit(battle: BattleInfo | undefined): void {
+    if (battle === this.#battle) return;
+    this.#battle = battle;
+    this.#orders.limit(battle ? ownKinds(battle) : []);
+    this.#arranged = "";
+    this.#measure();
   }
 
   /** The order whose button the mouse rests on. */

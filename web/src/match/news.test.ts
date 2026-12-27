@@ -33,6 +33,23 @@ test("points that change hands are told once, and nothing at the first look", ()
   expect(news.look(6, [quiet], [])).toEqual([]);
 });
 
+test("what has grown by itself is told, as nobody was there to say so", () => {
+  const news = new MatchNews(0);
+  const nest = { ...shed, kind: 5, finished: false, health: 90 };
+  const look = (now: number, more = {}) => news.look(now, [], [{ ...nest, ...more }], new Set([5]));
+  expect(look(0)).toEqual([]);
+  expect(look(1, { finished: true, health: 100 })).toMatchObject([
+    { kind: "grown", x: 5, z: 6, structure: 7, built: 5 },
+  ]);
+  expect(look(2, { finished: true, health: 100 })).toEqual([]);
+  // Those of the enemy are not for us, and engineers report what they have built.
+  news.clear();
+  look(0, { owner: 1 });
+  expect(look(1, { owner: 1, finished: true, health: 100 })).toEqual([]);
+  news.look(3, [], [{ ...shed, finished: false }], new Set([5]));
+  expect(news.look(4, [], [shed], new Set([5]))).toEqual([]);
+});
+
 test("an attack on a building of ours is told, and not again for a while", () => {
   const news = new MatchNews(0);
   const look = (now: number, health: number, more = {}) =>

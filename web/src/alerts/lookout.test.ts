@@ -33,7 +33,15 @@ beforeEach(() => {
 });
 
 function look(tick: number, scene: Partial<Scene>) {
-  const all = { units: [], structures: [], taken: undefined, through: [], highest: 2, ...scene };
+  const all = {
+    units: [],
+    structures: [],
+    taken: undefined,
+    through: [],
+    highest: 2,
+    turns: new Set<number>(),
+    ...scene,
+  };
   return lookout.look(tick, all, (x) => x < edge);
 }
 
@@ -79,6 +87,29 @@ describe("Lookout", () => {
     ]);
     edge = 1000;
     expect(look(20, { units: [] })).toEqual([]);
+  });
+
+  test("whoever has turned into a building is not lost", () => {
+    const turns = new Set([5]);
+    const site = (health: number) => ({ ...bunker(health, undefined, false), x: 21 });
+    const units = [own(1, 20, false, 5), own(2, 200, false, 5)];
+    look(0, { units, structures: [site(0)], turns });
+    // It takes a moment until there is one percent of it.
+    expect(look(1, { structures: [site(0)], turns })).toEqual([]);
+    expect(look(6, { structures: [site(1)], turns })).toEqual([]);
+    // The page hears of buildings a little later than of units.
+    expect(look(41, { structures: [site(5)], turns })).toEqual([]);
+    expect(look(42, { structures: [site(5)], turns })).toMatchObject([
+      { kind: "lost", x: 200, units: [{ unit: 2 }] },
+    ]);
+    // One that dies beside a building that has begun to grow before is.
+    look(50, { units: [own(3, 20, false, 5)], structures: [site(30)], turns });
+    expect(look(51, { structures: [site(31)], turns })).toEqual([]);
+    look(91, { structures: [site(40)], turns });
+    expect(look(92, { structures: [site(40)], turns })).toMatchObject([
+      { kind: "lost", units: [{ unit: 3 }] },
+    ]);
+    expect(look(93, { structures: [site(40)], turns })).toEqual([]);
   });
 
   test("losses in two places are two pieces of news", () => {

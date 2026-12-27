@@ -104,7 +104,9 @@ export class Ladder {
   readonly #rungs: readonly Rung[];
   readonly #count = make("b");
   readonly #idle: HTMLButtonElement;
-  readonly #picture = make("span", "kind", mark("engineer_squad"));
+  readonly #picture = make("span", "kind");
+  /** Of which kind the first one with nothing to do is. */
+  #shown = -1;
   readonly #quiet: Quiet;
   #open = false;
 
@@ -119,7 +121,7 @@ export class Ladder {
       make("span", "size", "idle"),
       hint("idle", "small"),
     );
-    explain(this.#idle, "Engineers with nothing to do. Each click goes to the next ones");
+    explain(this.#idle, "Builders with nothing to do. Each click goes to the next ones");
     this.#idle.addEventListener("click", actions.nextIdle);
     this.element.setAttribute("aria-label", "Groups");
     this.element.append(this.#groups, this.#idle);
@@ -179,10 +181,15 @@ export class Ladder {
       const same = group.length === units.length && group.every((unit, k) => unit === units[k]);
       rung.update(summary, kinds, summary !== undefined && same);
     });
-    const idle = roster.idle(player).length;
+    const [first, ...others] = roster.idle(player);
+    const kind = roster.units.get(first ?? -1)?.kind;
+    if (kind !== undefined && kind !== this.#shown) {
+      this.#shown = kind;
+      this.#picture.replaceChildren(mark(kinds[kind]?.name ?? "?"));
+    }
     show(this.#groups, any);
-    show(this.#idle, idle > 0);
-    write(this.#count, String(idle));
-    show(this.element, any || idle > 0);
+    show(this.#idle, first !== undefined);
+    write(this.#count, first === undefined ? "0" : String(1 + others.length));
+    show(this.element, any || first !== undefined);
   }
 }

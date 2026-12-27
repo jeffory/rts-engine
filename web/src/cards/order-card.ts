@@ -1,11 +1,13 @@
 /** What an order does and how it is given, for whoever points at its button. */
 
+import { onlyOne } from "../buildings.ts";
 import { icon } from "../icons.ts";
 import { keys } from "../keys.ts";
 import { make } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
 import { ORDERS, type OrderName } from "../sight/orders.ts";
 import { ownKinds } from "../sim/kinds.ts";
+import { buildingCard } from "./building-card.ts";
 import { type Known, whoCan } from "./knowledge.ts";
 import { SKETCHES } from "./sketches.ts";
 
@@ -34,6 +36,13 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
 };
 
 export function orderCard(name: OrderName, able: boolean, known: Known): HTMLElement {
+  // With nothing to choose from, the order is about that one building.
+  const kinds = ownKinds(known);
+  const digs = kinds.some(({ can_build, digs }) => can_build && digs);
+  const ours = known.skirmish?.sides.find(({ computer }) => !computer);
+  const only = name === "structure" ? onlyOne(known, ours, digs) : undefined;
+  const built = known.structures[only ?? -1]?.name;
+  if (built) return buildingCard(built, known);
   const order = ORDERS.find((one) => one.name === name);
   const sketch = make("div", "sketch");
   sketch.innerHTML = `<svg viewBox="0 0 224 100" aria-hidden="true">${SKETCHES[name]()}</svg>`;
@@ -45,7 +54,6 @@ export function orderCard(name: OrderName, able: boolean, known: Known): HTMLEle
     make("h3", "", key, order?.words ?? ""),
     make("p", "about", ABOUT[name]()),
   );
-  if (!able)
-    card.append(make("p", "unable", whoCan(ownKinds(known).filter(order?.able ?? Boolean))));
+  if (!able) card.append(make("p", "unable", whoCan(kinds.filter(order?.able ?? Boolean))));
   return card;
 }

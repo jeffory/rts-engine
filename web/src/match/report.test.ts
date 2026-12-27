@@ -12,17 +12,24 @@ const report: MatchReport = {
   ],
 };
 
-test("a match is won, lost, or lost by both", () => {
-  expect(describeMatchEnd("won", { winner: 0 })[0]).toBe("You won the match");
-  expect(describeMatchEnd("lost", { winner: 1 })[0]).toBe("You lost the match");
-  expect(describeMatchEnd("lost", { winner: null })[0]).toBe("Nobody won");
+test("a match is won, lost, or lost by both, and it says what has fallen", () => {
+  const mains = { ours: "hive", theirs: "command_post" };
+  expect(describeMatchEnd("won", { winner: 0 }, mains)).toEqual([
+    "You won the match",
+    "Their command post has fallen.",
+  ]);
+  expect(describeMatchEnd("lost", { winner: 1 }, mains)).toEqual([
+    "You lost the match",
+    "Your hive has fallen.",
+  ]);
+  expect(describeMatchEnd("lost", { winner: null }, mains)[0]).toBe("Nobody won");
 });
 
 test("the figures are those of the player", () => {
   expect(figuresOf(report, 20 * 754, 0)).toEqual([
     ["Length", "12:34"],
     ["Enemies killed", "80"],
-    ["People lost", "5"],
+    ["Your losses", "5"],
     ["Supplies spent", "640"],
   ]);
 });

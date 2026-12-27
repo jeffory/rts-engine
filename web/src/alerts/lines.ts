@@ -20,6 +20,7 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   work: { picture: "hammer", words: "Work finished" },
   better: { picture: "stripes2", words: "Better now" },
   raid: { picture: "bunker", words: "under attack" },
+  grown: { picture: "grow", words: "is ready" },
   "point-ours": { picture: "flag", words: "is ours" },
   "point-losing": { picture: "flag", words: "is being taken" },
   "point-lost": { picture: "flag", words: "is theirs" },

@@ -37,6 +37,7 @@ test("tank traps are always several", () => {
 test("short names leave out what the picture says", () => {
   expect(short("machine_gun_squad")).toBe("Machine gun");
   expect(short("carver_pack")).toBe("Carver");
+  expect(short("brood_carrier")).toBe("Carrier");
   expect(short("heavy_vehicle")).toBe("Tank");
 });
 

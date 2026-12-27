@@ -16,3 +16,7 @@ export function ownKinds({
   const trained = new Set(ours.trains.flatMap(({ units }) => units.map(({ unit }) => unit)));
   return unit_kinds.filter((_, kind) => trained.has(kind));
 }
+
+/** The numbers of all kinds of which something is true. */
+export const which = <K>(kinds: readonly K[], is: (kind: K) => boolean | undefined): Set<number> =>
+  new Set(kinds.flatMap((kind, i) => (is(kind) ? [i] : [])));

@@ -11,7 +11,7 @@ import { label, together } from "../words.ts";
 
 export type Known = Pick<
   BattleInfo,
-  "unit_kinds" | "weapons" | "structures" | "targets" | "levels" | "skirmish"
+  "unit_kinds" | "weapons" | "structures" | "targets" | "levels" | "skirmish" | "may_lay"
 >;
 
 /** The silhouette of a kind, or one that stands for many. */

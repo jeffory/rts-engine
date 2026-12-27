@@ -79,6 +79,8 @@ export interface Progress {
   another: boolean;
   /** The name of the kind of building that it works on, if it is one. */
   builds?: string | undefined;
+  /** Whoever begins that is gone, and it goes on by itself. */
+  grows?: boolean | undefined;
   /** What keeps it from working, in words. */
   waits?: string | undefined;
   /** Whom it guards, in words. */
@@ -157,6 +159,7 @@ export class Roster {
   /** Whether a unit has lost so much that it should fall back, and it would help. */
   shouldGo(state: UnitState): boolean {
     if (this.#left === undefined || state.order === Order.FallBack || state.tended) return false;
+    if (this.#kinds[state.kind]?.falls_back === false) return false;
     const members = this.#kinds[state.kind]?.members ?? 1;
     // Engineers repair vehicles, however many people have come.
     if (this.#kinds[state.kind]?.steers) return (state.health[0] ?? 0) <= WEAK_PERCENT;
@@ -378,6 +381,7 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     case Order.Build:
       if (progress?.waits) return progress.waits;
       if (!progress?.builds) return "Building";
+      if (progress.grows) return `Going to grow ${one({ name: progress.builds })}`;
       return (
         (progress.mending ? "Mending " : "Building ") +
         (progress.another ? another : one)({ name: progress.builds }) +

@@ -143,7 +143,7 @@ export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
-  brood_carrier: { portrait: "creature", mark: "creature" },
+  brood_carrier: { portrait: "creature", mark: "brood-carrier" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car" },
   heavy_vehicle: { portrait: "tank", mark: "tank" },
 };

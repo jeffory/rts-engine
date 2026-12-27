@@ -46,7 +46,7 @@ function player(selected: number[]) {
   /** Those that were for no units. */
   const clicks: unknown[] = [];
   /** `off` is by how many pixels the way back from the ground to the page is off. */
-  const state = { busy: false, off: 0, now: 0 };
+  const state = { busy: false, off: 0, now: 0, armed: true };
   const target: CommandTarget = {
     bodies: () => [ENEMY, FRIEND],
     groundAt: (x, y) => ({ x: x / 10, z: y / 10 }),
@@ -62,6 +62,8 @@ function player(selected: number[]) {
     },
     wallAt: (x) => (x >= HUT.left && x <= HUT.right ? 40 : Number.POSITIVE_INFINITY),
     garrisonAt: () => undefined,
+    able: () => state.armed,
+    refused: () => orders.push("refused"),
     stop: () => {},
     fallBack: (units, choose) => orders.push(choose ? "where to" : { back: units }),
     centre: () => {},
@@ -400,6 +402,26 @@ describe("guarding", () => {
     expect(some.orders).toMatchObject([{ guard: 4 }, { guard: 4 }]);
     expect(some.selection.units).toEqual([1]);
   });
+});
+
+test("F, J and N wait for no click if nobody there could do it", () => {
+  const { input, orders, state, key, press, release, LEFT } = player([1]);
+  state.armed = false;
+  for (const code of ["KeyF", "KeyJ", "KeyN"]) {
+    key(code);
+    expect(input.aiming).toBe(false);
+  }
+  expect(orders).toEqual(["refused", "refused", "refused"]);
+  state.armed = true;
+  key("KeyF");
+  expect(input.aiming).toBe(true);
+  // Something that they cannot do ends what was asked for before.
+  state.armed = false;
+  key("KeyN");
+  expect(input.aiming).toBe(false);
+  press(LEFT, [FAR]);
+  release(LEFT, FAR);
+  expect(orders).toHaveLength(4);
 });
 
 test("Y has whoever is selected fall back, and with Shift asks where to", () => {

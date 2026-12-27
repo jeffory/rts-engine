@@ -37,6 +37,8 @@ export interface Sent extends Caller {
   repairs: boolean;
   /** Has something that goes through the walls of what is there. */
   razes: boolean;
+  /** Has nothing to fight with. */
+  unarmed?: boolean;
 }
 
 /** What some of them do there. */
@@ -94,7 +96,14 @@ export function deedsOf(
     }
     deeds.push({ does: attacks ? "attack-move" : "move", units: others, at });
   }
-  return deeds.filter(({ units }) => units.length > 0);
+  const unarmed = new Set(sent.filter(({ unarmed }) => unarmed).map(({ unit }) => unit));
+  const spares = (deed: Deed) =>
+    deed.does === "attack" || deed.does === "raze" || (structure && deed.does === "attack-move");
+  return deeds
+    .map((deed) =>
+      spares(deed) ? { ...deed, units: deed.units.filter((unit) => !unarmed.has(unit)) } : deed,
+    )
+    .filter(({ units }) => units.length > 0);
 }
 
 /** Nobody is inside. Otherwise it is about those. */

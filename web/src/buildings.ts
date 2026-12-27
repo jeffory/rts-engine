@@ -65,6 +65,20 @@ export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
   })).filter(({ choices }) => choices.length > 0);
 }
 
+/**
+ * The only building that a side puts up, with its place in `structures`. There
+ * is nothing to choose from then. `digs` is whether the builders can lay lines.
+ */
+export function onlyOne(
+  { structures, may_lay }: Offer,
+  side: Side | undefined,
+  digs: boolean,
+): number | undefined {
+  if (!side || (digs && may_lay.length > 0)) return undefined;
+  const built = side.builds.filter(({ structure }) => structures[structure]?.may_build);
+  return built.length === 1 ? built[0]?.structure : undefined;
+}
+
 /** The one that a key chooses, whichever group is shown. */
 export const choiceAt = (groups: readonly Group[], key: Key): Choice | undefined =>
   groups.flatMap(({ choices }) => choices).find((choice) => choice.key === key);

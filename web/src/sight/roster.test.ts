@@ -346,6 +346,13 @@ describe("what a unit is said to do", () => {
     expect(plightOf(state, false)).toBe("fire");
   });
 
+  test("whoever turns into a building does not work on it", () => {
+    const goes = unit({ order: Order.Build });
+    const nest = { builds: "nest", percent: 0, grows: true };
+    expect(doing(goes, nest)).toBe("Going to grow a nest");
+    expect(doing(goes, { ...nest, waits: "A wreck is in the way" })).toBe("A wreck is in the way");
+  });
+
   test("why it does not fire at a place is said as soon as it is known", () => {
     const held = unit({ order: Order.Hold });
     expect(doing(held, { waits: "Rifle squad in danger" })).toBe(
@@ -519,6 +526,14 @@ describe("those that should go back", () => {
   test("or are vehicles with half of their health", () => {
     expect(weak(some(1, { kind: 2, health: 51 }))).toBe(0);
     expect(weak(some(1, { kind: 2, health: 50 }))).toBe(1);
+  });
+
+  test("are only those who ever fall back", () => {
+    const roster = new Roster();
+    roster.tend([], 20);
+    const kinds = KINDS.map((kind) => ({ ...kind, falls_back: false }));
+    roster.update(snapshot(some(1)), kinds, 0);
+    expect(summarise([0], roster, kinds)?.weak).toBe(0);
   });
 
   test("are not counted once they do, or while it would not help", () => {

@@ -1,0 +1,182 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openAt } from "./battle.ts";
+import { click, placeOf, purse, quarters, step, supplies, units } from "./match.ts";
+
+const orders = (page: Page) => page.locator("#selection .order:visible");
+const select = (page: Page, all: number[]) => page.evaluate((all) => window.rts?.select(all), all);
+const ours = (page: Page) =>
+  page.evaluate(() => window.rts?.structures().filter(({ owner }) => owner === 0) ?? []);
+const kinds = (page: Page) =>
+  page.evaluate(() => window.rts?.alerts().map(({ kind }) => kind) ?? []);
+const cells = (page: Page) => quarters(page).getByRole("button", { name: /^Nest \d/ });
+
+/** The match begins with these nests as well, in front of the hive. */
+async function withNests(page: Page, places: readonly [x: number, z: number][]): Promise<void> {
+  await page.route("**/scenarios/match-regulars.json*", async (route) => {
+    const response = await route.fetch();
+    const nests = places.map(([x, z]) => ({
+      ...{ player: 0, kind: "nest" },
+      ...{ at_cm: [x * 100, z * 100], towards_cm: [x * 100, 0] },
+    }));
+    // The file comes as a line of code that holds the text.
+    const more = `"structures": ${JSON.stringify(nests)}, "units": []`;
+    const [plain, inCode] = ['"units": []', '\\"units\\": []'];
+    const body = (await response.text())
+      .replace(inCode, more.replaceAll('"', '\\"'))
+      .replace(plain, more);
+    await route.fulfill({ response, body });
+  });
+}
+
+test("the swarm is offered only what it can do", async ({ page }) => {
+  const problems = await openAt(page, "match-regulars", 1);
+  const [packs, carriers] = [await units(page, "carver_pack"), await units(page, "brood_carrier")];
+  await select(page, packs);
+  const names = [/Move/, /Attack/, /Patrol/, /Guard/, /Stop/, /Nest/];
+  await expect(orders(page)).toHaveText(names);
+  await expect(page.locator("#selection .order:visible:disabled")).toHaveText([/Nest/]);
+  // It never falls back, digs, or lays smoke.
+  for (const key of ["y", "Shift+Y", "t", "r", "z", "b"]) {
+    await page.keyboard.press(key);
+    await page.evaluate(() => window.rts?.rendered());
+    await expect(page.locator('#selection .order[aria-pressed="true"]')).toHaveCount(0);
+  }
+  await expect(orders(page)).toHaveText(names);
+
+  await select(page, carriers);
+  await expect(page.locator("#selection .order:visible:disabled")).toHaveText([
+    /Attack/,
+    /Patrol/,
+    /Guard/,
+  ]);
+  await page.keyboard.press("f");
+  await expect(page.locator('#selection .order[aria-pressed="true"]')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("a brood carrier turns into a nest where the player clicks", async ({ page }, info) => {
+  const problems = await openAt(page, "match-regulars", 1);
+  const [carrier = -1] = await units(page, "brood_carrier");
+  await select(page, [carrier]);
+  const before = await supplies(page);
+  await page.keyboard.press("b");
+  // There is only one thing to build, so there is no row to choose from.
+  await expect(page.getByRole("region", { name: "What to build" })).toBeHidden();
+  const hive = await placeOf(page, 128, 226);
+  await page.mouse.move(hive.x, hive.y);
+  await expect(page.locator("#work")).toHaveText("It does not fit here");
+  const at = await placeOf(page, 128, 204);
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("#work")).toHaveText("Click where it is to grow");
+  await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
+  await page.screenshot({ path: info.outputPath("where.png") });
+  await page.mouse.click(at.x, at.y);
+  await step(page, 0.05);
+  expect(before - (await supplies(page))).toBeGreaterThan(40);
+  await expect(page.locator("#selection")).toContainText("Going to grow a nest");
+  expect(await page.evaluate(() => window.rts?.site())).toBeUndefined();
+
+  // Nobody sees it, and nobody is lost.
+  await page.evaluate(() => window.rts?.camera({ x: 60, z: 230 }));
+  await expect
+    .poll(async () => {
+      await step(page, 0.5);
+      return units(page, "brood_carrier");
+    })
+    .toEqual([]);
+  await step(page, 2);
+  expect(await ours(page)).toMatchObject([{ finished: true }, { finished: false }]);
+  expect(await kinds(page)).toEqual([]);
+  await step(page, 25);
+  await expect(page.getByRole("log")).toContainText("Nest is ready");
+  expect(await kinds(page)).toEqual(["grown"]);
+  expect(problems).toEqual([]);
+});
+
+test("a nest that is too expensive has a price that says so, and cannot be placed", async ({
+  page,
+}) => {
+  const problems = await openAt(page, "match-regulars", 1);
+  await select(page, await units(page, "brood_carrier"));
+  const nest = page.locator("#selection").getByRole("button", { name: /Nest/ });
+  await expect(nest).toContainText("50");
+  await page.evaluate(() => {
+    const hive = window.rts?.structures().find((s) => s.owner === 0)?.id ?? -1;
+    return window.rts?.command(0, { train: { structure: hive, kind: "carver_pack" } });
+  });
+  await page.evaluate(() => {
+    const hive = window.rts?.structures().find((s) => s.owner === 0)?.id ?? -1;
+    return window.rts?.command(0, { train: { structure: hive, kind: "brood_carrier" } });
+  });
+  await step(page, 0.05);
+  await expect(nest).toContainText(/50 in 0:\d\d/);
+  await page.keyboard.press("b");
+  await page.evaluate(() => window.rts?.rendered());
+  await expect(nest).toHaveAttribute("aria-pressed", "false");
+  expect(problems).toEqual([]);
+});
+
+test("a double click chooses all nests, and they share what is trained", async ({ page }, info) => {
+  await withNests(page, [
+    [108, 212],
+    [128, 206],
+    [148, 212],
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  const at = await placeOf(page, 128, 206);
+  await page.mouse.click(at.x, at.y);
+  await expect(quarters(page).getByRole("heading")).toHaveText("Nest");
+  // The next click is another one, and not the second of these.
+  await page.waitForTimeout(400);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(quarters(page).getByRole("heading")).toHaveText("3 nests");
+  await expect(cells(page)).toHaveCount(3);
+
+  // One each, although the page hears of a new queue only a tick later.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("r");
+  await step(page, 0.05);
+  await expect(cells(page)).toHaveText(["1", "1", "1"]);
+  // Of five there is supplies for one.
+  await page.keyboard.press("Shift+R");
+  await step(page, 0.05);
+  await expect(cells(page)).toHaveText(["2", "1", "1"]);
+  await expect(quarters(page)).toContainText("4 in training, the next in 0:09");
+  expect(await supplies(page)).toBeLessThan(24);
+  await page.keyboard.press("Delete");
+  await step(page, 0.05);
+  await expect(cells(page)).toHaveText(["1", "1", "1"]);
+
+  await click(page, 128, 196, "right");
+  await step(page, 0.05);
+  await expect(quarters(page)).toContainText("New units go to the mark");
+  await page.screenshot({ path: info.outputPath("nests.png") });
+  const before = await units(page, "carver_pack");
+  await step(page, 14);
+  const fresh = (await units(page, "carver_pack")).filter((unit) => !before.includes(unit));
+  expect(fresh).toHaveLength(3);
+  const far = await page.evaluate((fresh) => {
+    const all = window.rts?.state().entities.filter((e) => fresh.includes(e.unit ?? -1)) ?? [];
+    return Math.max(...all.map((e) => Math.hypot((e.x ?? 0) - 128, (e.z ?? 0) - 196)));
+  }, fresh);
+  expect(far).toBeLessThan(14);
+
+  await cells(page).nth(1).click();
+  await expect(quarters(page).getByRole("heading")).toHaveText("Nest");
+  await page.keyboard.press("Tab");
+  await expect(quarters(page).getByRole("heading")).toHaveText("Hive");
+  await page.keyboard.press("Tab");
+  await expect(quarters(page).getByRole("heading")).toHaveText("3 nests");
+  expect(problems).toEqual([]);
+});
+
+test("whoever plays the swarm hears about the hive, and not about a base", async ({ page }) => {
+  test.setTimeout(90_000);
+  const problems = await openAt(page, "match-regulars", 1);
+  await expect(purse(page)).toContainText("25/230");
+  const card = page.getByRole("dialog");
+  for (let minute = 0; minute < 25 && !(await card.isVisible()); minute++) await step(page, 60);
+  await expect(card).toContainText("You lost the match");
+  await expect(card).toContainText("Your hive has fallen");
+  expect(await page.evaluate(() => window.rts?.alerts().length)).toBe(0);
+  expect(problems).toEqual([]);
+});

@@ -9,6 +9,13 @@ test("a squad builds faster than one person", () => {
   expect(timeFor({ build_s: 30 }, [engineers])).toBe("8 s for a squad of engineers");
 });
 
+test("what grows by itself takes as long as it takes, and whoever began it is gone", () => {
+  const carrier = { name: "brood_carrier", can_build: true, used_up: true, members: 1 };
+  expect(timeFor({ build_s: 25, grows: true }, [carrier])).toBe(
+    "A brood carrier turns into it. It grows by itself in 25 s.",
+  );
+});
+
 test("only a match has a use for most of them, and only for whoever trains there", () => {
   const course = (unit: number) => ({ unit }) as Course;
   const side = {

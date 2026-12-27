@@ -45,7 +45,7 @@ const TABLE = {
   health: { name: "Show everybody’s health", key: "KeyH" },
   army: { name: "All who fight", key: "KeyG" },
   kind: { name: "One kind of those selected", key: "Tab" },
-  idle: { name: "Idle engineers", key: "Period" },
+  idle: { name: "Idle builders", key: "Period" },
   trench: { name: "Plan a trench", key: "KeyT" },
   dig: { name: "Dig the trench", key: "Enter" },
   // Named after the only building that there once was, because browsers remember that.

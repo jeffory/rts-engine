@@ -12,6 +12,7 @@ import { keys } from "./keys.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
+import { which } from "./sim/kinds.ts";
 
 export class Alerts {
   readonly log = new AlertLog();
@@ -89,6 +90,7 @@ export class Alerts {
     if (finished.length === 0 && now.every((part, i) => part === this.#seen[i])) return;
     this.#seen = now;
     const { tick } = newest;
+    const kinds = this.#sim.info?.unit_kinds ?? [];
     const news = this.#lookout.look(
       tick,
       {
@@ -97,6 +99,7 @@ export class Alerts {
         taken: this.#battle.taken ? this.#view.commands.post : undefined,
         through: works.through(roster.units.values(), tick),
         highest: this.#sim.info?.levels.length ?? 0,
+        turns: which(kinds, ({ used_up }) => used_up),
       },
       (x, z) => this.#view.sees(x, z),
     );

@@ -5,14 +5,23 @@ import { make } from "../sight/dom.ts";
 import { building } from "../sight/pictures.ts";
 import { ownKinds } from "../sim/kinds.ts";
 import type { BattleInfo, MatchSide, StructureKind, UnitKind } from "../sim/module.ts";
-import { label, together } from "../words.ts";
+import { label, one, together } from "../words.ts";
 import type { Known } from "./knowledge.ts";
+
+type Builder = Pick<UnitKind, "can_build" | "members"> &
+  Partial<Pick<UnitKind, "name" | "used_up">>;
 
 /** "25 s for a squad of engineers" */
 export function timeFor(
-  { build_s }: Pick<StructureKind, "build_s">,
-  units: readonly Pick<UnitKind, "can_build" | "members">[],
+  { build_s, grows }: Pick<StructureKind, "build_s" | "grows">,
+  units: readonly Builder[],
 ): string {
+  if (grows) {
+    const { name = "?" } = units.find(({ used_up }) => used_up) ?? {};
+    const who = one({ name });
+    const begins = `${who.charAt(0).toUpperCase()}${who.slice(1)} turns into it.`;
+    return `${begins} It grows by itself in ${build_s} s.`;
+  }
   const squad = units.find(({ can_build }) => can_build)?.members ?? 1;
   return `${Math.ceil(build_s / squad)} s for a squad of engineers`;
 }

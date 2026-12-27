@@ -11,7 +11,7 @@ import { stays } from "./sim/obstacle.ts";
 import type { Structure } from "./sim/structures.ts";
 import type { Trench } from "./sim/trenches.ts";
 
-export type Work = "build" | "repair" | "dig" | "lay" | "mend";
+export type Work = "build" | "grow" | "repair" | "dig" | "lay" | "mend";
 
 /** Something unfinished, with the point that its badge belongs to. */
 export interface Worksite {
@@ -43,6 +43,7 @@ interface Spot {
 /** Buildings are built and repaired, trenches are dug and mended, sandbags are laid. */
 const ICONS: Record<Work, IconName> = {
   build: "hammer",
+  grow: "grow",
   repair: "hammer",
   dig: "spade",
   lay: "spade",
@@ -50,6 +51,7 @@ const ICONS: Record<Work, IconName> = {
 };
 const WORDS: Record<Work, string> = {
   build: "Build",
+  grow: "Grow",
   repair: "Repair",
   dig: "Dig",
   lay: "Lay",
@@ -59,7 +61,7 @@ const WORDS: Record<Work, string> = {
 /** Everything of one player's that is not finished. */
 export function worksites(
   structures: readonly Structure[],
-  kinds: readonly Pick<StructureKind, "height_cm">[],
+  kinds: readonly Pick<StructureKind, "height_cm" | "grows">[],
   trenches: readonly Trench[],
   player: number,
 ): Worksite[] {
@@ -67,8 +69,9 @@ export function worksites(
   for (const { id, owner, kind, finished, health, x, z, obstacle } of structures) {
     if (finished || owner !== player) continue;
     const up = (kinds[kind]?.height_cm ?? 0) / 100;
+    const work = kinds[kind]?.grows ? "grow" : "build";
     const held = stays(obstacle);
-    sites.push({ key: `structure ${id}`, work: "build", percent: health, x, z, up, held });
+    sites.push({ key: `structure ${id}`, work, percent: health, x, z, up, held });
   }
   for (const plan of trenches) {
     const { id, owner, percent, sections } = plan;
@@ -92,7 +95,8 @@ export interface Hint {
 /** `but` is why nobody can do it yet. */
 export const offerOf = (work: Work, percent: number, but?: string): Hint => ({
   picture: ICONS[work],
-  words: `${WORDS[work]} ${percent}%${but ? `. ${but}` : ""}`,
+  // Nobody works on what grows, so a click can only begin it.
+  words: `${WORDS[work]} ${work === "grow" ? "here" : `${percent}%`}${but ? `. ${but}` : ""}`,
 });
 
 interface Badge {

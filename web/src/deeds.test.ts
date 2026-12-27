@@ -76,6 +76,21 @@ describe("a click", () => {
     ]);
   });
 
+  test("sends nobody without a weapon to an enemy, but lets them go along", () => {
+    const carrier = sent(4, { unarmed: true, razes: false });
+    const structure = bunker({ owner: 1 });
+    const held = bunker({ owner: 1, holder: 1, garrison: 9 });
+    for (const under of [{ enemy: 9 }, { structure, razes: true }, { structure: held }]) {
+      expect(click(under, [carrier])).toEqual([]);
+    }
+    expect(click({ enemy: 9 }, [tank, carrier])).toEqual([["attack", 3]]);
+    expect(click({ structure, razes: true }, [tank, carrier])).toEqual([["raze", 3]]);
+    expect(click({ structure: held, isRemembered: true }, [tank, carrier])).toEqual([
+      ["attack-move", 3],
+    ]);
+    expect(click({}, [tank, carrier], true)).toEqual([["attack-move", 3, 4]]);
+  });
+
   test("with nobody selected, or beside the map, does nothing", () => {
     expect(click({}, [])).toEqual([]);
     expect(click({ enemy: 9 }, [])).toEqual([]);

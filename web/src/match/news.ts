@@ -13,6 +13,8 @@ export class MatchNews {
   readonly #player: number;
   #points: readonly PointView[] | undefined;
   #health = new Map<number, number>();
+  /** Buildings of ours that are not finished. */
+  #growing = new Set<number>();
   readonly #told = new Map<number, number>();
 
   constructor(player: number) {
@@ -23,11 +25,20 @@ export class MatchNews {
   clear(): void {
     this.#points = undefined;
     this.#health.clear();
+    this.#growing.clear();
     this.#told.clear();
   }
 
-  /** What is new since the last look. `now` is in seconds of the battle. */
-  look(now: number, points: readonly PointView[], structures: readonly Building[]): News[] {
+  /**
+   * What is new since the last look. `now` is in seconds of the battle, and `grows`
+   * are the kinds of buildings that are finished without anybody who could report it.
+   */
+  look(
+    now: number,
+    points: readonly PointView[],
+    structures: readonly Building[],
+    grows: ReadonlySet<number> = new Set(),
+  ): News[] {
     const before = this.#points;
     this.#points = points;
     const news: News[] = [];
@@ -45,9 +56,14 @@ export class MatchNews {
     });
     const known = this.#health;
     this.#health = new Map();
+    const growing = this.#growing;
+    this.#growing = new Set();
     for (const { id, kind, owner, finished, health, x, z } of structures) {
       if (owner !== this.#player) continue;
       this.#health.set(id, health);
+      if (!finished) this.#growing.add(id);
+      else if (growing.has(id) && grows.has(kind))
+        say("grown", { x, z }, { structure: id, built: kind });
       // Unfinished ones have less because they are not up yet, but never less than before.
       const hit = health < (known.get(id) ?? health);
       if (!hit || now - (this.#told.get(id) ?? Number.NEGATIVE_INFINITY) < CALM_S) continue;

@@ -3,6 +3,14 @@ import type { Structure } from "./sim/structures.ts";
 import type { Section, Trench } from "./sim/trenches.ts";
 import { offerOf, worksites } from "./worksites.ts";
 
+test("what grows by itself is only offered to be begun", () => {
+  expect(offerOf("build", 0).words).toBe("Build 0%");
+  expect(offerOf("grow", 0).words).toBe("Grow here");
+  expect(offerOf("grow", 0, "A wreck is in the way").words).toBe(
+    "Grow here. A wreck is in the way",
+  );
+});
+
 const bunker = (more: Partial<Structure> = {}): Structure => ({
   id: 3,
   owner: 0,
@@ -46,6 +54,8 @@ describe("work that is not finished", () => {
   });
 
   test("is shown over the middle of a trench", () => {
+    const nest = { height_cm: 320, grows: true };
+    expect(worksites([bunker()], [nest], [], 0)[0]?.work).toBe("grow");
     expect(worksites([], [], [trench()], 0)).toEqual([
       { key: "trench 7", work: "dig", percent: 30, x: 12, z: 20, up: 0, held: false },
     ]);

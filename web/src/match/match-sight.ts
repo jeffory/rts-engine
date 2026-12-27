@@ -9,6 +9,7 @@ import { PLAYER, type Player } from "../player.ts";
 import type { View } from "../render/view.ts";
 import type { SimClient } from "../sim/client.ts";
 import { TICKS_PER_SECOND } from "../sim/interpolator.ts";
+import { ownKinds, which } from "../sim/kinds.ts";
 import type { Structure } from "../sim/structures.ts";
 import { MatchNews } from "./news.ts";
 import { PointNames } from "./point-names.ts";
@@ -83,7 +84,7 @@ export class MatchSight {
     this.stand = stand;
     this.points = stand ? pointsOf(stand, PLAYER) : [];
     player.stand = stand;
-    this.#purse.update(stand);
+    this.#purse.update(stand, sim.info ? ownKinds(sim.info) : []);
     this.#names.show(this.points);
     this.quarters.update(stand, sim.info, all);
     // Other battles have nothing to choose.
@@ -98,7 +99,8 @@ export class MatchSight {
     minimap.bases = this.#unseenBases(stand, all);
     if (!stand || !newest || stand.ledger.outcome) return;
     const seconds = newest.tick / TICKS_PER_SECOND;
-    for (const news of this.#news.look(seconds, this.points, all)) alerts.tell(news);
+    const grows = which(sim.info?.structures ?? [], ({ grows }) => grows);
+    for (const news of this.#news.look(seconds, this.points, all, grows)) alerts.tell(news);
   }
 
   /** Where everybody knows that the enemy's base is, before anybody has seen it. */

@@ -1,31 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { cameraStill, openAt } from "./battle.ts";
+import { click, purse, quarters, step, supplies, units } from "./match.ts";
 
-const purse = (page: Page) => page.getByRole("region", { name: "Supplies" });
-const supplies = async (page: Page) => Number(await purse(page).locator(".supplies").textContent());
 /** What comes in every minute, as that part of the page says. */
 const rate = async (part: Locator) =>
   Number(/\+(\d+) a minute/.exec((await part.textContent()) ?? "")?.[1]);
-const quarters = (page: Page) => page.getByRole("region", { name: "Chosen building" });
 const waiting = (page: Page) => quarters(page).getByRole("button", { name: /: cancel$/ });
 const points = (page: Page) => page.locator(".point-name:visible");
-const step = (page: Page, seconds: number) =>
-  page.evaluate(async (ticks) => {
-    await window.rts?.step(ticks);
-    await window.rts?.rendered();
-  }, seconds * 20);
-const units = (page: Page, kind: string) =>
-  page.evaluate((kind) => {
-    const all = window.rts?.state().entities.filter((e) => e.kind === kind && e.owner === 0);
-    return [...new Set((all ?? []).map((e) => e.unit ?? -1))].sort((a, b) => a - b);
-  }, kind);
-
-async function click(page: Page, x: number, z: number, button: "left" | "right" = "left") {
-  await cameraStill(page);
-  const at = await page.evaluate(([x, z]) => window.rts?.onPage(x, z), [x, z] as const);
-  if (!at) throw new Error(`${x}, ${z} is not in view`);
-  await page.mouse.click(at.x, at.y, { button });
-}
 
 test("a chosen building trains whoever can be paid for, and sends them to its mark", async ({
   page,
@@ -190,7 +171,7 @@ test("whoever does nothing loses, and hears how it went", async ({ page }, info)
   const card = page.getByRole("dialog");
   for (let minute = 0; minute < 15 && !(await card.isVisible()); minute++) await step(page, 60);
   await expect(card).toContainText("You lost the match");
-  await expect(card).toContainText("Your base has fallen");
+  await expect(card).toContainText("Your command post has fallen");
   await expect(card).toContainText("Enemies killed");
   await expect(card.getByRole("img", { name: /^Points over time/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath("lost.png") });

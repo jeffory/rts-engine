@@ -86,6 +86,10 @@ export interface CommandTarget extends FacingTarget {
   /** Sends units there, to do whatever makes sense. */
   send(units: number[], goal: Goal, how: How): void;
   stop(units: number[]): void;
+  /** Whether anybody who is selected can be told this. */
+  able(aim: Aim): boolean;
+  /** What was asked for cannot be done. */
+  refused(): void;
   /** Has them fall back, or lets the player `choose` where to. */
   fallBack(units: number[], choose: boolean): void;
   /** How far away the structure at a point on the page is, or infinity. */
@@ -470,7 +474,9 @@ export class CommandInput {
     } else if (wish === "attack" || wish === "patrol" || wish === "guard") {
       this.#giveUp();
       this.#target.cancel();
-      this.aim(wish);
+      const able = this.#selection.size === 0 || this.#target.able(wish);
+      this.aim(able ? wish : undefined);
+      if (!able) this.#target.refused();
     } else if (wish === "army") {
       this.#target.wholeArmy();
     } else if (wish === "health") {

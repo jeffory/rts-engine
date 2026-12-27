@@ -2403,6 +2403,16 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **Falling back is something that a kind of unit can be without** (`falls_back` in `units.json`). The swarm does not hide and gets no new people at the edge of the map, so an order to run there would only take it out of the fight. It would run no faster than it always does.
 
+**The data say which orders there are.** The page asks of every kind of unit whether it has weapons, digs, builds, throws, fires at places and falls back. An order that no unit of the player's side can ever carry out has no button, and the others move together. An order that only the selected units cannot carry out stays there and is crossed out, as before. So a swarm has six buttons instead of ten, and a third side will get its own without new code.
+
+**Whoever has no weapon is not sent to fight.** A brood carrier has no attack-move, patrol or guard, and with an enemy below the mouse the sign says that they have no weapons. It still goes along when it is selected together with others and they attack-move somewhere. The simulation lets unarmed units guard and attack, since trucks do so in older scenarios, so this is decided on the page.
+
+**A nest is placed like a building, but without a row to choose from.** B, or the button with the sign of a nest and its price, goes straight to choosing the place, because it is the only thing that the swarm builds. As soon as a side builds two things, the row comes back by itself. The preview shows the size of the nest, and turns red where it does not fit or cannot be paid. A single click is enough, as it hardly matters which way a nest faces. With Shift the next one can be placed, for as long as there is a carrier left for it.
+
+**What has grown by itself is told.** Engineers report that they are finished, but nobody stands beside a nest. So there is a line for it, with the same quiet sound. A carrier that has turned into a nest is not told as a loss. The page only knows that a unit is gone, so it waits two seconds for a building to begin in the same place.
+
+**The words fit both sides.** The end says which main building has fallen, a nest grows and is not built, and a creature has health and no hull. "People lost" is now "Your losses", as in the other battles. The hive, the nest and the brood carrier have signs of their own, and the pictures of both buildings show their placeholders.
+
 **Several buildings of one kind can be chosen together,** with a double click, and Tab always chooses all of a kind. Every order to train goes where the queue is over soonest, and with Shift it is five at once. A swarm soon has six nests, and a carver pack takes nine seconds, so nobody could click on one after the other. The same rule holds for two barracks. A panel that trains wherever there is room, with no building chosen, would have needed a second place on the screen, and nobody could say where new units come from.
 
 **It is all of them on the map, and not only those in view as with units.** Nests stand beside points far from each other, and hardly ever are two of them in view. Where new units go is set for all of them with one click, which is how a swarm gathers. Whoever wants only one nest clicks on it, on the field or in the row of chosen ones.

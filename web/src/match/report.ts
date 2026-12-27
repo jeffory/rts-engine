@@ -2,18 +2,22 @@
 
 import { make } from "../sight/dom.ts";
 import type { Report } from "../sim/module.ts";
-import { clock } from "../words.ts";
+import { clock, label } from "../words.ts";
 
 export type MatchReport = NonNullable<Report["skirmish"]>;
 
 export function describeMatchEnd(
   outcome: "won" | "lost",
   { winner }: Pick<MatchReport, "winner">,
+  /** The kinds of building that both stood and fell with. */
+  mains: { ours: string; theirs: string },
 ): [title: string, how: string] {
-  if (outcome === "won") return ["You won the match", "Their base has fallen."];
+  const fell = (whose: string, kind: string) =>
+    `${whose} ${label(kind, 1).toLowerCase()} has fallen.`;
+  if (outcome === "won") return ["You won the match", fell("Their", mains.theirs)];
   // Whoever falls together with the other has lost as well.
   if (winner === null) return ["Nobody won", "Both bases fell at the same moment."];
-  return ["You lost the match", "Your base has fallen."];
+  return ["You lost the match", fell("Your", mains.ours)];
 }
 
 /** Names and figures, in the order in which they are shown. */
@@ -26,7 +30,7 @@ export function figuresOf(
   return [
     ["Length", clock(Math.round(tick / 20))],
     ["Enemies killed", String(ours?.killed ?? 0)],
-    ["People lost", String(ours?.lost ?? 0)],
+    ["Your losses", String(ours?.lost ?? 0)],
     ["Supplies spent", String(ours?.spent ?? 0)],
   ];
 }

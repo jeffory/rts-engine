@@ -5,8 +5,10 @@ import { type IconName, icon } from "../icons.ts";
 import type { Wish } from "../keys.ts";
 import type { UnitKind } from "../sim/module.ts";
 import type { Load, Wait } from "../sim/throws.ts";
-import { make, makeButton, press, write } from "./dom.ts";
+import { label } from "../words.ts";
+import { make, makeButton, press, show, write } from "./dom.ts";
 import { hint } from "./key-hint.ts";
+import { mark } from "./pictures.ts";
 
 export type OrderName =
   | "move"
@@ -31,14 +33,23 @@ interface Order {
   able?: (kind: UnitKind) => boolean;
 }
 
+/** Whoever has no weapon goes along with the others, but is not sent to fight. */
+const fights = ({ weapons }: UnitKind): boolean => weapons.length > 0;
+
 /** What each does is said on its card, in `cards/order-card.ts`. */
 export const ORDERS: readonly Order[] = [
   { name: "move", words: "Move", picture: "move" },
-  { name: "attack", words: "Attack-move", picture: "attack", key: "attack" },
-  { name: "patrol", words: "Patrol", picture: "patrol", key: "patrol" },
-  { name: "guard", words: "Guard", picture: "guard", key: "guard" },
+  { name: "attack", words: "Attack-move", picture: "attack", key: "attack", able: fights },
+  { name: "patrol", words: "Patrol", picture: "patrol", key: "patrol", able: fights },
+  { name: "guard", words: "Guard", picture: "guard", key: "guard", able: fights },
   { name: "stop", words: "Stop", picture: "stop", key: "stop" },
-  { name: "back", words: "Fall back", picture: "back", key: "fallBack" },
+  {
+    name: "back",
+    words: "Fall back",
+    picture: "back",
+    key: "fallBack",
+    able: ({ falls_back }) => falls_back,
+  },
   {
     name: "trench",
     words: "Dig a trench",
@@ -78,6 +89,25 @@ export const ORDERS: readonly Order[] = [
   },
 ];
 
+export function canDo(order: OrderName, kind: UnitKind): boolean {
+  const { able } = ORDERS.find(({ name }) => name === order) ?? {};
+  return !able || able(kind);
+}
+
+/** The orders that none of these kinds can ever carry out. */
+export const neverUsed = (kinds: readonly UnitKind[]): OrderName[] =>
+  kinds.length === 0
+    ? []
+    : ORDERS.map(({ name }) => name).filter((order) => !kinds.some((kind) => canDo(order, kind)));
+
+/** The only building that somebody can put up, and what it costs. */
+export interface OnlyBuilding {
+  kind: string;
+  price: number;
+  /** For how long that is too much, in words. */
+  wait: string;
+}
+
 /** Its picture fills up while they wait until they can do it again. */
 class Refill {
   readonly element: HTMLElement;
@@ -116,7 +146,10 @@ export function lastOf(kinds: readonly UnitKind[]): "grenade" | "fire" {
 
 export class Orders {
   readonly element = make("div", "orders");
-  readonly count = ORDERS.length - 1;
+  #never: readonly OrderName[] = [];
+  /** What the order to build shows, if there is nothing to choose from. */
+  readonly #costs = make("span", "costs");
+  #building = "";
   readonly #buttons = new Map<OrderName, HTMLButtonElement>();
   readonly #refills: Readonly<Record<Load, Refill>> = {
     smoke: new Refill("cloud"),
@@ -150,6 +183,38 @@ export class Orders {
     }
   }
 
+  /** How many of them need a place. */
+  get count(): number {
+    // Two of them share the last one.
+    const last = this.#never.includes("grenade") || this.#never.includes("fire") ? 0 : 1;
+    return ORDERS.length - this.#never.length - last;
+  }
+
+  /** What nobody of these can ever do goes away, and the others move together. */
+  limit(kinds: readonly UnitKind[]): void {
+    this.#never = neverUsed(kinds);
+    for (const [name, button] of this.#buttons) {
+      if (name !== "grenade" && name !== "fire") show(button, !this.#never.includes(name));
+    }
+  }
+
+  /** What there is to build, if it is only one thing. Otherwise there is a row for it. */
+  set building(only: OnlyBuilding | undefined) {
+    const { kind, price = 0, wait = "" } = only ?? {};
+    const button = this.#buttons.get("structure");
+    if (!button) return;
+    // As in that row. The card says more.
+    const words = kind === undefined ? "Build" : label(kind, 1);
+    if (words !== this.#building) {
+      this.#building = words;
+      button.querySelector(".icon")?.replaceWith(kind === undefined ? icon("hammer") : mark(kind));
+      const name = button.querySelector<HTMLElement>(".name");
+      name?.replaceChildren(words, ...(kind === undefined ? [] : [this.#costs]));
+    }
+    write(this.#costs, wait ? `${price} ${wait}` : String(price));
+    this.#costs.classList.toggle("dear", wait !== "");
+  }
+
   /** The button of the tool in use is lit. */
   set using(tool: OrderName | undefined) {
     for (const [name, button] of this.#buttons) if (name !== "stop") press(button, name === tool);
@@ -164,6 +229,10 @@ export class Orders {
   allow(kinds: readonly UnitKind[]): void {
     const last = lastOf(kinds);
     for (const { name, able } of ORDERS) {
+      if (this.#never.includes(name)) {
+        this.#buttons.get(name)?.toggleAttribute("hidden", true);
+        continue;
+      }
       const button = this.#buttons.get(name);
       if (!button) continue;
       const allowed = !able || kinds.some(able);

@@ -147,7 +147,13 @@ export class Battle {
     if (!this.begun || this.#over) return;
     const outcome = this.#sim.playback.newest?.ledger?.outcome;
     if (outcome) {
-      void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report));
+      const { skirmish, structures = [] } = this.#sim.info ?? {};
+      const main = (ours: boolean) => {
+        const side = skirmish?.sides.find(({ player }) => (player === PLAYER) === ours);
+        return structures[side?.main ?? -1]?.name ?? "base";
+      };
+      const mains = { ours: main(true), theirs: main(false) };
+      void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report, mains));
       return;
     }
     if (now < this.#next || !this.#sim.info?.hold) return;

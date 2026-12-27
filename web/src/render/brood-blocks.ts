@@ -61,7 +61,6 @@ export function hive(b: BlockBuilder): void {
   b.step();
   lump(b, [5.8, -4.8], 5, 2.4);
   b.step();
-  ribs(b, 15.6, 6.3, 9);
   mouth(b, -8.2, 3.4, 2.6);
   // Vents, which show whose it is too.
   for (const [x, z, y] of [
@@ -73,6 +72,9 @@ export function hive(b: BlockBuilder): void {
     b.tube([x, y + 0.45, z], [x, y + 0.64, z], 0.45, HOLE, 8);
   }
   b.stripe(2.4, 2.4, [0, 6.05, 0.6]);
+  b.step();
+  // The last ones to be there are the first to go when it is shot at.
+  ribs(b, 15.6, 6.3, 9);
 }
 
 export function nest(b: BlockBuilder): void {
@@ -80,7 +82,8 @@ export function nest(b: BlockBuilder): void {
   b.step();
   lump(b, [-2.7, 2.7], 3.4, 1.7);
   b.step();
-  ribs(b, 8.2, 3.2, 7);
   mouth(b, -4.4, 2, 1.6);
   b.stripe(1.3, 1.3, [0, 3.14, 0.4]);
+  b.step();
+  ribs(b, 8.2, 3.2, 7);
 }

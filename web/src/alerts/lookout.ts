@@ -18,6 +18,7 @@ export type AlertKind =
   | "better"
   // Only in a match, see `match/news.ts`.
   | "raid"
+  | "grown"
   | "point-ours"
   | "point-losing"
   | "point-lost";
@@ -62,6 +63,8 @@ export interface Scene {
   through: readonly number[];
   /** The last level that there is, or 0. */
   highest: number;
+  /** The kinds of units that turn into a building. */
+  turns: ReadonlySet<number>;
 }
 
 /** What happens no further apart than this happens in one place. */
@@ -70,6 +73,10 @@ export const NEAR_M = 40;
 const CALM_TICKS = 600;
 /** A building is in danger from here on, which is also when it begins to smoke. */
 const DANGER = 50;
+/** Whoever turns into a building was no further from the middle of it than this. */
+const TURNED_M = 12;
+/** For how long nobody knows, as a building that was just begun has nothing to show. */
+const TURNED_TICKS = 40;
 /** It has to be mended this far before it can be in danger again. */
 const SAFE = 75;
 
@@ -96,6 +103,10 @@ export class Lookout {
   /** What is left of our buildings. */
   #buildings = new Map<number, Built>();
   readonly #warned = new Set<number>();
+  /** Buildings of ours that somebody has begun. */
+  #begun = new Set<number>();
+  /** Those who have either turned into a building or died, and since when. */
+  #turning: { one: Watched; since: number; late: boolean }[] = [];
   #post = { told: false, taken: Number.NEGATIVE_INFINITY };
 
   constructor(player: number) {
@@ -109,6 +120,8 @@ export class Lookout {
     this.#fighting.clear();
     this.#buildings.clear();
     this.#warned.clear();
+    this.#begun.clear();
+    this.#turning = [];
     this.#post = { told: false, taken: Number.NEGATIVE_INFINITY };
   }
 
@@ -120,7 +133,9 @@ export class Lookout {
     // The roster changes its own ones.
     this.#units = new Map(ours.map((one) => [one.unit, { ...one }]));
     const now = this.#units;
-    const gone = [...(known?.values() ?? [])].filter(({ unit }) => !now.has(unit));
+    const missing = [...(known?.values() ?? [])].filter(({ unit }) => !now.has(unit));
+    const gone = missing.filter(({ kind }) => !scene.turns.has(kind));
+    const died = this.#notTurned(tick, scene, missing);
     const fresh = known ? ours.filter(({ unit }) => !known.has(unit)) : [];
     const through = scene.through.flatMap((unit) => now.get(unit) ?? []);
     const tops = ({ learned }: Watched) => learned !== undefined && learned.level >= scene.highest;
@@ -128,16 +143,42 @@ export class Lookout {
       const before = known?.get(one.unit);
       return before && tops(one) && !tops(before);
     });
-    for (const { unit } of gone) this.#fighting.delete(unit);
+    for (const { unit } of missing) this.#fighting.delete(unit);
     return [
       ...gather("help", fresh.filter(hidden)),
       ...gather("work", through.filter(hidden)),
       ...gather("better", better.filter(hidden)),
       ...this.#hits(tick, ours, hidden),
       ...this.#damage(scene.structures, hidden),
-      ...gather("lost", gone.filter(hidden)),
+      ...gather("lost", [...gone, ...died].filter(hidden)),
       ...this.#standing(tick, scene.taken, hidden),
     ];
+  }
+
+  /** Those who could have turned into a building and are dead. It is known a moment later. */
+  #notTurned(tick: number, { structures, turns }: Scene, missing: readonly Watched[]): Watched[] {
+    const ours = structures.filter((s) => s.owner === this.#player && s.health > 0);
+    const sites = ours.filter(({ id }) => !this.#begun.has(id));
+    this.#begun = new Set(ours.map(({ id }) => id));
+    for (const one of missing) {
+      if (turns.has(one.kind)) this.#turning.push({ one, since: tick, late: false });
+    }
+    const died: Watched[] = [];
+    this.#turning = this.#turning.filter((some) => {
+      const { one, since, late } = some;
+      const site = sites.findIndex((site) => apart(site, one) <= TURNED_M);
+      if (site >= 0) {
+        // Each of them is only one of those.
+        sites.splice(site, 1);
+        return false;
+      }
+      // One more look, because the buildings come a little later than the units.
+      some.late = tick - since >= TURNED_TICKS;
+      if (!late) return true;
+      died.push(one);
+      return false;
+    });
+    return died;
   }
 
   /**

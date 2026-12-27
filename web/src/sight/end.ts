@@ -73,11 +73,16 @@ export class EndPanel {
     this.#fill(outcome, describeEnd(outcome, overrun, held), figures);
   }
 
-  showMatch(outcome: "won" | "lost", { skirmish, tick }: Report): void {
+  /** `mains` are the buildings that both stood and fell with. */
+  showMatch(
+    outcome: "won" | "lost",
+    { skirmish, tick }: Report,
+    mains: { ours: string; theirs: string },
+  ): void {
     if (!skirmish) return;
     const figures = figuresOf(skirmish, tick, PLAYER);
     const held = pointsOverTime(skirmish, PLAYER);
-    this.#fill(outcome, describeMatchEnd(outcome, skirmish), figures, held);
+    this.#fill(outcome, describeMatchEnd(outcome, skirmish, mains), figures, held);
   }
 
   #fill(

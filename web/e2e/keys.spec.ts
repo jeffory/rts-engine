@@ -54,7 +54,7 @@ test("keys that were changed work, and are named wherever one is named", async (
   await expect(keyFor(page, "Plan a trench")).toHaveText("U");
   await expect(keyFor(page, "Stop")).toHaveText("X");
   await expect(page.locator(".settings .changed")).toHaveText(
-    "Changed: First saved view, Attack-move, Idle engineers, Plan a trench",
+    "Changed: First saved view, Attack-move, Idle builders, Plan a trench",
   );
   expect(problems).toEqual([]);
 });

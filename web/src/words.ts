@@ -25,8 +25,9 @@ export function label(name: string, count: number): string {
   );
 }
 
-/** For where a picture already says that it is a squad. */
-export const short = (name: string): string => label(name, 1).replace(/ (squad|team|pack)$/, "");
+/** For where a picture already says that it is a squad, and where there is little room. */
+export const short = (name: string): string =>
+  name === "brood_carrier" ? "Carrier" : label(name, 1).replace(/ (squad|team|pack)$/, "");
 
 /** "tanks, moles and trucks" */
 export function together(words: readonly string[]): string {

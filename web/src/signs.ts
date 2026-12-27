@@ -41,6 +41,13 @@ const BEST: readonly Harm[] = ["well", "little", "nothing"];
 const CATCHES = { walls: "Only up close", elsewhere: "Not from where they are" };
 const CHARGES = { now: "Will charge", weak: "Too few to charge" };
 
+/** For a click on an enemy, or on a building of his, with nobody who could fight. */
+export const UNARMED: Sign = {
+  says: "no-way",
+  picture: "closed",
+  words: "They have no weapons",
+};
+
 /** `open` is whether they can get there. Weapons reach where nobody can walk. */
 export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean): Sign {
   if (does !== "attack" && does !== "raze" && !open) {
