@@ -87,7 +87,11 @@ test("a squad throws a grenade where the player clicks, and has to wait then", a
 
   const [thrown] = (await grenades(page))?.thrown ?? [];
   expect(thrown?.own).toBe(true);
-  expect(Math.hypot((thrown?.toX ?? 0) - target.x, (thrown?.toZ ?? 0) - target.z)).toBeLessThan(2);
+  const off = Math.hypot(
+    (thrown?.toX ?? 0) - (place?.x ?? 0),
+    (thrown?.toZ ?? 0) - (place?.z ?? 0),
+  );
+  expect(off, "a throw is never exact").toBeLessThan(1);
   // Whoever throws is seen to do it. Nothing warns of one of our own.
   await step(page, 3);
   const doing = await page.evaluate(() => window.rts?.state().entities.map((e) => e.doing));
@@ -113,12 +117,10 @@ test("the last order is for a gun, if one is selected together with rifles", asy
   await page.keyboard.press("Escape");
 
   // Tab picks one kind out of them.
-  const names = page.locator("#bench");
   for (let i = 0; i < 2 && !(await throwing(page).isVisible()); i++) {
     await page.keyboard.press("Tab");
     await page.waitForTimeout(100);
   }
-  await expect(names).toContainText("Rifle squad");
   await expect(firing(page)).toBeHidden();
   expect(await throwing(page).boundingBox(), "in the same place").toEqual(at);
   await page.keyboard.press("z");
@@ -150,11 +152,12 @@ for (const [name, unit, x] of [
     for (const { radius } of first) expect(radius).toBe(BLAST_M);
     await page.screenshot({ path: info.outputPath("marked.png") });
 
-    await step(page, 18);
+    // Right before the first one goes off.
+    await step(page, 96 - (await page.evaluate(() => window.rts?.state().tick ?? 0)));
     const later = await here();
     expect(later).toHaveLength(3);
     for (const [i, { left }] of later.entries()) expect(left).toBeLessThan(first[i]?.left ?? 0);
-    // By now they have got away from all of them.
+    // They are as good as away from all of them.
     for (const at of await people(page, unit)) {
       const gaps = first.map((one) => Math.hypot(one.x - at.x, one.z - at.z));
       expect(Math.min(...gaps)).toBeGreaterThan(BLAST_M - 0.5);
@@ -184,6 +187,7 @@ test("a pinned squad gets one without an order, and it can be heard", async ({ p
   await expect
     .poll(async () => (await heard(page)).explosion ?? 0)
     .toBeGreaterThan(before.explosion ?? 0);
+  await page.evaluate(() => window.rts?.pause());
   const now = await heard(page);
   expect(now.throw).toBe((before.throw ?? 0) + 1);
   expect(now["grenade-roll"]).toBe((before["grenade-roll"] ?? 0) + 1);

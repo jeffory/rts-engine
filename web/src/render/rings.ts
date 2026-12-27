@@ -16,7 +16,10 @@ export function rimAt(ground: TerrainField, x: number, z: number): number {
   return Math.max(ground.heightAt(x, z), ...around);
 }
 
-/** A closed ring around a place, level where the ground is dug up. */
+/** Where the ground changes more than this below a ring, it is a trench and not a slope. */
+const DUG_M = 1;
+
+/** A closed ring around a place. It lies on the ground, and level across a trench. */
 export function ring(
   marks: GroundMarks,
   ground: TerrainField,
@@ -25,12 +28,17 @@ export function ring(
   wide: number,
   hex: number,
 ): void {
-  const rim = rimAt(ground, x, z);
   const count = Math.max(16, Math.round((2 * Math.PI * radius) / 0.45));
   const long = ((2 * Math.PI * radius) / count) * 1.06;
-  for (let i = 0; i < count; i++) {
+  const pieces = Array.from({ length: count }, (_, i) => {
     const turn = (i / count) * 2 * Math.PI;
     const [px, pz] = [x + Math.sin(turn) * radius, z - Math.cos(turn) * radius];
-    marks.add(px, pz, turn + Math.PI / 2, wide, long, hex, Math.max(ground.heightAt(px, pz), rim));
+    return { px, pz, turn, y: ground.heightAt(px, pz) };
+  });
+  const heights = [ground.heightAt(x, z), rimAt(ground, x, z), ...pieces.map(({ y }) => y)];
+  const top = Math.max(...heights);
+  const level = top - Math.min(...heights) > DUG_M;
+  for (const { px, pz, turn, y } of pieces) {
+    marks.add(px, pz, turn + Math.PI / 2, wide, long, hex, level ? top : y);
   }
 }

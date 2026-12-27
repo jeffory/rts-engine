@@ -27,7 +27,8 @@ const sounds = (page: Page) =>
   });
 const sign = (page: Page) => page.locator("#sign");
 const button = (page: Page) => page.getByRole("button", { name: "Lay smoke" });
-const countdown = (page: Page) => button(page).locator(".wait");
+/** The first one, as grenades have one too. */
+const countdown = (page: Page) => page.locator(".order .wait").first();
 
 async function battlefield(page: Page): Promise<string[]> {
   const problems = await openAt(page, "take-the-gap", 1);
