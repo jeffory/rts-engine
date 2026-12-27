@@ -2223,7 +2223,7 @@ Known limits:
 
 An attack on a trench ends in a charge into it (issue #51, decided by the project owner). The rules are in `crates/sim/src/world/assault.rs`, and the numbers are at the rifle squad in `data/units.json` under `assaults`.
 
-**The order that is called attack was the worst one.** Two rifle squads that attacked a squad in a trench never took it and lost 14.4 of 16. With an order to move into the trench they took it in 80% of battles and lost 10.1. The reason is where they halt: as soon as the first two or three of the eight see somebody they can hit, the squad stops there, and shoots from open ground at people who stand behind a bank.
+**The order that is called attack was the worst one.** Two rifle squads that attacked a squad in a trench, one behind the other, never took it and lost 14.4 of 16. With an order to move into the trench they took it in 87% of battles and lost 9.4. The reason is where they halt: as soon as the first two or three of the eight see somebody they can hit, the squad stops there, and shoots from open ground at people who stand behind a bank.
 
 **The rule in one sentence:** squads that attack a trench charge into it together once there are two and a half of them for each one who could stop them, or one and a half from within 25 metres.
 
@@ -2231,7 +2231,7 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **Two squads alone do not charge at fresh riflemen.** That is 16 against 8, and `siege-rifles` wants them to fail, as it always did. A trench has to be prepared: by a machine gun, a mortar, a third squad, from the end of the trench, or with smoke. The last is why the limit is lower from close by. Whoever comes out of smoke 20 metres from a trench is under fire whatever they do, and the way in is shorter than the way back.
 
-**These rules were compared.** The first figure is how often the trench is taken, the second how many riflemen the attackers lose. The first three columns are 240 battles each, the others 40 of a first version:
+**These rules were compared.** The first figure is how often the trench is taken, the second how many riflemen the attackers lose. The first three columns are 240 battles each, the others 40 of a first version, all before there were grenades:
 
 | Who attacks a rifle squad in a trench | Nobody charges | 3 for each one, 1.5 up close | 2.5 for each one, 1.5 up close | 2 for each one | Once those inside are pinned | Once they are under heavy fire |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2252,6 +2252,23 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **The player sees it coming.** With the mouse on somebody in a trench the sign says "Will charge" or "Too few to charge". While they run, the line on the card says "Charging a trench", and a sign with an arrow into a trench stands above the squad. The snapshot has order 18 for it, which only their own side is told.
 
+**What it changes,** with grenades and all else that is in the game now. The missions and `siege-rifles` are 240 battles each, the others 60:
+
+| | Without the charge | With it |
+| --- | --- | --- |
+| One squad and a machine gun take a trench from a squad | 3%, 2.8 of 10 lost | 83%, 3.0 lost |
+| Two squads and a machine gun | 25%, 3.0 of 18 lost | 100%, 1.0 lost |
+| The same across mines that nobody has found | 25%, 3.7 lost | 100%, 6.5 lost |
+| Two squads out of smoke | 7%, 15.8 of 16 lost | 85%, 8.1 lost |
+| Three squads | 10%, 16.1 of 24 lost | 100%, 2.5 lost |
+| Two squads from the end of the trench | 100%, 4.6 of 16 lost | 100%, 2.3 lost |
+| Two squads from the front fail (`siege-rifles`) | 99% | 99% |
+| `take-the-gap-rushed` fails | 100% | 100% |
+| `take-the-gap-careful` wins | 88% | 92% |
+| `take-the-gap-smoke` wins | 99% | 99% |
+| `hold-the-gap`, an idle player loses | 83% | 83% |
+| `gap-held`, a player who digs in wins | 80% | 80% |
+
 **Two squads still take a trench without any preparation, if they do not attack from far away.** These are two fresh squads against one in a trench, 60 battles each, with grenades:
 
 | Order | Taken | Lost of 16 |
@@ -2266,7 +2283,7 @@ The cause is where an attack stops. It does so as soon as the first of them can 
 
 It is not the grenades: without those that squads throw by themselves the numbers are the same. To take a move into a held trench for an attack was tried as well (branch `charge-trial-move-order`). It closes that one way, and the last row stays as it is, as does an order to move past the trench. It is left as it is for now. The way to the cause would be attacks that close up until most of them can shoot, together with trenches that are worth more. That changes many battles and is a task of its own.
 
-**Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 97%, and 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 95%.
+**Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 100%, and 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 95%.
 
 Left out:
 
@@ -2277,7 +2294,7 @@ Left out:
 Known limits:
 
 - Two squads get round the rule with other orders than an attack from far away, see above.
-- A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 73% of battles and lose 15.2 instead of 11.8.
+- A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 78% of battles and lose 15.2 of 18 instead of 11.9.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
 
 ## Things to remember
