@@ -4,6 +4,7 @@
  * as a fault in the game.
  */
 
+import { cpus } from "node:os";
 import { expect, type Page, test } from "@playwright/test";
 import { openAt, season } from "./battle.ts";
 
@@ -31,6 +32,11 @@ interface Gaps {
   longest: number;
   /** The most work in one frame. */
   work: number;
+  /**
+   * The most cores of this computer that were busy at once. The game needs two to
+   * four. With far more, something else ran beside it, and every frame takes longer.
+   */
+  cores: number;
 }
 
 /** When a frame began, and when everything that runs in it was done. */
@@ -78,8 +84,9 @@ test.beforeEach(async ({ page }) => {
  * frames. Neither is the time at which a callback of our own runs: the work of
  * the page comes before it, so one frame with more work than the last looks late.
  */
-function frameGaps(page: Page, ms: number): Promise<Gaps> {
-  return page.evaluate(
+async function frameGaps(page: Page, ms: number): Promise<Gaps> {
+  const mostCores = watchCores();
+  const gaps = await page.evaluate(
     async ([ms, lateMs, refreshMs]) => {
       const end = performance.now() + ms;
       const first = window.timed?.length ?? 0;
@@ -102,6 +109,24 @@ function frameGaps(page: Page, ms: number): Promise<Gaps> {
     },
     [ms, LATE_MS, REFRESH_MS] as const,
   );
+  return { ...gaps, cores: mostCores() };
+}
+
+/** Counts busy cores until it is asked for the most in any quarter of a second. */
+function watchCores(): () => number {
+  const spent = () =>
+    cpus().reduce((sum, { times: { user, nice, sys, irq } }) => sum + user + nice + sys + irq, 0);
+  let [before, then, most] = [spent(), performance.now(), 0];
+  const look = () => {
+    const [now, at] = [spent(), performance.now()];
+    most = Math.max(most, (now - before) / (at - then));
+    [before, then] = [now, at];
+  };
+  const timer = setInterval(look, 250);
+  return () => {
+    clearInterval(timer);
+    return Math.round(most);
+  };
 }
 
 /** How many are alive on both sides, also those whom the page does not know of. */

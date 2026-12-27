@@ -1691,6 +1691,22 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **Battles without smoke cost what they did before,** 0.87 ms for a tick of `big-battle`, and have the same hashes. With 86 clouds at once a tick in the module of the page takes 1.7 ms instead of 1.5, and the picture of what is seen 22 instead of 16, in its own worker.
 
+**Forty squads that throw at once leave a third of a frame free.** The timing test for that had late frames in some runs and none in others, on one and the same version. Two things came together, and both were found with profiles and with a list of which programs were busy in which second:
+
+- *The slowest frame had 11 to 15 ms of work, of 16.7.* The page thread did work all the time, and waited for nothing. The slow frames came at the same moments of every run.
+- *Something else ran beside the test.* A linter or a few unit tests take all cores for a second. Each frame of the page takes two to four times as long meanwhile. Two runs were watched in which frames were late, and all 9 of those lay in such a second. The empty page that is measured first cannot know that. So the timing tests now say how many cores were busy at once: two to four is the game alone.
+
+In six runs each without a disturbance, by turns, the median frame went from 6.8 to 5.1 ms and the slowest from between 11 and 14 to between 9 and 11. Pictures of the same moments look the same. What was changed, by what it saved in the slowest frames:
+
+- *The smoothed ground under the smoke, 2 to 3 ms.* It was done again for three pieces of the map in one frame after each crater. Now it is one piece at a time, and written so that the engine can make it fast, which is ten times as fast. If smoke lies across the crater as before, nothing is sent to the graphics card.
+- *Compiled code that was thrown away, 3 to 4 ms in the two frames after the first throws.* The browser's engine notes what kind of number is in each field of an object. The direction of a throw began as 0, a whole number. The first throw of a battle put a fraction into it, and everything that was compiled for soldiers was void. Now it begins as a number that is none. Adding up in the `x` of an object that others use for places had the same effect when the tool was opened.
+- *Who stands in smoke, 0.8 ms,* and who throws. Every person was compared with every cloud, and every throw went through all people several times. Both are still simple lists, but without square roots and only once a frame.
+- *The height of the ground at a point, nearly 1 ms.* It is asked for thousands of times in a frame. If the four cells around a corner are nearly level, no wall can be between them, and that is so nearly everywhere. All battles gain from this.
+- *Shadows of stones, 0.3 ms.* Three.js looked for a program again for each piece of the map, because ground and stones shared one material for shadows.
+- *Where the picture is on the page, up to 1.5 ms.* To ask the page makes it lay itself out at once. The answer only changes with the window.
+
+A test that allows more was not wanted, as it would have hidden all of this. To spread the throws over several frames was not needed: many throws are cheap, only the first one was not.
+
 ## Taking the gap
 
 The second battle (`scenarios/take-the-gap.json`) is the first one in which the player attacks. Three rifle squads and a mortar take the post from a machine gun in a bunker and two rifle squads in trenches. Nobody else comes to either side, and there is no time limit. The scripts below need two to three minutes. It is meant to take a person about five.
