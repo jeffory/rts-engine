@@ -18,6 +18,10 @@ export type Action =
     }
   | { attack: { units: number[]; target: number; queue?: boolean } }
   | { stop: { units: number[] } }
+  /** They drop everything and run to their edge of the map, or where the player chose. */
+  | { fall_back: { units: number[] } }
+  /** Chooses that place for all who are told so from now on. Without one it is the edge again. */
+  | { fall_back_to: { at_cm?: [number, number] } }
   /** Back and forth between where they are and this point. With `queue` it gets one more. */
   | { patrol: { units: number[]; to_cm: [number, number]; queue?: boolean; together?: boolean } }
   /** Units of the same player. Nobody guards himself. */
@@ -135,6 +139,8 @@ export type Query =
     }
   /** How long units have to wait until they can do that again, for `decodeWaits`. */
   | { throw_waits: { what: Load; units: number[] } }
+  /** Where the units of a player fall back to, for `decodeRefuge`. */
+  | { refuge: { player: number } }
   /** Where units can get to, for `OpenGround`. */
   | { open_to: { units: number[] } };
 

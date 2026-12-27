@@ -812,6 +812,24 @@ mod tests {
     }
 
     #[test]
+    fn those_who_fall_back_come_out_again_and_run() {
+        let (mut w, holders, wreckers, _) = held("squad");
+        no_grenade(&mut w, wreckers);
+        for unit in [holders, wreckers] {
+            toughen(&mut w, unit);
+        }
+        w.find_homes();
+        storm(&mut w, wreckers);
+        until(&mut w, 600, |w| raiders(w, wreckers) >= 3);
+        let units = alloc::vec![wreckers];
+        assert!(w.apply(PlayerId(1), &Action::FallBack { units }));
+        until(&mut w, 100, |w| raiders(w, wreckers) == 0);
+        until(&mut w, 600, |w| w.unit_is_idle(wreckers));
+        let home = w.refuge(PlayerId(1)).unwrap().at;
+        assert!(members(&w, wreckers).all(|e| (e.pos - home).length() < Fx::from_int(8)));
+    }
+
+    #[test]
     fn without_a_grenade_they_go_in_at_once() {
         let (mut w, holders, wreckers, _) = held("squad");
         no_grenade(&mut w, wreckers);

@@ -44,6 +44,13 @@ export const SKETCHES: Readonly<Record<OrderName, () => string>> = {
     '<g class="solid"><circle cx="100" cy="48" r="4"/><circle cx="112" cy="54" r="4"/><circle cx="101" cy="61" r="4"/></g>' +
     '<path class="way far" d="M124 50C146 42 166 38 196 36"/><path class="cross" d="m148 34 16 14m0-14-16 14"/>' +
     words(82, 59, keys.label("stop"), "end"),
+  back: () =>
+    '<g class="solid"><circle cx="56" cy="30" r="4"/><circle cx="67" cy="36" r="4"/><circle cx="57" cy="43" r="4"/></g>' +
+    '<path class="foe" d="M88 6h16l-8 13Z"/><path class="shot" d="M88 20 74 30M94 24 78 38"/>' +
+    '<path class="way" d="M64 50C72 72 100 82 146 82"/><path d="m140 76 8 6-8 6"/>' +
+    '<path class="wall" d="M10 97h204"/><g class="hand"><ellipse cx="172" cy="82" rx="20" ry="9"/></g>' +
+    last(40, `${keys.label("fallBack")}: at once`) +
+    last(58, `Shift+${keys.sign("fallBack")}: elsewhere`),
   trench: () =>
     '<path class="ditch" d="M22 62 88 40 152 58"/>' +
     `${ring(22, 62)}${ring(88, 40)}${ring(152, 58)}` +

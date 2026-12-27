@@ -105,6 +105,13 @@ export function createDebugApi(
     }),
     /** What the graphics card has of it at this moment, for any point. */
     smokeAt: (x: number, z: number) => view.readSmoke(x, z),
+    /** Where units fall back to, what is marked of that, and what is said above whom. */
+    fallBack: () => ({
+      refuge: player.back.refuge,
+      rings: view.refuge.shown,
+      signs: player.back.signs.shown,
+      words: player.back.signs.placed,
+    }),
     /** What the sign beside the mouse says, if there is one. */
     sign: () => player.sign,
     /** The order that is being drawn with the mouse, if there is one. */

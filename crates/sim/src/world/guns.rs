@@ -95,7 +95,7 @@ impl World {
                 && (e.pos - me.pos).length() < Fx::from_cm(UPON_US_CM)
                 && self.is_seen(unit.owner, e)
         };
-        unit.suppression >= SUPPRESSED || self.entities.iter().any(near)
+        unit.falls_back() || unit.suppression >= SUPPRESSED || self.entities.iter().any(near)
     }
 
     /// What someone is doing about their gun, and how far it is set up, from 0

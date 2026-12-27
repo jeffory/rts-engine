@@ -149,6 +149,12 @@ export const TEST_FILES = {
       { name: "Master", after_s: 20, hit_percent: 140 },
     ],
   }),
+  fall_back: JSON.stringify({
+    speed_percent: 130,
+    avoid_percent: 200,
+    from_edge_cm: 2000,
+    radius_cm: 1600,
+  }),
   movement: JSON.stringify({
     foot: {
       max_step_cm: 110,

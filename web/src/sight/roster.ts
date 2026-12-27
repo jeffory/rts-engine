@@ -62,7 +62,7 @@ export interface UnitState {
   seenAt: number;
 }
 
-export type Plight = "pinned" | "held" | "fire" | "dig" | "build" | "idle";
+export type Plight = "back" | "pinned" | "held" | "fire" | "dig" | "build" | "idle";
 
 /** How far that has come what a unit digs or builds. */
 export interface Progress {
@@ -278,6 +278,7 @@ export function nextKind(
 
 /** The one thing about a unit that matters most now. `works` is for those who dig or build. */
 export function plightOf(state: UnitState, works: boolean): Plight | undefined {
+  if (state.order === Order.FallBack) return "back";
   if (state.pinned) return "pinned";
   if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
@@ -289,6 +290,8 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
 
 export function doing(state: UnitState, progress?: Partial<Progress>): string {
   const where = state.inside ? " in a bunker" : "";
+  // Whatever else happens to them, this is what they do.
+  if (state.order === Order.FallBack) return "Falling back";
   if (state.pinned) return `Pinned down${where}`;
   if (state.order === Order.Hold) {
     const { waits = "" } = progress ?? {};

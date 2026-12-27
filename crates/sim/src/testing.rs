@@ -14,6 +14,8 @@ pub const SHIPPED: &str = concat!(
     include_str!("../../../data/works.json"),
     r#","experience":"#,
     include_str!("../../../data/experience.json"),
+    r#","fall_back":"#,
+    include_str!("../../../data/fall_back.json"),
     r#","maps":"#,
     include_str!("../../../data/maps.json"),
     "}"
@@ -156,6 +158,9 @@ pub const DATA: &str = r#"{
             "width_cm": 600, "depth_cm": 400, "height_cm": 300, "health": 400, "armour": 40,
             "build_s": 40
         }
+    },
+    "fall_back": {
+        "speed_percent": 130, "avoid_percent": 200, "from_edge_cm": 2000, "radius_cm": 1600
     },
     "works": {
         "low_wall": { "most_m": 60, "effort_percent": 100 },

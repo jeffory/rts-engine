@@ -61,6 +61,7 @@ function player(selected: number[]) {
     wallAt: (x) => (x >= HUT.left && x <= HUT.right ? 40 : Number.POSITIVE_INFINITY),
     garrisonAt: () => undefined,
     stop: () => {},
+    fallBack: (units, choose) => orders.push(choose ? "where to" : { back: units }),
     centre: () => {},
     claimed: () => false,
     busy: () => state.busy,
@@ -361,6 +362,15 @@ describe("guarding", () => {
     expect(some.orders).toMatchObject([{ guard: 4 }, { guard: 4 }]);
     expect(some.selection.units).toEqual([1]);
   });
+});
+
+test("Y has whoever is selected fall back, and with Shift asks where to", () => {
+  const { orders, key } = player([1, 2]);
+  key("KeyF");
+  key("KeyY");
+  key("KeyY", { shiftKey: true });
+  key("KeyY", { repeat: true });
+  expect(orders).toEqual([{ back: [1, 2] }, "where to"]);
 });
 
 test("Z chooses a place to fire at, and gives up an order that is being drawn", () => {

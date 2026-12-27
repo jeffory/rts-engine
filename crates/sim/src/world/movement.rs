@@ -91,8 +91,12 @@ impl World {
             let grid = self.grid(unit);
             let route = unit.route.and_then(|key| self.flows.view(key));
             let members: Vec<usize> = unit.members.iter().map(|&m| self.index_of(m)).collect();
-            let hurry_limit = route.and_then(|r| self.pace(&members, grid, r));
+            let runs = self.runs_back(unit);
+            let hurry_limit = route
+                .filter(|_| !unit.falls_back())
+                .and_then(|r| self.pace(&members, grid, r));
             let percent = match unit.suppression {
+                _ if runs => self.haste(),
                 _ if unit.pinned => PINNED_SPEED,
                 SUPPRESSED.. => SUPPRESSED_SPEED,
                 _ => 100,
@@ -117,7 +121,7 @@ impl World {
                     routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
                     pace: pace.or(beside).filter(|_| !dodges).unwrap_or(Fx::MAX),
-                    pinned: Some(unit).filter(|u| u.pinned && !staying),
+                    pinned: Some(unit).filter(|u| u.pinned && !staying && !runs),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
                     steers: kind.steers,

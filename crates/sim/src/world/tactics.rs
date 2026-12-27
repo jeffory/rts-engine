@@ -84,6 +84,13 @@ impl Unit {
         self.threats.iter().any(closer)
     }
 
+    /// Whether going this way leads right at a known enemy, and not only past one.
+    pub(super) fn runs_at_danger(&self, from: Vec2, ahead: Vec2) -> bool {
+        let one = Fx::from_int(1);
+        let at = |t: &Threat| (t.at - from).with_length(one).dot(ahead) > Fx::from_cm(40);
+        self.threats.iter().any(at)
+    }
+
     /// Where the enemy was that it knows of most recently.
     pub(super) fn last_threat(&self) -> Option<Vec2> {
         let last = self.threats.iter().max_by_key(|t| (t.seen, t.unit));

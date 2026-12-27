@@ -60,6 +60,7 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
         "Lay smoke that nobody sees or aims through. A drag turns it",
       ),
       row(key("stop"), "Stop"),
+      row(key("fallBack"), "Fall back to your edge of the map. Shift: choose where to"),
       row(
         [word("Hold"), ...key("range")],
         "How far the selected units can shoot. Over a picture or a button: what it is for",

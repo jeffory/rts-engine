@@ -307,6 +307,7 @@ impl World {
                 continue;
             }
             self.refresh_grid(i);
+            let falls_back = matches!(order, Order::FallBack { .. });
             let start = match order {
                 Order::Dig { .. } => self.begin_digging(i),
                 _ => self.position(i, false),
@@ -314,7 +315,7 @@ impl World {
             let grid = self.grid(&self.units[i]);
             let (mut waits, mut looks) = (false, false);
             let (to, offset) = match order {
-                Order::Move { to, offset, .. } => (to, offset),
+                Order::Move { to, offset, .. } | Order::FallBack { to, offset, .. } => (to, offset),
                 Order::FireAt { .. } | Order::Guard { .. } | Order::Throw { .. } => continue,
                 // Those inside fight from there.
                 Order::Attack { .. } if self.garrisoned(i).is_some() => continue,
@@ -361,6 +362,10 @@ impl World {
                 continue;
             };
             let end = grid.centre(route.1);
+            let route = match order {
+                Order::FallBack { .. } => self.way_back(i, route),
+                _ => route,
+            };
             self.units[i].post = middle + offset;
             let gun = self.gunner_of(i).is_some();
             let ahead = gun.then(|| self.still_ahead(i, middle, heading(start, middle)));
@@ -393,7 +398,7 @@ impl World {
                 let spot = Spot {
                     centre: middle + offset,
                     ahead: facing.unwrap_or_else(|| heading(start, middle)),
-                    ranks: facing.is_some(),
+                    ranks: facing.is_some() && !falls_back,
                     end,
                 };
                 let owner = self.units[i].owner;
@@ -697,6 +702,7 @@ impl World {
         let units = &self.units;
         self.flows
             .keep(|key| units.iter().any(|u| u.route == Some(key)));
+        self.forget_risks();
     }
 
     /// Where a unit is, or where its last order will take it.
@@ -725,7 +731,9 @@ impl World {
     /// Where an order of a player leads. For a trench that is its far end.
     pub(super) fn target(&self, owner: PlayerId, order: &Order) -> Option<Vec2> {
         match order {
-            Order::Move { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
+            Order::Move { to, offset, .. } | Order::FallBack { to, offset, .. } => {
+                Some(self.clamp_to_map(*to + *offset))
+            }
             Order::Attack { target } => self.known_place(owner, *target),
             Order::Guard { ward } => self.place_of(*ward),
             Order::Dig { trench } => {

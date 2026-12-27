@@ -17,6 +17,7 @@ pub mod crowd;
 pub mod data;
 pub mod effect;
 pub mod experience;
+pub mod fall_back;
 pub mod flow;
 pub mod fx;
 pub mod grenades;

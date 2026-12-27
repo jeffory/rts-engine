@@ -86,6 +86,8 @@ export interface CommandTarget extends FacingTarget {
   /** Sends units there, to do whatever makes sense. */
   send(units: number[], goal: Goal, how: How): void;
   stop(units: number[]): void;
+  /** Has them fall back, or lets the player `choose` where to. */
+  fallBack(units: number[], choose: boolean): void;
   /** How far away the structure at a point on the page is, or infinity. */
   wallAt(x: number, y: number): number;
   /** The unit inside the structure at a point on the page. */
@@ -454,6 +456,10 @@ export class CommandInput {
       return;
     } else if (wish === "stop" && this.#selection.size > 0) {
       this.#target.stop(this.#selection.units);
+    } else if (wish === "fallBack") {
+      this.#giveUp();
+      this.aim(undefined);
+      this.#target.fallBack(this.#selection.units, event.shiftKey);
     } else if (wish === "attack" || wish === "patrol" || wish === "guard") {
       this.#giveUp();
       this.#target.cancel();

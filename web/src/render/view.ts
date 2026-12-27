@@ -21,6 +21,7 @@ import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
 import { OverlayView } from "./overlay-view.ts";
+import { RefugeMarks } from "./refuge-marks.ts";
 import { rimAt } from "./rings.ts";
 import { SmokeView } from "./smoke-view.ts";
 import { StructureView } from "./structure-view.ts";
@@ -59,6 +60,8 @@ export class View {
   readonly smoke: SmokeView;
   /** What a click would throw where. */
   readonly throwPlan: ThrowMarks;
+  /** Where units fall back to. */
+  readonly refuge: RefugeMarks;
   readonly weakHits: WeakHits;
   readonly alarms: Alarms;
   readonly overlays: OverlayView;
@@ -118,6 +121,7 @@ export class View {
     this.smoke = new SmokeView(this.terrain.smoke, this.ground, kinds);
     this.throwPlan = new ThrowMarks(this.ground);
     this.danger = new DangerMarks(this.ground, player);
+    this.refuge = new RefugeMarks(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
@@ -143,6 +147,7 @@ export class View {
       this.mines.object,
       this.overlays.object,
       this.commands.object,
+      this.refuge.object,
       this.firing.object,
       this.aiming.object,
       this.weakHits.object,

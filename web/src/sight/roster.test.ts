@@ -79,7 +79,8 @@ function snapshot(
         kind |
         ((own + 1) << 8) |
         (role << 21) |
-        ((order >> 3) << 23) |
+        ((order & 16) << 16) |
+        (((order >> 3) & 1) << 23) |
         (flags << 24) |
         ((order & 7) << 29),
     ),
@@ -293,6 +294,9 @@ describe("what a unit is said to do", () => {
     // The player has to see it, whatever else happens to them.
     [{ order: Order.Hold, gun: Gun.settingUp, fear: 4 }, "Holding fire", "held"],
     [{ order: Order.Hold, fear: 90, flags: FLAG.pinned }, "Pinned down", "pinned"],
+    [{ order: Order.FallBack }, "Falling back", "back"],
+    [{ order: Order.FallBack, fear: 90, flags: FLAG.target }, "Falling back", "back"],
+    [{ order: Order.FallBack, flags: FLAG.inside }, "Falling back", "back"],
   ] as const)("%o", (how, words, plight) => {
     expect(doing(unit(how))).toBe(words);
     expect(plightOf(unit(how), true)).toBe(plight);

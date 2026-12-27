@@ -10,6 +10,7 @@ mod digging;
 mod driving;
 mod errand;
 mod experience;
+mod fall_back;
 mod fire_at;
 mod front;
 mod garrison;
@@ -41,6 +42,7 @@ mod wrecks;
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
+pub use fall_back::Refuge;
 pub use fire_at::{Firing, Landscape, Verdict};
 pub use front::way_towards;
 pub use garrison::Berth;
@@ -72,6 +74,7 @@ use combat::Shell;
 use driving::Gear;
 use errand::Errand;
 use experience::Experience;
+use fall_back::{Home, Retreats};
 use front::Front;
 use grenades::Away;
 use guard::Escort;
@@ -264,6 +267,17 @@ pub enum Order {
         /// It has done it, or has given up.
         over: bool,
     },
+    /// Leaves the fight. See `fall_back`.
+    FallBack {
+        /// Where the whole group goes, and this unit's place in it, from there.
+        to: Vec2,
+        offset: Vec2,
+        /// The way to look once there: to where it came from. Of length 1, or 0 if
+        /// it was there already.
+        facing: Vec2,
+        /// It is not the edge of the map, but a place that the player chose.
+        chosen: bool,
+    },
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -365,6 +379,9 @@ pub struct World {
     shells: Vec<Shell>,
     throws: Added<Throws>,
     smoke: Added<Smoke>,
+    /// Where the sides fall back to. That follows from how the battle began.
+    homes: Unhashed<Vec<Home>>,
+    retreats: Added<Retreats>,
     /// What happened in the last tick.
     events: Vec<Event>,
 }
@@ -407,6 +424,8 @@ impl World {
             shells: Vec::new(),
             throws: Added(None),
             smoke: Added(None),
+            homes: Unhashed(Vec::new()),
+            retreats: Added(None),
             events: Vec::new(),
         }
     }
@@ -644,6 +663,11 @@ impl World {
                 let units = self.obeying(player, units);
                 self.order_throw(Load::Grenade, &units, at, None, *queue)
             }
+            Action::FallBack { units } => {
+                let units = self.obeying(player, units);
+                self.order_fall_back(player, &units)
+            }
+            Action::FallBackTo { at_cm } => self.choose_refuge(player, *at_cm),
             Action::Stop { units } => {
                 let units = self.obeying(player, units);
                 for &unit in &units {
@@ -815,6 +839,7 @@ impl World {
             self.order_move(&[unit], to, None, false, true, false);
         }
         self.look_at_everybody();
+        self.find_homes();
         true
     }
 
@@ -849,7 +874,9 @@ impl World {
             grid.update(&self.terrain);
         }
         self.cover.update(&self.terrain);
-        let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
+        self.watch_ways_back();
+        let finished = self.work_out_ways(CELLS_PER_TICK);
+        self.start_measuring_again(&finished);
         self.check_routes(&finished);
         self.watch_fronts();
         self.think();
@@ -892,7 +919,7 @@ impl World {
             if !self.seeks_ways() {
                 break;
             }
-            let finished = self.flows.work(&self.grids, CELLS_PER_TICK);
+            let finished = self.work_out_ways(CELLS_PER_TICK);
             self.check_routes(&finished);
         }
     }

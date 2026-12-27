@@ -27,12 +27,51 @@ pub const LONGEST_STEP: i32 = RING as i32 / FINENESS - 1;
 /// Movement class and destination.
 pub type FieldKey = (ClassId, Cell);
 
+/// What a field is worked out on.
+#[derive(Clone, Copy)]
+pub struct Ground<'a> {
+    pub grid: &'a NavGrid,
+    /// How much dearer each cell is because of the enemy, in sixteenths. Empty if
+    /// nobody minds.
+    pub risk: &'a [u8],
+    /// Goes up whenever one of the two is another one.
+    pub changes: u32,
+}
+
+impl Ground<'_> {
+    fn cost(&self, cell: Cell) -> i32 {
+        let cost = self.grid.cost(cell);
+        match self.risk.get(cell as usize) {
+            None | Some(0) => cost,
+            Some(&risk) => {
+                (cost + cost * i32::from(risk) / 16).min(LONGEST_STEP - self.grid.climb_cost())
+            }
+        }
+    }
+}
+
+/// Where the ground is found that goes with the first part of a `FieldKey`.
+pub trait Grounds {
+    fn ground(&self, class: ClassId) -> Ground<'_>;
+}
+
+impl<T: AsRef<[NavGrid]> + ?Sized> Grounds for T {
+    fn ground(&self, class: ClassId) -> Ground<'_> {
+        let grid = &self.as_ref()[usize::from(class)];
+        Ground {
+            grid,
+            risk: &[],
+            changes: grid.changes(),
+        }
+    }
+}
+
 #[derive(Clone, Hash, Debug)]
 struct Field {
     key: FieldKey,
     /// Empty until the first build is complete.
     time: Vec<u32>,
-    /// `NavGrid::changes` when the build behind `time` began.
+    /// `Ground::changes` when the build behind `time` began.
     built_for: u32,
 }
 
@@ -104,20 +143,20 @@ impl Flows {
     }
 
     /// Does one tick's work. Returns the fields that were finished.
-    pub fn work(&mut self, grids: &[NavGrid], mut budget: u32) -> Vec<FieldKey> {
+    pub fn work(&mut self, grounds: &(impl Grounds + ?Sized), mut budget: u32) -> Vec<FieldKey> {
         let mut finished = Vec::new();
         while budget > 0 {
             let key = match self.build.key {
                 Some(key) => key,
                 None => {
-                    let Some(key) = self.most_urgent(grids) else {
+                    let Some(key) = self.most_urgent(grounds) else {
                         break;
                     };
-                    self.build.start(key, &grids[usize::from(key.0)]);
+                    self.build.start(key, grounds.ground(key.0));
                     key
                 }
             };
-            budget = self.build.expand(&grids[usize::from(key.0)], budget);
+            budget = self.build.expand(grounds.ground(key.0), budget);
             if self.build.waiting == 0 {
                 if let Some(field) = self.fields.iter_mut().find(|f| f.key == key) {
                     core::mem::swap(&mut field.time, &mut self.build.time);
@@ -136,8 +175,8 @@ impl Flows {
     }
 
     /// Fields that were never finished come first, then the most outdated.
-    fn most_urgent(&self, grids: &[NavGrid]) -> Option<FieldKey> {
-        let outdated = |f: &&Field| f.built_for != grids[usize::from(f.key.0)].changes();
+    fn most_urgent(&self, grounds: &(impl Grounds + ?Sized)) -> Option<FieldKey> {
+        let outdated = |f: &&Field| f.built_for != grounds.ground(f.key.0).changes;
         let fields = self.fields.iter().filter(outdated);
         fields.min_by_key(|f| f.built_for).map(|f| f.key)
     }
@@ -212,13 +251,13 @@ impl Build {
         }
     }
 
-    fn start(&mut self, key: FieldKey, grid: &NavGrid) {
-        let cells = (grid.size() * grid.size()) as usize;
+    fn start(&mut self, key: FieldKey, ground: Ground) {
+        let cells = (ground.grid.size() * ground.grid.size()) as usize;
         self.time.clear();
         self.time.resize(cells, UNREACHED);
         self.key = Some(key);
         self.now = 0;
-        self.built_for = grid.changes();
+        self.built_for = ground.changes;
         self.time[key.1 as usize] = 0;
         self.queue[0].push(key.1);
         self.waiting = 1;
@@ -226,7 +265,8 @@ impl Build {
 
     /// Settles cells in order of time until the budget or the map runs out.
     /// Returns what is left of the budget.
-    fn expand(&mut self, grid: &NavGrid, mut budget: u32) -> u32 {
+    fn expand(&mut self, ground: Ground, mut budget: u32) -> u32 {
+        let grid = ground.grid;
         while self.waiting > 0 && budget > 0 {
             let Some(cell) = self.queue[self.now as usize % RING].pop() else {
                 self.now += 1;
@@ -246,7 +286,7 @@ impl Build {
                 if self.time[next as usize] <= self.now {
                     continue;
                 }
-                let time = self.arrival(grid, next);
+                let time = self.arrival(ground, next);
                 if time < self.time[next as usize] {
                     self.time[next as usize] = time;
                     self.queue[time as usize % RING].push(next);
@@ -261,7 +301,8 @@ impl Build {
     }
 
     /// When the wave gets to a cell, from the settled cells beside it.
-    fn arrival(&self, grid: &NavGrid, cell: Cell) -> u32 {
+    fn arrival(&self, ground: Ground, cell: Cell) -> u32 {
+        let grid = ground.grid;
         let links = grid.links(cell);
         let from = |side: usize| {
             if links & (1 << side) == 0 {
@@ -276,7 +317,7 @@ impl Build {
         };
         let (a, b) = (from(0).min(from(2)), from(1).min(from(3)));
         let (first, second) = (a.min(b), a.max(b));
-        let step = (grid.cost(cell) * FINENESS) as u32;
+        let step = (ground.cost(cell) * FINENESS) as u32;
         let apart = second - first;
         if apart >= step {
             return first + step;

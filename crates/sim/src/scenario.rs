@@ -262,6 +262,7 @@ impl Scenario {
             }
         }
         world.expect(arrivals);
+        world.find_homes();
         if let Some(hold) = &self.hold {
             world.begin_battle(hold);
         }

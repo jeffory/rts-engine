@@ -92,7 +92,8 @@ const pace = new Pace(sim);
 const { volume } = sound;
 const pages = new Pages({ view, sim, player, battle, volume, camera, sight: page });
 const corner = make("div", "corner", pace.mark.speed, volumeMark(volume), pages.mark);
-page.prepend(lastSeen.element, levelWords.element, pace.mark.pause);
+const squadSigns = player.back.signs.element;
+page.prepend(lastSeen.element, squadSigns, levelWords.element, pace.mark.pause);
 const cards = new Cards({
   surface,
   info: () => sim.info,
@@ -134,6 +135,7 @@ function draw(now: number): void {
   const { newest } = sim.playback;
   const kinds = sim.info?.unit_kinds ?? [];
   lastSeen.update(newest?.marks ?? [], newest?.tick ?? 0, kinds, (...at) => view.onPage(...at));
+  player.back.place();
   levelWords.look(newest, player.roster.units, sim.info?.levels ?? [], view);
   levelWords.frame(seconds, frame, view);
   minimap.frame(now);

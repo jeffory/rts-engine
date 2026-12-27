@@ -34,6 +34,7 @@ const HOLD_MS = 400;
 const FEWEST = 3;
 
 export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
+  back: "back",
   pinned: "pinned",
   held: "stop",
   fire: "fire",
@@ -42,10 +43,14 @@ export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
   idle: "idle",
 };
 /** The worst first. */
-const ORDER_OF_PLIGHTS: readonly Plight[] = ["pinned", "held", "fire", "dig", "build", "idle"];
+const ORDER_OF_PLIGHTS: readonly Plight[] = [
+  ...(["pinned", "back", "held", "fire"] as const),
+  ...(["dig", "build", "idle"] as const),
+];
 
 /** After how many of them there are. */
 const STATES: Readonly<Record<Plight, string>> = {
+  back: "falling back",
   pinned: "pinned down",
   held: "holding fire",
   fire: "under fire",
@@ -59,7 +64,8 @@ export interface BenchActions {
   remove(units: number[]): void;
   /** Brings units into view. */
   centre(units: number[]): void;
-  order(order: OrderName): void;
+  /** `other` is whether Shift is down. */
+  order(order: OrderName, other: boolean): void;
 }
 
 type Known = Pick<BattleInfo, "unit_kinds" | "levels">;
@@ -309,6 +315,11 @@ export class Bench {
 
   set using(tool: OrderName | undefined) {
     this.#orders.using = tool;
+  }
+
+  /** The order whose button the mouse rests on. */
+  get pointed(): OrderName | undefined {
+    return this.#panel.hidden ? undefined : this.#orders.pointed;
   }
 
   /** How long those of the selected units who have any have to wait for the next. */

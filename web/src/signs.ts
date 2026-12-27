@@ -3,6 +3,7 @@
 import type { Deed } from "./deeds.ts";
 import { type IconName, icon } from "./icons.ts";
 import type { Spot } from "./input/right-button.ts";
+import { keys } from "./keys.ts";
 import { make, show } from "./sight/dom.ts";
 import { type Firing, isAllowed } from "./sim/firing.ts";
 import type { UnitKind } from "./sim/module.ts";
@@ -12,7 +13,7 @@ import { label, whyNoThrow, whyNot } from "./words.ts";
 import { type Hint, put } from "./worksites.ts";
 
 export interface Sign extends Hint {
-  says: Deed["does"] | Load | "no-way" | "hold-fire";
+  says: Deed["does"] | Load | "fall-back" | "no-way" | "hold-fire";
   /** How well they can hurt the enemy, and the picture for that. */
   harm?: Harm | undefined;
   effect?: IconName | undefined;
@@ -88,6 +89,12 @@ export function throwSign(what: Load, plan: ThrowPlan, pressed: boolean): Sign {
   if (plan.ready !== "ready") return { says: "no-way", picture, words: whyNoThrow(what, plan) };
   const words = what === "grenade" ? "" : pressed ? "Let go" : "Drag to turn";
   return { says: what, picture, words };
+}
+
+/** What a click does that chooses where units fall back to. */
+export function refugeSign(chosen: boolean): Sign {
+  const edge = chosen ? `. Shift+${keys.sign("fallBack")}: to the edge again` : "";
+  return { says: "fall-back", picture: "back", words: `Fall back to here${edge}` };
 }
 
 export class SignPost {

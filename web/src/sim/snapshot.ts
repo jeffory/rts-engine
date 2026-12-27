@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 22;
+export const SNAPSHOT_VERSION = 23;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -15,8 +15,8 @@ export const kindIn = (packed: number): number => packed & 0xff;
 export const isCompanion = (packed: number): boolean => (packed & 0xff00) !== 0;
 export const ownKindIn = (packed: number): number =>
   isCompanion(packed) ? ((packed >>> 8) & 0xff) - 1 : kindIn(packed);
-/** The two bits above it are the role, and the next one belongs to the order. */
-export const ownerIn = (packed: number): number => (packed >>> 16) & 0x1f;
+/** The bit above it and the last one of these eight belong to the order, those between are the role. */
+export const ownerIn = (packed: number): number => (packed >>> 16) & 0xf;
 /** What somebody does who clears a structure. */
 export const Role = {
   None: 0,
@@ -56,6 +56,7 @@ export const Order = {
   LayWire: 13,
   LayMines: 14,
   Grenade: 15,
+  FallBack: 16,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */
@@ -64,9 +65,9 @@ export const isWork = (order: Order | undefined): boolean =>
 /** The same for what is laid along a line, which has the signs and sounds of digging. */
 export const isLaying = (order: Order | undefined): boolean =>
   order === Order.LayWall || order === Order.LayWire || order === Order.LayMines;
-/** Its highest bit had no more room beside the others. */
+/** Its two highest bits had no more room beside the others. */
 export const orderIn = (packed: number): Order =>
-  ((packed >>> 29) | ((packed >>> 20) & 8)) as Order;
+  ((packed >>> 29) | ((packed >>> 20) & 8) | ((packed >>> 16) & 16)) as Order;
 
 /** What one entry of the `state` column holds. The first two are in percent. */
 export const healthIn = (state: number): number => state & 0x7f;

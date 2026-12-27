@@ -101,6 +101,18 @@ pub enum Action {
         #[serde(default)]
         queue: bool,
     },
+    /// Leaves the fight and goes to a place on its own side of the map, at the edge
+    /// of it unless the player has chosen another one. This replaces all other
+    /// orders.
+    FallBack {
+        units: Vec<UnitId>,
+    },
+    /// Chooses the place that the player's units fall back to from now on. Without
+    /// one that is the edge of the map again.
+    FallBackTo {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_cm: Option<[i32; 2]>,
+    },
     Stop {
         units: Vec<UnitId>,
     },
@@ -295,6 +307,18 @@ mod tests {
         let plain = r#"{"smoke":{"units":[2],"at_cm":[100,-200],"queue":false}}"#;
         let action: Action = serde_json::from_str(&plain.replace(r#","queue":false"#, "")).unwrap();
         assert_eq!(serde_json::to_string(&action).unwrap(), plain);
+    }
+
+    #[test]
+    fn falling_back_is_written_down_with_a_place_only_if_there_is_one() {
+        for json in [
+            r#"{"fall_back":{"units":[2]}}"#,
+            r#"{"fall_back_to":{"at_cm":[100,-200]}}"#,
+            r#"{"fall_back_to":{}}"#,
+        ] {
+            let action: Action = serde_json::from_str(json).unwrap();
+            assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        }
     }
 
     #[test]

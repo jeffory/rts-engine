@@ -264,6 +264,7 @@ impl World {
                 // They keep it for that.
                 || self.is_to_throw(Load::Grenade, unit)
                 || self.is_to_clear(unit)
+                || self.units[unit].falls_back()
             {
                 continue;
             }
@@ -842,6 +843,63 @@ mod tests {
             assert_eq!(thrown(&w), None);
         }
         assert!(health(&w, theirs) < 300);
+    }
+
+    /// They do not shoot either.
+    #[test]
+    fn those_who_fall_back_throw_only_if_they_are_told_to() {
+        let retreat = || {
+            let mut w = throwing_range();
+            let mine = spawn(&mut w, 0, "throwers", [6_000, 6_000]);
+            let theirs = spawn(&mut w, 1, "squad", [6_000, 4_300]);
+            w.find_homes();
+            disarm(&mut w, theirs);
+            let units = vec![mine];
+            assert!(w.apply(ME, &Action::FallBack { units }));
+            (w, mine, theirs)
+        };
+        let (mut w, mine, theirs) = retreat();
+        for _ in 0..40 {
+            pin(&mut w, theirs);
+            w.step();
+            assert_eq!(thrown(&w), None);
+        }
+        assert!(w.falls_back(mine));
+        let (mut w, mine, _) = retreat();
+        assert!(throw(&mut w, &[mine], [6_000, 4_300], false));
+        assert!(wait_for_throw(&mut w, 5).is_some());
+        assert!(w.falls_back(mine), "they run on");
+    }
+
+    /// Under fire that would pin anybody else.
+    #[test]
+    fn those_who_fall_back_run_from_one_on_their_way_and_go_on() {
+        let retreat = |throws: bool| {
+            let mut w = throwing_range();
+            let mine = spawn(&mut w, 0, "throwers", [6_000, 5_600]);
+            let theirs = spawn(&mut w, 1, "squad", [6_000, 4_300]);
+            w.find_homes();
+            disarm(&mut w, mine);
+            disarm(&mut w, theirs);
+            pin(&mut w, theirs);
+            let units = vec![theirs];
+            assert!(w.apply(PlayerId(1), &Action::FallBack { units }));
+            assert!(!throws || throw(&mut w, &[mine], [6_000, 3_300], false));
+            let mut dodged = 0;
+            for _ in 0..100 {
+                w.units[usize::from(theirs.0)].suppression = 1_000;
+                w.step();
+                dodged = dodged.max(members(&w, theirs).filter(|e| e.is_dodging()).count());
+            }
+            assert!(w.falls_back(theirs));
+            (dodged, health(&w, theirs), middle(&w, theirs).z)
+        };
+        let (_, all, far) = retreat(false);
+        let (dodged, left, z) = retreat(true);
+        assert!(dodged > 0, "it lands beside them");
+        assert!(left >= all - 60, "{left} of {all}");
+        assert!(z < Fx::from_int(30), "past it");
+        assert!(z - far < Fx::from_int(12), "{z:?} and {far:?}");
     }
 
     #[test]

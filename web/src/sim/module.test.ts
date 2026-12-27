@@ -6,6 +6,7 @@ import { decodeBattle } from "./battle.ts";
 import { decodeFirings } from "./firing.ts";
 import { decodeMines } from "./mines.ts";
 import { joinData, SimModule } from "./module.ts";
+import { decodeRefuge } from "./refuge.ts";
 import { decodeRoutes } from "./routes.ts";
 import {
   type BattleEvent,
@@ -447,6 +448,28 @@ describe("SimModule", () => {
     // The rifles of the test data reach 50 metres.
     expect(Math.abs(Math.hypot(x - 10, z - 20) - 50)).toBeLessThan(3);
     expect(route?.points.at(-1)).toEqual([90, 30]);
+  });
+
+  test("the page is told who falls back, and where to", async () => {
+    const sim = await loaded();
+    const refuge = () => decodeRefuge(sim.query({ refuge: { player: 1 } }));
+    const edge = refuge()?.edge ?? { x: 0, z: 0 };
+    expect(refuge()).toEqual({ ...edge, radius: 16, edge, chosen: false });
+    const inside = Math.min(edge.x, edge.z, 128 - edge.x, 128 - edge.z);
+    expect(Math.abs(inside - 20)).toBeLessThan(1);
+    sim.command(1, { fall_back_to: { at_cm: [6000, 3000] } });
+    sim.command(1, { fall_back: { units: [1] } });
+    sim.step(1);
+    expect(refuge()).toMatchObject({ edge, chosen: true });
+    const { packed } = decodeSnapshot(sim.snapshot());
+    expect([orderIn(packed[1] ?? 0), ownerIn(packed[1] ?? 0)]).toEqual([Order.FallBack, 1]);
+    const [route] = decodeRoutes(sim.query({ routes: { units: [1] } }));
+    const [x = 0, z = 0] = route?.points.at(-1) ?? [];
+    expect(Math.hypot(x - 60, z - 30)).toBeLessThan(3);
+    sim.command(1, { fall_back_to: {} });
+    sim.step(1);
+    expect(refuge()?.chosen).toBe(false);
+    expect(decodeRefuge(sim.query({ refuge: { player: 7 } }))).toBeUndefined();
   });
 
   test("the page is told of a patrol and of whom somebody guards", async () => {

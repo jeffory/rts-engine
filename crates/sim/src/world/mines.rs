@@ -8,9 +8,11 @@
 
 use super::combat::Harm;
 use super::digging::cell_at;
+use super::fall_back::is_way_back;
 use super::{Entity, Unit, World};
 use crate::command::PlayerId;
 use crate::data::UnitKindId;
+use crate::flow::FieldKey;
 use crate::fx::{Fx, Vec2};
 use crate::nav::{ClassId, NavGrid};
 use crate::terrain::Terrain;
@@ -138,11 +140,14 @@ impl World {
 
     /// One for each class, as the units of a player use them.
     pub(crate) fn grids_of(&self, player: PlayerId) -> &[NavGrid] {
-        let count = self.data.classes().len();
+        &self.grids[self.first_grid_of(player)..][..self.data.classes().len()]
+    }
+
+    /// Where the grids of a player begin among all of them.
+    pub(super) fn first_grid_of(&self, player: PlayerId) -> usize {
         let wary = self.mines.0.iter().flat_map(|field| &field.wary);
         let place = wary.zip(1..).find(|&(&side, _)| side == player);
-        let first = place.map_or(0, |(_, k)| k * count);
-        &self.grids[first..first + count]
+        place.map_or(0, |(_, k)| k * self.data.classes().len())
     }
 
     /// The grid that a unit uses.
@@ -325,13 +330,15 @@ impl World {
         let place = field.wary.len() - 1;
         for unit in 0..self.units.len() {
             let Unit { owner, kind, .. } = self.units[unit];
-            let Some(old) = self.units[unit].route.filter(|_| owner == side) else {
+            let moves = |route: &FieldKey| owner == side && !is_way_back(*route);
+            let Some(old) = self.units[unit].route.filter(moves) else {
                 continue;
             };
             let new = (self.grid_id(owner, kind), old.1);
             self.flows.copy(old, new);
             self.units[unit].route = Some(new);
         }
+        self.move_risk(side);
         place
     }
 }

@@ -33,10 +33,11 @@ pub fn way_towards(to_cm: [i32; 2], towards_cm: Option<[i32; 2]>) -> Option<Vec2
 
 impl Front {
     pub(super) fn of(order: &Order) -> Option<Front> {
-        let Order::Move { facing, .. } = order else {
-            return None;
+        let way = match order {
+            Order::Move { facing, .. } => facing.0?,
+            Order::FallBack { facing, .. } => Some(*facing).filter(|&way| way != Vec2::ZERO)?,
+            _ => return None,
         };
-        let way = facing.0?;
         let quiet_from = 0;
         Some(Front { way, quiet_from })
     }

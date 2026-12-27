@@ -122,6 +122,10 @@ pub enum Query {
     /// For each of these units that has any: its number, the ticks until it can
     /// throw it again, and how many it waits in all.
     ThrowWaits { what: Load, units: Vec<UnitId> },
+    /// Where a player's units fall back to: x and z of that place and of the one at
+    /// their edge of the map, how big it is, and 1 if the player chose it, or 0.
+    /// Nothing if they cannot.
+    Refuge { player: PlayerId },
     /// Where at least one of these units can get to: a bit for each cell of the
     /// ground, row by row, beginning with the lowest bit of each word.
     OpenTo { units: Vec<UnitId> },
@@ -306,6 +310,14 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             let units = units.iter().copied().filter(|&unit| owns(unit));
             for (unit, ticks, all) in world.throw_waits(*what, units) {
                 out.extend([i32::from(unit.0), ticks as i32, all as i32]);
+            }
+        }
+        Query::Refuge { player } => {
+            let own = view.is_none_or(|v| v.player() == *player);
+            if let Some(refuge) = world.refuge(*player).filter(|_| own) {
+                out.extend(refuge.at.to_cm());
+                out.extend(refuge.edge.to_cm());
+                out.extend([refuge.radius.to_cm(), refuge.chosen.into()]);
             }
         }
         Query::OpenTo { units } => {

@@ -13,6 +13,7 @@ import {
   type Sent,
   type Under,
 } from "./deeds.ts";
+import { FallBack } from "./fall-back.ts";
 import { type Aim, CommandInput, type Goal, type How } from "./input/command-input.ts";
 import type { Ground } from "./input/facing.ts";
 import { FireTool } from "./input/fire-tool.ts";
@@ -37,7 +38,15 @@ import {
   type Progress,
   Roster,
 } from "./sight/roster.ts";
-import { fireSign, guardSign, type Sign, SignPost, signOf, throwSign } from "./signs.ts";
+import {
+  fireSign,
+  guardSign,
+  refugeSign,
+  type Sign,
+  SignPost,
+  signOf,
+  throwSign,
+} from "./signs.ts";
 import type { SimClient } from "./sim/client.ts";
 import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
@@ -152,6 +161,7 @@ export class Player {
   readonly smoke: Throwing;
   readonly grenades: Throwing;
   readonly clouds: Clouds;
+  readonly back: FallBack;
   readonly overlays: Overlays;
   readonly cover: CoverPreview;
   readonly ranges: Ranges;
@@ -173,7 +183,7 @@ export class Player {
       select: (units) => this.selection.replace(units),
       remove: (units) => this.selection.remove(units),
       centre: (units) => this.#centre(units),
-      order: (order) => this.#use(order),
+      order: (order, other) => this.#use(order, other),
     },
     this.#menu.element,
   );
@@ -270,6 +280,7 @@ export class Player {
     this.smoke = throwing("smoke", ({ smoke }) => smoke);
     this.grenades = throwing("grenade", ({ grenades }) => grenades !== null);
     this.clouds = new Clouds(sim, (clouds, tick) => view.smoke.told(clouds, tick));
+    this.back = new FallBack(view, sim, surface, PLAYER, (action) => this.#order(action));
     this.overlays = new Overlays(view, sim, () => this.selection.units[0]);
     this.cover = new CoverPreview(view, sim, PLAYER);
     this.#outlook = new Outlook((query) => sim.call("query", query));
@@ -296,6 +307,7 @@ export class Player {
           return at && this.structures.at(at.x, at.z)?.garrison;
         },
         stop: (units) => this.#order({ stop: { units } }),
+        fallBack: (units, choose) => this.#fallBack(units, choose),
         centre: (units) => this.#centre(units),
         claimed: () => this.sandbox?.active === true,
         busy: () => this.#busy(),
@@ -353,6 +365,7 @@ export class Player {
     this.smoke.reset();
     this.grenades.reset();
     this.clouds.reset();
+    this.back.reset();
     this.roster.clear();
     // The first units may have come before the news that the battle has begun.
     this.#checked = undefined;
@@ -429,6 +442,8 @@ export class Player {
     const thrown = this.#throwing;
     const enemies = thrown?.tool.plan ? this.#enemies.in(newest) : NOBODY;
     this.#view.throwPlan.show(thrown?.what ?? "smoke", thrown?.tool.plan, enemies);
+    this.back.pointed = this.#bench.pointed === "back";
+    this.back.frame(now, this.roster.units.values());
     const goal = this.#busy() ? undefined : this.#input.goal;
     const { units } = this.selection;
     this.#guards = goal?.aim === "guard";
@@ -498,14 +513,20 @@ export class Player {
     if (this.trenches.tool.active) return "trench";
     if (this.fire.active) return "fire";
     if (this.#throwing) return this.#throwing.what;
+    if (this.back.tool.active) return "back";
     return this.structures.tool.active || this.#menu.active ? "structure" : undefined;
   }
 
   /** What the buttons do. The one of the tool in use puts it away. */
-  #use(order: OrderName): void {
+  #use(order: OrderName, other: boolean): void {
     const used = this.#tool === order;
     if (order === "stop") {
       this.#order({ stop: { units: this.selection.units } });
+      return;
+    }
+    if (order === "back" && (other || !used)) {
+      this.#input.aim(undefined);
+      this.#fallBack(this.selection.units, other);
       return;
     }
     this.#putAway();
@@ -600,11 +621,21 @@ export class Player {
     return this.#throws.find(({ tool }) => tool.active);
   }
 
+  /** Has units fall back, or lets the player `choose` where to. The second time it is the edge. */
+  #fallBack(units: number[], choose: boolean): void {
+    const chooses = this.back.tool.active;
+    this.#putAway();
+    if (!this.back.refuge || (!choose && units.length === 0)) this.refused();
+    else if (!choose) this.#order({ fall_back: { units } });
+    else if (chooses) this.back.toEdge();
+    else this.back.tool.start();
+  }
+
   /** Puts the tool in use away. Returns false if there is none. */
   #putAway(): boolean {
-    const { trenches, structures, fire, sandbox } = this;
-    const thrown = this.#throwing?.tool;
-    const tools = [trenches.tool, structures.tool, fire, thrown, sandbox, this.#menu];
+    const { trenches, structures, fire, back, sandbox } = this;
+    const placing = [trenches.tool, structures.tool, fire, this.#throwing?.tool, back.tool];
+    const tools = [...placing, sandbox, this.#menu];
     const inUse = tools.filter((tool) => tool?.active);
     for (const tool of inUse) tool?.stop();
     return inUse.length > 0;
@@ -683,11 +714,15 @@ export class Player {
     const { pointer } = this.#input;
     const [deed] = this.#deeds;
     const { what, tool } = this.#throwing ?? {};
-    if (deed?.does === "fire-at" || tool) {
+    const chooses = this.back.tool.active;
+    if (deed?.does === "fire-at" || tool || chooses) {
       const kinds = this.#sim.info?.unit_kinds ?? [];
-      const sign = tool
-        ? tool.plan && what && throwSign(what, tool.plan, tool.pressed)
-        : fireSign(this.fire.aim?.firings ?? [], kinds);
+      const refuge = chooses && this.back.tool.at && refugeSign(this.back.refuge?.chosen === true);
+      const sign = chooses
+        ? refuge || undefined
+        : tool
+          ? tool.plan && what && throwSign(what, tool.plan, tool.pressed)
+          : fireSign(this.fire.aim?.firings ?? [], kinds);
       this.#job = undefined;
       this.#badges.hint(undefined, pointer);
       this.#signs.frame(sign, pointer);
@@ -776,8 +811,9 @@ export class Player {
 
   /** Whether the mouse is in use for something other than orders. */
   #busy(): boolean {
-    const { trenches, structures, fire, sandbox } = this;
-    const tools = [trenches.tool, structures.tool, fire, this.#throwing?.tool, sandbox];
+    const { trenches, structures, fire, back, sandbox } = this;
+    const thrown = this.#throwing?.tool;
+    const tools = [trenches.tool, structures.tool, fire, thrown, back.tool, sandbox];
     return tools.some((tool) => tool?.active);
   }
 

@@ -40,6 +40,7 @@ const TABLE = {
   fire: { name: "Fire or grenade at a place", key: "KeyZ" },
   smoke: { name: "Lay smoke", key: "KeyR" },
   stop: { name: "Stop", key: "KeyX" },
+  fallBack: { name: "Fall back", key: "KeyY" },
   range: { name: "Show how far they shoot", key: "KeyV" },
   health: { name: "Show everybody’s health", key: "KeyH" },
   army: { name: "All who fight", key: "KeyG" },

@@ -4,6 +4,7 @@ use crate::TICK_RATE;
 use crate::armour::Armour;
 use crate::clears::{ClearsDef, ClearsKind};
 use crate::experience::{Lessons, LessonsDef};
+use crate::fall_back::{FallBack, FallBackDef};
 use crate::fx::{Fx, Turn};
 use crate::grenades::{GrenadesDef, GrenadesKind};
 use crate::hash::{Added, Unhashed};
@@ -34,6 +35,8 @@ struct Files {
     works: Works,
     /// Without this nobody ever gets any better.
     experience: Option<LessonsDef>,
+    /// Without this nobody can fall back.
+    fall_back: Option<FallBackDef>,
     #[serde(default)]
     maps: BTreeMap<String, MapDef>,
 }
@@ -300,6 +303,7 @@ pub struct GameData {
     /// What mines go off with, if there are any.
     mine: Unhashed<Option<WeaponId>>,
     lessons: Unhashed<Lessons>,
+    fall_back: Unhashed<Option<FallBack>>,
 }
 
 impl GameData {
@@ -491,6 +495,7 @@ impl GameData {
             check_companion(unit, &units)?;
         }
         let lessons = files.experience.map(Lessons::new).transpose()?;
+        let fall_back = files.fall_back.map(FallBack::new).transpose()?;
         Ok(GameData {
             units,
             classes,
@@ -500,6 +505,7 @@ impl GameData {
             works: Unhashed(files.works),
             mine: Unhashed(mine),
             lessons: Unhashed(lessons.unwrap_or_default()),
+            fall_back: Unhashed(fall_back),
         })
     }
 
@@ -532,6 +538,10 @@ impl GameData {
 
     pub fn lessons(&self) -> &Lessons {
         &self.lessons.0
+    }
+
+    pub fn fall_back(&self) -> Option<&FallBack> {
+        self.fall_back.0.as_ref()
     }
 
     pub fn line_work(&self, kind: LineKind) -> Option<&LineWork> {

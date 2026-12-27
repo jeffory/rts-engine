@@ -277,7 +277,8 @@ impl World {
 
     fn look_for_target(&mut self, i: usize) {
         let me = &self.entities[i];
-        let Some(weapon) = self.weapon_of(me).filter(|_| !me.is_working()) else {
+        let busy = me.is_working() || self.only_runs(me);
+        let Some(weapon) = self.weapon_of(me).filter(|_| !busy) else {
             self.entities[i].target = None;
             return;
         };
@@ -908,11 +909,14 @@ impl World {
     }
 
     fn calm_down(&mut self) {
-        for unit in &mut self.units {
+        let runs = |unit: &super::Unit| self.runs_back(unit);
+        let running: Vec<bool> = self.units.iter().map(runs).collect();
+        for (unit, runs) in self.units.iter_mut().zip(running) {
             let under_fire = unit.fired_on + UNDER_FIRE_TICKS > self.tick && unit.fired_on > 0;
             let calmer = if under_fire { CALM_UNDER_FIRE } else { CALM };
             unit.suppression = (unit.suppression - calmer).max(0);
-            unit.pinned = unit.suppression >= if unit.pinned { UNPINNED } else { PINNED };
+            let most = if unit.pinned { UNPINNED } else { PINNED };
+            unit.pinned = unit.suppression >= most && !runs;
         }
     }
 

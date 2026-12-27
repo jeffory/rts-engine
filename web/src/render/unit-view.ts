@@ -16,6 +16,8 @@ import {
   isSuppressed,
   isWorking,
   kindIn,
+  Order,
+  orderIn,
   ownerIn,
   ownKindIn,
   weaponIn,
@@ -677,7 +679,8 @@ function situation(
   return {
     heading,
     aim,
-    suppressed: isSuppressed(packed),
+    // Whoever falls back runs, however much is shot at them.
+    suppressed: isSuppressed(packed) && orderIn(packed) !== Order.FallBack,
     pinned: isPinned(packed),
     working: isWorking(packed),
     dugIn: field.dugAt(x, z) > DUG_IN_M,

@@ -961,6 +961,7 @@ input[type="range"]:focus-visible {
   gap: 0.32rem;
   width: var(--order);
   padding: 0.5rem 0.1rem 0;
+  container-type: inline-size;
 }
 .order > .icon {
   height: 2.1rem;
@@ -991,6 +992,15 @@ input[type="range"]:focus-visible {
   font-size: 0.95rem;
   line-height: 1;
   white-space: nowrap;
+}
+/* There is no room beside the picture. */
+@container (max-width: 4.2rem) {
+  .refill .wait {
+    left: 50%;
+    bottom: 100%;
+    margin: 0 0 0.1rem;
+    translate: -50% 0;
+  }
 }
 .order.waits :is(kbd, .name) {
   opacity: 0.6;
@@ -1226,6 +1236,42 @@ input[type="range"]:focus-visible {
 .rung .rank {
   position: absolute;
   left: calc(100% - 0.3rem);
+}
+/* Who falls back, and where to */
+#squad-signs {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+:is(.squad-sign, .place-words) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.squad-sign > span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.45rem 0.22rem;
+  translate: -50% -100%;
+  background: rgb(var(--glass) / 0.72);
+  font-size: 1.1rem;
+}
+.squad-sign .icon {
+  display: block;
+  height: 1.2rem;
+}
+.squad-sign b:empty {
+  display: none;
+}
+.place-words {
+  margin-top: -0.8rem;
+  padding: 0.1rem 0.6rem 0.15rem;
+  translate: -50% 0;
+  background: rgb(var(--glass) / 0.62);
+  font-weight: 700;
 }
 #level-words {
   position: absolute;
@@ -1790,13 +1836,6 @@ input[type="range"]:focus-visible {
     --gap: 0.9rem;
     left: 0.6rem;
     right: 14rem;
-  }
-  /* There is no room beside the picture. */
-  .refill .wait {
-    left: 50%;
-    bottom: 100%;
-    margin: 0 0 0.1rem;
-    translate: -50% 0;
   }
   .stand {
     min-width: 8.5rem;

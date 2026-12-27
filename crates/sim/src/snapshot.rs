@@ -14,7 +14,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 22;
+pub const SNAPSHOT_VERSION: i32 = 23;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something.
@@ -29,9 +29,9 @@ pub const HEADER_WORDS: usize = 8;
 /// unit was told to do: 0 nothing, 1 to go somewhere, 2 to attack, 3 to dig, 4 to
 /// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
 /// while something keeps it from that. The highest bit of the owner stands for 8
-/// more, which makes 8 to patrol and 9 to guard another unit. The two bits below
-/// that one are what somebody does who clears a structure, see `Role`. State is
-/// health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
+/// more, which makes 8 to patrol and 9 to guard another unit, and its fifth one
+/// for 16 more, which makes 16 to fall back. The two bits between those are what
+/// somebody does who clears a structure, see `Role`. State is health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
 /// gun rests on an edge | weapon << 16, where 255 is none | how far that is set
 /// up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points, written
 /// like facing. For a gun that is not packed it is the middle of its arc, and for
@@ -143,7 +143,8 @@ pub fn write_snapshot(
             | i32::from(companion.unwrap_or(0)) << 8
             | i32::from(unit.owner.0) << 16
             | (world.role_of(e) as i32) << 21
-            | (order >> 3) << 23
+            | (order >> 3 & 1) << 23
+            | (order >> 4) << 20
             | flags << 24
     }));
     out.extend(entities.iter().map(|e| packed_way(e.facing)));
@@ -199,6 +200,7 @@ fn order_number(order: Option<&Order>) -> i32 {
             Load::Smoke => 10,
             Load::Grenade => 15,
         },
+        Some(Order::FallBack { .. }) => 16,
         Some(Order::Move { attack: false, .. }) => 1,
         Some(Order::Move { .. } | Order::Attack { .. }) => 2,
         Some(Order::Dig { .. }) => 3,
@@ -551,6 +553,16 @@ mod tests {
             assert_eq!(packed >> 29 | packed >> 20 & 8, order);
             assert_eq!(packed >> 16 & 127, 1, "the owner");
         }
+        let fall_back = Action::FallBack {
+            units: alloc::vec![one],
+        };
+        w.find_homes();
+        assert!(w.apply(PlayerId(1), &fall_back));
+        write_snapshot(&w, None, &[], &mut out);
+        let packed = out[HEADER_WORDS + 4 * n] as u32;
+        assert_eq!(packed >> 29 | packed >> 20 & 8 | packed >> 16 & 16, 16);
+        assert_eq!(packed >> 16 & 15, 1, "the owner");
+        assert_eq!(packed >> 21 & 3, 0, "the role");
         let smoke = Order::Throw {
             what: Load::Smoke,
             at: Vec2::ZERO,

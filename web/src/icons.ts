@@ -64,6 +64,10 @@ const SHAPES = {
   stripes2:
     '<path d="M2 3.500 12 9.500 22 3.500V8L12 14 2 8Z"/>' +
     '<path d="M2 11 12 17 22 11V15.500L12 21.500 2 15.500Z"/>',
+  // Turned round, away from the line.
+  back:
+    '<path d="M2.500 2h19v2.800h-19Z"/>' +
+    '<path d="M10.300 6.800h3.400v7.400h4.600L12 22.300l-6.300-8.100h4.600Z"/>',
   flag: '<path d="M4 2h2v20H4Z"/>' + '<path d="M7 3.5c4-2 7 2 13.5 0v9c-6.5 2-9.5-2-13.5 0Z"/>',
   pause: '<path d="M5 3h5v18H5Zm9 0h5v18h-5Z"/>',
   menu: '<path d="M3 5h18v2.6H3Zm0 5.7h18v2.6H3Zm0 5.7h18V19H3Z"/>',

@@ -14,6 +14,7 @@ export type OrderName =
   | "patrol"
   | "guard"
   | "stop"
+  | "back"
   | "trench"
   | "structure"
   | "smoke"
@@ -37,6 +38,7 @@ export const ORDERS: readonly Order[] = [
   { name: "patrol", words: "Patrol", picture: "patrol", key: "patrol" },
   { name: "guard", words: "Guard", picture: "guard", key: "guard" },
   { name: "stop", words: "Stop", picture: "stop", key: "stop" },
+  { name: "back", words: "Fall back", picture: "back", key: "fallBack" },
   {
     name: "trench",
     words: "Dig a trench",
@@ -120,8 +122,11 @@ export class Orders {
     smoke: new Refill("cloud"),
     grenade: new Refill("grenade"),
   };
+  /** The button that the mouse rests on. */
+  pointed: OrderName | undefined;
 
-  constructor(give: (order: OrderName) => void) {
+  /** `other` is whether Shift is down, which only matters for some. */
+  constructor(give: (order: OrderName, other: boolean) => void) {
     for (const { name, words, picture, key } of ORDERS) {
       const refill = name === "smoke" || name === "grenade" ? this.#refills[name] : undefined;
       const button = makeButton(
@@ -131,7 +136,13 @@ export class Orders {
         key ? hint(key) : make("kbd", "", icon("mouse")),
         make("span", "name", words),
       );
-      button.addEventListener("click", () => give(name));
+      button.addEventListener("click", ({ shiftKey }) => give(name, shiftKey));
+      button.addEventListener("pointerenter", () => {
+        this.pointed = name;
+      });
+      button.addEventListener("pointerleave", () => {
+        this.pointed = undefined;
+      });
       cardFor(button, () => ({ about: "order", order: name, able: !button.disabled }));
       if (refill) refill.button = button;
       this.#buttons.set(name, button);

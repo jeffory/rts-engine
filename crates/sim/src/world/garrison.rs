@@ -127,7 +127,8 @@ impl World {
                         Order::Move { .. }
                         | Order::Dig { .. }
                         | Order::Build { .. }
-                        | Order::Guard { .. },
+                        | Order::Guard { .. }
+                        | Order::FallBack { .. },
                     ) => true,
                     Some(&Order::Enter { structure, .. }) => structure != id,
                     Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Throw { .. })

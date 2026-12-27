@@ -24,7 +24,9 @@ impl World {
         if let Some(gear) = e.gear.filter(|gear| !far_off(e.facing, gear.nose(way))) {
             return gear;
         }
-        let look = unit.front.0.map(|front| front.way);
+        // Whoever falls back is in a hurry, and turns round once it is there.
+        let look = unit.front.0.filter(|_| !unit.falls_back());
+        let look = look.map(|front| front.way);
         if look.is_some_and(|look| backs_off(e, look, way)) {
             return Gear::Back;
         }
