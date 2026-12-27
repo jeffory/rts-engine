@@ -3,6 +3,7 @@
 import { UnderFire } from "../minimap/marks.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import type { UnitKind } from "../sim/module.ts";
+import { isHealed, isJoined, Kept, type Tended } from "../sim/refuge.ts";
 import {
   Gun,
   gunIn,
@@ -27,6 +28,8 @@ import { another, one } from "../words.ts";
 
 /** What lasts shorter than this is not worth a word, or words would flicker. */
 const CALM_TICKS = 40;
+/** What is left of a unit that should fall back, at the most. */
+const WEAK_PERCENT = 50;
 
 export interface UnitState {
   unit: number;
@@ -58,11 +61,13 @@ export interface UnitState {
   busyAt: number;
   /** What it got for its fights. Undefined for beginners. */
   learned: Learned | undefined;
+  /** How it stands with its new people, while it is where they come. */
+  tended: Tended | undefined;
   /** The last look at which it was there. */
   seenAt: number;
 }
 
-export type Plight = "back" | "pinned" | "held" | "fire" | "dig" | "build" | "idle";
+export type Plight = "back" | "pinned" | "held" | "fire" | "joins" | "dig" | "build" | "idle";
 
 /** How far that has come what a unit digs or builds. */
 export interface Progress {
@@ -82,6 +87,8 @@ export interface Progress {
 export class Roster {
   readonly fire = new UnderFire();
   readonly units = new Map<number, UnitState>();
+  #tended: readonly Tended[] = [];
+  #left: number | undefined;
   #kinds: readonly UnitKind[] = [];
   #looks = 0;
 
@@ -128,10 +135,31 @@ export class Roster {
       state.z /= people;
       state.health.sort((a, b) => b - a);
       state.learned = snapshot.learned.get(unit);
+      state.tended = this.#tended.find((one) => one.unit === unit);
       state.firing = tick - state.firedAt < CALM_TICKS;
       if (state.order !== Order.None || state.inside || state.struck) state.busyAt = tick;
       state.idle = !state.firing && tick - state.busyAt >= CALM_TICKS;
     }
+  }
+
+  /**
+   * Those of the player's units that are where new people come, and how many of
+   * these can still come. That is undefined if there is no such place.
+   */
+  tend(tended: readonly Tended[], left: number | undefined): void {
+    [this.#tended, this.#left] = [tended, left];
+    for (const state of this.units.values()) {
+      state.tended = tended.find(({ unit }) => unit === state.unit);
+    }
+  }
+
+  /** Whether a unit has lost so much that it should fall back, and it would help. */
+  shouldGo(state: UnitState): boolean {
+    if (this.#left === undefined || state.order === Order.FallBack || state.tended) return false;
+    const members = this.#kinds[state.kind]?.members ?? 1;
+    // Engineers repair vehicles, however many people have come.
+    if (members === 1) return (state.health[0] ?? 0) <= WEAK_PERCENT;
+    return this.#left > 0 && (state.health.length * 100) / members <= WEAK_PERCENT;
   }
 
   /** Units of a player that could dig or build and have nothing to do. */
@@ -172,6 +200,7 @@ export class Roster {
   /** For a new battle. */
   clear(): void {
     this.units.clear();
+    this.tend([], undefined);
   }
 
   #stateOf(unit: number, packed: number): UnitState {
@@ -198,6 +227,7 @@ export class Roster {
       firedAt,
       busyAt,
       learned: undefined,
+      tended: undefined,
       seenAt,
     };
     this.units.set(unit, made);
@@ -282,10 +312,35 @@ export function plightOf(state: UnitState, works: boolean): Plight | undefined {
   if (state.pinned) return "pinned";
   if (state.order === Order.Hold) return "held";
   if (state.struck) return "fire";
+  if (getsBetter(state)) return "joins";
   // The spade stands for all that is laid too, until that has signs of its own.
   if (state.order === Order.Dig || isLaying(state.order)) return "dig";
   if (state.order === Order.Build) return "build";
   return works && state.idle ? "idle" : undefined;
+}
+
+/** Whether somebody comes to a unit, or treats its wounded. */
+export const getsBetter = ({ tended }: Pick<UnitState, "tended">): boolean =>
+  tended !== undefined && (isJoined(tended) || isHealed(tended));
+
+/** What is said of a unit that waits where new people come. */
+function waiting(tended: Tended): string {
+  if (isJoined(tended)) {
+    const who = tended.companion ? "New drone" : "Next soldier";
+    return `${who} in ${Math.max(1, tended.seconds)} s`;
+  }
+  if (isHealed(tended)) return `Getting patched up, ${tended.health}%`;
+  const what = tended.has < tended.full ? "Nobody comes" : "Not patched up";
+  switch (tended.kept) {
+    case Kept.underFire:
+      return `${what} while they are shot at`;
+    case Kept.enemyNear:
+      return `${what}: enemy too close`;
+    case Kept.mapFull:
+      return "Nobody comes: the map is full";
+    default:
+      return "Nobody left to come";
+  }
 }
 
 export function doing(state: UnitState, progress?: Partial<Progress>): string {
@@ -345,6 +400,7 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     default:
       if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
       if (state.inside) return "In a bunker";
+      if (state.tended) return waiting(state.tended);
       if (state.gun !== Gun.ready) return "Waiting for orders";
       return `Gun ready${state.resting ? " on an edge" : ""}`;
   }
@@ -376,6 +432,8 @@ export interface Summary {
   struck: boolean;
   /** How many are pinned down. */
   pinned: number;
+  /** How many should fall back. */
+  weak: number;
   best: Best | undefined;
 }
 
@@ -401,11 +459,12 @@ export function summarise(
   const known = units.flatMap((unit) => roster.units.get(unit) ?? []);
   if (known.length === 0) return undefined;
   const counts = new Map<number, number>();
-  let [strength, pinned] = [0, 0];
+  let [strength, pinned, weak] = [0, 0, 0];
   for (const state of known) {
     counts.set(state.kind, (counts.get(state.kind) ?? 0) + 1);
     strength += strengthOf(state.health, kinds[state.kind]?.members ?? 1);
     if (state.pinned) pinned++;
+    if (roster.shouldGo(state)) weak++;
   }
   const [[kind] = [0]] = [...counts].sort(([a, n], [b, m]) => m - n || a - b);
   return {
@@ -414,6 +473,7 @@ export function summarise(
     strength: Math.max(1, Math.round(strength / known.length)),
     struck: known.some(({ struck }) => struck),
     pinned,
+    weak,
     best: bestOf(known),
   };
 }

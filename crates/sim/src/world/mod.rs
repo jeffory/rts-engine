@@ -29,6 +29,7 @@ mod orders;
 mod outlook;
 mod patrol;
 mod raid;
+mod refill;
 mod rests;
 mod room;
 mod route;
@@ -50,6 +51,7 @@ pub use guns::Stage;
 pub use orders::Offer;
 pub use outlook::Catch;
 pub use raid::{Role, places_in};
+pub use refill::Tended;
 pub use route::Route;
 pub use throws::{Load, Readiness, ThrowPlan, Thrown};
 pub use watch::Known;
@@ -57,7 +59,7 @@ pub(crate) use watch::roughly;
 
 use crate::command::{Action, PlayerId, UnitId};
 use crate::cover::CoverMap;
-use crate::data::{GameData, UnitKindId};
+use crate::data::{GameData, UnitKind, UnitKindId};
 use crate::flow::{CELLS_PER_TICK, FieldKey, Flows};
 use crate::fx::{Fx, Vec2};
 use crate::hash::{Added, Unhashed};
@@ -285,8 +287,9 @@ pub struct Unit {
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: UnitKindId,
-    /// In ascending order, and a companion is always the last one. Empty once
-    /// everyone is dead.
+    /// The oldest first, and a companion is always the last one. Empty once
+    /// everyone is dead. In the list of entities they need not be neighbours, as
+    /// people can join later.
     pub members: Vec<EntityId>,
     /// The first is being carried out.
     pub orders: VecDeque<Order>,
@@ -323,6 +326,8 @@ pub struct Unit {
     cover_from: u32,
     experience: Experience,
     raid: Added<Raid>,
+    /// How many ticks somebody new has been on the way to it.
+    refill: Added<u32>,
 }
 
 impl Unit {
@@ -504,40 +509,8 @@ impl World {
             let member = EntityId(self.next_entity);
             self.next_entity += 1;
             members.push(member);
-            self.entities.push(Entity {
-                id: member,
-                unit: id,
-                companion,
-                pos,
-                facing,
-                turret: def.turret_per_tick.map(|_| facing),
-                goal: None,
-                velocity: Vec2::ZERO,
-                climbing: 0,
-                ahead: Vec2::ZERO,
-                gear: None,
-                detour: Vec::new(),
-                detour_from: 0,
-                left: Fx::MAX,
-                stalled: 0,
-                behind: Added(None),
-                task: None,
-                below: false,
-                spot: Some(pos),
-                aside: Added(None),
-                lets_past: Added(None),
-                dodges: Added(None),
-                health: def.health,
-                weapon: None,
-                target: None,
-                reload: 0,
-                burst: 0,
-                set_up: 0,
-                aim: Vec2::ZERO,
-                berth: None,
-                inroad: Added(None),
-                building: false,
-            });
+            self.entities
+                .push(new_entity(member, id, companion, def, pos, facing));
         }
         self.units.push(Unit {
             id,
@@ -564,6 +537,7 @@ impl World {
             cover_from: 0,
             experience: Experience::default(),
             raid: Added(None),
+            refill: Added(None),
         });
         self.hand_out_weapons(usize::from(id.0));
         id
@@ -870,6 +844,7 @@ impl World {
     pub fn step(&mut self) {
         self.events.clear();
         self.reinforce();
+        self.refill();
         for grid in &mut self.grids {
             grid.update(&self.terrain);
         }
@@ -927,6 +902,51 @@ impl World {
     fn clamp_to_map(&self, p: Vec2) -> Vec2 {
         let size = Fx::from_int(self.terrain.size() as i32);
         Vec2::new(p.x.clamp(Fx::ZERO, size), p.z.clamp(Fx::ZERO, size))
+    }
+}
+
+/// Somebody whole who stands there and has no weapon yet.
+fn new_entity(
+    id: EntityId,
+    unit: UnitId,
+    companion: Added<UnitKindId>,
+    def: &UnitKind,
+    pos: Vec2,
+    facing: Vec2,
+) -> Entity {
+    Entity {
+        id,
+        unit,
+        companion,
+        pos,
+        facing,
+        turret: def.turret_per_tick.map(|_| facing),
+        goal: None,
+        velocity: Vec2::ZERO,
+        climbing: 0,
+        ahead: Vec2::ZERO,
+        gear: None,
+        detour: Vec::new(),
+        detour_from: 0,
+        left: Fx::MAX,
+        stalled: 0,
+        behind: Added(None),
+        task: None,
+        below: false,
+        spot: Some(pos),
+        aside: Added(None),
+        lets_past: Added(None),
+        dodges: Added(None),
+        health: def.health,
+        weapon: None,
+        target: None,
+        reload: 0,
+        burst: 0,
+        set_up: 0,
+        aim: Vec2::ZERO,
+        berth: None,
+        inroad: Added(None),
+        building: false,
     }
 }
 

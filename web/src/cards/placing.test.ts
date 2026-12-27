@@ -18,6 +18,15 @@ describe("the room at a place", () => {
     expect(roomAt(500, 300, 700, [minimap, groups], WINDOW)).toEqual([90, 800]);
     expect(roomAt(500, 420, 580, [minimap, groups], WINDOW)).toEqual([0, 1000]);
   });
+
+  test("is on the wider side of what is right above it", () => {
+    for (const x of [10, 45, 80]) {
+      expect(roomAt(x, 300, 700, [minimap, groups], WINDOW)).toEqual([90, 800]);
+    }
+    for (const x of [810, 900, 990]) {
+      expect(roomAt(x, 500, 700, [minimap, groups], WINDOW)).toEqual([0, 800]);
+    }
+  });
 });
 
 describe("a scale with words beside it", () => {

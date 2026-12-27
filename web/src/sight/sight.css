@@ -554,6 +554,23 @@ input[type="range"]:focus-visible {
     opacity: 0.25;
   }
 }
+/* Some of them should go back. Beside the number while there is nothing else. */
+.rung .weak {
+  position: absolute;
+  left: calc(100% + 0.2rem);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--amber);
+}
+.rung:not(.should-go) .weak {
+  display: none;
+}
+.rung.hit .weak {
+  left: calc(100% + 2rem);
+}
+.rung .weak .icon {
+  height: 1.05rem;
+}
 .rung.idle {
   grid-template-columns: 1rem 2.5rem auto auto;
 }
@@ -596,6 +613,13 @@ input[type="range"]:focus-visible {
 }
 .ladder:not(.open) .rung .burst {
   animation: none;
+}
+.ladder:not(.open) .rung.should-go:not(.fresh) .weak {
+  left: 2.55rem;
+  opacity: 1;
+}
+.ladder:not(.open) .rung.should-go.hit:not(.fresh) .weak {
+  left: 2.9rem;
 }
 .ladder:not(.open) .rung {
   background: none;
@@ -669,6 +693,10 @@ input[type="range"]:focus-visible {
   display: flex;
   align-items: flex-end;
   gap: var(--gap);
+  max-width: 100%;
+}
+#selection > :is(.single, .line) {
+  flex-shrink: 0;
 }
 #selection::before {
   content: "";
@@ -769,6 +797,16 @@ input[type="range"]:focus-visible {
   background:
     linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%),
     linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%);
+}
+/* The next one, who grows in the place of a cross */
+.scale .coming {
+  color: var(--line);
+  animation: comes 1.4s ease-in-out infinite alternate;
+}
+@keyframes comes {
+  from {
+    opacity: 0.45;
+  }
 }
 .scale.alone {
   height: 1rem;
@@ -959,7 +997,9 @@ input[type="range"]:focus-visible {
   display: grid;
   justify-items: center;
   gap: 0.32rem;
+  /* As wide as there is room for, on a small screen. */
   width: var(--order);
+  min-width: 2rem;
   padding: 0.5rem 0.1rem 0;
   container-type: inline-size;
 }
@@ -1052,6 +1092,7 @@ input[type="range"]:focus-visible {
 /* What there is to build. It stands where the orders are, and nothing else moves. */
 .side {
   position: relative;
+  min-width: 0;
 }
 .side:has(> .build-menu:not([hidden])) > :is(.orders, .says) {
   visibility: hidden;
@@ -1251,9 +1292,10 @@ input[type="range"]:focus-visible {
   white-space: nowrap;
 }
 .squad-sign > span {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.05rem 0.35rem;
   padding: 0.18rem 0.45rem 0.22rem;
   translate: -50% -100%;
   background: rgb(var(--glass) / 0.72);
@@ -1265,6 +1307,11 @@ input[type="range"]:focus-visible {
 }
 .squad-sign b:empty {
   display: none;
+}
+.squad-sign i {
+  grid-column: 1 / 3;
+  height: 3px;
+  background: linear-gradient(90deg, currentColor var(--h), rgb(246 241 226 / 0.28) var(--h));
 }
 .place-words {
   margin-top: -0.8rem;

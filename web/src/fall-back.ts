@@ -1,14 +1,14 @@
-/** Everything the page does about falling back: where to, who does, and the choice of another place. */
+/** Everything the page does about falling back: where to, who does, and who gets new people there. */
 
 import { centimetres } from "./cover-preview.ts";
 import { PlaceTool } from "./input/place-tool.ts";
 import type { Ring } from "./render/refuge-marks.ts";
 import type { View } from "./render/view.ts";
-import type { UnitState } from "./sight/roster.ts";
+import { getsBetter, type Roster, type UnitState } from "./sight/roster.ts";
 import { type PlaceWords, type SquadSign, SquadSigns } from "./sight/squad-signs.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
-import { decodeRefuge, type Refuge } from "./sim/refuge.ts";
+import { decodeRefuge, isJoined, Kept, type Refuge } from "./sim/refuge.ts";
 import { Order } from "./sim/snapshot.ts";
 
 /** How often the page asks where the place is. */
@@ -28,6 +28,8 @@ export class FallBack {
   readonly #sim: SimClient;
   readonly #player: number;
   readonly #order: (action: Action) => void;
+  /** The answer that the roster has. */
+  #told: Refuge | undefined;
   #nextAsk = 0;
   #shownUntil = 0;
   /** Goes up with every new battle, so that late answers are not taken for it. */
@@ -69,18 +71,21 @@ export class FallBack {
   }
 
   /** Call once per drawn frame, before it is drawn. */
-  frame(now: number, units: Iterable<UnitState>): void {
+  frame(now: number, roster: Roster): void {
     this.tool.frame();
     if (now >= this.#nextAsk) {
       this.#nextAsk = now + ASK_MS;
       void this.#ask();
     }
-    this.#signs = [];
-    for (const { unit, owner, order } of units) {
-      if (owner !== this.#player || order !== Order.FallBack) continue;
-      this.#signs.push({ unit, picture: "back", words: "" });
+    const tended = this.refuge?.tended ?? [];
+    if (this.refuge !== this.#told) {
+      this.#told = this.refuge;
+      roster.tend(tended, this.refuge?.left);
     }
-    const shown = this.#signs.length > 0 || this.pointed || now < this.#shownUntil;
+    const own = [...roster.units.values()].filter(({ owner }) => owner === this.#player);
+    this.#signs = own.flatMap((state) => signOf(state) ?? []);
+    const waits = tended.some(({ kept }) => kept !== Kept.nobodyLeft);
+    const shown = this.#signs.length > 0 || waits || this.pointed || now < this.#shownUntil;
     const marks = placesOf(this.refuge, shown, this.tool.active ? this.tool.at : undefined);
     const named = marks.filter(({ words }) => words);
     this.#words = named.map(({ x, z, radius, words }) => ({ x, z: z - radius, words }));
@@ -107,6 +112,16 @@ export class FallBack {
   }
 }
 
+/** What is said above a unit, if it falls back or gets better. */
+export function signOf(state: Pick<UnitState, "unit" | "order" | "tended">): SquadSign | undefined {
+  const { unit, order, tended } = state;
+  if (order === Order.FallBack) return { unit, picture: "back", words: "" };
+  if (!tended || !getsBetter(state)) return undefined;
+  const { has, full, percent, health } = tended;
+  if (isJoined(tended)) return { unit, picture: "joins", words: `${has} of ${full}`, percent };
+  return { unit, picture: "joins", words: `${health}%`, percent: health };
+}
+
 /** The rings to be shown, and what is said at each. `at` is where one is being chosen. */
 export function placesOf(
   refuge: Refuge | undefined,
@@ -114,8 +129,14 @@ export function placesOf(
   at: { x: number; z: number } | undefined,
 ): (Ring & { words: string })[] {
   if (!refuge) return [];
-  const { x, z, radius } = refuge;
+  const { x, z, radius, edge, chosen, left } = refuge;
   // The sign beside the mouse says what it is.
   if (at) return [{ ...at, radius, words: "" }];
-  return shown ? [{ x, z, radius, words: "Fall-back point" }] : [];
+  if (!shown) return [];
+  const come = left > 0 ? `${left} can still come` : "Nobody left to come";
+  if (!chosen) return [{ x, z, radius, words: `Fall-back point. ${come}` }];
+  return [
+    { x, z, radius, words: "Fall-back point" },
+    { ...edge, radius, words: `New people come here. ${come}` },
+  ];
 }

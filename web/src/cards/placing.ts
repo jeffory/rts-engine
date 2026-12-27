@@ -15,7 +15,9 @@ export function roomAt(
   let { left, right } = within;
   for (const block of taken) {
     if (block.bottom <= top || block.top >= bottom) continue;
-    if ((block.left + block.right) / 2 < x) left = Math.max(left, block.right);
+    // Of one above or below the point, the wider side stays free.
+    const roomier = within.right - block.right > block.left - within.left;
+    if (block.right <= x || (block.left < x && roomier)) left = Math.max(left, block.right);
     else right = Math.min(right, block.left);
   }
   return [left, right];

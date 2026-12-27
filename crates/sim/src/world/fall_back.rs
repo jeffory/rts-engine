@@ -5,6 +5,7 @@
 //! They go round enemies that their side knows of. For that the ground in sight
 //! of those is dearer to them than to others, in flow fields of their own.
 
+use super::refill::Side;
 use super::{Entity, Order, Unit, World};
 use crate::command::{PlayerId, UnitId};
 use crate::fall_back::FallBack;
@@ -45,6 +46,8 @@ pub(super) struct Retreats {
     /// The places that players have chosen.
     chosen: Vec<(PlayerId, Vec2)>,
     risks: Vec<Risk>,
+    /// Those of whom somebody was told to fall back. Only they get new people.
+    pub(super) sides: Vec<Side>,
 }
 
 /// How dangerous the ground is to one side, as far as it knows.
@@ -183,6 +186,10 @@ impl World {
         };
         let mut units = units.to_vec();
         let told = !units.is_empty();
+        let sides = &mut self.retreats.0.get_or_insert_default().sides;
+        if told && sides.iter().all(|side| side.player != player) {
+            sides.push(Side::new(player));
+        }
         units.retain(|&i| !self.is_at_rest_near(i, at));
         self.judge_risk(player);
         let offsets = self.formation(&units, at, None, |i| self.position(i, false));
@@ -203,7 +210,7 @@ impl World {
     }
 
     /// Whether a unit without orders stands where units fall back to.
-    fn is_at_rest_near(&self, unit: usize, refuge: Vec2) -> bool {
+    pub(super) fn is_at_rest_near(&self, unit: usize, refuge: Vec2) -> bool {
         let radius = self.data.fall_back().map_or(Fx::ZERO, |rules| rules.radius);
         let place = self.place_of(self.units[unit].id);
         self.units[unit].orders.is_empty()

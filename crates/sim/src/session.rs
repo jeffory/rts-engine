@@ -70,7 +70,7 @@ pub struct Report {
 #[derive(Serialize)]
 pub struct PlayerReport {
     pub player: PlayerId,
-    /// Everyone who has been on the map, late arrivals included.
+    /// Everyone who has been on the map, late arrivals and new people included.
     pub started: u32,
     pub lost: u32,
 }
@@ -299,6 +299,9 @@ impl Session {
             let members = self.world.data().unit(unit.kind).members;
             *started.entry(unit.owner).or_insert(0) += u32::from(members);
         }
+        for (&player, started) in &mut started {
+            *started += self.world.came(player);
+        }
         let assertions: Vec<_> = self
             .scenario
             .assertions
@@ -405,6 +408,25 @@ mod tests {
         s.run(20);
         assert!(s.submit(move_unit(19, 0, 0, [0, 0])).is_err());
         assert!(s.submit(move_unit(20, 0, 0, [0, 0])).is_ok());
+    }
+
+    #[test]
+    fn new_people_count_as_having_been_there() {
+        let mut s = session(None);
+        s.world.find_homes();
+        s.world.thin_out(UnitId(0), 1);
+        let of_mine = |s: &Session| {
+            let players = s.report().players;
+            let mine = players.iter().find(|p| p.player == PlayerId(0));
+            mine.map(|p| (p.started, p.lost)).unwrap()
+        };
+        assert_eq!(of_mine(&s), (4, 3));
+        let units = vec![UnitId(0)];
+        s.world.apply(PlayerId(0), &Action::FallBack { units });
+        for _ in 0..2_000 {
+            s.world.step();
+        }
+        assert_eq!(of_mine(&s), (7, 3));
     }
 
     #[test]

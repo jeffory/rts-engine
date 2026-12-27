@@ -154,6 +154,14 @@ export const TEST_FILES = {
     avoid_percent: 200,
     from_edge_cm: 2000,
     radius_cm: 1600,
+    refill: {
+      most: 6,
+      person_s: 2,
+      companion_s: 4,
+      heals_s: 10,
+      quiet_s: 5,
+      clear_cm: 3000,
+    },
   }),
   movement: JSON.stringify({
     foot: {

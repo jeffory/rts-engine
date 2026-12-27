@@ -526,7 +526,8 @@ impl World {
             surprise: inside.daze,
             dazed: true,
         }));
-        let mut rattled = None;
+        // Those who joined a unit later are not next to the others in the list.
+        let mut rattled: Vec<usize> = Vec::new();
         for (i, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
             let is_there = e.berth.is_some_and(|b| b.structure == into);
@@ -535,7 +536,8 @@ impl World {
             }
             let luck = self.rng.below(2 * inside.spread as u32 + 1) as i32;
             harm.wounds.push((i, inside.damage - inside.spread + luck));
-            if rattled.replace(unit) != Some(unit) {
+            if !rattled.contains(&unit) {
+                rattled.push(unit);
                 harm.frights.push((unit, inside.suppression));
                 harm.alarms.push((unit, grenade.unit, grenade.from));
             }

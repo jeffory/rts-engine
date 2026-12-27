@@ -109,7 +109,12 @@ test("Shift and Y lets the player choose where to, and twice goes back to the ed
   // The click has selected nobody else.
   expect(await page.evaluate(() => window.rts?.selected())).toEqual([squad.unit]);
   // It stays marked for a moment.
-  await expect.poll(async () => (await fallBack(page))?.words).toEqual(["Fall-back point"]);
+  await expect
+    .poll(async () => (await fallBack(page))?.rings)
+    .toMatchObject([
+      { words: "Fall-back point" },
+      { words: "New people come here. 24 can still come" },
+    ]);
 
   await page.keyboard.press("Shift+KeyY");
   await page.mouse.move(720, 520);
@@ -121,5 +126,64 @@ test("Shift and Y lets the player choose where to, and twice goes back to the ed
   await step(page, 2);
   await expect.poll(async () => (await fallBack(page))?.refuge?.chosen).toBe(false);
   await expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(problems).toEqual([]);
+});
+
+const sizeOf = (page: Page, unit: number) =>
+  page.evaluate(
+    (unit) => window.rts?.state().entities.filter((one) => one.unit === unit).length ?? 0,
+    unit,
+  );
+
+test("a group that has lost half of its people should go back, and gets new ones there", async ({
+  page,
+}, info) => {
+  const problems = await openAt(page, "even-fight", 20);
+  const [squad] = await ours(page, "rifle_squad");
+  if (!squad) throw new Error("there is no squad");
+  await select(page, [squad.unit]);
+  await page.keyboard.press("Shift+Digit1");
+  const rung = page.locator(".rungs > *").first();
+  await expect(rung).not.toHaveClass(/should-go/);
+  while ((await sizeOf(page, squad.unit)) > 4) await step(page, 5);
+  const left = await sizeOf(page, squad.unit);
+  await expect(rung).toHaveClass(/should-go/);
+  await expect(rung.locator(".weak")).toBeVisible();
+  // The line of a group that was just saved is gone after a while.
+  await expect(rung).not.toHaveClass(/fresh/);
+  await page.screenshot({ path: info.outputPath("should-go.png") });
+  await page.keyboard.press("KeyY");
+  await step(page, 5);
+  await expect(rung).not.toHaveClass(/should-go/);
+
+  await page.evaluate(() => window.rts?.camera({ x: 124, z: 26, distance: 50, heading: 0 }));
+  const doing = page.locator("#selection .doing");
+  await expect
+    .poll(
+      async () => {
+        await step(page, 40);
+        return doing.textContent();
+      },
+      { timeout: 15_000 },
+    )
+    .toMatch(/^Next soldier in \d s$/);
+  const sign = page.locator(".squad-sign");
+  await expect(sign).toHaveText(`${left} of 8`);
+  await expect(page.locator("#selection .scale .coming")).toHaveCount(1);
+  await expect(page.locator(".place-words").first()).toHaveText(
+    "Fall-back point. 24 can still come",
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath("joins.png") });
+  await step(page, 160);
+  await expect(sign).toHaveText(`${left + 1} of 8`);
+  await expect(page.locator("#selection .count")).toHaveText(
+    new RegExp(`^${left + 1} of 8 soldiers`),
+  );
+  await page.screenshot({ path: info.outputPath("joined.png") });
+  await step(page, 160 * (7 - left) + 40);
+  expect(await sizeOf(page, squad.unit)).toBe(8);
+  await expect(sign).toHaveCount(0);
+  await expect.poll(async () => (await fallBack(page))?.refuge?.left).toBe(24 - 8 + left);
   expect(problems).toEqual([]);
 });

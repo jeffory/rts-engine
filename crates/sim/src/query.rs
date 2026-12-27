@@ -124,6 +124,11 @@ pub enum Query {
     ThrowWaits { what: Load, units: Vec<UnitId> },
     /// Where a player's units fall back to: x and z of that place and of the one at
     /// their edge of the map, how big it is, and 1 if the player chose it, or 0.
+    /// Then how many new people can still come to the edge. After that there is
+    /// for each unit that waits there for some, or is wounded: its number, why
+    /// nobody comes or 0, see `Kept`, how many it has and how many at full
+    /// strength, 1 if the next one is a companion, or 0, how far that one is in
+    /// percent, and in ticks from now, and the health of those that it has.
     /// Nothing if they cannot.
     Refuge { player: PlayerId },
     /// Where at least one of these units can get to: a bit for each cell of the
@@ -317,7 +322,20 @@ pub fn answer(world: &World, view: Option<&View>, query: &Query, out: &mut Vec<i
             if let Some(refuge) = world.refuge(*player).filter(|_| own) {
                 out.extend(refuge.at.to_cm());
                 out.extend(refuge.edge.to_cm());
-                out.extend([refuge.radius.to_cm(), refuge.chosen.into()]);
+                let left = world.can_still_come(*player) as i32;
+                out.extend([refuge.radius.to_cm(), refuge.chosen.into(), left]);
+                for one in world.tended(*player) {
+                    out.extend([
+                        i32::from(one.unit.0),
+                        one.kept.map_or(0, |why| why as i32),
+                        one.has as i32,
+                        one.full as i32,
+                        one.companion.into(),
+                        one.percent as i32,
+                        one.ticks as i32,
+                        one.health,
+                    ]);
+                }
             }
         }
         Query::OpenTo { units } => {

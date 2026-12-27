@@ -19,7 +19,7 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
     "They stand around another unit of yours, go where it goes and shoot first at whoever threatens it. That ends when it is lost.",
   stop: () => "They forget all their orders and stay where they are.",
   back: () =>
-    `They drop everything and run to your edge of the map, also when they are pinned down, and do not shoot on the way. Vehicles drive and go on shooting. Any other order ends it. Creatures are faster: from those, stand and fight. Shift+${keys.label("fallBack")} chooses another place.`,
+    `They drop everything and run to your edge of the map, even when pinned down, and do not shoot. New people come there, and the wounded are treated. Creatures are faster: from those, stand and fight. Shift+${keys.label("fallBack")} chooses another place, but nobody new comes there.`,
   trench: () =>
     `Click where it starts, at every corner and where it ends. ${keys.label("dig")} digs it.`,
   structure: () =>

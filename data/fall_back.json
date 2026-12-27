@@ -2,5 +2,13 @@
   "speed_percent": 130,
   "avoid_percent": 200,
   "from_edge_cm": 2000,
-  "radius_cm": 1600
+  "radius_cm": 1600,
+  "refill": {
+    "most": 24,
+    "person_s": 8,
+    "companion_s": 15,
+    "heals_s": 5,
+    "quiet_s": 5,
+    "clear_cm": 4000
+  }
 }

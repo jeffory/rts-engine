@@ -1,8 +1,8 @@
-/** Small signs above units of ours that fall back, and words at the places where they go. */
+/** Small signs above units of ours that fall back or get new people, and words at the places for it. */
 
 import { type IconName, icon } from "../icons.ts";
 import type { Frame } from "../sim/interpolator.ts";
-import { make, show, write } from "./dom.ts";
+import { make, measure, show, write } from "./dom.ts";
 import { apart } from "./level-words.ts";
 
 /** Above the ground, so that it is over the bar with the health. */
@@ -13,6 +13,8 @@ export interface SquadSign {
   unit: number;
   picture: IconName;
   words: string;
+  /** How far that is. Without it there is no bar. */
+  percent?: number;
 }
 
 /** Words at a place on the ground. */
@@ -28,6 +30,7 @@ interface Shown {
   element: HTMLElement;
   picture: HTMLElement;
   words: HTMLElement;
+  bar: HTMLElement;
   /** What it was last made from. */
   sign: SquadSign | undefined;
   width: number;
@@ -100,15 +103,20 @@ export class SquadSigns {
     const before = shown.sign;
     if (before?.picture !== sign.picture) shown.picture.replaceChildren(icon(sign.picture));
     write(shown.words, sign.words);
+    show(shown.bar, sign.percent !== undefined);
+    measure(shown.bar, sign.percent ?? 0);
     shown.sign = sign;
     return before?.picture !== sign.picture || before.words.length !== sign.words.length;
   }
 
   #add(unit: number): Shown {
-    const [picture, words] = [make("span"), make("b")];
-    const element = make("p", "squad-sign", make("span", "", picture, words));
+    const [picture, words, bar] = [make("span"), make("b"), make("i")];
+    const element = make("p", "squad-sign", make("span", "", picture, words, bar));
     this.element.append(element);
-    const shown: Shown = { element, picture, words, sign: undefined, width: 0, height: 0 };
+    const shown: Shown = {
+      ...{ element, picture, words, bar },
+      ...{ sign: undefined, width: 0, height: 0 },
+    };
     this.#units.set(unit, shown);
     return shown;
   }

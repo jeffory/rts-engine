@@ -1,5 +1,6 @@
 /** The health of a unit as a row of marks, one for each member it began with. */
 
+import type { Tended } from "../sim/refuge.ts";
 import { make, measure } from "./dom.ts";
 import { mark } from "./pictures.ts";
 import type { Companion } from "./roster.ts";
@@ -19,22 +20,36 @@ export class HealthScale {
   /** What goes along with them, as a picture that fills up. */
   #along: { name: string; health: number; element: HTMLElement } | undefined;
 
-  /** Health in percent, best first. The dead are those that are missing from it. */
-  update(health: readonly number[], members: number, companion?: Companion): void {
+  /**
+   * Health in percent, best first. The dead are those that are missing from it.
+   * Whoever is `coming` grows in the place of the first of them.
+   */
+  update(
+    health: readonly number[],
+    members: number,
+    companion?: Companion,
+    coming?: Pick<Tended, "companion" | "percent">,
+  ): void {
     if (members !== this.#shown.length) this.#rebuild(members);
     if (companion?.name !== this.#along?.name) this.#bring(companion);
-    if (companion && this.#along && companion.health !== this.#along.health) {
-      this.#along.health = companion.health;
-      this.#along.element.className = `along ${levelOf(companion.health)}`;
-      measure(this.#along.element, companion.health);
+    if (companion && this.#along) {
+      const comes = companion.health <= 0 && coming?.companion === true;
+      const percent = comes ? -coming.percent - 1 : companion.health;
+      if (percent !== this.#along.health) {
+        this.#along.health = percent;
+        this.#along.element.className = `along ${comes ? "coming" : levelOf(percent)}`;
+        measure(this.#along.element, comes ? coming.percent : percent);
+      }
     }
     for (let i = 0; i < members; i++) {
-      const percent = health[i] ?? 0;
+      const comes = coming?.companion === false && i === health.length;
+      // Below nothing are those who are on their way.
+      const percent = comes ? -coming.percent - 1 : (health[i] ?? 0);
       if (percent === this.#shown[i]) continue;
       this.#shown[i] = percent;
       const part = this.element.children[i] as HTMLElement;
-      part.className = levelOf(percent);
-      measure(part, percent);
+      part.className = comes ? "coming" : levelOf(percent);
+      measure(part, comes ? coming.percent : percent);
     }
   }
 

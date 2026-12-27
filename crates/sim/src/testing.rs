@@ -160,7 +160,9 @@ pub const DATA: &str = r#"{
         }
     },
     "fall_back": {
-        "speed_percent": 130, "avoid_percent": 200, "from_edge_cm": 2000, "radius_cm": 1600
+        "speed_percent": 130, "avoid_percent": 200, "from_edge_cm": 2000, "radius_cm": 1600, "refill": {
+        "most": 6, "person_s": 2, "companion_s": 4, "heals_s": 10, "quiet_s": 5, "clear_cm": 3000
+    }
     },
     "works": {
         "low_wall": { "most_m": 60, "effort_percent": 100 },

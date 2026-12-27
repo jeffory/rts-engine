@@ -80,6 +80,16 @@ impl World {
         }
     }
 
+    /// After somebody new has joined a unit, who does not know anything yet. What
+    /// it has learned is shared out over one more, so of a unit that was nearly
+    /// wiped out hardly anything is left.
+    pub(super) fn share_lessons(&mut self, unit: usize) {
+        let people = self.people(&self.units[unit]).len() as u32;
+        let known = &mut self.units[unit].experience;
+        known.fought = known.fought * people.saturating_sub(1) / people.max(1);
+        known.catch_up(self.data.lessons());
+    }
+
     /// 0 for beginners. The others are numbered from 1 on, as in the data.
     pub fn level_of(&self, unit: UnitId) -> u8 {
         self.units[usize::from(unit.0)].experience.level

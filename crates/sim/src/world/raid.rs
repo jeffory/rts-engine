@@ -873,6 +873,37 @@ mod tests {
         assert!(w.bursts_in(id, PlayerId(1)).is_none());
     }
 
+    /// Those who have come later are not next to the others in the list.
+    #[test]
+    fn a_grenade_rattles_each_unit_once() {
+        let (mut w, holders, wreckers, id) = held("squad");
+        storm(&mut w, wreckers);
+        until(&mut w, 400, |w| w.bursts_in(id, PlayerId(1)).is_some());
+        let others = spawn(&mut w, 0, "squad", [9_000, 9_000]);
+        let late = spawn(&mut w, 0, "squad", [9_500, 9_000]);
+        for i in 0..w.entities.len() {
+            let e = &mut w.entities[i];
+            if e.unit == late {
+                w.units[usize::from(holders.0)].members.push(e.id);
+                e.unit = holders;
+            }
+            if [holders, others].contains(&e.unit) {
+                e.berth = Some(Berth {
+                    structure: id,
+                    port: Added(None),
+                });
+            }
+        }
+        let mut harm = Harm::default();
+        w.tick += 100;
+        w.burst_grenades(&mut harm);
+        assert_eq!(harm.wounds.len(), 12);
+        let mut rattled: Vec<usize> = harm.frights.iter().map(|f| f.0).collect();
+        rattled.sort_unstable();
+        assert_eq!(rattled, [holders, others].map(|u| usize::from(u.0)));
+        assert_eq!(harm.alarms.len(), 2);
+    }
+
     #[test]
     fn too_few_shoot_in_from_the_door() {
         let (mut w, holders, wreckers, _) = held("squad");

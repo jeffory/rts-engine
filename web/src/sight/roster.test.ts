@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../sim/module.ts";
+import { Kept, type Tended } from "../sim/refuge.ts";
 import { Gun, Order, Role, type Snapshot } from "../sim/snapshot.ts";
 import {
   aboutHolding,
@@ -302,6 +303,40 @@ describe("what a unit is said to do", () => {
     expect(plightOf(unit(how), true)).toBe(plight);
   });
 
+  const waits: Tended = {
+    ...{ unit: 0, kept: Kept.not, has: 2, full: 4, companion: false },
+    ...{ percent: 50, seconds: 5, health: 100 },
+  };
+  test.each([
+    [{}, "Next soldier in 5 s", "joins"],
+    [{ companion: true }, "New drone in 5 s", "joins"],
+    // Of those who are treated while others come, the others are said.
+    [{ health: 60 }, "Next soldier in 5 s", "joins"],
+    [{ has: 4, health: 60 }, "Getting patched up, 60%", "joins"],
+    [{ kept: Kept.nobodyLeft, health: 60 }, "Getting patched up, 60%", "joins"],
+    [{ kept: Kept.nobodyLeft }, "Nobody left to come", undefined],
+    [{ kept: Kept.mapFull }, "Nobody comes: the map is full", undefined],
+    [{ kept: Kept.enemyNear }, "Nobody comes: enemy too close", undefined],
+    [{ kept: Kept.underFire }, "Nobody comes while they are shot at", undefined],
+    [{ kept: Kept.enemyNear, has: 4, health: 60 }, "Not patched up: enemy too close", undefined],
+    [
+      { kept: Kept.underFire, has: 4, health: 60 },
+      "Not patched up while they are shot at",
+      undefined,
+    ],
+  ] as const)("at its edge of the map: %o", (how, words, plight) => {
+    const roster = new Roster();
+    roster.update(snapshot([{ id: 0, unit: 0 }]), KINDS, 0);
+    roster.tend([{ ...waits, ...how }], 20);
+    const state = roster.units.get(0) as UnitState;
+    expect(doing(state)).toBe(words);
+    expect(plightOf(state, false)).toBe(plight);
+    // Whatever else happens comes first.
+    state.struck = true;
+    expect(doing(state)).toBe("Under fire");
+    expect(plightOf(state, false)).toBe("fire");
+  });
+
   test("why it does not fire at a place is said as soon as it is known", () => {
     const held = unit({ order: Order.Hold });
     expect(doing(held, { waits: "Rifle squad in danger" })).toBe(
@@ -443,10 +478,53 @@ test("a group is known by its commonest kind and by what is left of it", () => {
     strength: 70,
     struck: true,
     pinned: 0,
+    weak: 0,
     best: undefined,
   });
   expect(summarise([1], roster, KINDS)).toMatchObject({ size: 1, strength: 100, struck: false });
   expect(summarise([99], roster, KINDS)).toBeUndefined();
+});
+
+describe("those that should go back", () => {
+  const weak = (members: Member[], left: number | undefined = 20, tended: Tended[] = []) => {
+    const roster = new Roster();
+    roster.tend(tended, left);
+    roster.update(snapshot(members), KINDS, 0);
+    return summarise([0, 1], roster, KINDS)?.weak;
+  };
+  const some = (count: number, how: Partial<Member> = {}) =>
+    [...Array(count).keys()].map((id) => ({ id, unit: 0, ...how }));
+
+  test("have lost half of their people", () => {
+    expect(weak(some(3))).toBe(0);
+    expect(weak(some(2))).toBe(1);
+    expect(weak([...some(2), { id: 9, unit: 1 }])).toBe(2);
+    // Wounds alone do not count, as nobody new would come.
+    expect(weak(some(4, { health: 30 }))).toBe(0);
+  });
+
+  test("or are vehicles with half of their health", () => {
+    expect(weak(some(1, { kind: 2, health: 51 }))).toBe(0);
+    expect(weak(some(1, { kind: 2, health: 50 }))).toBe(1);
+  });
+
+  test("are not counted once they do, or while it would not help", () => {
+    expect(weak(some(2, { order: Order.FallBack }))).toBe(0);
+    const tended = [
+      {
+        ...{ unit: 0, kept: Kept.not, has: 2, full: 4, companion: false },
+        ...{ percent: 50, seconds: 5, health: 100 },
+      },
+    ];
+    expect(weak(some(2), 20, tended)).toBe(0);
+    expect(weak(some(2), 0)).toBe(0);
+    expect(weak(some(1, { kind: 2, health: 50 }), 0)).toBe(1);
+  });
+
+  test("are not known in a battle without a place to go to", () => {
+    const roster = seen(snapshot([...some(2), { id: 9, unit: 1, kind: 2, health: 50 }]));
+    expect(summarise([0, 1], roster, KINDS)?.weak).toBe(0);
+  });
 });
 
 test("of several units, those that have learned the most are counted", () => {

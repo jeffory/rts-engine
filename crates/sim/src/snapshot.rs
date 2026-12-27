@@ -1,6 +1,7 @@
 //! Compact copies of what the renderer needs, as blocks of 32-bit words.
 
 use crate::armour::Side;
+use crate::command::UnitId;
 use crate::fx::Vec2;
 use crate::hash::state_hash;
 use crate::query::{write_mines, write_structures, write_trenches};
@@ -94,11 +95,10 @@ pub fn write_snapshot(
         structures = state_hash(&words) as u32;
     }
     let mut levels = Vec::new();
-    // Members of a unit are listed one after the other.
-    for unit in entities
-        .chunk_by(|a, b| a.unit == b.unit)
-        .map(|e| e[0].unit)
-    {
+    let mut units: Vec<UnitId> = entities.iter().map(|e| e.unit).collect();
+    units.sort_unstable();
+    units.dedup();
+    for unit in units {
         let owner = world.units()[usize::from(unit.0)].owner;
         let level = world.level_of(unit);
         let ours = view.is_none_or(|v| v.player() == owner);
@@ -732,6 +732,16 @@ mod tests {
         assert_eq!(levels(&w, None), [(0, 1, 40), (2, 1, 40), (3, 2, 100)]);
         let ours = View::new(PlayerId(0), &w);
         assert_eq!(levels(&w, Some(&ours)), [(0, 1, 40), (2, 1, 0)]);
+
+        // Each once, also if some of them came later than others.
+        w.thin_out(mine, 2);
+        w.find_homes();
+        let units = [mine].to_vec();
+        assert!(w.apply(PlayerId(0), &Action::FallBack { units }));
+        until(&mut w, 2_000, |w| w.entities().last().unwrap().unit == mine);
+        w.season(mine, 140);
+        let units: Vec<i32> = levels(&w, None).iter().map(|level| level.0).collect();
+        assert_eq!(units, [0, 2, 3]);
     }
 
     #[test]

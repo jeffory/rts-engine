@@ -8,6 +8,7 @@ import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import type { BattleInfo, UnitKind } from "../sim/module.ts";
+import { isJoined, type Tended } from "../sim/refuge.ts";
 import type { Load, Wait } from "../sim/throws.ts";
 import { label, short } from "../words.ts";
 import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
@@ -38,6 +39,7 @@ export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
   pinned: "pinned",
   held: "stop",
   fire: "fire",
+  joins: "joins",
   dig: "spade",
   build: "hammer",
   idle: "idle",
@@ -45,7 +47,7 @@ export const PLIGHTS: Readonly<Record<Plight, IconName>> = {
 /** The worst first. */
 const ORDER_OF_PLIGHTS: readonly Plight[] = [
   ...(["pinned", "back", "held", "fire"] as const),
-  ...(["dig", "build", "idle"] as const),
+  ...(["joins", "dig", "build", "idle"] as const),
 ];
 
 /** After how many of them there are. */
@@ -54,6 +56,7 @@ const STATES: Readonly<Record<Plight, string>> = {
   pinned: "pinned down",
   held: "holding fire",
   fire: "under fire",
+  joins: "getting better",
   dig: "digging",
   build: "building",
   idle: "with nothing to do",
@@ -107,6 +110,10 @@ function describeHealth(
   if (!companion?.health) return people;
   return `${people}. ${label(companion.name, 1)} ${companion.health}%`;
 }
+
+/** The next one who comes to a unit, if somebody does. */
+const comingTo = ({ tended }: UnitState): Tended | undefined =>
+  tended && isJoined(tended) ? tended : undefined;
 
 const ONE: Clicks = { click: "only this one", shift: "leave it out" };
 const SOME: Clicks = { click: "only these", shift: "leave them out" };
@@ -165,7 +172,7 @@ class Single {
     }
     this.#plight.set(plightOf(state, worksIn(kind)));
     write(this.#doing, doing(state, progress));
-    this.#scale.update(state.health, kind?.members ?? 1, companion);
+    this.#scale.update(state.health, kind?.members ?? 1, companion, comingTo(state));
     write(this.#count, describeHealth(state, kind, companion));
     write(this.#slow, without(companion));
     show(this.#slow, companion?.health === 0);
@@ -238,7 +245,7 @@ class Card {
     const level = levels[(best?.level ?? 0) - 1];
     if (states.length === 1) {
       const companion = companionOf(first, kinds);
-      this.#scale.update(first.health, kind?.members ?? 1, companion);
+      this.#scale.update(first.health, kind?.members ?? 1, companion, comingTo(first));
       write(this.#name, short(name));
       write(this.#count, "");
       write(this.#afflicted, "");

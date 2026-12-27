@@ -53,6 +53,7 @@ class Rung {
       this.#size,
       make("span", "health", this.#left),
       make("span", "burst", icon("fire")),
+      make("span", "weak", icon("back")),
       this.#rank.element,
     );
     this.element.addEventListener("click", ({ detail }) => recall(group, detail === 2));
@@ -74,7 +75,8 @@ class Rung {
     this.element.classList.toggle("hit", summary?.struck === true);
     press(this.element, selected);
     if (!summary) return;
-    const { kind, size, strength, struck, pinned, best } = summary;
+    const { kind, size, strength, struck, pinned, weak, best } = summary;
+    this.element.classList.toggle("should-go", weak > 0);
     const name = kinds[kind]?.name ?? "?";
     if (kind !== this.#shown) {
       this.#shown = kind;
@@ -87,10 +89,11 @@ class Rung {
     const level = levelOf(strength);
     if (this.#left.className !== level) this.#left.className = level;
     const trouble = pinned > 0 ? `, ${pinned} pinned down` : struck ? ", under fire" : "";
+    const advice = weak > 0 ? `, ${weak} should fall back` : "";
     explain(
       this.element,
       `Group ${this.#group}: ${size}, most of them ${label(name, 2).toLowerCase()}, ` +
-        `${strength}%${trouble}. Click selects it, a double click goes there`,
+        `${strength}%${trouble}${advice}. Click selects it, a double click goes there`,
     );
   }
 }

@@ -443,7 +443,7 @@ export class Player {
     const enemies = thrown?.tool.plan ? this.#enemies.in(newest) : NOBODY;
     this.#view.throwPlan.show(thrown?.what ?? "smoke", thrown?.tool.plan, enemies);
     this.back.pointed = this.#bench.pointed === "back";
-    this.back.frame(now, this.roster.units.values());
+    this.back.frame(now, this.roster);
     const goal = this.#busy() ? undefined : this.#input.goal;
     const { units } = this.selection;
     this.#guards = goal?.aim === "guard";

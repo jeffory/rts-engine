@@ -454,7 +454,7 @@ describe("SimModule", () => {
     const sim = await loaded();
     const refuge = () => decodeRefuge(sim.query({ refuge: { player: 1 } }));
     const edge = refuge()?.edge ?? { x: 0, z: 0 };
-    expect(refuge()).toEqual({ ...edge, radius: 16, edge, chosen: false });
+    expect(refuge()).toEqual({ ...edge, radius: 16, edge, chosen: false, left: 6, tended: [] });
     const inside = Math.min(edge.x, edge.z, 128 - edge.x, 128 - edge.z);
     expect(Math.abs(inside - 20)).toBeLessThan(1);
     sim.command(1, { fall_back_to: { at_cm: [6000, 3000] } });

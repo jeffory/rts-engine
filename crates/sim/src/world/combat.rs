@@ -267,6 +267,16 @@ impl World {
         (!each.is_empty()).then(|| each.iter().sum::<i32>() / each.len() as i32)
     }
 
+    /// Leaves so many of a unit alive, the first ones.
+    #[cfg(test)]
+    pub(crate) fn thin_out(&mut self, unit: UnitId, to: usize) {
+        let gone = self.units[usize::from(unit.0)].members[to..].to_vec();
+        for e in self.entities.iter_mut().filter(|e| gone.contains(&e.id)) {
+            e.health = 0;
+        }
+        self.bury_the_dead();
+    }
+
     #[cfg(test)]
     pub(crate) fn kill(&mut self, unit: UnitId) {
         for e in self.entities.iter_mut().filter(|e| e.unit == unit) {
@@ -784,7 +794,7 @@ impl World {
     }
 
     /// A shot rattles the squad it was aimed at, and others near them by half.
-    fn frighten(
+    pub(super) fn frighten(
         &self,
         weapon: &Weapon,
         from: Vec2,
@@ -800,11 +810,12 @@ impl World {
         harm.frights
             .push((aimed_at, weapon.suppression * calm(protection) / 100));
         let owner = self.units[aimed_at].owner;
-        let mut last = aimed_at;
+        let first = harm.frights.len() - 1;
         for e in &self.entities {
             let unit = usize::from(e.unit.0);
-            // Members of a unit are listed one after the other.
-            if unit == last || unit == aimed_at || self.units[unit].owner != owner {
+            // Each unit once, however many of them are near.
+            let done = harm.frights[first..].iter().any(|&(u, _)| u == unit);
+            if done || self.units[unit].owner != owner {
                 continue;
             }
             if (e.pos - to).length() <= weapon.suppression_radius {
@@ -812,7 +823,6 @@ impl World {
                     self.protection_of(e, (from, self.cover.ground_cm(&self.terrain, from) + 150)),
                 );
                 harm.frights.push((unit, weapon.suppression * calm / 200));
-                last = unit;
             }
         }
     }
@@ -869,7 +879,7 @@ impl World {
                 harm.wounds.push((i, damage * left(blast.radius) / 100));
             }
             let fright = weapon.suppression * left(reach) / 100;
-            match rattled.last_mut().filter(|(last, _)| *last == unit) {
+            match rattled.iter_mut().find(|(other, _)| *other == unit) {
                 Some((_, worst)) => *worst = (*worst).max(fright),
                 None => rattled.push((unit, fright)),
             }
