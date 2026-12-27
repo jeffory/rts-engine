@@ -3,6 +3,7 @@ import { cameraStill, openAt } from "./battle.ts";
 
 /** Who there is in the scenario `signs`, with a ridge between both sides. */
 const RIFLES = 0;
+const ENEMIES = 4;
 const MORTAR = 2;
 const TANK = 3;
 
@@ -124,16 +125,33 @@ test("too close and too far are said before the click, and it does nothing there
 
 test("the button is there only for those who can, and no other one moves", async ({ page }) => {
   await battlefield(page);
+  const grenade = page.getByRole("button", { name: "Throw a grenade" });
+  // Of the last two only one has a place at any time. It is the same place.
   const places = () =>
     page.locator(".orders").evaluate((row) => {
       const left = row.getBoundingClientRect().left;
-      return [...row.children].map((button) => button.getBoundingClientRect().left - left);
+      const all = [...row.children].filter((button) => !(button as HTMLElement).hidden);
+      return all.map((button) => button.getBoundingClientRect().left - left);
     });
   await select(page, TANK);
   await expect(button(page)).toBeVisible();
   const before = await places();
+  await expect(grenade).toBeHidden();
   await select(page, RIFLES);
   await expect(button(page)).toBeHidden();
+  await expect(grenade).toBeVisible();
+  expect(await places()).toEqual(before);
+  // A machine gun has nothing for that key.
+  const gun = await page.evaluate(async () => {
+    const at_cm: [number, number] = [11_800, 17_000];
+    await window.rts?.command(0, { spawn: { kind: "machine_gun_squad", at_cm } });
+    await window.rts?.step(1);
+    return Math.max(...(window.rts?.state().entities ?? []).map(({ unit }) => unit ?? -1));
+  });
+  expect(gun).toBeGreaterThan(ENEMIES);
+  await select(page, gun);
+  await expect(button(page)).toBeHidden();
+  await expect(grenade).toBeHidden();
   expect(await places()).toEqual(before);
   await page.keyboard.press("z");
   await expect(page.locator('.order[aria-pressed="true"]')).toHaveCount(0);

@@ -60,7 +60,8 @@ test("a squad throws a grenade where the player clicks, and has to wait then", a
   const [first] = await people(page, RIFLES);
   if (!first) throw new Error("nobody is there");
   const target = { x: first.x, z: first.z - 16 };
-  await look(page, first.x, first.z - 8, 45);
+  // From so high up that no place is at the edge of the page, where the camera moves.
+  await look(page, first.x, first.z - 14, 62);
   const shaders = await programs(page);
   await select(page, RIFLES);
   await page.keyboard.press("z");

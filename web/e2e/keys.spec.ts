@@ -83,10 +83,12 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
   // The buttons for orders show it at once.
   await expect(page.locator(".order", { hasText: "Attack-move" }).locator("kbd")).toHaveText("Y");
 
-  await keyFor(page, "Fire at a place").click();
+  await keyFor(page, "Fire or grenade at a place").click();
   await press(page, "KeyX");
   await expect(settings.locator(".ask")).toContainText("X is taken: Stop");
-  await expect(settings.locator(".ask")).toContainText("Fire at a place would get X, and Stop Z.");
+  await expect(settings.locator(".ask")).toContainText(
+    "Fire or grenade at a place would get X, and Stop Z.",
+  );
   await page.screenshot({ path: info.outputPath("taken.png") });
   // It leaves the row that it is about in sight.
   const ask = await settings.locator(".ask").boundingBox();
@@ -94,13 +96,13 @@ test("every key can be changed, and one that is taken is pointed out", async ({ 
   const [top, bottom] = [ask?.y ?? 0, (ask?.y ?? 0) + (ask?.height ?? 0)];
   expect((held?.y ?? 0) + (held?.height ?? 0) <= top || (held?.y ?? 0) >= bottom).toBe(true);
   await press(page, "Escape");
-  await expect(keyFor(page, "Fire at a place")).toHaveText("Z");
-  await keyFor(page, "Fire at a place").click();
+  await expect(keyFor(page, "Fire or grenade at a place")).toHaveText("Z");
+  await keyFor(page, "Fire or grenade at a place").click();
   await press(page, "KeyX");
   await press(page, "Enter");
-  await expect(keyFor(page, "Fire at a place")).toHaveText("X");
+  await expect(keyFor(page, "Fire or grenade at a place")).toHaveText("X");
   await expect(keyFor(page, "Stop")).toHaveText("Z");
-  await expect(says).toHaveText("Fire at a place is now on X, and Stop is now on Z.");
+  await expect(says).toHaveText("Fire or grenade at a place is now on X, and Stop is now on Z.");
   await settings.getByRole("button", { name: "Undo" }).click();
   await expect(keyFor(page, "Stop")).toHaveText("X");
   await expect(says).toHaveText("Changed: Attack-move");

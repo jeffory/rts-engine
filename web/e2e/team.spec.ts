@@ -59,28 +59,26 @@ test("two people have a drone with them, which walks behind and never fires", as
 
 test("the drone shuts down as soon as nobody of its team is left", async ({ page }, info) => {
   const problems = await openAt(page, "sandbox", 0, { fog: false });
-  let off: string[] = [];
-  // Creatures from the north bite whoever is nearest, now and then the drone too. So
-  // this tries a few distances until the drone was the last one of its team.
-  for (const z of [19400, 20000, 20300, 19700, 18800]) {
-    await page.evaluate(() => window.rts?.load("sandbox", undefined, { fog: false }));
-    const { members } = await team(page, [10400, 20800]);
-    for (const x of [10000, 10400, 10800]) {
-      await command(page, 1, { spawn: { kind: "carver_pack", at_cm: [x, z] } });
-    }
-    let last = await members();
-    for (let i = 0; i < 300 && last.people.length > 0; i++) {
-      await step(page, 2);
-      last = await members();
-    }
-    if (last.people.length === 0) expect(last.drone).toBeUndefined();
-    const fallen = await page.evaluate(() => window.rts?.fallen() ?? []);
-    off = fallen.filter(({ shutDown }) => shutDown).map(({ model }) => model);
-    if (off.length > 0) break;
+  // Far away from the others, who would help. People never shoot at a drone.
+  const { members } = await team(page, [6000, 22200]);
+  for (const x of [6000, 6400]) {
+    await command(page, 1, { spawn: { kind: "rifle_squad", at_cm: [x, 20400] } });
   }
-  expect(off).toEqual(["ammo_drone"]);
+  const shutDown = async () => {
+    const fallen = await page.evaluate(() => window.rts?.fallen() ?? []);
+    return fallen.filter(({ shutDown }) => shutDown).map(({ model }) => model);
+  };
+  let last = await members();
+  for (let i = 0; i < 300 && last.people.length > 0; i++) {
+    expect(last.drone).toBeDefined();
+    expect(await shutDown()).toEqual([]);
+    await step(page, 2);
+    last = await members();
+  }
+  expect(last).toEqual({ people: [], drone: undefined });
+  expect(await shutDown()).toEqual(["ammo_drone"]);
   // It lies where it stood, like everybody else.
-  await page.evaluate(() => window.rts?.camera({ x: 104, z: 208, distance: 20 }));
+  await page.evaluate(() => window.rts?.camera({ x: 60, z: 222, distance: 20 }));
   await step(page, 20);
   await page.screenshot({ path: info.outputPath("nobody-left.png") });
   expect(problems).toEqual([]);
