@@ -747,7 +747,7 @@ Known limits:
 
 **So neither a pause nor the speed is in a replay.** A test gives the same orders with and without a pause, and compares the hashes and the replays.
 
-**Everything that the battle moves stands still, because it runs on the time of the battle.** That was so for effects, for the rocking of a tank and for sounds. Only the mark for being under fire went by the clock, and would have gone out during a pause. A test compares two pictures of a paused battle, and they are the same to the pixel. The camera, the marks for orders and the page go by the clock.
+**Everything that the battle moves stands still, because it runs on the time of the battle.** That was so for effects, for the rocking of a tank and for sounds. Only the mark for being under fire went by the clock, and would have gone out during a pause. A test compares two pictures of a paused battle, and they are the same to the pixel. The small map still blinked where somebody was under fire, which that test only saw once grenades had changed its battle. In a pause it stays bright now. The camera, the marks for orders and the page go by the clock.
 
 **There are four speeds: half, normal, double and four times, with plus and minus.** Eight times would be next, and nobody could follow that. Four times was only to stay if a battle of 400 is smooth with it, and it is. In `big-battle` at 1920x1080 it runs at the full 80 ticks a second. A tick takes 2.5 ms, and 3.9 ms at the 95th percentile, where 12.5 are allowed. In ten seconds each at normal, double and four times the speed none of 599 frames came late. On a computer that cannot keep up, the battle goes slower than it says and does not stutter.
 

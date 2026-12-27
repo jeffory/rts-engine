@@ -137,15 +137,20 @@ test("a bunker and the post are marked, and whose the bunker is", async ({ page 
   await redrawn(page);
   const held = async () => layer(page, "field");
   expect(isOurs(pixel(await held(), corner))).toBe(true);
-  // Those inside are being shot at, so a red ring around it blinks.
+  // Those inside are being shot at, so there is a red ring around it, which blinks.
   const reach = (8.5 / (await held()).side) * 256;
   const around = Array.from({ length: 12 }, (_, i): Point => {
     const turn = (i * Math.PI) / 6;
     return [128 + reach * Math.sin(turn), 128 + reach * Math.cos(turn)];
   });
-  const red = (await watch(page, around)).map((colours) => colours.filter(isTheirs).length);
-  expect(Math.max(...red)).toBeGreaterThan(8);
-  expect(Math.min(...red)).toBe(0);
+  const red = async () =>
+    (await watch(page, around)).map((colours) => colours.filter(isTheirs).length);
+  // In a pause nothing moves, so there it stays.
+  expect(Math.min(...(await red()))).toBeGreaterThan(8);
+  await page.evaluate(() => window.rts?.resume());
+  const blinking = await red();
+  expect(Math.max(...blinking)).toBeGreaterThan(8);
+  expect(Math.min(...blinking)).toBe(0);
 
   await openAt(page, "hold-the-gap", 1);
   await redrawn(page);

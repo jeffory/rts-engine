@@ -160,7 +160,9 @@ export class Minimap {
     if (this.#view.ground.size === 0 || this.#field.canvas.width === 0) return;
     if (now >= this.#next) {
       this.#next = now + REDRAW_MS;
-      this.#drawField(Math.floor(now / BLINK_MS) % 2 === 0);
+      // In a pause nothing blinks, as nothing of the battle moves.
+      const bright = this.#sim.pace.paused || Math.floor(now / BLINK_MS) % 2 === 0;
+      this.#drawField(bright);
     }
     this.#drawGlass();
   }
