@@ -3,7 +3,7 @@
 import type * as THREE from "three";
 import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
-import { place, tilt } from "../place.ts";
+import { place, STEEPEST, tilt } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { bonesIn, GUN, giveParts, type Rig } from "./rig.ts";
 import { bend, type Pose, Vehicle } from "./vehicle.ts";
@@ -14,7 +14,8 @@ export const SETTLED_M = 0.09;
 export class VehicleFigures extends Figures<Pose> {
   readonly stillAfter = 0;
   readonly #rig: Rig | undefined;
-  readonly #footing: number;
+  /** Nothing leans on what is steeper than it could drive over, as on a wall. */
+  readonly #stance: { footing: number; wall: number };
 
   constructor(
     model: string,
@@ -26,7 +27,7 @@ export class VehicleFigures extends Figures<Pose> {
     const rig = giveParts(model, geometry);
     super(geometry, map, look, bonesIn(rig), most);
     this.#rig = rig;
-    this.#footing = look.footing;
+    this.#stance = { footing: look.footing, wall: STEEPEST * look.footing };
   }
 
   cast(): Vehicle {
@@ -39,7 +40,7 @@ export class VehicleFigures extends Figures<Pose> {
     { x, z, above, heading, rest }: Standing,
   ): () => number {
     if (rest) tilt(out, rest, heading, x, rest.y + above - SETTLED_M, z);
-    else place(out, ground, { footing: this.#footing }, heading, x, above - SETTLED_M, z);
+    else place(out, ground, this.#stance, heading, x, above - SETTLED_M, z);
     return () => 0;
   }
 
