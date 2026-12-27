@@ -424,8 +424,10 @@ test("three bunkers that are cleared at once in a battle of 400 drop no frames",
   const shown = frameGaps(page, 11_000);
   // The first time since the page was opened that anybody throws one, or looks into a room.
   await expect.poll(async () => (await looked())?.grenades).toBeGreaterThan(0);
-  await expect.poll(async () => (await looked())?.open, { timeout: 9000 }).toEqual([0, 1, 2]);
-  expect((await looked())?.furnished).toBe(3);
+  // All three are open for less than two seconds.
+  await expect
+    .poll(looked, { timeout: 9000, intervals: [100] })
+    .toMatchObject({ open: [0, 1, 2], furnished: 3 });
   await expect.poll(async () => (await looked())?.open, { timeout: 9000 }).toEqual([]);
   const gaps = await shown;
   const { tick, entities } = await page.evaluate(() => {
