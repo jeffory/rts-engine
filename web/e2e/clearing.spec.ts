@@ -53,6 +53,7 @@ async function until(
   }
   throw new Error(`not within ${ticks} ticks: ${JSON.stringify(await now(page))}`);
 }
+const programs = (page: Page) => page.evaluate(() => window.rts?.cost().programs);
 const inside = ({ roles }: Now) => roles.filter((role) => role === "Inside").length;
 
 async function battlefield(page: Page): Promise<string[]> {
@@ -70,6 +71,7 @@ test("a squad throws a grenade in, goes in after it, and comes out when it is do
 }, info) => {
   const problems = await battlefield(page);
   expect(await now(page)).toMatchObject({ open: [], furnished: 0, held: 8 });
+  const shaders = await programs(page);
 
   let threw = false;
   const flies = await until(
@@ -111,6 +113,7 @@ test("a squad throws a grenade in, goes in after it, and comes out when it is do
   await expect.poll(async () => (await now(page)).open).toEqual([]);
   await expect.poll(async () => (await now(page)).open, { timeout: 30_000 }).toEqual([SECOND]);
   await page.evaluate(() => window.rts?.pause());
+  expect(await programs(page), "a shader was compiled in the battle").toBe(shaders);
   expect(problems).toEqual([]);
 });
 

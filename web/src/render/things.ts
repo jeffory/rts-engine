@@ -134,6 +134,10 @@ export class ThingsView {
       const shape = furnished(things, (name) => meshOf(name)?.geometry);
       const mesh = new THREE.InstancedMesh(shape, material, MOST_OPEN);
       mesh.castShadow = mesh.receiveShadow = true;
+      // Three.js has one material for the shadows of all that have none of their
+      // own. Its shader depends on what is drawn before, so there would be another
+      // one for these once the first structure stands.
+      mesh.customDepthMaterial = new THREE.MeshDepthMaterial();
       const all: THREE.InstancedMesh[] = [mesh];
       const light = LIGHT[kind];
       if (light) all.push(new THREE.InstancedMesh(lightOf(things, light), LAMPLIGHT, MOST_OPEN));
