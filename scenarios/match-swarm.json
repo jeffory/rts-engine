@@ -17,7 +17,7 @@
       { "name": "Dry cistern", "at_cm": [7600, 7800] },
       { "name": "West quarry", "at_cm": [3800, 12900] },
       { "name": "East quarry", "at_cm": [21800, 12700] },
-      { "name": "The crossing", "at_cm": [12800, 12800], "income": 60 }
+      { "name": "The crossing", "at_cm": [12800, 12800], "income": 120 }
     ]
   }
 }

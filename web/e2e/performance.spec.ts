@@ -545,6 +545,57 @@ test("the last wave of the playable battle drops no frames", async ({ page }) =>
   expect(fighting.frames).toBeGreaterThan(580);
 });
 
+/** Of a kind for a player, in a row across the map. */
+const row = (player: number, kind: string, count: number, z: number, x = 3000) =>
+  Array.from({ length: count }, (_, i) => ({ player, kind, at_cm: [x + 2300 * i, z] }));
+/** As many people as each side may have. */
+const CROWD = [
+  row(0, "rifle_squad", 8, 19_000),
+  row(0, "machine_gun_squad", 8, 17_500),
+  row(0, "mortar_squad", 4, 20_500),
+  row(0, "light_vehicle", 9, 16_600),
+  row(0, "heavy_vehicle", 5, 15_600),
+  row(1, "carver_pack", 9, 5200),
+  row(1, "carver_pack", 6, 6100, 3700),
+  row(1, "brood_carrier", 6, 3500),
+].flat();
+
+test("a late battle of a match drops no frames, with more than a hundred dead on the ground", async ({
+  page,
+}) => {
+  await expectQuietMachine(page);
+  await page.route("**/scenarios/match-swarm.json*", async (route) => {
+    const response = await route.fetch();
+    // It comes as a line of code that holds the text.
+    const body = (await response.text())
+      .replace('\\"units\\": []', JSON.stringify(`"units": ${JSON.stringify(CROWD)}`).slice(1, -1))
+      .replace('\\"side\\": \\"regulars\\"', '\\"side\\": \\"regulars\\", \\"computer\\": true');
+    await route.fulfill({ response, body });
+  });
+  await openAt(page, "match-swarm", 400, { fog: false });
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 128, distance: 110 }));
+  await page.waitForTimeout(1000);
+  const seen = () =>
+    page.evaluate(() => ({
+      alive: window.rts?.state().entities.length ?? 0,
+      dead: window.rts?.fallen().length ?? 0,
+    }));
+  const goesOn = async () => {
+    await page.evaluate(() => window.rts?.step(100));
+    await page.evaluate(() => window.rts?.rendered());
+    return (await seen()).dead;
+  };
+  await expect.poll(goesOn, { timeout: 40_000, intervals: [10] }).toBeGreaterThan(130);
+  const before = await seen();
+  await page.evaluate(() => window.rts?.resume());
+  const fighting = await frameGaps(page, 15_000);
+  const after = await seen();
+  console.log("match", JSON.stringify({ fighting, before, after }));
+  expect(before.alive + before.dead).toBeGreaterThan(320);
+  expect(fighting.late).toBe(0);
+  expect(fighting.frames).toBeGreaterThan(870);
+});
+
 test("the simulation keeps to its budget with 400 in battle", async ({ page }) => {
   await openAt(page, "big-battle", 0);
   const ticks = await page.evaluate(async () => {

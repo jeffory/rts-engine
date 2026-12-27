@@ -25,6 +25,8 @@ const MOVED_M: i32 = 12;
 const CHASE_M: i32 = 50;
 /// New people wait this far in front of the base.
 const GATHER_M: i32 = 26;
+/// Points are in the middle unless one base is so much nearer than the other.
+const MIDDLE_M: i32 = 20;
 /// Buildings further away than this are no part of the base.
 const NEAR_BASE_M: i32 = 70;
 /// How far from the base it builds, and how far from a point.
@@ -164,6 +166,21 @@ impl<'a> Now<'a> {
             alarmed: false,
             out: Vec::new(),
         })
+    }
+
+    /// It has been long enough since the beginning to attack somebody.
+    fn is_settled(&self) -> bool {
+        self.world.tick() >= self.plan.numbers.settles_s * crate::TICK_RATE as u32
+    }
+
+    /// It has about as many people as it can have.
+    fn is_full(&self) -> bool {
+        let most = self
+            .world
+            .side_of(self.me)
+            .map_or(0, |side| side.most_heads);
+        let heads: usize = self.own.iter().map(|u| u.heads).sum();
+        heads * 10 >= most * 9
     }
 
     fn points(&self) -> &'a [Point] {
@@ -358,6 +375,7 @@ impl Commander {
     /// Whoever is near comes when somebody is at one of its buildings.
     fn defend(&mut self, now: &mut Now) {
         let mut attacks: Vec<Vec2> = Vec::new();
+        let mut at_main = Vec::new();
         for s in now.mine() {
             let near = nearest(now.enemies.iter().copied(), s.site.at);
             let near = near.filter(|&at| (at - s.site.at).length() <= metres(ALARM_M));
@@ -367,15 +385,19 @@ impl Commander {
             };
             if let Some(at) = near.filter(new) {
                 attacks.push(at);
+                at_main.push((s.site.at - now.base).length() <= metres(ALARM_M));
             }
         }
         now.alarmed = !attacks.is_empty();
         let mut called: Vec<Vec<UnitId>> = attacks.iter().map(|_| Vec::new()).collect();
         for unit in now.own.iter().filter(|u| u.fights) {
-            let nearest = (0..attacks.len()).min_by_key(|&a| (attacks[a] - unit.at).length());
             let reach = metres(now.plan.numbers.calls_m);
-            let nearest = nearest.filter(|&a| (attacks[a] - unit.at).length() <= reach);
             let before = self.errands.get(&unit.id);
+            // An attack is not called off for an outpost.
+            let strikes = before == Some(&Errand::Strike);
+            let nearest = (0..attacks.len())
+                .filter(|&a| (attacks[a] - unit.at).length() <= reach && (at_main[a] || !strikes))
+                .min_by_key(|&a| (attacks[a] - unit.at).length());
             let Some(a) = nearest else {
                 if matches!(before, Some(Errand::Defend(_))) && unit.idle {
                     self.errands.remove(&unit.id);
@@ -418,7 +440,10 @@ impl Commander {
         let points = now.points();
         let going = |p: usize| self.errands.values().any(|e| *e == Errand::Take(p));
         let mut wanted: Vec<usize> = (0..points.len()).collect();
+        let near =
+            |at: Vec2| (at - now.base).length() + metres(MIDDLE_M) <= (at - now.target.at).length();
         wanted.retain(|&p| points[p].owner != Some(now.me));
+        wanted.retain(|&p| now.is_settled() || near(points[p].at));
         let mut under_way = wanted.iter().filter(|&&p| going(p)).count();
         wanted.retain(|&p| !going(p));
         wanted.sort_by_key(|&p| ((points[p].at - now.base).length(), p));
@@ -529,22 +554,29 @@ impl Commander {
     /// Attacks once there are enough of them, or once it has waited long enough.
     fn strike(&mut self, now: &mut Now) {
         let numbers = &now.plan.numbers;
-        let mut free: Vec<&Own> = now.own.iter().filter(|u| self.is_free(u)).collect();
+        let striking = |u: &&Own| self.errands.get(&u.id) == Some(&Errand::Strike);
+        let others = now.own.iter().filter(|u| u.fights && !striking(u));
+        // Nobody else can come, so waiting makes no attack any larger.
+        let all_in = now.is_full() && others.clone().count() >= numbers.strikes_with;
+        let mut free: Vec<&Own> = others.filter(|u| all_in || self.is_free(u)).collect();
         let waited = now.world.tick() - self.struck;
         // Whoever was beaten off comes back with more, and takes the time for it.
         let percent = 100 + self.beaten * numbers.grows_percent;
         let after_s = numbers.strikes_after_s * percent as u32 / 100;
         let restless = waited >= after_s * crate::TICK_RATE as u32;
-        if free.len() * 100 < numbers.strikes_with * percent && !restless {
+        let enough = free.len() * 100 >= numbers.strikes_with * percent;
+        if !now.is_settled() || !(enough || restless || all_in) {
             return;
         }
         // Whoever is nearest to the base stays there.
         free.sort_by_key(|u| ((u.at - now.base).length(), u.id));
-        let free: Vec<&Own> = free.split_off(numbers.keeps_home.min(free.len()));
+        let stay = if all_in { 0 } else { numbers.keeps_home };
+        let free: Vec<&Own> = free.split_off(stay.min(free.len()));
         if free.is_empty() {
             return;
         }
-        let columns = numbers.columns.min(free.len().div_ceil(2)).max(1);
+        let most = free.len() / numbers.column_units.max(1);
+        let columns = numbers.columns.min(most).max(1);
         // All columns get some of each kind.
         let mut free = free;
         free.sort_by_key(|u| (u.kind, u.id));
@@ -1022,6 +1054,30 @@ mod tests {
     }
 
     #[test]
+    fn at_first_it_keeps_to_its_own_half() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "settles_s": 60, "takers": 2"#;
+        let data = data_where(from, to);
+        let mut scenario = scenario();
+        // One is on its side, and one in the middle.
+        scenario.skirmish.as_mut().unwrap().points[0].at_cm = [3_000, 4_500];
+        let mut w = scenario.build(&data, 1).unwrap();
+        for x in [2_000, 4_000, 6_000, 8_000] {
+            crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+        }
+        let mut them = commander(THEM);
+        let goes = |orders: &[Action], to: [i32; 2]| {
+            let mut orders = orders.iter();
+            orders.any(|a| matches!(a, Action::Move { to_cm, .. } if *to_cm == to))
+        };
+        let first = them.orders(&w);
+        assert!(goes(&first, [3_000, 4_500]));
+        assert!(!goes(&first, [9_800, 6_400]) && charges(&first) == 0);
+        play(&mut w, &mut them, 90, |orders| charges(orders) > 0);
+        assert!(w.tick() >= 20 * 60, "{}", w.tick());
+    }
+
+    #[test]
     fn a_match_that_is_over_gets_no_more_orders() {
         let mut s = session(&[THEM]);
         for _ in 0..20 * 600 {
@@ -1086,6 +1142,27 @@ mod tests {
     }
 
     #[test]
+    fn a_small_attack_goes_one_way_and_a_large_one_several() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "takers": 0, "column_units": 3"#;
+        let data = data_where(from, to);
+        for (units, columns) in [(5, 1), (6, 2)] {
+            let mut w = scenario().build(&data, 1).unwrap();
+            // One is there from the beginning.
+            for i in 1..units {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [1_000 + 1_800 * i, 3_500]);
+            }
+            w.step();
+            let mut them = commander(THEM);
+            play(&mut w, &mut them, 60, |orders| {
+                let count = charges(orders);
+                assert!(count == 0 || count == columns, "{units}: {count}");
+                count > 0
+            });
+        }
+    }
+
+    #[test]
     fn nobody_waits_for_ever_for_those_who_do_not_come() {
         let after = |patience: u32| {
             let wait = format!(r#""columns": 2, "gathers_s": {patience}"#);
@@ -1097,6 +1174,8 @@ mod tests {
             w.step();
             let mut them = commander(THEM);
             for second in 0..200 {
+                // More people would be another attack, or fill up the side.
+                w.take_supplies(THEM);
                 let orders = them.orders(&w);
                 if charges(&orders) > 0 {
                     return second;
@@ -1144,6 +1223,66 @@ mod tests {
         assert_eq!(charges(&them.orders(&w)), 0);
         reinforce(&mut w, 1);
         assert_eq!(charges(&them.orders(&w)), 2);
+    }
+
+    /// An enemy near a nest used to call off everybody who passed by, and one
+    /// that nobody could get at did so for ever.
+    #[test]
+    fn whoever_attacks_only_turns_back_for_the_main_building() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "takers": 0, "calls_m": 60"#;
+        for (enemy_at, called) in [([6_400, 6_900], false), ([6_400, 2_700], true)] {
+            let mut w = scenario().build(&data_where(from, to), 1).unwrap();
+            let nest = place(&mut w, THEM, "burrow", [6_400, 6_400]);
+            assert!(w.structures().iter().any(|s| s.id == nest));
+            for x in [2_000, 4_000, 8_000, 10_000] {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+            }
+            w.step();
+            let mut them = commander(THEM);
+            let mut struck = Vec::new();
+            for action in them.orders(&w) {
+                w.apply(THEM, &action);
+                if let Action::Raze { units, .. } = action {
+                    struck.extend(units);
+                }
+            }
+            assert!(struck.len() > 2);
+            crate::testing::battle::spawn(&mut w, 0, "squad", enemy_at);
+            seconds(&mut w, 1);
+            let turned = them.orders(&w).into_iter().any(
+                |a| matches!(a, Action::Move { units, .. } if units.iter().any(|u| struck.contains(u))),
+            );
+            assert_eq!(turned, called, "{enemy_at:?}");
+        }
+    }
+
+    /// Otherwise it could wait for more people who cannot come any more.
+    #[test]
+    fn a_side_that_is_full_attacks_with_everybody() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 4000, "takers": 2, "grows_percent": 900, "keeps_home": 2"#;
+        for (more, attacks) in [(5, false), (9, true)] {
+            let mut w = scenario().build(&data_where(from, to), 1).unwrap();
+            for i in 0..more {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [1_000 + 1_100 * i, 3_500]);
+            }
+            w.step();
+            let mut them = commander(THEM);
+            them.beaten = MOST_BEATEN;
+            let mut sent: Vec<UnitId> = Vec::new();
+            for action in them.orders(&w) {
+                if let Action::Raze { units, .. } = action {
+                    sent.extend(units);
+                }
+            }
+            let fighting = muster(&w, THEM).iter().filter(|u| u.fights).count();
+            assert_eq!(
+                sent.len(),
+                if attacks { fighting } else { 0 },
+                "{more} more"
+            );
+        }
     }
 
     /// What is left of a side that has lost nearly everything.

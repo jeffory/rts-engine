@@ -2296,6 +2296,7 @@ Known limits:
 - Two squads get round the rule with other orders than an attack from far away, see above.
 - A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 78% of battles and lose 15.2 of 18 instead of 11.9.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
+
 ## A match
 
 The main game is a match between two sides that each have a base (see "Many buildings, and what kind of game it is"). The first pairing is the Regulars against the swarm. The rules are a proposal that holds until the project owner decides otherwise, and all of their numbers are in `data/`.
@@ -2320,7 +2321,7 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **Builders can be used up, and buildings can grow.** Both are traits in the data (`used_up` and `grows`). The brood carrier walks somewhere, turns into the beginning of a nest, and the nest finishes itself. Only the first of several carriers does it. If it is beaten down before that, it is gone for good. The project owner has not decided yet whether the swarm builds like that at all.
 
-**What only a match uses is not in the hash of other battles.** The state gets a stamp of that data only in a match. All 60 scenarios that were there before were run with the old program and with the new one, on the old data, and every hash was the same.
+**What only a match uses is not in the hash of other battles.** The state gets a stamp of that data only in a match. All 66 scenarios that were there before were run with the old program and with the new one, on the old data, and every hash was the same.
 
 **An order's place in the list is part of the hash.** The new order first stood in the middle of `Order`, and a guard's hashes changed with it. New orders go to the end.
 
@@ -2328,7 +2329,9 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
 
-**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks every 45 seconds with whatever it has, in three groups, and keeps nobody at home. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
+**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks with eight units, or after 45 seconds with whatever it has, and keeps nobody at home. A large attack splits into up to three groups of at least seven units, a small one stays together. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
+
+**The swarm leaves the middle alone at first.** For 85 seconds it only takes the points on its own side, and its first attack arrives after about two minutes. It used to be in the middle after 40 seconds, and a person needs about 90 to build a barracks and send people out. How long is a number in the plan (`settles_s`).
 
 **It helps itself out of trouble, or a match has no end.** These rules all come from watching it play against itself:
 
@@ -2338,8 +2341,37 @@ The main game is a match between two sides that each have a base (see "Many buil
 - **Groups wait for each other.** Each goes to a point on the way, and they attack the base together once all are there. Nobody waits longer than the plan says. Without that they came one after the other, and five squads who only stood there held a base for half an hour.
 - **A group that was beaten off makes the next attack larger,** and gives it more time. Tearing something down makes it bold again. At a fixed size, some matches went back and forth for 40 minutes.
 - **Whoever can shoot from where they are stays there** when the base is attacked. They used to run at the enemy and out of their cover.
+- **A side that is full attacks with everybody.** Nobody else can come, so waiting makes no attack any larger. Those who held points or stayed at home go as well.
+- **An attack is only called off for the main building.** An enemy near a nest used to turn round everybody who passed by. One of them was a scout car inside a wreck, where nobody could get at it, and it held up 200 creatures for 40 minutes. A wreck is no longer left where somebody has no room to step aside.
 
 **`sim-cli play` lets it play against itself** over many seeds. It says who won and when, for how long nothing happened, and whether a side was left without anybody who can take a point. A match that is not over after an hour counts as one without an end, and the command fails. With `--sides nobody,swarm`, one side does nothing, which shows whether an attack is worth anything by itself.
+
+### The balance of a match
+
+This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
+
+**A person is not the computer.** The computer's Regulars keep most of their people together at home, and a person need not play like that. So `sim-cli play` has a stand-in for a person (`--sides person,swarm`, in `stand_in.rs`): it puts one unit at each of the four nearest points, trains without a pause, builds from what is left over, and attacks whenever twelve units are together. It never digs, falls back or picks a target.
+
+| Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
+| --- | --- | --- |
+| The computer | 61% | 11.9 min, 5.4 to 22.6 |
+| The stand-in | 52% | 9.9 min, 7.3 to 13.8 |
+| The stand-in, attacking with 9 units (60 matches) | 43% | 8.3 min, 5.8 to 10.4 |
+| The stand-in, attacking with 14 units (60 matches) | 72% | 10.0 min, 7.7 to 12.8 |
+| Nobody (24 matches) | 0% | 3.8 min, 3.6 to 3.9 |
+
+**What the stand-in does matters more than the prices.** Between attacks of 9 and of 14 units there are 29 points. So the table says that the match is open, and not how often a certain person will win.
+
+**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 70 people in minute 5 and 60 to 90 in minutes 9 to 13, with two to five vehicles, and the swarm has between 80 and 170. None of the 480 matches went on for ever. The longest took 43 minutes.
+
+**What made the difference:**
+
+- **More from the points** (90 a minute each and 120 for the one in the middle, instead of 40 and 60). Before that, the Regulars had 22 to 38 people all the time and could hardly pay for a tank.
+- **The swarm has to be able to spend what it earns.** It sat on up to 2,800 supplies, because its few nests trained too slowly, and then a lower price changed nothing. Its training times were cut to a half and a third.
+- **Large attacks are worth more than many small ones.** Against the computer's Regulars, eight units in one group win far more often than in two or three.
+- **Training before building.** The computer's Regulars began the tank works in the second minute, with one barracks, and lost three of four matches. Now they build from what is left until they have 60 people.
+
+What to try next: a main building that lasts longer, since many matches end with the first attack that gets through; and something for the swarm against tanks, because time is on the side of the Regulars.
 
 ### A match on the page
 

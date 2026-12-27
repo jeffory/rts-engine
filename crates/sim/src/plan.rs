@@ -25,6 +25,9 @@ pub struct PlanDef {
     /// From so many fighting heads on it puts the next building first. Before
     /// that it trains whom it can, and builds with what is left.
     pub saves_with: usize,
+    /// Before this it attacks no base, and takes only the points on its own side
+    /// of the map.
+    pub settles_s: u32,
     /// How many points it goes for at once.
     pub takers: usize,
     /// It attacks with so many units, or with whoever is there after some time.
@@ -33,8 +36,10 @@ pub struct PlanDef {
     /// How much larger the next attack is for each group that was beaten off, and
     /// how much longer it can wait for that.
     pub grows_percent: usize,
-    /// Into how many groups they split, each of which goes another way.
+    /// Into how many groups they split at most, each of which goes another way.
     pub columns: usize,
+    /// No group has fewer units than this, so a small attack goes one way.
+    pub column_units: usize,
     /// They gather on the way and attack at once, but none of them waits longer
     /// than this for the others. With 0 each goes straight on.
     pub gathers_s: u32,
@@ -56,11 +61,13 @@ impl Default for PlanDef {
             outposts: false,
             builders: 1,
             saves_with: 20,
+            settles_s: 0,
             takers: 2,
             strikes_with: 6,
             strikes_after_s: 180,
             grows_percent: 0,
             columns: 1,
+            column_units: 2,
             gathers_s: 0,
             keeps_home: 0,
             turns_back_percent: 0,

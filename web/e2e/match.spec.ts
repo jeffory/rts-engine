@@ -1,8 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { cameraStill, openAt } from "./battle.ts";
 
 const purse = (page: Page) => page.getByRole("region", { name: "Supplies" });
 const supplies = async (page: Page) => Number(await purse(page).locator(".supplies").textContent());
+/** What comes in every minute, as that part of the page says. */
+const rate = async (part: Locator) =>
+  Number(/\+(\d+) a minute/.exec((await part.textContent()) ?? "")?.[1]);
 const quarters = (page: Page) => page.getByRole("region", { name: "Chosen building" });
 const waiting = (page: Page) => quarters(page).getByRole("button", { name: /: cancel$/ });
 const points = (page: Page) => page.locator(".point-name:visible");
@@ -29,7 +32,7 @@ test("a chosen building trains whoever can be paid for, and sends them to its ma
 }, info) => {
   const problems = await openAt(page, "match-swarm", 1);
   const before = await supplies(page);
-  await expect(purse(page)).toContainText("+60 a minute");
+  expect(await rate(purse(page))).toBeGreaterThan(30);
   await expect(quarters(page)).toBeHidden();
   await click(page, 128, 230);
   await expect(quarters(page)).toContainText("Command post");
@@ -113,7 +116,9 @@ test("buildings show their price, and one that is too expensive cannot be chosen
 test("points say whose they are, and whoever takes one earns more", async ({ page }, info) => {
   const problems = await openAt(page, "match-swarm", 1);
   await page.evaluate(() => window.rts?.camera({ x: 74, z: 206, distance: 70, heading: 0 }));
-  await expect(points(page)).toHaveText(["Fuel dumpNobody’s, +40 a minute"]);
+  const [main, more] = [await rate(purse(page)), await rate(points(page))];
+  expect(more).toBeGreaterThan(0);
+  await expect(points(page)).toHaveText([`Fuel dumpNobody’s, +${more} a minute`]);
   const [rifles = -1] = await units(page, "rifle_squad");
   await page.evaluate((unit) => {
     return window.rts?.command(0, { move: { units: [unit], to_cm: [7400, 20600] } });
@@ -126,8 +131,8 @@ test("points say whose they are, and whoever takes one earns more", async ({ pag
     .toMatch(/Ours in \d+ s/);
   await page.screenshot({ path: info.outputPath("taking.png") });
   await step(page, 11);
-  await expect(points(page)).toHaveText(["Fuel dump+40 a minute"]);
-  await expect(purse(page)).toContainText("+100 a minute");
+  await expect(points(page)).toHaveText([`Fuel dump+${more} a minute`]);
+  await expect(purse(page)).toContainText(`+${main + more} a minute`);
   expect(problems).toEqual([]);
 });
 

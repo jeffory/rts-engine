@@ -1,13 +1,15 @@
 //! The computer against itself in a match, over many seeds: who wins, how long
 //! that takes, and whether anything stands still for long.
 
+use crate::stand_in::StandIn;
 use serde_json::{Value, json};
 use sim::TICK_RATE;
-use sim::command::PlayerId;
+use sim::command::{Command, PlayerId};
 use sim::data::GameData;
+use sim::fx::Fx;
 use sim::scenario::Scenario;
 use sim::session::Session;
-use sim::world::{Event, World};
+use sim::world::{Camp, Event, World};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,9 +26,17 @@ struct Played {
     /// The longest time in which a side had nobody who could take a point.
     helpless: u32,
     slowest_us: f64,
+    /// When somebody first came close to each base, in seconds.
+    visited: Vec<Option<u32>>,
+    /// Heads and vehicles of each side at these minutes.
+    grown: Vec<Vec<[usize; 2]>>,
     report: Value,
 }
 
+/// When it looks how large the sides are, in minutes.
+const LOOKS_AT: [u32; 4] = [5, 9, 13, 17];
+/// Whoever is this close to a base attacks it.
+const AT_BASE_M: i32 = 40;
 /// Whatever is not over by then has no end.
 const MINUTES: u32 = 60;
 
@@ -63,8 +73,12 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
         .map(Some)
         .chain(std::iter::repeat_n(None, 9))
         .collect();
+    let mut people = Vec::new();
     for (side, name) in def.sides.iter_mut().zip(names) {
-        side.computer = name != Some("nobody");
+        side.computer = !matches!(name, Some("nobody" | "person"));
+        if name == Some("person") {
+            people.push(side.player);
+        }
         if let Some(name) = name.filter(|_| side.computer) {
             name.clone_into(&mut side.side);
         }
@@ -79,7 +93,8 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
                     if n >= seeds {
                         return;
                     }
-                    let played = play_one(&data, &scenario, scenario.seed + n as u64, trace);
+                    let played =
+                        play_one(&data, &scenario, &people, scenario.seed + n as u64, trace);
                     if let (Ok(played), false) = (&played, quiet) {
                         println!("{}", line(played));
                     }
@@ -97,14 +112,29 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
 fn play_one(
     data: &GameData,
     scenario: &Scenario,
+    people: &[PlayerId],
     seed: u64,
     trace: bool,
 ) -> Result<Played, String> {
+    let mut people: Vec<_> = people
+        .iter()
+        .map(|&player| (player, StandIn::new(player)))
+        .collect();
     let mut session = Session::new(data, scenario.clone(), Some(seed))?;
     let (mut quiet_since, mut lull, mut helpless, mut slowest_us) = (0, 0, 0, 0.0_f64);
     let mut alone_since = Vec::new();
     let mut owners = Vec::new();
+    let (mut visited, mut grown) = (Vec::new(), Vec::new());
     for _ in 0..scenario.ticks {
+        for (player, person) in &mut people {
+            for action in person.orders(session.world()) {
+                session.submit(Command {
+                    tick: session.world().tick(),
+                    player: *player,
+                    action,
+                })?;
+            }
+        }
         let start = std::time::Instant::now();
         session.step();
         slowest_us = slowest_us.max(start.elapsed().as_secs_f64() * 1e6);
@@ -124,6 +154,19 @@ fn play_one(
             }
             helpless = helpless.max(tick - *since);
         }
+        visited.resize(now.camps().len(), None);
+        for (camp, visited) in now.camps().iter().zip(&mut visited) {
+            if visited.is_none() && tick.is_multiple_of(TICK_RATE as u32) {
+                *visited = is_attacked(world, camp).then_some(tick / TICK_RATE as u32);
+            }
+        }
+        if LOOKS_AT
+            .iter()
+            .any(|minute| tick == minute * 60 * TICK_RATE as u32)
+        {
+            let sizes = now.camps().iter();
+            grown.push(sizes.map(|camp| size_of(world, camp.player)).collect());
+        }
         if trace && tick.is_multiple_of(60 * TICK_RATE as u32) {
             print_minute(world);
         }
@@ -141,8 +184,25 @@ fn play_one(
         lull: lull / rate,
         helpless: helpless / rate,
         slowest_us,
+        visited,
+        grown,
         report: json!(session.report().skirmish),
     })
+}
+
+fn is_attacked(world: &World, camp: &Camp) -> bool {
+    let near = Fx::from_int(AT_BASE_M);
+    let mut all = world.entities().iter();
+    all.any(|e| {
+        let theirs = world.units()[usize::from(e.unit.0)].owner != camp.player;
+        theirs && (e.pos - camp.base).length() <= near
+    })
+}
+
+fn size_of(world: &World, player: PlayerId) -> [usize; 2] {
+    let mine = world.units().iter().filter(|u| u.owner == player);
+    let vehicles = mine.filter(|u| !u.members.is_empty() && world.data().unit(u.kind).steers);
+    [world.heads(player), vehicles.count()]
 }
 
 /// What each side has at this moment, in a line each.
@@ -205,9 +265,17 @@ fn line(played: &Played) -> Value {
         "time": format!("{}:{:02}", played.seconds / 60, played.seconds % 60),
         "lull_s": played.lull,
         "helpless_s": played.helpless,
+        "at_base_s": played.visited,
+        "heads_and_vehicles": played.grown,
         "slowest_us": played.slowest_us.round(),
         "sides_spent_killed_points_per_minute": sides.collect::<Vec<_>>(),
     })
+}
+
+fn sorted(numbers: impl Iterator<Item = usize>) -> Vec<usize> {
+    let mut numbers: Vec<usize> = numbers.collect();
+    numbers.sort_unstable();
+    numbers
 }
 
 fn summary(all: &[Played]) -> Value {
@@ -222,12 +290,28 @@ fn summary(all: &[Played]) -> Value {
             .filter(|p| p.winner == Some(PlayerId(player)))
             .count()
     };
+    let at_base = [0, 1].map(|side| {
+        let at = all.iter().filter_map(|p| *p.visited.get(side)?);
+        let at = sorted(at.map(|s| s as usize));
+        [at.first().copied(), at.get(at.len() / 2).copied()]
+    });
+    let grown = LOOKS_AT.iter().enumerate().map(|(n, minute)| {
+        let grown = || all.iter().filter_map(move |p| p.grown.get(n));
+        let median = |side: usize, what: usize| {
+            let sizes = sorted(grown().map(|sides| sides[side][what]));
+            sizes.get(sizes.len() / 2).copied()
+        };
+        let sides = [0, 1].map(|side| [median(side, 0), median(side, 1)]);
+        json!({ "minute": minute, "matches": grown().count(), "sides": sides })
+    });
     json!({
         "matches": all.len(),
         "wins": [wins(0), wins(1)],
         "without_an_end": all.iter().filter(|p| !p.over).count(),
         "fell_together": all.iter().filter(|p| p.over && p.winner.is_none()).count(),
         "minutes_least_10_50_90_most": [at(0.0), at(0.1), at(0.5), at(0.9), at(1.0)],
+        "at_base_s_least_and_median": at_base,
+        "heads_and_vehicles_in_the_middle": grown.collect::<Vec<_>>(),
         "longest_lull_s": all.iter().map(|p| p.lull).max(),
         "longest_helpless_s": all.iter().map(|p| p.helpless).max(),
     })

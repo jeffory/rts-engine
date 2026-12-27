@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 mod matches;
+mod stand_in;
 
 const USAGE: &str = "usage:
   sim-cli run <scenario.json> [--seed N] [--save-replay FILE]
@@ -21,7 +22,8 @@ const USAGE: &str = "usage:
                             [--quiet | --trace]
                                     the computer plays all sides against each other,
                                     or leaves one alone if that is called nobody,
-                                    for an hour at most
+                                    for an hour at most. person is a simple script
+                                    for the side of the scenario
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {

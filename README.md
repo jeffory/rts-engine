@@ -82,7 +82,7 @@ You have the Regulars in the south, and the computer plays the swarm in the nort
 - **To tear down an enemy building,** right-click on it with tanks, engineers, mortars or scout cars. Rifles do nothing to a hive and machine guns hardly anything, but machine guns are good against nests. Whoever has nobody to shoot at fires at buildings in range by themselves.
 - **You can have 150 people,** with vehicles and drones counted as one each. The swarm can have 230.
 
-The swarm takes points early, grows nests beside them and attacks every minute or so, from several sides. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
+The swarm takes the points on its side first, and its first attack comes after about two minutes. From then on it attacks every minute or so, from several sides once it is large, and grows nests beside its points. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
 
 ## Controls
 
