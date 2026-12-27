@@ -1814,7 +1814,7 @@ So it turns a fight that could go either way, and wins none that is lost. Agains
 
 ## Mines
 
-Engineers lay them on command, and here too the entry in the row is still missing. A scenario can have some from the beginning (`mines`). The project owner chose the ones on four small legs from a page with other kinds.
+Engineers lay them, and they are chosen in the row for buildings, where they are called a minefield. A scenario can have some from the beginning (`mines`). The project owner chose the ones on four small legs from a page with other kinds.
 
 **A mine goes off under enemies and never under its own side.** Whoever comes within 60 cm of it, measured from the edge of their body, sets it off. In 30 trials with each, one mine killed one or two people or creatures, and rarely three. Of the light vehicles 9 were destroyed and the others had a quarter of their health left at most. Tanks lost about 30%. All of this is in `data/`: the mine is a weapon that nobody carries, and `works.json` says which one. The blast itself hurts everybody near it, as every blast does. During a truce none goes off. The ammunition drone is too light for one (`sets_off_mines`).
 
@@ -1850,7 +1850,9 @@ So 12 mines are worth more than 60 m of wire for one attack, and after that they
 
 **The first mines were too good.** With 20 of them and a blast of 2.6 m, three units held against four packs in 60 battles out of 60, where they never do without. Creatures run in a crowd, and each mine killed four or five. More than eight in one line made no difference, because the crowd only crosses it in one place. So the blast got smaller and not only the number.
 
-**A mine is planned like a wall, as one section of a line.** So several squads can work on it and a plan can be given up. Once a mine is in the ground it leaves the plan, and nobody mends it. The preview has the same layout as that of a wall. Its numbers are mines and not metres.
+**A mine is planned like a wall, as one section of a line.** So several squads can work on it and a plan can be given up. Once a mine is in the ground it leaves the plan, and nobody mends it. The preview has the same layout as that of a wall. Its numbers are mines and not metres, and so the tool counts them one by one: "4 mines to lay". It shows a ring for each where it will lie.
+
+**Rows of mines are not joined to each other.** The end of a trench or a wall jumps to another one that is up to 2.5 m away, so that no gap is left. With mines a second row close beside the first would have been pulled into it, and several rows are what helps against a pack.
 
 **The page draws them as copies of one shape,** with a ring for each. It asks for them again when the number in the head of the snapshot changes, which also stands for the plans.
 
@@ -1907,17 +1909,17 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 
 **A player may have twelve of each kind,** which was the limit for bunkers. Before, all buildings together would have counted. It only keeps the map from filling up while nothing has a price.
 
-**The keys are rows of the keyboard:** 1 to 6 for Base, T to P for Army and Z to comma for Defence, as long as the row is shown. They go by where a key is, so that nothing moves when a building is missing. W, A, S, D, Q and E still move the camera. Escape goes one step back at a time, from the place to the row and from there to the orders, because another building may fit where the first does not.
+**The keys are rows of the keyboard:** 1 to 6 for Base, T to P for Army and Z to the full stop for Defence, as long as the row is shown. Comma and full stop have a small frame, because the words are too long beside each other on a small screen and the signs alone look like dust. They go by where a key is, so that nothing moves when a building is missing. W, A, S, D, Q and E still move the camera. Escape goes one step back at a time, from the place to the row and from there to the orders, because another building may fit where the first does not.
 
 **The row looks at what is being placed whenever a key is pressed,** and not once per frame. Otherwise Escape, Escape and T in quick succession chose the barracks, and not the trench.
 
 **The battles are the same as before.** All data is part of the hash of a battle, so each new entry changes every hash. A comparison that left the data out gave the same battles in all 57 scenarios with 6 seeds each, except where `may_build` was added, and there it was the same without that line.
 
-**One tool plans whatever follows a line** (`web/src/input/line-tool.ts`). What is laid is a value that is handed in (`web/src/line-works.ts`): its words, how wide it is, which question shows it and which order makes it. So far these are the trench, which keeps its own order, sandbags and wire. New lines join only to others of the same kind. Mines become one more value.
+**One tool plans whatever follows a line** (`web/src/input/line-tool.ts`). What is laid is a value that is handed in (`web/src/line-works.ts`): its words, how wide it is, which question shows it and which order makes it. These are the trench, which keeps its own order, sandbags, wire and mines. New lines join only to others of the same kind.
 
-**The row shows what both sides know.** The simulation says which lines may be laid in a battle (`may_lay`), and the page leaves out those that it has no words and no tool for. So mines can be in the simulation first.
+**The row shows what both sides know.** The simulation says which lines may be laid in a battle (`may_lay`), and the page leaves out those that it has no words and no tool for. So something new can be in the simulation first, as mines were.
 
-**A side has 120 m of sandbags and 60 m of wire, and the tool says when they are used up,** before the first click if there are none left. Where a wall turns, two sections share their ground and count once, so sometimes a metre more is left than the line would suggest.
+**A side has 120 m of sandbags, 60 m of wire and 12 mines, and the tool says when they are used up,** before the first click if there are none left. Where a wall turns, two sections share their ground and count once, so sometimes a metre more is left than the line would suggest.
 
 ## Experience
 

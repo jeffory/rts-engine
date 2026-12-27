@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import type { LinePreview } from "../input/line-tool.ts";
-import { workOf } from "../line-works.ts";
+import { type LineWork, workOf } from "../line-works.ts";
 import { stays } from "../sim/obstacle.ts";
 import type { Section, Trench } from "../sim/trenches.ts";
 import type { TerrainField } from "../terrain/field.ts";
@@ -40,25 +40,24 @@ export class TrenchMarks {
   show(plans: readonly Trench[], pointedAt: number | undefined, preview: LinePreview): void {
     for (const marks of this.#all) marks.start();
     for (const plan of plans) {
-      const { wide_m } = workOf(plan);
+      const work = workOf(plan);
       const hex = plan.id === pointedAt ? POINTED_AT : PLANNED;
       for (const section of plan.sections) {
-        if (!plan.mines) this.#outline(section, wide_m, hex);
-        else if (section.state === "open")
-          this.#rings.add(section.x, section.z, 0, MINE_RING_M, MINE_RING_M, hex);
+        this.#outline(section, work, hex);
         if (stays(section.obstacle)) this.#cross(section);
       }
     }
-    const { wide_m } = preview.work;
-    for (const section of preview.sure) {
-      if (section.state === "open" && !section.obstacle) {
-        this.#fill.add(section.x, section.z, section.heading, wide_m, 0.92, PREVIEW);
+    const { work } = preview;
+    const long_m = work.connected ? 0.92 : work.wide_m;
+    for (const { x, z, heading, state, obstacle } of preview.sure) {
+      if (state === "open" && !obstacle) {
+        this.#fill.add(x, z, heading, work.wide_m, long_m, PREVIEW);
       }
     }
     // What the next click would add has only its edges.
     for (const section of [...preview.sure, ...preview.next]) {
       if (section.state === "blocked" || stays(section.obstacle)) this.#cross(section);
-      else this.#outline(section, wide_m, PREVIEW);
+      else this.#outline(section, work, PREVIEW);
     }
     for (const [x, z] of preview.corners) {
       this.#edges.add(x, z, Math.PI / 4, CORNER_M, CORNER_M, PREVIEW);
@@ -66,8 +65,13 @@ export class TrenchMarks {
     for (const marks of this.#all) marks.finish();
   }
 
-  #outline({ x, z, heading, state }: Section, wide_m: number, hex: number): void {
+  #outline({ x, z, heading, state }: Section, work: LineWork, hex: number): void {
     if (state !== "open") return;
+    const { wide_m } = work;
+    if (!work.connected) {
+      this.#rings.add(x, z, 0, MINE_RING_M, MINE_RING_M, hex);
+      return;
+    }
     const [aside, down] = [Math.cos(heading), Math.sin(heading)];
     for (const side of [-wide_m / 2, wide_m / 2]) {
       this.#edges.add(x + aside * side, z + down * side, heading, 0.12, 0.7, hex);

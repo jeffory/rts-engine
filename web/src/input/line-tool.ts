@@ -4,11 +4,10 @@
  * The page never decides by itself where that is possible.
  */
 
-import { type Laid, type LineWork, TRENCH } from "../line-works.ts";
+import { countIn, type Laid, type LineWork, TRENCH, whyCut } from "../line-works.ts";
 import { make, makeButton, show, write } from "../sight/dom.ts";
 import { hint } from "../sight/key-hint.ts";
 import type { UnitKind } from "../sim/module.ts";
-import { stays } from "../sim/obstacle.ts";
 import type { Section } from "../sim/trenches.ts";
 import { inTheWay } from "../words.ts";
 import { Chain, type Point } from "./chain.ts";
@@ -16,8 +15,6 @@ import { DRAG_PX } from "./right-button.ts";
 
 /** Corners this close to another one are joined to it. */
 const SNAP_M = 2.5;
-/** If the preview ends further than this from the line, it was cut short. */
-const CUT_M = 1.5;
 /** The mouse has to move this far before the simulation is asked again. */
 const MOVED_M = 0.05;
 /** Between the bar and the corner below it, or the mouse, in pixels. */
@@ -34,7 +31,7 @@ interface Spot {
 
 export interface LineTarget {
   groundAt(x: number, y: number): { x: number; z: number } | undefined;
-  /** The nearest of the same, finished or planned, if one is that close. */
+  /** The nearest that this one is joined to, finished or planned, if one is that close. */
   near(work: LineWork, x: number, z: number, reach: number): Point | undefined;
   /** Where a point on the ground is on the page. */
   onPage(x: number, z: number): Spot | undefined;
@@ -164,7 +161,7 @@ export class LineTool {
   }
 
   confirm(queue: boolean): void {
-    if (count(this.#sure, "open") === 0) return;
+    if (countIn(this.#sure, "open") === 0) return;
     this.#target.order(this.#work, this.#chain.sure, queue);
     this.stop();
   }
@@ -239,10 +236,11 @@ export class LineTool {
       // Cancelled, or begun afresh, while the question was on its way.
       if (this.#chain !== chain) continue;
       this.#sure = now.sections;
-      // Both begin alike, with about one section for every metre.
+      // Both begin alike, with sections of the same length.
       this.#next = all.sections.slice(now.sections.length);
       this.#limit = longer ? all : now;
-      this.#describe(whyCut(sure, now), longer && whyCut(line, all) !== undefined);
+      const cut = (line: Point[], laid: Laid) => whyCut(this.#work, line, laid);
+      this.#describe(cut(sure, now), longer && cut(line, all) !== undefined);
       this.#target.changed();
     }
     this.#asking = false;
@@ -252,19 +250,19 @@ export class LineTool {
   #describe(full?: string, fills = false): void {
     const { placed, pieces } = this.#chain;
     const following = pieces === 0;
-    const { starts, toDo } = this.#work.words;
-    const { left, most } = this.#limit;
+    const { unit, words } = this.#work;
+    const { left, most = 0 } = this.#limit;
     this.#bar.classList.toggle("following", following);
     write(this.#back, pieces > 1 ? "Take back" : "Cancel");
     if (left === 0 || (following && this.#sure.length === 0)) {
-      const next = placed.length === 0 ? starts : "Click where it ends or turns";
-      write(this.#text, left === 0 ? `Your side has all of its ${most} m already` : next);
+      const next = placed.length === 0 ? words.starts : "Click where it ends or turns";
+      write(this.#text, left === 0 ? `Your side has all of its ${unit.says(most)} already` : next);
       this.#hint.hidden = this.#confirm.hidden = true;
       return;
     }
-    const [open, blocked] = [count(this.#sure, "open"), count(this.#sure, "blocked")];
-    const parts = [open > 0 ? `${open} m ${toDo}` : `Nothing ${toDo} here`];
-    if (blocked > 0) parts.push(`${blocked} m blocked`);
+    const [open, blocked] = [countIn(this.#sure, "open"), countIn(this.#sure, "blocked")];
+    const parts = [open > 0 ? `${unit.says(open)} ${words.toDo}` : `Nothing ${words.toDo} here`];
+    if (blocked > 0) parts.push(`${unit.says(blocked)} blocked`);
     parts.push(...this.#obstacles());
     if (full) parts.push(full);
     write(this.#text, `${parts.join(", ")}${full ? "" : ","}`);
@@ -285,30 +283,9 @@ export class LineTool {
   /** What the next click would do. */
   #offer(fills: boolean): string {
     if (this.#next.length === 0) return "click to add more";
-    const more = count(this.#next, "open");
-    if (more === 0) return `nothing more ${this.#work.words.toDo} there`;
-    return `click to add ${fills ? "the last " : ""}${more} m`;
+    const { unit, words } = this.#work;
+    const more = countIn(this.#next, "open");
+    if (more === 0) return `nothing more ${words.toDo} there`;
+    return `click to add ${fills ? "the last " : ""}${unit.says(more)}`;
   }
-}
-
-/** Whoever stands on a section and will not leave blocks it like rock does. */
-function count(sections: readonly Section[], state: "blocked" | "open"): number {
-  const of = (section: Section) =>
-    section.state === "open" && stays(section.obstacle) ? "blocked" : section.state;
-  return sections.filter((section) => of(section) === state).length;
-}
-
-/** Why the simulation made less of a line than was asked for, if it did. */
-function whyCut(line: readonly Point[], { left, most, sections }: Laid): string | undefined {
-  if (left !== undefined && lengthOf(line) > left) return `then your side has all of its ${most} m`;
-  const [end, last] = [line.at(-1), sections.at(-1)];
-  const isCut = end && last && Math.hypot(end[0] - last.x, end[1] - last.z) > CUT_M;
-  return isCut ? "as long as one can be" : undefined;
-}
-
-function lengthOf(line: readonly Point[]): number {
-  return line.reduce((sum, [x, z], i) => {
-    const [fromX, fromZ] = line[i - 1] ?? [x, z];
-    return sum + Math.hypot(x - fromX, z - fromZ);
-  }, 0);
 }

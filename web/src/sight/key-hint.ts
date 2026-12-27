@@ -14,20 +14,18 @@ export function hint(wish: Wish, size?: "small"): HTMLElement {
 }
 
 /** The same for a key that always does the same. */
-export function hintAt(key: Key): HTMLElement {
+export function hintAt(key: Key, size?: "small"): HTMLElement {
   const made = make("kbd");
   made.dataset.key = key;
+  if (size) made.dataset.size = size;
   tell(made);
   return made;
 }
 
 function tell(hint: HTMLElement): void {
-  const { wish, key, size } = hint.dataset as { wish?: Wish; key?: Key; size?: "small" };
-  if (!wish) {
-    write(hint, keys.name(key ?? ""));
-    return;
-  }
-  const [name, sign] = [keys.label(wish), keys.sign(wish)];
+  const { wish, key = "", size } = hint.dataset as { wish?: Wish; key?: Key; size?: "small" };
+  const which = wish ? keys.of(wish) : key;
+  const [name, sign] = [keys.name(which), keys.letter(which)];
   write(hint, size ? sign : name);
   // Such as a full stop, which would look like dust.
   hint.classList.toggle("speck", size !== undefined && sign !== name);

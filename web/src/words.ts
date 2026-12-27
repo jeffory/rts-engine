@@ -12,6 +12,7 @@ const NAMES: Readonly<Record<string, string>> = {
   heavy_vehicle: "Tank",
   low_wall: "Sandbags",
   wire: "Wire",
+  mines: "Minefield",
 };
 /** Those of which there are always several. */
 const SEVERAL: ReadonlySet<string> = new Set(["tank_traps", "low_wall"]);

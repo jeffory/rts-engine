@@ -200,6 +200,53 @@ test("engineers put up what was chosen, and nobody goes into it", async ({ page 
   expect(problems).toEqual([]);
 });
 
+test("the longest group has room for its names and keys at every size", async ({ page }, info) => {
+  await engineers(page);
+  const sizes = [
+    [1920, 1080],
+    [1600, 900],
+    [1366, 768],
+    [1280, 720],
+    [911, 512],
+  ] as const;
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.keyboard.press("b");
+    await row(page).getByRole("button", { name: "Defence" }).click();
+    await expect(row(page).locator(".to-build:visible")).toHaveCount(8);
+    await page.evaluate(() => window.rts?.rendered());
+    const { gaps, beside } = await page.evaluate(() => {
+      const shown = (all: Iterable<Element>) => [...all].filter((e) => e.checkVisibility());
+      // A name can be wider than its button, so what counts is the letters.
+      const inkOf = (element: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const boxes = [element.matches(".name") ? range : element];
+        return boxes.map((box) => box.getBoundingClientRect())[0] as DOMRect;
+      };
+      const entries = shown(document.querySelectorAll(".to-build"));
+      const gaps = [".icon", "kbd", ".name"].flatMap((part) => {
+        const all = entries.flatMap((entry) => shown(entry.querySelectorAll(part)).map(inkOf));
+        return all.slice(1).map((box, i) => box.left - (all[i]?.right ?? 0));
+      });
+      const box = (query: string) => document.querySelector(query)?.getBoundingClientRect();
+      const ends = [entries[0], entries.at(-1)].map((e) => e?.getBoundingClientRect());
+      const facts = box("#selection .facts")?.right ?? 0;
+      const map = box("#minimap")?.left ?? 0;
+      return {
+        gaps,
+        beside: [(ends[0]?.left ?? 0) - facts, map - (ends[1]?.right ?? Number.POSITIVE_INFINITY)],
+      };
+    });
+    const at = `${width} px`;
+    expect(gaps.length, at).toBeGreaterThanOrEqual(14);
+    await page.screenshot({ path: info.outputPath(`row-${width}.png`) });
+    expect.soft(Math.min(...gaps), `between two entries at ${at}`).toBeGreaterThanOrEqual(5);
+    expect.soft(Math.min(...beside), `beside the row at ${at}`).toBeGreaterThanOrEqual(0);
+    await page.keyboard.press("b");
+  }
+});
+
 test("in the defence mode there is only the bunker to choose", async ({ page }) => {
   const problems = await engineers(page, "hold-the-gap");
   await page.keyboard.press("b");
@@ -362,5 +409,73 @@ test("wire is laid like sandbags, and is not joined to them", async ({ page }, i
   await step(page, 900);
   expect(await plans()).toEqual([]);
   await page.screenshot({ path: info.outputPath("both-laid.png") });
+  expect(problems).toEqual([]);
+});
+
+test("mines are laid from the row, and counted one by one", async ({ page }, info) => {
+  const problems = await engineers(page);
+  const programs = () => page.evaluate(() => window.rts?.cost().programs);
+  const shaders = await programs();
+  const bubble = page.locator("#trench");
+  const point = async (at: Point) => {
+    const { x, y } = await onPage(page, at);
+    await page.mouse.move(x, y);
+    return { x, y };
+  };
+  const click = async (at: Point) => {
+    const { x, y } = await point(at);
+    await page.mouse.click(x, y);
+  };
+  const starts = () => page.evaluate(() => window.rts?.planned().corners[0] ?? []);
+  await page.keyboard.press("b");
+  await row(page).getByRole("button", { name: "Defence" }).click();
+  await row(page).getByRole("button", { name: "Minefield" }).hover();
+  const card = page.locator(".building-card");
+  await expect(card).toContainText("Minefield");
+  await expect(card).toContainText("12 mines");
+  const drawn = () => card.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth);
+  await expect.poll(drawn).toBeGreaterThan(100);
+  await page.screenshot({ path: info.outputPath("card.png") });
+  await page.keyboard.press(".");
+  await expect(lit(page)).toHaveText("Minefield");
+  await page.mouse.move(800, 400);
+  await expect(bubble).toContainText("Click where the mines start");
+  await click([140, 196]);
+  await point([150, 196]);
+  await expect(bubble).toContainText("4 mines to lay");
+  await click([150, 196]);
+  await point([155, 196]);
+  await expect(bubble).toContainText("click to add 2 mines");
+  await expect(bubble).not.toContainText("as long as");
+  await page.screenshot({ path: info.outputPath("planning.png") });
+  await page.keyboard.press("Enter");
+  await expect(row(page)).toBeHidden();
+  await step(page, 60);
+  await expect(page.locator("#selection .doing")).toHaveText(/^Laying mines/);
+  const plans = () => page.evaluate(() => window.rts?.trenches() ?? []);
+  expect(await plans()).toMatchObject([{ mines: true, finished: false }]);
+
+  // A second row beside the first is not pulled into it, and takes what is left.
+  await page.keyboard.press("b");
+  await page.keyboard.press(".");
+  await click([140, 199]);
+  expect((await starts())[1]).toBeCloseTo(199, 0);
+  await point([165, 199]);
+  await expect(bubble).toContainText("8 mines to lay, then your side has all of its 12 mines");
+  await click([165, 199]);
+  await page.screenshot({ path: info.outputPath("second-row.png") });
+  await page.keyboard.press("Shift+Enter");
+  await step(page, 1);
+  await page.keyboard.press("b");
+  await page.keyboard.press(".");
+  await page.mouse.move(700, 300);
+  await expect(bubble).toHaveText(/^Your side has all of its 12 mines already/);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await step(page, 1200);
+  expect(await plans()).toEqual([]);
+  expect(await page.evaluate(() => window.rts?.mines().length)).toBe(12);
+  await page.screenshot({ path: info.outputPath("laid.png") });
+  expect(await programs(), "a shader was compiled").toBe(shaders);
   expect(problems).toEqual([]);
 });

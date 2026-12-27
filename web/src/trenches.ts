@@ -53,6 +53,7 @@ export class Trenches {
 
   /** The nearest point in a trench, or where there is something to do of the same kind. */
   #near(work: LineWork, x: number, z: number, reach: number): Point | undefined {
+    if (!work.connected) return undefined;
     const alike = [...this.#plans, ...this.#damaged].filter(work.is);
     const planned = alike.flatMap(({ sections }) => sections);
     const dug = work === TRENCH ? this.#view.ground.trenchNear(x, z, reach) : undefined;

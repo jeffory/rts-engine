@@ -23,6 +23,10 @@ test("kinds of units have names that can be read", () => {
   expect(count(2, "heavy_vehicle")).toBe("2 tanks");
 });
 
+test("mines are chosen as a field of them", () => {
+  expect(label("mines", 1)).toBe("Minefield");
+});
+
 test("tank traps are always several", () => {
   const [traps, station] = [{ name: "tank_traps" }, { name: "aid_station" }];
   expect([label("tank_traps", 1), label("tank_traps", 2)]).toEqual(["Tank traps", "Tank traps"]);

@@ -41,8 +41,8 @@ export const GROUPS: readonly Group[] = [
   ),
   group(
     "Defence",
-    ["KeyZ", "KeyX", "KeyC", "KeyV", "KeyN", "KeyM", "Comma"],
-    ["bunker", "sentry_gun", "gun_pit", "watchtower", "tank_traps", "low_wall", "wire"],
+    ["KeyZ", "KeyX", "KeyC", "KeyV", "KeyN", "KeyM", "Comma", "Period"],
+    ["bunker", "sentry_gun", "gun_pit", "watchtower", "tank_traps", "low_wall", "wire", "mines"],
   ),
 ];
 

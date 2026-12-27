@@ -260,6 +260,7 @@ describe("what a key is called", () => {
     expect(keys.label("idle")).toBe("Full stop");
     expect(keys.sign("idle")).toBe(".");
     expect(keys.sign("attack")).toBe("F");
+    expect([keys.name("Comma"), keys.letter("Comma")]).toEqual(["Comma", ","]);
   });
 
   test("follows the layout as soon as the browser says it", () => {

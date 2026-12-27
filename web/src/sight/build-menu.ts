@@ -86,7 +86,13 @@ export class BuildMenu {
 
   #button({ kind, key }: Choice): HTMLButtonElement {
     const words = make("span", "name", label(kind, 1));
-    const button = makeButton("to-build", mark(kind), make("i", "stroke"), hintAt(key), words);
+    const button = makeButton(
+      "to-build",
+      mark(kind),
+      make("i", "stroke"),
+      hintAt(key, "small"),
+      words,
+    );
     button.addEventListener("click", () => this.#choose(kind));
     cardFor(button, () => ({ about: "building", kind }));
     this.#buttons.set(kind, button);

@@ -145,12 +145,17 @@ export class Keys {
 
   /** The same where there is room for a single letter. */
   sign(wish: Wish): string {
-    return signOf(this.of(wish), this.#printed);
+    return this.letter(this.of(wish));
   }
 
   /** What any key is called. */
   name(key: Key): string {
     return nameOf(key, this.#printed);
+  }
+
+  /** And where there is room for a single letter. */
+  letter(key: Key): string {
+    return signOf(key, this.#printed);
   }
 
   /** Those that are not on their usual key. */
