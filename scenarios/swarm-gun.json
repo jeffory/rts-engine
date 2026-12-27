@@ -1,7 +1,7 @@
 {
   "name": "swarm-gun",
   "seed": 1,
-  "seeds": 40,
+  "seeds": 100,
   "pass_percent": [20, 70],
   "ticks": 3600,
   "map": {
@@ -17,22 +17,32 @@
     {
       "player": 0,
       "kind": "rifle_squad",
-      "at_cm": [12400, 12800]
+      "at_cm": [12000, 12800]
     },
     {
       "player": 0,
       "kind": "machine_gun_squad",
-      "at_cm": [13200, 12800]
+      "at_cm": [12800, 12800]
+    },
+    {
+      "player": 0,
+      "kind": "engineer_squad",
+      "at_cm": [13600, 12800]
     },
     {
       "player": 1,
       "kind": "carver_pack",
-      "at_cm": [12000, 3500]
+      "at_cm": [10100, 3500]
     },
     {
       "player": 1,
       "kind": "carver_pack",
-      "at_cm": [13600, 3500]
+      "at_cm": [12800, 3500]
+    },
+    {
+      "player": 1,
+      "kind": "carver_pack",
+      "at_cm": [15500, 3500]
     }
   ],
   "commands": [
@@ -42,8 +52,8 @@
       "action": {
         "move": {
           "units": [0],
-          "to_cm": [12400, 12800],
-          "towards_cm": [12400, 5000]
+          "to_cm": [12000, 12800],
+          "towards_cm": [12000, 5000]
         }
       }
     },
@@ -53,8 +63,19 @@
       "action": {
         "move": {
           "units": [1],
-          "to_cm": [13200, 12800],
-          "towards_cm": [13200, 5000]
+          "to_cm": [12800, 12800],
+          "towards_cm": [12800, 5000]
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [2],
+          "to_cm": [13600, 12800],
+          "towards_cm": [13600, 5000]
         }
       }
     },
@@ -63,7 +84,7 @@
       "player": 1,
       "action": {
         "move": {
-          "units": [2, 3],
+          "units": [3, 4, 5],
           "to_cm": [12800, 12800],
           "attack": true
         }
