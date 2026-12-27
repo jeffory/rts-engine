@@ -23,6 +23,8 @@ import {
   isInside,
   isPinned,
   isResting,
+  Role,
+  roleIn,
   suppressionIn,
   weaponIn,
 } from "./sim/snapshot.ts";
@@ -135,6 +137,12 @@ export function createDebugApi(
     bars: () => view.health.bars,
     /** The same for structures. */
     roofs: () => view.health.roofs,
+    /** Which structures one looks into, what is seen lying about in there, and grenades on their way. */
+    indoors: () => ({
+      open: player.structures.all.map(({ id }) => id).filter((id) => view.structures.isOpen(id)),
+      furnished: view.things.shown,
+      grenades: view.grenades.shown,
+    }),
     /** How many guns have a ring over them. */
     guns: () => ({
       rings: view.guns.rings,
@@ -175,6 +183,8 @@ export function createDebugApi(
         suppression: suppressionIn(now?.state[i] ?? 0),
         pinned: isPinned(now?.packed[i] ?? 0),
         inside: isInside(now?.packed[i] ?? 0),
+        /** What it does about clearing a structure. */
+        role: Object.keys(Role)[roleIn(now?.packed[i] ?? 0)],
         /** With their gun on an edge. */
         resting: isResting(now?.state[i] ?? 0),
         /** Which way it faces and which way its turret points, in degrees. */
