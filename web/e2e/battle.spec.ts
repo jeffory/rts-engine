@@ -47,7 +47,8 @@ test("waves count down, help is announced, and the battle can be won", async ({ 
 test("the end of the fight can be looked at in a pause, without the card over it", async ({
   page,
 }) => {
-  const problems = await openAt(page, "skirmish", 500);
+  // Shortly before it is decided.
+  const problems = await openAt(page, "skirmish", 620);
   const outcome = page.getByRole("dialog", { name: "You held the post" });
   await expect(page.locator("#battle")).toContainText("No more waves");
   await page.evaluate(() => window.rts?.resume());
