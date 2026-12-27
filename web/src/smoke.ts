@@ -6,11 +6,16 @@ import type { View } from "./render/view.ts";
 import type { SimClient } from "./sim/client.ts";
 import type { Action } from "./sim/module.ts";
 import { type Cloud, decodePlan, decodeSmoke, decodeWaits, type Wait } from "./sim/smoke.ts";
-import { type BattleEvent, ownerIn } from "./sim/snapshot.ts";
+import { type BattleEvent, ownerIn, type Snapshot } from "./sim/snapshot.ts";
 import { Throws } from "./throws.ts";
 
 /** How often the page asks how long units still have to wait. */
 const WAITS_MS = 250;
+
+interface Place {
+  x: number;
+  z: number;
+}
 
 export class Smoke {
   readonly tool: SmokeTool;
@@ -30,6 +35,8 @@ export class Smoke {
   #nextWaits = 0;
   /** Those about whom that was asked last. */
   #about = "";
+  /** Where the enemies are in a snapshot. */
+  #enemies: { of: Snapshot | undefined; places: readonly Place[] } = { of: undefined, places: [] };
   /** Goes up with every new battle, so that late answers are not taken for it. */
   #battle = 0;
 
@@ -92,8 +99,12 @@ export class Smoke {
   /** Call once per drawn frame. */
   frame(now: number): void {
     this.tool.frame(now);
-    this.#view.smokePlan.show(this.tool.plan, this.tool.plan ? this.#enemies() : []);
-    const tick = this.#sim.playback.newest?.tick ?? -1;
+    const { newest } = this.#sim.playback;
+    if (this.tool.plan && newest && newest !== this.#enemies.of) {
+      this.#enemies = { of: newest, places: this.#findEnemies(newest) };
+    }
+    this.#view.smokePlan.show(this.tool.plan, this.#enemies.places);
+    const tick = newest?.tick ?? -1;
     if (tick !== this.#known && !this.#asking) {
       this.#known = tick;
       void this.#askClouds(tick);
@@ -132,20 +143,21 @@ export class Smoke {
   }
 
   /** One place for every enemy unit that is seen, or was. */
-  #enemies(): { x: number; z: number }[] {
-    const { newest } = this.#sim.playback;
-    if (!newest) return [];
-    const units = new Map<number, { x: number; z: number; count: number }>();
+  #findEnemies(newest: Snapshot): Place[] {
+    const units = new Map<number, { count: number; sumX: number; sumZ: number }>();
     for (let i = 0; i < newest.count; i++) {
       if (ownerIn(newest.packed[i] ?? 0) === this.#player) continue;
       const unit = newest.unitIds[i] ?? 0;
-      const sum = units.get(unit) ?? { x: 0, z: 0, count: 0 };
-      units.set(unit, sum);
-      sum.x += newest.xOf(i);
-      sum.z += newest.zOf(i);
-      sum.count++;
+      const all = units.get(unit) ?? { count: 0, sumX: 0, sumZ: 0 };
+      units.set(unit, all);
+      all.sumX += newest.xOf(i);
+      all.sumZ += newest.zOf(i);
+      all.count++;
     }
-    const seen = [...units.values()].map(({ x, z, count }) => ({ x: x / count, z: z / count }));
+    const seen = [...units.values()].map(({ count, sumX, sumZ }) => ({
+      x: sumX / count,
+      z: sumZ / count,
+    }));
     return [...seen, ...newest.marks];
   }
 }

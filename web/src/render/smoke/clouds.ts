@@ -37,6 +37,8 @@ interface Known extends Drawn {
 
 export class Clouds {
   readonly #known = new Map<string, Known>();
+  /** Those of them that hide something, which is asked for everybody in every frame. */
+  #thick: readonly Known[] = [];
   #tick = 0;
 
   /** All that there is to be seen. */
@@ -50,6 +52,7 @@ export class Clouds {
 
   clear(): void {
     this.#known.clear();
+    this.#thick = [];
     this.#tick = 0;
   }
 
@@ -73,6 +76,7 @@ export class Clouds {
       else if (radius < known.goal) known.goes ??= 0;
       known.goal = radius;
     }
+    this.#sort();
   }
 
   /** `seconds` of the battle go by. */
@@ -92,15 +96,20 @@ export class Clouds {
       cloud.wisps = cloud.lost && !ends ? cloud.radius / cloud.wide : wispsAfter(cloud.goes);
       if (cloud.lost && cloud.radius <= 0 && cloud.wisps <= 0) this.#known.delete(key);
     }
+    this.#sort();
   }
 
-  /** How far a place is inside the smoke, in metres. Below zero it is outside. */
-  inside(x: number, z: number): number {
-    let deepest = Number.NEGATIVE_INFINITY;
-    for (const { x: cx, z: cz, radius } of this.#known.values()) {
-      if (radius > 0) deepest = Math.max(deepest, radius - Math.hypot(x - cx, z - cz));
+  #sort(): void {
+    this.#thick = [...this.#known.values()].filter(({ radius }) => radius > 0);
+  }
+
+  /** Whether a place is inside the smoke, or no more than `metres` outside of it. */
+  near(x: number, z: number, metres: number): boolean {
+    for (const cloud of this.#thick) {
+      const [dx, dz, reach] = [x - cloud.x, z - cloud.z, cloud.radius + metres];
+      if (dx * dx + dz * dz <= reach * reach) return true;
     }
-    return deepest;
+    return false;
   }
 }
 

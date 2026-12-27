@@ -90,7 +90,7 @@ export class SmokeView {
     const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
-      if (this.#clouds.inside(x, z) < -NEAR_M) continue;
+      if (!this.#clouds.near(x, z, NEAR_M)) continue;
       const radius = (kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) / 100;
       this.#field.addPerson(x, z, 2 + 0.9 * radius);
     }

@@ -30,6 +30,7 @@ export class SmokeMarks {
   readonly #lines: GroundMarks;
   readonly #ground: TerrainField;
   #shown: SmokePlan | undefined;
+  #enemies: readonly Point[] = [];
 
   constructor(ground: TerrainField) {
     this.#ground = ground;
@@ -44,9 +45,10 @@ export class SmokeMarks {
     return this.#shown;
   }
 
+  /** Call once per drawn frame. The same lists again mean that nothing has changed. */
   show(plan: SmokePlan | undefined, enemies: readonly Point[]): void {
-    if (!plan && !this.#shown) return;
-    this.#shown = plan;
+    if (plan === this.#shown && (!plan || enemies === this.#enemies)) return;
+    [this.#shown, this.#enemies] = [plan, enemies];
     this.#lines.start();
     if (plan) {
       const { clouds, from, reach, laying } = plan;

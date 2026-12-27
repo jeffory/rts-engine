@@ -115,7 +115,9 @@ export class Soldier implements Actor<Pose> {
   #shots: number;
   /** The last throw, and where that went. */
   readonly #throw = { ...throwMoves.NO_THROW };
-  #thrownTo = 0;
+  // With a 0 the engine would take it for a whole number, and the first throw of a
+  // battle would cost it all code that it has compiled for soldiers.
+  #thrownTo = Number.NaN;
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;

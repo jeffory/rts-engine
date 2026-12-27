@@ -9,6 +9,9 @@ import type { UnitKind } from "./sim/module.ts";
 import type { Cloud } from "./sim/smoke.ts";
 import { type BattleEvent, isCompanion, kindIn, weaponIn } from "./sim/snapshot.ts";
 
+/** The people of each unit, by where they are in the frame. */
+type Members = ReadonlyMap<number, readonly number[]>;
+
 /** Behind the newest tick by more than this, time jumps. The same as for units. */
 const MOST_LAG_TICKS = 3;
 /** What should have been seen longer ago than this is left out. */
@@ -75,12 +78,23 @@ export class Throws {
     const next = this.#shown + seconds * TICKS_PER_SECOND;
     this.#shown = Math.min(this.#tick, Math.max(this.#tick - MOST_LAG_TICKS, next));
     const fired: BattleEvent[] = [];
-    if (seconds <= 0) return fired;
+    if (seconds <= 0 || this.#throws.size === 0) return fired;
+    // Once for all, as everybody may throw at the same time.
+    const members = membersOf(frame);
+    const busy = new Set<number>();
+    for (const { hand } of this.#throws.values()) {
+      if (hand && hand !== "gun") busy.add(hand.entity);
+    }
     for (const [key, one] of this.#throws) {
       const left = (one.lands - this.#shown) / TICKS_PER_SECOND;
-      if (!one.hand) this.#begin(one, left, frame, kinds, fired);
+      if (!one.hand) this.#begin(one, left, frame, members, busy, kinds, fired);
       const { hand, cloud } = one;
-      if (hand && hand !== "gun" && !hand.left && left <= airSeconds(kinds, frame, one.by)) {
+      if (
+        hand &&
+        hand !== "gun" &&
+        !hand.left &&
+        left <= airSeconds(kinds, frame, members.get(one.by))
+      ) {
         hand.left = true;
         const from = placeOf(frame, hand.entity);
         if (from && left > 0) this.#stage.hurl(hand.entity, from, cloud, left);
@@ -96,54 +110,67 @@ export class Throws {
     one: Throw,
     left: number,
     frame: Frame,
+    members: Members,
+    busy: Set<number>,
     kinds: readonly UnitKind[],
     fired: BattleEvent[],
   ): void {
     const { by, cloud } = one;
-    const kind = kindOf(kinds, frame, by);
+    const own = members.get(by) ?? [];
+    const kind = kindOf(kinds, frame, own);
     if (!kind?.smoke || left > kind.smoke.flight_ms / 1000) return;
     if (kind.smoke.fired) {
       one.hand = "gun";
       const weapon = kind.weapons[0]?.[0] ?? 0;
-      const i = membersOf(frame, by).find((i) => weaponIn(frame.state[i] ?? 0) === weapon);
+      const i = own.find((i) => weaponIn(frame.state[i] ?? 0) === weapon);
       if (i === undefined || left <= 0) return;
       const [entity, x, z] = [frame.ids[i] ?? -1, frame.x[i] ?? 0, frame.z[i] ?? 0];
       const to = { toX: cloud.x, toZ: cloud.z, seconds: left };
       fired.push({ type: "launch", tick: this.#tick, weapon, entity, x, z, ...to });
       return;
     }
-    const busy = new Set(
-      [...this.#throws.values()].map(({ hand }) => hand !== "gun" && hand?.entity),
-    );
     const far = (i: number) =>
       Math.hypot((frame.x[i] ?? 0) - cloud.x, (frame.z[i] ?? 0) - cloud.z) +
       (busy.has(frame.ids[i] ?? -1) ? 1000 : 0);
-    const [nearest] = membersOf(frame, by).sort((a, b) => far(a) - far(b));
+    const [nearest] = own.toSorted((a, b) => far(a) - far(b));
     if (nearest === undefined) return;
     const entity = frame.ids[nearest] ?? -1;
     one.hand = { entity, left: false };
+    busy.add(entity);
     const [x, z] = [frame.x[nearest] ?? 0, frame.z[nearest] ?? 0];
     this.#stage.swing(entity, Math.atan2(cloud.x - x, z - cloud.z));
   }
 }
 
-/** The people of a unit, without what goes along with them. */
-function membersOf({ count, unitIds, packed }: Frame, unit: number): number[] {
-  const all: number[] = [];
+/** Everybody, without what goes along with them. */
+function membersOf({ count, unitIds, packed }: Frame): Members {
+  const all = new Map<number, number[]>();
   for (let i = 0; i < count; i++) {
-    if (unitIds[i] === unit && !isCompanion(packed[i] ?? 0)) all.push(i);
+    if (isCompanion(packed[i] ?? 0)) continue;
+    const unit = unitIds[i] ?? 0;
+    const own = all.get(unit);
+    if (own) own.push(i);
+    else all.set(unit, [i]);
   }
   return all;
 }
 
-function kindOf(kinds: readonly UnitKind[], frame: Frame, unit: number): UnitKind | undefined {
-  const [first] = membersOf(frame, unit);
+function kindOf(
+  kinds: readonly UnitKind[],
+  frame: Frame,
+  own: readonly number[] = [],
+): UnitKind | undefined {
+  const [first] = own;
   return first === undefined ? undefined : kinds[kindIn(frame.packed[first] ?? 0)];
 }
 
 /** How long it is in the air. The rest of the flight is the movement before that. */
-function airSeconds(kinds: readonly UnitKind[], frame: Frame, unit: number): number {
-  const flight = kindOf(kinds, frame, unit)?.smoke?.flight_ms ?? 0;
+function airSeconds(
+  kinds: readonly UnitKind[],
+  frame: Frame,
+  own: readonly number[] | undefined,
+): number {
+  const flight = kindOf(kinds, frame, own)?.smoke?.flight_ms ?? 0;
   return Math.max(0.3, flight / 1000 - RELEASE_SECONDS);
 }
 

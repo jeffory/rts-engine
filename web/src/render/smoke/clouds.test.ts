@@ -72,7 +72,7 @@ describe("a cloud on the screen", () => {
     clouds.told([], tick);
     clouds.advance(1.1);
     expect(only(clouds)?.radius).toBe(0);
-    expect(clouds.inside(20, 30)).toBe(Number.NEGATIVE_INFINITY);
+    expect(clouds.near(20, 30, 5)).toBe(false);
     clouds.advance(8);
     clouds.advance(0.1);
     expect(clouds.size).toBe(0);
@@ -96,10 +96,20 @@ describe("a cloud on the screen", () => {
   });
 });
 
-test("whoever is deepest inside any of them is that deep in the smoke", () => {
+test("somebody is near smoke up to so many metres outside of any of them", () => {
   const clouds = new Clouds();
   clouds.told([cloud(4.5), cloud(4.5, { x: 26 })], 900);
-  expect(clouds.inside(20, 30)).toBeCloseTo(4.5);
-  expect(clouds.inside(23, 30)).toBeCloseTo(1.5);
-  expect(clouds.inside(20, 36.5)).toBeCloseTo(-2);
+  for (const [x, z] of [
+    [20, 30],
+    [23, 30],
+    [29, 30],
+  ] as const) {
+    expect(clouds.near(x, z, 0), `${x}`).toBe(true);
+  }
+  expect(clouds.near(20, 36.5, 1.95)).toBe(false);
+  expect(clouds.near(20, 36.5, 2.05)).toBe(true);
+  expect(clouds.near(32, 30, 1.45)).toBe(false);
+  expect(clouds.near(32, 30, 1.55)).toBe(true);
+  // Closer by than that is still outside.
+  expect(clouds.near(20, 25, 0)).toBe(false);
 });
