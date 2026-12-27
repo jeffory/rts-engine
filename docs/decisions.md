@@ -1712,23 +1712,35 @@ A test that allows more was not wanted, as it would have hidden all of this. To 
 
 ## Taking the gap
 
-The second battle (`scenarios/take-the-gap.json`) is the first one in which the player attacks. Three rifle squads and a mortar take the post from a machine gun in a bunker and two rifle squads in trenches. Nobody else comes to either side, and there is no time limit. The scripts below need two to three minutes. It is meant to take a person about five.
+The second battle (`scenarios/take-the-gap.json`) is the first one in which the player attacks. Three rifle squads and a mortar take the post from a rifle squad in a bunker, a machine gun in the trench west of it and another rifle squad in the one to the east. Nobody else comes to either side, and there is no time limit. The scripts below need two to three minutes. It is meant to take a person about five.
 
-**It is there because smoke needs a gun that cannot be gone round.** In `hold-the-gap` the player waits behind cover and hardly needs any. The gap is narrow, the ground in front of it is open, and the bunker looks down on it.
+**It is there because smoke needs a gun that cannot be gone round.** In `hold-the-gap` the player waits behind cover and hardly needs any. The gap is narrow, the ground in front of it is open, and the gun covers all of it.
+
+**Riflemen are in the bunker, and the machine gun is in a trench (owner).** At first it was the other way round. With smoke the grenade then mostly killed both gunners, and nobody saw the squad go in and fight. Now somebody is left after the grenade in 235 of 239 battles with smoke, and before it was 26 of 121. The gun and one rifle squad have changed places, and nobody was added.
+
+**The gun and the other rifle squad are at the ends of the trenches that are next to the gap.** In the middle of its trench the gun dies from the shells that everybody sends there first, and the post was taken without smoke in 40 of 40 battles. At the end some of them live through it. With the riflemen one metre closer to the gap the way behind the ruins became too hard: 48% of 40 battles.
+
+**The flag of the post stands beside the bunker,** 5.5 metres east of its middle. It used to stand in the middle, and hid the door from the south, just where the squad goes in. The ring reaches 14 metres instead of 12, so that the gun is still inside it.
 
 **It uses the rules of holding a post, the other way round.** The computer is the one who holds, and it loses when the player has been alone on the post for 15 seconds, or when nobody of it is left. No rule was added for that. The page asks who holds the post and turns its words round: "The enemy holds the post". The flag has the colour of whoever holds it, and there is no alarm.
 
 **The computer stays where it is.** It does not look for the player and does not go back to a trench it has lost. That makes the battle the same each time, and the player has time to look and to plan.
 
-Scripted orders, 240 battles each:
+Scripted orders, 240 battles each that nothing had been chosen by, with the gun in the bunker and with the gun in the trench:
 
-| How | It is taken | Lost of 27 |
-| --- | --- | --- |
-| Everybody attacks all the way (`take-the-gap-rushed`) | 0% | 27.0 |
-| Mortar on both trenches, then on the bunker, while the squads go up behind the ruins on both sides (`take-the-gap-careful`) | 81% | 14.6 |
-| Mortar on both trenches, its smoke in front of the bunker, one more throw on the way (`take-the-gap-smoke`) | 99% | 2.8 |
+| How | Taken before | Lost of 27 | Taken now | Lost of 27 |
+| --- | --- | --- | --- | --- |
+| Everybody runs all the way (`take-the-gap-rushed`) | 0% | 27.0 | 0% | 27.0 |
+| Mortar on both trenches, then on the gun, while the squads go up behind the ruins on both sides (`take-the-gap-careful`) | 92% | 17.1 | 82% | 17.5 |
+| Mortar on both trenches, its smoke across the way, then shells on the gun, one more throw on the way (`take-the-gap-smoke`) | 99% | 2.9 | over 99% | 4.2 |
+| The same without any smoke | 1% | 14.5 | 96% | 9.9 |
+| The same without any smoke, but the first shells are aimed at the gun and at the riflemen, and not at the middle of each trench | | | 99% | 2.8 |
 
-So smoke is not the only way, but by far the best one. A player will do better or worse than these scripts. All three are scenarios with a gate of their own. They show when a change to weapons, cover or smoke makes smoke useless here, or makes it the only way.
+In both plans the last shells go where the gun is. That was the bunker before, and is the trench now. The orders of the rush have changed too: the mortar runs along, and does not stop to shell. If it does stop, it kills the gun from far away after the squads are dead, and then nobody can win. The post is not taken that way either (0%, with 24.0 lost).
+
+**Smoke is worth less than it was.** Without it nearly nobody got through before, and now nearly everybody does, but with twice the losses. Shells do nothing to a gun in a bunker, but they kill one in a trench. So somebody who knows where it is and shells it for 40 seconds needs no smoke. That comes with a gun in a trench, wherever it stands there.
+
+A player will do better or worse than these scripts. The first three are scenarios with a gate of their own. They show when a change to weapons, cover or smoke makes smoke useless here, or makes it the only way.
 
 ## Low walls
 
@@ -1907,7 +1919,7 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 
 **A scenario can say what may be built** (`may_build`), which includes what is laid along a line, such as `low_wall`. `hold-the-gap` allows the bunker, sandbags, wire and mines, so its row has four entries and no other groups. Without the list everything may be built. Trenches can always be dug. The simulation refuses the rest, so it is no matter of what the page shows.
 
-**In the defence mode everything may be built that helps to dig in, and nothing else (owner).** At first `hold-the-gap` allowed only the bunker, so that the battle stayed as it was. But sandbags, wire and mines were made for just such a battle. The other buildings do nothing yet, and would only stand in the way there. No wave had to change. A scripted player who digs in won 82% before. With 12 mines as well it is 85%, with all three there from the start 75%, and with all three laid by engineers 78%. They cost the engineers time that they otherwise spend in the trench, so they are a choice and no free help. A player who does nothing has none of them.
+**In the defence mode everything may be built that helps to dig in, and nothing else (owner).** At first `hold-the-gap` allowed only the bunker, so that the battle stayed as it was. But sandbags, wire and mines were made for just such a battle. The other buildings do nothing yet, and would only stand in the way there. No wave had to change. A scripted player who digs in won 82% before. With 12 mines as well it is 85%, with all three there from the start 75%, and with all three laid by engineers 78%. All of that is well inside the gate of 60 to 100%. A player who does nothing has none of them, and loses 82% of 240 battles.
 
 **A player may have twelve of each kind,** which was the limit for bunkers. Before, all buildings together would have counted. It only keeps the map from filling up while nothing has a price.
 
@@ -1978,7 +1990,7 @@ The first and the last column are the same 480 battles, which nothing had been c
 | `take-the-gap-smoke` | 94% | 94% | 80 to 100% |
 | `take-the-gap-careful` | 80% | 73% | 60 to 100% |
 
-Long fights around cover change, short ones do not. A single assault is over before anybody has learned enough. In `take-the-gap-careful` the machine gun in the bunker and the squads in the ruins shoot at each other for so long that both are experienced before the bunker is stormed. That helps the gun more.
+Long fights around cover change, short ones do not. A single assault is over before anybody has learned enough. In `take-the-gap-careful` the machine gun, which was in the bunker then, and the squads in the ruins shoot at each other for so long that both are experienced before the bunker is stormed. That helps the gun more.
 
 ## Clearing a structure
 

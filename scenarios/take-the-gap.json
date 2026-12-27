@@ -1,6 +1,6 @@
 {
   "name": "take-the-gap",
-  "briefing": "Take the post in the gap. A machine gun in a bunker guards it, with rifles in a trench on each side.",
+  "briefing": "Take the post in the gap. Riflemen hold the bunker. A machine gun is in the trench west of it, and more rifles in the one to the east.",
   "seed": 1,
   "ticks": 4000,
   "map": {
@@ -16,14 +16,14 @@
       ]
     ]
   },
-  "hold": { "player": 1, "at_cm": [12800, 10600], "radius_cm": 1200, "seconds": 15 },
+  "hold": { "player": 1, "at_cm": [13350, 10600], "radius_cm": 1400, "seconds": 15 },
   "structures": [
     { "player": 1, "kind": "bunker", "at_cm": [12800, 10600], "towards_cm": [12800, 17000] }
   ],
   "units": [
-    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12800, 10100] },
-    { "player": 1, "kind": "rifle_squad", "at_cm": [11550, 11250] },
-    { "player": 1, "kind": "rifle_squad", "at_cm": [14050, 11250] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [12800, 10100] },
+    { "player": 1, "kind": "rifle_squad", "at_cm": [13800, 11230] },
+    { "player": 1, "kind": "machine_gun_squad", "at_cm": [12100, 11210] },
     { "player": 0, "kind": "rifle_squad", "at_cm": [11800, 18200] },
     { "player": 0, "kind": "rifle_squad", "at_cm": [12800, 18200] },
     { "player": 0, "kind": "rifle_squad", "at_cm": [13800, 18200] },

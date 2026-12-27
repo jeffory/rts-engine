@@ -8,8 +8,9 @@
     {
       "tick": 20,
       "player": 0,
-      "action": { "move": { "units": [3, 4, 5, 6], "to_cm": [12800, 10600], "attack": true } }
-    }
+      "action": { "move": { "units": [3, 4, 5], "to_cm": [12800, 10600], "attack": true } }
+    },
+    { "tick": 20, "player": 0, "action": { "move": { "units": [6], "to_cm": [12800, 10600] } } }
   ],
   "assertions": [{ "outcome": "won" }]
 }

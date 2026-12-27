@@ -34,7 +34,7 @@ In the first one, `hold-the-gap`, eight waves come from the north, and the marke
 
 The battle is lost when the enemy has had the post to themselves for 20 seconds in all, or when none of your units are left.
 
-In the second one, `take-the-gap`, you attack. The enemy has the post, with a machine gun in a bunker and rifles in a trench on each side, and you have three rifle squads and a mortar. Drive them off, or have the post to yourself for 15 seconds. Nobody else comes, so take your time. Running straight at the gun fails.
+In the second one, `take-the-gap`, you attack. The enemy has the post, with riflemen in a bunker, a machine gun in the trench west of it and more rifles in the one to the east, and you have three rifle squads and a mortar. Drive them off, or have the post to yourself for 15 seconds. Nobody else comes, so take your time. Running straight at the gun fails.
 
 You see only what your own people see. The sun falls on that ground, and a thin pale line goes round it. The rest lies in cool shade, and enemies there are not shown. Hills, ruins, wrecks and bunkers block the view the way they block shots. The computer opponent has to go by the same rule.
 

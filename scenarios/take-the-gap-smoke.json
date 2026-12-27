@@ -18,7 +18,7 @@
       "player": 0,
       "action": { "smoke": { "units": [6], "at_cm": [12800, 12400], "towards_cm": [12800, 10600] } }
     },
-    { "tick": 2160, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [12800, 10600] } } },
+    { "tick": 2160, "player": 0, "action": { "fire_at": { "units": [6], "at_cm": [12100, 11210] } } },
     {
       "tick": 2220,
       "player": 0,
