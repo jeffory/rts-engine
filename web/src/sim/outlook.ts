@@ -4,6 +4,7 @@ import type { Ground } from "../input/facing.ts";
 
 const HARMS = ["nothing", "little", "well"] as const;
 const CATCHES = [undefined, "walls", "elsewhere"] as const;
+const CHARGES = [undefined, "weak", "now"] as const;
 
 export type Harm = (typeof HARMS)[number];
 
@@ -15,12 +16,17 @@ export interface Chance {
    * could from somewhere else but would not go there.
    */
   catch: (typeof CATCHES)[number];
+  /**
+   * The enemy is in a trench, and they would charge into it, or are too weak
+   * for that and would stay outside.
+   */
+  charge?: (typeof CHARGES)[number];
 }
 
 export function decodeChance(buffer: ArrayBuffer): Chance | undefined {
-  const [harm = -1, about = 0] = new Int32Array(buffer);
+  const [harm = -1, about = 0, charge = 0] = new Int32Array(buffer);
   const how = HARMS[harm];
-  return how && { harm: how, catch: CATCHES[about] };
+  return how && { harm: how, catch: CATCHES[about], charge: CHARGES[charge] };
 }
 
 /** The cells of the ground that some units can get to. */

@@ -10,8 +10,8 @@ const at = { x: 1, z: 2 };
 const units = [1];
 const structure = {} as Extract<Deed, { does: "enter" }>["structure"];
 const attack: Deed = { does: "attack", units, target: 9 };
-const against = (harm: Harm, about?: Chance["catch"]) =>
-  signOf(attack, { harm, catch: about }, true);
+const against = (harm: Harm, about?: Chance["catch"], charge?: Chance["charge"]) =>
+  signOf(attack, { harm, catch: about, charge }, true);
 
 describe("the sign beside the mouse", () => {
   test("has another picture for everything that a click does", () => {
@@ -63,6 +63,14 @@ describe("the sign beside the mouse", () => {
     expect(against("well", "walls").words).toBe("Only up close");
     expect(against("little", "walls").words).toBe("Only up close");
     expect(against("nothing", "elsewhere").words).toBe("Not from where they are");
+  });
+
+  test("says of a trench whether the attack will end in a charge", () => {
+    expect(against("well", undefined, "now").words).toBe("Will charge");
+    expect(against("little", undefined, "weak").words).toBe("Too few to charge");
+    // Whoever cannot hurt them has nothing to gain there.
+    expect(against("nothing", undefined, "weak").words).toBe("No effect");
+    expect(against("nothing", "elsewhere", "weak").words).toBe("Not from where they are");
   });
 
   test("claims nothing before it is known", () => {

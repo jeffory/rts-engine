@@ -176,6 +176,13 @@ export interface UnitKind {
   sees_m: number;
   /** It goes after enemies this close by itself, or 0. */
   charges_cm: number;
+  /**
+   * How many of them it takes for each one who defends a trench before they
+   * charge into it, in percent, or 0 if they never do. Whoever is under heavy
+   * fire counts only this much.
+   */
+  assault_percent: number;
+  assault_low_percent: number;
   /** Whether it gets better by fighting. */
   learns: boolean;
   armour: [front: number, side: number, back: number];

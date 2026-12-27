@@ -27,28 +27,12 @@
       "player": 0,
       "kind": "rifle_squad",
       "at_cm": [
-        12000,
-        12800
-      ]
-    },
-    {
-      "player": 0,
-      "kind": "rifle_squad",
-      "at_cm": [
-        13600,
-        12800
-      ]
-    },
-    {
-      "player": 1,
-      "kind": "rifle_squad",
-      "at_cm": [
         12400,
         4500
       ]
     },
     {
-      "player": 1,
+      "player": 0,
       "kind": "machine_gun_squad",
       "at_cm": [
         13200,
@@ -56,24 +40,40 @@
       ]
     },
     {
-      "player": 1,
+      "player": 0,
       "kind": "machine_gun_squad",
       "at_cm": [
         11600,
         5500
+      ]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [
+        12000,
+        12800
+      ]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [
+        13600,
+        12800
       ]
     }
   ],
   "commands": [
     {
       "tick": 20,
-      "player": 1,
+      "player": 0,
       "action": {
         "move": {
           "units": [
-            2,
-            3,
-            4
+            0,
+            1,
+            2
           ],
           "to_cm": [
             12800,
@@ -88,7 +88,7 @@
     {
       "alive": {
         "units": [
-          2
+          0
         ],
         "min": 2
       }
@@ -96,7 +96,7 @@
     {
       "kept_away": {
         "units": [
-          2
+          0
         ],
         "at_cm": [
           12800,

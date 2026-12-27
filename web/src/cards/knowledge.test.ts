@@ -43,6 +43,16 @@ async function ask(change: (files: Files) => void = () => {}): Promise<BattleInf
       learns: false,
       weapons: [["blades", 6]],
     },
+    stormers: {
+      ...squad,
+      assaults: {
+        odds_percent: 250,
+        close_odds_percent: 150,
+        close_cm: 2500,
+        low_percent: 50,
+        gun_counts: 12,
+      },
+    },
     tank: {
       ...truck,
       armour: 45,
@@ -104,6 +114,10 @@ describe("what a card says about a kind", () => {
       "Armour 45 in front, 38 at the sides, 15 at the back",
     ]);
     expect(notes("truck")).toEqual(["Armour 5 on all sides"]);
+    expect(notes("stormers")).toEqual([
+      "Charges into the trench that it attacks once there are 2.5 for each defender. " +
+        "Those under heavy fire count 50 %",
+    ]);
   });
 
   test("names all soldiers together, and whoever is not like them on their own", async () => {

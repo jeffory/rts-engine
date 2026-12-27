@@ -37,6 +37,7 @@ const EFFECTS: Record<Harm, IconName> = { well: "pierces", little: "dents", noth
 const HARMS: Record<Harm, string> = { well: "", little: "Little effect", nothing: "No effect" };
 const BEST: readonly Harm[] = ["well", "little", "nothing"];
 const CATCHES = { walls: "Only up close", elsewhere: "Not from where they are" };
+const CHARGES = { now: "Will charge", weak: "Too few to charge" };
 
 /** `open` is whether they can get there. Weapons reach where nobody can walk. */
 export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean): Sign {
@@ -47,8 +48,11 @@ export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean
   if (does !== "attack" || !chance) {
     return { ...sign, words: does === "enter" ? "Go in" : "" };
   }
-  const { harm, catch: about } = chance;
-  return { ...sign, harm, effect: EFFECTS[harm], words: about ? CATCHES[about] : HARMS[harm] };
+  const { harm, catch: about, charge } = chance;
+  let words = HARMS[harm];
+  if (about) words = CATCHES[about];
+  else if (charge && harm !== "nothing") words = CHARGES[charge];
+  return { ...sign, harm, effect: EFFECTS[harm], words };
 }
 
 /** What a click does while somebody to guard is being chosen, who is of this kind. */

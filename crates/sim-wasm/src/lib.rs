@@ -400,6 +400,8 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         }),
         "sees_m": unit.sees.0,
         "charges_cm": unit.charge.to_cm(),
+        "assault_percent": unit.assaults.0.map_or(0, |it| it.odds),
+        "assault_low_percent": unit.assaults.0.map_or(100, |it| it.low),
         "learns": unit.learns.0,
         "armour": armour,
         "weapons": carried,

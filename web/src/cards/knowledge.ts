@@ -115,6 +115,13 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
   if (unit.charges_cm > 0) {
     notes.push(`Goes after whoever comes within ${tenths(unit.charges_cm / 100)} m`);
   }
+  if (unit.assault_percent > 0) {
+    const [odds, low] = [unit.assault_percent / 100, unit.assault_low_percent];
+    notes.push(
+      `Charges into the trench that it attacks once there are ${odds} for each defender. ` +
+        `Those under heavy fire count ${low} %`,
+    );
+  }
   notes.push(...armourIn(unit.armour));
   return { about: unit.about, reaches, sees: unit.sees_m, notes };
 }

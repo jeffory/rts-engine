@@ -51,6 +51,18 @@ describe("how well they can hurt somebody", () => {
     expect(outlook.against(9)).toEqual({ harm: "little", catch: "walls" });
   });
 
+  test("comes with whether they would charge into a trench", async () => {
+    for (const [tick, word, charge] of [
+      [100, 1, "weak"],
+      [200, 2, "now"],
+      [300, 0, undefined],
+    ] as const) {
+      look(tick);
+      await oracle.next("harm")?.answer([WELL, 0, word]);
+      expect(outlook.against(9)?.charge).toBe(charge);
+    }
+  });
+
   test("is never said about anybody else", async () => {
     look(100);
     const about9 = oracle.next("harm");

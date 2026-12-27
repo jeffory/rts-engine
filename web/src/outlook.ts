@@ -114,7 +114,9 @@ export class Outlook {
   #take(enemy: number, answer: Chance | undefined, again: boolean): void {
     const shown = this.against(enemy);
     const differs = (from: Chance | undefined) =>
-      from?.harm !== answer?.harm || from?.catch !== answer?.catch;
+      from?.harm !== answer?.harm ||
+      from?.catch !== answer?.catch ||
+      from?.charge !== answer?.charge;
     if (again && shown && differs(shown) && differs(this.#doubt)) {
       this.#doubt = answer;
       return;
