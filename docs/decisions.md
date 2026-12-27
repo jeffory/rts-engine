@@ -1613,7 +1613,7 @@ Known limits:
 
 ## Smoke that blocks the view
 
-Issue #24. The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/smoke.rs`, the look in `web/src/render/smoke/`, and the order in `web/src/input/smoke-tool.ts`.
+Issue #24. The rules are in `crates/sim/src/smoke.rs` and `crates/sim/src/world/smoke.rs`, the look in `web/src/render/smoke/`, and the order in `web/src/input/throw-tool.ts`. Who throws it and when is the same as for grenades: `crates/sim/src/world/throws.rs`.
 
 **Smoke hides, and does not protect.** A cloud is a disc on the ground, 4.5 metres high. Three metres of it can be seen through and no more, in both directions, for sight and for the line of fire. Whoever shoots through less has a fifth less chance to hit for each metre. Shells, blasts and fire at a place need no aim, so nothing changes for them. A cloud spreads in 2.5 seconds, stays where it is, and goes in the last five. There is no wind, because nobody could plan with it.
 
@@ -1680,9 +1680,9 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **It comes two seconds after the battle is decided.** In `take-the-gap` the last enemy mostly falls inside the bunker, in 34 of 39 battles with smoke. The card used to cover the field at that very moment, and nobody saw the end of the fight. The line about the post goes away at once, because it would be wrong by then. What the card says is from the moment of the decision. A pause does not count, so whoever stops the battle at the end can look at it for as long as they like. If it was decided during a pause already, the card comes at once.
 
-**The simulation is asked where the clouds would stand** (`smoke_at`), and the page only draws the answer. A second copy of those rules in the page would be wrong sooner or later. The question and the one about waiting (`smoke_waits`) change nothing and are about the player's own units only. Both are asked at most 20 and 4 times a second.
+**The simulation is asked where the clouds would stand** (`throw_at`), and the page only draws the answer. A second copy of those rules in the page would be wrong sooner or later. The question and the one about waiting (`throw_waits`) change nothing and are about the player's own units only. Both are asked at most 20 and 4 times a second.
 
-**The page makes up the throw and the shot.** The simulation knows no more than who lays a cloud, where it lands and when. From that the nearest of the squad throws, in time for it to land when it should. This is known of our own units only. The smoke of an enemy begins where it lands, as the player is not told of it before. Whoever is not drawn, such as a squad in a bunker, does not throw.
+**The simulation says who throws it, and the page shows how.** At first the page made up the one who throws, because the simulation knew only the squad. Since there are grenades, an event names the person, the place and the time until it lands, and the page draws the movement and the flight so that they fit. This is told of our own units only. The smoke of an enemy begins where it lands, as the player is not told of it before. Whoever is not drawn, such as a squad in a bunker, does not throw.
 
 **On the minimap smoke is a pale disc.** It has no line and lies below all marks. It shows the same clouds as the field does.
 
@@ -2062,8 +2062,84 @@ Left out:
 Known limits:
 
 - Only rifle squads do this. Engineers and gun teams stand around a bunker and shoot at the slits, as before.
-- A squad throws a grenade only to clear a structure. Grenades elsewhere are not decided (#25).
+- Only squads with a grenade of their own throw one in, and only at the door or a slit. Grenades in the open have a chapter of their own, the next one.
 - Those who fall inside may lie across a box or the bunk.
+
+## Grenades
+
+Issue #25. The project owner tried a page with them, and said yes to it as it was proposed. The rules are in `crates/sim/src/world/grenades.rs`, and all numbers are at the rifle squad in `data/units.json` under `grenades` and at the weapon `grenade`.
+
+**A squad has one grenade, and the next after 45 seconds (owner).** It flies up to 25 metres, goes off 1.5 seconds after it has landed, and hurts everybody within 3 metres. Beside it that is a whole life, and at the edge nothing. A trench protects a little from one that lands in it, as from any blast. It is the same grenade that clears a bunker, so whoever has thrown it at a trench has none at the door.
+
+**On an order they throw it anywhere, and by themselves only at those who cannot get away (owner).** These are pinned squads, people in a bunker, and creatures that come running. Everything else is up to the player. A squad that threw at whoever is near would never have one when it is needed. It also has to be worth it: at least three people are hurt, or all who are left of a unit, and five of those who come running. A few of them are better shot.
+
+**Those who can run from it do.** They notice it 0.3 seconds after it lands, and run to the nearest place outside of the blast. Whoever is in a trench stays in it and runs along it, each to a cell of their own. They come back when it has gone off. Those who are pinned stay, and so does the crew of a gun that is set up, those in a bunker and creatures. So a grenade alone takes no trench, but it empties one for three seconds, and it kills those whom a machine gun has pinned.
+
+**Friends wait outside.** Whoever is on their way through a place where one of their own or a known one lies stops in front of it. Otherwise a squad that throws while it runs would run into its own grenade.
+
+**One at creatures is held back so that it goes off as it lands.** Nobody runs from it, and it is aimed at where they are going to be. With the fuse of the others they would be past it.
+
+**Nobody throws where it would hurt their own side (owner).** That is the blast and one metre more. It is looked at when the order is given, while the order waits, and once more in the moment of the throw. Whoever cannot throw then keeps the grenade.
+
+**It does nothing to vehicles (owner).** The numbers do that: it goes through 4 of armour, and the thinnest of a vehicle is 9.
+
+**Nobody goes nearer for it.** A place that is too far away is refused, as for smoke and for fire at a place. With Shift the range is counted from where the earlier orders end.
+
+**It interrupts nothing.** A squad throws while it runs, while it is pinned, and while it fights. Behind other orders it waits for at most five seconds.
+
+**Through a slit it goes only from close by.** Whoever stands within 3 metres of an opening puts it through, on an order or without one. That is rare, because a squad that is told to attack a bunker storms it. The storm keeps its grenade for the door. What it does inside is as before.
+
+**There is one way to throw something.** `world/throws.rs` knows who has what, who waits for how long, who has a hand free, and what has not left the hand yet. Smoke, a grenade in the open and one through a door all go through it, and tell the page so with one event. On the page it is one tool, one mark on the ground, one thing that flies and one list of sounds. Before there were three, one for each.
+
+**Z throws a grenade, and Z fires at a place.** The two share a key and the last place in the row, and nobody can do both. If anybody selected can fire at places, which are mortars, tanks and engineers, then Z is for that, and the grenade is not offered. Whoever selects a gun together with rifles wants the gun, and rifle squads throw by themselves when it matters most. Tab picks out the rifle squads, and then Z is the grenade. A key of its own was the alternative, but there is none left under the left hand.
+
+**The place is chosen as for smoke.** A ring is as wide as the blast, a line shows who throws, and a dashed ring how far they can. They are amber, and red if nobody can. The sign says why not: "Ready in 39 s", "Too far away", "Our own people are too close". The button fills up while a squad waits.
+
+**Only a grenade beside the player's own people is marked (owner).** There is a red ring as wide as the blast, and one in it that closes in until it goes off. It appears as the grenade leaves the hand. If nobody has seen who threw it, it appears when it lies there. Once one is marked it stays so, even if everybody has run away. Grenades of one's own are not marked, and neither are those at others. The page of the trial had two other looks: a pale ring for all others as well, which is more on the ground than it is worth, and a sign above the people in danger instead of a ring, which does not say where to run.
+
+**The ring lies level across a trench.** On the ground it would run down one wall and up the other. A slope is no trench, and there the ring lies on the ground.
+
+**It comes down over the edge of a trench,** and drops onto the floor. In a straight arc it went through the wall.
+
+**The sounds were there already:** the throw, the grenade that rolls, and the explosion of a small charge.
+
+**The computer does not order any.** Its squads throw by themselves, by the same rules.
+
+The snapshot has version 22. An order to throw one is number 15, which is only there while a unit waits for its turn. Two battles check it all, `grenade-pinned` and `grenade-dodged`. In the second one three grenades land beside each of two squads, one of them in a trench. If nobody ran, 10.3 of the 16 would fall. They run, and it is 0.5, most of them to rifles.
+
+What they are worth, in 240 battles each:
+
+| | Without | With |
+| --- | --- | --- |
+| One squad clears a trench that a machine gun pins, in 75 seconds (`grenade-pinned`) | 6%, 4.3 of 11 lost | 88%, 3.1 lost |
+| The same with as much time as it takes | 100%, 5.3 of 11 lost | 100%, 2.9 lost |
+| Two squads 23 m from a trench clear it on an order | 89%, 8.2 of 16 lost | 100%, 4.9 lost |
+| Two squads that nobody tells to throw fail to take a trench (`siege-rifles`) | 99% | 99% |
+| One squad beats a pack of creatures | 75%, 3.7 of 8 lost | 100%, nobody lost |
+| Two packs overrun a squad in a trench (`swarm-trench`) | 100%, 8.3 of 24 creatures fall | 99%, 14.9 fall |
+| Three packs kill a squad in a bunker (`swarm-bunker`). Nobody throws out of one | 100% | 100% |
+| A player who digs in holds the gap (`gap-held`) | 80%, 62.7 lost | 78%, 62.1 lost |
+| An idle player loses it (`hold-the-gap`) | 84% | 73% |
+
+So against people who shoot they decide little by themselves. Against creatures one of them is worth about a pack, once.
+
+The waves of the big battle are as they were. An idle player loses it less often than before, but still within the limit of 70%.
+
+**Wire and mines are now compared in a battle with three packs.** `swarm-gun` is to be a fight that can go either way, and `swarm-wire` and `swarm-mines` show what those two add to it. It was a rifle squad and a machine gun against two packs. With grenades they won 98% of those, so there was nothing left for wire to add. Now engineers stand beside them, and three packs come on a wider front:
+
+| 240 battles | Trench only | With wire | With mines |
+| --- | --- | --- | --- |
+| Two packs, before there were grenades | 56% | 92% | 100% |
+| Two packs, with grenades | 98% | 100% | 100% |
+| Three packs, one squad more, with grenades | 66% | 89% | 99% |
+
+The limits are the same as before, 20 to 70% and at least 80%. Two rifle squads and the gun would have been plainer, but they won 100% against three packs, 88% against four and 8% against five. The same two units as before, but with some experience, won between 45% and 69%. That works too, but a reader of the scenario would not see why they have it, and with the least experience wire only came to 82%, right at its limit. The scenario runs 100 battles instead of 40, because with 40 chance alone moves the result by 8 points. The tables under "Wire" and "Mines" are from before there were grenades.
+
+Left out:
+
+- A grenade for everybody. Gun teams and engineers have other things to do, and one more button.
+- Squads that go nearer to throw. They would leave their cover for it.
+- Throwing one back. It would look good, but nobody could plan with it.
 
 ## Things to remember
 
@@ -2086,6 +2162,7 @@ Known limits:
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
 - The `explode` command of the sandbox only changes the ground. It gives no event, so it makes no sound. For a test of an explosion use a battle with mortars.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
+- A picture of a grenade in the browser needs small steps. The page shows what is thrown only if it gets the event in time, so after a jump of many ticks nothing flies.
 - After a change to weapons, cover or waves, measure `hold-the-gap` and `gap-held` over 40 seeds or more. The 20 in the files only notice a large shift.
 
 ## Hosting
