@@ -1,14 +1,15 @@
 //! Builders that turn into what they build, and structures that then grow by
 //! themselves. Each works without the other.
 
-use super::World;
+use super::{Order, World};
 use crate::fx::Fx;
 use crate::structure::{Structure, StructureId};
 use alloc::vec::Vec;
 
 impl World {
     /// Which of these builders go to work on a structure. Of those who are used up
-    /// one is enough, and only if nobody has begun it.
+    /// one is enough, and only if nobody has begun it. The nearest one goes that
+    /// has not been told to build something else.
     pub(super) fn who_builds(
         &self,
         builders: Vec<usize>,
@@ -20,13 +21,20 @@ impl World {
         let plan = self.structure(id).filter(|s| s.health == Fx::ZERO);
         if let Some(plan) = plan.filter(|_| crew.is_empty()) {
             let away = |i: usize| (self.position(i, queue) - plan.site.at).length();
-            crew.extend(used_up.into_iter().min_by_key(|&i| (away(i), i)));
+            let rank = |&i: &usize| (self.is_spoken_for(i), away(i), i);
+            crew.extend(used_up.into_iter().min_by_key(rank));
         }
         crew
     }
 
     pub(super) fn is_used_up(&self, unit: usize) -> bool {
         self.data.unit(self.units[unit].kind).is_used_up()
+    }
+
+    /// Whether a unit is used up by what it has been told to do.
+    pub(super) fn is_spoken_for(&self, unit: usize) -> bool {
+        let mut orders = self.units[unit].orders.iter();
+        self.is_used_up(unit) && orders.any(|order| matches!(order, Order::Build { .. }))
     }
 
     /// Takes a unit off the map that has become a part of something else.
@@ -67,7 +75,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::Action;
+    use crate::command::{Action, UnitId};
     use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::terrain::Terrain;
@@ -162,6 +170,53 @@ mod tests {
         assert!(!w.apply(THEM, &help));
         seconds(&mut w, 30);
         assert_eq!(alive(&w, far), 1);
+    }
+
+    fn burrow(w: &mut World, units: &[UnitId], at_cm: [i32; 2], queue: bool) -> bool {
+        let action = Action::Build {
+            units: units.to_vec(),
+            kind: "burrow".into(),
+            at_cm,
+            towards_cm: [6_400, 6_400],
+            queue,
+        };
+        w.apply(THEM, &action)
+    }
+
+    #[test]
+    fn whoever_is_not_on_the_way_to_a_site_yet_goes_to_the_next_one() {
+        const NEXT: [i32; 2] = [9_800, 4_200];
+        for queue in [false, true] {
+            let mut w = calm();
+            w.pay_back(THEM, 100);
+            // Nearer to both places than the other one.
+            let near = spawn(&mut w, 1, "mother", [9_000, 3_500]);
+            let far = unit(&w, THEM, "mother");
+            assert!(burrow(&mut w, &[near, far], PLACE, queue));
+            assert!(!w.unit_is_idle(near) && w.unit_is_idle(far));
+            assert!(burrow(&mut w, &[near, far], NEXT, queue));
+            assert!(!w.unit_is_idle(far), "queue: {queue}");
+            seconds(&mut w, 60);
+            let burrow = w.data().find_structure("burrow").unwrap();
+            let done = w.structures().iter().filter(|s| s.kind == burrow);
+            assert_eq!(done.filter(|s| s.finished).count(), 2);
+        }
+    }
+
+    #[test]
+    fn nobody_is_to_turn_into_two_things_one_after_the_other() {
+        const NEXT: [i32; 2] = [9_800, 4_200];
+        let mut w = calm();
+        w.pay_back(THEM, 100);
+        let mother = unit(&w, THEM, "mother");
+        assert!(burrow(&mut w, &[mother], PLACE, false));
+        let left = supplies(&w, THEM);
+        assert!(!burrow(&mut w, &[mother], NEXT, true));
+        assert_eq!(supplies(&w, THEM), left, "it costs nothing then");
+        assert!(
+            burrow(&mut w, &[mother], NEXT, false),
+            "but it can go there"
+        );
     }
 
     #[test]

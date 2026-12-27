@@ -245,6 +245,7 @@
     "armour": 0,
     "eyes_cm": 110,
     "charges_cm": 2600,
+    "falls_back": false,
     "weapons": [
       [
         "blades",
@@ -267,6 +268,7 @@
     "eyes_cm": 180,
     "weapons": [],
     "can_build": true,
-    "used_up": true
+    "used_up": true,
+    "falls_back": false
   }
 }

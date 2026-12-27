@@ -51,6 +51,17 @@ describe("a match", () => {
     expect(unit?.can_build).toBe(true);
   });
 
+  test("says of each kind what is not for it", async () => {
+    const { unit_kinds, structures, skirmish } = (await begun()).info();
+    const theirs = skirmish?.sides[1];
+    const trained = theirs?.trains.flatMap(({ units }) => units) ?? [];
+    const kinds = [...new Set(trained.map(({ unit }) => unit))].map((unit) => unit_kinds[unit]);
+    expect(kinds.length).toBeGreaterThan(1);
+    expect(kinds.every((kind) => kind && !kind.falls_back)).toBe(true);
+    const grown = structures.filter(({ grows }) => grows).map(({ name }) => name);
+    expect(grown).toEqual(["hive", "nest"]);
+  });
+
   test("shows supplies, points and what is being trained", async () => {
     const sim = await begun();
     const match = sim.info().skirmish as Match;

@@ -166,6 +166,8 @@ export interface UnitKind {
   can_build: boolean;
   /** It turns into what it builds. Only a match has such units. */
   used_up: boolean;
+  /** Whether it obeys an order to fall back. */
+  falls_back: boolean;
   /** Whether it can repair vehicles. */
   repairs: boolean;
   /** Whether it is a vehicle. */
@@ -252,6 +254,8 @@ export interface StructureKind {
   may_build: boolean;
   /** For how many seconds one person would work on it. */
   build_s: number;
+  /** Once begun it is finished without anybody. */
+  grows?: boolean;
   width_cm: number;
   /** From the front to the back. */
   depth_cm: number;

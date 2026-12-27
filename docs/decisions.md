@@ -2397,6 +2397,10 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **Each pairing is a scenario of its own,** `match-swarm` and `match-regulars`, named after the opponent. The page always plays for player 0, and the address can open either one. The player is in the south in both, so that north is up on the screen and on the minimap. A switch in one scenario would have had to turn the sides round while loading, for the page and for `sim-cli`.
 
+**Whoever turns into a building does so once.** Several brood carriers can be selected together, and each new nest goes to one that is not on its way to another. With Shift there has to be one like that, or the order is refused before anything is paid. Before, the nearest one was sent every time, and the first nest stayed a plan that was paid for.
+
+**Falling back is something that a kind of unit can be without** (`falls_back` in `units.json`). The swarm does not hide and gets no new people at the edge of the map, so an order to run there would only take it out of the fight. It would run no faster than it always does.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

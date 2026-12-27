@@ -444,12 +444,13 @@ pub(super) fn is_way_back((class, _): FieldKey) -> bool {
 mod tests {
     use super::*;
     use crate::command::Action;
+    use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::terrain::Terrain;
     use crate::testing::DATA;
     use crate::testing::battle::*;
     use crate::world::Event;
-    use alloc::vec;
+    use alloc::{format, vec};
 
     const ME: PlayerId = PlayerId(0);
     /// In the middle of the map, which is 128 m wide.
@@ -543,6 +544,32 @@ mod tests {
         w.find_homes();
         assert!(fall_back(&mut w, &[squad]));
         assert!(!w.apply(PlayerId(1), &Action::FallBack { units: vec![squad] }));
+    }
+
+    #[test]
+    fn kinds_that_never_fall_back_are_left_out() {
+        let kind = r#""beasts": {"#;
+        let data = DATA.replacen(kind, &format!(r#"{kind} "falls_back": false,"#), 1);
+        assert_ne!(data, DATA);
+        let mut w = World::new(GameData::from_json(&data).unwrap(), Terrain::flat(128), 1);
+        let beasts = spawn(&mut w, 0, "beasts", HERE);
+        let squad = spawn(&mut w, 0, "squad", HERE);
+        spawn(&mut w, 1, "truck", NORTH);
+        w.find_homes();
+        assert!(!fall_back(&mut w, &[beasts]));
+        let told = |w: &World| w.retreats.0.as_ref().map_or(0, |r| r.sides.len());
+        assert_eq!(told(&w), 0, "and nobody is promised new people");
+        assert!(fall_back(&mut w, &[beasts, squad]));
+        assert!(w.falls_back(squad) && !w.falls_back(beasts));
+        // It is about orders, and so nothing that a battle would be told apart by.
+        let hash = |data: &str| {
+            state_hash(&World::new(
+                GameData::from_json(data).unwrap(),
+                Terrain::flat(32),
+                1,
+            ))
+        };
+        assert_eq!(hash(&data), hash(DATA));
     }
 
     #[test]

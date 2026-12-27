@@ -220,6 +220,9 @@ struct UnitDef {
     /// Can take points in a match.
     #[serde(default = "yes")]
     takes_points: bool,
+    /// Obeys an order to fall back.
+    #[serde(default = "yes")]
+    falls_back: bool,
 }
 
 #[derive(Deserialize)]
@@ -300,6 +303,7 @@ pub struct UnitKind {
     /// In a second. Zero for those who cannot repair vehicles.
     pub repairs: Unhashed<i32>,
     pub takes_points: Unhashed<bool>,
+    pub falls_back: Unhashed<bool>,
 }
 
 /// What goes along with the people of a unit.
@@ -529,6 +533,7 @@ impl GameData {
                 sets_off_mines: Unhashed(def.sets_off_mines),
                 repairs: Unhashed(def.repairs_s),
                 takes_points: Unhashed(def.takes_points),
+                falls_back: Unhashed(def.falls_back),
                 name: name.to_string(),
             });
         }

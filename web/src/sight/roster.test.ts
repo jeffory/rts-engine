@@ -34,6 +34,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   steers: false,
   can_build: works,
   used_up: false,
+  falls_back: true,
   can_garrison: true,
   uses_cover: true,
   fires_at_places: false,

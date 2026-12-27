@@ -680,7 +680,8 @@ impl World {
                 true
             }
             Action::FallBack { units } => {
-                let units = self.obeying(player, units);
+                let mut units = self.obeying(player, units);
+                units.retain(|&i| self.data.unit(self.units[i].kind).falls_back.0);
                 self.order_fall_back(player, &units)
             }
             Action::FallBackTo { at_cm } => self.choose_refuge(player, *at_cm),
@@ -746,7 +747,8 @@ impl World {
                 towards_cm,
                 queue,
             } => {
-                let units = self.builders(player, units);
+                let mut units = self.builders(player, units);
+                units.retain(|&i| !(*queue && self.is_spoken_for(i)));
                 let site = Site::new(Vec2::from_cm(*at_cm), Vec2::from_cm(*towards_cm));
                 let Some(kind) = self.data.find_structure(kind).filter(|_| !units.is_empty())
                 else {
