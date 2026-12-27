@@ -161,6 +161,15 @@ export class TerrainField {
 
   /** Height in metres of the surface one cell belongs to, at one of its corners. */
   #cornerHeight(cx: number, cz: number, cell: number): number {
+    const { height, size } = this;
+    if (cx > 0 && cz > 0 && cx < size && cz < size) {
+      const at = cz * size + cx;
+      const [a, b] = [height[at - size - 1] ?? 0, height[at - size] ?? 0];
+      const [c, d] = [height[at - 1] ?? 0, height[at] ?? 0];
+      // Nearly everywhere the ground is so even that all four belong together. This is
+      // asked for thousands of times in every frame.
+      if (Math.max(a, b, c, d) - Math.min(a, b, c, d) < BUILT_STEP_CM) return (a + b + c + d) / 400;
+    }
     this.groupsAt(cx, cz, groups);
     let [sum, count] = [0, 0];
     for (let k = 0; k < 4; k++) {

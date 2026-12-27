@@ -134,6 +134,29 @@ describe("TerrainField", () => {
     }
   });
 
+  test("ground height at a corner is that of the cells around it that share a surface", async () => {
+    const at_cm = [6000, 6000];
+    const structures = [{ player: 0, kind: "hut", at_cm, towards_cm: [4800, 0] }];
+    const { sim, field } = await simulate(TRENCH, { structures });
+    explode(sim, 30, 47, 4, 1.4);
+    explode(sim, 1, 95, 3, 1);
+    field.apply(sim.terrain() ?? new ArrayBuffer(0));
+    const { size } = field;
+    const groups = new Int8Array(4);
+    let steps = 0;
+    for (let cell = 0; cell < size * size; cell++) {
+      const [cx, cz] = [cell % size, Math.floor(cell / size)];
+      // The cell is the south-eastern one of its first corner.
+      field.groupsAt(cx, cz, groups);
+      const around = [cell - size - 1, cell - size, cell - 1, cell];
+      const same = around.filter((_, k) => groups[k] === groups[3]);
+      const mean = same.reduce((sum, i) => sum + (field.height[i] ?? 0), 0) / same.length / 100;
+      if (field.heightAt(cx, cz) !== mean) throw new Error(`${cx} ${cz}: not ${mean}`);
+      if (same.length < 4) steps++;
+    }
+    expect(steps, "there are some to be seen").toBeGreaterThan(300);
+  });
+
   test("ground height outside the map is that of the nearest edge", async () => {
     const { field } = await simulate({ base: "broken_ridge" });
     expect(field.heightAt(-50, 300)).toBeCloseTo(field.heightAt(0, 256), 5);
