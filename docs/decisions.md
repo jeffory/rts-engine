@@ -2296,6 +2296,33 @@ Known limits:
 - Two squads get round the rule with other orders than an attack from far away, see above.
 - A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 78% of battles and lose 15.2 of 18 instead of 11.9.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
+## A match
+
+The main game is a match between two sides that each have a base (see "Many buildings, and what kind of game it is"). The first pairing is the Regulars against the swarm. The rules are a proposal that holds until the project owner decides otherwise, and all of their numbers are in `data/`.
+
+**Two sides, seven points, one resource.** Each side starts with a main building, a few units and some supplies. The main building brings a little every minute, and each point on the map brings more. Whoever has a point to themselves for ten seconds takes it, and keeps it after leaving. Vehicles alone cannot take one, but they keep others from it. Whoever loses the main building has lost. If both fall in the same tick, both have lost.
+
+**Sides are data.** `data/sides.json` says for each what it starts with, what it can build and train, and for how much. `data/skirmish.json` has what is the same for all. No side is named in the code, and `content.rs` watches over that. A swarm with ordinary builders needs no other code, and there is a test for it.
+
+**Prices belong to a side, not to a kind.** Two sides can pay differently for the same thing. A second list of prices beside `units.json` would have been shorter, but the first exception would have broken it.
+
+**The whole price is due at once.** Whatever is cancelled is paid back in full, even if its training has begun. A building that is given up brings back what is not in it yet. To pay bit by bit looks smoother, but then a queue can stop halfway for want of supplies, and nobody can say what something costs right now.
+
+**Everybody can always go on.** The main building brings supplies and can train builders, so a side that has lost all its people comes back if it is given the time. Both sides have a test for this.
+
+**A side has a limit for its heads:** 150 for the Regulars and 230 for the swarm. Soldiers, vehicles and drones count alike. A scenario whose sides could have more than 400 together is refused, because that is what 60 frames a second were measured with. With both sides full, a tick takes 0.4 ms on average here.
+
+**Buildings can be torn down.** Until now, only a bunker with people in it was ever shot at. A match ends with a building, so there is an order for it (`raze`). Whoever has nobody to shoot at also fires at an enemy building in range. Both only exist in a match.
+
+- **Walls are armour.** Blades get through a little, rifles through nests but not through a base. What a weapon cannot get through it does not shoot at.
+- **People come first.** Nobody shoots at a wall while there is an enemy in range.
+- **Those with blades stand all round it.** Whoever finds no room waits, and tries again every second.
+
+**Builders can be used up, and buildings can grow.** Both are traits in the data (`used_up` and `grows`). The brood carrier walks somewhere, turns into the beginning of a nest, and the nest finishes itself. Only the first of several carriers does it. If it is beaten down before that, it is gone for good. The project owner has not decided yet whether the swarm builds like that at all.
+
+**What only a match uses is not in the hash of other battles.** The state gets a stamp of that data only in a match. All 60 scenarios that were there before were run with the old program and with the new one, on the old data, and every hash was the same.
+
+**An order's place in the list is part of the hash.** The new order first stood in the middle of `Order`, and a guard's hashes changed with it. New orders go to the end.
 
 ## Things to remember
 

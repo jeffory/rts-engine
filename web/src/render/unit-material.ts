@@ -14,6 +14,8 @@ export interface Paint {
   brightness: number;
   /** Something dark at the front, that shows which way it faces. */
   snout?: Snout;
+  /** How much larger than its model it is drawn. Only for creatures. */
+  size?: number;
 }
 
 /** In metres, in the model. */

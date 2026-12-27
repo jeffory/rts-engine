@@ -7,6 +7,7 @@
     "health": 1500,
     "armour": 50,
     "build_s": 100,
+    "sees_cm": 5000,
     "protection_percent": 90,
     "port_height_cm": 120,
     "port_arc_deg": 90,
@@ -28,8 +29,9 @@
     "depth_cm": 1100,
     "height_cm": 600,
     "health": 3000,
-    "armour": 40,
-    "build_s": 240
+    "armour": 32,
+    "build_s": 240,
+    "sees_cm": 4500
   },
   "supply_depot": {
     "about": "Keeps what an army needs.",
@@ -37,8 +39,9 @@
     "depth_cm": 900,
     "height_cm": 420,
     "health": 1500,
-    "armour": 40,
-    "build_s": 80
+    "armour": 32,
+    "build_s": 80,
+    "sees_cm": 3000
   },
   "landing_pad": {
     "about": "Lets transports land close to the front.",
@@ -46,8 +49,9 @@
     "depth_cm": 1900,
     "height_cm": 240,
     "health": 1500,
-    "armour": 40,
-    "build_s": 160
+    "armour": 32,
+    "build_s": 160,
+    "sees_cm": 3000
   },
   "signal_mast": {
     "about": "Keeps the base in touch with everybody further out.",
@@ -55,8 +59,9 @@
     "depth_cm": 600,
     "height_cm": 600,
     "health": 600,
-    "armour": 40,
-    "build_s": 60
+    "armour": 32,
+    "build_s": 60,
+    "sees_cm": 3000
   },
   "aid_station": {
     "about": "Looks after the wounded.",
@@ -64,8 +69,9 @@
     "depth_cm": 700,
     "height_cm": 400,
     "health": 1000,
-    "armour": 40,
-    "build_s": 100
+    "armour": 32,
+    "build_s": 100,
+    "sees_cm": 3000
   },
   "repair_yard": {
     "about": "Puts damaged vehicles back in order.",
@@ -73,8 +79,9 @@
     "depth_cm": 1200,
     "height_cm": 600,
     "health": 1500,
-    "armour": 40,
-    "build_s": 120
+    "armour": 32,
+    "build_s": 120,
+    "sees_cm": 3000
   },
   "barracks": {
     "about": "Houses the infantry of a base.",
@@ -82,8 +89,9 @@
     "depth_cm": 750,
     "height_cm": 380,
     "health": 1500,
-    "armour": 40,
-    "build_s": 100
+    "armour": 32,
+    "build_s": 100,
+    "sees_cm": 3000
   },
   "armoury": {
     "about": "Keeps the heavy weapons of the infantry.",
@@ -91,8 +99,9 @@
     "depth_cm": 900,
     "height_cm": 500,
     "health": 1500,
-    "armour": 40,
-    "build_s": 120
+    "armour": 32,
+    "build_s": 120,
+    "sees_cm": 3000
   },
   "motor_pool": {
     "about": "Garages for everything on wheels.",
@@ -100,8 +109,9 @@
     "depth_cm": 1200,
     "height_cm": 500,
     "health": 1500,
-    "armour": 40,
-    "build_s": 140
+    "armour": 32,
+    "build_s": 140,
+    "sees_cm": 3000
   },
   "tank_works": {
     "about": "A hall that is large enough to put tanks together.",
@@ -109,8 +119,9 @@
     "depth_cm": 1700,
     "height_cm": 600,
     "health": 2500,
-    "armour": 40,
-    "build_s": 240
+    "armour": 32,
+    "build_s": 240,
+    "sees_cm": 3000
   },
   "drone_hangar": {
     "about": "Launches drones from its roof.",
@@ -118,8 +129,9 @@
     "depth_cm": 1300,
     "height_cm": 500,
     "health": 1500,
-    "armour": 40,
-    "build_s": 160
+    "armour": 32,
+    "build_s": 160,
+    "sees_cm": 3000
   },
   "laboratory": {
     "about": "Works on better weapons and armour.",
@@ -127,8 +139,9 @@
     "depth_cm": 1100,
     "height_cm": 600,
     "health": 1200,
-    "armour": 40,
-    "build_s": 180
+    "armour": 32,
+    "build_s": 180,
+    "sees_cm": 3000
   },
   "sentry_gun": {
     "about": "A gun on a mount that needs nobody to serve it.",
@@ -136,8 +149,9 @@
     "depth_cm": 300,
     "height_cm": 240,
     "health": 600,
-    "armour": 40,
-    "build_s": 60
+    "armour": 32,
+    "build_s": 60,
+    "sees_cm": 3000
   },
   "gun_pit": {
     "about": "A heavy gun behind a ring of sandbags.",
@@ -145,8 +159,9 @@
     "depth_cm": 900,
     "height_cm": 150,
     "health": 1200,
-    "armour": 40,
-    "build_s": 160
+    "armour": 32,
+    "build_s": 160,
+    "sees_cm": 3000
   },
   "watchtower": {
     "about": "Looks over walls and rocks from high up.",
@@ -154,8 +169,9 @@
     "depth_cm": 400,
     "height_cm": 600,
     "health": 500,
-    "armour": 40,
-    "build_s": 48
+    "armour": 32,
+    "build_s": 48,
+    "sees_cm": 9000
   },
   "tank_traps": {
     "about": "Blocks that no vehicle gets across.",
@@ -164,6 +180,29 @@
     "height_cm": 150,
     "health": 1500,
     "armour": 40,
-    "build_s": 32
+    "build_s": 32,
+    "sees_cm": 3000
+  },
+  "hive": {
+    "about": "The heart of a swarm, which is lost without it.",
+    "width_cm": 1700,
+    "depth_cm": 1700,
+    "height_cm": 600,
+    "health": 4500,
+    "armour": 26,
+    "build_s": 240,
+    "sees_cm": 4500,
+    "grows": true
+  },
+  "nest": {
+    "about": "Hatches more of the swarm, close to where they are needed.",
+    "width_cm": 900,
+    "depth_cm": 900,
+    "height_cm": 320,
+    "health": 1600,
+    "armour": 14,
+    "build_s": 25,
+    "sees_cm": 3500,
+    "grows": true
   }
 }

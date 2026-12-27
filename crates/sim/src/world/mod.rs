@@ -30,14 +30,18 @@ mod orders;
 mod outlook;
 mod patrol;
 mod raid;
+mod razing;
 mod refill;
 mod repair;
 mod rests;
 mod room;
 mod route;
+mod settling;
+mod skirmish;
 mod smoke;
 mod tactics;
 mod throws;
+mod training;
 mod unseen;
 mod watch;
 mod wrecks;
@@ -55,7 +59,9 @@ pub use outlook::Catch;
 pub use raid::{Role, places_in};
 pub use refill::Tended;
 pub use route::Route;
+pub use skirmish::{Camp, CampDef, Point, PointDef, Skirmish, SkirmishDef};
 pub use throws::{Load, Readiness, ThrowPlan, Thrown};
+pub use training::School;
 pub use watch::Known;
 pub(crate) use watch::roughly;
 
@@ -169,6 +175,8 @@ pub struct Entity {
     inroad: Added<Inroad>,
     /// It is putting up or mending a structure.
     building: bool,
+    /// The enemy structure that it shoots at, or tears down.
+    wall: Added<StructureId>,
 }
 
 /// A section of trench, and where to stand to dig it.
@@ -289,6 +297,11 @@ pub enum Order {
         /// Where that was when they set off to it.
         at: Vec2,
     },
+    /// Tears an enemy structure down. New orders go to the end, because the state
+    /// is hashed with their places in this list.
+    Raze {
+        structure: StructureId,
+    },
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -397,6 +410,7 @@ pub struct World {
     /// Where the sides fall back to. That follows from how the battle began.
     homes: Unhashed<Vec<Home>>,
     retreats: Added<Retreats>,
+    skirmish: Added<Skirmish>,
     /// What happened in the last tick.
     events: Vec<Event>,
 }
@@ -441,6 +455,7 @@ impl World {
             smoke: Added(None),
             homes: Unhashed(Vec::new()),
             retreats: Added(None),
+            skirmish: Added(None),
             events: Vec::new(),
         }
     }
@@ -740,6 +755,7 @@ impl World {
                 let Some(structure) = self.plan_structure(player, kind, site) else {
                     return false;
                 };
+                let units = self.who_builds(units, structure, *queue);
                 self.give(&units, *queue, |_| Order::Build {
                     structure,
                     mends: false,
@@ -752,8 +768,9 @@ impl World {
                 structure,
                 queue,
             } => {
-                let units = self.builders(player, units);
                 let structure = *structure;
+                let units = self.builders(player, units);
+                let units = self.who_builds(units, structure, *queue);
                 if units.is_empty() || !self.may_need_work(player, structure) {
                     return false;
                 }
@@ -767,6 +784,16 @@ impl World {
                 true
             }
             Action::AbandonStructure { structure } => self.abandon_structure(player, *structure),
+            Action::Train { structure, kind } => self.order_training(player, *structure, kind),
+            Action::CancelTraining { structure, place } => {
+                self.cancel_training(player, *structure, *place)
+            }
+            Action::Rally { structure, at_cm } => self.set_rally(player, *structure, *at_cm),
+            Action::Raze {
+                units,
+                structure,
+                queue,
+            } => self.order_razing(player, units, *structure, *queue),
             Action::Enter {
                 units,
                 structure,
@@ -882,6 +909,7 @@ impl World {
         self.check_routes(&finished);
         self.watch_fronts();
         self.think();
+        self.close_in();
         self.go_on();
         self.follow_up();
         self.stand_guard();
@@ -905,6 +933,7 @@ impl World {
         self.watch_places();
         self.finish_orders();
         self.judge();
+        self.run_match();
         self.tick += 1;
     }
 
@@ -975,6 +1004,7 @@ fn new_entity(
         berth: None,
         inroad: Added(None),
         building: false,
+        wall: Added(None),
     }
 }
 

@@ -6,7 +6,9 @@ import { LAID } from "./line-works.ts";
 import { BUILDINGS, MARKS } from "./sight/pictures.ts";
 
 const file = new URL("../../data/structures.json", import.meta.url);
-const built = Object.keys(JSON.parse(await readFile(file, "utf8")));
+const data: Record<string, { grows?: boolean }> = JSON.parse(await readFile(file, "utf8"));
+/** What grows by itself is nothing for engineers. */
+const built = Object.keys(data).filter((name) => !data[name]?.grows);
 const laid = LAID.map(({ name }) => name);
 const kinds = [...built, ...laid];
 const all = GROUPS.flatMap(({ choices }) => choices);

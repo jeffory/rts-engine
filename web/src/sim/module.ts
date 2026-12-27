@@ -62,6 +62,14 @@ export type Action =
   /** Goes on with an unfinished structure, or mends a damaged one. */
   | { resume_building: { units: number[]; structure: number; queue?: boolean } }
   | { abandon_structure: { structure: number } }
+  /** These four are only for a match. This one is refused if it costs too much. */
+  | { train: { structure: number; kind: string } }
+  /** The place in the queue. The price comes back. */
+  | { cancel_training: { structure: number; place: number } }
+  /** Without a place, new units stay in front of the structure. */
+  | { rally: { structure: number; at_cm?: [number, number] } }
+  /** Tears an enemy structure down. Those who cannot do anything to it go along. */
+  | { raze: { units: number[]; structure: number; queue?: boolean } }
   /** Only the first unit that fits goes in. */
   | { enter: { units: number[]; structure: number; queue?: boolean } }
   /** Units that cannot repair vehicles ignore this. It has to be a damaged one of theirs. */
@@ -276,8 +284,43 @@ export interface Level {
   hit_percent: number;
 }
 
+/** One of those who play a match. Kinds are indices, as in a snapshot. */
+export interface MatchSide {
+  player: number;
+  /** Its name in `data/sides.json`. */
+  side: string;
+  about: string;
+  computer: boolean;
+  base_cm: [number, number];
+  /** The kind of structure that it stands and falls with. */
+  main: number;
+  most_heads: number;
+  builds: { structure: number; supplies: number }[];
+  trains: { structure: number; units: Course[] }[];
+}
+
+/** Something that can be trained in a structure, `count` units at once for that price. */
+export interface Course {
+  unit: number;
+  supplies: number;
+  seconds: number;
+  count: number;
+}
+
+/** What does not change while a match goes on. The rest is in `Snapshot.ledger`. */
+export interface Match {
+  sides: MatchSide[];
+  points: { name: string; at_cm: [number, number]; income: number }[];
+  /** How close to a point somebody has to be, and for how long, to take it. */
+  radius_cm: number;
+  take_s: number;
+  most_queued: number;
+}
+
 export interface BattleInfo {
   map_size_m: number;
+  /** Null if this is no match. */
+  skirmish: Match | null;
   /** Null if the battle cannot be won or lost. */
   hold: Hold | null;
   /** What the player is told at the start. May be empty. */
@@ -305,6 +348,23 @@ export interface Report {
   passed: boolean;
   /** Null while it goes on, or if it cannot be won. */
   outcome: "won" | "lost" | null;
+  /** Only of a match. */
+  skirmish?: {
+    over: boolean;
+    /** Null while it goes on, or if they fell together. */
+    winner: number | null;
+    every_s: number;
+    sides: {
+      player: number;
+      side: string;
+      spent: number;
+      supplies: number;
+      lost: number;
+      killed: number;
+      /** How many points it had at the start, and again after every `every_s`. */
+      points: number[];
+    }[];
+  };
   /** `started` counts everyone who has been on the map. */
   players: { player: number; started: number; lost: number }[];
   assertions: { assertion: unknown; passed: boolean }[];

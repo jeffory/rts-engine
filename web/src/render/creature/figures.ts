@@ -1,6 +1,6 @@
 /** All copies of the creature. */
 
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { tilt, uneven } from "../place.ts";
@@ -12,6 +12,8 @@ import { BONES, giveJoints } from "./rig.ts";
 
 export class CreatureFigures extends Figures<Pose> {
   readonly stillAfter = DEATH_SECONDS;
+  readonly #size: number;
+  readonly #scale = new THREE.Vector3();
 
   constructor(
     _model: string,
@@ -22,6 +24,7 @@ export class CreatureFigures extends Figures<Pose> {
   ) {
     super(geometry, map, paint, BONES, most);
     giveJoints(geometry);
+    this.#size = paint.size ?? 1;
   }
 
   cast(id: number): Creature {
@@ -35,7 +38,10 @@ export class CreatureFigures extends Figures<Pose> {
     pose: Pose,
   ): Ground {
     tilt(out, pose, heading, x, ground.belowWreck(x, z) + above, z);
-    return uneven(out, ground);
+    if (this.#size === 1) return uneven(out, ground);
+    out.scale(this.#scale.setScalar(this.#size));
+    const higher = uneven(out, ground);
+    return (right, ahead) => higher(right, ahead) / this.#size;
   }
 
   protected bend(out: Float32Array, offset: number, pose: Pose, under: Ground): void {

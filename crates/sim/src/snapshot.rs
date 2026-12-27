@@ -4,6 +4,7 @@ use crate::armour::Side;
 use crate::command::UnitId;
 use crate::fx::Vec2;
 use crate::hash::state_hash;
+use crate::ledger::write_ledger;
 use crate::query::{write_mines, write_structures, write_trenches};
 use crate::sight::Eyes;
 use crate::smoke::Disc;
@@ -15,10 +16,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 24;
+pub const SNAPSHOT_VERSION: i32 = 25;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
-/// number of marks, and how many units have learned something.
+/// number of marks, and how many units have learned something | the number of words
+/// in the ledger << 16.
 pub const HEADER_WORDS: usize = 8;
 /// Entity id, x, z, unit id, kind | companion << 8 | owner << 16 | flags << 24,
 /// facing, state, turret. The kind is that of the unit. For its companion, the
@@ -31,9 +33,10 @@ pub const HEADER_WORDS: usize = 8;
 /// build, 5 to go inside a structure, 6 to fire at a place, and 7 for the same
 /// while something keeps it from that. The highest bit of the owner stands for 8
 /// more, which makes 8 to patrol and 9 to guard another unit, and its fifth one
-/// for 16 more, which makes 16 to fall back. 18 is to attack as well, while it
-/// charges into a trench. The two bits between those are what
-/// somebody does who clears a structure, see `Role`. State is health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
+/// for 16 more, which makes 16 to fall back and 19 to tear a structure down. 18 is
+/// to attack as well, while it charges into a trench. The two bits between those
+/// are what somebody does who clears a structure, see `Role`. State is
+/// health in percent, rounded up | suppression in percent << 8 | 1 << 15 if their
 /// gun rests on an edge | weapon << 16, where 255 is none | how far that is set
 /// up, from 0 to 63, << 24 | `Stage` << 30. Turret is the way it points, written
 /// like facing. For a gun that is not packed it is the middle of its arc, and for
@@ -62,9 +65,10 @@ pub const EVENT_WORDS: usize = 8;
 /// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
 /// was.
 pub const MARK_WORDS: usize = 5;
-/// Last is a word for each unit in sight that has reached a level: unit |
+/// Then comes a word for each unit in sight that has reached a level: unit |
 /// level << 16 | how far it is to the next one, in percent, << 24. That last part
-/// is 0 for an enemy, of whom nobody can tell.
+/// is 0 for an enemy, of whom nobody can tell. Last is what `write_ledger` adds in
+/// a match, if there is a view.
 pub const LEVEL_WORDS: usize = 1;
 
 /// `web/src/terrain/field.ts` checks this one.
@@ -180,6 +184,11 @@ pub fn write_snapshot(
         ]);
     }
     out.extend(levels);
+    let before = out.len();
+    if let Some(view) = view {
+        write_ledger(world, view.player(), out);
+        out[HEADER_WORDS - 1] |= ((out.len() - before) as i32) << 16;
+    }
 }
 
 const NO_WEAPON: u8 = 255;
@@ -211,6 +220,7 @@ fn order_number(order: Option<&Order>) -> i32 {
         Some(Order::Enter { .. }) => 5,
         Some(Order::FireAt { held: 0, .. }) => 6,
         Some(Order::FireAt { .. }) => 7,
+        Some(Order::Raze { .. }) => 19,
     }
 }
 

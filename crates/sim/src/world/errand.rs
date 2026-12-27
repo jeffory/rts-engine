@@ -138,7 +138,7 @@ impl World {
     }
 
     /// They may come back to it, so it is not given up.
-    fn leave_work(&mut self, i: usize) {
+    pub(super) fn leave_work(&mut self, i: usize) {
         let unit = &mut self.units[i];
         unit.orders.pop_front();
         unit.forget_dig();

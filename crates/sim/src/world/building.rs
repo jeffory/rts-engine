@@ -127,6 +127,7 @@ impl World {
         if !self.may_build(kind) {
             return None;
         }
+        let price = self.price_to_build(owner, kind)?;
         let alike = |s: &&Structure| s.owner == owner && s.kind == kind;
         let owned = self.structures.iter().filter(alike).count();
         let (floor, obstacle) = self.look_at_site(&self.landscape(), owner, kind, site);
@@ -137,6 +138,7 @@ impl World {
         let floor = floor.or_else(|| unseen.then(|| self.ground_cm(site.at)))?;
         let at = self.found(owner, kind, site, floor)?;
         self.structures[at].unseen = Added(unseen.then_some(true));
+        self.pay(owner, price);
         Some(self.structures[at].id)
     }
 
@@ -164,12 +166,14 @@ impl World {
     }
 
     pub(super) fn abandon_structure(&mut self, owner: PlayerId, id: StructureId) -> bool {
-        let before = self.structures.len();
-        self.structures
-            .retain(|s| s.id != id || s.owner != owner || s.finished);
-        let dropped = self.structures.len() < before;
-        self.structure_changes += u32::from(dropped);
-        dropped
+        let mut all = self.structures.iter();
+        let Some(at) = all.position(|s| s.id == id && s.owner == owner && !s.finished) else {
+            return false;
+        };
+        let plan = self.structures.remove(at);
+        self.refund_plan(&plan);
+        self.structure_changes += 1;
+        true
     }
 
     /// Whether there is anything for builders to do.
@@ -237,6 +241,12 @@ impl World {
             let Some(s) = self.structures.iter().position(|s| s.id == structure) else {
                 continue;
             };
+            let used_up = self.is_used_up(i);
+            if used_up && self.structures[s].health > Fx::ZERO {
+                // Somebody else was first.
+                self.leave_work(i);
+                continue;
+            }
             let blocked = {
                 let s = &self.structures[s];
                 !s.finished && (s.unseen.0.is_some() || self.obstacle_at(s).is_some())
@@ -260,15 +270,28 @@ impl World {
                 }
             }
             let def = self.data.structure(self.structures[s].kind);
-            let most = def.health;
             let more = def.built_per_tick * Fx::from_int(working);
             if working > 0 && self.structures[s].health == Fx::ZERO {
                 self.crowd_out(s);
             }
-            self.set_health(s, (self.structures[s].health + more).min(most));
-            if self.structures[s].health == most && !self.structures[s].finished && !blocked {
-                self.complete(s);
+            if blocked {
+                continue;
             }
+            self.add_work(s, more);
+            if working > 0 && used_up {
+                self.use_up(i);
+            }
+        }
+        self.grow();
+    }
+
+    /// Makes a structure stronger. With all of its health it is finished.
+    pub(super) fn add_work(&mut self, at: usize, more: Fx) {
+        let s = &self.structures[at];
+        let most = self.data.structure(s.kind).health;
+        self.set_health(at, (s.health + more).min(most));
+        if self.structures[at].health == most && !self.structures[at].finished {
+            self.complete(at);
         }
     }
 
@@ -295,8 +318,16 @@ impl World {
     pub(super) fn strike_structures(&mut self, harm: &[(StructureId, i32)]) {
         for &(id, damage) in harm {
             if let Some(at) = self.structures.iter().position(|s| s.id == id) {
-                let left = self.structures[at].health - Fx::from_int(damage);
-                self.set_health(at, left.max(Fx::ZERO));
+                let before = self.structures[at].health;
+                self.set_health(at, (before - Fx::from_int(damage)).max(Fx::ZERO));
+                let s = &self.structures[at];
+                let beaten = !s.finished && before > Fx::ZERO && s.health == Fx::ZERO;
+                let lost = self.skirmish.0.is_some() || self.data.structure(s.kind).grows();
+                if beaten && lost {
+                    // Elsewhere the plan stays, and costs nothing.
+                    self.structures.remove(at);
+                    self.structure_changes += 1;
+                }
             }
         }
         while let Some(at) = self

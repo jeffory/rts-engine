@@ -177,6 +177,7 @@
   },
   "light_vehicle": {
     "about": "Rushes to wherever help is needed, but cannot take much.",
+    "takes_points": false,
     "wreck_cm": [450, 280],
     "members": 1,
     "learns": true,
@@ -204,6 +205,7 @@
   },
   "heavy_vehicle": {
     "about": "Leads an attack and breaks tanks and bunkers.",
+    "takes_points": false,
     "wreck_cm": [560, 280],
     "members": 1,
     "learns": true,
@@ -249,5 +251,22 @@
         12
       ]
     ]
+  },
+  "brood_carrier": {
+    "about": "Walks slowly to where a nest is wanted, and turns into it.",
+    "members": 1,
+    "movement": "scuttle",
+    "speed_cm_s": 330,
+    "accel_cm_s2": 800,
+    "turn_deg_s": 240,
+    "radius_cm": 110,
+    "spacing_cm": 300,
+    "sees_cm": 5500,
+    "health": 400,
+    "armour": 7,
+    "eyes_cm": 180,
+    "weapons": [],
+    "can_build": true,
+    "used_up": true
   }
 }

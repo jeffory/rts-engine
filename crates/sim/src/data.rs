@@ -11,6 +11,7 @@ use crate::grenades::{GrenadesDef, GrenadesKind};
 use crate::hash::{Added, Unhashed};
 use crate::map::MapDef;
 use crate::nav::{ClassDef, ClassId, MoveClass};
+use crate::sides::{Rules, Side, SideDef, Sides};
 use crate::smoke::{SmokeDef, SmokeKind};
 use crate::structure::{StructureDef, StructureKind, StructureKindId};
 use crate::trench::LineKind;
@@ -40,6 +41,10 @@ struct Files {
     fall_back: Option<FallBackDef>,
     #[serde(default)]
     maps: BTreeMap<String, MapDef>,
+    /// Who can meet in a match.
+    #[serde(default)]
+    sides: BTreeMap<String, SideDef>,
+    skirmish: Option<Rules>,
 }
 
 /// What engineers make along a line, other than trenches. A side cannot make
@@ -139,6 +144,9 @@ struct UnitDef {
     /// Can put up structures and mend them.
     #[serde(default)]
     can_build: bool,
+    /// The first thing that it builds is made of itself, and it is gone then.
+    #[serde(default)]
+    used_up: bool,
     /// When it has dug or built what it was told to, it goes on by itself to
     /// more of that, this close to where it was sent. The same goes for
     /// mending. Units without this wait to be told.
@@ -209,6 +217,9 @@ struct UnitDef {
     /// False for whatever does not touch the ground.
     #[serde(default = "yes")]
     sets_off_mines: bool,
+    /// Can take points in a match.
+    #[serde(default = "yes")]
+    takes_points: bool,
 }
 
 #[derive(Deserialize)]
@@ -259,6 +270,8 @@ pub struct UnitKind {
     /// In metres. Zero if it cannot dig.
     pub digs_per_tick: Fx,
     pub can_build: bool,
+    /// Only there if it is so.
+    used_up: Added<bool>,
     /// Zero if it does not go on to more work by itself.
     pub goes_on: Unhashed<Fx>,
     pub can_garrison: bool,
@@ -286,6 +299,7 @@ pub struct UnitKind {
     pub sets_off_mines: Unhashed<bool>,
     /// In a second. Zero for those who cannot repair vehicles.
     pub repairs: Unhashed<i32>,
+    pub takes_points: Unhashed<bool>,
 }
 
 /// What goes along with the people of a unit.
@@ -302,6 +316,11 @@ impl UnitKind {
     pub fn heads(&self) -> usize {
         usize::from(self.members) + usize::from(self.companion.0.is_some())
     }
+
+    /// Whether it is gone once it has begun to build something.
+    pub fn is_used_up(&self) -> bool {
+        self.used_up.0.is_some()
+    }
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -316,6 +335,7 @@ pub struct GameData {
     mine: Unhashed<Option<WeaponId>>,
     lessons: Unhashed<Lessons>,
     fall_back: Unhashed<Option<FallBack>>,
+    sides: Unhashed<Sides>,
 }
 
 impl GameData {
@@ -488,6 +508,7 @@ impl GameData {
                 spacing: Fx::from_cm(def.spacing_cm),
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
                 can_build: def.can_build,
+                used_up: Added(def.used_up.then_some(true)),
                 goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
@@ -507,6 +528,7 @@ impl GameData {
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
                 sets_off_mines: Unhashed(def.sets_off_mines),
                 repairs: Unhashed(def.repairs_s),
+                takes_points: Unhashed(def.takes_points),
                 name: name.to_string(),
             });
         }
@@ -515,6 +537,7 @@ impl GameData {
         }
         let lessons = files.experience.map(Lessons::new).transpose()?;
         let fall_back = files.fall_back.map(FallBack::new).transpose()?;
+        let sides = Sides::new(files.sides, files.skirmish, &units, &structures)?;
         Ok(GameData {
             units,
             classes,
@@ -525,6 +548,7 @@ impl GameData {
             mine: Unhashed(mine),
             lessons: Unhashed(lessons.unwrap_or_default()),
             fall_back: Unhashed(fall_back),
+            sides: Unhashed(sides),
         })
     }
 
@@ -561,6 +585,19 @@ impl GameData {
 
     pub fn fall_back(&self) -> Option<&FallBack> {
         self.fall_back.0.as_ref()
+    }
+
+    pub fn sides(&self) -> &Sides {
+        &self.sides.0
+    }
+
+    pub fn side(&self, name: &str) -> Option<&Side> {
+        self.sides.0.all.iter().find(|side| side.name == name)
+    }
+
+    /// See `Sides::stamp`.
+    pub fn match_stamp(&self) -> u64 {
+        self.sides.0.stamp(&self.units, &self.structures)
     }
 
     pub fn line_work(&self, kind: LineKind) -> Option<&LineWork> {

@@ -215,6 +215,7 @@ impl World {
                 }
             }
         }
+        self.look_from_roofs(player, &mut lookouts);
         lookouts
     }
 

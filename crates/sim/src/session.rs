@@ -2,6 +2,7 @@
 //! Native tools and the browser both drive the simulation through this.
 
 use crate::attacker::THINK_TICKS;
+use crate::chronicle::{Chronicle, MatchReport};
 use crate::command::{Command, PlayerId};
 use crate::data::GameData;
 use crate::hash::state_hash;
@@ -38,6 +39,8 @@ pub struct Session {
     view: Option<View>,
     /// See `foresee`, with the tick and the number of commands it was made for.
     foreseen: Option<((u32, u32), World)>,
+    /// Not part of the state.
+    chronicle: Chronicle,
 }
 
 /// More events than this are forgotten. Nobody is looking.
@@ -63,6 +66,8 @@ pub struct Report {
     /// Nothing if it goes on, or cannot be won.
     pub outcome: Option<Outcome>,
     pub players: Vec<PlayerReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skirmish: Option<MatchReport>,
     pub assertions: Vec<AssertionReport>,
     pub hashes: Vec<(u32, String)>,
 }
@@ -103,7 +108,9 @@ impl Session {
             map: OnceCell::new(),
             view: None,
             foreseen: None,
+            chronicle: Chronicle::default(),
         };
+        session.chronicle.watch(&session.world);
         for command in session.scenario.commands.clone() {
             session.submit(command)?;
         }
@@ -217,6 +224,7 @@ impl Session {
             self.log.push(command);
         }
         self.world.step();
+        self.chronicle.watch(&self.world);
         if self.events.len() > MOST_EVENTS {
             self.events.clear();
         }
@@ -322,9 +330,12 @@ impl Session {
                 .map(|(&player, &started)| PlayerReport {
                     player,
                     started,
-                    lost: started - alive.get(&player).copied().unwrap_or(0),
+                    lost: started
+                        - alive.get(&player).copied().unwrap_or(0)
+                        - self.world.turned_into_buildings(player),
                 })
                 .collect(),
+            skirmish: self.chronicle.report(&self.world),
             assertions,
             hashes: hex(&self.hashes),
         }

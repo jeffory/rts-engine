@@ -435,6 +435,58 @@ fn about_target(target: &Target) -> Value {
     json!({ "kinds": kinds, "structure": structure, "by": by })
 }
 
+/// The sides and the points of a match, with everything that does not change
+/// while it goes on. Kinds are numbers, as everywhere else.
+fn about_match(session: &Session) -> Option<Value> {
+    let (now, def) = (
+        session.world().skirmish()?,
+        session.scenario().skirmish.as_ref()?,
+    );
+    let sides = now
+        .camps()
+        .iter()
+        .zip(&def.sides)
+        .filter_map(|(camp, def)| {
+            let side = session.world().side_of(camp.player)?;
+            let trains = side.trains().iter().map(|(kind, courses)| {
+                let courses = courses.iter().map(|course| {
+                    json!({
+                        "unit": course.unit,
+                        "supplies": course.supplies,
+                        "seconds": course.ticks / TICK_RATE as u32,
+                        "count": course.count,
+                    })
+                });
+                json!({ "structure": kind, "units": courses.collect::<Vec<_>>() })
+            });
+            let builds = side.builds().iter();
+            let builds =
+                builds.map(|(kind, price)| json!({ "structure": kind, "supplies": price }));
+            Some(json!({
+                "player": camp.player,
+                "side": side.name,
+                "about": side.about.0,
+                "computer": def.computer,
+                "base_cm": camp.base.to_cm(),
+                "main": side.main,
+                "most_heads": side.most_heads,
+                "builds": builds.collect::<Vec<_>>(),
+                "trains": trains.collect::<Vec<_>>(),
+            }))
+        });
+    let points = now.points().iter().zip(&def.points).map(|(point, def)| {
+        json!({ "name": def.name, "at_cm": point.at.to_cm(), "income": point.income })
+    });
+    let rules = &session.world().data().sides().rules;
+    Some(json!({
+        "sides": sides.collect::<Vec<_>>(),
+        "points": points.collect::<Vec<_>>(),
+        "radius_cm": rules.radius_cm,
+        "take_s": rules.take_s,
+        "most_queued": rules.most_queued,
+    }))
+}
+
 /// Puts what the renderer needs to know once per battle in the text buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn info() {
@@ -519,6 +571,7 @@ pub extern "C" fn info() {
             "targets": targets,
             "sandbox": session.scenario().sandbox,
             "hold": session.scenario().hold,
+            "skirmish": about_match(session),
             "briefing": session.scenario().briefing,
         })
         .to_string();

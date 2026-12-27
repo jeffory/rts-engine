@@ -334,6 +334,10 @@ impl World {
                     Some(at) => (at, Vec2::ZERO),
                     None => continue,
                 },
+                Order::Raze { structure } => match self.way_to_raze(i, structure, start) {
+                    Some((at, _)) => (at, Vec2::ZERO),
+                    None => continue,
+                },
                 Order::Build { structure, .. } | Order::Enter { structure, .. } => {
                     let Some(s) = self.structure_or_ruin(structure) else {
                         continue;
@@ -379,6 +383,10 @@ impl World {
                 Order::Attack { target } if self.storms(i, target) => self.shelter(target),
                 _ => None,
             };
+            let torn = match order {
+                Order::Raze { structure } => self.way_to_raze(i, structure, start),
+                _ => None,
+            };
             self.units[i].waiting = waits;
             if let Order::Dig { trench } = order
                 && !waits
@@ -395,6 +403,8 @@ impl World {
                 self.surround(i, structure);
             } else if let Order::Mend { target, .. } = order {
                 self.stand_around(i, target);
+            } else if let (Order::Raze { structure }, Some((_, true))) = (&order, torn) {
+                self.surround(i, *structure);
             } else if let Some(structure) = stormed {
                 match self.clears_of(i) {
                     Some(_) => self.line_up(i, structure, false),
@@ -675,6 +685,7 @@ impl World {
                     structure, over, ..
                 }) => !self.needs_work(structure) && self.is_over_at(i, structure, over),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
+                Some(&Order::Raze { structure }) => self.is_razed(i, structure),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
                 Some(&Order::Throw { over, .. }) => over,
                 Some(&Order::Mend { target, .. }) => !self.needs_repair(unit.owner, target),
@@ -751,7 +762,9 @@ impl World {
                 let plan = self.plan_known_to(owner, *trench)?;
                 Some(plan.sections.last()?.at)
             }
-            Order::Build { structure, .. } | Order::Enter { structure, .. } => {
+            Order::Build { structure, .. }
+            | Order::Enter { structure, .. }
+            | Order::Raze { structure } => {
                 let s = self.structure_or_ruin(*structure)?;
                 let kind = self.data.structure(s.kind);
                 let door = s.site.door(kind).map(|(door, _)| door);

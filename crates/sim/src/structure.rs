@@ -66,6 +66,12 @@ pub struct StructureDef {
     /// back, or missing where there is no room for anybody.
     #[serde(default)]
     door: Option<OpeningDef>,
+    /// How far its side sees from its roof, but only in a match.
+    #[serde(default)]
+    sees_cm: i32,
+    /// Once begun, it is finished without anybody.
+    #[serde(default)]
+    grows: bool,
 }
 
 const IN_THE_BACK: OpeningDef = OpeningDef {
@@ -141,6 +147,10 @@ pub struct StructureKind {
     ports: Vec<(Vec2, Vec2)>,
     /// The doorstep, and which way somebody faces who comes out.
     door: Unhashed<Option<(Vec2, Vec2)>>,
+    /// In whole metres.
+    pub sees: Unhashed<i32>,
+    /// Only there if it is so.
+    grows: Added<bool>,
 }
 
 impl StructureKind {
@@ -155,6 +165,7 @@ impl StructureKind {
             && (0..=def.height_cm).contains(&def.port_height_cm)
             // Half of it is worked out with `Turn`, which ends at 45 degrees.
             && (1..=90).contains(&def.port_arc_deg)
+            && (0..=12_000).contains(&def.sees_cm)
             && def.ports.len() <= 32;
         if !sound {
             return Err(format!("structure data: {name}: out of range"));
@@ -191,7 +202,14 @@ impl StructureKind {
             arc: Turn::from_degrees(def.port_arc_deg, 2).cos(),
             ports: ports.collect(),
             door: Unhashed(door.map(|door| door.place(half, DOORSTEP_CM))),
+            sees: Unhashed(def.sees_cm / 100),
+            grows: Added(def.grows.then_some(true)),
         })
+    }
+
+    /// Whether it is finished without anybody, once it is begun.
+    pub fn grows(&self) -> bool {
+        self.grows.0.is_some()
     }
 
     /// The doorstep and the way it faces, to the right and to the front.

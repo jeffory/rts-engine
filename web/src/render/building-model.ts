@@ -7,11 +7,14 @@
 import * as THREE from "three";
 import type { StructureKind } from "../sim/module.ts";
 import { BlockBuilder, PAINT, type Ring } from "./block-builder.ts";
+import { hive, nest } from "./brood-blocks.ts";
 import { Builder, type StructureModel } from "./structure-model.ts";
 
 type Look = (b: BlockBuilder, earth: Builder) => void;
 
 const LOOKS: Readonly<Record<string, Look>> = {
+  hive,
+  nest,
   command_post(b) {
     b.footing(14, 11);
     b.hull([

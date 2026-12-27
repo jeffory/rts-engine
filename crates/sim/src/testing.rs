@@ -18,6 +18,10 @@ pub const SHIPPED: &str = concat!(
     include_str!("../../../data/fall_back.json"),
     r#","maps":"#,
     include_str!("../../../data/maps.json"),
+    r#","sides":"#,
+    include_str!("../../../data/sides.json"),
+    r#","skirmish":"#,
+    include_str!("../../../data/skirmish.json"),
     "}"
 );
 
@@ -415,5 +419,182 @@ pub mod dark {
         let (mut out, query) = (Vec::new(), serde_json::from_str(query).unwrap());
         answer(w, Some(view), &query, &mut out);
         out
+    }
+}
+
+/// Matches between two sides that only exist here.
+pub mod matches {
+    use super::battle::run;
+    use crate::command::{Action, PlayerId, UnitId};
+    use crate::data::GameData;
+    use crate::fx::Vec2;
+    use crate::scenario::Scenario;
+    use crate::structure::{Structure, StructureId};
+    use crate::world::World;
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec;
+
+    pub const ME: PlayerId = PlayerId(0);
+    pub const THEM: PlayerId = PlayerId(1);
+
+    /// What there is besides what is in `super::DATA`.
+    pub const DATA: &str = r#"
+    "skirmish": { "take_s": 10, "radius_cm": 1000, "income": 30, "most_queued": 5 },
+    "sides": {
+        "diggers": {
+            "main": "keep", "supplies": 100, "income": 60, "most_heads": 30,
+            "starts_with": ["sappers", "squad"],
+            "builds": { "shed": 40, "hut": 20 },
+            "trains": {
+                "keep": [{ "unit": "sappers", "supplies": 20, "seconds": 5 }],
+                "shed": [
+                    { "unit": "squad", "supplies": 30, "seconds": 5 },
+                    { "unit": "tank", "supplies": 90, "seconds": 20 }
+                ]
+            }
+        },
+        "pack": {
+            "main": "keep", "supplies": 60, "income": 60, "most_heads": 60,
+            "starts_with": ["beasts", "mother"],
+            "builds": { "burrow": 30 },
+            "trains": {
+                "keep": [
+                    { "unit": "beasts", "supplies": 20, "seconds": 5, "count": 2 },
+                    { "unit": "mother", "supplies": 25, "seconds": 5 }
+                ],
+                "burrow": [{ "unit": "beasts", "supplies": 20, "seconds": 5, "count": 2 }]
+            }
+        }
+    }"#;
+
+    const UNITS: &str = r#"
+        "mother": {
+            "members": 1, "movement": "foot", "speed_cm_s": 300, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 60, "spacing_cm": 200, "health": 300,
+            "can_build": true, "used_up": true
+        },"#;
+
+    const STRUCTURES: &str = r#"
+        "keep": {
+            "width_cm": 1000, "depth_cm": 800, "height_cm": 400, "health": 1000, "armour": 20,
+            "build_s": 100, "sees_cm": 4000
+        },
+        "burrow": {
+            "width_cm": 600, "depth_cm": 600, "height_cm": 200, "health": 400, "armour": 5,
+            "build_s": 20, "sees_cm": 3000, "grows": true
+        },"#;
+
+    /// All data files, with more on top.
+    pub fn data_with(more: &str) -> String {
+        let data = super::DATA.replacen(
+            r#""units": {"#,
+            &format!(r#"{DATA}, {more} "units": {{ {UNITS}"#),
+            1,
+        );
+        let vehicle = r#""steers": true, "#;
+        let data = data.replace(vehicle, &format!(r#"{vehicle}"takes_points": false, "#));
+        let structures = format!(r#""structures": {{ {STRUCTURES}"#);
+        data.replacen(r#""structures": {"#, &structures, 1)
+    }
+
+    /// The diggers in the south against the pack in the north, with two points on
+    /// the line between them.
+    pub fn scenario() -> Scenario {
+        scenario_of("diggers", "pack")
+    }
+
+    pub fn scenario_of(me: &str, them: &str) -> Scenario {
+        Scenario::from_json(&format!(
+            r#"{{"name":"t","seed":1,"ticks":100,"map":{{"size_m":128}},"fog":false,
+            "units":[],"skirmish":{{"sides":[
+                {{"player":0,"side":"{me}","base_cm":[6400,11500],"towards_cm":[6400,0]}},
+                {{"player":1,"side":"{them}","base_cm":[6400,1300],"towards_cm":[6400,12800]}}
+            ],"points":[{{"at_cm":[3000,6400]}},{{"at_cm":[9800,6400],"income":120}}]}}}}"#
+        ))
+        .unwrap()
+    }
+
+    pub fn build(scenario: &Scenario) -> World {
+        let data = GameData::from_json(&data_with("")).unwrap();
+        scenario.build(&data, 1).unwrap()
+    }
+
+    /// A match in which nobody is anywhere but in the bases.
+    pub fn begun() -> World {
+        build(&scenario())
+    }
+
+    /// The first unit of a kind that a player has.
+    pub fn unit(w: &World, player: PlayerId, kind: &str) -> UnitId {
+        let kind = w.data().find_unit(kind).unwrap();
+        let mut all = w.units().iter();
+        let found = all.find(|u| u.owner == player && u.kind == kind && !u.members.is_empty());
+        found.unwrap_or_else(|| panic!("{player:?} has none")).id
+    }
+
+    pub fn count(w: &World, player: PlayerId, kind: &str) -> usize {
+        let kind = w.data().find_unit(kind).unwrap();
+        let mine = w.units().iter().filter(|u| u.owner == player);
+        mine.filter(|u| u.kind == kind && !u.members.is_empty())
+            .count()
+    }
+
+    /// The last structure of a kind that a player has.
+    pub fn structure<'a>(w: &'a World, player: PlayerId, kind: &str) -> Option<&'a Structure> {
+        let kind = w.data().find_structure(kind).unwrap();
+        let mut all = w.structures().iter().rev();
+        all.find(|s| s.owner == player && s.kind == kind)
+    }
+
+    pub fn main_of(w: &World, player: PlayerId) -> StructureId {
+        structure(w, player, "keep").unwrap().id
+    }
+
+    pub fn supplies(w: &World, player: PlayerId) -> i32 {
+        w.camp(player).unwrap().supplies()
+    }
+
+    pub fn train(w: &mut World, player: PlayerId, structure: StructureId, kind: &str) -> bool {
+        let kind = kind.into();
+        w.apply(player, &Action::Train { structure, kind })
+    }
+
+    pub fn build_at(
+        w: &mut World,
+        player: PlayerId,
+        unit: UnitId,
+        kind: &str,
+        at_cm: [i32; 2],
+    ) -> bool {
+        let action = Action::Build {
+            units: vec![unit],
+            kind: kind.into(),
+            at_cm,
+            towards_cm: [at_cm[0], 6_400],
+            queue: false,
+        };
+        w.apply(player, &action)
+    }
+
+    /// Puts a finished structure on the map, as if it had always been there.
+    pub fn place(w: &mut World, player: PlayerId, kind: &str, at_cm: [i32; 2]) -> StructureId {
+        let kind = w.data().find_structure(kind).unwrap();
+        let site =
+            crate::structure::Site::new(Vec2::from_cm(at_cm), Vec2::from_cm([at_cm[0], 6_400]));
+        w.place_structure(player, kind, site).unwrap()
+    }
+
+    pub fn raze(w: &mut World, unit: UnitId, structure: StructureId) -> bool {
+        let action = Action::Raze {
+            units: vec![unit],
+            structure,
+            queue: false,
+        };
+        w.apply(w.units()[usize::from(unit.0)].owner, &action)
+    }
+
+    pub fn seconds(w: &mut World, seconds: u32) {
+        run(w, seconds * 20);
     }
 }

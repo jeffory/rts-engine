@@ -26,7 +26,7 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
 fn no_unit_weapon_or_structure_is_named_in_the_simulation() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut names = Vec::new();
-    for file in ["units", "weapons", "structures", "movement"] {
+    for file in ["units", "weapons", "structures", "movement", "sides"] {
         let text = fs::read_to_string(root.join(format!("data/{file}.json"))).unwrap();
         let data: Value = serde_json::from_str(&text).unwrap();
         names.extend(data.as_object().unwrap().keys().cloned());

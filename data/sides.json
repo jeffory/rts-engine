@@ -1,0 +1,44 @@
+{
+  "regulars": {
+    "about": "Few and well armed. They hold what they have taken, and break bases with vehicles and shells.",
+    "main": "command_post",
+    "supplies": 250,
+    "income": 60,
+    "most_heads": 150,
+    "starts_with": ["rifle_squad", "engineer_squad", "rifle_squad"],
+    "builds": {
+      "barracks": 100,
+      "motor_pool": 180,
+      "tank_works": 300,
+      "bunker": 60,
+      "watchtower": 30,
+      "tank_traps": 15
+    },
+    "trains": {
+      "command_post": [{ "unit": "engineer_squad", "supplies": 40, "seconds": 20 }],
+      "barracks": [
+        { "unit": "rifle_squad", "supplies": 50, "seconds": 20 },
+        { "unit": "machine_gun_squad", "supplies": 50, "seconds": 20 },
+        { "unit": "mortar_squad", "supplies": 70, "seconds": 25 }
+      ],
+      "motor_pool": [{ "unit": "light_vehicle", "supplies": 90, "seconds": 30 }],
+      "tank_works": [{ "unit": "heavy_vehicle", "supplies": 180, "seconds": 50 }]
+    }
+  },
+  "swarm": {
+    "about": "Many, fast and cheap. It takes no cover and never waits long.",
+    "main": "hive",
+    "supplies": 200,
+    "income": 60,
+    "most_heads": 230,
+    "starts_with": ["carver_pack", "brood_carrier", "carver_pack", "carver_pack"],
+    "builds": { "nest": 50 },
+    "trains": {
+      "hive": [
+        { "unit": "carver_pack", "supplies": 40, "seconds": 16, "count": 2 },
+        { "unit": "brood_carrier", "supplies": 30, "seconds": 20 }
+      ],
+      "nest": [{ "unit": "carver_pack", "supplies": 22, "seconds": 16 }]
+    }
+  }
+}

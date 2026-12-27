@@ -9,7 +9,7 @@ use crate::hash::Added;
 use crate::map::MapDef;
 use crate::structure::{Site, Structure};
 use crate::trench::LineKind;
-use crate::world::{Arrival, Entity, HoldDef, Outcome, World};
+use crate::world::{Arrival, Entity, HoldDef, Outcome, SkirmishDef, World};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -61,6 +61,9 @@ pub struct Scenario {
     /// Makes it a battle that can be won and lost.
     #[serde(default)]
     pub hold: Option<HoldDef>,
+    /// Makes it a match between sides with a base.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skirmish: Option<SkirmishDef>,
     /// The computer gives the orders for this player.
     #[serde(default)]
     pub attacker: Option<AttackerDef>,
@@ -262,6 +265,9 @@ impl Scenario {
             }
         }
         world.expect(arrivals);
+        if let Some(skirmish) = &self.skirmish {
+            world.begin_skirmish(skirmish)?;
+        }
         world.find_homes();
         if let Some(hold) = &self.hold {
             world.begin_battle(hold);

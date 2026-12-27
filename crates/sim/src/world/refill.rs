@@ -151,7 +151,8 @@ impl World {
         let soon = self.arrivals.iter();
         let soon = soon.take_while(|a| a.tick < self.tick + WAVE_TICKS);
         let soon: usize = soon.map(|a| self.data.unit(a.kind).heads()).sum();
-        (self.entities.len() + soon >= MOST_ENTITIES).then_some(Kept::MapFull)
+        let at_limit = self.side_of(unit.owner).is_some() && !self.has_room_for(unit.owner, 1);
+        (at_limit || self.entities.len() + soon >= MOST_ENTITIES).then_some(Kept::MapFull)
     }
 
     /// How many new people a side can still get in this battle.
@@ -323,6 +324,30 @@ mod tests {
 
     fn told(w: &World, unit: UnitId) -> Option<Tended> {
         w.tended(ME).into_iter().find(|one| one.unit == unit)
+    }
+
+    #[test]
+    fn a_side_in_a_match_gets_nobody_beyond_its_limit() {
+        use crate::testing::matches::{begun, seconds, unit};
+        let mut w = begun();
+        let squad = unit(&w, ME, "squad");
+        w.thin_out(squad, 1);
+        fall_back(&mut w, &[squad]);
+        seconds(&mut w, 1);
+        // The limit of this side is 30.
+        while w.heads(ME) + 4 <= 30 {
+            spawn(&mut w, 0, "squad", [6_400, 9_000]);
+        }
+        while w.heads(ME) < 30 {
+            spawn(&mut w, 0, "tank", [3_000, 9_000]);
+        }
+        seconds(&mut w, 30);
+        assert_eq!(heads(&w, squad), 1);
+        assert_eq!(told(&w, squad).unwrap().kept, Some(Kept::MapFull));
+        let tank = unit(&w, ME, "tank");
+        w.kill(tank);
+        seconds(&mut w, 30);
+        assert_eq!(heads(&w, squad), 2);
     }
 
     #[test]

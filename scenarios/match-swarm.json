@@ -1,0 +1,23 @@
+{
+  "name": "match-swarm",
+  "briefing": "Take the points on the map, build up your base and tear down the hive. If your command post falls, you have lost.",
+  "seed": 1,
+  "ticks": 36000,
+  "map": { "base": "three_ways" },
+  "units": [],
+  "skirmish": {
+    "sides": [
+      { "player": 0, "side": "regulars", "base_cm": [12800, 23000], "towards_cm": [12800, 12800] },
+      { "player": 1, "side": "swarm", "base_cm": [12800, 2600], "towards_cm": [12800, 12800], "computer": true }
+    ],
+    "points": [
+      { "name": "Fuel dump", "at_cm": [7400, 20600] },
+      { "name": "Old pumps", "at_cm": [18200, 5000] },
+      { "name": "Relay station", "at_cm": [18000, 17800] },
+      { "name": "Dry cistern", "at_cm": [7600, 7800] },
+      { "name": "West quarry", "at_cm": [3800, 12900] },
+      { "name": "East quarry", "at_cm": [21800, 12700] },
+      { "name": "The crossing", "at_cm": [12800, 12800], "income": 60 }
+    ]
+  }
+}

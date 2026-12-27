@@ -303,7 +303,7 @@ impl World {
         let wanted = self.attack_target(i);
         let fights = matches!(
             self.units[i].orders.front(),
-            Some(Order::Attack { .. } | Order::Move { attack: true, .. })
+            Some(Order::Attack { .. } | Order::Raze { .. } | Order::Move { attack: true, .. })
         );
         // Whoever storms a structure does not stop short of it to shoot.
         let storming = wanted.is_some_and(|t| self.storms(i, t));
@@ -319,6 +319,7 @@ impl World {
                 None => true,
             })
         });
+        let engaged = engaged || self.has_come_to_raze(i);
         let charges = self.data.unit(self.units[i].kind).charge > Fx::ZERO;
         let patience = if charges { RESTLESS_TICKS } else { QUIET_TICKS };
         let unit = &mut self.units[i];

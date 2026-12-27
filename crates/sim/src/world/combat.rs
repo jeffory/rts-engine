@@ -162,6 +162,12 @@ pub(super) struct Harm {
     blows: Vec<(StructureId, i32)>,
 }
 
+impl Harm {
+    pub(super) fn strike(&mut self, structure: StructureId, damage: i32) {
+        self.blows.push((structure, damage));
+    }
+}
+
 impl World {
     pub(super) fn fight(&mut self) {
         if self.truce {
@@ -171,6 +177,7 @@ impl World {
         for i in 0..self.entities.len() {
             self.look_for_target(i);
         }
+        self.look_for_walls();
         self.turn_turrets();
         let mut harm = Harm::default();
         self.land_shells(&mut harm);

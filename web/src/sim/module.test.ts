@@ -77,6 +77,7 @@ describe("SimModule", () => {
   test("describes the battle so the renderer can name unit kinds", async () => {
     expect((await loaded()).info()).toEqual({
       map_size_m: 128,
+      skirmish: null,
       unit_kinds: [
         {
           name: "sappers",

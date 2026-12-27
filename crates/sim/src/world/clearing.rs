@@ -132,6 +132,11 @@ impl World {
                 }
             }
         }
+        for s in self.structures.iter().filter(|s| self.is_growing(s)) {
+            if sites.iter().all(|known| known.id != s.id) {
+                sites.extend(self.look_at_building(s.id, None, before));
+            }
+        }
         sites.sort_unstable_by_key(|s| s.id);
         trenches.sort_unstable_by_key(|t| t.id);
         let mut stuck = before.stuck.clone();
@@ -160,7 +165,7 @@ impl World {
         let s = self.structure(id).filter(|s| !s.finished)?;
         let (def, close) = (self.data.structure(s.kind), Fx::from_cm(AT_THE_WALLS_CM));
         let near = |at: Vec2| s.site.distance(def, at) <= close;
-        if known.is_none() && !self.has_come(crew, near) {
+        if known.is_none() && !self.is_growing(s) && !self.has_come(crew, near) {
             return None;
         }
         let obstacle = self.obstacle_at(s);
@@ -434,7 +439,7 @@ impl World {
             }
             let moves = matches!(
                 unit.orders.front(),
-                Some(Order::Move { .. } | Order::Attack { .. })
+                Some(Order::Move { .. } | Order::Attack { .. } | Order::Raze { .. })
             );
             if e.goal.is_some() && self.goes_along(usize::from(unit.id.0)) {
                 // That is only a point on its way.

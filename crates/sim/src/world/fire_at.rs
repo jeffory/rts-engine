@@ -156,7 +156,9 @@ impl World {
             self.aims_inside(me, them).unwrap_or(them.pos)
         });
         target.or_else(|| {
-            let at = self.place_to_hit(me)?;
+            let Some(at) = self.place_to_hit(me) else {
+                return self.wall_to_hit(me);
+            };
             Some(self.landscape().mark(self.weapon_of(me)?, me.pos, at).0)
         })
     }
@@ -431,8 +433,10 @@ impl World {
     /// Whether someone may fire at their place now. Somebody may have walked
     /// into it since the last shell.
     pub(super) fn may_fire_there(&self, me: &Entity) -> bool {
-        let at = self.place_to_hit(me);
-        at.is_some_and(|at| self.firing_here(self.landscape(), me, at).verdict.fires())
+        let Some(at) = self.place_to_hit(me) else {
+            return self.may_strike(me);
+        };
+        self.firing_here(self.landscape(), me, at).verdict.fires()
     }
 
     /// Whether someone could still fire at their place from somewhere else.
@@ -455,6 +459,7 @@ impl World {
     ) {
         let me = &self.entities[i];
         let Some(at) = self.place_to_hit(me) else {
+            self.fire_at_wall(i, weapon, harm);
             return;
         };
         let (by, from, unit) = (me.id, me.pos, usize::from(me.unit.0));

@@ -31,7 +31,7 @@ impl World {
             return Gear::Back;
         }
         let fights = match unit.orders.front() {
-            Some(Order::Attack { .. }) => true,
+            Some(Order::Attack { .. } | Order::Raze { .. }) => true,
             Some(Order::Move { attack, .. }) => *attack && look.is_none(),
             _ => false,
         };

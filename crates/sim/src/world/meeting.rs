@@ -92,7 +92,12 @@ impl World {
         let unit = &self.units[usize::from(e.unit.0)];
         let sent = matches!(
             unit.orders.front(),
-            Some(Order::Move { .. } | Order::Attack { .. } | Order::FallBack { .. })
+            Some(
+                Order::Move { .. }
+                    | Order::Attack { .. }
+                    | Order::FallBack { .. }
+                    | Order::Raze { .. },
+            )
         );
         let sent = sent || self.goes_along(usize::from(unit.id.0));
         e.goal.is_some() && sent && !unit.halted

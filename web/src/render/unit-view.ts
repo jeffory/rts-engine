@@ -45,6 +45,8 @@ export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
+  /** What it is known as, if another look has the same model. */
+  as?: string;
   /** The joints it has. */
   body: "soldier" | "creature" | "vehicle" | "drone";
   /** For vehicles, half the distance between the points it rests on. */
@@ -92,6 +94,17 @@ const LOOKS: Record<string, Look> = {
     // From above, the hood looks much the same at both ends.
     snout: { above: 1.28, from: 0.25, to: 0.68 },
   },
+  // Until it has a model of its own.
+  brood_carrier: {
+    model: "creature",
+    as: "brood_carrier",
+    body: "creature",
+    footing: 0,
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 0.7,
+    size: 2.4,
+  },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -130,9 +143,11 @@ export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
+  brood_carrier: { portrait: "creature", mark: "creature" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car" },
   heavy_vehicle: { portrait: "tank", mark: "tank" },
 };
+const nameOf = ({ as, model }: Look): string => as ?? model;
 const UNKNOWN: Look = {
   model: "",
   body: "vehicle",
@@ -279,7 +294,7 @@ export class UnitView {
         const { map } = mesh.material as THREE.MeshStandardMaterial;
         const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
-        this.#figures.set(model, figures);
+        this.#figures.set(nameOf(look), figures);
         this.object.add(figures.mesh);
       }),
     );
@@ -304,7 +319,7 @@ export class UnitView {
       if (!laid) continue;
       const { owner, entity } = event;
       const look = this.#lookOf(event.kind, event.weapon);
-      const figures = this.#figures.get(look.model);
+      const figures = this.#figures.get(nameOf(look));
       const luck = ((entity * 37) % 100) / 100;
       const place = this.#places.of(entity);
       const { x, z } = place?.between ? place : laid;
@@ -553,7 +568,7 @@ export class UnitView {
 
   /** Finds out who plays someone. That changes when they pick up another weapon. */
   #cast(id: number, walker: Walker, look: Look): Walker {
-    const figures = this.#figures.get(look.model);
+    const figures = this.#figures.get(nameOf(look));
     if (figures !== walker.figures) {
       walker.figures = figures;
       walker.actor = figures?.cast(id);

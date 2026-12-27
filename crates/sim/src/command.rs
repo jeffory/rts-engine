@@ -185,6 +185,33 @@ pub enum Action {
     AbandonStructure {
         structure: StructureId,
     },
+    /// Trains a unit in a structure of the player's own, during a match. It is
+    /// paid for at once, and waits for those that were asked for before.
+    Train {
+        structure: StructureId,
+        kind: String,
+    },
+    /// Takes a unit out of the queue again, and brings back what it cost. The
+    /// first place is 0.
+    CancelTraining {
+        structure: StructureId,
+        place: usize,
+    },
+    /// Where units go that are trained in a structure. Without a place they stay
+    /// in front of it.
+    Rally {
+        structure: StructureId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_cm: Option<[i32; 2]>,
+    },
+    /// Tears an enemy structure down, during a match. On the way they fight
+    /// whoever they meet. Units that cannot do anything to it ignore this.
+    Raze {
+        units: Vec<UnitId>,
+        structure: StructureId,
+        #[serde(default)]
+        queue: bool,
+    },
     /// Goes into a finished structure. Only one unit fits, so the nearest of
     /// these does it. It comes out again when it is told to go somewhere.
     Enter {
@@ -322,6 +349,20 @@ mod tests {
             r#"{"fall_back":{"units":[2]}}"#,
             r#"{"fall_back_to":{"at_cm":[100,-200]}}"#,
             r#"{"fall_back_to":{}}"#,
+        ] {
+            let action: Action = serde_json::from_str(json).unwrap();
+            assert_eq!(serde_json::to_string(&action).unwrap(), json);
+        }
+    }
+
+    #[test]
+    fn orders_of_a_match_are_written_down_like_the_others() {
+        for json in [
+            r#"{"train":{"structure":3,"kind":"squad"}}"#,
+            r#"{"cancel_training":{"structure":3,"place":1}}"#,
+            r#"{"rally":{"structure":3,"at_cm":[100,-200]}}"#,
+            r#"{"rally":{"structure":3}}"#,
+            r#"{"raze":{"units":[2],"structure":3,"queue":true}}"#,
         ] {
             let action: Action = serde_json::from_str(json).unwrap();
             assert_eq!(serde_json::to_string(&action).unwrap(), json);
