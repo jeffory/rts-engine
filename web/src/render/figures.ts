@@ -24,6 +24,8 @@ export interface Situation {
   ledge?: Ledge | undefined;
   /** A low wall that they can get behind. */
   cover?: Cover | undefined;
+  /** Something has just gone off next to them. */
+  dazed?: boolean;
   /** For those who clear a structure. */
   door?: AtDoor | undefined;
   /** What it does with a gun that has to be set up, and how far that is, from 0 to 1. */

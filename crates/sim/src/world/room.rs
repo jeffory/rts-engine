@@ -13,6 +13,8 @@ use crate::weapon::Weapon;
 
 /// Where people at a port really are, this far behind the outside of the wall.
 const BEHIND_WALL_CM: i32 = 70;
+/// Nobody shoots past the back of a friend with less room than this.
+const FRIEND_CM: i32 = 35;
 /// How far off a shot goes that misses.
 const MISS_CM: i32 = 60;
 
@@ -75,6 +77,30 @@ impl World {
         })
     }
 
+    /// Whether a grenade has just gone off next to them, so that they can do
+    /// nothing.
+    pub fn is_dazed(&self, e: &Entity) -> bool {
+        let holds = !e.is_raider() && e.berth.is_some();
+        let alarm = self.host_of(e).and_then(|(s, _)| s.alarm.0);
+        holds && alarm.is_some_and(|alarm| alarm.dazed) && !self.has_noticed(e)
+    }
+
+    /// Whether a friend who came in as well is in the way of a shot.
+    pub(super) fn is_masked(&self, me: &Entity, them: &Entity) -> bool {
+        let (from, one) = (self.stands_at(me), Fx::from_int(1));
+        let way = self.stands_at(them) - from;
+        let ahead = way.with_length(one);
+        self.entities.iter().any(|e| {
+            let friend = e.is_raider() && e.id != me.id && self.owner(e) == self.owner(me);
+            let to = e.pos - from;
+            let (along, aside) = (to.dot(ahead), to.dot(ahead.right()));
+            friend
+                && along > Fx::ZERO
+                && along < way.length()
+                && aside.max(-aside) < Fx::from_cm(FRIEND_CM)
+        })
+    }
+
     /// Where someone inside really is.
     pub(super) fn stands_at(&self, e: &Entity) -> Vec2 {
         let behind = Fx::from_cm(PORT_CM + BEHIND_WALL_CM);
@@ -114,6 +140,17 @@ impl World {
             (rules.hit_back, 100)
         };
         (hit * (100 - kept_off) * self.aim_of(me) / 100, harm)
+    }
+
+    /// How long someone waits after a shot if the last one was at somebody in
+    /// the same room, or through the door.
+    pub(super) fn reload_inside(&self, me: &Entity, them: &Entity, usual: u16) -> u16 {
+        if self.between(me, them) != Some(Between::Nothing) {
+            return usual;
+        }
+        let raider = if self.attacks_here(me) { me } else { them };
+        let rules = self.clears_of(usize::from(raider.unit.0));
+        rules.map_or(usual, |r| (i32::from(usual) * r.reload / 100).max(1) as u16)
     }
 
     /// Fires at somebody in the same room, or through the door.

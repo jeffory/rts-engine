@@ -1,8 +1,17 @@
 /** Turns what happens in the battle into sounds at places on the map. */
 
+import { UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
-import { type BattleEvent, isWorking, Order, orderIn, ownKindIn } from "../sim/snapshot.ts";
+import {
+  type BattleEvent,
+  isWorking,
+  Order,
+  orderIn,
+  ownKindIn,
+  Role,
+  roleIn,
+} from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import { Surface } from "../terrain/surface.ts";
 import type { LoopName, SoundName } from "./catalogue.ts";
@@ -29,6 +38,8 @@ const GUNS: Record<string, SoundName> = {
 const BULLET_SPEED = 260;
 /** Events of one tick are spread over it. */
 const TICK_SECONDS = 0.05;
+/** From the hand through a door to the floor. */
+const TOSS_SECONDS = 0.35;
 /** How long before it lands a shell is heard. */
 const WHISTLE_SECONDS = 0.9;
 /** One stroke of a spade, as the soldiers dig on the screen. */
@@ -116,9 +127,10 @@ export class BattleCues {
       } else if (type === "blast") {
         const size = (weapon?.blast_cm || 500) / 500;
         this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
+      } else if (type === "toss") {
+        this.#wait("grenade-roll", event.toX, event.toZ, UNDER_RELEASE_SECONDS + TOSS_SECONDS);
       } else if (type === "burst") {
-        // The walls keep most of it in.
-        this.#say("explosion-far", x, z, 0, 1);
+        this.#say("bunker-blast", x, z, 0, 1);
       } else if (type === "collapse") {
         this.#say("collapse", x, z, 0, 1);
       } else if (type === "death") {
@@ -158,6 +170,8 @@ export class BattleCues {
         if (speed < RUNS_SPEED) continue;
         this.#move("scuttle", x, z, speed);
         if (this.#beat(id, CALL_SECONDS, before) >= 0) this.#say("shriek", x, z, 0, 0.6);
+      } else if (roleIn(packed) === Role.Inside) {
+        if (speed > RUNS_SPEED) this.#say("boots-planks", x, z, 0, 1);
       } else if (isWorking(packed)) {
         const beat = this.#beat(id, STROKE_SECONDS, before);
         if (beat < 0) continue;

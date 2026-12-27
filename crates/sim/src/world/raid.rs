@@ -34,16 +34,23 @@ const CLOSE_UP_TICKS: u32 = 20;
 const DUST_TICKS: u32 = 2;
 /// The first place behind the door.
 const HALL_CM: i32 = 90;
-/// Places inside are this far apart, and this far from where somebody stands who
-/// shoots out.
+/// Places inside are this far apart in a row. Those of a row look between those
+/// of the one before it.
 const APART_CM: i32 = 85;
-const CLEAR_CM: i32 = 75;
-/// They are this far from the walls beside the door, which leaves the corners
-/// to whatever else is in there.
-const CORNER_CM: i32 = 125;
-/// So many rows of them, and so many places on each side of the door.
 const ROWS: i32 = 3;
 const ASIDE: i32 = 4;
+/// So far from where somebody stands who shoots out, and so far from row to row.
+/// They stand closer if there would be too few places otherwise.
+const CLEAR_CM: [(i32, i32); 2] = [(140, 110), (75, 85)];
+const FEW: usize = 4;
+/// Once this many are in, the others wait until nobody who holds it is closer to
+/// their place than this.
+const ENOUGH: usize = 4;
+const CLOSE_CM: i32 = 155;
+/// They are this far from the walls beside the door, which leaves the corners
+/// to whatever else is in there, and from the other walls.
+const CORNER_CM: i32 = 125;
+const WALL_CM: i32 = 75;
 /// Whoever was taken by surprise expects more of them for so long.
 const WARY_TICKS: u32 = 200;
 /// How far a grenade flies past the door.
@@ -92,7 +99,10 @@ pub struct Tossed {
     /// The tick when it goes off.
     bursts: u32,
     damage: i32,
+    spread: i32,
     suppression: i32,
+    /// How long it dazes them, on average, in ticks.
+    daze: u32,
 }
 
 /// What somebody does who clears a structure, for the page to show.
@@ -145,9 +155,9 @@ impl Door {
     }
 }
 
-/// Where those go who come in to clear a structure. Nobody of those who hold it
-/// stands there. Whoever comes first goes furthest, so that nobody is in the way
-/// of the next one.
+/// Where those go who come in to clear a structure: a step behind the door on
+/// both sides, and then a row further in. Whoever comes first goes furthest to
+/// the side, so that nobody is in the way of the next one.
 pub fn places_in(site: Site, kind: &StructureKind) -> Vec<Vec2> {
     let Some(door) = Door::of(site, kind) else {
         return Vec::new();
@@ -155,7 +165,7 @@ pub fn places_in(site: Site, kind: &StructureKind) -> Vec<Vec2> {
     let (right, one) = (door.way.right(), Fx::from_int(1));
     let within = |p: Vec2| {
         let sides = [right, -right].map(|way| way * Fx::from_cm(CORNER_CM));
-        let walls = [door.way, -door.way].map(|way| way * Fx::from_cm(CLEAR_CM));
+        let walls = [door.way, -door.way].map(|way| way * Fx::from_cm(WALL_CM));
         let mut around = sides.into_iter().chain(walls);
         around.all(|off| site.distance(kind, p + off) == Fx::ZERO)
     };
@@ -165,24 +175,26 @@ pub fn places_in(site: Site, kind: &StructureKind) -> Vec<Vec2> {
             at - way * (one + Fx::from_cm(45))
         })
         .collect();
-    let is_free = |p: Vec2| {
-        let clear = |&at: &Vec2| (at - p).length() >= Fx::from_cm(CLEAR_CM);
-        used.iter().all(clear)
-    };
-    let mut places = Vec::new();
-    for row in 0..ROWS {
-        for k in 0..ASIDE {
-            for side in [1, -1] {
-                let aside = side * (95 + APART_CM * k);
-                let p = door.at(aside, -HALL_CM - APART_CM * row);
-                if within(p) && is_free(p) {
-                    places.push(p);
+    let all = |(clear, deep): (i32, i32)| -> Vec<Vec2> {
+        let is_free = |p: Vec2| {
+            let gaps = used.iter().map(|&at| (at - p).length());
+            gaps.min().is_none_or(|gap| gap >= Fx::from_cm(clear))
+        };
+        let mut places = Vec::new();
+        for row in 0..ROWS {
+            let first = if row % 2 == 0 { 90 } else { 45 };
+            for k in (0..ASIDE).rev() {
+                for side in [1, -1] {
+                    let aside = side * (first + APART_CM * k);
+                    places.push(door.at(aside, -HALL_CM - deep * row));
                 }
             }
         }
-    }
-    places.sort_by_key(|&p| core::cmp::Reverse((p - door.hall).length()));
-    places
+        places.retain(|&p| within(p) && is_free(p));
+        places
+    };
+    let [wide, tight] = CLEAR_CM.map(all);
+    if wide.len() >= FEW { wide } else { tight }
 }
 
 impl Entity {
@@ -425,7 +437,9 @@ impl World {
             into,
             bursts,
             damage: grenade.damage,
+            spread: grenade.spread,
             suppression: grenade.suppression,
+            daze: grenade.daze,
         });
         self.events.push(Event::Toss {
             by,
@@ -453,9 +467,17 @@ impl World {
         let (due, rest): (Vec<Tossed>, Vec<Tossed>) = all.iter().partition(|g| g.bursts <= now);
         self.tossed = Added(Some(rest).filter(|rest| !rest.is_empty()));
         for grenade in due {
-            let Some(at) = self.structure(grenade.into).map(|s| s.site.at) else {
+            let mut all = self.structures.iter_mut();
+            let Some(s) = all.find(|s| s.id == grenade.into) else {
                 continue;
             };
+            let at = s.site.at;
+            s.alarm = Added(Some(Alarm {
+                since: now,
+                last: now,
+                surprise: grenade.daze,
+                dazed: true,
+            }));
             let owner = self.units[grenade.unit].owner;
             let mut rattled = None;
             for (i, e) in self.entities.iter().enumerate() {
@@ -464,7 +486,9 @@ impl World {
                 if !inside || self.units[unit].owner == owner {
                     continue;
                 }
-                harm.wounds.push((i, grenade.damage));
+                let luck = self.rng.below(2 * grenade.spread as u32 + 1) as i32;
+                harm.wounds
+                    .push((i, grenade.damage - grenade.spread + luck));
                 if rattled.replace(unit) != Some(unit) {
                     harm.frights.push((unit, grenade.suppression));
                     harm.alarms.push((unit, grenade.unit, grenade.from));
@@ -523,19 +547,25 @@ impl World {
         true
     }
 
-    /// A place in a structure that nobody has yet who came in to clear it.
+    /// A place in a structure that nobody has yet who came in to clear it. The
+    /// first ones take the best there is, and the others one with nobody next to it.
     fn place_inside(&self, s: &Structure) -> Option<Vec2> {
         let here = |e: &&Entity| e.berth.is_some_and(|b| b.structure == s.id);
-        let taken: Vec<Vec2> = self
-            .entities
-            .iter()
-            .filter(here)
-            .filter_map(|e| e.inroad.0)
-            .filter(|road| !road.leaves)
-            .map(|road| road.to)
+        let inside = || self.entities.iter().filter(here);
+        let roads = inside().filter_map(|e| e.inroad.0);
+        let taken: Vec<Vec2> = roads.filter(|r| !r.leaves).map(|r| r.to).collect();
+        let held: Vec<Vec2> = inside()
+            .filter(|e| !e.is_raider())
+            .map(|e| self.stands_at(e))
             .collect();
-        let mut places = places_in(s.site, self.data.structure(s.kind)).into_iter();
-        places.find(|p| !taken.contains(p))
+        let gap = |p: Vec2| held.iter().map(|&at| (at - p).length()).min();
+        let mut free = places_in(s.site, self.data.structure(s.kind));
+        free.retain(|p| !taken.contains(p));
+        let far = |&&p: &&Vec2| gap(p).is_none_or(|gap| gap >= Fx::from_cm(CLOSE_CM));
+        let best = free.iter().find(far);
+        let forced = || free.iter().rev().max_by_key(|&&p| gap(p));
+        best.or_else(|| forced().filter(|_| taken.len() < ENOUGH))
+            .copied()
     }
 
     /// Someone inside goes on to their place, or out again.
@@ -722,11 +752,15 @@ impl World {
                 continue;
             };
             let known = s.alarm.0.filter(|alarm| alarm.last + WARY_TICKS > now);
-            let since = known.map_or(now, |alarm| alarm.since);
-            s.alarm = Added(Some(Alarm {
-                since,
+            let first = Alarm {
+                since: now,
                 last: now,
                 surprise,
+                dazed: false,
+            };
+            s.alarm = Added(Some(Alarm {
+                last: now,
+                ..known.unwrap_or(first)
             }));
         }
     }
@@ -758,8 +792,11 @@ mod tests {
         "clears": {
             "least_inside": 4, "hit_percent": 60, "hit_back_percent": 30,
             "harm_percent": 150, "walls_percent": 50, "frame_percent": 75,
-            "surprise_ms": 1000,
-            "grenade": { "wait_s": 45, "fuse_ms": 2000, "damage": 40, "suppression": 250 }
+            "reload_percent": 40, "surprise_ms": 1000,
+            "grenade": {
+                "wait_s": 45, "fuse_ms": 2000, "damage": 70, "damage_spread": 40,
+                "suppression": 250, "daze_ms": 2000
+            }
         }
     }, "truck": {"#;
 
@@ -914,6 +951,138 @@ mod tests {
         assert!(after < before || alive(&w, wreckers) == 0);
     }
 
+    /// The holders stand for as long as the test needs them.
+    fn toughen(w: &mut World, unit: UnitId) {
+        for m in w.units[usize::from(unit.0)].members.clone() {
+            let i = w.index_of(m);
+            w.entities[i].health = 1_000_000;
+        }
+    }
+
+    #[test]
+    fn they_go_further_in_once_nobody_is_there_any_more() {
+        let (mut w, holders, wreckers, _) = held("squad");
+        no_grenade(&mut w, wreckers);
+        for unit in [holders, wreckers] {
+            toughen(&mut w, unit);
+        }
+        storm(&mut w, wreckers);
+        until(&mut w, 600, |w| raiders(w, wreckers) >= ENOUGH);
+        run(&mut w, 100);
+        let near = |w: &World| {
+            let gap = |e: &Entity, by: &Entity| (e.pos - w.stands_at(by)).length();
+            let close =
+                |e: &&Entity| members(w, holders).any(|by| gap(e, by) < Fx::from_cm(CLOSE_CM - 5));
+            let inside = members(w, wreckers).filter(|e| e.is_raider());
+            inside.filter(close).count()
+        };
+        let before = raiders(&w, wreckers);
+        assert!(
+            (ENOUGH..8).contains(&before) && near(&w) < 3,
+            "nose to nose"
+        );
+        // Those at the sides fall.
+        cut_down(&mut w, holders, 1);
+        run(&mut w, 60);
+        assert_eq!(raiders(&w, wreckers), 8);
+        assert!(near(&w) < 3);
+    }
+
+    #[test]
+    fn whoever_is_inside_fires_again_and_again() {
+        let (mut w, holders, wreckers, _) = held("squad");
+        no_grenade(&mut w, wreckers);
+        toughen(&mut w, holders);
+        storm(&mut w, wreckers);
+        until(&mut w, 600, |w| raiders(w, wreckers) > 0);
+        let me = members(&w, wreckers).find(|e| e.is_raider()).unwrap().id;
+        let mut shots = Vec::new();
+        for tick in 0..200 {
+            w.step();
+            let mine = |e: &Event| matches!(*e, Event::Shot { by, .. } if by == me);
+            if w.events().iter().any(mine) {
+                shots.push(tick);
+            }
+            if !w.entities.iter().any(|e| e.id == me) {
+                break;
+            }
+        }
+        let usual = w
+            .weapon_of(members(&w, wreckers).next().unwrap())
+            .unwrap()
+            .reload;
+        assert!(shots[0] <= 10, "at once: {shots:?}");
+        let gaps: Vec<i32> = shots.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        assert!(gaps.len() > 3);
+        assert!(
+            gaps.iter().all(|&gap| gap <= i32::from(usual) * 3 / 5),
+            "{gaps:?}"
+        );
+    }
+
+    #[test]
+    fn nobody_fires_through_the_back_of_a_friend() {
+        let (mut w, holders, wreckers, _) = held("squad");
+        no_grenade(&mut w, wreckers);
+        toughen(&mut w, holders);
+        toughen(&mut w, wreckers);
+        storm(&mut w, wreckers);
+        until(&mut w, 600, |w| raiders(w, wreckers) >= 4);
+        run(&mut w, 60);
+        let inside: Vec<&Entity> = members(&w, wreckers).filter(|e| e.is_raider()).collect();
+        let blocked = |me: &Entity, them: &Entity| {
+            let way = w.stands_at(them) - me.pos;
+            let ahead = way.with_length(Fx::from_int(1));
+            inside.iter().filter(|e| e.id != me.id).any(|friend| {
+                let to = friend.pos - me.pos;
+                let (along, aside) = (to.dot(ahead), to.dot(ahead.right()));
+                let between = along > Fx::ZERO && along < way.length();
+                between && aside.max(-aside) < Fx::from_cm(30)
+            })
+        };
+        let mut clear = 0;
+        for me in &inside {
+            let them = &w.entities[w.index_of(me.target.expect("somebody to shoot at"))];
+            clear += usize::from(!blocked(me, them));
+            let better = members(&w, holders).any(|e| !blocked(me, e));
+            assert!(!blocked(me, them) || !better, "there is somebody else");
+        }
+        assert!(clear + 1 >= inside.len(), "{clear}");
+    }
+
+    #[test]
+    fn a_grenade_kills_some_and_dazes_the_others() {
+        let (mut w, holders, wreckers, _) = held("squad");
+        storm(&mut w, wreckers);
+        let bursts = |w: &World| w.events().iter().any(|e| matches!(e, Event::Burst { .. }));
+        until(&mut w, 600, bursts);
+        // Whoever it killed is gone with the flash. The others are hurt unequally.
+        let left: Vec<i32> = members(&w, holders).map(|e| e.health).collect();
+        assert!(
+            left.iter().all(|&health| (0..=70).contains(&health)),
+            "{left:?}"
+        );
+        assert!(left.len() < 4 || left.iter().any(|&health| health != left[0]));
+        // Nobody holds it any more who could shoot, or turn round.
+        toughen(&mut w, holders);
+        let ways: Vec<Vec2> = members(&w, holders).map(|e| e.facing).collect();
+        // The first ones come to after 60 percent of two seconds.
+        for _ in 0..22 {
+            assert!(members(&w, holders).all(|e| w.is_dazed(e)));
+            assert!(members(&w, wreckers).all(|e| !w.is_dazed(e)));
+            w.step();
+            let theirs = |by: EntityId| members(&w, holders).any(|e| e.id == by);
+            let mut shots = w.events().iter();
+            assert!(!shots.any(|e| matches!(*e, Event::Shot { by, .. } if theirs(by))));
+        }
+        assert_eq!(
+            ways,
+            members(&w, holders).map(|e| e.facing).collect::<Vec<_>>()
+        );
+        run(&mut w, 40);
+        assert!(members(&w, holders).all(|e| !w.is_dazed(e)), "it wears off");
+    }
+
     #[test]
     fn those_inside_need_a_moment_to_turn_round() {
         let (mut w, holders, wreckers, _) = held("squad");
@@ -961,36 +1130,36 @@ mod tests {
     #[test]
     fn nobody_just_stands_there() {
         let (mut w, holders, wreckers, _) = held("squad");
-        no_grenade(&mut w, wreckers);
+        let more = spawn(&mut w, 1, "wreckers", [6_600, 8_000]);
         // They hold out, so that there is something to see.
-        for m in w.units[usize::from(holders.0)].members.clone() {
-            let i = w.index_of(m);
-            w.entities[i].health = 1_000_000;
+        toughen(&mut w, holders);
+        for unit in [wreckers, more] {
+            toughen(&mut w, unit);
+            no_grenade(&mut w, unit);
+            storm(&mut w, unit);
         }
-        storm(&mut w, wreckers);
-        until(&mut w, 600, |w| raiders(w, wreckers) == 4);
-        run(&mut w, 60);
+        until(&mut w, 600, |w| {
+            raiders(w, wreckers) + raiders(w, more) >= ENOUGH
+        });
+        run(&mut w, 120);
+        let theirs = |e: &&Entity| e.unit == wreckers || e.unit == more;
         let role = |w: &World, role: Role| {
             let there = |e: &&Entity| w.role_of(e) == role;
-            members(w, wreckers).filter(there).count()
+            w.entities().iter().filter(theirs).filter(there).count()
         };
-        assert_eq!(role(&w, Role::Inside), 4, "as many as there is room for");
-        assert_eq!(role(&w, Role::Doorway) + role(&w, Role::Beside), 4);
+        assert!(role(&w, Role::Inside) >= ENOUGH);
+        // The others are at the door, or shoot in through an opening further on, or
+        // are on their way there.
+        let busy =
+            |e: &&Entity| w.role_of(e) == Role::Beside || e.target.is_some() || e.goal.is_some();
+        assert_eq!(w.entities().iter().filter(theirs).filter(busy).count(), 16);
         assert!(role(&w, Role::Doorway) >= 2);
-        let idle = members(&w, wreckers).filter(|e| {
-            let shoots = matches!(w.role_of(e), Role::Inside | Role::Doorway);
-            shoots && e.target.is_none()
-        });
-        assert_eq!(idle.count(), 0);
     }
 
     #[test]
     fn called_away_they_all_come_out() {
         let (mut w, holders, wreckers, _) = held("squad");
-        for m in w.units[usize::from(holders.0)].members.clone() {
-            let i = w.index_of(m);
-            w.entities[i].health = 1_000_000;
-        }
+        toughen(&mut w, holders);
         storm(&mut w, wreckers);
         until(&mut w, 600, |w| raiders(w, wreckers) == 4);
         go(&mut w, 1, wreckers, [9_000, 9_000], false);
@@ -1052,6 +1221,7 @@ mod tests {
     #[test]
     fn a_structure_that_falls_lets_them_out() {
         let (mut w, _, wreckers, _) = held("squad");
+        no_grenade(&mut w, wreckers);
         storm(&mut w, wreckers);
         until(&mut w, 600, |w| raiders(w, wreckers) > 1);
         w.collapse(0);
@@ -1068,7 +1238,13 @@ mod tests {
             for kind in data.structures().iter().filter(|kind| kind.room() > 0) {
                 let places = places_in(site, kind);
                 assert!(places.len() >= 4, "{}: {}", kind.name, places.len());
+                let held: Vec<Vec2> = (0..kind.room())
+                    .map(|port| site.port(kind, port))
+                    .map(|(at, way)| at - way * Fx::from_cm(145))
+                    .collect();
                 for (k, &p) in places.iter().enumerate() {
+                    let near = held.iter().map(|&at| (at - p).length()).min().unwrap();
+                    assert!(near >= Fx::from_cm(CLEAR_CM[1].0), "nose to nose");
                     let gaps = places[..k].iter().map(|&q| (p - q).length());
                     assert!(gaps.min().is_none_or(|gap| gap >= Fx::from_cm(80)));
                     assert!(site.distance(kind, p) == Fx::ZERO);

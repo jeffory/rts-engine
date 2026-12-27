@@ -9,6 +9,7 @@ import {
   Gun,
   gunIn,
   gunUpIn,
+  isDazed,
   isInside,
   isPinned,
   isResting,
@@ -415,7 +416,11 @@ export class UnitView {
         const now = situation(ground, x, z, heading, aim, packed, state, stay, walker.y);
         if (stay?.between) now.ledge = this.#ledgeOf(stay);
         now.door = indoor?.door;
-        if (indoor?.y !== undefined) now.ground = level;
+        if (indoor?.y !== undefined) {
+          now.ground = level;
+          // Whoever keeps down in there does not lie on the floor.
+          now.dugIn ||= !indoor.door;
+        }
         now.went = went;
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
@@ -680,6 +685,7 @@ function situation(
     gun: gunIn(state),
     gunUp: gunUpIn(state),
     rests: isResting(state),
+    dazed: isDazed(state),
     ground: higher,
   };
 }

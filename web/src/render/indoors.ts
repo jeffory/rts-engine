@@ -18,6 +18,8 @@ const BACK_M = 1.45;
 const PORT_M = 1.7;
 /** The roof stays away for a moment after a fight, or it would flicker. */
 const LINGERS_SECONDS = 1.6;
+/** Until the first ones are in after a grenade, and a little more. */
+const BLOWN_SECONDS = 0.5;
 /** Those in front of the wall with the door who are not further from it press against it. */
 const AT_WALL_M = 1.25;
 /** From the middle of the logs, whose outside the data does not know, to somebody's back. */
@@ -49,8 +51,9 @@ interface Site {
   door: Hole | undefined;
   /** Seconds since anybody of the player's fought there. */
   quiet: number;
-  /** Seconds until a grenade goes off in there. */
+  /** Seconds until a grenade goes off in there, and since the last one did. */
   fuse: number;
+  blown: number;
   /** Whether somebody of the player's is inside, and of others. */
   own: boolean;
   others: boolean;
@@ -98,6 +101,7 @@ export class Indoors {
     for (const site of this.#sites.values()) {
       site.quiet += elapsed;
       site.fuse -= elapsed;
+      site.blown += elapsed;
       site.own = site.others = site.raided = false;
     }
     this.#look(frame);
@@ -110,6 +114,10 @@ export class Indoors {
         const site = this.#at(event.toX, event.toZ);
         if (site) site.fuse = event.seconds;
         this.#throwers.set(event.entity, UNDER_THROW_SECONDS);
+      }
+      if (event.type === "burst") {
+        const site = this.#sites.get(event.structure);
+        if (site) site.blown = 0;
       }
       if (event.type !== "shot") continue;
       const site = this.#at(event.toX, event.toZ) ?? this.#at(event.x, event.z);
@@ -158,7 +166,9 @@ export class Indoors {
   /** Where somebody is inside whom the simulation has at a port, if one looks in there. */
   within(x: number, z: number): Indoor | undefined {
     const site = this.#at(x, z, PORT_M);
-    if (!site || site.quiet >= LINGERS_SECONDS) return undefined;
+    // Those whom a grenade kills begin to fall right before the roof goes away.
+    const seen = site && (site.quiet < LINGERS_SECONDS || site.blown < BLOWN_SECONDS);
+    if (!seen) return undefined;
     const slit = site.slits.find((hole) => Math.hypot(hole.x - x, hole.z - z) < 0.6);
     const out = slit?.out ?? { x: 0, z: 0 };
     return { x: x - out.x * BACK_M, y: site.structure.floor, z: z - out.z * BACK_M };
@@ -202,7 +212,7 @@ export class Indoors {
       if (known || !kind || kind.ports.length === 0) continue;
       const holes = holesOf(kind, structure);
       this.#sites.set(structure.id, {
-        ...{ structure, kind, quiet: LINGERS_SECONDS, fuse: 0 },
+        ...{ structure, kind, quiet: LINGERS_SECONDS, fuse: 0, blown: BLOWN_SECONDS },
         slits: holes.filter(({ door }) => !door),
         door: holes.find(({ door }) => door),
         ...{ own: false, others: false, raided: false },

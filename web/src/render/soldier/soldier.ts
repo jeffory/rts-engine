@@ -13,7 +13,7 @@ import * as wallMoves from "./wall-moves.ts";
 
 type OnLedge = "climb" | "watch" | "brace" | "blind" | "hide";
 /** Beside a door, in it, and through it. */
-type AtDoors = "press" | "shield" | "lean" | "storm";
+type AtDoors = "reel" | "press" | "shield" | "lean" | "storm";
 type Doing =
   | "stand"
   | "aim"
@@ -53,6 +53,8 @@ const AIM_SECONDS = 0.15;
 const [COVERS_M, KNEELS_M] = [2.1, 2.85];
 /** From the wall round the post of a door, or back. */
 const LEAN_SECONDS = 0.28;
+/** Nobody has time to get ready for a blast. */
+const REEL_SECONDS = 0.18;
 /** Down to the ground or up again, by way of the knees. */
 const LIE_SECONDS = 0.75;
 /** From below the edge of a trench up to it. */
@@ -228,6 +230,7 @@ export class Soldier implements Actor<Pose> {
       const comesUp = doing === "over" && this.#doing === "hide";
       if (doing === "brace" || doing === "blind" || comesUp) this.#change = UP_SECONDS;
       if (doing === "lean" || this.#doing === "lean") this.#change = LEAN_SECONDS;
+      if (doing === "reel") this.#change = REEL_SECONDS;
       if (doing === "throw") this.#change = lies ? RISE_SECONDS : READY_SECONDS;
     }
     [this.#doing, this.#stance] = [doing, stance];
@@ -263,6 +266,7 @@ export class Soldier implements Actor<Pose> {
     const handles = gun === Gun.ready ? "ready" : "mount";
     const ducks = dugIn || typeof stance === "object";
     const throws = this.#throw.ago < throwMoves.secondsOf(this.#throw.way);
+    if (around.dazed) return "reel";
     if (ledge && ledge.climbed > 0) {
       if (ledge.climbed < 1) return "climb";
       if (atGun && !pinned && !ledge.below) return handles;
@@ -407,6 +411,8 @@ export class Soldier implements Actor<Pose> {
       case "lean":
         // They look the other way than with the back to the wall.
         return doorMoves.lean(rig, manner, moment, -this.#doorSide);
+      case "reel":
+        return doorMoves.reel(rig, manner, this.#since);
       case "storm":
         return doorMoves.storm(rig, manner, phase, speed, shot);
       case "stand":

@@ -66,7 +66,9 @@ export const orderIn = (packed: number): Order =>
   ((packed >>> 29) | ((packed >>> 20) & 8)) as Order;
 
 /** What one entry of the `state` column holds. The first two are in percent. */
-export const healthIn = (state: number): number => state & 0xff;
+export const healthIn = (state: number): number => state & 0x7f;
+/** A grenade has just gone off next to them, and they can do nothing. */
+export const isDazed = (state: number): boolean => (state & (1 << 7)) !== 0;
 export const suppressionIn = (state: number): number => (state >>> 8) & 0x7f;
 /** With their gun on the edge of a trench, a wall or the like. */
 export const isResting = (state: number): boolean => (state & (1 << 15)) !== 0;

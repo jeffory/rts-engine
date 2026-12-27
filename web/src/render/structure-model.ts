@@ -320,6 +320,9 @@ export class Builder {
   planks(halfWidth: number, halfDepth: number): void {
     const count = Math.round((2 * halfDepth) / PLANK_M);
     const wide = (2 * halfDepth) / count;
+    // One would see the sky between them, as there is no ground in here.
+    const below = new THREE.BoxGeometry(2 * halfWidth, 0.02, 2 * halfDepth);
+    this.add(below.translate(0, -0.02, 0), DARKNESS);
     for (let i = 0; i < count; i++) {
       // No plank is as long as the room.
       const cut = (hash(i, 11) - 0.5) * halfWidth;

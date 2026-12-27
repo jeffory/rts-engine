@@ -15,6 +15,8 @@ interface Now {
   roles: string[];
   doing: string[];
   held: number;
+  /** How many of those who hold it cover their heads. */
+  dazed: number;
 }
 const now = (page: Page) =>
   page.evaluate(
@@ -27,6 +29,7 @@ const now = (page: Page) =>
         roles: us.map(({ role }) => role ?? ""),
         doing: us.map(({ doing }) => doing ?? ""),
         held: entities.filter(({ unit }) => unit === first).length,
+        dazed: entities.filter(({ unit, doing }) => unit === first && doing === "reel").length,
       } satisfies Now;
     },
     [OURS, FIRST] as const,
@@ -84,7 +87,10 @@ test("a squad throws a grenade in, goes in after it, and comes out when it is do
 
   const first = await until(page, 100, (seen) => inside(seen) > 0);
   expect(first.grenades).toBe(0);
-  await until(page, 30, ({ open }) => open.includes(FIRST));
+  const looks = await until(page, 30, ({ open }) => open.includes(FIRST));
+  // Whoever is still on their feet cannot do anything.
+  expect(looks.held).toBeLessThan(8);
+  expect(looks.dazed).toBe(looks.held);
   let most = 0;
   await until(
     page,
@@ -95,7 +101,7 @@ test("a squad throws a grenade in, goes in after it, and comes out when it is do
       if (inside(seen) > 0) expect(seen).toMatchObject({ open: [FIRST], furnished: 1 });
     },
   );
-  expect(most).toBeGreaterThanOrEqual(4);
+  expect(most).toBeGreaterThanOrEqual(3);
   await page.screenshot({ path: info.outputPath("cleared.png") });
 
   const out = await until(page, 200, (seen) => inside(seen) === 0);

@@ -197,7 +197,7 @@ impl World {
         e.weapon.map(|w| self.data.weapon(w))
     }
 
-    fn owner(&self, e: &Entity) -> u8 {
+    pub(super) fn owner(&self, e: &Entity) -> u8 {
         self.units[usize::from(e.unit.0)].owner.0
     }
 
@@ -367,7 +367,8 @@ impl World {
                     // Those in the room come before all others, the nearest first.
                     let near = 1_000 - self.gap_inside(me, them).to_cm() / 10;
                     let again = if me.target == Some(them.id) { 200 } else { 0 };
-                    let score = IN_THE_ROOM + near + again;
+                    let masked = if self.is_masked(me, them) { 2_000 } else { 0 };
+                    let score = IN_THE_ROOM + near + again - masked;
                     best.insert(best.partition_point(|&(s, _)| s >= score), (score, t));
                     best.truncate(LOOKS);
                     continue;
@@ -563,6 +564,10 @@ impl World {
         };
         let reload = self.reload_of(me);
         let (id, pos) = (me.id, me.pos);
+        if self.is_dazed(me) {
+            self.entities[i].burst = 0;
+            return;
+        }
         let kind = self.data.unit(self.units[usize::from(me.unit.0)].kind);
         let (steers, turn) = (kind.steers, kind.turn_per_tick);
         let target = me.target.map(|t| self.index_of(t));
@@ -617,6 +622,9 @@ impl World {
             }
             self.entities[i].burst = weapon.burst;
         }
+        let reload = target.map_or(reload, |t| {
+            self.reload_inside(&self.entities[i], &self.entities[t], reload)
+        });
         match target {
             Some(target) => self.fire(i, target, &weapon, moving, harm),
             None => self.fire_at_place(i, &weapon, moving, harm),

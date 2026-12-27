@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
-import { type BattleEvent, Order } from "../sim/snapshot.ts";
+import { type BattleEvent, Order, Role } from "../sim/snapshot.ts";
 import { Surface } from "../terrain/surface.ts";
 import { BattleCues } from "./battle-cues.ts";
 import { Mixer } from "./mixer.ts";
@@ -167,12 +168,29 @@ describe("BattleCues", () => {
     expect(sounds()).toEqual(["fall", "creature-death", "wreck", "wreck", "collapse"]);
   });
 
-  test("a grenade inside a structure is a dull bang", () => {
-    const { cues, sounds } = listener();
+  test("a grenade lands on the floor of a structure, and is a dull bang there", () => {
+    const { cues, said, sounds } = listener();
     cues.take([{ ...COMMON, type: "toss", weapon: 255, toX: 12, toZ: 20, seconds: 2.2 }]);
+    // It has to leave the hand first.
+    pass(cues, UNDER_RELEASE_SECONDS);
     expect(sounds()).toEqual([]);
+    pass(cues, 0.6);
+    expect(said).toMatchObject([{ sound: "grenade-roll", x: 12, z: 20 }]);
     cues.take([{ ...COMMON, type: "burst", weapon: 255, structure: 0 }]);
-    expect(sounds()).toEqual(["explosion-far"]);
+    expect(sounds()).toEqual(["grenade-roll", "bunker-blast"]);
+  });
+
+  test("whoever storms a structure is heard on its planks while they run", () => {
+    const { cues, sounds } = listener();
+    const [inside, beside] = [Role.Inside << 21, Role.Beside << 21];
+    const at = (x: number, bits: number) => frame([{ id: 1, kind: 0, x, bits }]);
+    for (let i = 0; i < 30; i++) cues.frame(at(i * 0.06, beside), 1 / 60, []);
+    expect(sounds()).toEqual([]);
+    for (let i = 30; i < 60; i++) cues.frame(at(i * 0.06, inside), 1 / 60, []);
+    expect(new Set(sounds())).toEqual(new Set(["boots-planks"]));
+    const heard = sounds().length;
+    pass(cues, 1, at(60 * 0.06, inside));
+    expect(sounds().length).toBeLessThanOrEqual(heard + 1);
   });
 
   test("diggers are heard stroke by stroke, and nobody else", () => {

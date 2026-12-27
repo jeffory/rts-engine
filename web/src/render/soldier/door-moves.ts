@@ -56,6 +56,29 @@ export function lean(rig: Rig, manner: Manner, moment: Moment, side: number): Po
   return p;
 }
 
+/** A blast has thrown them forwards, `ago` seconds since. They duck and cover their heads. */
+export function reel(rig: Rig, manner: Manner, ago: number): Pose {
+  const pushed = Math.exp(-4 * ago);
+  const sways = Math.sin(3.3 * ago) * (1 - pushed);
+  const p = pose(rig, {
+    up: -0.3 - 0.06 * pushed,
+    ahead: 0.1 * pushed,
+    pitch: 0.1 + 0.2 * pushed,
+    bend: 0.52 + 0.05 * sways,
+    sway: 0.09 * sways,
+    twist: 0.14 * sways,
+    nod: 0.5 - 0.1 * sways,
+    look: 0.2 * sways,
+    left: { ahead: 0.2, x: -0.2, turn: -0.3 },
+    right: { ahead: -0.16, x: 0.22, turn: 0.5, pitch: 0.4 },
+  });
+  [p.loose, p.cover] = [1, 1];
+  // The weapon hangs from its sling, or stands there.
+  if (manner.planted) p.planted = 1;
+  else [p.raise, p.across, p.back] = [manner.setsUp ? 0.3 : -1.25, 0.2, 0.05];
+  return p;
+}
+
 /** Through the door and across the room, low and with the weapon up. */
 export function storm(rig: Rig, manner: Manner, phase: number, speed: number, shot: Shot): Pose {
   const p = aimed(manner, run(rig, manner, phase, speed, NO_KICK), shot);

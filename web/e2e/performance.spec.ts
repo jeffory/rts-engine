@@ -411,6 +411,32 @@ test("cards that open and change drop no frames, with 400 in battle", async ({ p
   expect(gaps.frames).toBeGreaterThan(348);
 });
 
+test("three bunkers that are cleared at once in a battle of 400 drop no frames", async ({
+  page,
+}) => {
+  await expectQuietMachine(page);
+  await openAt(page, "big-battle-cleared", 440);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 190, distance: 105 }));
+  await page.waitForTimeout(1000);
+  const looked = () => page.evaluate(() => window.rts?.indoors());
+  expect(await looked()).toEqual({ open: [], furnished: 0, grenades: 0 });
+  await page.evaluate(() => window.rts?.resume());
+  const shown = frameGaps(page, 11_000);
+  // The first time since the page was opened that anybody throws one, or looks into a room.
+  await expect.poll(async () => (await looked())?.grenades).toBeGreaterThan(0);
+  await expect.poll(async () => (await looked())?.open, { timeout: 9000 }).toEqual([0, 1, 2]);
+  expect((await looked())?.furnished).toBe(3);
+  await expect.poll(async () => (await looked())?.open, { timeout: 9000 }).toEqual([]);
+  const gaps = await shown;
+  const { tick, entities } = await page.evaluate(() => {
+    const { tick, entities } = window.rts?.state() ?? { tick: 0, entities: [] };
+    return { tick, entities: entities.length };
+  });
+  console.log("cleared", JSON.stringify({ gaps, tick, entities }));
+  expect(gaps.late).toBe(0);
+  expect(gaps.frames).toBeGreaterThan(638);
+});
+
 test("the fog drops no frames when it comes, and when enemies are lost in it", async ({ page }) => {
   await expectQuietMachine(page);
   await openAt(page, "scouting", 160);

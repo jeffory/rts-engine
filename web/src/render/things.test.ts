@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { beforeAll, describe, expect, test } from "vitest";
 import { joinData, SimModule, type StructureKind } from "../sim/module.ts";
-import { THINGS, type Thing } from "./things.ts";
+import { LIGHT, lightOf, THINGS, type Thing } from "./things.ts";
 
 /** Half of a soldier with everything on the back, and of the way that they need. */
 const BODY_M = 0.32;
@@ -13,6 +13,7 @@ const DOOR_M = 0.55;
 type Box = [left: number, right: number, front: number, back: number];
 const kinds = new Map<string, StructureKind>();
 const sizes = new Map<string, Box>();
+const tops = new Map<string, number>();
 
 beforeAll(async () => {
   const file = (path: string) => readFile(new URL(`../../${path}`, import.meta.url));
@@ -29,6 +30,7 @@ beforeAll(async () => {
     const at = node.getMesh()?.listPrimitives()[0]?.getAttribute("POSITION");
     if (!at) continue;
     const [min, max] = [at.getMin([]), at.getMax([])];
+    tops.set(node.getName(), max[1] ?? 0);
     sizes.set(node.getName(), [min[0] ?? 0, max[0] ?? 0, min[2] ?? 0, max[2] ?? 0]);
   }
 });
@@ -114,9 +116,35 @@ describe.each(Object.entries(THINGS))("what is in the %s", (name, things) => {
     }
   });
 
+  test("stands on the floor, or on top of something else", () => {
+    for (const thing of things.filter(({ high }) => high)) {
+      const below = things.find((it) => it !== thing && gap(it, [thing.x, thing.z]) === 0);
+      const top = tops.get(below?.name ?? "") ?? 0;
+      expect(Math.abs(top - (thing.high ?? 0)), thing.name).toBeLessThan(0.05);
+    }
+  });
+
+  test("lights the floor around a lamp, and not the walls", () => {
+    const light = LIGHT[name];
+    if (!light) return;
+    const [w, d] = [kind().width_cm / 200, kind().depth_cm / 200];
+    expect(light.walls[0]).toBeLessThan(w - 0.1);
+    expect(light.walls[1]).toBeLessThan(d - 0.1);
+    const shape = lightOf(things, light);
+    const [at, colour] = [shape.getAttribute("position"), shape.getAttribute("color")];
+    const lamp = things.find((it) => it.name === "lamp");
+    const floor = Array.from({ length: at.count }, (_, i) => i).filter((i) => at.getY(i) < 0.1);
+    const away = (i: number) =>
+      Math.hypot(at.getX(i) - (lamp?.x ?? 0), at.getZ(i) - (lamp?.z ?? 0));
+    const sorted = floor.sort((a, b) => away(a) - away(b));
+    expect(colour.getX(sorted[0] ?? 0)).toBeGreaterThan(0.1);
+    expect(colour.getX(sorted.at(-1) ?? 0)).toBe(0);
+  });
+
   test("does not stand in each other", () => {
-    things.forEach((one, i) => {
-      for (const other of things.slice(i + 1)) {
+    const low = things.filter(({ high }) => !high);
+    low.forEach((one, i) => {
+      for (const other of low.slice(i + 1)) {
         const [left, right, front, back] = sizes.get(one.name) ?? [0, 0, 0, 0];
         const angle = (one.turn * Math.PI) / 180;
         for (const u of [left, 0, right]) {

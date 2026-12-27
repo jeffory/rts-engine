@@ -10,6 +10,7 @@ import {
   type BattleEvent,
   decodeSnapshot,
   healthIn,
+  isDazed,
   isInside,
   isWorking,
   kindIn,
@@ -221,11 +222,11 @@ describe("SimModule", () => {
             [275, 0, 1, 0],
           ],
           door: [40, -300, 0, -1],
-          // On the side of the door where there is room, the one furthest in first.
+          // Next to the door where there is room, then further in.
           places: [
-            [-55, 60],
-            [-55, -25],
-            [-55, -110],
+            [-50, -110],
+            [-5, -25],
+            [-50, 60],
           ],
         },
       ],
@@ -801,8 +802,11 @@ describe("SimModule", () => {
     const kinds = JSON.parse(TEST_FILES.units);
     kinds.squad.clears = {
       ...{ least_inside: 2, hit_percent: 60, hit_back_percent: 45, harm_percent: 150 },
-      ...{ walls_percent: 50, frame_percent: 75, surprise_ms: 900 },
-      grenade: { wait_s: 45, fuse_ms: 2000, damage: 10, suppression: 100 },
+      ...{ walls_percent: 50, frame_percent: 75, reload_percent: 50, surprise_ms: 900 },
+      grenade: {
+        ...{ wait_s: 45, fuse_ms: 2000, damage: 10, damage_spread: 5 },
+        ...{ suppression: 100, daze_ms: 1000 },
+      },
     };
     const units = [
       { player: 0, kind: "squad", at_cm: [5000, 5500] },
@@ -818,6 +822,7 @@ describe("SimModule", () => {
     sim.step(200);
     sim.command(1, { attack: { units: [1], target: 0 } });
     const [events, roles]: [BattleEvent[], Set<Role>] = [[], new Set()];
+    let dazed = 0;
     for (let i = 0; i < 300; i++) {
       sim.step(1);
       const now = decodeSnapshot(sim.snapshot());
@@ -828,6 +833,12 @@ describe("SimModule", () => {
         if (role === Role.Inside) expect(isInside(packed)).toBe(true);
         roles.add(role);
       }
+      now.state.forEach((state, k) => {
+        if (!isDazed(state)) return;
+        dazed++;
+        expect(ownerIn(now.packed[k] ?? 0)).toBe(0);
+        expect(healthIn(state)).toBeLessThanOrEqual(100);
+      });
     }
     expect(roles).toContain(Role.Beside);
     expect(roles).toContain(Role.Inside);
@@ -837,6 +848,7 @@ describe("SimModule", () => {
     expect(toss?.z).toBeGreaterThan(51);
     if (toss?.type === "toss") expect(Math.abs(toss.toZ - 50)).toBeLessThan(2.5);
     expect(burst).toMatchObject({ structure: 0, tick: (toss?.tick ?? 0) + 40 });
+    expect(dazed).toBeGreaterThan(20);
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

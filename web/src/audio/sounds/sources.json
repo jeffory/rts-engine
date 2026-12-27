@@ -300,6 +300,30 @@
       "seconds": 8,
       "influence": 0.5,
       "prompt": "A steel plate slowly crushes a coil of barbed wire, three separate times with pauses. Many thin wires creak, twang and snap one after another, wooden posts break. No crash, no engine, no voices."
+    },
+    "p-grenade-roll-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8101,
+      "prompt": "A small steel grenade drops onto a wooden plank floor and rolls, three separate times with long pauses. A hard knock on wood, a small bounce, then a short hollow rolling rattle. Close, dry. No explosion, no voices."
+    },
+    "p-grenade-roll-2": {
+      "model": "Pika SFX",
+      "seconds": 3,
+      "seed": 8101,
+      "prompt": "One steel grenade lands on wooden floorboards, bounces once and rolls to a stop. Hollow wooden knock, then a short rolling rumble. Close, dry. No explosion, no voices."
+    },
+    "p-bunker-blast-1": {
+      "model": "Pika SFX",
+      "seconds": 10,
+      "seed": 8101,
+      "prompt": "Three separate grenade explosions inside a closed timber bunker, heard from outside, with long pauses. A dull heavy muffled thump through wood and earth, then planks rattle and dirt trickles. No sharp crack, no voices."
+    },
+    "e-boots-planks-1": {
+      "model": "ElevenLabs Sound Effects v3",
+      "seconds": 8,
+      "influence": 0.5,
+      "prompt": "Four soldiers in heavy boots run over a wooden plank floor. Many quick hollow footsteps on boards, overlapping, with a light rattle of gear. Close, dry. No voices."
     }
   },
   "sounds": {
@@ -980,6 +1004,63 @@
       "from": 4.849,
       "seconds": 1.4,
       "loud": -21
+    },
+    "grenade-roll-1": {
+      "take": "p-grenade-roll-1",
+      "from": 0.012,
+      "seconds": 1,
+      "loud": -25
+    },
+    "grenade-roll-2": {
+      "take": "p-grenade-roll-1",
+      "from": 1.822,
+      "seconds": 0.85,
+      "loud": -25
+    },
+    "grenade-roll-3": {
+      "take": "p-grenade-roll-2",
+      "from": 0.893,
+      "seconds": 1.45,
+      "loud": -25
+    },
+    "bunker-blast-1": {
+      "take": "p-bunker-blast-1",
+      "from": 0.085,
+      "seconds": 0.7,
+      "loud": -18.5
+    },
+    "bunker-blast-2": {
+      "take": "p-bunker-blast-1",
+      "from": 3.682,
+      "seconds": 0.7,
+      "loud": -18.5
+    },
+    "bunker-blast-3": {
+      "take": "p-bunker-blast-1",
+      "from": 7.401,
+      "seconds": 0.95,
+      "loud": -18.5
+    },
+    "boots-planks-1": {
+      "take": "e-boots-planks-1",
+      "from": 1.27,
+      "seconds": 1.5,
+      "loud": -21,
+      "filter": "asplit[a][b];[b]adelay=190,volume=0.8[c];[a][c]amix=inputs=2:normalize=0:duration=first"
+    },
+    "boots-planks-2": {
+      "take": "e-boots-planks-1",
+      "from": 3.015,
+      "seconds": 1.5,
+      "loud": -21,
+      "filter": "asplit[a][b];[b]adelay=230,volume=0.8[c];[a][c]amix=inputs=2:normalize=0:duration=first"
+    },
+    "boots-planks-3": {
+      "take": "e-boots-planks-1",
+      "from": 4.29,
+      "seconds": 1.5,
+      "loud": -21,
+      "filter": "asplit[a][b];[b]adelay=170,volume=0.8[c];[a][c]amix=inputs=2:normalize=0:duration=first"
     }
   },
   "loops": {

@@ -100,14 +100,15 @@ export function dustFrom(
         delay: 0.05 * random(),
       });
     }
-    // What is left in there comes out after it, and hangs about.
-    for (let i = 0; i < Math.round((door ? 16 : 6) * strength); i++) {
+    // What is left in there comes out after it, and hangs about. One has to see
+    // through it who goes in.
+    for (let i = 0; i < Math.round((door ? 9 : 6) * strength); i++) {
       puff(0.7 + 1.4 * random(), 0.5, 0.35 + 0.5 * random(), {
-        seconds: (2 + 2.4 * random()) * (0.6 + 0.4 * strength),
+        seconds: (door ? 1.3 + 1.3 * random() : 2 + 2.4 * random()) * (0.6 + 0.4 * strength),
         colour: i % 2 === 0 ? DUST : HAZE,
-        opacity: 0.5,
-        size: door ? 1 : 0.5,
-        grows: door ? 1.3 : 1.05,
+        opacity: door ? 0.34 : 0.5,
+        size: door ? 0.9 : 0.5,
+        grows: 1.05,
         gravity: -0.12,
         drag: 0.9,
         delay: 0.12 + 1 * strength * random(),

@@ -104,6 +104,14 @@ describe("what a soldier does", () => {
     expect(actor.live(1.5, 0, { door }).doing).toBe("press");
   });
 
+  test("next to a blast is to let go of the weapon at once, until that is over", () => {
+    const actor = new Actor().live(1, 0, { pinned: true, dazed: true });
+    expect(actor.doing).toBe("reel");
+    expect(actor.seen[Math.round(0.25 / FRAME)]?.cover).toBeGreaterThan(0.9);
+    expect(actor.live(1.5, 0, { suppressed: true }).doing).toBe("kneel");
+    expect(actor.seen.at(-1)?.cover).toBe(0);
+  });
+
   test("throws with a low arm if it is told to", () => {
     const actor = new Actor().live(0.5);
     actor.soldier.throw(0, "under");

@@ -349,7 +349,7 @@ impl Site {
     }
 }
 
-/// Somebody has come in through the door to fight.
+/// Somebody has come in through the door to fight, or a grenade has.
 #[derive(Clone, Copy, Hash, Debug)]
 pub(crate) struct Alarm {
     /// The ticks when that was, and when somebody was last there.
@@ -357,6 +357,8 @@ pub(crate) struct Alarm {
     pub last: u32,
     /// How long those inside need to notice, on average, in ticks.
     pub surprise: u32,
+    /// Whether that is because of a grenade.
+    pub dazed: bool,
 }
 
 /// One that was ordered, whether it is finished or not.

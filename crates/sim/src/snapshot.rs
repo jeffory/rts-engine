@@ -151,6 +151,7 @@ pub fn write_snapshot(
         let health = (e.health * 100 + whole - 1) / whole;
         let (stage, done) = world.gun_of(e, 63);
         health
+            | i32::from(world.is_dazed(e)) << 7
             | (unit.suppression / 10) << 8
             | i32::from(world.is_resting(e)) << 15
             | i32::from(e.weapon.unwrap_or(NO_WEAPON)) << 16

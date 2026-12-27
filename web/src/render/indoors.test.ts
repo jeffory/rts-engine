@@ -158,6 +158,15 @@ describe("somebody inside", () => {
     });
   });
 
+  test("falls with the flash of a grenade, before the roof is gone", () => {
+    const { indoors, update, open } = watch();
+    update([holder(THEM)], [{ ...COMMON, type: "burst", structure: 7, weapon: 255 }]);
+    expect(open()).toEqual([]);
+    expect(indoors.within(50, 36.25)).toMatchObject({ y: 3 });
+    for (let i = 0; i < 10; i++) update([]);
+    expect(indoors.within(50, 36.25)).toBeUndefined();
+  });
+
   test("falls where they were drawn", () => {
     const { indoors, update } = watch();
     expect(indoors.within(50, 36.25)).toBeUndefined();
