@@ -23,6 +23,8 @@ const AT_DOOR_CM: i32 = 150;
 const DOORWAY_CM: i32 = 135;
 /// Those in front of its wall who are not further away than this wait there.
 const BESIDE_CM: i32 = 700;
+/// Nobody walks the last bit of the way for anybody to see.
+const THERE_CM: i32 = 25;
 /// Once enough are there to go in, they wait this long for the others.
 const PATIENCE_TICKS: u32 = 20;
 /// Whoever has nobody to shoot at from where they are looks for something
@@ -188,6 +190,13 @@ impl Entity {
     pub fn is_raider(&self) -> bool {
         self.inroad.0.is_some()
     }
+
+    /// Whether it has got to where it was going, or nearly.
+    fn is_there(&self) -> bool {
+        let gap = |goal: Vec2| (goal - self.pos).length();
+        self.goal
+            .is_none_or(|goal| gap(goal) < Fx::from_cm(THERE_CM))
+    }
 }
 
 impl World {
@@ -246,7 +255,7 @@ impl World {
             Role::Nothing
         } else if raid.is_fought() && door.is_near(e.pos, DOORWAY_CM) {
             Role::Doorway
-        } else if door.is_before(e.pos) && door.is_near(e.pos, BESIDE_CM) && e.goal.is_none() {
+        } else if door.is_before(e.pos) && door.is_near(e.pos, BESIDE_CM) && e.is_there() {
             Role::Beside
         } else {
             Role::Nothing

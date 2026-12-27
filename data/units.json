@@ -23,7 +23,7 @@
     "clears": {
       "least_inside": 4,
       "hit_percent": 60,
-      "hit_back_percent": 30,
+      "hit_back_percent": 45,
       "harm_percent": 150,
       "walls_percent": 50,
       "frame_percent": 75,
