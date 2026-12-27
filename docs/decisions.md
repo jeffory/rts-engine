@@ -1782,6 +1782,63 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 
 **What needs no economy is built first:** several kinds of buildings, the row to choose them, and engineers who put them up. Prices, income, what a building trains and what has to be there before it are not decided. The numbers in the mockup were only examples. They stay with the later goals (issues #15 to #17).
 
+## Experience
+
+Units that fight get better (issue #21). The rules are in `crates/sim/src/world/experience.rs`, and all numbers are in `data/experience.json`. Which kinds learn is in `data/units.json`.
+
+**Time in a fight earns it.** A unit is in a fight while it fires at somebody or is fired at, and for five seconds after the last shot. Damage and kills were the other choices. With damage 92% of the tanks become veterans, with kills 68% and with time 30%, because a tank does the most of both. With time every kind gets there, also the engineers and those who hold a trench under fire. Shells on a place where nobody is teach nothing, or a mortar would become a veteran far away from everything.
+
+**There are two levels, after 45 and 120 seconds.** In `hold-the-gap` the first unit gets there after about four minutes, and in a whole battle it happens about 19 times, 5 of them for the second level. With only one level it is 9 times, and most rifle squads never see it. With three it is 29 times, and then it is no news any more.
+
+**Only the aim gets better,** by a fifth and then by two fifths. Lobbed shells never miss anybody by chance, so theirs land that much closer to the place instead. The ring that the player sees when they choose a place is smaller for them as well. Against an equal squad beginners win 48% and veterans 93%. Two other effects were tried, both before the machine gun got quicker. If veterans are harder to frighten, two squads of them take a machine gun in the open every time, and the gun is there to prevent just that. If they fire faster, a player who does nothing wins 42% of `hold-the-gap` instead of 26%.
+
+**It belongs to the unit and not to its people.** Deaths change nothing, so a veteran squad of two is still one, and worth bringing back. When units can fall back and get new people, those are to know nothing, and the unit is to have the average. That is one number in one place then (`fought` in `Experience`), and a unit can also lose a level by it. It is not built yet.
+
+**Soldiers and vehicles of both sides learn, creatures do not.** Few enemies live long enough: three to five of them in a battle reach the first level, and almost none the second.
+
+**The stripes of an enemy show where and as long as their health does,** which is with the mouse on them or with H held, and only while somebody sees them. The player has to be able to tell why a fight is lost, and it is one rule instead of two. Nobody could know more than that. So there is no word above an enemy who gets better and no line for it, the mark of one who went out of sight does not say it, and the page is not even told how far an enemy is to the next level.
+
+**The stripes are beside the health and not always above every unit.** That was tried too. Late in a battle most of the player's units have some, and then the field is full of signs that ask for nothing.
+
+**A new veteran off the screen gets a line above the minimap.** The first level does not. That would be 14 more lines in a battle, and none of them asks for anything.
+
+**The page works out by itself who has just got better,** from the levels in two snapshots. An event would have been one more thing to hide from the other side.
+
+**Beginners are not in the hash.** How long they have fought makes no difference yet. So battles in which nobody reaches a level keep the hashes that they had before, and all others change. That was compared for 40 battles of each scenario (5 to 20 of the long ones), with no exception. The first battle changes in 16 of the 45 scenarios that there were then, and in three more only later ones do.
+
+**`fought_s` lets a unit in a scenario begin with some of it.** The tests need that, as nobody wants to wait two minutes for a veteran. No scenario uses it. Enemies who arrive as veterans would have been one way to make up for the better aim of the player. But nobody could see before the shooting why this wave is worse than the last one.
+
+**The waves of `hold-the-gap` are larger by four units.** With experience and the waves of before, a player who does nothing lost only 63% of the battles, and one who digs in won 93%. So the enemy sends more: a rifle squad more in the 5th wave, one in the 7th, and one together with a carver pack in the 8th. Again these are kinds that the waves have already, the list at the top says it, and whoever is added starts in the same row as the first of its kind.
+
+| Wave | Before | Now |
+| --- | --- | --- |
+| 5 | 4 rifle squads, 2 tanks, a machine gun team | **5** rifle squads, 2 tanks, a machine gun team |
+| 7 | 3 rifle squads, 2 tanks, 2 mortar squads | **4** rifle squads, 2 tanks, 2 mortar squads |
+| 8 | 4 carver packs, 2 rifle squads, a tank, a scout car | **5** carver packs, **3** rifle squads, a tank, a scout car |
+
+| | Before experience | Experience, same waves | Experience, new waves |
+| --- | --- | --- | --- |
+| `hold-the-gap`, an idle player loses | 83% | 63% | 80% |
+| `gap-held`, a player who digs in wins | 80% | 93% | 82% |
+
+The first and the last column are the same 480 battles, which nothing had been chosen by, so both can be off by about 4 points. The one between is 120 and 240 battles. Also the wave after which a battle is lost is about the same as before. A pack more in the 6th wave as well was too much (87% and 73%), and a pack there instead of the rifle squad in the 5th too little for the player who digs in (79% and 85%).
+
+**No gate had to move.** 240 battles each:
+
+| Scenario | Passed before | Passed now | Gate |
+| --- | --- | --- | --- |
+| `frontal-assault` | 100% | 100% | 80 to 100% |
+| `gun-rushed` | 92% | 92% | 80 to 100% |
+| `outnumbered-trench` | 77% | 91% | 65 to 100% |
+| `enfiladed` | 47% | 62% | 30 to 70% |
+| `outnumbered-wall` | 36% | 47% | 20 to 60% |
+| `even-fight` | 53% | 52% | 35 to 65% |
+| `patrol` | 92% | 95% | 80 to 100% |
+| `take-the-gap-smoke` | 94% | 94% | 80 to 100% |
+| `take-the-gap-careful` | 80% | 73% | 60 to 100% |
+
+Long fights around cover change, short ones do not. A single assault is over before anybody has learned enough. In `take-the-gap-careful` the machine gun in the bunker and the squads in the ruins shoot at each other for so long that both are experienced before the bunker is stormed. That helps the gun more.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

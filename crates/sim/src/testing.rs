@@ -12,6 +12,8 @@ pub const SHIPPED: &str = concat!(
     include_str!("../../../data/structures.json"),
     r#","works":"#,
     include_str!("../../../data/works.json"),
+    r#","experience":"#,
+    include_str!("../../../data/experience.json"),
     r#","maps":"#,
     include_str!("../../../data/maps.json"),
     "}"
@@ -20,7 +22,7 @@ pub const SHIPPED: &str = concat!(
 pub const DATA: &str = r#"{
     "units": {
         "squad": {
-            "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "members": 4, "learns": true, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["rifle", 4]], "can_garrison": true,
             "smoke": {
@@ -29,7 +31,7 @@ pub const DATA: &str = r#"{
             }
         },
         "sappers": {
-            "members": 4, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "members": 4, "learns": true, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["rifle", 4]], "digs_cm_s": 40,
             "can_build": true, "goes_on_cm": 4000, "can_garrison": true
@@ -62,7 +64,7 @@ pub const DATA: &str = r#"{
             "health": 80, "armour": 10, "eyes_cm": 60, "sees_cm": 0
         },
         "mortars": {
-            "members": 2, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+            "members": 2, "learns": true, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
             "turn_deg_s": 540, "radius_cm": 35, "spacing_cm": 150, "uses_cover": true,
             "suppressible": true, "weapons": [["mortar", 1]],
             "smoke": {
@@ -77,7 +79,7 @@ pub const DATA: &str = r#"{
             "charges_cm": 2200, "weapons": [["claws", 6]]
         },
         "tank": {
-            "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
+            "members": 1, "learns": true, "movement": "tracks", "steers": true, "speed_cm_s": 500,
             "reverse_cm_s": 300, "sees_cm": 5000,
             "accel_cm_s2": 300, "turn_deg_s": 70, "turret_deg_s": 60, "radius_cm": 200,
             "spacing_cm": 600,
@@ -86,12 +88,12 @@ pub const DATA: &str = r#"{
             "weapons": [["cannon", 1]]
         },
         "assault_gun": {
-            "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
+            "members": 1, "learns": true, "movement": "tracks", "steers": true, "speed_cm_s": 500,
             "accel_cm_s2": 300, "turn_deg_s": 70, "radius_cm": 200, "spacing_cm": 600,
             "health": 900, "armour": 45, "eyes_cm": 220, "weapons": [["cannon", 1]]
         },
         "truck": {
-            "members": 1, "movement": "wheels", "steers": true, "speed_cm_s": 1000,
+            "members": 1, "learns": true, "movement": "wheels", "steers": true, "speed_cm_s": 1000,
             "reverse_cm_s": 600, "sees_cm": 9000,
             "accel_cm_s2": 700, "turn_deg_s": 150, "radius_cm": 150, "spacing_cm": 400
         }
@@ -173,6 +175,17 @@ pub mod battle {
 
     pub fn field() -> World {
         World::new(GameData::from_json(DATA).unwrap(), Terrain::flat(128), 1)
+    }
+
+    /// The same ground, but whoever fights there learns something: the first level
+    /// takes 5 seconds, and the second one 10.
+    pub fn school() -> World {
+        let lessons = r#"{"experience":{"lull_s":5,"levels":[
+            {"name":"Trained","after_s":5,"hit_percent":150},
+            {"name":"Master","after_s":10,"hit_percent":200}
+        ]},"#;
+        let data = DATA.replacen('{', lessons, 1);
+        World::new(GameData::from_json(&data).unwrap(), Terrain::flat(128), 1)
     }
 
     pub fn spawn(w: &mut World, player: u8, kind: &str, at: [i32; 2]) -> UnitId {

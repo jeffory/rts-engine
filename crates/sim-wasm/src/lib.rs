@@ -391,6 +391,7 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         })),
         "sees_m": unit.sees.0,
         "charges_cm": unit.charge.to_cm(),
+        "learns": unit.learns.0,
         "armour": armour,
         "weapons": carried,
     })
@@ -473,8 +474,17 @@ pub extern "C" fn info() {
                 })
             })
             .collect();
+        let lessons = &session.world().data().lessons().levels;
+        let levels: Vec<_> = lessons
+            .iter()
+            .map(|l| {
+                let after_s = l.after / TICK_RATE as u32;
+                json!({ "name": l.name, "after_s": after_s, "hit_percent": l.hit_percent })
+            })
+            .collect();
         h.text = serde_json::json!({
             "weapons": weapons,
+            "levels": levels,
             "structures": structures,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,

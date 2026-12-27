@@ -1,0 +1,7 @@
+{
+  "lull_s": 5,
+  "levels": [
+    { "name": "Experienced", "after_s": 45, "hit_percent": 120 },
+    { "name": "Veteran", "after_s": 120, "hit_percent": 140 }
+  ]
+}

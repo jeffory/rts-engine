@@ -345,7 +345,10 @@ impl World {
     fn landing(&self, land: Landscape, me: &Entity, weapon: &Weapon, at: Vec2) -> Landing {
         let mark = land.mark(weapon, me.pos, at);
         let (at, spread) = match weapon.lob {
-            Some(lob) => (at, lob.scatter * ((at - me.pos).length() / weapon.range)),
+            Some(lob) => {
+                let way = (at - me.pos).length() / weapon.range;
+                (at, self.spread_of(me, lob, way))
+            }
             None => (
                 first_hit(land.terrain, self.eyes_on(land, me), mark),
                 Fx::from_cm(MISS_CM),

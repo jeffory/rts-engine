@@ -2,6 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::armour::Armour;
+use crate::experience::{Lessons, LessonsDef};
 use crate::fx::{Fx, Turn};
 use crate::hash::{Added, Unhashed};
 use crate::map::MapDef;
@@ -28,6 +29,8 @@ struct Files {
     structures: BTreeMap<String, StructureDef>,
     #[serde(default)]
     works: Works,
+    /// Without this nobody ever gets any better.
+    experience: Option<LessonsDef>,
     #[serde(default)]
     maps: BTreeMap<String, MapDef>,
 }
@@ -128,6 +131,9 @@ struct UnitDef {
     weapons: Vec<(String, u16)>,
     /// Goes along with the people of this unit without being one of them.
     companion: Option<CompanionDef>,
+    /// Gets better by fighting.
+    #[serde(default)]
+    learns: bool,
     /// Units without this cannot lay smoke.
     #[serde(default)]
     smoke: Option<SmokeDef>,
@@ -194,6 +200,7 @@ pub struct UnitKind {
     /// One for each member that has one.
     pub weapons: Vec<WeaponId>,
     pub companion: Added<Companion>,
+    pub learns: Unhashed<bool>,
     pub smoke: Unhashed<Option<SmokeKind>>,
 }
 
@@ -221,6 +228,7 @@ pub struct GameData {
     structures: Vec<StructureKind>,
     maps: BTreeMap<String, MapDef>,
     works: Unhashed<Works>,
+    lessons: Unhashed<Lessons>,
 }
 
 impl GameData {
@@ -383,6 +391,7 @@ impl GameData {
                 uses_cover: def.uses_cover,
                 suppressible: def.suppressible,
                 weapons: carried,
+                learns: Unhashed(def.learns),
                 smoke: Unhashed(smoke),
                 name: name.to_string(),
             });
@@ -390,6 +399,7 @@ impl GameData {
         for unit in &units {
             check_companion(unit, &units)?;
         }
+        let lessons = files.experience.map(Lessons::new).transpose()?;
         Ok(GameData {
             units,
             classes,
@@ -397,6 +407,7 @@ impl GameData {
             structures,
             maps: files.maps,
             works: Unhashed(files.works),
+            lessons: Unhashed(lessons.unwrap_or_default()),
         })
     }
 
@@ -425,6 +436,10 @@ impl GameData {
 
     pub fn maps(&self) -> &BTreeMap<String, MapDef> {
         &self.maps
+    }
+
+    pub fn lessons(&self) -> &Lessons {
+        &self.lessons.0
     }
 
     pub fn low_wall(&self) -> Option<&LineWork> {

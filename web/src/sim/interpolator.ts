@@ -1,4 +1,4 @@
-import { type BattleEvent, isInside, type Snapshot } from "./snapshot.ts";
+import { type BattleEvent, isInside, type Learned, type Snapshot } from "./snapshot.ts";
 
 export const TICKS_PER_SECOND = 20;
 
@@ -18,6 +18,8 @@ export interface Frame {
   heading: Float32Array;
   /** The same for its turret or gun. Equal to the heading for those without one. */
   aim: Float32Array;
+  /** What units got for their fights. Beginners are not there. */
+  learned: ReadonlyMap<number, Learned>;
 }
 
 function emptyFrame(capacity: number): Frame {
@@ -31,6 +33,7 @@ function emptyFrame(capacity: number): Frame {
     z: new Float32Array(capacity),
     heading: new Float32Array(capacity),
     aim: new Float32Array(capacity),
+    learned: new Map(),
   };
 }
 
@@ -125,6 +128,7 @@ export class Interpolator {
     if (next.count > this.frame.ids.length) this.frame = emptyFrame(next.count * 2);
     const { frame } = this;
     frame.count = next.count;
+    frame.learned = next.learned;
     frame.ids.set(next.ids);
     frame.unitIds.set(next.unitIds);
     frame.packed.set(next.packed);

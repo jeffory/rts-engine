@@ -9,6 +9,7 @@ mod companion;
 mod digging;
 mod driving;
 mod errand;
+mod experience;
 mod fire_at;
 mod front;
 mod garrison;
@@ -64,6 +65,7 @@ use clearing::Clearing;
 use combat::Shell;
 use driving::Gear;
 use errand::Errand;
+use experience::Experience;
 use front::Front;
 use guard::Escort;
 use meeting::LetsPast;
@@ -290,6 +292,7 @@ pub struct Unit {
     arrived: bool,
     /// Do not look for cover before this tick.
     cover_from: u32,
+    experience: Experience,
 }
 
 impl Unit {
@@ -515,6 +518,7 @@ impl World {
             quiet: 0,
             arrived: false,
             cover_from: 0,
+            experience: Experience::default(),
         });
         self.hand_out_weapons(usize::from(id.0));
         id

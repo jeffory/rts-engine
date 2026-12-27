@@ -1,7 +1,7 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-export const SNAPSHOT_VERSION = 13;
-export const HEADER_WORDS = 7;
+export const SNAPSHOT_VERSION = 18;
+export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
 export const MARK_WORDS = 5;
@@ -119,6 +119,14 @@ export interface Mark {
   tick: number;
 }
 
+/** What a unit has got for its fights. */
+export interface Learned {
+  /** From 1 on. The one before it in `BattleInfo.levels` says what that is. */
+  level: number;
+  /** How far it is to the next one. Of an enemy that is always 0. */
+  percent: number;
+}
+
 export interface Snapshot {
   readonly buffer: ArrayBuffer;
   readonly tick: number;
@@ -135,6 +143,8 @@ export interface Snapshot {
   /** What happened since the snapshot before this one. */
   readonly events: readonly BattleEvent[];
   readonly marks: readonly Mark[];
+  /** By unit. Beginners are not there, and enemies only as long as they are in sight. */
+  readonly learned: ReadonlyMap<number, Learned>;
   xOf(index: number): number;
   zOf(index: number): number;
   /** The kind of unit that it belongs to. */
@@ -158,7 +168,7 @@ const southOf = (packed: number): number => (packed >> 16) / 16384;
 export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const header = new Int32Array(buffer, 0, HEADER_WORDS);
   const [version, tick = 0, count = 0, trenchChanges = 0, happened = 0] = header;
-  const [structureChanges = 0, marked = 0] = header.subarray(5);
+  const [structureChanges = 0, marked = 0, better = 0] = header.subarray(5);
   if (version !== SNAPSHOT_VERSION) {
     throw new Error(`snapshot version ${version}, expected ${SNAPSHOT_VERSION}: rebuild the WASM`);
   }
@@ -170,6 +180,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const after = HEADER_WORDS + COLUMNS * count;
   const events = new Int32Array(buffer, after * 4, happened * EVENT_WORDS);
   const marks = new Int32Array(buffer, (after + happened * EVENT_WORDS) * 4, marked * MARK_WORDS);
+  const learned = new Int32Array(buffer, marks.byteOffset + marks.byteLength, better);
   return {
     buffer,
     tick,
@@ -182,6 +193,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     state,
     events: Array.from({ length: happened }, (_, i) => decodeEvent(events, i * EVENT_WORDS)),
     marks: Array.from({ length: marked }, (_, i) => decodeMark(marks, i * MARK_WORDS)),
+    learned: new Map(Array.from(learned, decodeLearned)),
     xOf: (i) => (x[i] ?? 0) * METRES,
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => kindIn(packed[i] ?? 0),
@@ -197,6 +209,11 @@ function decodeMark(words: Int32Array, at: number): Mark {
   const [unit = 0, kind = 0, x = 0, z = 0, tick = 0] = words.subarray(at, at + MARK_WORDS);
   return { unit, kind, x: x * METRES, z: z * METRES, tick };
 }
+
+const decodeLearned = (word: number): [unit: number, Learned] => [
+  word & 0xffff,
+  { level: (word >>> 16) & 0xff, percent: word >>> 24 },
+];
 
 function decodeEvent(words: Int32Array, at: number): BattleEvent {
   const [head = 0, tick = 0, entity = 0, ...rest] = words.subarray(at, at + EVENT_WORDS);

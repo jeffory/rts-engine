@@ -2,6 +2,7 @@
   "rifle_squad": {
     "about": "Holds ground, best from a trench or a bunker.",
     "members": 8,
+    "learns": true,
     "movement": "foot",
     "speed_cm_s": 420,
     "accel_cm_s2": 1600,
@@ -33,6 +34,7 @@
   "machine_gun_squad": {
     "about": "Two people pin whole squads, and reload more slowly without their ammunition drone.",
     "members": 2,
+    "learns": true,
     "movement": "foot",
     "speed_cm_s": 380,
     "accel_cm_s2": 1600,
@@ -77,6 +79,7 @@
   "engineer_squad": {
     "about": "Digs trenches, builds bunkers and carries a launcher against tanks.",
     "members": 4,
+    "learns": true,
     "movement": "foot",
     "speed_cm_s": 420,
     "accel_cm_s2": 1600,
@@ -105,6 +108,7 @@
   "mortar_squad": {
     "about": "Shells enemies behind walls and in trenches from far back.",
     "members": 3,
+    "learns": true,
     "movement": "foot",
     "speed_cm_s": 380,
     "accel_cm_s2": 1600,
@@ -141,6 +145,7 @@
     "about": "Rushes to wherever help is needed, but cannot take much.",
     "wreck_cm": [450, 280],
     "members": 1,
+    "learns": true,
     "movement": "wheels",
     "steers": true,
     "speed_cm_s": 1100,
@@ -167,6 +172,7 @@
     "about": "Leads an attack and breaks tanks and bunkers.",
     "wreck_cm": [560, 280],
     "members": 1,
+    "learns": true,
     "movement": "tracks",
     "steers": true,
     "speed_cm_s": 520,

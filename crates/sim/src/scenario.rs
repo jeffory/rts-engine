@@ -1,9 +1,11 @@
 //! Scripted test battles.
 
+use crate::TICK_RATE;
 use crate::attacker::AttackerDef;
 use crate::command::{Command, PlayerId, UnitId};
 use crate::data::GameData;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use crate::map::MapDef;
 use crate::structure::{Site, Structure};
 use crate::world::{Arrival, Entity, HoldDef, Outcome, World};
@@ -82,6 +84,16 @@ pub struct UnitPlacement {
     pub player: PlayerId,
     pub kind: String,
     pub at_cm: [i32; 2],
+    /// Seconds that it has been in fights before this one.
+    #[serde(default)]
+    pub fought_s: u16,
+}
+
+impl UnitPlacement {
+    /// The same in ticks.
+    fn fought(&self) -> u32 {
+        u32::from(self.fought_s) * TICK_RATE as u32
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -192,7 +204,9 @@ impl Scenario {
                 .ok_or_else(|| format!("scenario: no unit kind called {name}"))
         };
         for unit in &self.units {
-            world.spawn_unit(unit.player, find(&unit.kind)?, Vec2::from_cm(unit.at_cm));
+            let at = Vec2::from_cm(unit.at_cm);
+            let id = world.spawn_unit(unit.player, find(&unit.kind)?, at);
+            world.season(id, unit.fought());
         }
         let mut arrivals = Vec::new();
         for (wave, def) in self.waves.iter().enumerate() {
@@ -203,6 +217,7 @@ impl Scenario {
                     owner: unit.player,
                     kind: find(&unit.kind)?,
                     at: Vec2::from_cm(unit.at_cm),
+                    fought: Added(Some(unit.fought()).filter(|&ticks| ticks > 0)),
                 });
             }
         }
@@ -308,6 +323,7 @@ mod tests {
     use crate::data::GameData;
     use crate::terrain::{LOW_WALL_CM, TRENCH_DEPTH_CM};
     use crate::testing::DATA;
+    use crate::testing::battle::{run, school};
     use alloc::string::String;
 
     fn scenario(body: &str) -> Result<Scenario, String> {
@@ -324,6 +340,22 @@ mod tests {
             .unwrap();
         assert_eq!(world.entities().len(), 1);
         assert_eq!(world.units()[0].owner.0, 1);
+    }
+
+    #[test]
+    fn units_can_begin_or_arrive_with_what_they_learned_elsewhere() {
+        let s = scenario(
+            r#""units":[{"player":0,"kind":"squad","at_cm":[3000,3000],"fought_s":7},
+                {"player":0,"kind":"squad","at_cm":[6000,3000]}],
+            "waves":[{"tick":10,"units":[
+                {"player":0,"kind":"truck","at_cm":[9000,3000],"fought_s":12},
+                {"player":0,"kind":"beasts","at_cm":[3000,9000],"fought_s":12}]}]"#,
+        );
+        let school = school();
+        let mut world = s.unwrap().build(school.data(), 1).unwrap();
+        run(&mut world, 11);
+        let levels = [0, 1, 2, 3].map(|unit| world.level_of(UnitId(unit)));
+        assert_eq!(levels, [1, 0, 2, 0], "beasts do not learn");
     }
 
     #[test]

@@ -158,6 +158,8 @@ impl World {
         }
         for (unit, by, from) in harm.alarms {
             self.units[unit].fired_on = self.tick;
+            self.remember_shot(unit);
+            self.remember_shot(by);
             self.raise_alarm(unit, by, from);
             self.notice(unit, by, from);
         }
@@ -168,6 +170,7 @@ impl World {
         self.calm_down();
         self.bury_the_dead();
         self.forget_fallen_in_sight();
+        self.learn();
     }
 
     pub(super) fn weapon_of(&self, e: &Entity) -> Option<&Weapon> {
@@ -621,8 +624,9 @@ impl World {
         let hit = (self.rng.below(10_000) as i32) < chance;
 
         if let Some(lob) = weapon.lob {
-            let off = lob.scatter * (distance / weapon.range);
+            let off = self.spread_of(me, lob, distance / weapon.range);
             let off = self.scatter(off);
+            self.remember_shot(unit);
             self.launch(i, lob, target, self.clamp_to_map(target + off));
             return;
         }
@@ -662,10 +666,10 @@ impl World {
         self.frighten(weapon, from, to, their_unit, protection, harm);
     }
 
-    /// What is left of the chance to hit something for someone who may be on
+    /// The chance to hit something for someone who may have learned a lot, be on
     /// the move or have their gun on an edge.
     pub(super) fn steady(&self, me: &Entity, weapon: &Weapon, moving: bool, chance: i32) -> i32 {
-        let mut chance = chance;
+        let mut chance = chance * self.aim_of(me) / 100;
         if moving {
             chance = chance * weapon.moving_percent / 100;
         }
@@ -706,6 +710,11 @@ impl World {
             to,
             ticks,
         });
+    }
+
+    /// How far off a shell may land that goes so much of the way it can.
+    pub(super) fn spread_of(&self, me: &Entity, lob: Lob, way: Fx) -> Fx {
+        lob.scatter * way * Fx::from_int(100) / Fx::from_int(self.aim_of(me))
     }
 
     pub(super) fn scatter(&mut self, most: Fx) -> Vec2 {

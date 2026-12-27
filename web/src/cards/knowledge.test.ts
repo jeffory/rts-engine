@@ -40,6 +40,7 @@ async function ask(change: (files: Files) => void = () => {}): Promise<BattleInf
       members: 6,
       health: 50,
       charges_cm: 2600,
+      learns: false,
       weapons: [["blades", 6]],
     },
     tank: {

@@ -67,6 +67,7 @@ function frame(soldiers: Soldier[]): Frame {
     z: Float32Array.from(column(({ z }) => z)),
     heading: new Float32Array(soldiers.length),
     aim: Float32Array.from(column(({ aim }) => aim ?? 0)),
+    learned: new Map(),
   };
 }
 const all = () => true;

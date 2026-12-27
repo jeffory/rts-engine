@@ -30,6 +30,7 @@ function frameOf(members: Member[]): Frame {
     z: Float32Array.from(members, ({ z = 0 }) => z),
     heading: new Float32Array(count),
     aim: new Float32Array(count),
+    learned: new Map(),
   };
 }
 

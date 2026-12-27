@@ -84,6 +84,7 @@ describe("SimModule", () => {
           members: 3,
           sees_m: 65,
           charges_cm: 0,
+          learns: true,
           armour: [0, 0, 0],
           weapons: [[1, 3]],
           companion: null,
@@ -102,6 +103,7 @@ describe("SimModule", () => {
           members: 3,
           sees_m: 65,
           charges_cm: 0,
+          learns: true,
           armour: [0, 0, 0],
           weapons: [[1, 3]],
           companion: null,
@@ -120,6 +122,7 @@ describe("SimModule", () => {
           members: 1,
           sees_m: 65,
           charges_cm: 0,
+          learns: true,
           armour: [5, 5, 5],
           weapons: [],
           companion: null,
@@ -138,6 +141,7 @@ describe("SimModule", () => {
           members: 1,
           sees_m: 0,
           charges_cm: 0,
+          learns: false,
           armour: [0, 0, 0],
           weapons: [],
           companion: null,
@@ -156,6 +160,7 @@ describe("SimModule", () => {
           members: 2,
           sees_m: 65,
           charges_cm: 0,
+          learns: true,
           armour: [0, 0, 0],
           weapons: [
             [2, 1],
@@ -214,6 +219,10 @@ describe("SimModule", () => {
             [275, 0, 1, 0],
           ],
         },
+      ],
+      levels: [
+        { name: "Trained", after_s: 10, hit_percent: 120 },
+        { name: "Master", after_s: 20, hit_percent: 140 },
       ],
       targets: [
         {

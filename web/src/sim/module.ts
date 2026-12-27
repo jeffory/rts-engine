@@ -148,6 +148,8 @@ export interface UnitKind {
   sees_m: number;
   /** It goes after enemies this close by itself, or 0. */
   charges_cm: number;
+  /** Whether it gets better by fighting. */
+  learns: boolean;
   armour: [front: number, side: number, back: number];
   /** Indices into the weapons, with how many of them it has. The first is the most important. */
   weapons: [weapon: number, count: number][];
@@ -217,6 +219,15 @@ export interface Hold {
   seconds: number;
 }
 
+/** What units get for fighting. */
+export interface Level {
+  name: string;
+  /** How long that takes, all together. */
+  after_s: number;
+  /** How often they hit, compared to those without any level. */
+  hit_percent: number;
+}
+
 export interface BattleInfo {
   map_size_m: number;
   /** Null if the battle cannot be won or lost. */
@@ -231,6 +242,8 @@ export interface BattleInfo {
   weapons: WeaponKind[];
   /** Indexed by the kind number in a `Structure`. */
   structures: StructureKind[];
+  /** The lowest first. Beginners are below it. */
+  levels: Level[];
   /** Soldiers first, then other units by their armour, then structures. */
   targets: Target[];
 }

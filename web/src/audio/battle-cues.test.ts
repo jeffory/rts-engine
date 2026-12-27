@@ -53,6 +53,7 @@ function frame(members: { id: number; kind: number; x: number; z?: number; bits?
     z: metres(({ z = 0 }) => z),
     heading: metres(() => 0),
     aim: metres(() => 0),
+    learned: new Map(),
   } satisfies Frame;
 }
 const NOBODY = frame([]);

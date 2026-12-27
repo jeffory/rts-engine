@@ -24,6 +24,7 @@ function frameOf(guns: { gun: Gun; done: number; owner?: number }[]): Frame {
     z: zeros(),
     heading: zeros(),
     aim: zeros(),
+    learned: new Map(),
   };
 }
 

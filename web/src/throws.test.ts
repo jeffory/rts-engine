@@ -24,6 +24,7 @@ function frame(kind: number, people: { x: number; weapon?: number; along?: boole
     z: new Float32Array(n),
     heading: new Float32Array(n),
     aim: new Float32Array(n),
+    learned: new Map(),
   };
 }
 const cloud = (x: number, lands: number): Cloud => ({

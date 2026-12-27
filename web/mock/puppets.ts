@@ -54,6 +54,7 @@ export class Stage {
       z: real(),
       heading: real(),
       aim: real(),
+      learned: new Map(),
     };
   }
 

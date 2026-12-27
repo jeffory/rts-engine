@@ -5,6 +5,7 @@ use crate::TICK_RATE;
 use crate::command::PlayerId;
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
+use crate::hash::Added;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,8 @@ pub struct Arrival {
     pub owner: PlayerId,
     pub kind: UnitKindId,
     pub at: Vec2,
+    /// Ticks that it has been in fights before.
+    pub fought: Added<u32>,
 }
 
 /// The place that one player has to hold until everybody else is beaten.
@@ -149,6 +152,7 @@ impl World {
             }
             let next = self.arrivals.pop_front().expect("it is there");
             let unit = self.spawn_unit(next.owner, next.kind, next.at);
+            self.season(unit, next.fought.0.unwrap_or(0));
             // Help makes its own way to where it is needed.
             if let Some(battle) = self.battle.as_ref().filter(|b| b.player == next.owner) {
                 self.order_move(&[usize::from(unit.0)], battle.at, None, false, false, false);
@@ -206,6 +210,7 @@ mod tests {
             owner: PlayerId(owner),
             kind: w.data().find_unit(kind).unwrap(),
             at: Vec2::from_cm([6_000, 2_000]),
+            fought: Added(None),
         }
     }
 

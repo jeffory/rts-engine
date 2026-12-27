@@ -69,6 +69,27 @@ describe("what a player can know", () => {
     expect(tick - (mark?.tick ?? 0)).toBeGreaterThan(20);
   });
 
+  test("what an enemy has learned shows only while somebody sees them", async () => {
+    const fought_s = 14;
+    const { sim } = await begun({
+      units: [
+        { ...SCENARIO.units[0], fought_s },
+        { player: 1, kind: "truck", at_cm: [6600, 6400], fought_s },
+        { player: 1, kind: "squad", at_cm: [12000, 6400], fought_s },
+      ],
+    });
+    const learned = () => [...decodeSnapshot(sim.snapshot()).learned];
+    // The levels of the tests take 10 and 20 seconds. How far an enemy is to
+    // the next one is never told.
+    expect(learned()).toEqual([
+      [0, { level: 1, percent: 40 }],
+      [1, { level: 1, percent: 0 }],
+    ]);
+    sim.command(1, go([1], 12000, 6400));
+    sim.step(150);
+    expect(learned()).toMatchObject([[0, { level: 1 }]]);
+  });
+
   test("in the sandbox the fog can be lifted", async () => {
     const { sim } = await begun();
     const units = () => new Set(decodeSnapshot(sim.snapshot()).unitIds);

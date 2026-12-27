@@ -548,6 +548,7 @@ mod tests {
     use super::*;
     use crate::command::Action;
     use crate::data::GameData;
+    use crate::hash::Added;
     use crate::terrain::{TRENCH_DEPTH_CM, Terrain};
     use crate::testing::DATA;
     use crate::testing::battle::*;
@@ -571,6 +572,7 @@ mod tests {
             owner: PlayerId(1),
             kind,
             at: Vec2::from_cm([6_000, 2_000]),
+            fought: Added(None),
         };
         let waves = [(50, 0, squad), (90, 1, tank), (90, 1, tank)];
         w.expect(

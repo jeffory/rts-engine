@@ -21,6 +21,7 @@ const kind = (name: string, members: number, works = false): UnitKind => ({
   members,
   sees_m: 65,
   charges_cm: 0,
+  learns: true,
   armour: [0, 0, 0],
   weapons: [],
   radius_cm: 40,

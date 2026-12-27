@@ -13,11 +13,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 13;
+pub const SNAPSHOT_VERSION: i32 = 18;
 /// Version, tick, entity count, a number that is another one whenever something
-/// about a trench plan has changed, event count, the same for structures, and
-/// the number of marks.
-pub const HEADER_WORDS: usize = 7;
+/// about a trench plan has changed, event count, the same for structures, the
+/// number of marks, and how many units have learned something.
+pub const HEADER_WORDS: usize = 8;
 /// Entity id, x, z, unit id, kind | companion << 8 | owner << 16 | flags << 24,
 /// facing, state, turret. The kind is that of the unit. For its companion, the
 /// next number is the kind of that and one more, and for everybody else 0.
@@ -49,10 +49,14 @@ pub const COLUMNS: usize = 8;
 /// way the shot came from. In a shot from there the entity is -1. So it is in a
 /// launch, which then begins where it ends.
 pub const EVENT_WORDS: usize = 8;
-/// The marks come last. Each is where a player saw an enemy unit before losing
+/// Then come the marks. Each is where a player saw an enemy unit before losing
 /// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
 /// was.
 pub const MARK_WORDS: usize = 5;
+/// Last is a word for each unit in sight that has reached a level: unit |
+/// level << 16 | how far it is to the next one, in percent, << 24. That last part
+/// is 0 for an enemy, of whom nobody can tell.
+pub const LEVEL_WORDS: usize = 1;
 
 /// `web/src/terrain/field.ts` checks this one.
 pub const TERRAIN_VERSION: i32 = 2;
@@ -81,6 +85,20 @@ pub fn write_snapshot(
         write_structures(world, view, &mut words);
         structures = state_hash(&words) as u32;
     }
+    let mut levels = Vec::new();
+    // Members of a unit are listed one after the other.
+    for unit in entities
+        .chunk_by(|a, b| a.unit == b.unit)
+        .map(|e| e[0].unit)
+    {
+        let owner = world.units()[usize::from(unit.0)].owner;
+        let level = world.level_of(unit);
+        let ours = view.is_none_or(|v| v.player() == owner);
+        let further = if ours { world.way_to_next(unit) } else { 0 };
+        if level > 0 {
+            levels.push(i32::from(unit.0) | i32::from(level) << 16 | i32::from(further) << 24);
+        }
+    }
     out.clear();
     out.extend([
         SNAPSHOT_VERSION,
@@ -90,6 +108,7 @@ pub fn write_snapshot(
         events.len() as i32,
         structures as i32,
         view.map_or(0, |v| world.lost(v.player()).count()) as i32,
+        (levels.len() / LEVEL_WORDS) as i32,
     ]);
     out.extend(entities.iter().map(|e| e.id.0 as i32));
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
@@ -147,6 +166,7 @@ pub fn write_snapshot(
             known.last as i32,
         ]);
     }
+    out.extend(levels);
 }
 
 const NO_WEAPON: u8 = 255;
@@ -618,6 +638,34 @@ mod tests {
         assert_eq!(first[0] & 0xff, 1);
         assert_eq!(first[0] >> 16, i32::from(hit));
         assert_eq!(first[1..4], [7, by.0 as i32, from.x.raw()]);
+    }
+
+    #[test]
+    fn it_ends_with_what_units_have_learned_as_far_as_the_player_can_tell() {
+        use crate::testing::battle::*;
+        let mut w = school();
+        let mine = spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        spawn(&mut w, 0, "truck", [6_000, 3_000]);
+        let theirs = spawn(&mut w, 1, "tank", [3_000, 6_000]);
+        let hidden = spawn(&mut w, 1, "tank", [3_000, 12_500]);
+        let levels = |w: &World, view: Option<&View>| {
+            let mut out = Vec::new();
+            write_snapshot(w, view, &[], &mut out);
+            let all = out.split_off(out.len() - out[7] as usize);
+            let marks = out[6] as usize * MARK_WORDS;
+            assert_eq!(out.len(), HEADER_WORDS + out[2] as usize * COLUMNS + marks);
+            all.iter()
+                .map(|w| (w & 0xffff, w >> 16 & 255, w >> 24))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(levels(&w, None), []);
+        w.season(mine, 140);
+        w.season(theirs, 140);
+        w.season(hidden, 1_000);
+        w.raise_fog();
+        assert_eq!(levels(&w, None), [(0, 1, 40), (2, 1, 40), (3, 2, 100)]);
+        let ours = View::new(PlayerId(0), &w);
+        assert_eq!(levels(&w, Some(&ours)), [(0, 1, 40), (2, 1, 0)]);
     }
 
     #[test]

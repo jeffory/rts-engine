@@ -5,6 +5,7 @@ import { joinData } from "./sim/module.ts";
 export const TEST_FILES = {
   units: JSON.stringify({
     sappers: {
+      learns: true,
       about: "Digs and builds.",
       members: 3,
       movement: "foot",
@@ -21,6 +22,7 @@ export const TEST_FILES = {
       weapons: [["rifle", 3]],
     },
     squad: {
+      learns: true,
       can_garrison: true,
       members: 3,
       movement: "foot",
@@ -35,6 +37,7 @@ export const TEST_FILES = {
       weapons: [["rifle", 3]],
     },
     weapon_team: {
+      learns: true,
       members: 2,
       movement: "foot",
       speed_cm_s: 400,
@@ -64,6 +67,7 @@ export const TEST_FILES = {
       uses_cover: true,
     },
     truck: {
+      learns: true,
       members: 1,
       movement: "wheels",
       steers: true,
@@ -123,6 +127,13 @@ export const TEST_FILES = {
       blast: { radius_cm: 400, crater_radius_cm: 200, crater_depth_cm: 60, cover_percent: 50 },
       lob: { shell_cm_s: 3000, scatter_cm: 100 },
     },
+  }),
+  experience: JSON.stringify({
+    lull_s: 5,
+    levels: [
+      { name: "Trained", after_s: 10, hit_percent: 120 },
+      { name: "Master", after_s: 20, hit_percent: 140 },
+    ],
   }),
   movement: JSON.stringify({
     foot: {

@@ -15,6 +15,7 @@ pub mod cover;
 pub mod crowd;
 pub mod data;
 pub mod effect;
+pub mod experience;
 pub mod flow;
 pub mod fx;
 pub mod hash;
