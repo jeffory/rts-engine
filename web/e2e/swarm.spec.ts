@@ -365,8 +365,9 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
       breaker,
     );
   const seen = new Set<string>();
-  for (let i = 0; i < 150 && hardest < whole / 5; i++) {
-    await step(page, 0.2);
+  // After a step of more than three ticks the page leaves out the blows at its beginning.
+  for (let i = 0; i < 200 && hardest < whole / 5; i++) {
+    await step(page, 0.15);
     seen.add(await doing());
     const now = (await tank()) ?? last;
     hardest = Math.max(hardest, last - now);
