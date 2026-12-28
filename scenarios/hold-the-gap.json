@@ -2,7 +2,7 @@
   "name": "hold-the-gap",
   "briefing": "Hold the post. The enemy comes from the north, through the gap.",
   "seed": 1,
-  "seeds": 20,
+  "seeds": 40,
   "pass_percent": [
     70,
     100

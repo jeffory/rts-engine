@@ -1,6 +1,7 @@
 {
   "name": "gap-held",
   "like": "hold-the-gap",
+  "seeds": 20,
   "pass_percent": [
     60,
     100
