@@ -147,6 +147,9 @@ export class View {
     this.structures = new StructureView(
       ...([this.ground, structures, wood, soil, this.things, rooms, this.moving] as const),
     );
+    this.moving.onLanding = (x, z, wide) => {
+      if (this.sees(x, z)) this.effects.dust(x, z, wide);
+    };
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
     this.units.emergesAt = (x, z, tall) => {

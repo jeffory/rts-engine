@@ -15,7 +15,7 @@ import { MatchNews } from "./news.ts";
 import { PointNames } from "./point-names.ts";
 import { Purse } from "./purse.ts";
 import { Quarters } from "./quarters.ts";
-import { type PointView, pointsOf, type Stand, schoolOf, standOf } from "./stand.ts";
+import { type PointView, pointsOf, type Stand, schoolOf, standOf, tasksOf } from "./stand.ts";
 
 /** An enemy building this close to their base is the base, and needs no sign. */
 const NEAR_M = 12;
@@ -84,6 +84,7 @@ export class MatchSight {
     this.stand = stand;
     this.points = stand ? pointsOf(stand, PLAYER) : [];
     player.stand = stand;
+    view.moving.tasks = stand ? tasksOf(stand, all) : new Map();
     this.#purse.update(stand, sim.info ? ownKinds(sim.info) : []);
     this.#names.show(this.points);
     this.quarters.update(stand, sim.info, all);

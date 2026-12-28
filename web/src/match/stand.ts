@@ -1,7 +1,9 @@
 /** A match as the player sees it: what the data says about it, and how it stands now. */
 
+import type { Task } from "../render/building-work.ts";
 import type { Ledger, PointState, School } from "../sim/ledger.ts";
 import type { BattleInfo, Course, Match, MatchSide } from "../sim/module.ts";
+import type { Structure } from "../sim/structures.ts";
 import { clock } from "../words.ts";
 
 export interface Stand {
@@ -88,6 +90,20 @@ export const priceOf = ({ ours }: Stand, structure: number): number | undefined 
 /** What a kind of building trains. */
 export const coursesOf = ({ ours }: Stand, structure: number): readonly Course[] =>
   ours.trains.find((school) => school.structure === structure)?.units ?? [];
+
+/** What goes on in our buildings, for what moves in them. */
+export function tasksOf(
+  stand: Stand,
+  all: readonly Pick<Structure, "id" | "kind">[],
+): Map<number, Task> {
+  const tasks = new Map<number, Task>();
+  for (const { structure, queue, done } of stand.ledger.schools) {
+    const kind = all.find(({ id }) => id === structure)?.kind;
+    const course = coursesOf(stand, kind ?? -1).find(({ unit }) => unit === queue[0]);
+    if (course) tasks.set(structure, { busy: true, left: course.seconds - done, broken: false });
+  }
+  return tasks;
+}
 
 /** What a building trains now, and where it sends them. */
 export const schoolOf = ({ ledger }: Stand, id: number): School | undefined =>

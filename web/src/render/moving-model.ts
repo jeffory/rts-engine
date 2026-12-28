@@ -26,6 +26,16 @@ export interface Earth {
   drape(geometry: THREE.BufferGeometry, grown: number, lie: Lie, ground: Ground, spot: Spot): void;
 }
 
+/** Something big hits the ground while it comes down. */
+export interface Landing {
+  /** How far everything is by then, from 0 to 1. */
+  ruined: number;
+  /** Where that is, seen from its middle, and how wide the dust is. */
+  x: number;
+  z: number;
+  wide: number;
+}
+
 export interface MovingModel {
   readonly geometry: THREE.BufferGeometry;
   readonly bones: number;
@@ -39,11 +49,12 @@ export interface MovingModel {
   pose(
     out: Float32Array,
     stage: Stage,
-    work: Pick<Work, "seconds" | "worked" | "lift">,
+    work: Pick<Work, "seconds" | "worked" | "turned" | "lift">,
     at?: number,
   ): void;
   /** How it lies on uneven ground. */
   lieOn(ground: Ground, spot?: Spot): Lie;
   /** The earth around it, if it lifts any. */
   readonly earth?: Earth;
+  readonly lands?: readonly Landing[];
 }

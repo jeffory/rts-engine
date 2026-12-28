@@ -10,6 +10,7 @@ import type { TerrainField } from "../terrain/field.ts";
 import { type BroodKind, BroodModel } from "./brood-model.ts";
 import { type Goal, Life } from "./building-life.ts";
 import { BROKEN, IDLE, type Task, Work } from "./building-work.ts";
+import { type GuildKind, GuildModel } from "./guild-model.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { movingMaterial, movingShadow } from "./moving-material.ts";
 import type { Lie, MovingModel, Shapes, Spot } from "./moving-model.ts";
@@ -18,13 +19,13 @@ import { shaded } from "./shaded.ts";
 import { Skeletons } from "./unit-material.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
-const FILES = import.meta.glob<string>("../models/brood.glb", {
+const FILES = import.meta.glob<string>(["../models/brood.glb", "../models/guild.glb"], {
   query: "?url",
   import: "default",
   eager: true,
 });
 
-export type MovingKind = BroodKind;
+export type MovingKind = BroodKind | GuildKind;
 export const isMoving = (name: string): name is MovingKind => name in KINDS;
 
 interface Look {
@@ -43,12 +44,28 @@ interface Look {
 
 /** The teeth of a bed are so thin that one sees their backs. */
 const BROOD = { file: "brood", mesh: "rib", backs: [0.45, 0] } as const;
+const GUILD = { file: "guild", mesh: "house", backs: [0.32, 0.32] } as const;
 const KINDS: Readonly<Record<MovingKind, Look>> = {
   hive: { ...BROOD, make: (shapeOf) => new BroodModel("hive", shapeOf), most: 24, reach_m: 30 },
   nest: {
     ...BROOD,
     make: (shapeOf) => new BroodModel("nest", shapeOf),
     ...{ most: 128, reach_m: 14, turned: true },
+  },
+  headquarters: {
+    ...GUILD,
+    make: (shapeOf) => new GuildModel("headquarters", shapeOf),
+    ...{ most: 24, reach_m: 24 },
+  },
+  shift_house: {
+    ...GUILD,
+    make: (shapeOf) => new GuildModel("shift_house", shapeOf),
+    ...{ most: 48, reach_m: 14 },
+  },
+  conversion_yard: {
+    ...GUILD,
+    make: (shapeOf) => new GuildModel("conversion_yard", shapeOf),
+    ...{ most: 48, reach_m: 18 },
   },
 };
 const MOST_WRECKS = 24;
@@ -93,6 +110,8 @@ const RUNS_FROM = 35;
 export class MovingBuildings {
   /** What goes on in the player's own. */
   tasks: ReadonlyMap<number, Task> = new Map();
+  /** Hears when something big hits the ground. */
+  onLanding: ((x: number, z: number, wide: number) => void) | undefined;
 
   readonly object = new THREE.Group();
   readonly ready: Promise<unknown>;
@@ -193,7 +212,10 @@ export class MovingBuildings {
       wreck = standing;
     }
     if (this.#kinds.size === 0) return;
-    wreck ??= this.#raise(kind, { ...spot, id: 0, owner: 0 });
+    if (!wreck) {
+      wreck = this.#raise(kind, { ...spot, id: 0, owner: 0 });
+      wreck.life.settle(wreck.goal);
+    }
     wreck.goal = { grown: 1, health: 0, ruined: true };
     this.#wrecks.push(wreck);
     if (this.#wrecks.length > MOST_WRECKS) this.#drop(this.#wrecks.shift());
@@ -215,7 +237,11 @@ export class MovingBuildings {
     for (const { mesh } of this.#kinds.values()) mesh.count = 0;
     for (const building of this.#all()) {
       const { id, kind, life, work, goal, owner, place } = building;
-      if (!life.still) life.advance(goal, seconds);
+      if (!life.still) {
+        const before = life.stage.ruined;
+        life.advance(goal, seconds);
+        if (life.stage.ruined > before) this.#land(building, before);
+      }
       work.advance(
         goal.ruined || goal.health < RUNS_FROM ? BROKEN : (this.tasks.get(id) ?? IDLE),
         seconds,
@@ -233,6 +259,14 @@ export class MovingBuildings {
     for (const { mesh, skeletons } of this.#kinds.values()) {
       uploadInstances(mesh);
       skeletons.upload(mesh.count);
+    }
+  }
+
+  #land({ kind, life, x, z, heading }: Building, before: number): void {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    for (const one of this.#kinds.get(kind)?.model.lands ?? []) {
+      if (before >= one.ruined || life.stage.ruined < one.ruined) continue;
+      this.onLanding?.(x + cos * one.x - sin * one.z, z + sin * one.x + cos * one.z, one.wide);
     }
   }
 
@@ -293,7 +327,7 @@ export class MovingBuildings {
       this.object.add(earth);
     }
     const [life, work] = [new Life(model.plan, id), new Work()];
-    const goal = { grown: 0, health: 100, ruined: false };
+    const goal = { grown: 1, health: 100, ruined: false };
     const rest = { life, work, goal, place, lie, earth, laid: -1, finished: false };
     return { ...spot, id, kind, owner, ...rest };
   }

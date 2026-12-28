@@ -39,6 +39,15 @@ test("the machines get going and come to a stop bit by bit", () => {
   expect(work.pace).toBe(0);
 });
 
+test("some things always turn, until it is badly damaged", () => {
+  const work = new Work();
+  pass(work, IDLE, 5);
+  expect(work.turned).toBeCloseTo(5);
+  pass(work, { ...IDLE, broken: true }, 8);
+  expect(work.turned).toBeGreaterThan(5.4);
+  expect(work.turned).toBeLessThan(6);
+});
+
 test("nothing runs in one that is badly damaged, and nothing jumps when it stops", () => {
   const work = new Work();
   pass(work, training(9), 0.8);

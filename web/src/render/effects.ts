@@ -378,6 +378,12 @@ export class Effects {
     const size = Math.max(1, wide / 9);
     // Above what is left of a big one, which would hide all but a slice of the flash.
     this.#blast(x, z, 3.2 * size, true, 3 * (size - 1));
+    this.dust(x, z, Math.max(9, wide));
+  }
+
+  /** Something so wide has come down there. */
+  dust(x: number, z: number, wide: number): void {
+    const size = wide / 9;
     for (let i = 0; i < 26 * size ** 2; i++) {
       const [angle, out] = [Math.random() * 2 * Math.PI, 1 + 3.5 * size * Math.random()];
       const [atX, atZ] = [x + Math.cos(angle) * out, z + Math.sin(angle) * out];

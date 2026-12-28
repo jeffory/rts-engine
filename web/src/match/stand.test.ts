@@ -10,6 +10,7 @@ import {
   schoolOf,
   secondsUntil,
   standOf,
+  tasksOf,
   waitFor,
   whyNoTraining,
 } from "./stand.ts";
@@ -51,6 +52,18 @@ const ledger: Ledger = {
   schools: [{ structure: 31, queue: [0], done: 5, rally: undefined }],
 };
 const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger };
+
+test("a building is busy while somebody is trained there", () => {
+  const all = [
+    { id: 31, kind: 7 },
+    { id: 32, kind: 7 },
+  ];
+  expect([...tasksOf(stand, all)]).toEqual([[31, { busy: true, left: 15, broken: false }]]);
+  const idle = { ...ledger, schools: [{ structure: 31, queue: [], done: 0, rally: undefined }] };
+  expect(tasksOf({ ...stand, ledger: idle }, all).size).toBe(0);
+  // It has just been destroyed.
+  expect(tasksOf(stand, []).size).toBe(0);
+});
 
 test("only a match that somebody plays has something to show", () => {
   expect(standOf({ skirmish: null }, { ledger }, 0)).toBeUndefined();

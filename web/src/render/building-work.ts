@@ -24,6 +24,9 @@ export class Work {
   /** Seconds that the machines have run, and how fast they do now: from 0 to 1. */
   worked = 0;
   pace = 0;
+  /** Seconds that it has not been broken, for what always turns. */
+  turned = 0;
+  #turns = 1;
   /** Where the cage is: 1 is up, and 0 is out of sight. */
   lift = 1;
   /** Since the last one came out. */
@@ -39,6 +42,8 @@ export class Work {
     this.#since += seconds;
     this.pace = toward(this.pace, task.busy && !task.broken ? 1 : 0, EASES * seconds);
     this.worked += this.pace * seconds;
+    this.#turns = toward(this.#turns, task.broken ? 0 : 1, EASES * seconds);
+    this.turned += this.#turns * seconds;
     if (task.broken) return;
     // It is up in time for whoever comes next, and then goes down for the one after.
     const fetches = task.busy && task.left > LIFTS_SECONDS + 0.3 && this.#since > STAYS_SECONDS;
