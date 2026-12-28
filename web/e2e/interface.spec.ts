@@ -270,12 +270,17 @@ test("orders can be clicked, and the keyboard stays with the battle", async ({ p
   const [unit = -1] = await own(page, "rifle_squad");
   await select(page, [unit]);
   const order = (name: string) => page.getByRole("button", { name });
+  // Some of them take cover a few metres away, and who that is depends on where
+  // they stand. So it is the middle of the whole squad that has to be right.
   const target = async () => {
     const [route] = await page.evaluate(
       async (unit) => (await window.rts?.routes([unit])) ?? [],
       unit,
     );
-    return route?.points.at(-1);
+    if (!route?.points.length) return undefined;
+    expect(route.places).toHaveLength(8);
+    const middle = (axis: 0 | 1) => route.places.reduce((sum, at) => sum + at[axis], 0) / 8;
+    return [middle(0), middle(1)];
   };
   for (const name of ["Move", "Attack-move"]) {
     const button = order(name === "Move" ? "Move" : name).first();
