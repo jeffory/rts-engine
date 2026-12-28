@@ -37,6 +37,8 @@ struct Played {
 
 /// When it looks how large the sides are, in minutes.
 const LOOKS_AT: [u32; 4] = [5, 9, 13, 17];
+/// Comes before the kind of unit that somebody trains and no other.
+const ONLY: &str = "only=";
 /// Whoever is this close to a base attacks it.
 const AT_BASE_M: i32 = 40;
 /// Whatever is not over by then has no end.
@@ -78,17 +80,28 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
     let mut people = Vec::new();
     for (side, name) in def.sides.iter_mut().zip(names) {
         let (who, name) = match name.map(|name| name.split_once(':').unwrap_or((name, ""))) {
-            Some((who @ ("nobody" | "person" | "careless"), name)) => (who, name),
+            Some((who @ ("nobody" | "person" | "careless" | "reader"), name)) => (who, name),
+            Some((who, name)) if who.starts_with(ONLY) => (who, name),
             other => ("", other.map_or("", |(name, _)| name)),
         };
         side.computer = who.is_empty();
+        if !name.is_empty() {
+            name.clone_into(&mut side.side);
+        }
         match who {
             "person" => people.push(StandIn::new(side.player)),
             "careless" => people.push(StandIn::careless(side.player)),
+            "reader" => people.push(StandIn::reader(side.player, &data)),
+            only if only.starts_with(ONLY) => {
+                let kind = &only[ONLY.len()..];
+                let trains = data.side(&side.side);
+                let unit = data
+                    .find_unit(kind)
+                    .filter(|&unit| trains.is_some_and(|trains| trains.has(unit)))
+                    .ok_or(format!("{} cannot train any {kind}", side.side))?;
+                people.push(StandIn::only(side.player, unit));
+            }
             _ => {}
-        }
-        if !name.is_empty() {
-            name.clone_into(&mut side.side);
         }
     }
     let (next, all) = (AtomicUsize::new(0), Mutex::new(Vec::new()));

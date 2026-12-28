@@ -67,3 +67,21 @@ fn mistakes_are_explained_on_stderr() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("no-such-file.json"));
     assert_eq!(cli(&["dance"]).status.code(), Some(2));
 }
+
+#[test]
+fn who_trains_one_kind_has_to_be_able_to() {
+    let play = |who: &str| {
+        let sides = format!("{who},swarm");
+        let options = ["--seeds", "1", "--minutes", "1", "--sides", &sides];
+        cli(&[&["play", "scenarios/match-swarm.json"], &options[..]].concat())
+    };
+    for (who, says) in [
+        ("only=nobody_at_all:guild", "nobody_at_all"),
+        ("only=rifle_squad:guild", "rifle_squad"),
+    ] {
+        let output = play(who);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains(says));
+    }
+    assert_ne!(play("only=hand_squad:guild").status.code(), Some(2));
+}

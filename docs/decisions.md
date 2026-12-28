@@ -2472,6 +2472,10 @@ This is a first version. The numbers were found by letting the computer play, an
 
 **What the stand-in does matters as much as the prices.** With the Regulars, there are 29 points between attacks of 9 and of 14 units, and with the swarm as many again. So the table says that the match is open, and not how often a certain person will win.
 
+**A second stand-in reads the cards.** The one that is called person trains by a fixed list, whoever it is up against, so it cannot say how well a side does in the hands of somebody who chooses. `--sides reader:guild,swarm` uses only what the page tells a player. For each enemy that it has seen, it wants one unit of the kind that their card names first under "Stopped by". It passes over a kind whose own card says "Beware of" that enemy. If all of them are warned, it takes the first. If none of those it has seen is alive any more, it expects more of the same. It trains a second unit that builds once all its queues are full and there is still enough left for the next building. The first stand-in stays as it is, so that the old numbers can be compared.
+
+**Somebody who trains only one kind shows whether the others are needed.** `--sides only=hand_squad:guild,swarm` trains nothing else, and builds only what trains it. If that wins nearly every match, the unit is too good, however even the other numbers are.
+
 **How a match goes.** The first attack reaches a base after two and a half minutes at the earliest. The Regulars have about 50 people in minute 5 and 70 to 90 in minutes 9 to 13, with two to five vehicles. The swarm has about 170 in minute 5, and between 25 and 85 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
 
 **What made the difference:**

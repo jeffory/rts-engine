@@ -2,6 +2,7 @@
 //! they build: it trains everywhere without a pause, and puts one building beside
 //! each point that it holds.
 
+use super::reader::Taste;
 use super::{COMPANY, Look, StandIn};
 use sim::TICK_RATE;
 use sim::armour::Side;
@@ -102,17 +103,18 @@ impl StandIn {
             !data.unit(unit).can_build && common.iter().all(|course| course.unit != unit)
         };
         let withstands = |id: &&UnitId| {
-            let armour = data
-                .unit(world.units()[usize::from(id.0)].kind)
-                .armour
-                .at(Side::Front);
+            let kind = data.unit(world.units()[usize::from(id.0)].kind);
+            let armour = kind.armour.at(Side::Front);
             let mut weapons = common
                 .iter()
                 .flat_map(|course| &data.unit(course.unit).weapons);
-            weapons.all(|&weapon| data.weapon(weapon).effect_on(armour) == 0)
+            kind.steers && weapons.all(|&weapon| data.weapon(weapon).effect_on(armour) == 0)
         };
-        let hard = self.vehicles.iter().filter(withstands).count();
+        let hard = look.about(&self.seen).filter(withstands).count();
         let is_due = |unit: UnitKindId| {
+            if let Taste::Only(only) = self.taste {
+                return unit == only;
+            }
             let same = look.mine.iter().filter(|other| other.kind == unit).count();
             let coming = queues.iter().filter(|&&queued| queued == unit).count();
             let next = same + coming + 1;
@@ -139,6 +141,7 @@ impl StandIn {
                     queued(s) < QUEUED
                         && !(wants_builder && s.id == camp.main)
                         && (!special || is_due(course.unit))
+                        && self.taste.allows(course.unit)
                 };
                 let kept = if builder || special { 0 } else { saved };
                 if !wanted || purse < course.supplies + kept {

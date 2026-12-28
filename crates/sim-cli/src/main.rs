@@ -24,8 +24,11 @@ const USAGE: &str = "usage:
                                     or leaves one alone if that is called nobody,
                                     for an hour at most. person is a simple script
                                     for the side of the scenario, whichever that is,
-                                    careless one that sends everybody off alone, and
-                                    person:guild one for that side
+                                    careless one that sends everybody off alone,
+                                    reader one that trains what the cards call good
+                                    against those it has seen, only=hand_squad one
+                                    that trains nothing else, and person:guild one
+                                    for that side
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {

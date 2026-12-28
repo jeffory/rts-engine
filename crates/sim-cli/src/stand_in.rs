@@ -7,10 +7,13 @@
 //! back, throws anything on an order or picks a target.
 
 mod crew;
+mod reader;
 mod settler;
 
+use reader::Taste;
 use sim::TICK_RATE;
 use sim::command::{Action, PlayerId, UnitId};
+use sim::data::{GameData, UnitKindId};
 use sim::fx::{Fx, Vec2};
 use sim::sides::Side;
 use sim::structure::{StructureId, StructureKindId};
@@ -50,13 +53,15 @@ pub struct StandIn {
     /// they were sent last.
     striking: bool,
     heads_for: Option<Vec2>,
-    /// The enemy's vehicles that it has seen and that are still about.
-    vehicles: BTreeSet<UnitId>,
+    /// The enemies that it has ever seen.
+    seen: BTreeSet<UnitId>,
     built: usize,
     /// How many it has trained in each building.
     trained: BTreeMap<StructureId, usize>,
     /// It sends everybody off alone, as soon as they are there.
     careless: bool,
+    /// How it chooses whom to train.
+    taste: Taste,
 }
 
 /// What it sees when it looks at everything.
@@ -107,15 +112,27 @@ impl Look<'_> {
         self.camp.base + self.ahead.right() * right + self.ahead * front
     }
 
-    /// The enemy's vehicles that it sees now.
-    fn vehicles(&self) -> impl Iterator<Item = UnitId> {
+    /// Those of the enemy that it sees now.
+    fn enemies(&self) -> impl Iterator<Item = UnitId> {
         let world = self.world;
-        let theirs = move |id: UnitId| {
-            let unit = &world.units()[usize::from(id.0)];
-            unit.owner == self.enemy.player && world.data().unit(unit.kind).steers
-        };
+        let theirs = move |id: UnitId| world.units()[usize::from(id.0)].owner == self.enemy.player;
         let seen = move |e: &&Entity| theirs(e.unit) && world.is_seen(self.camp.player, e);
         world.entities().iter().filter(seen).map(|e| e.unit)
+    }
+
+    /// Those of them who are still alive.
+    fn about<'a>(&'a self, them: &'a BTreeSet<UnitId>) -> impl Iterator<Item = &'a UnitId> {
+        them.iter().filter(|id| self.at.contains_key(id))
+    }
+
+    /// What it can build to train somebody in, the cheapest first.
+    fn schools_by_price(&self) -> Vec<(StructureKindId, i32)> {
+        let kinds = self.side.builds().iter().copied();
+        let mut kinds: Vec<(StructureKindId, i32)> = kinds
+            .filter(|&(kind, _)| !self.side.trained_in(kind).is_empty())
+            .collect();
+        kinds.sort_by_key(|&(_, price)| price);
+        kinds
     }
 
     /// Whether its builders turn into what they build.
@@ -133,10 +150,27 @@ impl StandIn {
             army: BTreeSet::new(),
             striking: false,
             heads_for: None,
-            vehicles: BTreeSet::new(),
+            seen: BTreeSet::new(),
             built: 0,
             trained: BTreeMap::new(),
             careless: false,
+            taste: Taste::Turns,
+        }
+    }
+
+    /// Somebody who looks up on the cards what is good against those they have seen.
+    pub fn reader(player: PlayerId, data: &GameData) -> StandIn {
+        StandIn {
+            taste: Taste::cards(data),
+            ..StandIn::new(player)
+        }
+    }
+
+    /// Somebody who never trains anything but this, whoever the enemy is.
+    pub fn only(player: PlayerId, unit: UnitKindId) -> StandIn {
+        StandIn {
+            taste: Taste::Only(unit),
+            ..StandIn::new(player)
         }
     }
 
@@ -162,12 +196,13 @@ impl StandIn {
             return out;
         }
         if let Some(look) = Look::new(world, self.player) {
-            self.vehicles.extend(look.vehicles());
-            self.vehicles.retain(|id| look.at.contains_key(id));
+            self.seen.extend(look.enemies());
             if look.settles() {
                 self.settle(&look, &mut out);
-            } else {
+            } else if matches!(self.taste, Taste::Turns) {
                 self.build_up(&look, &mut out);
+            } else {
+                self.answer(&look, &mut out);
             }
             if self.careless {
                 send_each(&look, &mut out);
@@ -180,24 +215,12 @@ impl StandIn {
         out
     }
 
-    /// Trains and builds for a side whose builders stay who they are.
-    fn build_up(&mut self, look: &Look, out: &mut Vec<Action>) {
+    /// Somebody goes on with what nobody works on any more.
+    fn resume(&self, look: &Look, out: &mut Vec<Action>) {
         let &Look {
-            world,
-            now,
-            camp,
-            side,
-            enemy,
-            ref mine,
-            ..
+            world, ref mine, ..
         } = look;
         let data = world.data();
-        let mut purse = camp.supplies();
-        let kinds = side.builds().iter().copied();
-        let mut kinds: Vec<(StructureKindId, i32)> = kinds
-            .filter(|&(kind, _)| !side.trained_in(kind).is_empty())
-            .collect();
-        kinds.sort_by_key(|&(_, price)| price);
         let works_on = |id: StructureId| {
             let mut orders = mine.iter().flat_map(|u| &u.orders);
             orders.any(
@@ -216,6 +239,23 @@ impl StandIn {
                 });
             }
         }
+    }
+
+    /// Trains and builds for a side whose builders stay who they are.
+    fn build_up(&mut self, look: &Look, out: &mut Vec<Action>) {
+        let &Look {
+            world,
+            now,
+            camp,
+            side,
+            enemy,
+            ref mine,
+            ..
+        } = look;
+        let data = world.data();
+        let mut purse = camp.supplies();
+        let kinds = look.schools_by_price();
+        self.resume(look, out);
 
         // Training, one kind after the other.
         let mut saved = 0;
@@ -509,6 +549,133 @@ mod tests {
         };
         assert!(places.len() > 6, "{places:?}");
         assert!(places.iter().any(|a| near(&a)), "{places:?}");
+    }
+
+    /// Two enemies in front of the base, where whoever sets out sees them.
+    fn two_of(kind: &str) -> String {
+        let two = [12_800, 13_800]
+            .map(|x| format!(r#"{{ "player": 1, "kind": "{kind}", "at_cm": [{x}, 12000] }}"#));
+        format!(r#""units": [{}]"#, two.join(","))
+    }
+
+    /// The kinds that it has told its buildings to train, apart from builders.
+    fn trained(session: &mut Session, person: &mut StandIn, seconds: u32) -> Vec<String> {
+        let mut all = Vec::new();
+        for _ in 0..seconds * TICK_RATE as u32 {
+            for action in person.orders(session.world()) {
+                if let Action::Train { kind, .. } = &action {
+                    all.push(kind.clone());
+                }
+                let command = Command {
+                    tick: session.world().tick(),
+                    player: ME,
+                    action,
+                };
+                session.submit(command).unwrap();
+            }
+            session.step();
+        }
+        let data = session.world().data();
+        all.retain(|kind| !data.unit(data.find_unit(kind).unwrap()).can_build);
+        all
+    }
+
+    /// Whom it trains for as long as it has seen nobody but two of these.
+    fn answers_to(kind: &str, scenario: &str) -> Vec<String> {
+        let mut s = alone_as(scenario, &two_of(kind), Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        let mut all = Vec::new();
+        for _ in 0..120 {
+            let world = s.world();
+            let is_it = |id: &UnitId| {
+                let unit = world.units()[usize::from(id.0)].kind;
+                world.data().unit(unit).name == kind
+            };
+            if !reader.seen.iter().all(is_it) {
+                break;
+            }
+            let has_seen = !reader.seen.is_empty();
+            let trained = trained(&mut s, &mut reader, 4);
+            all.extend(trained.into_iter().filter(|_| has_seen));
+        }
+        assert!(all.len() > 4, "{all:?}");
+        all
+    }
+
+    #[test]
+    fn a_reader_trains_what_the_card_of_those_it_has_seen_names_first() {
+        let all = answers_to("rifle_squad", "match-regulars");
+        assert!(all.iter().all(|kind| kind == "hand_squad"), "{all:?}");
+    }
+
+    #[test]
+    fn a_reader_leaves_out_whoever_has_to_beware_of_them() {
+        // The card of the guns names hands first, and that of the hands warns of guns.
+        let all = answers_to("machine_gun_squad", "match-regulars");
+        assert!(all.iter().all(|kind| kind == "driller_team"), "{all:?}");
+        // Packs are a danger to all but roadheaders, and hands are the best until there
+        // is a yard for those.
+        let all = answers_to("carver_pack", "match-swarm");
+        let yard = all.iter().position(|kind| kind == "roadheader").unwrap();
+        assert!(yard > 2, "{all:?}");
+        let either = |kind: &String| kind == "hand_squad" || kind == "roadheader";
+        assert!(all.iter().all(either), "{all:?}");
+    }
+
+    #[test]
+    fn a_reader_knows_nothing_of_those_it_has_not_seen() {
+        let far = r#""units": [{ "player": 1, "kind": "heavy_vehicle", "at_cm": [15000, 1500] }]"#;
+        let mut all = [far, NOBODY].map(|units| {
+            let s = alone_as("match-swarm", units, Some("guild"));
+            let reader = StandIn::reader(ME, s.world().data());
+            (s, reader)
+        });
+        let mut looks = 0;
+        while all[0].1.seen.is_empty() {
+            let trained = all.each_mut().map(|(s, reader)| trained(s, reader, 4));
+            if all[0].1.seen.is_empty() {
+                assert_eq!(trained[0], trained[1]);
+                looks += 1;
+            }
+        }
+        assert!(looks > 10, "{looks}");
+    }
+
+    #[test]
+    fn a_reader_takes_a_second_builder_for_what_the_first_cannot_spend() {
+        let most_at_once = |mut who: StandIn| {
+            let mut s = alone_as("match-swarm", NOBODY, Some("guild"));
+            let mut most = 0;
+            for _ in 0..60 {
+                play(&mut s, &mut who, 2);
+                let sites = s.world().structures().iter();
+                most = most.max(sites.filter(|b| b.owner == ME && !b.finished).count());
+            }
+            most
+        };
+        let s = alone("match-swarm");
+        assert_eq!(most_at_once(StandIn::reader(ME, s.world().data())), 2);
+        assert_eq!(most_at_once(StandIn::new(ME)), 1);
+    }
+
+    #[test]
+    fn somebody_who_trains_one_kind_builds_only_what_trains_it() {
+        for (kind, builds) in [
+            ("hand_squad", "shift_house"),
+            ("roadheader", "conversion_yard"),
+        ] {
+            let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
+            let only = s.world().data().find_unit(kind).unwrap();
+            let mut person = StandIn::only(ME, only);
+            let trained = trained(&mut s, &mut person, 400);
+            assert!(!trained.is_empty());
+            assert!(trained.iter().all(|one| one == kind), "{trained:?}");
+            let built = built(s.world());
+            assert!(
+                !built.is_empty() && built.iter().all(|&one| one == builds),
+                "{built:?}"
+            );
+        }
     }
 
     #[test]
