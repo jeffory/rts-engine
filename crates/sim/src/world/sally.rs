@@ -522,6 +522,19 @@ mod tests {
     }
 
     #[test]
+    fn it_goes_for_whoever_shoots_from_inside_a_building() {
+        let mut w = wild();
+        // It faces the pack.
+        let id = hut(&mut w, [12_800, 24_500]);
+        let squad = spawn(&mut w, 0, "squad", [12_800, 25_000]);
+        assert!(enter(&mut w, 0, squad, id));
+        until(&mut w, 200, |w| w.is_all_inside(0, id));
+        let beasts = spawn(&mut w, 1, "beasts", PLACE);
+        until(&mut w, 600, |w| alive(w, squad) == 0);
+        until(&mut w, 400, |w| is_back(w, beasts, PLACE));
+    }
+
+    #[test]
     fn it_only_goes_for_those_whom_its_side_sees() {
         let short = (r#""charges_cm""#, r#""sees_cm": 2000, "charges_cm""#);
         let mut w = wild_on(Terrain::flat(256), &[short]);
