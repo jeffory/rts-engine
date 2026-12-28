@@ -2455,10 +2455,10 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 | Who plays | Wins against "Easier", 48 matches each | Median | Wins against "Normal" |
 | --- | --- | --- | --- |
-| The swarm, careless | 60% | 29.8 min | 19% of 48 |
-| The swarm, the stand-in | 92% | 5.1 min | 43% of 120 |
+| The swarm, careless | 60% | 29.8 min | 15% of 48 |
+| The swarm, the stand-in | 92% | 5.1 min | 43% of 240 |
 | The Regulars, careless | 58% | 8.8 min | 29% of 24 |
-| The Regulars, the stand-in | 100% | 5.3 min | 42% of 120 |
+| The Regulars, the stand-in | 100% | 5.3 min | 41% of 240 |
 | The swarm, and does nothing (24 matches) | the hive falls after 6:48 at the earliest | 7.9 min | |
 | The Regulars, and do nothing (24 matches) | the command post falls after 9:36 at the earliest | 15.9 min | |
 
@@ -2475,7 +2475,7 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in, now (120 matches) | 42% | 9.6 min, 6.5 to 14.5 |
+| The stand-in, now | 41% | 9.7 min, 6.5 to 15 |
 | The stand-in, before nests shot | 45% | 8.4 min, 5.6 to 12.7 |
 | The computer | 60% | 10.6 min, 5.3 to 14.9 |
 | The stand-in, since nests shoot (120 matches) | 47% | 9.1 min, 5.4 to 13.1 |
@@ -2489,7 +2489,7 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the swarm against the computer's Regulars | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in, now (120 matches) | 43% | 10.4 min, 6.5 to 15.5 |
+| The stand-in, now (240 matches) | 43% | 10.4 to 10.9 min, 6 to 15.5 |
 | The stand-in, before nests shot and the swarm learned (240 matches) | 55% | 8.8 min, 5.1 to 12.9 |
 | The stand-in, before there were breakers (240 matches) | 53% | 8.9 min, 5.1 to 12.9 |
 | The stand-in, before packs answered fire (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
@@ -2851,7 +2851,7 @@ With the data from before, all 68 hashes are the same.
 
 **It is data.** A side in `data/sides.json` can have `learns_together`: how much one unit can add, and what each level is called, needs and gives. The rules are in `crates/sim/src/world/together.rs`. The code knows no side by its name.
 
-**Two levels, after 400 and 1300 seconds of all units together.** With the stand-in the first one came after 4:16 in the middle (3:36 to 4:51 in most matches), and 4 matches in 100 were over before it. The second came after 9:15, in every other match. Whoever fights more gets there sooner, and whoever waits at home gets nothing.
+**Two levels, after 400 and 1300 seconds of all units together.** With the stand-in the first one came after 4:20 in the middle (3:30 to 4:50 in most matches), and 5 matches in 100 were over before it. The second came after 9:15, in every other match. Whoever fights more gets there sooner, and whoever waits at home gets nothing.
 
 **No unit adds more than 30 seconds.** Otherwise two packs in a fight without an end would be worth more than an army. Dying adds nothing. A pack that lives for 30 seconds is worth twice as much as one that dies after 15, so nobody gains by sending them away to die.
 
@@ -2868,11 +2868,11 @@ With the data from before, all 68 hashes are the same.
 | 10% and 20%, 26 | 85% | 7.9 min |
 | 10% and 20%, 28 | 73% | 10.3 min |
 | **10% and 20%, 30** | **52%** | **10.5 min** |
-| **The same with riflemen who close in, 120 other matches** | **43%** | **10.4 min** |
+| **The same with riflemen who close in, 240 other matches** | **43%** | **10.4 to 10.9 min** |
 
 If the swarm is still too hard for a person, a price of 29 is the first thing to try. One supply more or less was worth about ten matches in a hundred.
 
-**By the clock a pack lives no longer than before,** 10 seconds in fights in the middle. There are fewer of them (149 creatures after five minutes instead of 176), and they are tougher later on. What the player gets is that nothing is lost any more when a pack dies. Somebody who sends every pack off alone as soon as it is there won 19% of 48 matches with it, and 6% of the same ones without.
+**By the clock a pack lives no longer than before,** 10 seconds in fights in the middle. There are fewer of them (149 creatures after five minutes instead of 176), and they are tougher later on. What the player gets is that nothing is lost any more when a pack dies. Somebody who sends every pack off alone as soon as it is there won 19% of 48 matches with it, and 6% of the same ones without. Now that riflemen close in, it is 15%.
 
 **The computer's swarm learns the same way, and its plan was set again.** With packs at 30 and the plan from "Nests that shoot" it had become too weak. When it goes for the points in the middle counts for more than when it attacks, as the table shows. So the plan has two numbers for that now. It leaves the middle alone for 110 seconds, and attacks no base before 150, so there is time for a barracks. From then on it attacks every 90 seconds at the latest, instead of every 120.
 
@@ -2883,7 +2883,7 @@ If the swarm is still too hard for a person, a price of 29 is the first thing to
 | **In the middle from 110 s, attacks from 150 s and every 90 s** | **46%** | **10.7 min** |
 | In the middle from 120 s, attacks from 150 s and every 75 s, five nests | 65% | 10.8 min |
 | In the middle from 150 s, attacks every 75 s, five nests | 98% | 7.0 min |
-| **The plan that was taken, with riflemen who close in, 120 other matches** | **42%** | **9.6 min** |
+| **The plan that was taken, with riflemen who close in, 240 other matches** | **41%** | **9.7 min** |
 | The guild against it, with riflemen who close in | 60% | 6.1 min |
 
 **The player hears of it once and can look it up at any time.** A line above the minimap and a sound say that the swarm got a level, and what it gives. Beside the supplies stands how far it is to the next one. All creatures have the stripes that the Regulars have, and the card of a unit says in one sentence how the swarm learns.
