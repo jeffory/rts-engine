@@ -789,11 +789,13 @@ impl World {
         near * if aims { AIMS_AT_IT } else { 1 }
     }
 
-    /// Whether an enemy is so close to whom a unit guards that it may run at
-    /// him. Whoever guards nobody may always.
+    /// Whether an enemy is so close to whom a unit guards, or to its own place,
+    /// that it may run at him. Whoever has neither may always.
     pub(super) fn is_on_leash(&self, unit: UnitId, them: &Entity) -> bool {
         let ward = self.whom_guards(unit);
-        ward.is_none_or(|(_, at)| (them.pos - at).length() <= Fx::from_cm(LEASH_CM))
+        let ward = ward.map(|(_, at)| (at, Fx::from_cm(LEASH_CM)));
+        let from = ward.or_else(|| self.leash_of(unit));
+        from.is_none_or(|(at, leash)| (them.pos - at).length() <= leash)
     }
 
     /// The way for someone in their place beside another to look when there is no

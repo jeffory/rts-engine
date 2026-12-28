@@ -104,6 +104,8 @@ struct Own {
     /// How far the best of its weapons shoots.
     range: Fx,
     idle: bool,
+    /// It has gone for somebody without being told, and will come back.
+    alone: bool,
     fights: bool,
     builds: bool,
     takes: bool,
@@ -278,7 +280,8 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
             at: *leaders.get(&unit.id)?,
             heads: unit.members.len(),
             range: ranges.max().unwrap_or(Fx::ZERO),
-            idle: unit.orders.is_empty(),
+            idle: unit.orders.is_empty() && !world.acts_alone(unit.id),
+            alone: world.acts_alone(unit.id),
             fights: !kind.weapons.is_empty() && !kind.can_build,
             builds: kind.can_build,
             takes: kind.takes_points.0,
@@ -504,7 +507,8 @@ impl Commander {
                 continue;
             }
             for &id in &party.units {
-                if let Some((at, kind)) = now.own(id).filter(|u| u.idle).map(|u| (u.at, u.kind)) {
+                let free = now.own(id).filter(|u| u.idle || u.alone);
+                if let Some((at, kind)) = free.map(|u| (u.at, u.kind)) {
                     self.find_more(now, id, at, kind);
                 }
             }
@@ -1361,5 +1365,64 @@ mod tests {
                 action: Action::Stop { units: vec![] },
             },
         );
+    }
+
+    /// A pack at the first point, and somebody whom it has gone for by itself.
+    fn out_by_itself() -> (World, UnitId) {
+        let from = r#""health": 60,"#;
+        let to = r#""health": 30000,
+            "answers_fire": { "hears_cm": 3000, "goes_cm": 6000, "most": 3 },"#;
+        let mut w = scenario().build(&data_where(from, to), 1).unwrap();
+        let all: Vec<UnitId> = w.units().iter().map(|u| u.id).collect();
+        for unit in all {
+            w.kill(unit);
+        }
+        let point = w.skirmish().unwrap().points()[0].at;
+        let [x, z] = point.to_cm();
+        let beasts = crate::testing::battle::spawn(&mut w, 1, "beasts", [x, z]);
+        crate::testing::battle::spawn(&mut w, 0, "squad", [x, z + 4_500]);
+        crate::testing::battle::until(&mut w, 200, |w| {
+            let at = w.entities().iter().find(|e| e.unit == beasts).unwrap().pos;
+            w.acts_alone(beasts) && (at - point).length() > metres(12)
+        });
+        (w, beasts)
+    }
+
+    fn is_told(action: &Action, unit: UnitId) -> bool {
+        match action {
+            Action::Move { units, .. } | Action::Raze { units, .. } => units.contains(&unit),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn whoever_takes_a_point_may_go_for_somebody_and_come_back() {
+        let (mut w, beasts) = out_by_itself();
+        let mut them = commander(THEM);
+        them.errands.insert(beasts, Errand::Take(0));
+        while w.acts_alone(beasts) {
+            let sent = them.orders(&w);
+            assert!(!sent.iter().any(|a| is_told(a, beasts)), "{sent:?}");
+            w.step();
+            assert!(w.tick() < 1_000);
+        }
+        let point = w.skirmish().unwrap().points()[0].at;
+        assert!((muster(&w, THEM)[0].at - point).length() < metres(10));
+    }
+
+    #[test]
+    fn whoever_attacks_goes_on_and_not_back() {
+        let (w, beasts) = out_by_itself();
+        let mut them = commander(THEM);
+        them.errands.insert(beasts, Errand::Strike);
+        them.parties.push(Party {
+            units: vec![beasts],
+            heads: 6,
+            strike: 0,
+            waits: None,
+            there: None,
+        });
+        let sent = them.orders(&w);
+        assert!(sent.iter().any(|a| is_told(a, beasts)), "{sent:?}");
     }
 }

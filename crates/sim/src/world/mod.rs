@@ -36,6 +36,7 @@ mod repair;
 mod rests;
 mod room;
 mod route;
+mod sally;
 mod settling;
 mod skirmish;
 mod smoke;
@@ -93,6 +94,7 @@ use meeting::LetsPast;
 use orders::Spot;
 use patrol::Patrol;
 use raid::{Inroad, Raid};
+use sally::Sally;
 use smoke::Smoke;
 use tactics::Threat;
 use throws::Throws;
@@ -323,6 +325,7 @@ pub struct Unit {
     post: Vec2,
     front: Added<Front>,
     errand: Added<Errand>,
+    sally: Added<Sally>,
     /// Which way was ahead when it was sent there, or where the last enemy was
     /// since. Only those with a gun that can be rested on an edge need it.
     ahead: Added<Vec2>,
@@ -548,6 +551,7 @@ impl World {
             post: at,
             front: Added(None),
             errand: Added(None),
+            sally: Added(None),
             ahead: Added(None),
             suppression: 0,
             pinned: false,
@@ -693,6 +697,7 @@ impl World {
                     self.units[unit].front = Added(None);
                     self.units[unit].errand = Added(None);
                     self.units[unit].ahead = Added(None);
+                    self.hold(unit);
                 }
                 self.begin_orders(&units);
                 !units.is_empty()

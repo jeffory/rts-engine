@@ -160,11 +160,15 @@ pub(super) struct Harm {
     pub(super) alarms: Vec<(usize, usize, Vec2)>,
     /// Structure, and health it loses.
     blows: Vec<(StructureId, i32)>,
+    /// Structure shot at, and the unit that did it.
+    pub(super) hits: Vec<(StructureId, usize)>,
 }
 
 impl Harm {
-    pub(super) fn strike(&mut self, structure: StructureId, damage: i32) {
+    /// Nobody is there to be blamed for a mine.
+    pub(super) fn strike(&mut self, structure: StructureId, damage: i32, by: Option<usize>) {
         self.blows.push((structure, damage));
+        self.hits.extend(by.map(|by| (structure, by)));
     }
 }
 
@@ -187,6 +191,7 @@ impl World {
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);
         }
+        self.answer_fire(&harm);
         for (unit, amount) in harm.frights {
             let unit = &mut self.units[unit];
             if self.data.unit(unit.kind).suppressible {
@@ -737,7 +742,7 @@ impl World {
             let armour = self.structure(shelter).map(|s| s.kind);
             let armour = armour.map_or(0, |kind| self.data.structure(kind).armour);
             let damage = weapon.damage * weapon.effect_on(armour) / 100;
-            harm.blows.push((shelter, damage));
+            harm.strike(shelter, damage, Some(unit));
         }
         if hit {
             harm.wounds.push((t, weapon.damage * effect / 100));
@@ -898,7 +903,7 @@ impl World {
             if distance <= blast.radius {
                 let left = left_of_blast(distance, blast.radius);
                 let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
-                harm.blows.push((s.id, damage * left / 100));
+                harm.strike(s.id, damage * left / 100, by);
             }
         }
         for (unit, fright) in rattled {

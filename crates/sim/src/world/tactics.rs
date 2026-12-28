@@ -232,6 +232,7 @@ impl World {
     pub(super) fn think(&mut self) {
         self.forget();
         self.begin_charges();
+        self.mind_sallies();
         for i in 0..self.units.len() {
             if self.units[i].members.is_empty() {
                 continue;

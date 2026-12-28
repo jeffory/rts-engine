@@ -237,8 +237,9 @@ impl World {
     /// Gives each unit an order, after those it has or in their place.
     pub(super) fn give(&mut self, units: &[usize], queue: bool, order: impl Fn(usize) -> Order) {
         for &i in units {
+            let was_alone = self.break_off(i);
             let unit = &mut self.units[i];
-            if !queue {
+            if !queue || was_alone {
                 unit.orders.clear();
                 unit.forget_dig();
             }
@@ -732,7 +733,7 @@ impl World {
         let mut leading = unit.orders.iter().rev();
         let stays = |o: &Order| matches!(o, Order::FireAt { .. } | Order::Throw { .. });
         let last = leading.find(|order| !stays(order));
-        let last = last.filter(|_| after_orders);
+        let last = last.filter(|_| after_orders && !self.acts_alone(unit.id));
         let door = || {
             let index = usize::from(unit.id.0);
             let (s, kind) = self.garrisoned(index).or_else(|| self.raided_by(index))?;

@@ -1,6 +1,7 @@
 //! Content definitions, loaded from the JSON files in `data/`.
 
 use crate::TICK_RATE;
+use crate::answers::{AnswersDef, AnswersKind};
 use crate::armour::Armour;
 use crate::assault::{AssaultDef, AssaultKind};
 use crate::clears::{ClearsDef, ClearsKind};
@@ -166,6 +167,10 @@ struct UnitDef {
     /// Units without this stay where they are and shoot.
     #[serde(default)]
     charges_cm: i32,
+    /// Without orders it goes for whoever shoots at it, or at others nearby, and
+    /// comes back to its place. The others stay where they are.
+    #[serde(default)]
+    answers_fire: Option<AnswersDef>,
     /// Of one member.
     #[serde(default = "a_hundred")]
     health: i32,
@@ -282,6 +287,7 @@ pub struct UnitKind {
     pub wreck: Option<[Fx; 2]>,
     /// Zero if it does not charge.
     pub charge: Fx,
+    pub answers: Unhashed<Option<AnswersKind>>,
     pub health: i32,
     pub armour: Armour,
     pub eyes_cm: i32,
@@ -496,6 +502,11 @@ impl GameData {
                 .map_err(|e| format!("unit data: {name}: {e}"))?;
             let assaults = def.assaults.map(AssaultKind::new).transpose();
             let assaults = assaults.map_err(|e| format!("unit data: {name}: {e}"))?;
+            let charge = Fx::from_cm(def.charges_cm);
+            let answers = def.answers_fire.map(|a| AnswersKind::new(a, charge));
+            let answers = answers
+                .transpose()
+                .map_err(|e| format!("unit data: {name}: {e}"))?;
             units.push(UnitKind {
                 about: Unhashed(def.about),
                 companion: Added(companion.transpose()?),
@@ -516,7 +527,8 @@ impl GameData {
                 goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
-                charge: Fx::from_cm(def.charges_cm),
+                charge,
+                answers: Unhashed(answers),
                 health: def.health,
                 armour,
                 eyes_cm: def.eyes_cm,
@@ -777,6 +789,27 @@ mod tests {
         assert_eq!(reach(near), Ok(Fx::from_int(40)));
         let far = r#""members":1,"movement":"foot","goes_on_cm":10001"#;
         assert!(reach(far).unwrap_err().contains("goes_on_cm"));
+    }
+
+    #[test]
+    fn only_those_who_charge_can_answer_fire_and_battles_without_it_stay_as_they_were() {
+        let with = |charges: i32, goes: i32| {
+            with_unit(&format!(
+                r#""members":1,"movement":"foot","charges_cm":{charges},
+                "answers_fire":{{"hears_cm":3000,"goes_cm":{goes},"most":3}}"#
+            ))
+        };
+        let data = with(2_000, 8_000).unwrap();
+        let answers = data.unit(0).answers.0.unwrap();
+        assert_eq!(answers.hears, Fx::from_int(30));
+        assert_eq!(answers.goes, Fx::from_int(80));
+        let without = with_unit(r#""members":1,"movement":"foot","charges_cm":2000"#).unwrap();
+        assert_eq!(without.unit(0).answers.0, None);
+        assert_eq!(state_hash(without.unit(0)), state_hash(data.unit(0)));
+        for (charges, goes) in [(0, 8_000), (2_000, 1_900), (2_000, 20_001)] {
+            let bad = with(charges, goes).unwrap_err();
+            assert!(bad.contains("a: answers_fire"), "{bad}");
+        }
     }
 
     #[test]

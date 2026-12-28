@@ -310,7 +310,7 @@ impl World {
             .structure(id)
             .map(|s| self.data.structure(s.kind).armour);
         let effect = armour.map_or(0, |armour| weapon.effect_on(armour));
-        harm.strike(id, weapon.damage * effect / 100);
+        harm.strike(id, weapon.damage * effect / 100, Some(unit));
     }
 }
 
