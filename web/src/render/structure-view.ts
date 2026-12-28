@@ -288,13 +288,17 @@ export class StructureView {
     }
     const { x, z, heading, floor, fits } = ghost;
     const [w, h, d] = [def.width_cm / 100, def.height_cm / 100, def.depth_cm / 100];
-    const shape = isMoving(def.name) ? this.#moving.shapeOf(def.name) : undefined;
+    const moving = isMoving(def.name) ? def.name : undefined;
+    const shape = moving && this.#moving.shapeOf(moving);
+    // Where it does not fit, the highest ground may be far above the rest.
+    const own = moving && fits ? this.#moving.heightOf(moving, ghost) : undefined;
+    const high = own ?? (shape ? floor : floor + h / 2);
     this.#ghostFront.geometry = this.#ghost.geometry = shape ?? this.#block;
     this.#ghost.geometry.setDrawRange(0, Number.POSITIVE_INFINITY);
     this.#ghostPaint.color.setHex(fits ? FITS : BLOCKED);
     if (shape) this.#ghost.scale.set(1, 1, 1);
     else this.#ghost.scale.set(w, h, d);
-    this.#ghost.position.set(x, shape ? floor : floor + h / 2, z);
+    this.#ghost.position.set(x, high, z);
     this.#ghost.rotation.y = -heading;
     const { position, rotation, scale } = this.#ghostFront;
     position.copy(this.#ghost.position);

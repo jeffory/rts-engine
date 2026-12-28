@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import type { Turn } from "./building-life.ts";
+import type { Ends } from "./building-mesh.ts";
 import {
   block,
   CONCRETE,
@@ -63,6 +64,12 @@ export interface Run {
   pace?: number;
 }
 
+/** Paint in the colour of its owner, and where that ends. */
+export interface Painted {
+  corners: Corner[];
+  ends: Ends;
+}
+
 export interface Member {
   name: string;
   /** What carries it. */
@@ -70,7 +77,7 @@ export interface Member {
   starts: number;
   /** Its surface, and what of it has the colour of its owner. */
   plain?: Corner[];
-  painted?: Corner[];
+  painted?: Painted[];
   /** What stays when the rest of it breaks off, and how that leans in the end. */
   stump?: Corner[];
   leans?: Turned;
@@ -210,10 +217,15 @@ function takeApart(
           ((zs[k] ?? 0) + (zs[k + 1] ?? 0)) / 2,
         ];
         const sideways = at[0] === 0 ? 1 : Math.sign(at[0]);
+        // It hangs on the frame or on a wall, and swings over from there.
+        const hinge: Arrival =
+          rows.length > 1
+            ? { about: [at[0], eaves, roofAlong[0] ?? 0], turn: [k ? -80 : 80, 0, 0] }
+            : { about: [sideways * halfWide, eaves, at[2]], turn: [0, 0, -80 * sideways] };
         return {
           ...{ name: `roof ${i} ${k}`, plain: plate },
           starts: wallsUntil + ((until - wallsUntil) * n) / plates.length,
-          arrives: { about: at, from: [0, 3.4, 0] },
+          arrives: hinge,
           falls: {
             about: at,
             turn: [
@@ -229,8 +241,14 @@ function takeApart(
   ];
 }
 
-/** A few plates of the owner's colour are bolted on top of these. */
-function paint(members: Member[], plates: Readonly<Record<string, Corner[]>>): void {
+/** A painted plate. Where the paint has come off it is like the roof below it. */
+const plate = (size: Point, at: Point, surface = OCHRE): Painted => ({
+  corners: block(size, at, surface),
+  ends: [at[0], at[2], size[0] / 2, size[2] / 2],
+});
+
+/** Bolts such plates on top of these. */
+function paint(members: Member[], plates: Readonly<Record<string, Painted[]>>): void {
   for (const [name, painted] of Object.entries(plates)) {
     const member = members.find((one) => one.name === name);
     if (!member) throw new Error(`there is no ${name}`);
@@ -244,7 +262,7 @@ function band(
   [left, right]: readonly [number, number],
   [front, back]: readonly [number, number],
   above: number,
-): { painted: Corner[]; plain: Corner[] } {
+): { painted: Painted[]; plain: Corner[] } {
   const [plain, roof]: [Corner[], Corner[]] = [[], []];
   for (let t = 0; t < corners.length; t += 3) {
     const three = corners.slice(t, t + 3);
@@ -261,7 +279,11 @@ function band(
     plain.push(...low.below, ...high.above);
     painted = high.below;
   }
-  return { painted, plain };
+  const ends = [(left + right) / 2, (front + back) / 2] as const;
+  return {
+    painted: [{ corners: painted, ends: [...ends, (right - left) / 2, (back - front) / 2] }],
+    plain,
+  };
 }
 
 const SLAB_TOP = 0.3;
@@ -314,8 +336,8 @@ function headquarters(shapes: Shapes): Member[] {
   };
   const walls = takeApart(house, shell, [-1.95, 1.95], [0.4], [0.13, 0.52, 0.66]);
   paint(walls, {
-    "roof 0 0": block([2.5, 0.09, 3.3], [-3.75, 4.88, -2.2], STEEL),
-    "roof 2 1": block([2.5, 0.09, 3.3], [3.75, 4.88, 3.05], STEEL),
+    "roof 0 0": [plate([2.7, 0.09, 3.5], [-3.75, 4.88, -2.2])],
+    "roof 2 1": [plate([2.7, 0.09, 3.5], [3.75, 4.88, 3.05])],
   });
   const z = TOWER_Z;
   const size: Point = [1.12, TOWER_HIGH / 8.2, 1.12];
@@ -336,6 +358,11 @@ function headquarters(shapes: Shapes): Member[] {
   );
   // The strut stands on this one, also when the roof is gone.
   frame.push(...rod([5.1, SLAB_TOP, z], [5.1, 4.9, z], [0.4, 0.4], IRON));
+  for (const side of [-1.2, 1.2]) {
+    frame.push(
+      ...rod([-3.7, SLAB_TOP, z + side], [-3.7, 4.95, z + side], [0.2, 0.2], IRON, { sides: 3 }),
+    );
+  }
   const axle = TOP + 0.62;
   const wheels = [-1.12, 1.12].map(
     (x, i): Member => ({
@@ -346,7 +373,7 @@ function headquarters(shapes: Shapes): Member[] {
           rod([x, axle, z + side], [x, axle - 0.75, z + side], [0.3, 0.14], IRON, { sides: 3 }),
         ),
       ],
-      arrives: { about: [x, axle, z], from: [0, 3, 0] },
+      arrives: { about: [x, TOP, z], turn: [82, 0, 0] },
     }),
   );
   const topples = { holds: 0.7, seconds: 3.2 };
@@ -369,7 +396,8 @@ function headquarters(shapes: Shapes): Member[] {
         ...block([3.9, 1.05, 3.9], [0, 4.85, z], OCHRE, { open: true }),
         ...block([4.1, 0.24, 4.1], [0, 5.82, z], IRON, { shade: 1.2 }),
       ],
-      arrives: { about: [0, 4.85, z], from: [0, 3, 0] },
+      // Its top is there first, for the tower.
+      arrives: { about: [0, TOWER_FOOT, z], grows: [0.05, 1, 0.05] },
       falls: {
         ...{ about: [0, 4.85, z], turn: [6, 0, 13], drop: [-0.3, -3.6, 0] },
         ...{ holds: 1.3, seconds: 1.3 },
@@ -413,12 +441,12 @@ function headquarters(shapes: Shapes): Member[] {
     {
       ...{ name: "ropes", starts: 0.93 },
       plain: [
-        ...rope([-2.15, 4.8, z], [-2.15, axle, z]),
+        ...rope([-1.95, TOWER_FOOT, z], [-2.15, axle, z]),
         ...rope([-3.7, 4.8, z - 1.2], [-1.3, axle + 1.05, z]),
-        ...rope([2.15, 4.8, z], [2.15, axle, z]),
+        ...rope([1.95, TOWER_FOOT, z], [2.15, axle, z]),
         ...rope([-3.7, 4.8, z + 1.2], [0.9, axle + 1.05, z]),
       ],
-      arrives: { about: [-2, axle, z], grows: [1, 0.02, 1] },
+      arrives: { about: [0, TOWER_FOOT, z], grows: [1, 0.02, 1] },
       falls: {
         ...{ about: [-3, 4.8, z], turn: [0, 0, 0], drop: [0, -3.6, 0], flat: [1, 0.01, 1] },
         ...{ holds: 0.5, seconds: 0.5 },
@@ -441,20 +469,21 @@ function headquarters(shapes: Shapes): Member[] {
       },
     },
     {
-      ...{ name: "chimney", starts: 0.7 },
+      // With the plate that it stands on.
+      ...{ name: "chimney", on: "roof 0 1", starts: 0.7 },
       plain: [
         ...rod([-4.6, 4.7, 4.3], [-4.6, 7.2, 4.3], [0.6, 0.6], IRON, { sides: 7 }),
         ...rod([-3.6, 4.7, 4.7], [-3.6, 6.3, 4.7], [0.42, 0.42], RUST, { sides: 7 }),
       ],
       arrives: { about: [-4.6, 4.7, 4.3], turn: [80, 0, 0] },
       falls: {
-        ...{ about: [-4.6, 4.8, 4.3], turn: [14, 0, -86], drop: [0.4, -3.5, 0], seconds: 1.1 },
+        ...{ about: [-4.6, 4.8, 4.3], turn: [14, 0, -86], drop: [0.4, 0.2, 0], seconds: 1.1 },
       },
     },
     {
       ...{ name: "store", starts: 0.6 },
       plain: block([1.5, 1.7, 3.4], [6.55, SLAB_TOP, 3.4], CONCRETE, { narrows: 0.1 }),
-      painted: block([1.1, 0.07, 1.5], [6.55, SLAB_TOP + 1.7, 3.4], STEEL),
+      painted: [plate([1.3, 0.07, 1.8], [6.55, SLAB_TOP + 1.7, 3.4], CONCRETE)],
       arrives: { about: [6.55, SLAB_TOP, 3.4], from: [0, 2.2, 0] },
       falls: {
         ...{ about: [6.55, SLAB_TOP, 3.4], turn: [0, 6, -7], drop: [0, -0.5, 0], seconds: 0.8 },
@@ -472,10 +501,10 @@ function shiftHouse(shapes: Shapes): Member[] {
     ...{ across: [-1.7, 1.7], along: [0.2] },
   };
   const walls = takeApart(house, shell, [0], [], [0.2, 0.6, 0.72]);
-  const plate = (x: number, z: number) => block([1.3, 0.08, 1.5], [x, 3.5, z], STEEL);
+  const corner = (x: number, z: number) => plate([1.5, 0.08, 1.7], [x, 3.5, z]);
   paint(walls, {
-    "roof 0 0": [...plate(-4.1, -2), ...plate(-4.1, 2.65)],
-    "roof 1 0": [...plate(4.1, -2), ...plate(4.1, 2.65)],
+    "roof 0 0": [corner(-4.1, -2), corner(-4.1, 2.65)],
+    "roof 1 0": [corner(4.1, -2), corner(4.1, 2.65)],
   });
   const z = 0.2;
   const [rim, high] = [4.35, 6.45];
@@ -520,7 +549,7 @@ function shiftHouse(shapes: Shapes): Member[] {
     },
     {
       ...{ name: "wheel", on: "head", plain: wheel([0, axle, z], 0.7, 0.2), starts: 0.84 },
-      arrives: { about: [0, axle, z], from: [0, 2, 0] },
+      arrives: { about: [0, high, z], turn: [82, 0, 0] },
       runs: { by: "lift", spins: [0, 0, 620], about: [0, axle, z] },
     },
     {
@@ -557,7 +586,7 @@ function conversionYard(shapes: Shapes): Member[] {
     slab(18, 15),
     {
       ...{ name: "deck", plain: deck, starts: 0.08 },
-      arrives: { about: [0, SLAB_TOP, z], from: [0, 2.4, 0] },
+      arrives: { about: [0, SLAB_TOP, z], grows: [0.05, 1, 1] },
       falls: {
         ...{ about: [0, SLAB_TOP, z], turn: [0, 0, 1.5], drop: [0, -0.12, 0] },
         ...{ holds: 0.5, seconds: 0.7 },
@@ -589,13 +618,15 @@ function conversionYard(shapes: Shapes): Member[] {
     }),
     {
       ...{ name: "beam", on: "legs 0", plain: beam, starts: 0.7 },
-      arrives: { about: [0, 8.75, z], from: [0, 3.2, 0] },
+      // Like a drawbridge, down onto the other legs.
+      arrives: { about: [-4.5, 8.75, z], turn: [0, 0, 62] },
     },
     {
       ...{ name: "trolley", on: "beam", starts: 0.78 },
       plain: block([1.9, 0.6, 2.2], [0, track - 0.05, z + 0.25], YELLOW, { narrows: 0.1 }),
-      painted: block([1.5, 0.08, 1.8], [0, track + 0.55, z + 0.25], STEEL),
-      arrives: { about: [0, track, z], from: [0, 2.4, 0] },
+      painted: [plate([1.7, 0.08, 2], [0, track + 0.55, z + 0.25], YELLOW)],
+      // From one end of the beam.
+      arrives: { about: [0, track, z], from: [-4.6, 0, 0] },
       runs: { by: "worked", goes: [3.3, 0, 0], pace: 0.55 },
     },
     {

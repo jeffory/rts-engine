@@ -25,11 +25,18 @@ export function write(out: Float32Array, at: number, { elements }: THREE.Matrix4
   }
 }
 
+/** Around a middle, half as wide and half as deep. */
+export type Ends = readonly [x: number, z: number, halfWide: number, halfDeep: number];
+/** So far away that no paint wears off. */
+const NOWHERE: Ends = [0, 0, 99, 99];
+
 export interface Look {
   paint: (y: number) => number;
   light: (x: number, y: number, z: number) => number;
   /** Skin is greyer than the sun makes it. */
   cool?: number;
+  /** Where its paint ends, if it wears off there. */
+  ends?: Ends;
 }
 
 /** Many shapes as one, with a bone for each of its points. */
@@ -40,11 +47,12 @@ export class Joined {
     uv: [] as number[],
     bone: [] as number[],
     tint: [] as number[],
+    plate: [] as number[],
   };
   readonly #faces: number[] = [];
 
   add(shape: THREE.BufferGeometry, place: THREE.Matrix4, of: number, look: Look): THREE.Vector3[] {
-    const { position, normal, uv, bone, tint } = this.#numbers;
+    const { position, normal, uv, bone, tint, plate } = this.#numbers;
     const [at, facing, corner] = [
       shape.getAttribute("position"),
       shape.getAttribute("normal"),
@@ -63,6 +71,7 @@ export class Joined {
       uv.push(corner.getX(i), corner.getY(i));
       const light = look.light(x, y, z) * (shade?.getX(i) ?? 1);
       tint.push(look.paint(y), light, look.cool ?? 0);
+      plate.push(...(look.ends ?? NOWHERE));
       bone.push(of);
       added.push(point);
     }
@@ -82,7 +91,7 @@ export class Joined {
   }
 
   finish(): THREE.BufferGeometry {
-    const { position, normal, uv, bone, tint } = this.#numbers;
+    const { position, normal, uv, bone, tint, plate } = this.#numbers;
     const geometry = new THREE.BufferGeometry();
     const attach = (name: string, numbers: number[], size: number) =>
       geometry.setAttribute(name, new THREE.Float32BufferAttribute(numbers, size));
@@ -90,6 +99,7 @@ export class Joined {
     attach("normal", normal, 3);
     attach("uv", uv, 2);
     attach("tint", tint, 3);
+    attach("plate", plate, 4);
     attach(
       "boneIds",
       bone.flatMap((one) => [one, 0, 0, 0]),

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import * as THREE from "three";
 import { beforeAll, describe, expect, test } from "vitest";
 import { Life, type Stage } from "./building-life.ts";
@@ -48,6 +49,30 @@ const settled = (model: GuildModel, grown: number, health = 100, ruined = false)
   life.settle({ grown, health, ruined });
   return life.stage;
 };
+/** The parts that one sees and that rest on nothing, not even by way of others. */
+function hanging(model: GuildModel, stage: Stage, work = REST): string[] {
+  const bones = pose(model, stage, work);
+  const of = model.geometry.getAttribute("boneIds");
+  const boxes = new Map<number, THREE.Box3>();
+  bent(model.geometry, bones).forEach(({ x, y, z }, i) => {
+    const bone = of.getX(i);
+    if (sizeOf(bones, bone) < 0.001) return;
+    const box = boxes.get(bone) ?? new THREE.Box3();
+    boxes.set(bone, box.expandByPoint(new THREE.Vector3(x, y, z)));
+  });
+  // Whatever touches something that is held is held as well.
+  const loose = new Set(boxes.keys());
+  const holdBy = (box: THREE.Box3) => {
+    loose.delete([...boxes].find(([, one]) => one === box)?.[0] ?? -1);
+    const wide = box.clone().expandByScalar(0.2);
+    for (const bone of [...loose]) {
+      const other = boxes.get(bone);
+      if (loose.has(bone) && other && wide.intersectsBox(other)) holdBy(other);
+    }
+  };
+  for (const box of boxes.values()) if (box.min.y < 0.6) holdBy(box);
+  return model.parts.filter(({ bone }) => loose.has(bone)).map((part) => part.name);
+}
 const top = (all: { y: number }[]) => all.reduce((most, { y }) => Math.max(most, y), -99);
 const reach = (all: { x: number; z: number }[], axis: "x" | "z") =>
   all.reduce((most, point) => Math.max(most, Math.abs(point[axis])), 0);
@@ -60,6 +85,12 @@ test("knows its own", () => {
 });
 
 describe.each(names)("the %s", (name) => {
+  test("is as large as the rules say", async () => {
+    const file = new URL("../../../data/structures.json", import.meta.url);
+    const { width_cm, depth_cm } = JSON.parse(await readFile(file, "utf8"))[name];
+    expect(FOOTPRINTS[name]).toEqual([width_cm / 100, depth_cm / 100]);
+  });
+
   test("stands on the ground that it blocks", () => {
     const all = points(modelOf(name), settled(modelOf(name), 1));
     const [w, d] = FOOTPRINTS[name];
@@ -121,6 +152,29 @@ describe.each(names)("the %s", (name) => {
     expect(top(points(model, settled(model, 1, 1)))).toBeGreaterThan(whole - 1.5);
   });
 
+  test("leaves nothing in the air, however far it is built or broken", () => {
+    const model = modelOf(name);
+    for (let grown = 0.05; grown <= 1; grown += 0.05) {
+      expect(hanging(model, settled(model, grown)), `built to ${grown}`).toEqual([]);
+    }
+    for (let seed = 0; seed < 12; seed++) {
+      for (const health of [85, 65, 45, 25, 5]) {
+        const life = new Life(model.plan, seed);
+        life.settle({ grown: 1, health, ruined: false });
+        expect(hanging(model, life.stage), `${seed} at ${health}`).toEqual([]);
+      }
+    }
+  });
+
+  test("brings every part along what carries it, and not through the air", () => {
+    const model = modelOf(name);
+    const life = new Life(model.plan, 3);
+    for (let t = 0; t < 10; t += 0.2) {
+      life.advance({ grown: 1, health: 100, ruined: false }, 0.2);
+      expect(hanging(model, life.stage), `after ${t.toFixed(1)} s`).toEqual([]);
+    }
+  });
+
   test("lies low when it is destroyed, on its own ground and dark", () => {
     const model = modelOf(name);
     const stage = settled(model, 1, 0, true);
@@ -158,6 +212,24 @@ describe.each(names)("the %s", (name) => {
     expect(seen / (w * d)).toBeGreaterThan(0.05);
     expect(seen / (w * d)).toBeLessThan(0.2);
     expect(all).toBeGreaterThan(seen);
+  });
+
+  test("knows where its paint ends", () => {
+    const { geometry } = modelOf(name);
+    const [at, tint, plate] = ["position", "tint", "plate"].map((one) =>
+      geometry.getAttribute(one),
+    ) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+    let rims = 0;
+    for (let i = 0; i < at.count; i++) {
+      const inside = Math.min(
+        plate.getZ(i) - Math.abs(at.getX(i) - plate.getX(i)),
+        plate.getW(i) - Math.abs(at.getZ(i) - plate.getY(i)),
+      );
+      if (tint.getX(i) < 0.5) expect(inside).toBeGreaterThan(20);
+      else expect(inside).toBeGreaterThan(-0.01);
+      if (tint.getX(i) > 0.5 && inside < 0.01) rims++;
+    }
+    expect(rims).toBeGreaterThan(7);
   });
 
   test("only moves its machines while they run", () => {

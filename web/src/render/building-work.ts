@@ -6,7 +6,7 @@ export interface Task {
   busy: boolean;
   /** Seconds until that is done. */
   left: number;
-  /** It is too badly damaged for anything to run. */
+  /** It is too badly damaged for anything to run, or not finished yet. */
   broken: boolean;
 }
 

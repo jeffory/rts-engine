@@ -7,15 +7,11 @@
 import * as THREE from "three";
 import type { StructureKind } from "../sim/module.ts";
 import { BlockBuilder, PAINT, type Ring } from "./block-builder.ts";
-import { conversionYard, headquarters, shiftHouse } from "./mining-buildings.ts";
 import { Builder, type StructureModel } from "./structure-model.ts";
 
 type Look = (b: BlockBuilder, earth: Builder) => void;
 
 const LOOKS: Readonly<Record<string, Look>> = {
-  headquarters,
-  shift_house: shiftHouse,
-  conversion_yard: conversionYard,
   command_post(b) {
     b.footing(14, 11);
     b.hull([

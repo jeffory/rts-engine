@@ -96,6 +96,14 @@ interface Building extends Spot {
   gone?: number;
 }
 
+/** What tests can ask. */
+export interface ShownBuilding extends Pick<Work, "lift" | "worked" | "turned"> {
+  kind: MovingKind;
+  grown: number;
+  fallen: number;
+  ruined: number;
+}
+
 interface Kind {
   model: MovingModel;
   mesh: THREE.InstancedMesh;
@@ -175,6 +183,11 @@ export class MovingBuildings {
     return this.#kinds.get(kind)?.shape;
   }
 
+  /** How high its floor would be there. On a slope that is more than the simulation says. */
+  heightOf(kind: MovingKind, spot: Spot): number | undefined {
+    return this.#kinds.get(kind)?.model.lieOn(this.#under, spot).high;
+  }
+
   /** Call when anything about them has changed. */
   show(structures: readonly (Structure & { name: MovingKind })[]): void {
     this.#waiting = undefined;
@@ -236,16 +249,14 @@ export class MovingBuildings {
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const { mesh } of this.#kinds.values()) mesh.count = 0;
     for (const building of this.#all()) {
-      const { id, kind, life, work, goal, owner, place } = building;
+      const { id, kind, life, work, goal, owner, place, finished } = building;
       if (!life.still) {
         const before = life.stage.ruined;
         life.advance(goal, seconds);
         if (life.stage.ruined > before) this.#land(building, before);
       }
-      work.advance(
-        goal.ruined || goal.health < RUNS_FROM ? BROKEN : (this.tasks.get(id) ?? IDLE),
-        seconds,
-      );
+      const runs = finished && !goal.ruined && goal.health >= RUNS_FROM;
+      work.advance(runs ? (this.tasks.get(id) ?? IDLE) : BROKEN, seconds);
       this.#lay(building);
       const drawn = this.#kinds.get(kind);
       if (!drawn || !this.#inView(building)) continue;
@@ -287,10 +298,10 @@ export class MovingBuildings {
   }
 
   /** For tests: what is drawn of each, and how it is. */
-  get shown(): { kind: MovingKind; grown: number; fallen: number; ruined: number }[] {
-    return this.#all().map(({ kind, life: { stage } }) => {
+  get shown(): ShownBuilding[] {
+    return this.#all().map(({ kind, life: { stage }, work: { lift, worked, turned } }) => {
       const fallen = stage.down.filter((down) => down === 1).length;
-      return { kind, grown: stage.grown, fallen, ruined: stage.ruined };
+      return { kind, grown: stage.grown, fallen, ruined: stage.ruined, lift, worked, turned };
     });
   }
 

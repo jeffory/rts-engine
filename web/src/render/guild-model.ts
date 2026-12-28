@@ -78,7 +78,9 @@ export class GuildModel implements MovingModel {
       // Dust and grime come up from the ground.
       const look = { paint: () => 0, light: (_: number, y: number) => dusty(y), cool: COOL[kind] };
       if (plain.length > 0) mesh.add(shapeOf(plain), place, bone, look);
-      if (painted.length > 0) mesh.add(shapeOf(painted), place, bone, { ...look, paint: () => 1 });
+      for (const { corners, ends } of painted) {
+        mesh.add(shapeOf(corners), place, bone, { ...look, paint: () => 1, ends });
+      }
       const stays = stump && stump.length > 0 ? bones++ : undefined;
       if (stump && stays !== undefined) mesh.add(shapeOf(stump), place, stays, look);
       known.set(name, { ...member, bone, stays, carrier, now: new THREE.Matrix4() });
@@ -161,7 +163,7 @@ const COOL: Readonly<Record<GuildKind, number>> = {
   shift_house: 0.6,
   conversion_yard: 0.35,
 };
-const dusty = (y: number): number => 0.6 + 0.24 * step(0.3, 2.6, y);
+const dusty = (y: number): number => 0.76 + 0.12 * step(0.3, 2.6, y);
 
 const ONE: Point = [1, 1, 1];
 const [matrix, after] = [new THREE.Matrix4(), new THREE.Matrix4()];

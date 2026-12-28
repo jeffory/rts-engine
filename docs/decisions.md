@@ -2666,7 +2666,7 @@ With the data from before, all 68 hashes are the same.
 
 ### The mining guild
 
-The third side. Its people wear work frames and its machines used to dig. It has six kinds of units and three buildings so far, all with placeholder bodies. The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
+The third side. Its people wear work frames and its machines used to dig. It has six kinds of units, which have placeholder bodies, and three buildings (see "The buildings of the mining guild"). The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
 
 | | What it does | What stops it |
 | --- | --- | --- |
@@ -2699,6 +2699,26 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **Nobody fights their own side.** Two swarms may have 460 heads together, and the page is made for 400. Two guilds would be possible, but then only the colour would tell the two apart, and the start screen would have to say why the swarm cannot do it. Whoever chooses the side of the other gives them their own.
 
+### The buildings of the mining guild
+
+**The looks are the owner's.** The headquarters is a winding tower on an armoured house, because the guild sits on its own mine. The shift house has a shaft with a cage in it, and in the conversion yard a crane stands over a digging machine. All three were chosen from concept pictures.
+
+**They are put together in the page from models by Tripo and simple shapes made in code** (`web/src/render/guild-parts.ts`). Tripo made the houses, the tower, the crane, the shed, the deck with its tools, the machine, the cage and the ring of the shaft. Wheels, ropes, struts, lamps and foundations are made in code, as they are thin or plain, and a generated model spends too many triangles on them or gets them crooked. They take their surface from even places in the same picture. The headquarters has 6,280 triangles, the shift house 3,091 and the yard 4,591. All of it shares one picture of 2048 x 2560, and the file has 1.6 MB. With 21 of these buildings in the picture no frame comes late at 60 per second. As fast as it can, a frame takes 8.5 ms instead of 5. Almost all of that is drawing them, and neither shadows nor worn paint make much of a difference.
+
+**A house of the guild is bolted together, and does not come out of the ground as a whole.** The houses are one piece from Tripo. While loading, the page cuts them into bays of wall and plates of roof (`web/src/render/mesh-cut.ts`). First there is the slab, then the frame, then one wall after the other is tipped up, from the back to the front, then the plates of the roof swing over, and what turns or shines comes last. So one sees from far away whether it is a quarter or three quarters done.
+
+**Nothing hangs in the air, not even on its way.** At first, wheels, roof plates and the beam of the crane came down from above, and for two seconds they hung there by themselves. Now each part swings, slides or unfolds from something that already stands. The beam comes down like a drawbridge. A test goes through all moments of building and many kinds of damage, and names every part that touches nothing. It also found a chimney that stayed up when the roof below it had broken off.
+
+**The tower stands until the end, and then it falls.** With the damage, walls, roof plates and lamps come off in any order. The frame, the tower, the shaft and the crane hold, because a building without its tower would look destroyed while it still works. When it is destroyed, the walls go first. Then the tower tips over towards its ropes, bends in two places and lies down across the house, 3.5 seconds after the last hit. Dust rises where it lands. In a match that is the end, and the card waits for it.
+
+**Three things move while they stand, and each means something.** The wheels of the tower turn once the headquarters is finished, and as long as it is not badly damaged. The cage goes down when somebody is trained and is up again when they come out. The crane only moves while a machine is made. All of it is a matrix for each part, so there is no other shader and nothing to load. For buildings of the enemy only the wheels turn, since the page does not know what is trained there.
+
+**The colour of the player is on a few plates on the roofs and on top of the crane.** It is the first thing that one sees from above. A whole roof in it was too much, and the guild is known by its ochre. Even colour with straight edges looked like a sticker on such worn roofs, so it is scratched and comes off at the rim. The shader does that, as the picture is the same for both players. From far away the scratches fade out, or they would flicker.
+
+**The slab is level and reaches 1.9 metres into the ground.** The rules allow 1.2 metres of difference in height below a building. A house with walls and rails cannot lean with the slope as a nest does. So the slab is as high as the highest ground below it needs, and one sees its side where the ground is lower.
+
+**The code for the hive and the nest now serves both.** What was about pods and ribs stayed in `brood-model.ts`. When a part comes, what breaks off, how bones are written and how all of it is painted are in files of their own, and a building only says what its parts are (`moving-model.ts`). The buildings of the Regulars can use it as well. *Not taken:* a copy for the guild, which would have been quicker, and wrong in two places with every mistake.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -2712,6 +2732,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
+- The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places.
 - A new kind of structure is empty inside until it has an entry in `THINGS` (`web/src/render/things.ts`). Another floor plan has other free corners. The test there says what is in the way.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
