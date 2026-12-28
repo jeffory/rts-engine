@@ -149,7 +149,7 @@ test("a click on the enemy's base tears it down, for those who have something fo
       return window.rts?.state().entities.find((e) => e.unit === unit)?.z ?? 0;
     }, unit);
   for (const [kind, words] of [
-    ["engineer_squad", "Tear it down"],
+    ["engineer_squad", "Tear it down. It shoots up to 60 m"],
     ["rifle_squad", ""],
   ] as const) {
     const [unit = -1] = await units(page, kind);
