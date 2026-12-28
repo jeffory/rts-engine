@@ -108,6 +108,16 @@
       "together": true,
       "gathers_s": 20,
       "calls_m": 70,
+      "against": {
+        "guild": {
+          "settles_s": 0,
+          "outnumbers": 2,
+          "strikes_from_s": 240,
+          "strikes_with": 14,
+          "calls_m": 65,
+          "levels": { "easier": { "heads_most": 66 } }
+        }
+      },
       "levels": {
         "easier": {
           "settles_s": 240,

@@ -11,7 +11,7 @@ use crate::fx::{Fx, Vec2};
 use crate::plan::{Plan, PlanDef};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::world::{Entity, Order, Point, World};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -56,6 +56,8 @@ const QUEUED: usize = 2;
 const DETOUR: [i32; 2] = [7, 5];
 /// As many as this go to a point that cost it some before.
 const MOST_SETBACKS: usize = 4;
+/// Whoever is this close to a point is in the way of those who want it.
+const AT_POINT_M: i32 = 40;
 /// So many more go to a point that a building of the enemy shoots at.
 const GUARDED: usize = 2;
 /// After so many attacks that were beaten off, the next ones get no larger.
@@ -196,6 +198,19 @@ impl<'a> Now<'a> {
         let theirs = |p: &&Point| p.owner.is_some_and(|owner| owner != self.me);
         let most = self.numbers.hurries_at;
         most > 0 && self.points().iter().filter(theirs).count() >= most
+    }
+
+    /// How many enemy units are at a place, as far as it knows.
+    fn enemies_at(&self, place: Vec2) -> usize {
+        let close = |at: Vec2| (at - place).length() <= metres(AT_POINT_M);
+        let theirs = |e: &&Entity| {
+            self.world.units()[usize::from(e.unit.0)].owner != self.me
+                && close(e.pos)
+                && self.world.is_seen(self.me, e)
+        };
+        let seen = self.world.entities().iter().filter(theirs);
+        let seen: BTreeSet<UnitId> = seen.map(|e| e.unit).collect();
+        seen.len() + self.world.lost(self.me).filter(|k| close(k.at)).count()
     }
 
     /// How many people it can have, or wants if that is less.
@@ -543,6 +558,9 @@ impl Commander {
             let mut needed = 1 + self.setbacks[p].max(least);
             if now.hurries() {
                 needed = needed.max(now.numbers.hurries_with);
+            }
+            if now.numbers.outnumbers > 0 {
+                needed = needed.max(now.numbers.outnumbers * now.enemies_at(at));
             }
             let Some(first) = free.iter().position(|u| u.takes) else {
                 return;
@@ -1249,6 +1267,37 @@ mod tests {
     }
 
     #[test]
+    fn it_goes_to_a_point_with_more_than_it_has_seen_there_or_not_at_all() {
+        // How many of its own go to a point where two enemy squads are, and how many
+        // to the other one.
+        let sent = |plan: &str, own: i32| {
+            let from = r#""strikes_with": 4, "strikes_after_s": 20, "takers": 2"#;
+            let to = format!(r#""strikes_with": 90, "takers": 2 {plan}"#);
+            let data = data_where(from, &to);
+            let mut w = scenario().build(&data, 1).unwrap();
+            for x in [2_500, 3_500] {
+                crate::testing::battle::spawn(&mut w, 0, "squad", [x, 6_900]);
+            }
+            // The first of its units is there from the beginning.
+            for i in 1..own {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [3_000 + 1_000 * i, 2_500]);
+            }
+            w.step();
+            let orders = commander(THEM).orders(&w);
+            [[3_000, 6_400], [9_800, 6_400]].map(|at| {
+                let sent = orders.iter().map(|action| match action {
+                    Action::Move { units, to_cm, .. } if *to_cm == at => units.len(),
+                    _ => 0,
+                });
+                sent.sum::<usize>()
+            })
+        };
+        assert_eq!(sent("", 6), [1, 1]);
+        assert_eq!(sent(r#", "outnumbers": 2"#, 6), [4, 1]);
+        assert_eq!(sent(r#", "outnumbers": 2"#, 3), [0, 1]);
+    }
+
+    #[test]
     fn it_can_take_points_everywhere_before_it_attacks_a_base() {
         let from = r#""strikes_after_s": 20, "takers": 2"#;
         let to = r#""strikes_after_s": 20, "strikes_from_s": 60, "takers": 2"#;
@@ -1361,8 +1410,9 @@ mod tests {
     fn a_plan_can_have_other_numbers_against_one_side_and_the_level_has_the_last_word() {
         let from = r#""strikes_after_s": 20, "takers": 2"#;
         let to = r#""strikes_after_s": 20, "takers": 0,
-            "against": { "diggers": { "strikes_most": 3 } },
-            "levels": { "easier": { "strikes_most": 2 }, "later": { "settles_s": 9 } }"#;
+            "against": { "diggers": { "strikes_most": 3, "levels": { "own": { "strikes_most": 4 } } } },
+            "levels": { "easier": { "strikes_most": 2 }, "later": { "settles_s": 9 },
+                "own": { "strikes_most": 1, "settles_s": 9 } }"#;
         let data = data_where(from, to);
         // When the first attack is sent, in seconds, and how many go.
         let first = |enemy: &str, level: Option<&str>| {
@@ -1388,21 +1438,31 @@ mod tests {
         // What a level says nothing about stays as it is against that side.
         assert_eq!(first("diggers", Some("later")), (9, 3));
         assert_eq!(first("pack", Some("later")), (9, all));
+        // Against a side it can have a level of its own, instead of the usual one.
+        assert_eq!(first("diggers", Some("own")), (soon, 4));
+        assert_eq!(first("pack", Some("own")), (9, 1));
     }
 
     #[test]
     fn whom_a_plan_has_other_numbers_against_has_to_exist() {
         let planned = planned(&data_with(""));
-        let against = |side: &str| {
-            let to = format!(r#""columns": 2, "against": {{ "{side}": {{}} }}"#);
+        let against = |side: &str, levels: &str| {
+            let to = format!(
+                r#""columns": 2, "levels": {{ "easier": {{}} }},
+                "against": {{ "{side}": {{ "levels": {levels} }} }}"#
+            );
             GameData::from_json(&planned.replace(r#""columns": 2"#, &to)).map(|_| ())
         };
-        assert_eq!(against("diggers"), Ok(()));
-        let wrong = against("dragons").unwrap_err();
-        assert!(
-            wrong.contains("dragons") && wrong.contains("pack"),
-            "{wrong}"
-        );
+        assert_eq!(against("diggers", "{}"), Ok(()));
+        assert_eq!(against("diggers", r#"{ "easier": {} }"#), Ok(()));
+        // Nobody could choose a level that is there against one side only.
+        for (side, levels, unknown) in [
+            ("dragons", "{}", "dragons"),
+            ("diggers", r#"{ "harder": {} }"#, "harder"),
+        ] {
+            let wrong = against(side, levels).unwrap_err();
+            assert!(wrong.contains(unknown) && wrong.contains("pack"), "{wrong}");
+        }
     }
 
     #[test]

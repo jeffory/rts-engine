@@ -2532,7 +2532,7 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **Nothing about the balance is decided with fewer than 48 matches, and the same seeds are played before and after.** 24 matches said twice that a change does nothing, and 48 showed that it did. Even 48 can mislead: with one plan of the guild the stand-in won 23 of 48, and 14 of the next 48. Whoever takes the best of several plans on the same matches flatters it, so the one that is taken is played once more, on 96 seeds that none of them has seen, and those are the numbers that count. Every pairing that a changed number can touch is played: two for the plan of the Regulars, three for that of the guild.
 
-**A plan can have other numbers against one side** (`against` in the plan, beside `levels`). With three sides, a number that helped the swarm against the guild kept upsetting its matches against the Regulars. Now each pairing can be put right by itself. The plan comes first, then what it says about the opponent, then the level, which has the last word. The name of the opponent stands in the data only, and one that does not exist is refused. In `sim-cli play` each match prints the hash of its end, so nobody has to measure whether the other pairings have moved. 72 matches between the Regulars and the swarm ended with the same hash as before, on both levels.
+**A plan can have other numbers against one side** (`against` in the plan, beside `levels`). With three sides, a number that helped the swarm against the guild kept upsetting its matches against the Regulars. Now each pairing can be put right by itself. The plan comes first, then what it says about the opponent, then the level, which has the last word. A level can be another one against that side, and is then used instead of the usual one. The name of the opponent stands in the data only, and one that does not exist is refused. In `sim-cli play` each match prints the hash of its end, so nobody has to measure whether the other pairings have moved. With other numbers for the swarm against the guild, 144 matches of the Regulars against the swarm and the guild ended with the same hash as before, on both levels.
 
 This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
 
@@ -3013,9 +3013,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 | **Two points at a time, attacks with 8, now** | **30, 6.7 min, none under 3.9** | **23, 10.9 min** |
 | Two points at a time, attacks with 11, now | 22, 10.7 min, none under 4.4 | 20, 12.3 min |
 
-The matches against the computer's swarm are still too short. That is not up to the guild alone: with the Regulars, the one that reads the cards won 16 of 16 against it as well.
-
-**The swarm still starts with 100 supplies, and its short matches against the guild are left open.** After two minutes the guild has spent about 1100 supplies and the swarm 490, as it starts with less and leaves the middle alone for 110 seconds. It has nine packs then, and three when the drillers reach the hive. More money helps against the guild, but too little, and it upsets the matches against the Regulars:
+**The swarm still starts with 100 supplies.** Its matches against the guild were far too short at first, and more money was the first idea against that. Something else solved it in the end (see "The computer's swarm against the guild"). After two minutes the guild has spent about 1100 supplies and the swarm 490, as it starts with less and leaves the middle alone for 110 seconds. It has nine packs then, and three when the drillers reach the hive. More money helps against the guild, but too little, and it upsets the matches against the Regulars:
 
 | The swarm starts with | The guild that reads the cards against it | The stand-in with the Regulars against it | The stand-in with the swarm against the Regulars |
 | --- | --- | --- | --- |
@@ -3107,6 +3105,52 @@ These were played before large creatures had their full width and before groups 
 **Open: machines arrive without their people.** In a match that was watched on the page, a roadheader stood beside the barracks before any hands were near it. In twelve matches of the stand-in the guild came to the base 14 times. Eight times a driller or a roadheader was there 12 to 56 metres before the first hands, and three times no hands were within 130 metres of the base. So they are shot at alone. Nothing is changed for now, as it would move all of the numbers above. It is to be looked at when the guild has its other machines.
 
 **The computer's guild is not offered to the swarm.** No plan held against both players there. For the same price packs beat each unit of the guild and each mix that was tried. Two squads of hands beat two packs without a loss, but one squad alone dies. So the guild loses its first squad at a point after about a minute, and has two thirds of the money of the swarm after two. If nobody goes alone, it is too slow, and the stand-in wins nearly always. What is missing is somebody who stops many small creatures. The guild may get that with its other machines. *Not taken:* offering it all the same, as an opponent that somebody careless beats three times in four teaches nobody anything.
+
+Three more plans were tried once the numbers could hold against the swarm only, 48 matches each:
+
+| Who wins against the computer's guild with the swarm | Stand-in | Careless |
+| --- | --- | --- |
+| The plan as against the Regulars | 22 | 38 |
+| It looks who is at a point before it goes there | 26 | 38 |
+| The same, and goes for four points at once from the beginning | 0 | 48 |
+| The same, for two at once, and in pairs as soon as the swarm has a point | 2 | 45 |
+
+If it goes out early, it has five points before the stand-in comes, and wins. The careless player meets its squads alone, with two packs. In the match that was looked at, nobody of the guild was left after three minutes.
+
+### The computer's swarm against the guild
+
+**It looks who is at a point before it goes there** (`outnumbers` in the plan). Whoever read the cards and played the guild won 48 of 48 matches against the computer's swarm, in 4.2 minutes. It was not only a lack of money. The swarm spent 1,420 supplies in the middle of these matches, and killed 50 people with that. In a match that was written down every ten seconds, the guild had ten squads at the crossing after three minutes, and the swarm kept sending one or two packs into them. Now it wants two units for each enemy unit that it knows of at a point, or goes somewhere else. It knows what a player knows: whom its people see, and for 30 seconds where they saw somebody. Only the swarm does this, and only against the guild, as the owner finds the swarm hard enough and its matches against the Regulars are even.
+
+**It goes for points from the beginning,** and attacks after four minutes, with 14 packs. Alone, neither helped. It had the money then, and wasted the packs.
+
+**How far away packs are called from decides how strong it is.** Whoever is called from far away runs into the squads one after the other. With 150 metres the guild won 47 of 48.
+
+| Packs come to help from | Whoever reads the cards wins with the guild | Median |
+| --- | --- | --- |
+| 45 m | 31% of 48 | 7.6 min |
+| 50 m | 33% of 96 | 7.8 min |
+| 55 m | 33% of 96 | 7.4 min |
+| 60 m | 42% of 192 | 7.4 min |
+| **65 m** | **48% of 192** | **7.3 min** |
+| 70 m | 64% of 192 | 6.6 min, and one in 14 is over before 4:30 |
+
+With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it was measured on 192 from then on.
+
+| Who plays the guild against the computer's swarm | Wins before, 48 matches | Wins now, 96 seeds that no plan had seen |
+| --- | --- | --- |
+| Whoever reads the cards | 100%, 4.2 min | 59%, 6.8 min |
+| The stand-in | 31%, 7.0 min | 29%, 6.9 min |
+| The careless player | 81%, 4.7 min | none, 5.4 min |
+| On "Easier", the careless player | | 67%, 7.3 min |
+| On "Easier", whoever does nothing (24 matches) | | the headquarters falls after 6:30 at the earliest |
+
+Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. Whoever brings ten squads after three minutes can still win early.
+
+**On "Easier" only the size of the army is different,** 66 creatures at most. Against the guild the usual easier swarm lost 96 of 96 matches, half of them before 4:30, because it stays at home for four minutes. With 72 creatures the careless player won 39%, on seeds that had not been used for the choice.
+
+*Not taken:* that more packs stay at home, that it goes for one or two points at a time or for five, that it builds its nests beside the hive, that it builds sooner or later, and that it attacks sooner or with 20. None of these did better in 48 matches each. That a pack turns around when it sees too many was not needed any more.
+
+**Still open:** with the Regulars, the one that reads the cards won 16 of 16 against the computer's swarm.
 
 ### The buildings of the mining guild
 

@@ -39,6 +39,9 @@ pub struct PlanDef {
     pub hurries_at: usize,
     /// So many units then go for a point together.
     pub hurries_with: usize,
+    /// It goes for a point only with so many units for each enemy unit that it
+    /// knows of there. With 0 it does not look.
+    pub outnumbers: usize,
     /// It attacks with so many units, or with whoever is there after some time.
     pub strikes_with: usize,
     pub strikes_after_s: u32,
@@ -72,18 +75,23 @@ pub struct PlanDef {
     pub thinks_every_s: u32,
     /// What is different against a side, by the name of that.
     against: BTreeMap<String, ChangesDef>,
-    /// How else the player can choose to have it played, by name. What a level
-    /// says holds against everybody.
+    /// How else the player can choose to have it played, by name. It has the last
+    /// word, against everybody who has no such level there.
     levels: BTreeMap<String, ChangesDef>,
 }
 
 /// The numbers of a plan that are others against a side or on a level.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Default, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChangesDef {
+    /// Against a side, instead of the usual level of that name.
+    #[serde(default)]
+    levels: BTreeMap<String, ChangesDef>,
+    calls_m: Option<i32>,
     settles_s: Option<u32>,
     hurries_at: Option<usize>,
     hurries_with: Option<usize>,
+    outnumbers: Option<usize>,
     strikes_from_s: Option<u32>,
     takers: Option<usize>,
     strikes_with: Option<usize>,
@@ -123,6 +131,7 @@ impl Default for PlanDef {
             takers: 2,
             hurries_at: 0,
             hurries_with: 1,
+            outnumbers: 0,
             strikes_with: 6,
             strikes_after_s: 180,
             strikes_from_s: 0,
@@ -194,9 +203,11 @@ pub struct Answer {
 impl PlanDef {
     fn with(&self, changes: &ChangesDef) -> PlanDef {
         PlanDef {
+            calls_m: changes.calls_m.unwrap_or(self.calls_m),
             settles_s: changes.settles_s.unwrap_or(self.settles_s),
             hurries_at: changes.hurries_at.unwrap_or(self.hurries_at),
             hurries_with: changes.hurries_with.unwrap_or(self.hurries_with),
+            outnumbers: changes.outnumbers.unwrap_or(self.outnumbers),
             strikes_from_s: changes.strikes_from_s.unwrap_or(self.strikes_from_s),
             takers: changes.takers.unwrap_or(self.takers),
             strikes_with: changes.strikes_with.unwrap_or(self.strikes_with),
@@ -211,21 +222,31 @@ impl PlanDef {
         }
     }
 
-    fn variants(&self) -> Vec<Variant> {
-        let against = self.against.iter();
-        let against = against.map(|(side, changes)| (Some(side.clone()), self.with(changes)));
+    fn variants(&self) -> Result<Vec<Variant>, String> {
+        let rivals = self
+            .against
+            .iter()
+            .map(|(side, changes)| (Some(side), changes));
         let mut all = Vec::new();
-        for (against, usual) in core::iter::once((None, self.clone())).chain(against) {
-            let levels = self.levels.iter();
-            let levels = levels.map(|(name, changes)| (Some(name.clone()), usual.with(changes)));
+        for (side, changes) in core::iter::once((None, &ChangesDef::default())).chain(rivals) {
+            let usual = self.with(changes);
+            for name in changes.levels.keys() {
+                if !self.levels.contains_key(name) {
+                    return Err(format!("no level called {name}, except against one side"));
+                }
+            }
+            let levels = self.levels.iter().map(|(name, level)| {
+                let level = changes.levels.get(name).unwrap_or(level);
+                (Some(name.clone()), usual.with(level))
+            });
             let levels = core::iter::once((None, usual.clone())).chain(levels);
             all.extend(levels.map(|(level, numbers)| Variant {
-                against: against.clone(),
+                against: side.cloned(),
                 level,
                 numbers,
             }));
         }
-        all
+        Ok(all)
     }
 
     pub fn find(self, units: &[UnitKind], structures: &[StructureKind]) -> Result<Plan, String> {
@@ -263,7 +284,7 @@ impl PlanDef {
             builds: builds.collect::<Result<_, _>>()?,
             wants: wants.collect::<Result<_, _>>()?,
             answers: answers.collect::<Result<_, _>>()?,
-            variants: self.variants(),
+            variants: self.variants()?,
             numbers: self,
         })
     }
