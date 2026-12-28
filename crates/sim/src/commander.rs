@@ -164,10 +164,11 @@ impl<'a> Now<'a> {
         let others = now.camps().iter().filter(|c| c.player != me && !c.fallen);
         let other = others.min_by_key(|c| (c.base - camp.base).length())?;
         let main = world.structures().iter().find(|s| s.id == other.main)?;
+        let enemy = &world.side_of(other.player)?.name;
         Some(Now {
             world,
             plan: &side.plan.0,
-            numbers: side.plan.0.numbers_on(level)?,
+            numbers: side.plan.0.numbers_against(enemy, level)?,
             me,
             base: camp.base,
             target: Target {
@@ -244,7 +245,7 @@ impl<'a> Now<'a> {
             units,
             structure,
             queue,
-            together: self.plan.numbers.together,
+            together: self.numbers.together,
         });
     }
 
@@ -1352,6 +1353,54 @@ mod tests {
         let wrong = begin("harder").unwrap_err();
         assert!(
             wrong.contains("harder") && wrong.contains("pack"),
+            "{wrong}"
+        );
+    }
+
+    #[test]
+    fn a_plan_can_have_other_numbers_against_one_side_and_the_level_has_the_last_word() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "takers": 0,
+            "against": { "diggers": { "strikes_most": 3 } },
+            "levels": { "easier": { "strikes_most": 2 }, "later": { "settles_s": 9 } }"#;
+        let data = data_where(from, to);
+        // When the first attack is sent, in seconds, and how many go.
+        let first = |enemy: &str, level: Option<&str>| {
+            let mut w = scenario_of(enemy, "pack").build(&data, 1).unwrap();
+            for x in [2_000, 4_000, 6_000, 8_000, 10_000, 11_500] {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+            }
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            for second in 0..60 {
+                them.orders(&w);
+                if them.strikes > 0 {
+                    let sent = them.parties.iter().map(|party| party.units.len()).sum();
+                    return (second, sent);
+                }
+                seconds(&mut w, 1);
+            }
+            panic!("nobody attacks");
+        };
+        let (soon, all): (u32, usize) = first("pack", None);
+        assert!(soon < 5 && all >= 6, "{soon} {all}");
+        assert_eq!(first("diggers", None), (soon, 3));
+        assert_eq!(first("diggers", Some("easier")), (soon, 2));
+        // What a level says nothing about stays as it is against that side.
+        assert_eq!(first("diggers", Some("later")), (9, 3));
+        assert_eq!(first("pack", Some("later")), (9, all));
+    }
+
+    #[test]
+    fn whom_a_plan_has_other_numbers_against_has_to_exist() {
+        let planned = planned(&data_with(""));
+        let against = |side: &str| {
+            let to = format!(r#""columns": 2, "against": {{ "{side}": {{}} }}"#);
+            GameData::from_json(&planned.replace(r#""columns": 2"#, &to)).map(|_| ())
+        };
+        assert_eq!(against("diggers"), Ok(()));
+        let wrong = against("dragons").unwrap_err();
+        assert!(
+            wrong.contains("dragons") && wrong.contains("pack"),
             "{wrong}"
         );
     }

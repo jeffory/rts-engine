@@ -70,15 +70,20 @@ pub struct PlanDef {
     pub heads_most: usize,
     /// It gives orders no more often than this. With 0 that is every time it can.
     pub thinks_every_s: u32,
-    /// How else the player can choose to have it played, by name.
-    levels: BTreeMap<String, LevelDef>,
+    /// What is different against a side, by the name of that.
+    against: BTreeMap<String, ChangesDef>,
+    /// How else the player can choose to have it played, by name. What a level
+    /// says holds against everybody.
+    levels: BTreeMap<String, ChangesDef>,
 }
 
-/// The numbers of a plan that are others on this level.
+/// The numbers of a plan that are others against a side or on a level.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LevelDef {
+struct ChangesDef {
     settles_s: Option<u32>,
+    hurries_at: Option<usize>,
+    hurries_with: Option<usize>,
     strikes_from_s: Option<u32>,
     takers: Option<usize>,
     strikes_with: Option<usize>,
@@ -133,6 +138,7 @@ impl Default for PlanDef {
             strikes_apart_s: 0,
             heads_most: 0,
             thinks_every_s: 0,
+            against: BTreeMap::new(),
             levels: BTreeMap::new(),
         }
     }
@@ -144,17 +150,35 @@ pub struct Plan {
     pub wants: Vec<(UnitKindId, u32)>,
     pub answers: Vec<Answer>,
     pub numbers: PlanDef,
-    levels: Vec<(String, PlanDef)>,
+    variants: Vec<Variant>,
+}
+
+/// The numbers on one level, against one side or against all others.
+#[derive(Clone, Debug)]
+struct Variant {
+    against: Option<String>,
+    level: Option<String>,
+    numbers: PlanDef,
 }
 
 impl Plan {
     /// Nothing if it has no such level.
-    pub fn numbers_on(&self, level: Option<&str>) -> Option<&PlanDef> {
-        let Some(level) = level else {
-            return Some(&self.numbers);
+    pub fn numbers_against(&self, side: &str, level: Option<&str>) -> Option<&PlanDef> {
+        let find = |against: Option<&str>| {
+            let mut all = self.variants.iter();
+            all.find(|v| v.against.as_deref() == against && v.level.as_deref() == level)
         };
-        let found = self.levels.iter().find(|(name, _)| name == level);
-        found.map(|(_, numbers)| numbers)
+        let found = find(Some(side)).or_else(|| find(None));
+        found.map(|variant| &variant.numbers)
+    }
+
+    pub fn has_level(&self, level: Option<&str>) -> bool {
+        self.variants.iter().any(|v| v.level.as_deref() == level)
+    }
+
+    /// The sides against which it has other numbers.
+    pub fn rivals(&self) -> impl Iterator<Item = &String> {
+        self.variants.iter().filter_map(|v| v.against.as_ref())
     }
 }
 
@@ -168,21 +192,40 @@ pub struct Answer {
 }
 
 impl PlanDef {
-    fn on(&self, level: &LevelDef) -> PlanDef {
+    fn with(&self, changes: &ChangesDef) -> PlanDef {
         PlanDef {
-            settles_s: level.settles_s.unwrap_or(self.settles_s),
-            strikes_from_s: level.strikes_from_s.unwrap_or(self.strikes_from_s),
-            takers: level.takers.unwrap_or(self.takers),
-            strikes_with: level.strikes_with.unwrap_or(self.strikes_with),
-            strikes_after_s: level.strikes_after_s.unwrap_or(self.strikes_after_s),
-            strikes_most: level.strikes_most.unwrap_or(self.strikes_most),
-            strikes_apart_s: level.strikes_apart_s.unwrap_or(self.strikes_apart_s),
-            grows_percent: level.grows_percent.unwrap_or(self.grows_percent),
-            keeps_home: level.keeps_home.unwrap_or(self.keeps_home),
-            heads_most: level.heads_most.unwrap_or(self.heads_most),
-            thinks_every_s: level.thinks_every_s.unwrap_or(self.thinks_every_s),
+            settles_s: changes.settles_s.unwrap_or(self.settles_s),
+            hurries_at: changes.hurries_at.unwrap_or(self.hurries_at),
+            hurries_with: changes.hurries_with.unwrap_or(self.hurries_with),
+            strikes_from_s: changes.strikes_from_s.unwrap_or(self.strikes_from_s),
+            takers: changes.takers.unwrap_or(self.takers),
+            strikes_with: changes.strikes_with.unwrap_or(self.strikes_with),
+            strikes_after_s: changes.strikes_after_s.unwrap_or(self.strikes_after_s),
+            strikes_most: changes.strikes_most.unwrap_or(self.strikes_most),
+            strikes_apart_s: changes.strikes_apart_s.unwrap_or(self.strikes_apart_s),
+            grows_percent: changes.grows_percent.unwrap_or(self.grows_percent),
+            keeps_home: changes.keeps_home.unwrap_or(self.keeps_home),
+            heads_most: changes.heads_most.unwrap_or(self.heads_most),
+            thinks_every_s: changes.thinks_every_s.unwrap_or(self.thinks_every_s),
             ..self.clone()
         }
+    }
+
+    fn variants(&self) -> Vec<Variant> {
+        let against = self.against.iter();
+        let against = against.map(|(side, changes)| (Some(side.clone()), self.with(changes)));
+        let mut all = Vec::new();
+        for (against, usual) in core::iter::once((None, self.clone())).chain(against) {
+            let levels = self.levels.iter();
+            let levels = levels.map(|(name, changes)| (Some(name.clone()), usual.with(changes)));
+            let levels = core::iter::once((None, usual.clone())).chain(levels);
+            all.extend(levels.map(|(level, numbers)| Variant {
+                against: against.clone(),
+                level,
+                numbers,
+            }));
+        }
+        all
     }
 
     pub fn find(self, units: &[UnitKind], structures: &[StructureKind]) -> Result<Plan, String> {
@@ -220,11 +263,7 @@ impl PlanDef {
             builds: builds.collect::<Result<_, _>>()?,
             wants: wants.collect::<Result<_, _>>()?,
             answers: answers.collect::<Result<_, _>>()?,
-            levels: self
-                .levels
-                .iter()
-                .map(|(name, level)| (name.clone(), self.on(level)))
-                .collect(),
+            variants: self.variants(),
             numbers: self,
         })
     }

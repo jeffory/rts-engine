@@ -27,6 +27,8 @@ struct Played {
     /// The longest time in which a side had nobody who could take a point.
     helpless: u32,
     slowest_us: f64,
+    /// Of everything at the end. Two versions that play alike have the same.
+    hash: u64,
     /// When somebody first came close to each base, in seconds.
     visited: Vec<Option<u32>>,
     /// Heads and vehicles of each side at these minutes.
@@ -213,6 +215,7 @@ fn play_one(
         lull: lull / rate,
         helpless: helpless / rate,
         slowest_us,
+        hash: session.hash(),
         visited,
         grown,
         learned,
@@ -339,6 +342,7 @@ fn line(played: &Played) -> Value {
         "at_base_s": played.visited,
         "heads_and_vehicles": played.grown,
         "slowest_us": played.slowest_us.round(),
+        "hash": format!("{:016x}", played.hash),
         "sides_spent_killed_points_per_minute": sides.collect::<Vec<_>>(),
     })
 }

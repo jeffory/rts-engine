@@ -169,7 +169,16 @@ impl Sides {
         let all = sides
             .into_iter()
             .map(|(name, def)| Side::new(name, def, units, structures));
-        let all = all.collect::<Result<_, _>>()?;
+        let all: Vec<Side> = all.collect::<Result<_, _>>()?;
+        for side in &all {
+            let mut rivals = side.plan.0.rivals();
+            if let Some(unknown) = rivals.find(|&rival| all.iter().all(|s| s.name != *rival)) {
+                return Err(format!(
+                    "sides data: {}: plays against {unknown}, and there is no such side",
+                    side.name
+                ));
+            }
+        }
         Ok(Sides { all, rules })
     }
 

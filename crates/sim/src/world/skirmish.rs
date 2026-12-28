@@ -148,7 +148,7 @@ impl World {
             let side = sides.iter().position(|side| side.name == camp.side);
             let side = side.ok_or_else(|| format!("skirmish: no side called {}", camp.side))?;
             let level = camp.plays.as_deref();
-            if sides[side].plan.0.numbers_on(level).is_none() {
+            if !sides[side].plan.0.has_level(level) {
                 let name = level.unwrap_or_default();
                 return Err(format!(
                     "skirmish: {} has no level called {name}",
