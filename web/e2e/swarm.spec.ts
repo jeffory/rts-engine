@@ -308,7 +308,7 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
     at(0, "carver_pack", 86, 212),
     at(0, "breaker", 94, 212),
     at(0, "carver_pack", 102, 212),
-    at(1, "heavy_vehicle", 94, 118),
+    at(1, "heavy_vehicle", 128, 128),
   ];
   await changed(page, [
     ['"units": []', `"units": ${JSON.stringify(field)}`],
@@ -321,7 +321,7 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
   await page.evaluate(
     (units) =>
       window.rts?.command(0, {
-        move: { units, to_cm: [9_400, 11_600], attack: true, together: true },
+        move: { units, to_cm: [12_800, 12_600], attack: true, together: true },
       }),
     [breaker, ...packs],
   );
@@ -338,13 +338,25 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
   await step(page, 8);
   expect(await ahead()).toBeGreaterThan(2);
   await page.screenshot({ path: info.outputPath("ahead.png") });
+  // Nothing as long as it is out of sight.
   const tank = () =>
     page.evaluate(
-      () => window.rts?.state().entities.find((e) => e.kind === "heavy_vehicle")?.health ?? 0,
+      () => window.rts?.state().entities.find((e) => e.kind === "heavy_vehicle")?.health ?? null,
     );
-  const whole = await tank();
-  for (let i = 0; i < 60 && (await tank()) > whole / 2; i++) await step(page, 0.5);
-  expect(await tank()).toBeLessThanOrEqual(whole / 2);
+  for (let i = 0; i < 40 && (await tank()) === null; i++) await step(page, 0.5);
+  const whole = (await tank()) ?? 0;
+  expect(whole).toBeGreaterThan(0);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 130, distance: 45 }));
+  // No blade takes nearly as much at once.
+  let last = whole;
+  let hardest = 0;
+  for (let i = 0; i < 60 && hardest < whole / 5; i++) {
+    await step(page, 0.5);
+    const now = (await tank()) ?? last;
+    hardest = Math.max(hardest, last - now);
+    last = now;
+  }
+  expect(hardest).toBeGreaterThanOrEqual(whole / 5);
   await page.screenshot({ path: info.outputPath("tank.png") });
   expect(problems).toEqual([]);
 });
