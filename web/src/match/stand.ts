@@ -99,6 +99,13 @@ export function shortOf(price: number, ledger: Ledger): string {
   return Number.isFinite(seconds) ? `${missing}, in ${clock(seconds)}` : missing;
 }
 
+/**
+ * What is told of a change of the supplies while `shown` can still be read. Five
+ * orders at once are one sum, but what comes back is no part of what was spent.
+ */
+export const toldTogether = (shown: number, change: number): number =>
+  Math.sign(shown) === Math.sign(change) ? shown + change : change;
+
 export const priceOf = ({ ours }: Stand, structure: number): number | undefined =>
   ours.builds.find((offer) => offer.structure === structure)?.supplies;
 

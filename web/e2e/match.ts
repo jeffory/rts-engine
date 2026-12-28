@@ -20,6 +20,7 @@ export async function withMore(
   scenario: string,
   units: readonly More[],
   structures: readonly More[] = [],
+  { led = true } = {},
 ): Promise<void> {
   const placed = (all: readonly More[]) =>
     all.map(({ player, kind, at: [x, z] }) => ({ player, kind, at_cm: [x * 100, z * 100] }));
@@ -32,7 +33,9 @@ export async function withMore(
       '\\"units\\": []',
       JSON.stringify(more).slice(1, -1),
     );
-    await route.fulfill({ response, body });
+    // Without a leader the other side does only what the test says.
+    const alone = body.replace(', \\"computer\\": true', "");
+    await route.fulfill({ response, body: led ? body : alone });
   });
 }
 

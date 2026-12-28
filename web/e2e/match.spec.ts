@@ -7,7 +7,8 @@ import { click, placeOf, purse, quarters, step, supplies, units, withMore } from
 const rate = async (part: Locator) =>
   Number(/\+(\d+) a minute/.exec((await part.textContent()) ?? "")?.[1]);
 const waiting = (page: Page) => quarters(page).getByRole("button", { name: /: cancel$/ });
-const signs = (page: Page) => page.locator(".point-sign:visible");
+/** Its box has no width, so that whatever is in it stands in the middle. */
+const signs = (page: Page) => page.locator(".point-sign:not([hidden])");
 
 test("what is spent shows above the map, and what is missing in the same place", async ({
   page,
@@ -260,11 +261,13 @@ test("points say whose they are, and whoever takes one earns more", async ({ pag
 });
 
 test("whoever is about to lose a point hears of it, and C goes there", async ({ page }, info) => {
-  await withMore(page, "match-swarm", [
-    { player: 0, kind: "rifle_squad", at: [74, 206] },
-    { player: 1, kind: "carver_pack", at: [74, 120] },
-  ]);
-  const problems = await openAt(page, "match-swarm", 1);
+  const units = [
+    { player: 0, kind: "rifle_squad", at: [74, 206] as const },
+    { player: 1, kind: "carver_pack", at: [30, 160] as const },
+  ];
+  await withMore(page, "match-swarm", units, [], { led: false });
+  // Without fog, because the test has to find the enemy.
+  const problems = await openAt(page, "match-swarm", 1, { fog: false });
   await page.evaluate(() => window.rts?.camera({ x: 200, z: 230, distance: 60, heading: 0 }));
   const alerts = page.getByRole("region", { name: "Alerts" });
   await step(page, 11);
@@ -279,12 +282,9 @@ test("whoever is about to lose a point hears of it, and C goes there", async ({ 
     await window.rts?.command(0, { move: { units: [ours], to_cm: [12000, 24000] } });
     await window.rts?.command(1, { move: { units: [theirs], to_cm: [7400, 20600] } });
   }, near);
-  await expect
-    .poll(async () => {
-      await step(page, 1);
-      return alerts.textContent();
-    })
-    .toMatch(/Losing the Fuel dumpSend somebody/);
+  const losing = alerts.getByText("Losing the Fuel dump");
+  for (let second = 0; second < 40 && !(await losing.isVisible()); second++) await step(page, 1);
+  await expect(alerts).toContainText(/Losing the Fuel dumpSend somebody/);
   await page.screenshot({ path: info.outputPath("losing.png") });
   await page.keyboard.press("c");
   await cameraStill(page);

@@ -5,7 +5,8 @@
 /* Supplies and people, on top of the map */
 #purse {
   position: absolute;
-  z-index: 0;
+  /* The shadow of the map falls behind it, and not on its words. */
+  z-index: 1;
   right: 1.3rem;
   bottom: calc(var(--map) + 1.6rem);
   display: flex;
@@ -14,7 +15,7 @@
   width: var(--map);
   padding: 0.55rem 0.6rem 0.5rem;
   background: rgb(var(--glass) / 0.8);
-  box-shadow: 0 0 2.5rem 0.6rem rgb(var(--glass) / 0.55);
+  box-shadow: 0 -0.9rem 2.2rem -0.3rem rgb(var(--glass) / 0.55);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -28,7 +29,8 @@
     sans-serif;
 }
 #purse .income {
-  font-size: 0.95rem;
+  font-size: 1rem;
+  font-weight: 700;
 }
 /* What comes in rises into the sum, and what is spent falls out of it. */
 #purse .sum {
@@ -404,14 +406,18 @@
   paint-order: stroke;
   animation: blink 0.8s steps(2, jump-none) infinite;
 }
+/* Above the sign, because people stand below it. */
 .point-sign p {
+  position: absolute;
+  bottom: calc(var(--size) + 0.2rem);
+  left: 0;
   display: grid;
   justify-items: center;
-  margin-top: 0.15rem;
   padding: 0.08rem 0.55rem 0.14rem;
   background: rgb(var(--glass) / 0.72);
   line-height: 1.15;
   white-space: nowrap;
+  translate: -50% 0;
 }
 .point-sign:not(.full) :is(.name, .brings),
 .point-sign:not(.full) p:has(.happens:empty),

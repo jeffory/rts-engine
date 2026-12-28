@@ -9,11 +9,10 @@ import { make, measure, show, write } from "../sight/dom.ts";
 import { mark } from "../sight/pictures.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { amount } from "../words.ts";
-import { armyIsFull, type Stand, shortOf } from "./stand.ts";
+import { armyIsFull, type Stand, shortOf, toldTogether } from "./stand.ts";
 
 /** For how long something that was just spent or refused can be read. The styles have the same. */
 const TOLD_MS = 2200;
-const MOST_CHANGES = 2;
 
 export class Purse {
   readonly element = make("section");
@@ -30,6 +29,9 @@ export class Purse {
   /** Of which kind the picture beside their number is. */
   #kind: string | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** What stands beside the sum. */
+  #told = 0;
+  #forget: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.element.id = "purse";
@@ -47,6 +49,7 @@ export class Purse {
   /** For a new battle. */
   clear(): void {
     this.#stand = undefined;
+    this.#told = 0;
     this.#changes.replaceChildren();
     this.#refusal.replaceChildren();
   }
@@ -90,11 +93,15 @@ export class Purse {
   }
 
   #tell(change: number): void {
-    const words = `${change < 0 ? "−" : "+"}${amount(Math.abs(change))}`;
-    const told = make("b", `change ${change < 0 ? "out" : "in"}`, words);
-    this.#changes.append(told);
-    while (this.#changes.childElementCount > MOST_CHANGES) this.#changes.firstChild?.remove();
-    setTimeout(() => told.remove(), TOLD_MS);
+    const all = toldTogether(this.#told, change);
+    this.#told = all;
+    const words = `${all < 0 ? "−" : "+"}${amount(Math.abs(all))}`;
+    this.#changes.replaceChildren(make("b", `change ${all < 0 ? "out" : "in"}`, words));
+    clearTimeout(this.#forget);
+    this.#forget = setTimeout(() => {
+      this.#told = 0;
+      this.#changes.replaceChildren();
+    }, TOLD_MS);
   }
 
   #showIncome(now: number, before: number | undefined): void {

@@ -15,6 +15,7 @@ import {
   shortOf,
   standOf,
   tasksOf,
+  toldTogether,
   waitFor,
   whyNoTraining,
 } from "./stand.ts";
@@ -144,6 +145,12 @@ test("the army is full once nobody fits in any more", () => {
   expect(armyIsFull({ ...stand, ours: { ...stand.ours, trains: [] }, ledger: over }, [])).toBe(
     true,
   );
+});
+
+test("what is spent in one go is told as one sum, and what comes back on its own", () => {
+  expect(toldTogether(0, -40)).toBe(-40);
+  expect(toldTogether(-40, -100)).toBe(-140);
+  expect(toldTogether(-140, 100)).toBe(100);
 });
 
 test("nobody is trained without supplies, a place in the queue, or room for more people", () => {

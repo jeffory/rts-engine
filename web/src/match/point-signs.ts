@@ -9,8 +9,8 @@ import { make, name as nameIt, show, write } from "../sight/dom.ts";
 import type { Lens } from "../sight/level-words.ts";
 import { describePoint, happensAt, type PointView, type Whose } from "./stand.ts";
 
-/** Above the ground, so that whoever stands there is below it. */
-const UP_M = 3.4;
+/** Above the ground, so that whoever stands there is below it, with their health. */
+const UP_M = 5;
 
 const other = (whose: Whose): Whose => (whose === "ours" ? "theirs" : "ours");
 const RIM = ["glass", "track", "done"]
