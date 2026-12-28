@@ -4,7 +4,7 @@ import type { Actor, Situation } from "../figures.ts";
 import { step } from "../joints.ts";
 import { incline } from "../place.ts";
 import * as moves from "./moves.ts";
-import { type Ground, mix, type Pose } from "./pose.ts";
+import { mix, type Pose } from "./pose.ts";
 
 type Doing = "wait" | "threaten" | "run";
 
@@ -33,8 +33,6 @@ const limit = (most: number, x: number): number => Math.min(most, Math.max(-most
 
 export class Creature implements Actor<Pose> {
   readonly #id: number;
-  /** How much larger than the model it is drawn. */
-  readonly #size: number;
   #state: Doing = "wait";
   /** Seconds since it began doing that. */
   #since = Number.POSITIVE_INFINITY;
@@ -60,9 +58,8 @@ export class Creature implements Actor<Pose> {
   /** Set until the next frame, when it is known which way the creature faces. */
   #bearing: number | undefined;
 
-  constructor(id: number, size = 1) {
+  constructor(id: number) {
     this.#id = id;
-    this.#size = size;
     // No two of them take the same step at the same time.
     this.#phase = id * 0.37;
     this.#seconds = id * 1.37;
@@ -77,11 +74,8 @@ export class Creature implements Actor<Pose> {
     this.#bearing = bearing;
   }
 
-  advance(way: number, { heading, ground: under }: Situation, seconds: number): void {
+  advance(moved: number, { heading, ground }: Situation, seconds: number): void {
     if (seconds <= 0) return;
-    // In terms of its legs, all ways are shorter for a larger one.
-    const moved = way / this.#size;
-    const ground = this.#scaled(under);
     const last = this.#now && this.#under;
     this.#now = undefined;
     this.#seconds += seconds;
@@ -131,11 +125,6 @@ export class Creature implements Actor<Pose> {
     this.#ago = 0;
   }
 
-  #scaled(ground: Ground): Ground {
-    const size = this.#size;
-    return (right, ahead) => ground(right * size, ahead * size) / size;
-  }
-
   pose(): Pose {
     this.#now ??= this.#work();
     return this.#now;
@@ -169,7 +158,7 @@ export class Creature implements Actor<Pose> {
     const falls = this.#speed > RUSHING ? "plough" : "crumple";
     const way = dugIn ? "fold" : other ? "roll" : falls;
     // The dead do not hang over an edge.
-    const { climb, bank } = incline(this.#scaled(ground), REACH_M, false);
+    const { climb, bank } = incline(ground, REACH_M, false);
     return (age) => {
       const down = step(0, 0.4, age);
       return {

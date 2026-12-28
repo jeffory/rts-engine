@@ -2,9 +2,10 @@
 
 import * as THREE from "three";
 import type { Actor, Situation } from "../figures.ts";
+import type { Foot, Gait } from "../gait.ts";
 import { hinge, type Spot, step, writeBones } from "../joints.ts";
 import { incline, tilt } from "../place.ts";
-import { type Foot, Gait } from "./gait.ts";
+import { droneGait } from "./gait.ts";
 import {
   ANKLE_M,
   AXLE_M,
@@ -124,7 +125,7 @@ export class Drone implements Actor<Pose> {
 
   constructor(id: number) {
     this.#id = id;
-    this.#gait = new Gait(id);
+    this.#gait = droneGait(id);
   }
 
   get doing(): "walk" | "stand" {

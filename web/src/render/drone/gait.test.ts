@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { Gait } from "./gait.ts";
+import type { Gait } from "../gait.ts";
+import { droneGait } from "./gait.ts";
 import { HOMES } from "./rig.ts";
 
 const FRAME = 1 / 60;
@@ -14,7 +15,7 @@ interface Way {
 
 /** Walks over level ground, and knows where in the world it is. */
 class Walker {
-  readonly gait = new Gait(3);
+  readonly gait = droneGait(3);
   x = 0;
   z = 0;
   heading = 0.4;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
 import { RELEASE_SECONDS, UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import { type BattleEvent, Order, Role, Thrown } from "../sim/snapshot.ts";
@@ -123,7 +124,11 @@ describe("BattleCues", () => {
   test("a hammer thuds and does not cut", () => {
     const { cues, sounds } = listener();
     cues.take([shot(7, true)]);
-    expect(sounds()).toEqual(["bunker-blast", "shriek"]);
+    expect(sounds()).toEqual(["shriek"]);
+    pass(cues, IMPACT_SECONDS - 0.02);
+    expect(sounds()).toEqual(["shriek"]);
+    pass(cues, 0.05);
+    expect(sounds()).toEqual(["shriek", "bunker-blast"]);
   });
 
   test("a mortar is heard, then its shell coming down, then the explosion", () => {

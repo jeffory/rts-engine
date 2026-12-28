@@ -2428,7 +2428,7 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **The sign for tearing down only comes for those who can do it.** The page gets a list from the simulation of who can hurt which building. Riflemen at the hive first had the sign as well, and then stood still because their order was refused. Now they go there and fight.
 
-**Placeholders for the swarm.** The hive and the nest were blocks made in code like all other buildings, and have models of their own now (see "The hive and the nest"). The brood carrier is the present creature at more than twice its size, and still needs one.
+**Placeholders for the swarm.** The hive and the nest were blocks made in code like all other buildings, and the brood carrier was the present creature at more than twice its size. All three have models of their own now (see "The hive and the nest" and "The model of the brood carrier").
 
 **Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
 
@@ -2494,7 +2494,7 @@ Now nearly all of these enemies are dead at the end, but not the rifle squad tha
 
 ### The breaker
 
-**One big creature goes first against tanks and bunkers, and the packs follow.** Blades do nothing to a tank from the front or the side, so a tank could stand in the middle of a swarm and shoot. The breaker has two hammers. Four blows that hit break a tank from the front or the side, three from behind, and six a bunker. The hive trains it, one at a time, for 75, which is a little less than three packs cost. Its look is not chosen yet. The three that were drawn all have the same job, so the rules hold for each of them.
+**One big creature goes first against tanks and bunkers, and the packs follow.** Blades do nothing to a tank from the front or the side, so a tank could stand in the middle of a swarm and shoot. The breaker has two hammers. Four blows that hit break a tank from the front or the side, three from behind, and six a bunker. The hive trains it, one at a time, for 75, which is a little less than three packs cost. The project owner chose its look from three that were drawn: two hammers of bone beside a hood.
 
 **It is a unit like all others, made from data.** Armour by side, claws, running at enemies, tearing down and answering fire were there. Three things were missing. Each is a rule or a property for any unit:
 
@@ -2563,10 +2563,7 @@ Nothing went on for ever. For the stand-ins, two points are less than chance alo
 
 **Not taken: more health.** With 900 it beat a tank in all 60 battles without any help, and then nobody needs the packs.
 
-**What stands there now is a placeholder.** It is the present creature at 1.75 times its size, with a rust-coloured hood and two hammers made of blocks (`web/src/render/creature/blocks.ts`). They hang on its bones, so it moves as the small one does. They are part of its mesh from the start, and nothing is loaded or compiled in a battle. A model of its own needs its entry in `LOOKS` without `blocks`.
-
-- **Large creatures take larger steps.** The feet of a creature slid over the ground if it was drawn larger than its model, also those of the brood carrier. Ways now count in terms of its legs.
-- **Large creatures are no vehicles.** The page took everybody with a radius of more than a metre for one. So a brood carrier sounded like a tank and died in a burning wreck. Now it asks whether a unit steers.
+**Large creatures are no vehicles.** The page took everybody with a radius of more than a metre for one. So a brood carrier sounded like a tank and died in a burning wreck. Now it asks whether a unit steers.
 
 The list of units is part of the hash, so with the new data every scenario has another one, although nobody in them is a breaker. With the old data all 68 hashes are the same as before. With the new data the reports of 67 are the same as before in everything but the hashes and the time they took, and only `match-swarm` comes out differently.
 
@@ -2596,6 +2593,40 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 **Nests are turned, each a little further than the last.** The simulation has them all facing the same way, and twenty of them looked like copies. They are round, so it changes nothing.
 
+### The model of the breaker
+
+**It is one model from Tripo, 3.8 metres high, with 3,964 triangles and one texture of 1024.** The way there has two steps. The large model of the version HD 3.5 comes first, from the one picture that the project owner chose. Then Tripo's own reduction makes about 4,000 triangles of it and bakes the texture again. A model that was made with 5,000 triangles from the start was good, but had a plain back without the spine and the ribs. Our own reduction of the large one left dark smears on the hood.
+
+**Its feet stay where they are on the ground.** It walks as the drone does: each foot has a place in the world, and is lifted once the body has gone too far from it. That part is shared now (`web/src/render/gait.ts`), and whoever walks like that only says where its feet belong and how fast it steps. The breaker has it twice, for its four small legs and for its two hammers, on which it leans. So it has large, heavy steps and small, quick ones below them. The other way, a walk that follows from the distance gone, is right for those who walk straight ahead, but the breaker turns on the spot in front of a tank.
+
+**The harm comes first, and the hammers land a tenth of a second later.** The simulation tells of a blow at the moment of the harm, and nobody knows before when that will be, since the pause is 2.4 to 4 seconds long. So the hammers go up as soon as an enemy is near and wait there, trembling. When the harm is done they come down within 0.1 seconds. Dust, sparks and the sound wait for the same tenth. The other choice was to tell the page of a blow early, but then a blow that is not struck in the end has to be taken back.
+
+- **Both, right, both, left.** Always the same blow looked like a machine. For somebody beside it, it takes the hammer on that side.
+- **They land on what is there.** The page knows how high a tank, a wall and a soldier are, and how far away the edge is (`web/src/render/at-hand.ts`). On metal there are sparks, on the ground there is dirt.
+- **It leans back from what it hits.** In the simulation it stands close to a tank, partly inside of its hull, because the circle of a tank is smaller than the tank is long. So it is drawn up to 1.1 metres further back while it strikes, and steps there. The rules are not touched by that.
+- **It sounds like a hit on a bunker,** and is heard at the target.
+
+**It falls forward onto its hood, or to one side,** in 1.2 seconds, and lies there like the others. Which way it goes depends on its number, so that several do not fall alike.
+
+**It has the colour of bone that the small one has, and the team shows on the ring below it,** as with the other creatures. No part of it is painted, or it would not look like the picture any more.
+
+**The marks and the picture on the card show the hood and both hammers.** They are what tells it apart from everybody else, also from straight above.
+
+### The model of the brood carrier
+
+**It came about the same way,** from the picture that the project owner chose: 4.1 metres high, 3,968 triangles, one texture of 1024. It has a body with a small hood, a soft sac on it that is larger than all the rest, and four legs like pillars.
+
+**The sac is what makes it look slow and soft.** It is one bone that can be pressed flat and gets wider by that, and it hangs on springs. Each foot that comes down shakes it, it swings on when the carrier stops, and it breathes while nothing happens. The simulation knows nothing of that. The other choice was a surface that is calculated point by point, which costs more and shows no more from the height of the game camera.
+
+**It puts one foot after the other, about one and a half steps a second for each.** With 3.3 metres per second it is not that slow in the rules. Long steps make it look slow all the same. The haunches swing to the side, and only then do the pillars bend at the knee.
+
+**It walks to the middle of the nest and sits down there.** For the simulation it is gone as soon as it stands at the edge, more than four metres from the middle, and the nest begins. So the page takes it over from there (`web/src/render/settler.ts`): it goes on to the middle, sits down between its legs, and sinks into what grows around it. Nobody can select it or shoot at it any more, as there is only the nest. The rules are not touched. The other choice was that the simulation lets it walk all the way, but then every match would go differently.
+
+- The page knows it by the plan of the same side that it stands next to. A carrier of the enemy that goes out of sight beside a nest that is already there only fades, as before.
+- If the nest is beaten down meanwhile, it sinks within two seconds.
+
+**When it dies, the sac goes slack.** The legs give way first, then the body comes down between them, and the sac gets flat and wide over it.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -2613,6 +2644,8 @@ The list of units is part of the hash, so with the new data every scenario has a
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
+- The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
+- The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
 - The parts of the hive and the nest are placed by the numbers in `LAYOUTS` (`web/src/render/brood-model.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.

@@ -8,31 +8,28 @@ import {
   type BattleEvent,
   Gun,
   gunIn,
-  gunUpIn,
-  isDazed,
   isInside,
-  isPinned,
-  isResting,
-  isSuppressed,
   isWorking,
   kindIn,
-  Order,
-  orderIn,
   ownerIn,
   ownKindIn,
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { type Block, BREAKER } from "./creature/blocks.ts";
+import { AtHand, type Walls } from "./at-hand.ts";
+import { BreakerFigures } from "./breaker/figures.ts";
+import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
-import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
+import type { Actor, Figures, Ledge, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
-import { around, place } from "./place.ts";
+import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
+import { Settler, type Site, siteFor } from "./settler.ts";
+import { level, situation } from "./situation.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
@@ -46,16 +43,12 @@ export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
-  /** What it is known as, if another look has the same model. */
-  as?: string;
   /** The joints it has. */
-  body: "soldier" | "creature" | "vehicle" | "drone";
+  body: "soldier" | "creature" | "breaker" | "carrier" | "vehicle" | "drone";
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
-  /** On a creature that has no model of its own yet. */
-  blocks?: readonly Block[];
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
 }
@@ -63,11 +56,22 @@ interface Look extends Paint {
 const JOINTED = {
   soldier: SoldierFigures,
   creature: CreatureFigures,
+  breaker: BreakerFigures,
+  carrier: CarrierFigures,
   vehicle: VehicleFigures,
   drone: DroneFigures,
 };
 /** How deep each has to sink into the ground until nothing of it is left, in metres. */
-const SINKS_M = { soldier: 0.6, creature: 0.6, vehicle: 2.6, drone: 1.3 };
+const SINKS_M = {
+  soldier: 0.6,
+  creature: 0.6,
+  breaker: 2.8,
+  carrier: 2.6,
+  vehicle: 2.6,
+  drone: 1.3,
+};
+/** What is this heavy or stands on so many feet falls where it is, and does not turn. */
+const FALLS_STRAIGHT = new Set<Look["body"]>(["breaker", "carrier", "vehicle", "drone"]);
 
 const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
@@ -97,30 +101,21 @@ const LOOKS: Record<string, Look> = {
     // From above, the hood looks much the same at both ends.
     snout: { above: 1.28, from: 0.25, to: 0.68 },
   },
-  // Until it has a model of its own.
   brood_carrier: {
-    model: "creature",
-    as: "brood_carrier",
-    body: "creature",
+    model: "brood_carrier",
+    body: "carrier",
     footing: 0,
     paintFrom: 9,
     paintWidth: 0,
-    brightness: 0.7,
-    size: 2.4,
+    brightness: 1,
   },
-  // The same, with a low hood and two hammers.
   breaker: {
-    model: "creature",
-    as: "breaker",
-    body: "creature",
+    model: "breaker",
+    body: "breaker",
     footing: 0,
     paintFrom: 9,
     paintWidth: 0,
-    brightness: 1.5,
-    // The colour of rust all over.
-    snout: { above: 1.0, from: -3, to: -1.2 },
-    size: 1.75,
-    blocks: BREAKER,
+    brightness: 1,
   },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
@@ -160,12 +155,11 @@ export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
-  brood_carrier: { portrait: "creature", mark: "brood-carrier" },
+  brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   breaker: { portrait: "breaker", mark: "breaker" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car" },
   heavy_vehicle: { portrait: "tank", mark: "tank" },
 };
-const nameOf = ({ as, model }: Look): string => as ?? model;
 const UNKNOWN: Look = {
   model: "",
   body: "vehicle",
@@ -194,8 +188,6 @@ const FADE_SECONDS = 0.22;
 /** Shadows reach into view from things this far outside it. */
 const SHADOW_REACH_M = 8;
 
-/** Ground this far below its old height leaves no room to lie down. */
-const DUG_IN_M = 0.6;
 /** Whoever is this close to the middle of a vehicle that crosses a trench ducks. */
 const OVERHEAD_M = 4.4;
 
@@ -221,9 +213,11 @@ interface Walker {
   copy: number | undefined;
   /** How it lies on its tracks. Forgotten while it is out of the picture. */
   rest: Ride | undefined;
-  /** Where it was drawn last, in or out of the picture. */
+  /** Where it was drawn last and whose it is, in or out of the picture. */
   drawnX: number;
   drawnZ: number;
+  heading: number;
+  owner: number;
   /** How it was drawn last, if it was in the picture. */
   last: { standing: Standing; colour: THREE.Color } | undefined;
   /** How much of it is there, from 0 to 1. */
@@ -231,6 +225,12 @@ interface Walker {
   /** On its way up out of the ground. */
   emerges: boolean;
   seen: number;
+}
+
+interface Settling {
+  settler: Settler<unknown>;
+  figures: Figures<unknown>;
+  colour: THREE.Color;
 }
 
 interface Fallen {
@@ -267,6 +267,10 @@ export class UnitView {
   indoors: Doors | undefined;
   /** Says whether the player's new ones come up out of the ground at a place. */
   emergesAt: ((x: number, z: number) => boolean) | undefined;
+  /** What can be struck, besides people and vehicles. */
+  walls: () => readonly Walls[] = () => [];
+  /** Where buildings have just begun that somebody turned into. */
+  sites: () => readonly Site[] = () => [];
   readonly object = new THREE.Group();
   /** Resolves when every model has loaded. */
   readonly ready: Promise<unknown>;
@@ -283,9 +287,13 @@ export class UnitView {
   readonly #faded = new THREE.Color();
   readonly #steps: FiringSteps;
   readonly #fallen: Fallen[] = [];
+  readonly #settlers: Settling[] = [];
   readonly #ledges: Ledges;
   readonly #places: TrenchPlaces;
   readonly #vehicles: { x: number; z: number }[] = [];
+  readonly #atHand: AtHand;
+  /** Everybody as they were drawn last. */
+  #before: Frame | undefined;
   readonly #player: number;
   #frame = 0;
   /** The frame in which everybody was new. */
@@ -302,6 +310,7 @@ export class UnitView {
     this.#ledges = ledges;
     this.#places = new TrenchPlaces(ledges);
     this.#kinds = kinds;
+    this.#atHand = new AtHand(kinds, () => this.walls());
     this.#weapons = weapons;
     this.#steps = new FiringSteps(wood);
     this.object.add(this.#steps.mesh);
@@ -316,7 +325,7 @@ export class UnitView {
         const { map } = mesh.material as THREE.MeshStandardMaterial;
         const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
-        this.#figures.set(nameOf(look), figures);
+        this.#figures.set(model, figures);
         this.object.add(figures.mesh);
       }),
     );
@@ -330,7 +339,9 @@ export class UnitView {
     for (const event of events) {
       const walker = this.#walkers.get(event.entity);
       if (event.type === "shot" || event.type === "launch") {
-        walker?.actor?.fire(Math.atan2(event.toX - event.x, event.z - event.toZ));
+        const { x, z, toX, toZ } = event;
+        const struck = this.#before && this.#atHand.struck(this.#before, x, z, toX, toZ);
+        walker?.actor?.fire(Math.atan2(toX - x, z - toZ), struck);
       }
       // It was there all the time, and does not burst now.
       const found = event.type === "wreck";
@@ -341,7 +352,7 @@ export class UnitView {
       if (!laid) continue;
       const { owner, entity } = event;
       const look = this.#lookOf(event.kind, event.weapon);
-      const figures = this.#figures.get(nameOf(look));
+      const figures = this.#figures.get(look.model);
       const luck = ((entity * 37) % 100) / 100;
       const place = this.#places.of(entity);
       const { x, z } = place?.between ? place : laid;
@@ -359,7 +370,7 @@ export class UnitView {
         x,
         z,
         heading,
-        turn: fall?.turn ?? (body === "vehicle" || body === "drone" ? 0 : luck - 0.5),
+        turn: fall?.turn ?? (FALLS_STRAIGHT.has(body) ? 0 : luck - 0.5),
         age: found ? FOUND_SECONDS : 0,
         figures,
         actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
@@ -382,8 +393,10 @@ export class UnitView {
   /** Forgets the dead, for a new battle. */
   clear(): void {
     this.#fallen.length = 0;
+    this.#settlers.length = 0;
     this.#walkers.clear();
     this.#places.clear();
+    this.#before = undefined;
     this.#first = this.#frame + 1;
   }
 
@@ -451,7 +464,7 @@ export class UnitView {
       const { actor, figures } = this.#cast(id, walker, look);
       const drawn = stay?.between ? stay : { x, z };
       const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
-      [walker.drawnX, walker.drawnZ] = [drawn.x, drawn.z];
+      Object.assign(walker, { drawnX: drawn.x, drawnZ: drawn.z, heading, owner });
       const whole = owner === this.#player || this.#frame === this.#first;
       walker.part = whole ? 1 : Math.min(1, walker.part + real / FADE_SECONDS);
       walker.last = undefined;
@@ -466,6 +479,7 @@ export class UnitView {
           now.dugIn ||= !indoor.door;
         }
         now.went = went;
+        if (look.body === "breaker") now.prey = this.#atHand.nearest(frame, i);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
@@ -492,17 +506,51 @@ export class UnitView {
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
       this.#draw(look, colour);
     }
+    this.#before = frame;
     this.#drawFallen(ground, seconds);
     this.#drawLeaving(ground, real);
+    this.#drawSettling(ground, seconds);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
+  }
+
+  /** Those who have turned into a building sit down where it grows. */
+  #drawSettling(ground: TerrainField, seconds: number): void {
+    const all = this.#settlers;
+    if (all.length === 0) return;
+    const standing = new Set(this.sites().map(({ id }) => id));
+    for (const { settler, figures, colour } of all) {
+      if (!standing.has(settler.site.id)) settler.leave();
+      settler.advance(ground, seconds);
+      const at = settler.standing;
+      if (!this.#inView(at.x, ground.heightAt(at.x, at.z), at.z)) continue;
+      figures.show(at, settler.pose(), ground, colour);
+    }
+    const over = all.findIndex(({ settler }) => settler.over);
+    if (over >= 0) all.splice(over, 1);
+  }
+
+  /** Whether somebody who is no longer there has turned into a building. */
+  #settles({ actor, figures, drawnX: x, drawnZ: z, heading, owner }: Walker): boolean {
+    if (!actor?.sit || !figures) return false;
+    const taken = new Set(this.#settlers.map(({ settler }) => settler.site.id));
+    const site = siteFor(this.sites(), owner, x, z, taken);
+    if (!site) return false;
+    const colour = this.#colours[owner % this.#colours.length] ?? BURNT;
+    const standing = { x, z, heading, above: 0 };
+    this.#settlers.push({ settler: new Settler(actor, standing, site), figures, colour });
+    return true;
   }
 
   /** Whoever is no longer there has gone out of sight, and fades. */
   #drawLeaving(ground: TerrainField, real: number): void {
     for (const [id, walker] of this.#walkers) {
       if (walker.seen === this.#frame) continue;
+      if (this.#settles(walker)) {
+        this.#walkers.delete(id);
+        continue;
+      }
       const { actor, figures, last } = walker;
       walker.part -= real / FADE_SECONDS;
       walker.copy = undefined;
@@ -577,6 +625,18 @@ export class UnitView {
     return copy === undefined ? undefined : figures?.muzzle(copy);
   }
 
+  /** Where a blow lands that someone has just struck, if they are in the picture. */
+  landing(entity: number, ground: TerrainField): THREE.Vector3[] | undefined {
+    const { actor, last } = this.#walkers.get(entity) ?? {};
+    if (!last || !actor?.landing) return undefined;
+    const { x, z, heading } = last.standing;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    return actor.landing.map(({ right, ahead, high }) => {
+      const [atX, atZ] = [x + right * cos + ahead * sin, z + right * sin - ahead * cos];
+      return new THREE.Vector3(atX, ground.heightAt(atX, atZ) + high, atZ);
+    });
+  }
+
   /** Has someone begin to throw. It leaves their hand `RELEASE_SECONDS` later. */
   throw(entity: number, bearing: number, way?: "over" | "under"): void {
     this.#walkers.get(entity)?.actor?.throw?.(bearing, way);
@@ -586,6 +646,14 @@ export class UnitView {
   hand(entity: number): THREE.Vector3 | undefined {
     const { figures, copy } = this.#walkers.get(entity) ?? {};
     return copy === undefined ? undefined : figures?.hand(copy);
+  }
+
+  /** Where those are drawn who have turned into a building, for tests. */
+  get settling(): { x: number; z: number; above: number }[] {
+    return this.#settlers.map(({ settler: { standing } }) => {
+      const { x, z, above } = standing;
+      return { x, z, above };
+    });
   }
 
   /** Who is dead and where they are drawn, for tests. */
@@ -600,7 +668,7 @@ export class UnitView {
 
   /** Finds out who plays someone. That changes when they pick up another weapon. */
   #cast(id: number, walker: Walker, look: Look): Walker {
-    const figures = this.#figures.get(nameOf(look));
+    const figures = this.#figures.get(look.model);
     if (figures !== walker.figures) {
       walker.figures = figures;
       walker.actor = figures?.cast(id);
@@ -631,7 +699,7 @@ export class UnitView {
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       if (body.figures) {
-        this.#drawBody(ground, body, -SINKS_M[look.body] * (look.size ?? 1) * sunk);
+        this.#drawBody(ground, body, -SINKS_M[look.body] * sunk);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, -SETTLED_M - 2.6 * sunk, z);
@@ -682,6 +750,8 @@ export class UnitView {
         rest: undefined,
         drawnX: x,
         drawnZ: z,
+        heading: 0,
+        owner: 0,
         last: undefined,
         part: 0,
         emerges: false,
@@ -705,39 +775,4 @@ export class UnitView {
     this.#meshes.set(name, mesh);
     this.object.add(mesh);
   }
-}
-
-const level = () => 0;
-
-/** What goes on around someone in some place. `packed` is from the snapshot. */
-function situation(
-  field: TerrainField,
-  x: number,
-  z: number,
-  heading: number,
-  aim: number,
-  packed = 0,
-  state = 0,
-  stay?: Readonly<Place>,
-  y = 0,
-): Situation {
-  // What someone rests a gun on is measured from where they are seen.
-  const higher = stay?.between
-    ? around(field, heading, stay.x, stay.z, y)
-    : around(field, heading, x, z);
-  return {
-    heading,
-    aim,
-    // Whoever falls back runs, however much is shot at them.
-    suppressed: isSuppressed(packed) && orderIn(packed) !== Order.FallBack,
-    pinned: isPinned(packed),
-    working: isWorking(packed),
-    dugIn: field.dugAt(x, z) > DUG_IN_M,
-    cover: field.wallNear(x, z),
-    gun: gunIn(state),
-    gunUp: gunUpIn(state),
-    rests: isResting(state),
-    dazed: isDazed(state),
-    ground: higher,
-  };
 }

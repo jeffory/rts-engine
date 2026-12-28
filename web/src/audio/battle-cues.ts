@@ -1,5 +1,6 @@
 /** Turns what happens in the battle into sounds at places on the map. */
 
+import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
 import { releaseOf } from "../render/thrown.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
@@ -37,7 +38,7 @@ const GUNS: Record<string, SoundName> = {
   launcher: "launcher",
 };
 /** Of those who strike, whoever does not cut. */
-const BLOWS: Record<string, SoundName> = { hammers: "bunker-blast" };
+const HEAVY: Record<string, SoundName> = { hammers: "bunker-blast" };
 /** Metres per second, the same as the tracers. */
 const BULLET_SPEED = 260;
 /** Events of one tick are spread over it. */
@@ -124,7 +125,10 @@ export class BattleCues {
       const delay = scatter(entity) * TICK_SECONDS;
       const weapon = this.info?.weapons[event.weapon];
       if (type === "shot" && weapon?.melee) {
-        this.#say(BLOWS[weapon.name] ?? "slash", x, z, delay, 1);
+        const heavy = HEAVY[weapon.name];
+        // When one sees it land, and where.
+        if (heavy) this.#wait(heavy, event.toX, event.toZ, IMPACT_SECONDS);
+        else this.#say("slash", x, z, delay, 1);
         this.#say("shriek", x, z, delay, 1);
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);

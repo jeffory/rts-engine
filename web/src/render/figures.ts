@@ -37,6 +37,14 @@ export interface Situation {
   ground: (right: number, ahead: number) => number;
   /** How far it was moved in the picture since the last frame, in metres. */
   went?: { x: number; z: number };
+  /** Metres from its middle to the edge of the nearest enemy, for those who raise something. */
+  prey?: number | undefined;
+}
+
+/** What is struck by hand: metres to it, and from the ground to its top. */
+export interface Struck {
+  away: number;
+  high: number;
 }
 
 export interface Cover {
@@ -85,8 +93,10 @@ export interface Actor<P> {
   /** How far they have turned from the way that the simulation says. */
   readonly turned?: number;
   readonly step?: Step | undefined;
-  /** It has just fired or struck in some direction. */
-  fire(bearing: number): void;
+  /** It has just fired or struck in some direction, and what, if it goes by that. */
+  fire(bearing: number, struck?: Struck): void;
+  /** Where its last blow landed or will, once for each hammer, for those who go by what they strike. */
+  readonly landing?: readonly { right: number; ahead: number; high: number }[];
   /** It begins to throw something by hand, for those who can. */
   throw?(bearing: number, way?: "over" | "under"): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
@@ -98,6 +108,8 @@ export interface Actor<P> {
    * shut down.
    */
   die(around: Situation, off?: boolean): (age: number) => P;
+  /** The same for how it sits down, for those who turn into a building. */
+  sit?(around: Situation): (age: number) => P;
 }
 
 export interface Standing {

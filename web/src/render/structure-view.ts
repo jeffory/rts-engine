@@ -8,11 +8,13 @@ import type { BattleEvent } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { hash } from "../terrain/noise.ts";
+import type { Walls } from "./at-hand.ts";
 import { isBrood } from "./brood-model.ts";
 import type { BroodView } from "./brood-view.ts";
 import { buildingModel, hasBlocks } from "./building-model.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 import type { OpenRooms } from "./open-rooms.ts";
+import type { Site } from "./settler.ts";
 import { shaded } from "./shaded.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
 import type { ThingsView } from "./things.ts";
@@ -93,6 +95,10 @@ export class StructureView {
   #structures: readonly Structure[] = [];
   /** Where people inside stand, and how high the slit in front of them is. */
   #slits: { x: number; z: number; y: number }[] = [];
+  /** Of all that stand there. */
+  walls: readonly Walls[] = [];
+  /** Those that grow by themselves, once somebody has turned into them, and the plans for them. */
+  sites: readonly Site[] = [];
 
   /** The materials are those of the timber in trenches and of the ground. */
   constructor(
@@ -196,6 +202,13 @@ export class StructureView {
         return isBrood(name) ? [{ ...structure, name }] : [];
       }),
     );
+    this.sites = structures.filter(({ kind, finished }) => !finished && this.#kinds()[kind]?.grows);
+    this.walls = structures.flatMap(({ owner, kind, x, z, heading, health }) => {
+      const def = health > 0 ? this.#kinds()[kind] : undefined;
+      if (!def) return [];
+      const [wide, deep] = [def.width_cm / 200, def.depth_cm / 200];
+      return [{ owner, x, z, heading, wide, deep, high: def.height_cm / 100 }];
+    });
     const standing = new Set(structures.map(({ id }) => id));
     for (const id of [...this.#shown.keys()]) if (!standing.has(id)) this.#remove(id);
     for (const structure of structures) {

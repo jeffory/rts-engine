@@ -2,6 +2,8 @@
 
 import * as THREE from "three";
 import type { TerrainField } from "../terrain/field.ts";
+import type { Standing } from "./figures.ts";
+import { step } from "./joints.ts";
 
 /** Steps higher than this are walls. Neither a foot nor a body follows them. */
 export const WALL_M = 0.6;
@@ -85,6 +87,30 @@ export function around(
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   return (right, ahead) =>
     ground.heightAt(x + right * cos + ahead * sin, z + right * sin - ahead * cos) - here;
+}
+
+/**
+ * Stands someone upright, whatever the slope, so that a step is as long on the
+ * ground as in their pose. Returns the ground for their feet, which follow it up
+ * to some height from the slope that they are on, and beyond the other that is a
+ * wall.
+ */
+export function standOn(
+  out: THREE.Matrix4,
+  ground: Pick<TerrainField, "belowWreck" | "heightAt">,
+  { x, z, above, heading, level }: Standing,
+  { climb, bank }: Slope,
+  follows: number,
+  wall: number,
+): Around {
+  place(out, ground, { footing: 0 }, heading, x, above, z);
+  if (level) return () => 0;
+  const higher = around(ground, heading, x, z, ground.belowWreck(x, z) + above);
+  return (right, ahead) => {
+    const slope = climb * ahead + bank * right;
+    const off = higher(right, ahead) - slope;
+    return slope + off * (1 - step(follows, wall, Math.abs(off)));
+  };
 }
 
 /**

@@ -120,6 +120,7 @@ export class View {
       (x, z) => this.structures.slitAt(x, z),
       (x, z) => this.indoors.floorAt(x, z),
       (entity) => this.units.muzzle(entity),
+      (entity) => this.units.landing(entity, this.ground),
     );
     const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
     this.weakHits = new WeakHits(this.ground, radiusOf);
@@ -151,6 +152,8 @@ export class View {
       this.effects.dig(x, z);
       return true;
     };
+    this.units.walls = () => this.structures.walls;
+    this.units.sites = () => this.structures.sites;
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,

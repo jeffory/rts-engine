@@ -39,6 +39,27 @@ export async function loadShapes(model: string): Promise<Map<string, THREE.Buffe
   return shapes;
 }
 
+/** A few points of a surface with joints, as bending all of a large one takes long. */
+export function thinned(
+  geometry: THREE.BufferGeometry,
+  keeps: (point: THREE.Vector3, index: number) => boolean,
+): THREE.BufferGeometry {
+  const at = geometry.getAttribute("position");
+  const point = new THREE.Vector3();
+  const kept = Array.from({ length: at.count }, (_, i) => i).filter((i) =>
+    keeps(point.fromBufferAttribute(at, i), i),
+  );
+  const few = new THREE.BufferGeometry();
+  for (const name of ["position", "boneIds", "boneShares"]) {
+    const from = geometry.getAttribute(name);
+    const numbers = kept.flatMap((i) =>
+      Array.from({ length: from.itemSize }, (_, k) => from.getComponent(i, k)),
+    );
+    few.setAttribute(name, new THREE.BufferAttribute(Float32Array.from(numbers), from.itemSize));
+  }
+  return few;
+}
+
 /** Bones of each point that carry at least this share of it. */
 export function bonesOf(geometry: THREE.BufferGeometry, least: number): Set<number>[] {
   const [ids, shares] = [geometry.getAttribute("boneIds"), geometry.getAttribute("boneShares")];
@@ -82,4 +103,23 @@ export function bent(
     const [x = 0, y = 0, z = 0] = out;
     return { bone: ids.getComponent(i, 0), x, y, z };
   });
+}
+
+/** By how many metres the edge gets longer that is stretched most. */
+export function stretched(geometry: THREE.BufferGeometry, bones: Float32Array): number {
+  const at = geometry.getAttribute("position");
+  const all = bent(geometry, bones);
+  const faces = Array.from(geometry.getIndex()?.array ?? []);
+  const longer = (a = 0, b = 0) => {
+    const [p, q] = [all[a], all[b]];
+    if (!p || !q) return 0;
+    const rest = [at.getX(a) - at.getX(b), at.getY(a) - at.getY(b), at.getZ(a) - at.getZ(b)];
+    return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - Math.hypot(...rest);
+  };
+  let most = 0;
+  for (let t = 0; t < faces.length; t += 3) {
+    const [a, b, c] = faces.slice(t, t + 3);
+    most = Math.max(most, longer(a, b), longer(b, c), longer(c, a));
+  }
+  return most;
 }

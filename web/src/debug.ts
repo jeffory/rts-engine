@@ -184,6 +184,7 @@ export function createDebugApi(
     sounds: () => sound.state,
     /** Where the dead lie. */
     fallen: () => view.units.fallen(view.ground),
+    settling: () => view.units.settling,
     /** What the last frame cost to draw. */
     cost: () => view.cost,
     rendered,

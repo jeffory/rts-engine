@@ -23,8 +23,8 @@ class Actor {
   readonly creature: Creature;
   readonly seen: Pose[] = [];
 
-  constructor(id = 0, size = 1) {
-    this.creature = new Creature(id, size);
+  constructor(id = 0) {
+    this.creature = new Creature(id);
   }
 
   live(seconds: number, speed = 0, around: Partial<Situation> = {}): this {
@@ -91,13 +91,6 @@ describe("what a creature does", () => {
       expect(ahead).toBeCloseTo(before[side] ?? 9, 1);
     });
     expect(Math.abs((between[0] ?? 0) - (before[0] ?? 0))).toBeGreaterThan(0.1);
-  });
-
-  test("takes larger steps if it is larger, so that its feet do not slide", () => {
-    const ground: Situation["ground"] = (_right, ahead) => 0.2 * Math.abs(ahead);
-    const small = new Actor(0).live(1.3, 3, { ground }).creature;
-    const large = new Actor(0, 2).live(1.3, 6, { ground }).creature;
-    expect(large.pose()).toEqual(small.pose());
   });
 
   test("stops while the battle is paused", () => {

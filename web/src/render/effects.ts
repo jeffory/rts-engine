@@ -6,6 +6,7 @@ import type { StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { IMPACT_SECONDS } from "./breaker/blow.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
 import { Particles } from "./particles.ts";
 import type { SmokeField } from "./smoke/field.ts";
@@ -100,6 +101,8 @@ export class Effects {
   readonly #slitAt: (x: number, z: number) => number | undefined;
   readonly #floorAt: (x: number, z: number) => number | undefined;
   readonly #muzzleOf: (entity: number) => THREE.Vector3 | undefined;
+  /** Where something heavy comes down. */
+  readonly #landingOf: (entity: number) => readonly THREE.Vector3[] | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
@@ -116,7 +119,9 @@ export class Effects {
     slitAt: (x: number, z: number) => number | undefined,
     floorAt: (x: number, z: number) => number | undefined,
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
+    landingOf: (entity: number) => readonly THREE.Vector3[] | undefined,
   ) {
+    this.#landingOf = landingOf;
     this.#slitAt = slitAt;
     this.#floorAt = floorAt;
     this.#muzzleOf = muzzleOf;
@@ -140,7 +145,9 @@ export class Effects {
       const weapon = this.#weapons()[event.weapon];
       const look = GUNS[weapon?.name ?? ""] ?? RIFLE;
       const delay = Math.random() * TICK_SECONDS;
-      if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
+      const landing = event.type === "shot" ? this.#landingOf(event.entity) : undefined;
+      if (landing) for (const at of landing) this.#pound(at);
+      else if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
       else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
       else if (event.type === "throw") {
@@ -262,6 +269,42 @@ export class Effects {
         size: 0.16 + 0.14 * Math.random(),
         grows: hit ? 0.3 : 1,
         gravity: hit ? 7 : 0,
+        delay,
+      });
+    }
+  }
+
+  /** A block of bone comes down on something, or beside it. */
+  #pound({ x, y, z }: THREE.Vector3): void {
+    const metal = y - this.#ground.heightAt(x, z) > 1;
+    const delay = IMPACT_SECONDS;
+    for (let i = 0; i < 10; i++) {
+      const [angle, out] = [((i + Math.random()) / 10) * 2 * Math.PI, 3.5 + 2.5 * Math.random()];
+      const [aside, along] = [Math.cos(angle), Math.sin(angle)];
+      this.#particles.add({
+        at: [x + 0.5 * aside, y + 0.15, z + 0.5 * along],
+        speed: [aside * out, 0.8 + 1.4 * Math.random(), along * out],
+        seconds: 0.9 + 0.7 * Math.random(),
+        colour: DUST,
+        opacity: metal ? 0.5 : 0.75,
+        size: 0.6,
+        grows: 2,
+        drag: 3.2,
+        delay,
+      });
+    }
+    for (let i = 0; i < 16; i++) {
+      const [angle, out] = [Math.random() * 2 * Math.PI, 3 + 5 * Math.random()];
+      this.#particles.add({
+        at: [x, y + 0.2, z],
+        speed: [Math.cos(angle) * out, 3 + 4 * Math.random(), Math.sin(angle) * out],
+        seconds: metal ? 0.3 + 0.35 * Math.random() : 0.8 + 0.4 * Math.random(),
+        colour: metal ? EMBER : DIRT,
+        opacity: 1,
+        size: metal ? 0.12 : 0.16 + 0.14 * Math.random(),
+        grows: 0,
+        gravity: 11,
+        glows: metal,
         delay,
       });
     }

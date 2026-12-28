@@ -90,7 +90,16 @@ test("a brood carrier turns into a nest where the player clicks", async ({ page 
       return units(page, "brood_carrier");
     })
     .toEqual([]);
-  await step(page, 2);
+  // For the simulation it is gone, but one sees it go to the middle and sit down there.
+  const settling = () => page.evaluate(() => window.rts?.settling() ?? []);
+  expect(await settling()).toHaveLength(1);
+  // The page goes on only a little for each step.
+  for (let i = 0; i < 20; i++) await step(page, 0.2);
+  const [, nest] = await ours(page);
+  const [seat] = await settling();
+  expect(Math.hypot((seat?.x ?? 0) - (nest?.x ?? 0), (seat?.z ?? 0) - (nest?.z ?? 0))).toBeLessThan(
+    0.5,
+  );
   expect(await ours(page)).toMatchObject([{ finished: true }, { finished: false }]);
   expect(await kinds(page)).toEqual([]);
   await step(page, 25);
@@ -350,13 +359,22 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
   // No blade takes nearly as much at once.
   let last = whole;
   let hardest = 0;
-  for (let i = 0; i < 60 && hardest < whole / 5; i++) {
-    await step(page, 0.5);
+  const doing = () =>
+    page.evaluate(
+      (breaker) => window.rts?.state().entities.find((e) => e.unit === breaker)?.doing ?? "",
+      breaker,
+    );
+  const seen = new Set<string>();
+  for (let i = 0; i < 150 && hardest < whole / 5; i++) {
+    await step(page, 0.2);
+    seen.add(await doing());
     const now = (await tank()) ?? last;
     hardest = Math.max(hardest, last - now);
     last = now;
   }
   expect(hardest).toBeGreaterThanOrEqual(whole / 5);
+  // One sees the hammers go up, and come down.
+  expect([...seen]).toEqual(expect.arrayContaining(["walk", "raise", "strike"]));
   await page.screenshot({ path: info.outputPath("tank.png") });
   expect(problems).toEqual([]);
 });
