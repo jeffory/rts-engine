@@ -12,7 +12,10 @@ import type { SimClient } from "./sim/client.ts";
 import type { Report } from "./sim/module.ts";
 
 const REFRESH_MS = 200;
-/** So long the end of the fight can be seen before the card lies over it. A pause does not count. */
+/**
+ * So long the end of the fight can be seen before the card lies over it.
+ * Neither a pause counts nor a main building that still comes down.
+ */
 const LAST_LOOK_MS = 2000;
 
 export const anySeed = (): bigint => BigInt(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0);
@@ -136,23 +139,28 @@ export class Battle {
     return sum;
   }
 
+  /** What kind of building each side lives by. */
+  get #mains(): { ours: string; theirs: string } {
+    const { skirmish, structures = [] } = this.#sim.info ?? {};
+    const main = (ours: boolean) => {
+      const side = skirmish?.sides.find(({ player }) => (player === PLAYER) === ours);
+      return structures[side?.main ?? -1]?.name ?? "base";
+    };
+    return { ours: main(true), theirs: main(false) };
+  }
+
   /** Call once per drawn frame. */
   frame(now: number): void {
     const passed = now - this.#before;
     this.#before = now;
-    if (this.#card && !this.#sim.pace.paused) {
+    if (this.#card && !this.#sim.pace.paused && !this.#view.falls(Object.values(this.#mains))) {
       this.#card.left_ms -= passed;
       if (this.#card.left_ms <= 0) this.#showCard();
     }
     if (!this.begun || this.#over) return;
     const outcome = this.#sim.playback.newest?.ledger?.outcome;
     if (outcome) {
-      const { skirmish, structures = [] } = this.#sim.info ?? {};
-      const main = (ours: boolean) => {
-        const side = skirmish?.sides.find(({ player }) => (player === PLAYER) === ours);
-        return structures[side?.main ?? -1]?.name ?? "base";
-      };
-      const mains = { ours: main(true), theirs: main(false) };
+      const mains = this.#mains;
       void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report, mains));
       return;
     }

@@ -199,6 +199,11 @@ export class BroodView {
     });
   }
 
+  /** What has been destroyed and has not come to rest yet. */
+  get falling(): readonly { kind: BroodKind; x: number; z: number }[] {
+    return this.#wrecks.filter(({ life }) => !life.still);
+  }
+
   /** For tests: what is drawn of each, and how it is. */
   get shown(): { kind: BroodKind; grown: number; fallen: number; ruined: number }[] {
     return this.#all().map(({ kind, life: { stage } }) => {

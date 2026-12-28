@@ -424,8 +424,8 @@ test("a nest is seen to grow, and new packs climb out of the ground beside it", 
   expect(problems).toEqual([]);
 });
 
-test("a destroyed nest and a destroyed hive fall apart and stay there", async ({ page }, info) => {
-  test.setTimeout(90_000);
+/** Tanks shoot at a nest and at the hive, and nobody else does anything. */
+async function shelled(page: Page): Promise<string[]> {
   const tanks = Array.from({ length: 12 }, (_, i) => ({
     ...{ player: 1, kind: "heavy_vehicle" },
     at_cm: [9_600 + 600 * i, 19_700],
@@ -436,7 +436,6 @@ test("a destroyed nest and a destroyed hive fall apart and stay there", async ({
     [', "computer": true', ""],
   ]);
   const problems = await openAt(page, "match-regulars", 1);
-  await page.evaluate(() => window.rts?.camera({ x: 122, z: 224, distance: 60, heading: 0 }));
   await page.evaluate(async () => {
     const tanks = window.rts?.state().entities.filter((e) => e.kind === "heavy_vehicle") ?? [];
     for (const [i, unit] of [...new Set(tanks.map((e) => e.unit ?? -1))].entries()) {
@@ -444,6 +443,13 @@ test("a destroyed nest and a destroyed hive fall apart and stay there", async ({
       await window.rts?.command(1, { fire_at: { units: [unit], at_cm } });
     }
   });
+  return problems;
+}
+
+test("a destroyed nest and a destroyed hive fall apart and stay there", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const problems = await shelled(page);
+  await page.evaluate(() => window.rts?.camera({ x: 122, z: 224, distance: 60, heading: 0 }));
   expect(await buildings(page, "hive")).toMatchObject([{ grown: 1, ruined: 0 }]);
   const ruins = async () =>
     (await page.evaluate(() => window.rts?.brood() ?? [])).filter(({ ruined }) => ruined > 0);
@@ -464,3 +470,36 @@ test("a destroyed nest and a destroyed hive fall apart and stay there", async ({
   await page.screenshot({ path: info.outputPath("ruins.png") });
   expect(problems).toEqual([]);
 });
+
+for (const [where, camera, least, most] of [
+  ["is seen to the end before the card comes", { x: 128, z: 224 }, 3500, 7000],
+  ["out of sight does not hold up the card", { x: 60, z: 60 }, 1500, 3400],
+] as const) {
+  test(`the fall of the hive ${where}`, async ({ page }, info) => {
+    test.setTimeout(90_000);
+    const problems = await shelled(page);
+    await page.evaluate((at) => window.rts?.camera({ ...at, distance: 60 }), camera);
+    const health = () =>
+      page.evaluate(() => window.rts?.structures().find((s) => s.x === 128 && s.z === 230)?.health);
+    for (let i = 0; i < 400 && ((await health()) ?? 0) > 12; i++) await step(page, 0.2);
+    // Only a battle that goes on waits with the card.
+    const { fell, down, card } = await page.evaluate(async () => {
+      const at = { fell: 0, down: 0, card: 0 };
+      await window.rts?.resume(1);
+      while (at.card === 0) {
+        const now = await new Promise<number>(requestAnimationFrame);
+        const hive = window.rts?.brood().find(({ kind }) => kind === "hive");
+        if (hive && hive.ruined > 0) at.fell ||= now;
+        if (hive?.ruined === 1 && hive.fallen === 9) at.down ||= now;
+        if (!document.getElementById("outcome")?.hidden) at.card = now;
+      }
+      return at;
+    });
+    await page.screenshot({ path: info.outputPath("card.png") });
+    await expect(page.getByRole("dialog")).toContainText("Your hive has fallen");
+    expect(card - fell).toBeGreaterThan(least);
+    expect(card - fell).toBeLessThan(most);
+    if (least > 2600) expect(card - down).toBeGreaterThan(1500);
+    expect(problems).toEqual([]);
+  });
+}

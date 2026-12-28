@@ -279,6 +279,11 @@ export class View {
     return across > 0.02 && across < 0.98 && down > 0.02 && down < 0.94;
   }
 
+  /** Whether a building of one of these kinds is coming down where one can see it. */
+  falls(kinds: readonly string[]): boolean {
+    return this.brood.falling.some(({ kind, x, z }) => kinds.includes(kind) && this.sees(x, z));
+  }
+
   /** Everyone as they appear on the page now, for selecting. */
   bodies(frame: Frame): Body[] {
     const { width, height, left, top } = this.#box;
