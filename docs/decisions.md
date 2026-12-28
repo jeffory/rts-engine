@@ -2475,6 +2475,14 @@ The project owner chose it from a mock-up in the browser, which had three versio
 
 **What the fog hid stays hidden, but for one number.** The best unit is only the player's own. Whoever lost reads how much was left of the enemy's main building at the worst moment. It is over then, and to know that it was close is worth more than the secret.
 
+**What the mock-up had and the game does not.** It was there to choose a look, and some of its rules and numbers were made up. Besides what is said above, these were left out:
+
+- Whoever is taken out of the queue during the training brings back only a part of the price there. In the game it is always the whole price.
+- Some buildings need another one first, "Needs barracks first, for 100". A match has no such rule, so there is nothing to say.
+- Sandbags, wire and mines have prices for each metre. They still cost nothing.
+- "First tank" is a moment on the line of time. The report knows when a point was taken, but not when somebody was trained.
+- "Creatures killed" and "People lost" only fit one side. It says "Enemies killed" and "Your losses", which fits all of them.
+
 ### The swarm for a player
 
 **A side is chosen within "Skirmish", on the start screen.** One line below the name says "You play", with both sides beside it. The words, the names on the field and the camera change with it. Left and Right choose the side, Up and Down the battle. A name for each side in the list was the alternative, and with a third side there would have been three names for one kind of battle.
