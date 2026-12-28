@@ -2360,17 +2360,20 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in | 43% | 8.3 min, 5.5 to 12.1 |
-| The computer | 68% | 12.1 min, 5.3 to 16.6 |
+| The stand-in | 45% | 8.4 min, 5.6 to 12.7 |
+| The computer | 60% | 10.6 min, 5.3 to 14.9 |
+| The stand-in, before there were breakers | 43% | 8.3 min, 5.5 to 12.1 |
+| The computer, before that | 68% | 12.1 min, 5.3 to 16.6 |
 | The stand-in, before packs answered fire | 52% | 9.5 min, 7.6 to 13.1 |
-| The computer, before that | 89% | 12.1 min, 8.6 to 18.5 |
+| The computer, before packs answered fire | 89% | 12.1 min, 8.6 to 18.5 |
 | The stand-in, attacking with 9 units (60 matches, first version) | 43% | 8.3 min, 5.8 to 10.4 |
 | The stand-in, attacking with 14 units (60 matches, first version) | 72% | 10.0 min, 7.7 to 12.8 |
 | Nobody (24 matches, first version) | 0% | 3.8 min, 3.6 to 3.9 |
 
 | Who plays the swarm against the computer's Regulars | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in (240 matches) | 53% | 8.9 min, 5.1 to 12.9 |
+| The stand-in (240 matches) | 55% | 8.8 min, 5.1 to 12.9 |
+| The stand-in, before there were breakers (240 matches) | 53% | 8.9 min, 5.1 to 12.9 |
 | The stand-in, before packs answered fire (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
 | The same, attacking with 6 packs (60 matches) | 23% | 8.8 min, 4.5 to 10.8 |
 | The same, attacking with 9 packs (60 matches) | 28% | 9.8 min, 4.7 to 13.3 |
@@ -2407,7 +2410,7 @@ This is a first version. The numbers were found by letting the computer play, an
 - **The price matters a lot.** One more for a pack is worth about ten points here. Packs are all that the swarm buys, so it has that many fewer of them.
 - **Not taken: 60 metres instead of 80.** Machine guns and rocket launchers reach further than that, so packs would stand still again under their fire. It also helps only one of the two pairings.
 
-What to try next: a main building that lasts longer, since many matches end with the first attack that gets through; and something for the swarm against tanks, because time is on the side of the Regulars.
+What to try next: a main building that lasts longer, since many matches end with the first attack that gets through; and something for the swarm against tanks, because time is on the side of the Regulars (see "The breaker").
 
 ### A match on the page
 
@@ -2486,6 +2489,84 @@ Now nearly all of these enemies are dead at the end, but not the rifle squad tha
 
 - All 68 scenarios have the same hashes as before with the old data. With the new data only `match-swarm` and `match-regulars` have others. In all other battles the packs always have an order, so `hold-the-gap` and `gap-held` are what they were.
 - Around a long obstacle they may run up to 80 metres and turn back without having got at anybody.
+
+### The breaker
+
+**One big creature goes first against tanks and bunkers, and the packs follow.** Blades do nothing to a tank from the front or the side, so a tank could stand in the middle of a swarm and shoot. The breaker has two hammers. Four blows that hit break a tank from the front or the side, three from behind, and six a bunker. The hive trains it, one at a time, for 75, which is a little less than three packs cost. Its look is not chosen yet. The three that were drawn all have the same job, so the rules hold for each of them.
+
+**It is a unit like all others, made from data.** Armour by side, claws, running at enemies, tearing down and answering fire were there. Three things were missing. Each is a rule or a property for any unit:
+
+- **`leads_cm`: the others let it walk ahead.** Units that are sent together arrive together. Whoever leads counts as so much further back, so the others slow down until it is that far ahead, and it gets a place in the first row. The table below shows what that costs.
+- **A blow that breaks walls hits the walls.** Claws reached the people inside through a bunker that they could have broken. Now whoever can break it does that first, and those inside are in danger once it falls.
+- **A heavy blow is not wasted on somebody small.** Those who run at enemies take whoever is closest. So the breaker hammered at riflemen while a tank stood beside them. Now an enemy counts as up to 15 metres further away, by how much of the blow is more than they can take. Blades never do too much, so packs choose as before.
+
+| Two packs and a breaker against a tank, 60 battles each | They win | Creatures lost |
+| --- | --- | --- |
+| It does not lead | 98% | 82% |
+| 6 metres ahead | 98% | 69% |
+| 9 metres (now) | 85% | 43% |
+| 12 metres | 60% | 51% |
+
+So 9 metres is a trade: the tank wins one battle in seven, and half as many creatures die. With 12 the breaker is alone for too long.
+
+**It is slow against people, and that is on purpose.** It strikes once in 3.2 seconds, and one person at a time. A rifle squad that stands still does lose to it, since rifles do nothing to it from the front. But with the 60 metres that it walks this takes 35 to 45 seconds. Two packs are done in less than 20, and cost 52.
+
+**Two squads of engineers stop it.** They cost 80, and it lost all 60 battles against them. Its card says so. Rifles do nothing to it in front, a little at the side and a lot from behind. A tank with a rifle squad stops it as well, if no packs come along.
+
+**Its sides may not be much thinner than its front.** A hit through a thinner side does more harm, in proportion (see "Reverse gear and thinner armour behind"). With 22 in front and 9 at the sides, four fifths of the harm that it took from the computer's Regulars came from rifles and machine guns, and only 3% from launchers and tanks (16 matches). Whoever walks ahead is shot at from all sides. It has 24, 14 and 8 now.
+
+**It takes no points,** like vehicles. Before, single breakers were left standing at points.
+
+| A breaker alone, and with packs. 60 battles each, 60 metres apart, and the Regulars stand still | A breaker (75) | Two packs (52) | A breaker and two packs (127) | Four packs (104) |
+| --- | --- | --- | --- | --- |
+| Tank (180) | 87%, loses 13% | 0%, loses 100% | 85%, loses 43% | 38%, loses 84% |
+| Tank and rifle squad (230) | 10%, loses 90% | 0%, loses 99% | 83%, loses 84% | 40%, loses 89% |
+| Tank and engineers (220) | 0%, loses 100% | 0%, loses 94% | 58%, loses 84% | 37%, loses 88% |
+| Scout car (90) | 100%, loses 0% | 100%, loses 11% | 100%, loses 8% | 100%, loses 6% |
+| Rifle squad (50) | 100%, loses 0% | 100%, loses 56% | 100%, loses 54% | 100%, loses 26% |
+| Machine gun squad (50) | 100%, loses 0% | 100%, loses 29% | 100%, loses 36% | 100%, loses 16% |
+| Engineers with a launcher (40) | 88%, loses 12% | 100%, loses 26% | 100%, loses 20% | 100%, loses 12% |
+| Two squads of engineers (80) | 0%, loses 100% | 100%, loses 50% | 100%, loses 42% | 100%, loses 23% |
+| Bunker with riflemen (110) | 93%, loses 7% | 100%, loses 14% | 100%, loses 17% | 100%, loses 7% |
+| The same bunker and a tank (290) | 2%, loses 98% | 2%, loses 92% | 83%, loses 72% | 20%, loses 95% |
+
+A cell says how often the swarm wins, and how much of it is lost. The bunker is lost only with everybody in it.
+
+**A tank is still worth its price.** With riflemen or engineers beside it, it stops a breaker that comes alone, and a breaker with two packs loses most of its creatures against them.
+
+**The plan of a side can answer what it has seen.** In `data/sides.json` it has `answers`: a unit, how many of it, and what they are an answer to. Once the computer has seen such a unit or building, it trains them for the rest of the match. With `after_s` it does so from some time on in any case. The swarm answers tanks and bunkers with breakers, one for eight packs, and after four minutes always, so that a person meets them. The Regulars answer breakers with engineers, and those whom they do not need for building fight.
+
+**More of them make the swarm weaker.** That was the surprise. A breaker costs nearly as much as three packs, and an army of the Regulars is mostly people. These are 60 matches each, always the same ones. Only the last breaker had sides about as strong as now, and it changed nothing:
+
+| When breakers are trained | The stand-in wins with the swarm | With the Regulars |
+| --- | --- | --- |
+| Never | 52% | 42% |
+| One for four packs from the start, for 80 | 5% | 85% |
+| One for eight packs, or for the stand-in one for each vehicle seen, for 56 | 35% | 60% |
+| One for eight packs, or for the stand-in one for each vehicle that is still about, for 60, with armour 26, 14 and 8 | 32% | not measured |
+
+- So the stand-in trains one only for a vehicle that is still about and that blades do nothing to from the front, and never more than one for four other units. Scout cars are no reason for one: packs tear those up.
+- **It does not win more matches with them.** Against Regulars who build tanks early and want four of them, the stand-in won 52% without breakers and 50% with them (60 matches each). The stand-in sends everybody at once and picks no target. So the gain in the table of duels is there for a person who sends a breaker at a tank, but no match has shown it yet.
+- Eight plans for the computer's swarm were tried on the same 60 matches. If it also answered scout cars, the stand-in won 73% with the Regulars. With the other seven it was 37 to 45%, which is no more than chance between them. The plan was taken because breakers come early in it. Its groups wait for each other now (`together`), since a breaker is slower than a pack. That alone made no difference that these matches could show.
+
+The plan was then played on 240 other matches, and so was the data from before:
+
+| 240 matches each: wins, median, and 10% to 90% | Before | With breakers |
+| --- | --- | --- |
+| The stand-in with the swarm | 53%, 8.9 min (5.1 to 12.9) | 55%, 8.8 min (5.1 to 12.9) |
+| The stand-in with the Regulars | 43%, 8.3 min (5.5 to 12.1) | 45%, 8.4 min (5.6 to 12.7) |
+| The computer's Regulars against its swarm | 68%, 12.1 min (5.3 to 16.6) | 60%, 10.6 min (5.3 to 14.9) |
+
+Nothing went on for ever. For the stand-ins, two points are less than chance alone makes of 240 matches, so the balance is what it was, and not closer to 50 on the whole. The computer's swarm did better against the computer's Regulars, by eight points. That is probably more than chance, but not certain, and which of the two changes in its plan did it was not measured.
+
+**Not taken: more health.** With 900 it beat a tank in all 60 battles without any help, and then nobody needs the packs.
+
+**What stands there now is a placeholder.** It is the present creature at 1.75 times its size, with a rust-coloured hood and two hammers made of blocks (`web/src/render/creature/blocks.ts`). They hang on its bones, so it moves as the small one does. They are part of its mesh from the start, and nothing is loaded or compiled in a battle. A model of its own needs its entry in `LOOKS` without `blocks`.
+
+- **Large creatures take larger steps.** The feet of a creature slid over the ground if it was drawn larger than its model, also those of the brood carrier. Ways now count in terms of its legs.
+- **Large creatures are no vehicles.** The page took everybody with a radius of more than a metre for one. So a brood carrier sounded like a tank and died in a burning wreck. Now it asks whether a unit steers.
+
+The list of units is part of the hash, so with the new data every scenario has another one, although nobody in them is a breaker. With the old data all 68 hashes are the same as before. With the new data the reports of 67 are the same as before in everything but the hashes and the time they took, and only `match-swarm` comes out differently.
 
 ## Things to remember
 
