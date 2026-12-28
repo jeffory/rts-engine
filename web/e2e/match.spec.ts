@@ -109,7 +109,8 @@ test("buildings show their price, and one that is too expensive cannot be chosen
   await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
   await page.mouse.click(at?.x ?? 0, at?.y ?? 0);
   await step(page, 0.05);
-  expect(before - (await supplies(page))).toBeGreaterThan(90);
+  // On a slow computer the page shows it a little later.
+  await expect.poll(async () => before - (await supplies(page))).toBeGreaterThan(90);
   expect(problems).toEqual([]);
 });
 
