@@ -10,22 +10,27 @@ const kinds = (page: Page) =>
   page.evaluate(() => window.rts?.alerts().map(({ kind }) => kind) ?? []);
 const cells = (page: Page) => quarters(page).getByRole("button", { name: /^Nest \d/ });
 
-/** The match begins with these nests as well, in front of the hive. */
-async function withNests(page: Page, places: readonly [x: number, z: number][]): Promise<void> {
+/** The match begins with something else in its file. */
+async function changed(page: Page, changes: readonly [from: string, to: string][]): Promise<void> {
   await page.route("**/scenarios/match-regulars.json*", async (route) => {
     const response = await route.fetch();
-    const nests = places.map(([x, z]) => ({
-      ...{ player: 0, kind: "nest" },
-      ...{ at_cm: [x * 100, z * 100], towards_cm: [x * 100, 0] },
-    }));
+    let body = await response.text();
     // The file comes as a line of code that holds the text.
-    const more = `"structures": ${JSON.stringify(nests)}, "units": []`;
-    const [plain, inCode] = ['"units": []', '\\"units\\": []'];
-    const body = (await response.text())
-      .replace(inCode, more.replaceAll('"', '\\"'))
-      .replace(plain, more);
+    const inCode = (text: string) => text.replaceAll('"', '\\"');
+    for (const [from, to] of changes) {
+      body = body.replace(inCode(from), inCode(to)).replace(from, to);
+    }
     await route.fulfill({ response, body });
   });
+}
+
+/** It begins with these nests as well, in front of the hive. */
+async function withNests(page: Page, places: readonly [x: number, z: number][]): Promise<void> {
+  const nests = places.map(([x, z]) => ({
+    ...{ player: 0, kind: "nest" },
+    ...{ at_cm: [x * 100, z * 100], towards_cm: [x * 100, 0] },
+  }));
+  await changed(page, [['"units": []', `"structures": ${JSON.stringify(nests)}, "units": []`]]);
 }
 
 test("the swarm is offered only what it can do", async ({ page }) => {
@@ -179,5 +184,44 @@ test("whoever plays the swarm hears about the hive, and not about a base", async
   await expect(card).toContainText("You lost the match");
   await expect(card).toContainText("Your hive has fallen");
   expect(await page.evaluate(() => window.rts?.alerts().length)).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test("losses in many places are one line, and a nest that is attacked keeps its own", async ({
+  page,
+}, info) => {
+  const nest = { player: 0, kind: "nest", at_cm: [6_000, 18_000], towards_cm: [6_000, 0] };
+  const at = (player: number, kind: string, x: number, z: number) => ({
+    ...{ player, kind },
+    at_cm: [x * 100, z * 100],
+  });
+  // One pack after the other falls, each somewhere else.
+  const places = [90, 130, 170, 210];
+  const units = [
+    ...places.flatMap((x) => [
+      at(0, "carver_pack", x, 170),
+      at(1, "rifle_squad", x - 4, 140),
+      at(1, "rifle_squad", x + 4, 140),
+    ]),
+    at(1, "machine_gun_squad", 60, 150),
+    at(1, "machine_gun_squad", 52, 150),
+  ];
+  await changed(page, [
+    ['"units": []', `"structures": ${JSON.stringify([nest])}, "units": ${JSON.stringify(units)}`],
+    [', "computer": true', ""],
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 200, z: 240 }));
+  const lines = page.getByRole("log").locator(".alert");
+  const lost = lines.filter({ hasText: "Lost" });
+  const raid = lines.filter({ hasText: "Nest under attack" });
+  const all = lost.filter({ hasText: /[34] carver packs/ });
+  for (let i = 0; i < 80 && (await all.count()) + (await raid.count()) < 2; i++) {
+    await step(page, 0.5);
+    expect(await lost.count()).toBeLessThan(2);
+  }
+  await expect(all).toHaveCount(1);
+  await expect(raid).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("lost.png") });
   expect(problems).toEqual([]);
 });

@@ -79,8 +79,37 @@ describe("AlertLog", () => {
     expect(log.shown).toMatchObject([{ x: 20, units: [{ unit: 11 }, { unit: 12 }] }]);
     pass(10);
     expect(shown()).toEqual(["lost 20"]);
-    expect(log.add(news("lost", 200, 13))).toBe(true);
-    expect(shown()).toEqual(["lost 20", "lost 200"]);
+    pass(10);
+    expect(log.add(news("lost", 20, 13))).toBe(true);
+    expect(log.shown).toMatchObject([{ x: 20, units: [{ unit: 13 }] }]);
+  });
+
+  test("losses are one line wherever they were, and it leads to the last one", () => {
+    log.add(news("lost", 0, 11));
+    pass(10);
+    // Somewhere else it is heard again.
+    expect(log.add(news("lost", 200, 12, 13))).toBe(true);
+    pass(10);
+    expect(log.shown).toMatchObject([
+      { x: 200, units: [{ unit: 11 }, { unit: 12 }, { unit: 13 }] },
+    ]);
+    expect(log.next?.x).toBe(200);
+    pass(7);
+    expect(shown()).toEqual([]);
+    // After a while without any it begins again.
+    log.add(news("lost", 400, 14));
+    expect(log.shown).toMatchObject([{ x: 400, units: [{ unit: 14 }] }]);
+    expect(log.all.map(({ x }) => x)).toEqual([400, 200, 0]);
+  });
+
+  test("losses never take the line of a building that is attacked", () => {
+    log.add({ ...news("raid", 0), structure: 1 });
+    for (let i = 1; i < 30; i++) log.add(news("lost", i * 100, i));
+    log.add(news("point-losing", 5000));
+    log.add(news("fallen", 6000));
+    log.add(news("lost", 7000, 40));
+    expect(shown()).toContain("raid 0");
+    expect(shown()).toHaveLength(3);
   });
 
   test("whoever joins a fight is added to its line, if that is still there", () => {

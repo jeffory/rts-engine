@@ -29,6 +29,8 @@ const GRAVE: ReadonlySet<AlertKind> = new Set([
   "raid",
   "point-losing",
 ]);
+/** A building that is attacked. It can still be saved, so nothing takes the place of its line. */
+const URGENT: ReadonlySet<AlertKind> = new Set(["raid", "bunker"]);
 /** The units that these are about are still there, and the place goes along with them. */
 const FOLLOWS: ReadonlySet<AlertKind> = new Set(["attack", "help", "work", "better"]);
 /** How many seconds a line is there. */
@@ -56,9 +58,9 @@ export class AlertLog {
   /** Those that have a line, the last one at the end. */
   get shown(): readonly Alert[] {
     const shown = this.#all.filter(({ left }) => left > 0);
-    const grave = shown.filter(({ kind }) => GRAVE.has(kind));
-    const others = shown.filter(({ kind }) => !GRAVE.has(kind));
-    return [...grave, ...others].slice(0, MOST_SHOWN).sort((a, b) => a.id - b.id);
+    const level = ({ kind }: Alert) => Number(GRAVE.has(kind)) + Number(URGENT.has(kind));
+    shown.sort((a, b) => level(b) - level(a) || b.id - a.id);
+    return shown.slice(0, MOST_SHOWN).sort((a, b) => a.id - b.id);
   }
 
   /**
@@ -99,10 +101,22 @@ export class AlertLog {
     }
     if (joins) return false;
     if (kind === "fallen") this.#all = this.#all.filter((alert) => alert.structure !== structure);
+    // All losses are one line, or a long fight would leave no room for anything else.
+    const before = this.#all.find(
+      (alert) => kind === "lost" && alert.kind === kind && alert.left > 0,
+    );
+    if (before) before.left = 0;
     const id = ++this.#id;
-    const about = { kind, x, z, units, structure, built, percent, place };
+    const all = [...(before?.units ?? []), ...units];
+    const about = { kind, x, z, units: all, structure, built, percent, place };
     this.#all.unshift({ id, ...about, age: 0, left, seen: 0 });
-    this.#all.length = Math.min(this.#all.length, MOST_KEPT);
+    // The oldest one without a line.
+    if (this.#all.length > MOST_KEPT) {
+      this.#all.splice(
+        this.#all.findLastIndex(({ left }) => left <= 0),
+        1,
+      );
+    }
     this.#visited = undefined;
     return true;
   }
