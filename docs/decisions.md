@@ -2339,9 +2339,9 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
 
-**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks with eight units, or after 45 seconds with whatever it has, and keeps nobody at home. A large attack splits into up to three groups of at least seven units, a small one stays together. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
+**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks with eight units, or after two minutes with whatever it has, and keeps nobody at home. A large attack splits into up to three groups of at least seven units, a small one stays together. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
 
-**The swarm leaves the middle alone at first.** For 85 seconds it only takes the points on its own side, and its first attack arrives after about two minutes. It used to be in the middle after 40 seconds, and a person needs about 90 to build a barracks and send people out. How long is a number in the plan (`settles_s`).
+**The swarm leaves the middle alone at first.** For 120 seconds it only takes the points on its own side, and its first attack arrives after about two and a half minutes (85 seconds and two minutes before its nests could shoot, see "Nests that shoot"). It used to be in the middle after 40 seconds, and a person needs about 90 to build a barracks and send people out. How long is a number in the plan (`settles_s`).
 
 **It helps itself out of trouble, or a match has no end.** These rules all come from watching it play against itself:
 
@@ -2366,6 +2366,7 @@ This is a first version. The numbers were found by letting the computer play, an
 | --- | --- | --- |
 | The stand-in | 45% | 8.4 min, 5.6 to 12.7 |
 | The computer | 60% | 10.6 min, 5.3 to 14.9 |
+| The stand-in, since nests shoot (120 matches) | 47% | 9.1 min, 5.4 to 13.1 |
 | The stand-in, before there were breakers | 43% | 8.3 min, 5.5 to 12.1 |
 | The computer, before that | 68% | 12.1 min, 5.3 to 16.6 |
 | The stand-in, before packs answered fire | 52% | 9.5 min, 7.6 to 13.1 |
@@ -2386,7 +2387,7 @@ This is a first version. The numbers were found by letting the computer play, an
 
 **What the stand-in does matters as much as the prices.** With the Regulars, there are 29 points between attacks of 9 and of 14 units, and with the swarm as many again. So the table says that the match is open, and not how often a certain person will win.
 
-**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 50 people in minute 5 and 70 to 90 in minutes 9 to 13, with two to five vehicles. The swarm has about 170 in minute 5, and between 25 and 85 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
+**How a match goes.** The first attack reaches a base after two and a half minutes at the earliest. The Regulars have about 50 people in minute 5 and 70 to 90 in minutes 9 to 13, with two to five vehicles. The swarm has about 170 in minute 5, and between 25 and 85 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
 
 **What made the difference:**
 
@@ -2651,6 +2652,19 @@ The list of units is part of the hash, so with the new data every scenario has a
 **A machine gun does only a quarter of its harm to walls.** It used to need 11 seconds for a nest, so that was gone before its owner had read the warning. Now it needs 39, which is enough to send packs. With one in front of the nest, the gun was lost in 11 battles of 12. How much of its harm walls take can be said of any weapon, with `walls_percent` in `data/weapons.json`. More armour for the nest would have stopped rifles before it stopped the gun, and with enough health for that a tank would have needed three times as long. Only nests and the hive notice it, as a machine gun gets through no other walls. It now does nothing to a hive, and did next to nothing before.
 
 **Nests are no wall of guns.** Three of them side by side do stop four rifle squads one time in four, but not a tank, and two machine guns take one in 21 seconds. Each costs 80 with the brood carrier that turns into it, and stays where it is.
+
+**The computer's swarm pays for its spikes.** It grows nests beside the points that it takes, so with spikes it held them much more easily, and the stand-in for a person with the Regulars won only 27% of its matches (45% before). The swarm of a person is to stay as it is, so only the plan of the computer changed: four nests instead of five, a first attack after two and a half minutes instead of two, and up to two minutes between attacks instead of 45 seconds.
+
+| The stand-in with the Regulars against the computer's swarm | It wins | Median |
+| --- | --- | --- |
+| Nests shoot, the plan as before (48 matches) | 27% | 8.1 min |
+| The weaker machine gun as well (60) | 25% | 8.0 min |
+| First attack later, up to 90 seconds between attacks (120) | 36% | 9.3 min |
+| **The same with four nests and up to 120 seconds (120)** | **47%** | **9.1 min** |
+| Three nests, up to 75 seconds (48) | 48% | 8.8 min |
+| Nests only at its base (48) | 100% | 8.1 min |
+
+*Not taken:* three nests, as the swarm is to come in large numbers. And a stand-in that sends two more squads to a point with a nest: it won 6% of 48 against the plan as before, probably because those squads are missing at home.
 
 **Whoever is hit is pinned down a little and knows where it came from.** A spike frightens like three bullets of a rifle. The building counts as a threat from then on, and if it is out of sight, the red arc shows the direction. The enemy learns no more than that: if they have not seen the nest yet, they see only the last 25 metres of the shot.
 

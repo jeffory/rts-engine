@@ -71,7 +71,7 @@
       "nest": [{ "unit": "carver_pack", "supplies": 26, "seconds": 9 }]
     },
     "plan": {
-      "builds": ["nest", "nest", "nest", "nest", "nest"],
+      "builds": ["nest", "nest", "nest", "nest"],
       "wants": { "carver_pack": 8 },
       "answers": [
         { "unit": "breaker", "share": 1, "to": ["heavy_vehicle", "bunker"], "after_s": 240 }
@@ -79,10 +79,10 @@
       "outposts": true,
       "builders": 2,
       "saves_with": 24,
-      "settles_s": 85,
+      "settles_s": 120,
       "takers": 3,
       "strikes_with": 8,
-      "strikes_after_s": 45,
+      "strikes_after_s": 120,
       "grows_percent": 50,
       "columns": 3,
       "column_units": 7,
