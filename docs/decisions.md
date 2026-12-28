@@ -161,7 +161,7 @@ Known limits:
 
 ## Milestone 5: cover and combat
 
-**Cover is read from the height of the ground, in eight directions.** For each direction, a cell knows how far the ground rises within three metres. Fire from there is reduced by up to 75%, depending on how much of a standing person the rise hides. Trenches, craters, spoil heaps and ruins all protect in the same way, and nothing in the map or the code marks a place as cover. A trench attacked from its end offers nothing, because the ground does not rise in that direction. The map is brought up to date only around cells that changed.
+**Cover is read from the height of the ground, in eight directions.** For each direction, a cell knows how far the ground rises within three metres. Fire from there is reduced by up to 80%, depending on how much of a standing person the rise hides. It was 75% at first (see "Attacks close in, and trenches are worth more"). Trenches, craters, spoil heaps and ruins all protect in the same way, and nothing in the map or the code marks a place as cover. A trench attacked from its end offers nothing, because the ground does not rise in that direction. The map is brought up to date only around cells that changed.
 
 **Cover counts for nothing within three metres.** Someone standing on the edge of a trench otherwise met half the protection of someone far away.
 
@@ -179,7 +179,7 @@ Known limits:
 
 **A mortar needs someone on its side who sees the target.** It fires over hills, but not at what nobody sees.
 
-**Attack-move stops a squad as soon as it has a target, and it goes on two seconds after the last one.** An order to attack one enemy follows it until it is dead.
+**Attack-move stops a squad once it has a target, and it goes on two seconds after the last one.** Infantry goes on until most of it has one (see "Attacks close in, and trenches are worth more"). An order to attack one enemy follows it until it is dead.
 
 **Things to see travel with the snapshot as events.** Shots, launches, blasts and deaths are kept from every tick, also from those that no snapshot was taken after. They are not part of the hashed state. Smoke, dirt, flashes and tracers move on the graphics card, so the page only writes a few numbers for each when it starts.
 
@@ -293,7 +293,7 @@ All scenarios of milestones 5 and 6 were measured again and still hold.
 | Stands in the gap without digging | 8 of 40 |
 | Digs one trench and builds one bunker | 177 of 240 |
 
-`hold-the-gap` and `gap-held` check the first and the last with 20 seeds each, which is also the gate that the battle can be both won and lost. A person who moves tanks to where they are needed should do better than the third.
+`hold-the-gap` and `gap-held` check the first and the last with 20 seeds each (`hold-the-gap` with 40 by now), which is also the gate that the battle can be both won and lost. A person who moves tanks to where they are needed should do better than the third.
 
 **A scenario can be `like` another.** It then takes everything from that which it does not say itself. `gap-held` is the battle plus the orders of a player, and cannot drift away from it.
 
@@ -468,11 +468,11 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 
 **The route of an attack ends where the unit will stop and open fire.** It used to lead right up to the enemy, with a ring for each soldier around them, although nobody was going there. Behind a ridge it goes on to where the enemy can be seen. A unit that can fire from where it stands shows no route. Those who really go up to the enemy still show it: creatures, squads that storm a bunker, and anyone whose weapons cannot hurt the target.
 
-**The hint asks the rule by which soldiers choose their targets.** A unit stops on its way as soon as one of its soldiers aims at the enemy it was sent after. So the simulation puts one soldier for each kind of weapon in the unit on a point of the way, and asks whom he would aim at (`choose_among` in `crates/sim/src/world/combat.rs`). Range, line of sight, spotters for mortars and own troops too close to the blast all count without being named again. A formula of its own for range and sight was the alternative, and it would sooner or later say something else than the soldiers do. Tests compare the end of the hint with where the unit then stops.
+**The hint asks the rule by which soldiers choose their targets.** A unit stops on its way as soon as one of its soldiers aims at the enemy it was sent after, and infantry once most of them do. So the simulation puts one soldier for each kind of weapon in the unit on a point of the way, and asks whom he would aim at (`choose_among` in `crates/sim/src/world/combat.rs`). Range, line of sight, spotters for mortars and own troops too close to the blast all count without being named again. A formula of its own for range and sight was the alternative, and it would sooner or later say something else than the soldiers do. For infantry it also knows how far behind the first each of them walks, and so where enough of them can fire. Tests compare the end of the hint with where the unit then stops.
 
 **It looks every two metres, and skips what is out of range.** Whoever is 80 metres too far away has at least 80 metres to go, whichever way that leads. Searching from the enemy backwards, or halving the way again and again, would need fewer looks. But a line of fire can open, close behind a rock, and open again, and the unit stops the first time.
 
-**How well it agrees was measured on the first map with the real units,** in 80 attacks at random for each kind. When the order is given, the hint is off by one to three metres in the middle case, and by less than six in nine out of ten. The worst was 29 metres, for a tank that then took another way round the ridge. The hint is asked for again all the time, and the last one before they stop was never more than 8.5 metres off.
+**How well it agrees was measured on the first map with the real units,** in 80 attacks at random for each kind. When the order is given, the hint is off by one to three metres in the middle case, and by less than six in nine out of ten. The worst was 29 metres, for a tank that then took another way round the ridge. The hint is asked for again all the time, and the last one before they stop was never more than 8.5 metres off. Since rifle squads close in, their hint is off by 1.9 metres in the middle case and by less than 4.5 in nine out of ten. In the same 80 attacks it was 3.4 and 6.2 before. Against the hands of the guild, whom rifles can hurt only from the side, it is 2.3 and 8.3, and was 3.3 and 7.4.
 
 **An arrowhead at its end points at the enemy, and a gun sight lies on the ground around them.** The route no longer reaches the enemy, so without that nobody could tell who is meant. The sight is red, as the marks of all attacks are, and closes in on them when the order is given. There is one for each enemy unit, however many attack it. A ring for each of its soldiers was the alternative, but those look like the rings of a selection. If the enemy is in a bunker, the bunker is outlined in red instead. Where the ground is much higher or lower than in the middle of the sight, parts of it are left out, because it would otherwise climb up a cliff.
 
@@ -484,6 +484,8 @@ These are eight runs of 12 seconds each way, in turns. The first two rows differ
 | All attack the same enemy | 3.95 / 3.51 / 0.99 | 3.12 / 2.79 / 1.08 |
 | Each attacks one of its own | 0.30 / 1.73 / 0.98 | 1.07 / 1.77 / 1.38 |
 
+Closing in added about a tenth. With all 34 attacking and everybody in sight, one answer took 0.6 to 1.15 ms before and takes 0.75 to 1.2 now, outside the browser. The ticks take as long as before.
+
 The page asks about eight times a second, and not on the thread that draws. The first version took ten times as long as before. Four things made up for that. It looks for a clear line before it works out how good a target is. What the spotters of a mortar see is remembered for the length of one question. A line of fire is checked at every eighth point first, since most lines that are blocked are blocked by something large; this gives the same answers and helps the battle as well. And whether the way ahead is straight from here on is looked at every two metres instead of every half.
 
 Known limits:
@@ -491,6 +493,7 @@ Known limits:
 - Queued orders are drawn as straight lines, as before. Their attacks end where the enemy would be in sight from that line.
 - For a mortar, the hint counts on those who see the enemy now. If they move away, it changes.
 - A squad's route is drawn for its first soldier. Another one may see the enemy a little earlier.
+- Infantry that finds good cover on the way stops there, and the hint does not know that beforehand.
 
 ## The interface: Sight
 
@@ -1756,7 +1759,7 @@ A player will do better or worse than these scripts. The first three are scenari
 
 Engineers lay them, and they are chosen in the row for buildings. A map can have some from the beginning (`low_walls`).
 
-**A low wall is quicker than a trench and worth less.** Engineers lay sandbags along a line, 90 cm high and one cell wide. A squad needs 10 seconds for 10 m, and 20 for as much trench. It protects both sides from each other, through the same rules as all other ground. A rifle squad attacked by two others never wins in the open, 32% of the time behind a wall and 75% in a trench (scenarios `outnumbered-open`, `-wall` and `-trench`, 40 seeds each).
+**A low wall is quicker than a trench and worth less.** Engineers lay sandbags along a line, 90 cm high and one cell wide. A squad needs 10 seconds for 10 m, and 20 for as much trench. It protects both sides from each other, through the same rules as all other ground. A rifle squad attacked by two others never wins in the open, 30% of the time behind a wall and 97% in a trench (scenarios `outnumbered-open`, `-wall` and `-trench`, 40 seeds each).
 
 **It is 90 cm high because of who has to get over it.** Light vehicles manage a step of 65 cm and tanks one of 105, so at this height the first go round and the second do not, without a new rule for finding ways. For cover the height matters less. In a trial with one squad on each side, those behind the wall won all 60 battles at 60, 75, 90 and 110 cm, and lost 2, 1.9, 1.4 and 1 of their 8 people.
 
@@ -2235,7 +2238,7 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **The rule in one sentence:** squads that attack a trench charge into it together once there are two and a half of them for each one who could stop them, or one and a half from within 25 metres.
 
-**Who counts.** On their side all squads that attack the same 15 metres of trench, and they go at the same moment. On the other side everybody whom they see within 30 metres of there and who can shoot. Those of them who are under heavy fire count half. A gun that has to be set up counts as twelve, and so does a vehicle. So a machine gun or a mortar helps twice: it kills some, and it keeps the others down. An enemy who is not seen does not count, because the squads cannot know of him.
+**Who counts.** On their side all squads that attack the same 15 metres of trench, and they go at the same moment. On the other side everybody whom they see within 30 metres of there and who can shoot. Those of them who are under heavy fire count a third. That was half until attacks closed in. A gun that has to be set up counts as twelve, and so does a vehicle. So a machine gun or a mortar helps twice: it kills some, and it keeps the others down. An enemy who is not seen does not count, because the squads cannot know of him.
 
 **Two squads alone do not charge at fresh riflemen.** That is 16 against 8, and `siege-rifles` wants them to fail, as it always did. A trench has to be prepared: by a machine gun, a mortar, a third squad, from the end of the trench, or with smoke. The last is why the limit is lower from close by. Whoever comes out of smoke 20 metres from a trench is under fire whatever they do, and the way in is shorter than the way back.
 
@@ -2260,7 +2263,7 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 
 **The player sees it coming.** With the mouse on somebody in a trench the sign says "Will charge" or "Too few to charge". While they run, the line on the card says "Charging a trench", and a sign with an arrow into a trench stands above the squad. The snapshot has order 18 for it, which only their own side is told.
 
-**What it changes,** with grenades and all else that is in the game now. The missions and `siege-rifles` are 240 battles each, the others 60:
+**What it changed** when it was built, with grenades. What came later is under "Attacks close in, and trenches are worth more". The missions and `siege-rifles` are 240 battles each, the others 60:
 
 | | Without the charge | With it |
 | --- | --- | --- |
@@ -2277,33 +2280,115 @@ An attack on a trench ends in a charge into it (issue #51, decided by the projec
 | `hold-the-gap`, an idle player loses | 83% | 83% |
 | `gap-held`, a player who digs in wins | 80% | 80% |
 
-**Two squads still take a trench without any preparation, if they do not attack from far away.** These are two fresh squads against one in a trench, 60 battles each, with grenades:
-
-| Order | Taken | Lost of 16 |
-| --- | --- | --- |
-| Attack, side by side | 0% | 15.2 |
-| Attack, one behind the other | 0% | 14.4 |
-| Move into the trench, side by side | 100% | 4.4 |
-| Move into the trench, one behind the other | 87% | 9.4 |
-| Move to 40 m, then attack, side by side | 100% | 4.6 |
-
-The cause is where an attack stops. It does so as soon as the first of them can shoot, at 52 metres, and there 3 or 4 of the 16 have a target, while 7 of those inside shoot back. At 40 metres all 16 shoot. After about seven seconds those inside have their heads down, and then the rule sends the squads in. So `siege-rifles` holds because the attack stops early, and not because a trench is strong enough against two squads. An order to move does not stop there and gets round it.
-
-It is not the grenades: without those that squads throw by themselves the numbers are the same. To take a move into a held trench for an attack was tried as well (branch `charge-trial-move-order`). It closes that one way, and the last row stays as it is, as does an order to move past the trench. It is left as it is for now. The way to the cause would be attacks that close up until most of them can shoot, together with trenches that are worth more. That changes many battles and is a task of its own.
-
-**Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 100%, and 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 95%.
+**Two battles check it,** over 40 seeds each. In `trench-charged` two squads and a machine gun have to take the trench and keep 12 of 16 riflemen in at least 80%. It is 100%, and was 15% without the charge. In `trench-not-charged` one squad and two machine guns face two squads in a trench, and have to stay away from it in at least 80%. That is 90%.
 
 Left out:
 
 - A button for it. The attack is the order, as with a bunker.
 - Weapons down while they run, see above.
-- Making the run itself safer or more dangerous. The fight in the trench goes by the rules that were there.
 
 Known limits:
 
-- Two squads get round the rule with other orders than an attack from far away, see above.
-- A gun that nobody has seen does not count. With one 15 metres behind the trench they charge in 78% of battles and lose 15.2 of 18 instead of 11.9.
+- A gun that nobody has seen does not count. With one 15 metres behind the trench they charged in 78% of battles and lost 15.2 of 18 instead of 11.9. That was measured before trenches were worth more.
 - Two squads who come out of smoke in front of a machine gun in a trench take it in 5% of battles, as before.
+
+## Attacks close in, and trenches are worth more
+
+This is the rest of issue #51, decided by the project owner: squads that attack move in until most of them can shoot. In return a trench may be harder to win back.
+
+**An attack used to stop too early.** It did so when the first of a squad had a target, about 52 metres away, and there 3 of the 8 could shoot. So an attack from far away was the worst order there was. Two fresh squads that moved into a trench instead, or attacked from 40 metres, took it almost always and lost 5 of 16. `siege-rifles` held because the attack stopped early, and not because the trench was strong.
+
+**The rule in one sentence:** a squad that attacks goes on until six of ten of those who can hurt the enemy have a target, but no further than 15 metres from where it met them. It is in `crates/sim/src/world/closing.rs`, and the numbers are in `data/units.json` under `closes_in`. Now 6 or 7 of the 8 can shoot where it stops. That is only two or three metres further on, because most of it is those behind who catch up.
+
+**They stop at once in these cases:**
+
+- They are under heavy fire or pinned down.
+- The ground there keeps 40% of the fire off most of them.
+- The enemies there are more than those who close in. A gun that has to be set up counts as twelve, and so does a vehicle. So nobody walks into a machine gun because the last man sees nothing.
+- They have gone 15 metres and still not enough of them see anybody, for example past a rock. Then those shoot who can.
+
+If the enemy falls back, the squad goes after them as before. Once it has had nobody to shoot at for two seconds, the 15 metres begin again with the next one.
+
+**It holds for each order that attacks:** on a unit, attack-move and patrols, and for the squads of the computer. Rifle squads and engineers do it, and the hands and riggers of the guild. Vehicles, machine guns, mortars and creatures do not: `closes_in` is not in their data, and a test makes sure that nobody has it who drives or sets up a weapon.
+
+**How many are most was compared,** with the trenches as they are now. The first three rows are 40 battles each, the others 120:
+
+| It goes on until so many can shoot | The first, as before | Half | Six of ten | Three quarters | All |
+| --- | --- | --- | --- | --- | --- |
+| `siege-rifles`, wants 80 to 100% | 100% | 95% | 95% | 92% | 95% |
+| `outnumbered-wall`, wants 20 to 60% | **75%** | 37% | 30% | **15%** | **0%** |
+| `outnumbered-trench` | 90% | 100% | 97% | 92% | 97% |
+| Two squads attack one in the open | 100%, 4.5 of 16 lost | 100%, 1.6 | 100%, 1.8 | 100%, 1.7 | 100%, 1.4 |
+| Two squads out of smoke take a trench | 93%, 8.7 lost | 93%, 8.8 | 90%, 8.9 | 88%, 9.3 | 89%, 9.0 |
+| Two squads that attack a trench take it | 0% | 2% | 4% | 3% | 5% |
+
+With three quarters or more a low wall protects nobody any longer. Half and six of ten are about the same. Six of ten was taken because with eight people it means five, which is what one calls most of them.
+
+**If they did not mind being fewer, they would lose fights that they should avoid.** One squad and two machine guns against two squads in a trench (`trench-not-charged`) then stayed away in only 25% of battles. Now it is 90%.
+
+**A trench is worth more, by three numbers:**
+
+- Cover keeps off up to 80% instead of 75%, and all of that from a bank of 1.3 metres instead of 1.6.
+- Behind cover, rifle fire frightens as much less as it hits less. Before, cover helped the nerves only a little more than half as much. Machine guns and all else frighten as before.
+- Rifles hit someone who runs upright towards them half again as often. That is only for those who come closer, not for those who pass by, and not for creatures, who run bent. So an order to move into the trench is no way round the rule any more.
+
+**And by two that help whoever prepares the attack:**
+
+- Defenders under heavy fire count a third instead of half when squads decide whether to charge.
+- Whoever aims badly because of heavy fire frightens others as much less. Before, people with their heads down kept a whole squad down.
+
+Without the first of these two, one squad and a machine gun take a trench in only 41% of battles (`siege-one-gun` wants 80). Without the second one, `grenade-pinned` falls to 72% and wants 75.
+
+**`hold-the-gap` is now played with 40 seeds instead of 20,** and the limit stays. With the first 20 it is just at its 70%, with 40 it is 82% and with 120 it is 84%. So the 20 told more about chance than about the battle.
+
+**What it changes,** 240 battles each, in how many the trench is taken and how many of the attackers fall:
+
+| Against one rifle squad in a trench | Before | Now |
+| --- | --- | --- |
+| Two squads attack, side by side | 0%, 15.2 of 16 lost | 3%, 15.7 lost |
+| Two squads attack, one behind the other | 1%, 14.8 lost | 2%, 15.6 lost |
+| They move to 40 m and attack from there, side by side | 100%, 4.8 lost | 6%, 15.7 lost |
+| The same, one behind the other | 92%, 7.7 lost | 0%, 16.0 lost |
+| They move into the trench, side by side | 99%, 4.7 lost | 57%, 13.0 lost |
+| The same, one behind the other | 84%, 10.0 lost | 10%, 15.7 lost |
+| They are sent past the trench, side by side | 98%, 5.0 lost | 0%, 16.0 lost |
+| One squad and a machine gun | 86%, 2.9 of 10 lost | 100%, 3.6 lost |
+| Two squads and a machine gun | 100%, 1.0 of 18 lost | 100%, 1.9 lost |
+| One squad and a mortar | 100%, 1.0 of 11 lost | 100%, 2.1 lost |
+| Three squads | 100%, 2.2 of 24 lost | 100%, 9.1 lost |
+| Two squads out of smoke | 100%, 6.0 of 16 lost | 90%, 9.1 lost |
+| Two squads who throw the smoke from out of range | 100%, 4.1 lost | 100%, 6.8 lost |
+| Two squads from the end of the trench | 100%, 2.3 lost | 100%, 2.0 lost |
+| One from the front and one from the end | 72%, 9.6 lost | 98%, 4.8 lost |
+| Two squads and a machine gun against two squads in the trench | 2%, 7.2 of 18 lost | 67%, 11.0 lost |
+| The same with a machine gun in the trench as well (120 battles) | 0%, 17.9 lost | 0%, 18.0 lost |
+| In the open, one squad attacks another | 25%, 7.4 of 8 lost | 27%, 7.3 lost |
+| In the open, two squads attack one | 100%, 4.4 of 16 lost | 100%, 1.7 lost |
+
+**One row goes against the rest.** Two squads and a machine gun now take a trench from two squads in 67% of battles, and it was 2%. The gun keeps those inside down, and people with their heads down now count less and frighten less. It is accepted, because it costs 11 of 18, and those inside have no gun of their own. With one they hold the trench every time.
+
+The missions, 120 battles each: `hold-the-gap` beats an idle player in 84% instead of 93, a player who digs in wins `gap-held` in 90% instead of 79, `take-the-gap-careful` wins in 85% instead of 86, and `-smoke` and `-rushed` stay at 100%.
+
+**Matches are about as hard as before.** Against the computer's swarm the stand-in for a person wins 25 of 60 with the Regulars, which is 42%, and 47% before. With the guild it is 25 of 60 as well, and 40% before. In 60 matches six percent more or less is chance.
+
+**Two new battles check it,** over 40 seeds each. In `siege-closer` two squads go up to 40 metres and attack from there, and have to fail in at least 80%. It is 85%, and was 0%. In `siege-one-gun` one squad and a machine gun have to take the trench in at least 80%. It is 100%.
+
+**These were tried and left out:**
+
+- Better aim for those who shoot from behind cover. `take-the-gap-careful` fell to 32% and wants 60, smoke helped in only 25 to 67% of battles, and a machine gun beat the creatures too often.
+- Rifles that hit runners three quarters more often instead of half. An order to move into the trench then works in 21% of battles instead of 57%, but three squads lose 11 of 24 instead of 9.
+- Only one of the two numbers for cover. With 80% alone a low wall is worth too little (`outnumbered-wall` 12%, wants 20), and with the 1.3 metres alone `siege-rifles` falls to 72%.
+- Cover that keeps off 87% instead of calming more. `outnumbered-wall` falls to 10%, and `trench-not-charged` to 75%.
+
+**Three older tests stood on the old numbers for cover,** and got other ground: a tower that is 3 metres higher, a bank of 70 centimetres instead of 90, and sappers who start 4 metres beside where they did. What they check is the same.
+
+Known limits:
+
+- An order to move into the trench, side by side, still takes it in 57% of battles. It costs 13 of 16, so nobody would choose it.
+- A machine gun outside helps against two squads in a trench more than it did, see the table.
+- Help costs more than before: a squad and a machine gun lose 3.6 of 10 instead of 2.9, and three squads 9.1 of 24 instead of 2.2.
+- Whoever closes in does not know of a gun that nobody has seen.
+- The squads of the computer do not prepare an attack on purpose. They are worth a little less against a trench than a player who does.
 
 ## A match
 
