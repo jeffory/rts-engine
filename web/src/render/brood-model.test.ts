@@ -1,0 +1,246 @@
+import { readFile } from "node:fs/promises";
+import * as THREE from "three";
+import { beforeAll, describe, expect, test } from "vitest";
+import type { StructureKind } from "../sim/module.ts";
+import { Life } from "./brood-life.ts";
+import { type BroodKind, BroodModel, isBrood, type Stage } from "./brood-model.ts";
+import { NUMBERS_PER_BONE } from "./joints.ts";
+import { bent, loadShapes } from "./testing.ts";
+
+/** What may stand out over the ground that it blocks, in metres. */
+const EAVES = 0.6;
+const MOST_TRIANGLES: Record<BroodKind, number> = { hive: 6000, nest: 3000 };
+const names: BroodKind[] = ["hive", "nest"];
+
+const models = new Map<BroodKind, BroodModel>();
+const kinds = new Map<string, StructureKind>();
+beforeAll(async () => {
+  const shapes = await loadShapes("brood");
+  for (const name of names) models.set(name, new BroodModel(name, (shape) => shapes.get(shape)));
+  const file = new URL("../../../data/structures.json", import.meta.url);
+  for (const [name, kind] of Object.entries(JSON.parse(await readFile(file, "utf8")))) {
+    kinds.set(name, { ...(kind as StructureKind), name });
+  }
+});
+
+const modelOf = (name: BroodKind) => models.get(name) as BroodModel;
+const whole = (parts: number): Stage => ({
+  grown: 1,
+  ruined: 0,
+  sprout: new Float32Array(parts).fill(1),
+  down: new Float32Array(parts),
+});
+
+/** Every point of it in some stage. */
+function points(model: BroodModel, stage: Stage, seconds = 0) {
+  const bones = new Float32Array(model.bones * NUMBERS_PER_BONE);
+  model.pose(bones, stage, seconds);
+  return bent(model.geometry, bones);
+}
+const top = (all: { y: number }[]) => all.reduce((most, { y }) => Math.max(most, y), -99);
+/** How much of it can be seen. */
+const volume = (all: { y: number }[]) => all.reduce((sum, { y }) => sum + Math.max(0, y), 0);
+
+describe.each(names)("the %s", (name) => {
+  test("is one of the swarm's, and no bunker is", () => {
+    expect(isBrood(name)).toBe(true);
+    expect(isBrood("bunker")).toBe(false);
+  });
+
+  test("stands on the ground that it blocks", () => {
+    const [kind, all] = [kinds.get(name) as StructureKind, points(modelOf(name), whole(20))];
+    const [w, d] = [kind.width_cm / 200, kind.depth_cm / 200];
+    for (const [axis, half] of [
+      ["x", w],
+      ["z", d],
+    ] as const) {
+      const [low, high] = [
+        all.reduce((least, point) => Math.min(least, point[axis]), 99),
+        all.reduce((most, point) => Math.max(most, point[axis]), -99),
+      ];
+      expect(high).toBeLessThan(half + EAVES);
+      expect(low).toBeGreaterThan(-half - EAVES);
+      // Nor is there free ground that nobody can walk on.
+      expect(high).toBeGreaterThan(half - 1);
+      expect(low).toBeLessThan(-half + 1);
+    }
+  });
+
+  test("has no more triangles than it may have", () => {
+    const triangles = (modelOf(name).geometry.getIndex()?.count ?? 0) / 3;
+    expect(triangles).toBeGreaterThan(1000);
+    expect(triangles).toBeLessThanOrEqual(MOST_TRIANGLES[name]);
+  });
+
+  test("grows out of the ground bit by bit", () => {
+    const model = modelOf(name);
+    const at = (grown: number) => points(model, { ...whole(20), grown });
+    expect(top(at(0))).toBeLessThan(0.02);
+    const seen = [0, 0.1, 0.25, 0.5, 0.75, 1].map((grown) => volume(at(grown)));
+    const all = seen.at(-1) ?? 0;
+    seen.slice(1).forEach((much, i) => {
+      // The first bit is only a swelling. After that each step can be told from the one before.
+      expect(much - (seen[i] ?? 0)).toBeGreaterThan(i === 0 ? 0 : 0.08 * all);
+    });
+  });
+
+  test("lies as it was put together once it is grown", () => {
+    const rest = modelOf(name).geometry.getAttribute("position");
+    points(modelOf(name), whole(20)).forEach(({ x, y, z }, i) => {
+      expect(Math.hypot(x - rest.getX(i), y - rest.getY(i), z - rest.getZ(i))).toBeLessThan(0.12);
+    });
+  });
+
+  test("breaks part by part, and what falls lies on it and beside nothing", () => {
+    const model = modelOf(name);
+    const [w, d] = [8.5, 8.5].map((half) => (name === "nest" ? half - 4 : half) + EAVES) as [
+      number,
+      number,
+    ];
+    let before = volume(points(model, whole(20)));
+    for (let broken = 1; broken <= model.parts.length; broken++) {
+      const stage = whole(20);
+      stage.down.fill(1, 0, broken);
+      const all = points(model, stage);
+      const left = volume(all);
+      expect(left, `${broken} of them`).toBeLessThan(before);
+      before = left;
+      const part = model.parts[broken - 1];
+      const fallen = all.filter(({ bone }) => bone === part?.bones.at(-1));
+      expect(fallen.length).toBeGreaterThan(20);
+      for (const { x, z } of fallen) {
+        expect(Math.abs(x)).toBeLessThan(w);
+        expect(Math.abs(z)).toBeLessThan(d);
+      }
+      expect(top(fallen)).toBeLessThan(name === "hive" ? 5 : 1.9);
+      expect(fallen.reduce((least, { y }) => Math.min(least, y), 99)).toBeLessThan(2.6);
+    }
+  });
+
+  test("is only a heap in the end, which nobody has to climb", () => {
+    const model = modelOf(name);
+    const stage = { ...whole(20), ruined: 1 };
+    stage.down.fill(1);
+    expect(top(points(model, stage))).toBeLessThan(name === "hive" ? 3.4 : 1.9);
+    // The rubble that the simulation puts there reaches this high.
+    expect(top(points(model, stage))).toBeGreaterThan(1.15);
+  });
+
+  test("shows whose it is, but not all over", () => {
+    const model = modelOf(name);
+    const tint = model.geometry.getAttribute("tint");
+    const painted = Array.from({ length: tint.count }, (_, i) => tint.getX(i));
+    const share = painted.filter((much) => much > 0.5).length / tint.count;
+    expect(share).toBeGreaterThan(0.02);
+    expect(share).toBeLessThan(0.3);
+  });
+});
+
+describe("the life of a nest", () => {
+  const parts = 12;
+  const life = () => new Life(parts, 7);
+  const fallen = (one: Life) => one.stage.down.filter((down) => down === 1).length;
+  const run = (one: Life, seconds: number, goal: Parameters<Life["advance"]>[0]) => {
+    for (let t = 0; t < seconds; t += 1 / 60) one.advance(goal, 1 / 60);
+  };
+
+  test("is as far as it is when it comes into sight", () => {
+    const one = life();
+    one.settle({ grown: 0.6, health: 100, ruined: false });
+    expect(one.stage.grown).toBe(0.6);
+    one.settle({ grown: 1, health: 45, ruined: false });
+    expect(fallen(one)).toBe(6);
+  });
+
+  test("grows without jumps, and keeps up", () => {
+    const one = life();
+    one.settle({ grown: 0, health: 100, ruined: false });
+    let before = 0;
+    for (let t = 0; t < 25; t += 1 / 60) {
+      // The simulation tells it in whole percent.
+      one.advance({ grown: Math.floor(t * 4) / 100, health: 100, ruined: false }, 1 / 60);
+      expect(one.stage.grown - before).toBeLessThan(0.004);
+      before = one.stage.grown;
+    }
+    expect(before).toBeGreaterThan(0.97);
+  });
+
+  test("loses the more, the less health it has, and never all of it", () => {
+    const lost = [100, 92, 80, 50, 20, 1].map((health) => {
+      const one = life();
+      one.settle({ grown: 1, health, ruined: false });
+      return fallen(one);
+    });
+    expect(lost).toEqual(lost.toSorted((a, b) => a - b));
+    expect(lost[0]).toBe(0);
+    expect(lost.at(-1)).toBe(parts - 1);
+  });
+
+  test("lets a part that has begun to fall lie down", () => {
+    const one = life();
+    one.settle({ grown: 1, health: 100, ruined: false });
+    run(one, 0.3, { grown: 1, health: 90, ruined: false });
+    const falling = one.stage.down.findIndex((down) => down > 0);
+    expect(falling).toBeGreaterThanOrEqual(0);
+    expect(one.stage.down[falling]).toBeLessThan(1);
+    run(one, 0.9, { grown: 1, health: 90, ruined: false });
+    expect(one.stage.down[falling]).toBe(1);
+  });
+
+  test("grows again what has healed", () => {
+    const one = life();
+    one.settle({ grown: 1, health: 50, ruined: false });
+    run(one, 1, { grown: 1, health: 100, ruined: false });
+    expect(one.stage.sprout.some((much) => much > 0 && much < 1)).toBe(true);
+    run(one, 9, { grown: 1, health: 100, ruined: false });
+    expect([...one.stage.sprout]).toEqual(new Array(parts).fill(1));
+    expect(fallen(one)).toBe(0);
+  });
+
+  test("falls down one part after the other when it is destroyed", () => {
+    const one = life();
+    one.settle({ grown: 1, health: 30, ruined: false });
+    run(one, 0.8, { grown: 1, health: 0, ruined: true });
+    const soon = fallen(one);
+    expect(soon).toBeLessThan(parts);
+    run(one, 3.2, { grown: 1, health: 0, ruined: true });
+    expect(fallen(one)).toBe(parts);
+    expect(one.stage.ruined).toBe(1);
+    expect(one.still).toBe(true);
+  });
+
+  test("differs from one to the next", () => {
+    const order = (seed: number) => {
+      const one = new Life(parts, seed);
+      one.settle({ grown: 1, health: 60, ruined: false });
+      return [...one.stage.down].join();
+    };
+    expect(new Set([1, 2, 3, 4, 5].map(order)).size).toBeGreaterThan(3);
+  });
+});
+
+describe("the earth around it", () => {
+  test.each(names)("joins the %s to a slope without a gap", (name) => {
+    const model = modelOf(name);
+    const slope = (x: number, z: number) => 4 + 0.05 * x - 0.04 * z + 0.12 * Math.sin(x + z);
+    const lies = model.lieOn(slope);
+    const { geometry } = model.skirt();
+    model.drape(geometry, 1, lies, slope);
+    const at = geometry.getAttribute("position");
+    const place = new THREE.Vector3();
+    let [out, inside] = [0, 0];
+    for (let i = 0; i < at.count; i++) {
+      place.fromBufferAttribute(at, i);
+      const [away, over] = [Math.hypot(place.x, place.z), place.y - slope(place.x, place.z)];
+      // Its edge is in the ground, and nothing stands far out of it.
+      if (away > model.rim + 1.1) {
+        expect(over).toBeLessThan(0);
+        out++;
+      }
+      if (away < model.rim) inside++;
+      expect(over).toBeLessThan(1.4);
+    }
+    expect(out).toBeGreaterThan(20);
+    expect(inside).toBeGreaterThan(20);
+  });
+});

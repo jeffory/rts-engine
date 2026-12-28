@@ -10,6 +10,7 @@ import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
+import { BroodView } from "./brood-view.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { DangerMarks } from "./danger.ts";
@@ -51,6 +52,8 @@ export class View {
   readonly trenches: TrenchMarks;
   readonly mines: MineView;
   readonly structures: StructureView;
+  /** Those of the swarm. */
+  readonly brood: BroodView;
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
   readonly things: ThingsView;
@@ -99,6 +102,7 @@ export class View {
     [this.#info, this.#player] = [info, player];
     const kinds = () => info()?.unit_kinds ?? [];
     const weapons = () => info()?.weapons ?? [];
+    const structures = () => info()?.structures ?? [];
     this.#renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
@@ -112,6 +116,7 @@ export class View {
       this.terrain.smoke,
       kinds,
       weapons,
+      structures,
       (x, z) => this.structures.slitAt(x, z),
       (x, z) => this.indoors.floorAt(x, z),
       (entity) => this.units.muzzle(entity),
@@ -129,21 +134,29 @@ export class View {
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
     this.trenches = new TrenchMarks(this.ground);
-    const structures = () => info()?.structures ?? [];
     this.health = new HealthBars(this.ground, kinds, structures, player);
     this.guns = new GunView(this.ground, player);
-    const { wood, soil, rooms } = this.terrain;
-    this.things = new ThingsView(this.terrain.seen);
+    const { wood, soil, rooms, seen } = this.terrain;
+    this.things = new ThingsView(seen);
+    this.brood = new BroodView(this.ground, soil, seen);
     this.mines = new MineView(this.ground, wood);
-    this.thrown = new ThrownThings(this.terrain.seen);
-    this.structures = new StructureView(this.ground, structures, wood, soil, this.things, rooms);
+    this.thrown = new ThrownThings(seen);
+    this.structures = new StructureView(
+      ...([this.ground, structures, wood, soil, this.things, rooms, this.brood] as const),
+    );
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
+    this.units.emergesAt = (x, z) => {
+      if (!this.brood.trainsAt(x, z, player)) return false;
+      this.effects.dig(x, z);
+      return true;
+    };
     this.#scene.add(
       this.terrain.object,
       this.terrain.rebuilt,
       this.units.object,
       this.structures.object,
+      this.brood.object,
       this.things.object,
       this.thrown.object,
       this.trenches.object,
@@ -311,6 +324,7 @@ export class View {
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
+    this.brood.advance(elapsed, this.#lens);
     this.indoors.update(frame, events, elapsed);
     this.#beginThrows(events, frame);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);

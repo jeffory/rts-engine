@@ -187,6 +187,8 @@ const FILES = import.meta.glob<string>("../models/*.glb", {
  * climbing out of a trench would otherwise be a jump.
  */
 const CLIMB_RATE = 4;
+/** Whoever is new and comes out of the ground begins so deep, and is so fast. */
+const [BURIED_M, EMERGE_RATE] = [1.5, 1.3];
 /** How long it takes to appear or to vanish at the edge of what is seen. */
 const FADE_SECONDS = 0.22;
 /** Shadows reach into view from things this far outside it. */
@@ -226,6 +228,8 @@ interface Walker {
   last: { standing: Standing; colour: THREE.Color } | undefined;
   /** How much of it is there, from 0 to 1. */
   part: number;
+  /** On its way up out of the ground. */
+  emerges: boolean;
   seen: number;
 }
 
@@ -261,6 +265,8 @@ type Doors = Pick<Indoors, "place" | "within" | "floorAt">;
 export class UnitView {
   /** Without it nobody is seen inside a structure. */
   indoors: Doors | undefined;
+  /** Says whether the player's new ones come up out of the ground at a place. */
+  emergesAt: ((x: number, z: number) => boolean) | undefined;
   readonly object = new THREE.Group();
   /** Resolves when every model has loaded. */
   readonly ready: Promise<unknown>;
@@ -436,7 +442,12 @@ export class UnitView {
               },
               seconds,
             );
+      const fresh = !known && this.#frame !== this.#first && owner === this.#player;
       const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
+      if (fresh && this.emergesAt?.(x, z)) {
+        walker.emerges = true;
+        walker.y -= BURIED_M;
+      }
       const { actor, figures } = this.#cast(id, walker, look);
       const drawn = stay?.between ? stay : { x, z };
       const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
@@ -518,6 +529,11 @@ export class UnitView {
   /** In a trench they stand where there is room for them. */
   #aside(standing: Standing, { x, z }: Readonly<Place>, y: number, ground: TerrainField): Standing {
     return { ...standing, x, z, above: y - ground.heightAt(x, z), level: true };
+  }
+
+  /** How many are on their way up out of the ground, for tests. */
+  get climbing(): number {
+    return [...this.#walkers.values()].filter(({ emerges }) => emerges).length;
   }
 
   /**
@@ -668,12 +684,14 @@ export class UnitView {
         drawnZ: z,
         last: undefined,
         part: 0,
+        emerges: false,
         seen: 0,
       };
       this.#walkers.set(id, walker);
     }
     const moved = Math.hypot(x - walker.x, z - walker.z);
-    const most = moved * 1.2 + CLIMB_RATE * seconds;
+    const most = walker.emerges ? EMERGE_RATE * seconds : moved * 1.2 + CLIMB_RATE * seconds;
+    if (Math.abs(ground - walker.y) <= most) walker.emerges = false;
     walker.y += Math.max(-most, Math.min(most, ground - walker.y));
     walker.copy = undefined;
     [walker.x, walker.z, walker.seen] = [x, z, this.#frame];

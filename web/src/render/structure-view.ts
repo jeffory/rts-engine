@@ -8,9 +8,12 @@ import type { BattleEvent } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { hash } from "../terrain/noise.ts";
+import { isBrood } from "./brood-model.ts";
+import type { BroodView } from "./brood-view.ts";
 import { buildingModel, hasBlocks } from "./building-model.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 import type { OpenRooms } from "./open-rooms.ts";
+import { shaded } from "./shaded.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
 import type { ThingsView } from "./things.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
@@ -63,6 +66,8 @@ export class StructureView {
   readonly #models = new Map<string, Models>();
   readonly #things: ThingsView;
   readonly #rooms: OpenRooms;
+  /** Draws those of the swarm, which grow instead of being built. */
+  readonly #brood: BroodView;
   /** Those without their roof. */
   #open: ReadonlySet<number> = new Set();
   readonly #shown = new Map<number, Shown>();
@@ -75,9 +80,16 @@ export class StructureView {
     depthWrite: false,
     toneMapped: false,
     fog: false,
+    vertexColors: true,
   });
+  readonly #block = shaded(new THREE.BoxGeometry(), () => 1);
   /** Always in the scene, so that its shader is ready. */
-  readonly #ghost = new THREE.Mesh(new THREE.BoxGeometry(), this.#ghostPaint);
+  readonly #ghost = new THREE.Mesh<THREE.BufferGeometry>(this.#block, this.#ghostPaint);
+  /** Drawn first and not seen, so that only the front of the other one shows. */
+  readonly #ghostFront = new THREE.Mesh<THREE.BufferGeometry>(
+    this.#block,
+    new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, fog: false }),
+  );
   #structures: readonly Structure[] = [];
   /** Where people inside stand, and how high the slit in front of them is. */
   #slits: { x: number; z: number; y: number }[] = [];
@@ -90,16 +102,19 @@ export class StructureView {
     soil: THREE.Material,
     things: ThingsView,
     rooms: OpenRooms,
+    brood: BroodView,
   ) {
     this.#ground = ground;
     this.#kinds = kinds;
     [this.#solid, this.#soil] = [solid, soil];
-    [this.#things, this.#rooms] = [things, rooms];
+    [this.#things, this.#rooms, this.#brood] = [things, rooms, brood];
     this.#lines = new GroundMarks(dashShape(), ground, 2048, 0.85);
     this.#crosses = new GroundMarks(dashShape(), ground, 64, 0.95);
-    this.#ghost.frustumCulled = false;
+    this.#ghostFront.frustumCulled = this.#ghost.frustumCulled = false;
+    this.#ghost.renderOrder = 2;
+    this.#ghostFront.renderOrder = 1;
     this.#ghost.geometry.setDrawRange(0, 0);
-    this.object.add(this.#lines.object, this.#crosses.object, this.#ghost);
+    this.object.add(this.#lines.object, this.#crosses.object, this.#ghostFront, this.#ghost);
   }
 
   /** Takes the roof off these, and puts it back on all others. */
@@ -158,6 +173,7 @@ export class StructureView {
     for (const id of [...this.#shown.keys()]) this.#remove(id);
     for (const wreck of this.#wrecks.splice(0)) this.#drop(wreck);
     this.#models.clear();
+    this.#brood.clear();
     this.openUp(new Set());
     this.show([]);
   }
@@ -174,6 +190,12 @@ export class StructureView {
         y: floor + (def?.port_height_cm ?? 0) / 100,
       }));
     });
+    this.#brood.show(
+      structures.flatMap((structure) => {
+        const name = this.#kinds()[structure.kind]?.name ?? "";
+        return isBrood(name) ? [{ ...structure, name }] : [];
+      }),
+    );
     const standing = new Set(structures.map(({ id }) => id));
     for (const id of [...this.#shown.keys()]) if (!standing.has(id)) this.#remove(id);
     for (const structure of structures) {
@@ -197,6 +219,10 @@ export class StructureView {
       if (event.type !== "collapse") continue;
       const kind = this.#kinds()[event.kind];
       if (!kind) continue;
+      if (isBrood(kind.name)) {
+        this.#brood.collapse(kind.name, event);
+        continue;
+      }
       const wreck = new THREE.Mesh(this.#debris(kind, event), this.#solid);
       wreck.castShadow = wreck.receiveShadow = true;
       this.object.add(wreck);
@@ -243,11 +269,18 @@ export class StructureView {
     }
     const { x, z, heading, floor, fits } = ghost;
     const [w, h, d] = [def.width_cm / 100, def.height_cm / 100, def.depth_cm / 100];
-    geometry.setDrawRange(0, Number.POSITIVE_INFINITY);
+    const shape = isBrood(def.name) ? this.#brood.shapeOf(def.name) : undefined;
+    this.#ghostFront.geometry = this.#ghost.geometry = shape ?? this.#block;
+    this.#ghost.geometry.setDrawRange(0, Number.POSITIVE_INFINITY);
     this.#ghostPaint.color.setHex(fits ? FITS : BLOCKED);
-    this.#ghost.scale.set(w, h, d);
-    this.#ghost.position.set(x, floor + h / 2, z);
+    if (shape) this.#ghost.scale.set(1, 1, 1);
+    else this.#ghost.scale.set(w, h, d);
+    this.#ghost.position.set(x, shape ? floor : floor + h / 2, z);
     this.#ghost.rotation.y = -heading;
+    const { position, rotation, scale } = this.#ghostFront;
+    position.copy(this.#ghost.position);
+    rotation.copy(this.#ghost.rotation);
+    scale.copy(this.#ghost.scale);
     this.#outline(def, x, z, heading, fits ? FITS : BLOCKED);
     if (!fits) this.#cross(def, x, z, heading);
   }
@@ -289,7 +322,7 @@ export class StructureView {
 
   #modelOf({ kind, owner }: Structure): Models | undefined {
     const def = this.#kinds()[kind];
-    if (!def) return undefined;
+    if (!def || isBrood(def.name)) return undefined;
     const team = owner % TEAM_COLOURS.length;
     // What people go into has a flag that says whose it is now.
     const isShelter = def.ports.length > 0 && !hasBlocks(def.name);

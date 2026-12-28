@@ -360,3 +360,88 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
   await page.screenshot({ path: info.outputPath("tank.png") });
   expect(problems).toEqual([]);
 });
+
+const buildings = (page: Page, kind: string) =>
+  page.evaluate((kind) => window.rts?.brood().filter((one) => one.kind === kind) ?? [], kind);
+
+test("a nest is seen to grow, and new packs climb out of the ground beside it", async ({
+  page,
+}, info) => {
+  await changed(page, [[', "computer": true', ""]]);
+  const problems = await openAt(page, "match-regulars", 1);
+  const programs = await page.evaluate(() => window.rts?.cost().programs);
+  await select(page, await units(page, "brood_carrier"));
+  await page.keyboard.press("b");
+  await click(page, 128, 204);
+  const grown = async () => (await buildings(page, "nest"))[0]?.grown ?? 0;
+  for (let i = 0; i < 60 && (await grown()) === 0; i++) await step(page, 0.5);
+  const sizes: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    sizes.push(await grown());
+    await page.screenshot({ path: info.outputPath(`grows-${i}.png`) });
+    await step(page, 4);
+  }
+  expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+  expect(new Set(sizes).size).toBeGreaterThan(5);
+  expect(await grown()).toBe(1);
+
+  // Those who were there from the beginning do not climb out of anything.
+  const climbing = () => page.evaluate(() => window.rts?.climbing() ?? 0);
+  expect(await climbing()).toBe(0);
+  await page.evaluate(() => {
+    const nest = window.rts?.structures().find((s) => s.owner === 0 && s.x === 128 && s.z === 204);
+    return window.rts?.command(0, { train: { structure: nest?.id ?? -1, kind: "carver_pack" } });
+  });
+  let most = 0;
+  for (let i = 0; i < 60; i++) {
+    await step(page, 0.2);
+    const now = await climbing();
+    if (now > most) await page.screenshot({ path: info.outputPath("climbs.png") });
+    most = Math.max(most, now);
+  }
+  expect(most).toBeGreaterThan(6);
+  expect(await climbing()).toBe(0);
+  expect(await page.evaluate(() => window.rts?.cost().programs)).toBe(programs);
+  expect(problems).toEqual([]);
+});
+
+test("a destroyed nest and a destroyed hive fall apart and stay there", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const tanks = Array.from({ length: 12 }, (_, i) => ({
+    ...{ player: 1, kind: "heavy_vehicle" },
+    at_cm: [9_600 + 600 * i, 19_700],
+  }));
+  const nest = { player: 0, kind: "nest", at_cm: [10_800, 21_400], towards_cm: [10_800, 0] };
+  await changed(page, [
+    ['"units": []', `"structures": ${JSON.stringify([nest])}, "units": ${JSON.stringify(tanks)}`],
+    [', "computer": true', ""],
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 122, z: 224, distance: 60, heading: 0 }));
+  await page.evaluate(async () => {
+    const tanks = window.rts?.state().entities.filter((e) => e.kind === "heavy_vehicle") ?? [];
+    for (const [i, unit] of [...new Set(tanks.map((e) => e.unit ?? -1))].entries()) {
+      const at_cm: [number, number] = i < 3 ? [10_800, 21_400] : [12_800, 23_000];
+      await window.rts?.command(1, { fire_at: { units: [unit], at_cm } });
+    }
+  });
+  expect(await buildings(page, "hive")).toMatchObject([{ grown: 1, ruined: 0 }]);
+  const ruins = async () =>
+    (await page.evaluate(() => window.rts?.brood() ?? [])).filter(({ ruined }) => ruined > 0);
+  // Parts come off before it falls.
+  let hurt = 0;
+  for (let i = 0; i < 80 && (await ruins()).length < 2; i++) {
+    await step(page, 0.5);
+    const standing = (await buildings(page, "hive")).filter(({ ruined }) => ruined === 0);
+    hurt = Math.max(hurt, ...standing.map(({ fallen }) => fallen));
+  }
+  expect(hurt).toBeGreaterThan(2);
+  await page.screenshot({ path: info.outputPath("falls.png") });
+  await step(page, 6);
+  expect(await ruins()).toMatchObject([
+    { kind: "nest", ruined: 1, fallen: 12 },
+    { kind: "hive", ruined: 1, fallen: 9 },
+  ]);
+  await page.screenshot({ path: info.outputPath("ruins.png") });
+  expect(problems).toEqual([]);
+});

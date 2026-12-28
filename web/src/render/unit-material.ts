@@ -27,7 +27,7 @@ interface Snout {
   to: number;
 }
 
-type Shader = THREE.WebGLProgramParametersWithUniforms;
+export type Shader = THREE.WebGLProgramParametersWithUniforms;
 
 /** Every graphics card takes textures of this width. */
 const WIDEST = 2048;
@@ -159,7 +159,7 @@ export function shadowMaterial(skeletons: Skeletons): THREE.Material {
 }
 
 /** The shader for shadows has no normals, so it is not `lit`. */
-function bendByBones(shader: Shader, skeletons: Skeletons, lit: boolean): void {
+export function bendByBones(shader: Shader, skeletons: Skeletons, lit: boolean): void {
   shader.uniforms.bones = { value: skeletons.texture };
   // Not written into the shader, so that the shadows of all models share one program.
   shader.uniforms.boneLayout = { value: new THREE.Vector2(skeletons.bones, skeletons.perRow) };

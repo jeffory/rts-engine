@@ -2428,7 +2428,7 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **The sign for tearing down only comes for those who can do it.** The page gets a list from the simulation of who can hurt which building. Riflemen at the hive first had the sign as well, and then stood still because their order was refused. Now they go there and fight.
 
-**Placeholders for the swarm.** The hive and the nest are blocks made in code like all other buildings, and the brood carrier is the present creature at more than twice its size. All three need models of their own.
+**Placeholders for the swarm.** The hive and the nest were blocks made in code like all other buildings, and have models of their own now (see "The hive and the nest"). The brood carrier is the present creature at more than twice its size, and still needs one.
 
 **Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
 
@@ -2452,7 +2452,7 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **What has grown by itself is told.** Engineers report that they are finished, but nobody stands beside a nest. So there is a line for it, with the same quiet sound. A carrier that has turned into a nest is not told as a loss. The page only knows that a unit is gone, so it waits two seconds for a building to begin in the same place.
 
-**The words fit both sides.** The end says which main building has fallen, a nest grows and is not built, and a creature has health and no hull. "People lost" is now "Your losses", as in the other battles. The hive, the nest and the brood carrier have signs of their own, and the pictures of both buildings show their placeholders.
+**The words fit both sides.** The end says which main building has fallen, a nest grows and is not built, and a creature has health and no hull. "People lost" is now "Your losses", as in the other battles. The hive, the nest and the brood carrier have signs of their own.
 
 **Several buildings of one kind can be chosen together,** with a double click, and Tab always chooses all of a kind. Every order to train goes where the queue is over soonest, and with Shift it is five at once. A swarm soon has six nests, and a carver pack takes nine seconds, so nobody could click on one after the other. The same rule holds for two barracks. A panel that trains wherever there is room, with no building chosen, would have needed a second place on the screen, and nobody could say where new units come from.
 
@@ -2570,6 +2570,32 @@ Nothing went on for ever. For the stand-ins, two points are less than chance alo
 
 The list of units is part of the hash, so with the new data every scenario has another one, although nobody in them is a breaker. With the old data all 68 hashes are the same as before. With the new data the reports of 67 are the same as before in everything but the hashes and the time they took, and only `match-swarm` comes out differently.
 
+### The hive and the nest
+
+**The looks are the owner's.** The hive is a ring of huge ribs around a black pit. The nest is a bed full of pods, some of them open. Of several concept pictures these two were chosen, the hive because its outline is the strongest from above.
+
+**Both are put together in the page from five parts:** a mound and a rib, a bed and two kinds of pods (`web/src/render/brood-model.ts`). Tripo first made each building in one piece from its picture. Those were good to measure from, but a single mesh cannot grow, and nothing can break off it. Every part got its own picture and its own model, and has far more detail for the same number of triangles. The hive has 5,889 and the nest 2,991. All parts share one picture of 2048 x 2048, and the file has 0.9 MB.
+
+**They are as large as the ground they block,** and higher than the simulation thinks: the hive is 12 m high instead of 6, the nest 3.9 instead of 3.2. The ribs are thin and there is nothing above the pit, so the lower numbers are fairer for whoever shoots past. The rules were not changed for the looks.
+
+**How far a nest is can be seen from its pods.** While it grows, a ring of teeth comes first, then the bed, and then one pod after the other, in an order that jumps around. Pods swell and never keep quite still, and the faster they grow, the more they move. A nest that is half done has about half of its pods. The placeholder came out of the ground as a whole, and one could not tell a tenth from a third.
+
+**Damage takes parts away.** Ribs break one after the other along a jagged edge and fall along the ring, and pods burst and go flat. When the health goes up again, they grow back. A shader that paints cracks was the alternative, and cannot be seen from the height of the game camera.
+
+**A destroyed one falls apart and stays there.** All that still stands breaks within a second or two, the mound sinks in, and the ribs come to rest on it. Where each of them lies is worked out once while loading, from the shape of the mound. The dust of a collapse now goes by the size of the building, which holds for all of them.
+
+**Everything that moves is one bone.** All hives are one draw call and all nests another, with the bones in a texture as for creatures. Whether something is broken is only another matrix. So there is one shader for each kind, it is compiled while the battle loads, and nothing new is needed when one falls. Nineteen more nests in front of the camera took one millisecond more for each frame, 6.7 instead of 5.7.
+
+**They lean with the ground, and earth covers the edge.** The floor follows the slope while the walls stay upright. A ring of dug earth in the material of the ground goes from the rim down to below the surface, so that there is no gap on a slope and no floating edge. Cutting the building out of the terrain, as with bunkers, needs a flat floor.
+
+**The colour of the player is on the tips of the ribs and the caps of the open pods.** That is what one sees from above. The rest keeps the colours of the pictures.
+
+**New creatures push up out of the ground beside their building.** The simulation puts them down at its edge, and there they used to appear from nothing. Letting them walk out of the pit would show them in a place where they are not. Only the player's own do this. Nobody can tell whether an enemy is new or has just come into sight.
+
+**The preview while placing a nest has the shape of a grown one.** Only its front is drawn, or all twelve pods would shine through each other. The box that was there before said nothing about what one gets.
+
+**Nests are turned, each a little further than the last.** The simulation has them all facing the same way, and twenty of them looked like copies. They are round, so it changes nothing.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -2588,6 +2614,7 @@ The list of units is part of the hash, so with the new data every scenario has a
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
+- The parts of the hive and the nest are placed by the numbers in `LAYOUTS` (`web/src/render/brood-model.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
 - The `explode` command of the sandbox only changes the ground. It gives no event, so it makes no sound. For a test of an explosion use a battle with mortars.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.

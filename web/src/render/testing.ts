@@ -17,6 +17,28 @@ export async function loadGeometry(model: string): Promise<THREE.BufferGeometry>
   return geometry;
 }
 
+/** All meshes of a file by the names of what they are on. */
+export async function loadShapes(model: string): Promise<Map<string, THREE.BufferGeometry>> {
+  const path = fileURLToPath(new URL(`../models/${model}.glb`, import.meta.url));
+  const shapes = new Map<string, THREE.BufferGeometry>();
+  for (const node of (await new NodeIO().read(path)).getRoot().listNodes()) {
+    const primitive = node.getMesh()?.listPrimitives()[0];
+    if (!primitive) continue;
+    const shape = new THREE.BufferGeometry();
+    for (const [name, semantic, size] of [
+      ["position", "POSITION", 3],
+      ["normal", "NORMAL", 3],
+      ["uv", "TEXCOORD_0", 2],
+    ] as const) {
+      const numbers = Float32Array.from(primitive.getAttribute(semantic)?.getArray() ?? []);
+      shape.setAttribute(name, new THREE.BufferAttribute(numbers, size));
+    }
+    shape.setIndex(Array.from(primitive.getIndices()?.getArray() ?? []));
+    shapes.set(node.getName(), shape);
+  }
+  return shapes;
+}
+
 /** Bones of each point that carry at least this share of it. */
 export function bonesOf(geometry: THREE.BufferGeometry, least: number): Set<number>[] {
   const [ids, shares] = [geometry.getAttribute("boneIds"), geometry.getAttribute("boneShares")];

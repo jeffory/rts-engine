@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import type { Frame } from "../sim/interpolator.ts";
-import type { UnitKind, WeaponKind } from "../sim/module.ts";
+import type { StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
@@ -96,6 +96,7 @@ export class Effects {
   readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
+  readonly #structures: () => readonly StructureKind[];
   readonly #slitAt: (x: number, z: number) => number | undefined;
   readonly #floorAt: (x: number, z: number) => number | undefined;
   readonly #muzzleOf: (entity: number) => THREE.Vector3 | undefined;
@@ -111,6 +112,7 @@ export class Effects {
     smoke: SmokeField,
     kinds: () => readonly UnitKind[],
     weapons: () => readonly WeaponKind[],
+    structures: () => readonly StructureKind[],
     slitAt: (x: number, z: number) => number | undefined,
     floorAt: (x: number, z: number) => number | undefined,
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
@@ -121,6 +123,7 @@ export class Effects {
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
+    this.#structures = structures;
     this.#particles = new Particles(sun, smoke);
     this.object.add(this.#particles.object, this.#tracers.object);
   }
@@ -147,8 +150,9 @@ export class Effects {
       } else if (event.type === "blast") {
         const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;
         this.#blast(event.x, event.z, radius);
-      } else if (event.type === "collapse") this.#fall(event.x, event.z);
-      else if (event.type !== "death") continue;
+      } else if (event.type === "collapse") {
+        this.#fall(event.x, event.z, (this.#structures()[event.kind]?.width_cm ?? 0) / 100);
+      } else if (event.type !== "death") continue;
       else if (this.#kinds()[event.kind]?.steers) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
@@ -263,11 +267,13 @@ export class Effects {
     }
   }
 
-  /** A structure comes down: a burst of dirt, then dust that hangs about. */
-  #fall(x: number, z: number): void {
-    this.#blast(x, z, 3.2);
-    for (let i = 0; i < 26; i++) {
-      const [angle, out] = [Math.random() * 2 * Math.PI, 1 + 3.5 * Math.random()];
+  /** A structure comes down: a burst of dirt, then dust that hangs about. More for a big one. */
+  #fall(x: number, z: number, wide: number): void {
+    const size = Math.max(1, wide / 9);
+    // Above what is left of a big one, which would hide all but a slice of the flash.
+    this.#blast(x, z, 3.2 * size, true, 3 * (size - 1));
+    for (let i = 0; i < 26 * size ** 2; i++) {
+      const [angle, out] = [Math.random() * 2 * Math.PI, 1 + 3.5 * size * Math.random()];
       const [atX, atZ] = [x + Math.cos(angle) * out, z + Math.sin(angle) * out];
       this.#particles.add({
         at: [atX, this.#ground.heightAt(atX, atZ) + 0.6, atZ],
@@ -323,8 +329,8 @@ export class Effects {
     });
   }
 
-  #blast(x: number, z: number, radius: number, dirt = true): void {
-    const y = this.#ground.heightAt(x, z);
+  #blast(x: number, z: number, radius: number, dirt = true, lift = 0): void {
+    const y = this.#ground.heightAt(x, z) + lift;
     const add = this.#particles.add.bind(this.#particles);
     add({
       at: [x, y + 0.6, z],
@@ -395,6 +401,11 @@ export class Effects {
       glows: true,
       delay,
     });
+  }
+
+  /** Someone comes up out of the earth. */
+  dig(x: number, z: number): void {
+    this.#puffs([x, this.#ground.heightAt(x, z) + 0.2, z], 3, 1.1, DIRT, 1.3);
   }
 
   #puffs(at: Point, count: number, size: number, dust: THREE.Color, seconds: number, delay = 0) {

@@ -1,0 +1,283 @@
+/**
+ * Draws the buildings of the swarm: all of one kind at once, however far each
+ * of them has grown or fallen apart.
+ */
+
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { Structure } from "../sim/structures.ts";
+import type { TerrainField } from "../terrain/field.ts";
+import { type Goal, Life } from "./brood-life.ts";
+import { broodMaterial, broodShadow } from "./brood-material.ts";
+import { type BroodKind, BroodModel, type Lie, type Spot } from "./brood-model.ts";
+import { prepareInstances, uploadInstances } from "./instances.ts";
+import type { SeenGround } from "./seen-ground.ts";
+import { shaded } from "./shaded.ts";
+import { Skeletons } from "./unit-material.ts";
+import { TEAM_COLOURS } from "./unit-view.ts";
+
+const FILES = import.meta.glob<string>("../models/brood.glb", {
+  query: "?url",
+  import: "default",
+  eager: true,
+});
+
+const MOST: Readonly<Record<BroodKind, number>> = { hive: 24, nest: 128 };
+const MOST_WRECKS = 24;
+/** As far from its middle, there is nothing of it, and nothing of its shadow. */
+const REACH_M: Readonly<Record<BroodKind, number>> = { hive: 30, nest: 14 };
+/** A finished one is gone before one hears that it has fallen, or the other way round. */
+const WAITS_SECONDS = 0.6;
+/** One that has not grown up yet goes back into the ground. */
+const WITHERS_SECONDS = 1.6;
+
+/** No two of a few in a row are turned the same way. */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+/** Those who are new stand at most so far from its edge. */
+const BESIDE_M = 7;
+
+interface Building extends Spot {
+  kind: BroodKind;
+  owner: number;
+  life: Life;
+  goal: Goal;
+  place: THREE.Matrix4;
+  lie: Lie;
+  earth: THREE.Mesh;
+  /** How far it had grown when the earth around it was laid. */
+  laid: number;
+  finished: boolean;
+  /** Seconds since it is no longer there. */
+  gone?: number;
+}
+
+interface Kind {
+  model: BroodModel;
+  mesh: THREE.InstancedMesh;
+  skeletons: Skeletons;
+  /** For the preview of where it would be. */
+  shape: THREE.BufferGeometry;
+}
+
+export class BroodView {
+  readonly object = new THREE.Group();
+  readonly ready: Promise<unknown>;
+  readonly #ground: TerrainField;
+  readonly #soil: THREE.Material;
+  readonly #kinds = new Map<BroodKind, Kind>();
+  readonly #standing = new Map<number, Building>();
+  /** Gone from the list, but not from the picture. */
+  readonly #leaving: Building[] = [];
+  readonly #wrecks: Building[] = [];
+  /** What stood already when the models had not been loaded. */
+  #waiting: (() => void) | undefined;
+  #seconds = 0;
+  readonly #frustum = new THREE.Frustum();
+  readonly #sphere = new THREE.Sphere();
+  readonly #matrix = new THREE.Matrix4();
+  readonly #colours = TEAM_COLOURS.map((hex) => new THREE.Color(hex));
+
+  /** The material is that of the ground. */
+  constructor(ground: TerrainField, soil: THREE.Material, seen: SeenGround) {
+    [this.#ground, this.#soil] = [ground, soil];
+    this.ready = this.#load(seen);
+  }
+
+  async #load(seen: SeenGround): Promise<void> {
+    const file = await new GLTFLoader().loadAsync(Object.values(FILES)[0] ?? "");
+    const meshOf = (name: string) => file.scene.getObjectByName(name) as THREE.Mesh | undefined;
+    const map = (meshOf("rib")?.material as THREE.MeshStandardMaterial | undefined)?.map ?? null;
+    if (map) map.anisotropy = 8;
+    for (const kind of ["hive", "nest"] as const) {
+      const model = new BroodModel(kind, (name) => meshOf(name)?.geometry);
+      const skeletons = new Skeletons(MOST[kind], model.places);
+      const material = broodMaterial(map, skeletons, model.bones);
+      seen.cover(material);
+      const mesh = new THREE.InstancedMesh(model.geometry, material, MOST[kind]);
+      mesh.customDepthMaterial = broodShadow(skeletons);
+      prepareInstances(mesh);
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.object.add(mesh);
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute("position", model.geometry.getAttribute("position"));
+      shape.setAttribute("normal", model.geometry.getAttribute("normal"));
+      shape.setIndex(model.geometry.getIndex());
+      shaded(shape, (up) => 0.62 + 0.38 * up);
+      this.#kinds.set(kind, { model, mesh, skeletons, shape });
+    }
+    this.#waiting?.();
+  }
+
+  /** Its shape when it has grown, around the middle of its floor. */
+  shapeOf(kind: BroodKind): THREE.BufferGeometry | undefined {
+    return this.#kinds.get(kind)?.shape;
+  }
+
+  /** Call when anything about them has changed. */
+  show(structures: readonly (Structure & { name: BroodKind })[]): void {
+    this.#waiting = undefined;
+    if (this.#kinds.size === 0) {
+      this.#waiting = () => this.show(structures);
+      return;
+    }
+    const there = new Set(structures.map(({ id }) => id));
+    for (const [id, building] of this.#standing) {
+      if (there.has(id)) continue;
+      this.#standing.delete(id);
+      this.#leaving.push(Object.assign(building, { gone: 0 }));
+    }
+    for (const structure of structures) {
+      const { id, health, finished } = structure;
+      const goal = { grown: finished ? 1 : health / 100, health: 100, ruined: false };
+      if (finished) goal.health = health;
+      const known = this.#standing.get(id);
+      const building = known ?? this.#raise(structure.name, structure);
+      [building.goal, building.finished] = [goal, finished];
+      if (known) continue;
+      this.#standing.set(id, building);
+      building.life.settle(goal);
+    }
+  }
+
+  /** It has been destroyed. What is left of it stays there. */
+  collapse(kind: BroodKind, spot: Spot): void {
+    const here = (one: Building) => Math.hypot(one.x - spot.x, one.z - spot.z) < 1;
+    const at = this.#leaving.findIndex(here);
+    let [wreck] = at < 0 ? [] : this.#leaving.splice(at, 1);
+    if (!wreck) {
+      const [id, standing] = [...this.#standing].find(([, one]) => here(one)) ?? [];
+      if (id !== undefined) this.#standing.delete(id);
+      wreck = standing;
+    }
+    if (this.#kinds.size === 0) return;
+    wreck ??= this.#raise(kind, { ...spot, id: 0, owner: 0 });
+    wreck.goal = { grown: 1, health: 0, ruined: true };
+    this.#wrecks.push(wreck);
+    if (this.#wrecks.length > MOST_WRECKS) this.#drop(this.#wrecks.shift());
+  }
+
+  /** Forgets everything, for a new battle. */
+  clear(): void {
+    for (const building of this.#all()) this.#drop(building);
+    this.#standing.clear();
+    this.#leaving.length = this.#wrecks.length = 0;
+  }
+
+  /** `seconds` are those of the battle. */
+  advance(seconds: number, lens: THREE.PerspectiveCamera): void {
+    this.#seconds += seconds;
+    this.#leave(seconds);
+    lens.updateMatrixWorld();
+    this.#matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
+    this.#frustum.setFromProjectionMatrix(this.#matrix);
+    for (const { mesh } of this.#kinds.values()) mesh.count = 0;
+    for (const building of this.#all()) {
+      const { kind, life, goal, owner, place } = building;
+      if (!life.still) life.advance(goal, seconds);
+      this.#lay(building);
+      const drawn = this.#kinds.get(kind);
+      if (!drawn || !this.#inView(building)) continue;
+      const { model, mesh, skeletons } = drawn;
+      if (mesh.count === MOST[kind]) continue;
+      model.pose(skeletons.numbers, life.stage, this.#seconds, skeletons.at(mesh.count));
+      mesh.setMatrixAt(mesh.count, place);
+      mesh.setColorAt(mesh.count, this.#colours[owner % this.#colours.length] as THREE.Color);
+      mesh.count++;
+    }
+    for (const { mesh, skeletons } of this.#kinds.values()) {
+      uploadInstances(mesh);
+      skeletons.upload(mesh.count);
+    }
+  }
+
+  /** Whether someone new here comes out of one of that player's. */
+  trainsAt(x: number, z: number, player: number): boolean {
+    return [...this.#standing.values()].some((one) => {
+      if (one.owner !== player || !one.finished) return false;
+      const rim = this.#kinds.get(one.kind)?.model.rim ?? 0;
+      return Math.hypot(one.x - x, one.z - z) < rim + BESIDE_M;
+    });
+  }
+
+  /** For tests: what is drawn of each, and how it is. */
+  get shown(): { kind: BroodKind; grown: number; fallen: number; ruined: number }[] {
+    return this.#all().map(({ kind, life: { stage } }) => {
+      const fallen = stage.down.filter((down) => down === 1).length;
+      return { kind, grown: stage.grown, fallen, ruined: stage.ruined };
+    });
+  }
+
+  #all(): Building[] {
+    return [...this.#standing.values(), ...this.#leaving, ...this.#wrecks];
+  }
+
+  #leave(seconds: number): void {
+    for (const building of [...this.#leaving]) {
+      building.gone = (building.gone ?? 0) + seconds;
+      if (!building.finished) building.goal = { grown: 0, health: 100, ruined: false };
+      if (building.gone < (building.finished ? WAITS_SECONDS : WITHERS_SECONDS)) continue;
+      this.#leaving.splice(this.#leaving.indexOf(building), 1);
+      this.#drop(building);
+    }
+  }
+
+  #raise(
+    kind: BroodKind,
+    { id, owner, x, z, heading }: Spot & { id: number; owner: number },
+  ): Building {
+    const { model } = this.#kinds.get(kind) as Kind;
+    // Nests are round. Many of them side by side should not all look the same.
+    const turn = kind === "nest" ? GOLDEN_ANGLE * id : 0;
+    const spot = { x, z, heading: heading + turn };
+    const lie = model.lieOn(this.#under, spot);
+    // Its walls stay upright on a slope, and its foot follows the ground.
+    const place = new THREE.Matrix4()
+      .makeRotationY(-spot.heading)
+      .multiply(new THREE.Matrix4().makeShear(lie.x, 0, 0, 0, 0, lie.z))
+      .setPosition(x, lie.high, z);
+    const { geometry } = model.skirt();
+    const earth = new THREE.Mesh(geometry, this.#soil);
+    earth.receiveShadow = true;
+    this.object.add(earth);
+    const life = new Life(model.parts.length, id);
+    const goal = { grown: 0, health: 100, ruined: false };
+    const rest = { life, goal, place, lie, earth, laid: -1, finished: false };
+    return { ...spot, kind, owner, ...rest };
+  }
+
+  /** The earth around it moves along while it grows. */
+  #lay(building: Building): void {
+    const { kind, life, earth, laid, lie } = building;
+    const { grown } = life.stage;
+    if (grown === laid || (Math.abs(grown - laid) < 0.004 && grown < 1)) return;
+    building.laid = grown;
+    this.#kinds.get(kind)?.model.drape(earth.geometry, grown, lie, this.#under, building);
+  }
+
+  /** How high the ground is without the buildings on it. Smooth, as it is drawn. */
+  readonly #under = (x: number, z: number): number => {
+    const { size } = this.#ground;
+    if (size === 0) return 0;
+    const [u, v] = [x - 0.5, z - 0.5];
+    const [cx, cz] = [Math.floor(u), Math.floor(v)];
+    const at = (right: number, down: number) => {
+      const cell = (one: number) => Math.min(size - 1, Math.max(0, one));
+      return this.#ground.bareHeight(cell(cz + down) * size + cell(cx + right)) / 100;
+    };
+    const north = at(0, 0) + (at(1, 0) - at(0, 0)) * (u - cx);
+    const south = at(0, 1) + (at(1, 1) - at(0, 1)) * (u - cx);
+    return north + (south - north) * (v - cz);
+  };
+
+  #inView({ kind, x, z, lie }: Building): boolean {
+    this.#sphere.center.set(x, lie.high, z);
+    this.#sphere.radius = REACH_M[kind];
+    return this.#frustum.intersectsSphere(this.#sphere);
+  }
+
+  #drop(building: Building | undefined): void {
+    if (!building) return;
+    building.earth.geometry.dispose();
+    this.object.remove(building.earth);
+  }
+}
