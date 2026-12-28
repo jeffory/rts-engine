@@ -330,6 +330,13 @@ impl View {
                 return self.shot_from_the_dark(world, event);
             }
             Event::Shot { .. } => true,
+            Event::ShotFrom { structure, .. } => {
+                let mut known = self.structures.iter();
+                if known.all(|k| k.seen.id != structure) {
+                    return self.shot_from_the_dark(world, event);
+                }
+                true
+            }
             Event::Launch { by, to, .. } if !world.is_known(self.player, by) => {
                 return self.sees_ground(world, to).then(|| whistle(event));
             }
@@ -389,16 +396,33 @@ impl View {
     /// A shot that comes from somebody out of sight. The end of its way can be
     /// seen, but not where it began.
     fn shot_from_the_dark(&self, world: &World, event: &Event) -> Option<Event> {
-        let mut event = event.clone();
-        let Event::Shot { by, from, to, .. } = &mut event else {
+        let (&Event::Shot {
+            weapon,
+            from,
+            to,
+            hit,
+            weak,
+            ..
+        }
+        | &Event::ShotFrom {
+            weapon,
+            from,
+            to,
+            hit,
+            weak,
+            ..
+        }) = event
+        else {
             return None;
         };
-        if !self.sees_ground(world, *to) {
-            return None;
-        }
-        *by = EntityId::NOBODY;
-        *from = *to + roughly(*from - *to) * Fx::from_int(LAST_STRETCH_M);
-        Some(event)
+        self.sees_ground(world, to).then(|| Event::Shot {
+            by: EntityId::NOBODY,
+            weapon,
+            from: to + roughly(from - to) * Fx::from_int(LAST_STRETCH_M),
+            to,
+            hit,
+            weak,
+        })
     }
 
     fn is_due(&mut self, unit: UnitId, now: u32) -> bool {

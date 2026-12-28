@@ -113,6 +113,7 @@ impl World {
             alarm: Added(None),
             door_from: 0,
             unseen: Added(None),
+            aim: Added(None),
         });
         self.structure_changes += 1;
         Some(self.structures.len() - 1)

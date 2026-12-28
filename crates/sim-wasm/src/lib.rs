@@ -18,7 +18,7 @@ use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
 use sim::session::Session;
 use sim::snapshot::{Sight, read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
-use sim::structure::Site;
+use sim::structure::{Gun, Site};
 use sim::terrain::Terrain;
 use sim::trench::LineKind;
 use sim::view::View;
@@ -411,16 +411,34 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
     })
 }
 
+fn effect_name(effect: Effect) -> &'static str {
+    match effect {
+        Effect::Nothing => "nothing",
+        Effect::Little => "little",
+        Effect::Well => "well",
+    }
+}
+
+/// What a structure shoots with by itself, and what that does to each target.
+fn about_gun(data: &GameData, gun: Gun, targets: &[Target]) -> Value {
+    let weapon = data.weapon(gun.weapon);
+    let [right, front] = gun.at.to_cm();
+    let harms = targets
+        .iter()
+        .map(|target| merit::effect_on(data, weapon, &target.what).map(effect_name));
+    json!({
+        "weapon": gun.weapon,
+        "at_cm": [right, front, gun.up_cm],
+        "harms": harms.collect::<Vec<_>>(),
+    })
+}
+
 fn about_target(target: &Target) -> Value {
     let by: Vec<_> = target
         .by
         .iter()
         .map(|merit| {
-            let effect = match merit.effect {
-                Effect::Nothing => "nothing",
-                Effect::Little => "little",
-                Effect::Well => "well",
-            };
+            let effect = effect_name(merit.effect);
             let catch = merit.catch.map(|catch| match catch {
                 Catch::Only(Side::Back) => "only_back",
                 Catch::Only(_) => "only_side",
@@ -497,7 +515,7 @@ pub extern "C" fn info() {
         let session = h.session();
         let data = session.world().data();
         let kinds: Vec<_> = data.units().iter().map(|u| about_unit(data, u)).collect();
-        let targets: Vec<_> = merit::targets(data).iter().map(about_target).collect();
+        let targets = merit::targets(data);
         let weapons: Vec<_> = session
             .world()
             .data()
@@ -555,6 +573,7 @@ pub extern "C" fn info() {
                     "door": s.door().map(opening),
                     "places": places.collect::<Vec<_>>(),
                     "razed_by": razed_by.collect::<Vec<_>>(),
+                    "gun": s.gun.0.map(|gun| about_gun(data, gun, &targets)),
                 })
             })
             .collect();
@@ -576,7 +595,7 @@ pub extern "C" fn info() {
             "may_lay": may_lay,
             "map_size_m": session.world().terrain().size(),
             "unit_kinds": kinds,
-            "targets": targets,
+            "targets": targets.iter().map(about_target).collect::<Vec<_>>(),
             "sandbox": session.scenario().sandbox,
             "hold": session.scenario().hold,
             "skirmish": about_match(session),

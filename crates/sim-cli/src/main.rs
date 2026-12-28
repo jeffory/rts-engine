@@ -23,7 +23,8 @@ const USAGE: &str = "usage:
                                     the computer plays all sides against each other,
                                     or leaves one alone if that is called nobody,
                                     for an hour at most. person is a simple script
-                                    for the side of the scenario, whichever that is
+                                    for the side of the scenario, whichever that is,
+                                    and careless one that sends everybody off alone
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {

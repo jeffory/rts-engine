@@ -15,7 +15,7 @@ function draw(picture: Picture): Element {
   return mark(picture.kind);
 }
 
-function rowOf({ level, says, all }: Row): HTMLElement {
+export function rowOf({ level, says, all }: Row): HTMLElement {
   // What is of no use is crossed out, as an order is that nobody can carry out.
   const seen = all.map(({ name, note, picture }) =>
     make("span", "seen", draw(picture), make("span", "", name), note && make("i", "", note)),

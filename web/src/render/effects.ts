@@ -7,9 +7,11 @@ import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { IMPACT_SECONDS } from "./breaker/blow.ts";
+import { speedOf } from "./flights.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
 import { Particles } from "./particles.ts";
 import type { SmokeField } from "./smoke/field.ts";
+import { Spikes } from "./spikes.ts";
 import { Tracers } from "./tracers.ts";
 
 type Point = readonly [x: number, y: number, z: number];
@@ -26,6 +28,7 @@ const BLOOD = colour(0x3a0d08);
 /** Of smoke that blocks the view, and behind what is thrown. */
 const WHITE = colour(0xd8cbb8);
 const HAZE = colour(0xe8dcc4);
+const BONE = colour(0xd9cdb0);
 /** Smoke that comes down spreads about this wide. */
 const POP_M = 4.5;
 
@@ -94,6 +97,7 @@ export class Effects {
   readonly object = new THREE.Group();
   readonly #particles: Particles;
   readonly #tracers = new Tracers();
+  readonly #spikes: Spikes;
   readonly #ground: TerrainField;
   readonly #kinds: () => readonly UnitKind[];
   readonly #weapons: () => readonly WeaponKind[];
@@ -103,6 +107,7 @@ export class Effects {
   readonly #muzzleOf: (entity: number) => THREE.Vector3 | undefined;
   /** Where something heavy comes down. */
   readonly #landingOf: (entity: number) => readonly THREE.Vector3[] | undefined;
+  readonly #gunHeight: (structure: number) => number | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
@@ -120,22 +125,26 @@ export class Effects {
     floorAt: (x: number, z: number) => number | undefined,
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
     landingOf: (entity: number) => readonly THREE.Vector3[] | undefined,
+    gunHeight: (structure: number) => number | undefined,
   ) {
     this.#landingOf = landingOf;
     this.#slitAt = slitAt;
     this.#floorAt = floorAt;
     this.#muzzleOf = muzzleOf;
+    this.#gunHeight = gunHeight;
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
     this.#structures = structures;
     this.#particles = new Particles(sun, smoke);
-    this.object.add(this.#particles.object, this.#tracers.object);
+    this.#spikes = new Spikes(sun);
+    this.object.add(this.#particles.object, this.#tracers.object, this.#spikes.object);
   }
 
   clear(): void {
     this.#particles.clear();
     this.#tracers.clear();
+    this.#spikes.clear();
     this.#wrecks.length = 0;
     this.#tracks.clear();
   }
@@ -148,6 +157,7 @@ export class Effects {
       const landing = event.type === "shot" ? this.#landingOf(event.entity) : undefined;
       if (landing) for (const at of landing) this.#pound(at);
       else if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
+      else if (event.type === "shot" && weapon?.name === "spikes") this.#spike(event, delay);
       else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
       else if (event.type === "throw") {
@@ -170,6 +180,7 @@ export class Effects {
   advance(frame: Frame, damaged: readonly Structure[], seconds: number, lens: THREE.Camera): void {
     this.#particles.advance(seconds, lens);
     this.#tracers.advance(seconds);
+    this.#spikes.advance(seconds);
     this.#smokeWrecks(seconds);
     this.#smokeStructures(damaged, seconds);
     if (seconds > 0) this.#raiseDust(frame, seconds);
@@ -253,6 +264,34 @@ export class Effects {
       drag: 3,
       delay: later,
     });
+  }
+
+  /** Nothing burns, so there is only dust where it leaves, and bits of bone where it hits. */
+  #spike(event: BattleEvent & { type: "shot" }, delay: number): void {
+    const { x, z, toX, toZ, hit, structure } = event;
+    const height = structure === undefined ? undefined : this.#gunHeight(structure);
+    const from: Point = [x, height ?? this.#ground.heightAt(x, z) + 2.5, z];
+    const ground = this.#ground.heightAt(toX, toZ);
+    const to: Point = [toX, ground + (hit ? 1 : 0), toZ];
+    const speed = speedOf("spikes");
+    this.#spikes.add(from, to, speed, hit, delay);
+    this.#tracers.add(from, to, speed, 0.08, BONE, delay);
+    if (height !== undefined) this.#puffs(from, 2, 0.8, WHITE, 0.6, delay);
+    const lands = delay + Math.hypot(toX - x, toZ - z) / speed;
+    const [dx, dz] = [(toX - x) / 12, (toZ - z) / 12];
+    for (let i = 0; i < 5; i++) {
+      this.#particles.add({
+        at: [toX, to[1] + 0.1, toZ],
+        speed: [around(1.6) + dx / 4, 1.2 + 2 * Math.random(), around(1.6) + dz / 4],
+        seconds: 0.4 + 0.4 * Math.random(),
+        colour: hit ? (i < 3 ? BLOOD : BONE) : i < 3 ? DUST : BONE,
+        opacity: 0.8,
+        size: i < 3 ? 0.3 : 0.12,
+        grows: i < 3 ? 0.8 : 0,
+        gravity: 7,
+        delay: lands,
+      });
+    }
   }
 
   /** Claws at work: what they tear up, right in front of whoever strikes. */

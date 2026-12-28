@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Course, MatchSide, StructureKind, UnitKind } from "../sim/module.ts";
-import { timeFor, useOf } from "./building-card.ts";
+import type { Course, MatchSide, StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
+import { shotsOf, timeFor, useOf } from "./building-card.ts";
 
 test("a squad builds faster than one person", () => {
   const rifles = { can_build: false, members: 8 };
@@ -32,4 +32,16 @@ test("only a match has a use for most of them, and only for whoever trains there
   expect(useOf(1, battle)).toBe("So far it only stands in the way.");
   expect(useOf(1, match)).toBe("Trains rifle squads and mortar squads.");
   expect(useOf(2, match)).toBe("So far it only stands in the way.");
+});
+
+test("one that shoots says how far, and from when on", () => {
+  const weapons = [{ name: "spikes", range_cm: 5000 }] as WeaponKind[];
+  const gun = { weapon: 0, at_cm: [0, 0, 350] as [number, number, number], harms: [] };
+  expect(shotsOf({ gun, grows: true }, weapons)).toBe(
+    "Shoots spikes up to 50 m by itself, once it is grown.",
+  );
+  expect(shotsOf({ gun }, weapons)).toBe(
+    "Shoots spikes up to 50 m by itself, once it is finished.",
+  );
+  expect(shotsOf({ gun: null }, weapons)).toBe("");
 });

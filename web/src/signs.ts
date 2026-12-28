@@ -48,12 +48,23 @@ export const UNARMED: Sign = {
   words: "They have no weapons",
 };
 
-/** `open` is whether they can get there. Weapons reach where nobody can walk. */
-export function signOf({ does }: Deed, chance: Chance | undefined, open: boolean): Sign {
+/**
+ * `open` is whether they can get there. Weapons reach where nobody can walk.
+ * `shoots` is how far the building shoots that they would tear down, in metres.
+ */
+export function signOf(
+  { does }: Deed,
+  chance: Chance | undefined,
+  open: boolean,
+  shoots?: number,
+): Sign {
   if (does !== "attack" && does !== "raze" && !open) {
     return { says: "no-way", picture: "closed", words: "No way there" };
   }
   const sign = { says: does, picture: PICTURES[does] };
+  if (does === "raze" && shoots) {
+    return { ...sign, words: `${WORDS.raze}. It shoots up to ${shoots} m` };
+  }
   if (does !== "attack" || !chance) {
     return { ...sign, words: WORDS[does] ?? "" };
   }

@@ -289,6 +289,7 @@ describe("SimModule", () => {
             [-50, 60],
           ],
           razed_by: [],
+          gun: null,
         },
       ],
       may_lay: ["low_wall", "wire", "mines"],
@@ -1078,6 +1079,34 @@ describe("SimModule", () => {
       });
     }
     expect(orders).toContain(Order.Grenade);
+  });
+
+  test("a structure with a gun says what it is good for, and its shots say whose they are", async () => {
+    const sim = await SimModule.create(wasm);
+    const structures = JSON.parse(TEST_FILES.structures);
+    structures.hut.gun = { weapon: "rifle", from_cm: [50, 100, 250] };
+    const scenario = {
+      ...{ name: "g", seed: 1, ticks: 1, map: { size_m: 96 }, fog: false },
+      structures: [{ player: 0, kind: "hut", at_cm: [5000, 4000], towards_cm: [5000, 9000] }],
+      units: [{ player: 1, kind: "truck", at_cm: [5000, 6000] }],
+    };
+    const data = joinData({ ...TEST_FILES, structures: JSON.stringify(structures) });
+    sim.load(data, JSON.stringify(scenario));
+    const { structures: kinds, targets, weapons } = sim.info();
+    const gun = kinds[0]?.gun;
+    expect(weapons[gun?.weapon ?? -1]?.name).toBe("rifle");
+    expect(gun?.at_cm).toEqual([50, 100, 250]);
+    // One for each target, and there is nothing to say about walls.
+    expect(gun?.harms).toHaveLength(targets.length);
+    expect(gun?.harms[0]).toBe("well");
+    expect(gun?.harms.at(-1)).toBeNull();
+    sim.step(100);
+    const { events } = decodeSnapshot(sim.snapshot());
+    const shot = events.find((event) => event.type === "shot");
+    expect(shot).toMatchObject({ structure: 0, entity: -1, weapon: gun?.weapon });
+    // It faces south, so what is to its right is in the west.
+    expect(shot?.x).toBeCloseTo(49.5, 1);
+    expect(shot?.z).toBeCloseTo(41, 1);
   });
 
   test("a seed above 2^53 survives the crossing", async () => {

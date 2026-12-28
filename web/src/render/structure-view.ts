@@ -165,6 +165,13 @@ export class StructureView {
     return this.#slits.find((slit) => Math.hypot(slit.x - x, slit.z - z) < 0.2)?.y;
   }
 
+  /** How high the shots of one come from that shoots by itself. */
+  gunHeight(id: number): number | undefined {
+    const one = this.#structures.find((structure) => structure.id === id);
+    const gun = this.#kinds()[one?.kind ?? -1]?.gun;
+    return one && gun ? one.floor + gun.at_cm[2] / 100 : undefined;
+  }
+
   get finished(): readonly Structure[] {
     return this.#structures.filter(({ finished }) => finished);
   }

@@ -498,6 +498,19 @@ pub mod matches {
         data.replacen(r#""structures": {"#, &structures, 1)
     }
 
+    const THORNS: &str = r#""thorns": {
+        "range_cm": 4000, "near_percent": 80, "far_percent": 40, "reload_ms": 1000,
+        "burst": 2, "burst_gap_ms": 200, "damage": 40, "penetration": 8, "suppression": 60
+    }, "claws": {"#;
+    const ARMED: &str = r#""sees_cm": 3000, "grows": true,
+        "gun": { "weapon": "thorns", "from_cm": [0, 100, 260] }"#;
+
+    /// The same data, but the burrows shoot.
+    pub fn thorny() -> String {
+        let data = data_with("").replace(r#""claws": {"#, THORNS);
+        data.replace(r#""sees_cm": 3000, "grows": true"#, ARMED)
+    }
+
     /// The diggers in the south against the pack in the north, with two points on
     /// the line between them.
     pub fn scenario() -> Scenario {

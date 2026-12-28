@@ -74,6 +74,8 @@ test("a brood carrier turns into a nest where the player clicks", async ({ page 
   await page.mouse.move(at.x, at.y);
   await expect(page.locator("#work")).toHaveText("Click where it is to grow");
   await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
+  // How far it is going to shoot from there.
+  await expect.poll(() => page.evaluate(() => window.rts?.ranges().next)).toBe(1);
   await page.screenshot({ path: info.outputPath("where.png") });
   await page.mouse.click(at.x, at.y);
   await step(page, 0.05);
@@ -128,6 +130,69 @@ test("a nest that is too expensive has a price that says so, and cannot be place
   await page.keyboard.press("b");
   await page.evaluate(() => window.rts?.rendered());
   await expect(nest).toHaveAttribute("aria-pressed", "false");
+  expect(problems).toEqual([]);
+});
+
+/** A nest that belongs to one side, and a squad of the other one that it reaches. */
+const NEST_AND_SQUAD = (nest: number): [string, string][] => {
+  const at_cm = [15_600, 20_000];
+  const structures = [{ player: nest, kind: "nest", at_cm, towards_cm: [15_600, 0] }];
+  const units = [{ player: 1 - nest, kind: "rifle_squad", at_cm: [15_600, 15_200] }];
+  const all = `"structures": ${JSON.stringify(structures)}, "units": ${JSON.stringify(units)}`;
+  return [
+    ['"units": []', all],
+    [', "computer": true', ""],
+  ];
+};
+
+test("a nest shoots by itself, and shows how far when it is chosen", async ({ page }, info) => {
+  await changed(page, NEST_AND_SQUAD(0));
+  const problems = await openAt(page, "match-regulars", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 156, z: 180, distance: 75 }));
+  const at = await placeOf(page, 156, 200);
+  await page.mouse.click(at.x, at.y);
+  await expect(quarters(page).getByRole("heading")).toHaveText("Nest");
+  const ranges = () => page.evaluate(() => window.rts?.ranges());
+  await expect.poll(ranges).toMatchObject({ onGround: true, now: 1 });
+  const outside = await page.evaluate(() => window.rts?.outside("now", 156, 135));
+  expect(outside).toBeGreaterThan(0);
+  expect(outside).toBeLessThan(15);
+
+  // Nobody else is near enough to hurt them.
+  const left = () =>
+    page.evaluate(() => {
+      const all = window.rts?.state().entities.filter((e) => (e.z ?? 0) > 100) ?? [];
+      return all.filter((e) => e.owner === 1).length;
+    });
+  await step(page, 0.5);
+  expect(await left()).toBe(8);
+  await step(page, 12);
+  await page.screenshot({ path: info.outputPath("spikes.png") });
+  expect(await left()).toBeLessThan(8);
+
+  await select(page, await units(page, "brood_carrier"));
+  await page.locator("#selection").getByRole("button", { name: /Nest/ }).hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toContainText(/Shoots spikes up to \d+ m by itself, once it is grown/);
+  await expect(card).toContainText("Useless againstTanks");
+  await page.screenshot({ path: info.outputPath("card.png") });
+  expect(problems).toEqual([]);
+});
+
+test("whoever is about to attack a nest is told that it shoots", async ({ page }) => {
+  await changed(page, [
+    ['"side": "swarm"', '"side": "the other"'],
+    ['"side": "regulars"', '"side": "swarm"'],
+    ['"side": "the other"', '"side": "regulars"'],
+    ...NEST_AND_SQUAD(1),
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await step(page, 0.5);
+  await page.evaluate(() => window.rts?.camera({ x: 156, z: 180, distance: 75 }));
+  await select(page, [0]);
+  const at = await placeOf(page, 156, 200);
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("#sign")).toHaveText(/^Tear it down. It shoots up to \d+ m$/);
   expect(problems).toEqual([]);
 });
 

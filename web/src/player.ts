@@ -857,7 +857,7 @@ export class Player {
     this.#job = deed && open ? this.#jobOf(deed) : undefined;
     this.#badges.hint(this.#hint(), pointer);
     const chance = enemy === undefined ? undefined : this.#outlook.against(enemy);
-    let sign = deed && !this.#job ? signOf(deed, chance, open) : undefined;
+    let sign = deed && !this.#job ? signOf(deed, chance, open, this.#shootsBack(deed)) : undefined;
     if (!deed && units.length > 0 && this.#isHostile(this.#under)) sign = UNARMED;
     if (this.#guards) {
       const ward = this.roster.units.get(this.#under?.friend ?? -1);
@@ -1008,6 +1008,8 @@ export class Player {
       aims,
       to: goes && at ? { at: march?.at ?? at, towards: march?.towards } : undefined,
       enters: goes && structure ? this.#guest() : this.#newHome(),
+      chosen: this.quarters?.chosen ?? [],
+      placed: this.#ghost(),
       // While a direction is drawn, the mouse is not where anything is to happen.
       point: on && pointer && !march && !this.#job ? { on, page: pointer } : undefined,
     });
@@ -1048,6 +1050,14 @@ export class Player {
     const kind = kinds.findIndex(({ name }) => name === this.structures.placed);
     const fits = ghost?.fits === true && this.#wait(this.structures.placed ?? "") === "";
     return ghost && { kind, ...ghost, fits };
+  }
+
+  /** How far the building shoots that would be torn down, in metres. */
+  #shootsBack(deed: Deed): number | undefined {
+    if (deed.does !== "raze" || !deed.structure.finished) return undefined;
+    const { structures, weapons } = this.#sim.info ?? { structures: [], weapons: [] };
+    const gun = structures[deed.structure.kind]?.gun;
+    return gun ? (weapons[gun.weapon]?.range_cm ?? 0) / 100 : undefined;
   }
 
   /** How many can shoot from inside a building. */

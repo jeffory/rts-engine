@@ -400,7 +400,7 @@ impl GameData {
         let mine = mine.transpose()?.map(|id| id as WeaponId);
         let structures = files.structures.into_iter();
         let structures: Vec<StructureKind> = structures
-            .map(|(name, def)| StructureKind::new(name, def))
+            .map(|(name, def)| StructureKind::new(name, def, &weapons))
             .collect::<Result<_, _>>()?;
         if structures.len() > usize::from(StructureKindId::MAX) {
             return Err(String::from("structure data: too many structures"));

@@ -121,6 +121,7 @@ export class View {
       (x, z) => this.indoors.floorAt(x, z),
       (entity) => this.units.muzzle(entity),
       (entity) => this.units.landing(entity, this.ground),
+      (structure) => this.structures.gunHeight(structure),
     );
     const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
     this.weakHits = new WeakHits(this.ground, radiusOf);

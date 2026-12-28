@@ -134,6 +134,15 @@ export function addGarrison(
   });
 }
 
+/** What a building shoots with by itself, in every direction. */
+export function addGun(out: Reaches, weapons: Guns, { x, z, kind }: Site): void {
+  const weapon = kind.gun?.weapon ?? -1;
+  const gun = weapons[weapon];
+  if (!canShoot(gun)) return;
+  out.carry(weapon);
+  out.add(gun, weapon, x, z, 0, 360);
+}
+
 const canShoot = (kind: WeaponKind | undefined): kind is WeaponKind => kind?.melee === false;
 
 /** What some units reach from where they are. `host` is what a unit is inside. */

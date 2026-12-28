@@ -96,6 +96,15 @@ pub fn targets(data: &GameData) -> Vec<Target> {
     all.collect()
 }
 
+/// The same for a weapon that nobody carries. Walls are nothing to shoot at for it.
+pub fn effect_on(data: &GameData, weapon: &Weapon, what: &What) -> Option<Effect> {
+    let What::Units(kinds) = what else {
+        return None;
+    };
+    let armour = data.unit(*kinds.first()?).armour;
+    Some(Effect::of(weapon, armour, Side::Front))
+}
+
 fn rank(data: &GameData, body: &Body) -> Vec<Merit> {
     let mut all: Vec<Merit> = data
         .selectable()

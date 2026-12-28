@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod armed;
 mod assault;
 mod battle;
 mod building;

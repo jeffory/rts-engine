@@ -2629,6 +2629,41 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 **When it dies, the sac goes slack.** The legs give way first, then the body comes down between them, and the sac gets flat and wide over it.
 
+### Nests that shoot
+
+**The nest and the hive shoot spikes of bone (owner).** The owner played the swarm and found it really hard: packs die too fast, and nothing is safe where they are not. So both buildings now shoot by themselves at enemies that their side sees, up to 60 metres away and with a free line of fire. They do it only once they are fully grown, and they need no orders.
+
+**Any building can have a weapon.** In `data/structures.json` it has a `gun`, with a weapon from `data/weapons.json` and the point from which it shoots. Nothing in the code knows a nest by its name (`crates/sim/src/world/armed.rs`). The point is in the data because it belongs to the model: the spikes start above the middle, high enough to come out over the pods and over the edge of the pit. A weapon that has to be set up, throws in a high curve, bursts or strikes from close up is refused when the data are read, since nobody has needed one yet. The sentry gun can use the same rule, but it still has no weapon. It is one of the placeholders, and the owner wants to decide about those.
+
+**Why 60 metres.** Rifles reach 50. With 50 for the spikes as well, everybody could stand far enough away, and nests did not kill one soldier in any of the trials. Machine guns reach 65, mortars and tanks more. Those are the answer to a nest, and its card says what it is strong and weak against.
+
+| Against one nest without packs, on open ground, 12 battles each | The nest falls | Attackers left |
+| --- | --- | --- |
+| One rifle squad | never, 80% of it is left | none, after 42 s |
+| One squad of engineers | never, 82% left | none, after 21 s |
+| Two rifle squads | never, 20% left | none, after 85 s |
+| Three rifle squads | after 44 s | 67% |
+| Four rifle squads | after 30 s | 84% |
+| One machine gun | after 11 s | all |
+| One scout car | after 31 s | it has 35% of its health |
+| One tank | after 69 s | it is not scratched |
+
+**A machine gun is still too good against a nest that stands alone.** It needs 11 seconds, and it did before. That is what the packs beside the nest are for: they go for whoever shoots at it. A range of 66 metres changed nothing, because the gun counts its own 65 from the wall of the nest.
+
+**Nests are no wall of guns.** Three of them side by side do stop four rifle squads one time in four, but not a tank and not two machine guns. Each costs 80 with the brood carrier that turns into it, and stays where it is.
+
+**Whoever is hit is pinned down a little and knows where it came from.** A spike frightens like three bullets of a rifle. The building counts as a threat from then on, and if it is out of sight, the red arc shows the direction. The enemy learns no more than that: if they have not seen the nest yet, they see only the last 25 metres of the shot.
+
+**They go for whoever is hit best:** somebody close, in the open, and harmed by them. Spikes do nothing to a tank, so a tank does not draw them away from the soldiers beside it.
+
+**Creatures without orders go for a building that shoots at them,** by the rule for units that shoot at them. Otherwise they would stand below a sentry gun and die.
+
+**The computer sends two more to a point that a known nest reaches.** It used to send single squads to points, one after the other, and each would now have died there.
+
+**One can see it before it is too late.** The range is an outline on the ground when a nest is chosen or being placed, like that of units. The sign beside the mouse says "It shoots up to 60 m" to whoever is about to attack one. The spikes are pale, slower than bullets, and stay in the ground for some seconds, so one still sees where they came from. The sound is the one of a stake that is driven in.
+
+With the data from before, all 68 hashes are the same.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

@@ -174,6 +174,16 @@ export function rowsOf(kind: number, known: Known): Row[] {
   return rows.filter(({ all }) => all.length > 0);
 }
 
+/** Whom a building is good against that shoots by itself. */
+export function gunRows(structure: number, known: Known): Row[] {
+  const { harms = [] } = known.structures[structure]?.gun ?? {};
+  const rows = SAYS.map(([level, says]): Row => {
+    const hurt = known.targets.filter((_, i) => harms[i] === level);
+    return { level, says, all: hurt.flatMap((target) => namesOf(target, known, "")) };
+  });
+  return rows.filter(({ all }) => all.length > 0);
+}
+
 /** For an enemy: which of the player's own kinds are any good against it. */
 export function answersTo(kind: number, mine: ReadonlySet<number>, known: Known): Row[] {
   const ours = (effect: Harm) => against(kind, effect, known).filter((one) => mine.has(one));

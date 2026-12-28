@@ -35,6 +35,7 @@ const COMPANY: usize = 4;
 /// A person looks at everything once in so many seconds.
 const LOOKS_EVERY_S: u32 = 4;
 
+#[derive(Clone)]
 pub struct StandIn {
     player: PlayerId,
     /// Who stands at which point.
@@ -45,6 +46,8 @@ pub struct StandIn {
     built: usize,
     /// How many it has trained in each building.
     trained: BTreeMap<StructureId, usize>,
+    /// It sends everybody off alone, as soon as they are there.
+    careless: bool,
 }
 
 /// What it sees when it looks at everything.
@@ -122,7 +125,21 @@ impl StandIn {
             vehicles: BTreeSet::new(),
             built: 0,
             trained: BTreeMap::new(),
+            careless: false,
         }
+    }
+
+    /// Somebody who trains and builds in the same way, and never waits until there
+    /// are enough to attack together.
+    pub fn careless(player: PlayerId) -> StandIn {
+        StandIn {
+            careless: true,
+            ..StandIn::new(player)
+        }
+    }
+
+    pub fn player(&self) -> PlayerId {
+        self.player
     }
 
     pub fn orders(&mut self, world: &World) -> Vec<Action> {
@@ -141,7 +158,11 @@ impl StandIn {
             } else {
                 self.build_up(&look, &mut out);
             }
-            self.send(&look, &mut out);
+            if self.careless {
+                send_each(&look, &mut out);
+            } else {
+                self.send(&look, &mut out);
+            }
         }
         out
     }
@@ -328,6 +349,28 @@ impl StandIn {
             }
         }
         Some(())
+    }
+}
+
+/// Everybody who has nothing to do goes to the nearest point that is not theirs, or
+/// else for the enemy's base.
+fn send_each(look: &Look, out: &mut Vec<Action>) {
+    let data = look.world.data();
+    let idle = look.mine.iter().filter(|u| u.orders.is_empty());
+    for unit in idle.filter(|u| !data.unit(u.kind).weapons.is_empty()) {
+        let from = look.at[&unit.id];
+        let points = look.now.points().iter();
+        let open = points.filter(|point| point.owner != Some(look.camp.player));
+        let nearest = open.min_by_key(|point| (point.at - from).length());
+        let takes = data.unit(unit.kind).takes_points.0;
+        out.push(match nearest.filter(|_| takes) {
+            Some(point) => go(vec![unit.id], point.at, true),
+            None => Action::Raze {
+                units: vec![unit.id],
+                structure: look.enemy.main,
+                queue: false,
+            },
+        });
     }
 }
 

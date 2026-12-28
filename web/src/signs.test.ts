@@ -41,6 +41,13 @@ describe("the sign beside the mouse", () => {
     expect(nobody).toMatchObject({ says: "no-way", words: "Click on another unit of yours" });
   });
 
+  test("warns of a building that shoots", () => {
+    const raze: Deed = { does: "raze", units, structure };
+    expect(signOf(raze, undefined, true).words).toBe("Tear it down");
+    expect(signOf(raze, undefined, true, 60).words).toBe("Tear it down. It shoots up to 60 m");
+    expect(signOf(attack, undefined, true, 60).words).toBe("");
+  });
+
   test("says that there is no way to anything but an enemy", () => {
     expect(signOf({ does: "enter", units, structure }, undefined, false).says).toBe("no-way");
     expect(signOf({ does: "dig", units, trench: {} as Trench }, undefined, false).says).toBe(

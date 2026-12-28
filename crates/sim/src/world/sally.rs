@@ -4,6 +4,7 @@
 //! what it meets and looks busy like everybody else.
 
 use super::combat::Harm;
+use super::tactics::Foe;
 use super::{Order, World};
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
@@ -40,6 +41,8 @@ enum Doing {
     Returns {
         gave_up: bool,
     },
+    /// Goes to tear down a structure that shoots.
+    Storms(StructureId),
 }
 
 /// Somebody or something that was shot at.
@@ -56,7 +59,7 @@ struct Call {
     helps: bool,
     away: Fx,
     unit: usize,
-    by: usize,
+    by: Foe,
 }
 
 impl World {
@@ -92,7 +95,13 @@ impl World {
     /// the order that it has is its own.
     pub(super) fn break_off(&mut self, unit: usize) -> bool {
         let sally = self.units[unit].sally.0.take();
-        sally.is_some_and(|s| matches!(s.doing, Doing::GoesFor(_) | Doing::Returns { .. }))
+        let own = |doing| {
+            matches!(
+                doing,
+                Doing::GoesFor(_) | Doing::Storms(_) | Doing::Returns { .. }
+            )
+        };
+        sally.is_some_and(|s| own(s.doing))
     }
 
     fn does(&mut self, unit: usize, doing: Doing) {
@@ -148,6 +157,7 @@ impl World {
                 *quiet > PAUSE_TICKS && self.go_home(i, false)
             }
             Doing::GoesFor(target) => self.go_for(i, target),
+            Doing::Storms(target) => self.storm(i, target),
             Doing::Returns { .. } => {
                 if idle {
                     self.rest(i);
@@ -190,6 +200,22 @@ impl World {
         turns
     }
 
+    fn storm(&mut self, i: usize, target: StructureId) -> bool {
+        let id = self.units[i].id;
+        let (Some((home, leash)), Some(here)) = (self.leash_of(id), self.middle(i)) else {
+            return false;
+        };
+        if (here - home).length() > leash {
+            return self.go_home(i, true);
+        }
+        let stands = self.structure(target).is_some();
+        if !stands {
+            self.units[i].orders.clear();
+            self.does(i, Doing::Hunts);
+        }
+        !stands
+    }
+
     /// Returns whether it has to go anywhere for that.
     fn go_home(&mut self, unit: usize, gave_up: bool) -> bool {
         let Some(sally) = self.units[unit].sally.0.clone() else {
@@ -221,7 +247,7 @@ impl World {
     /// Those who have nothing else to do go for whoever shoots at them, or at
     /// somebody or something close to them.
     pub(super) fn answer_fire(&mut self, harm: &Harm) {
-        if harm.alarms.is_empty() && harm.hits.is_empty() {
+        if harm.alarms.is_empty() && harm.hits.is_empty() && harm.stings.is_empty() {
             return;
         }
         let ready: Vec<usize> = (0..self.units.len())
@@ -230,15 +256,20 @@ impl World {
         if ready.is_empty() {
             return;
         }
+        let unit = |by: usize| Foe::Unit(UnitId(by as u16));
         let units = harm
             .alarms
             .iter()
-            .map(|&(unit, by, _)| (Victim::Unit(unit), by));
+            .map(|&(hurt, by, _)| (Victim::Unit(hurt), unit(by)));
         let structures = harm
             .hits
             .iter()
-            .map(|&(id, by)| (Victim::Structure(id), by));
-        let mut shots: Vec<(Victim, usize)> = units.chain(structures).collect();
+            .map(|&(id, by)| (Victim::Structure(id), unit(by)));
+        let stings = harm
+            .stings
+            .iter()
+            .map(|&(hurt, by, _)| (Victim::Unit(hurt), Foe::Structure(by)));
+        let mut shots: Vec<(Victim, Foe)> = units.chain(structures).chain(stings).collect();
         shots.sort_unstable();
         shots.dedup();
         let mut calls: Vec<Call> = Vec::new();
@@ -252,8 +283,18 @@ impl World {
                 && (!call.helps || self.takes_more(call.unit, call.by))
                 && let Some(to) = self.way_to_shooter(call.unit, call.by)
             {
-                self.does(call.unit, Doing::GoesFor(self.units[call.by].id));
-                self.send(call.unit, to, None);
+                match call.by {
+                    Foe::Unit(enemy) => {
+                        self.does(call.unit, Doing::GoesFor(enemy));
+                        self.send(call.unit, to, None);
+                    }
+                    Foe::Structure(structure) => {
+                        self.does(call.unit, Doing::Storms(structure));
+                        let orders = &mut self.units[call.unit].orders;
+                        orders.clear();
+                        orders.push_back(Order::Raze { structure });
+                    }
+                }
                 sent.push(call.unit);
             }
         }
@@ -282,7 +323,7 @@ impl World {
 
     /// Which of these units hear a shot, know who fired it and can do something
     /// about it.
-    fn calls(&self, ready: &[usize], victim: Victim, by: usize) -> Vec<Call> {
+    fn calls(&self, ready: &[usize], victim: Victim, by: Foe) -> Vec<Call> {
         let (owner, site) = match victim {
             Victim::Unit(unit) => (self.units[unit].owner, None),
             Victim::Structure(id) => match self.structure(id) {
@@ -290,9 +331,18 @@ impl World {
                 None => return Vec::new(),
             },
         };
-        let enemy = &self.units[by];
-        let seen = enemy.owner != owner && self.sees_unit(owner, enemy.id);
-        let Some(there) = self.place_of(enemy.id).filter(|_| seen) else {
+        let there = match by {
+            Foe::Unit(enemy) => {
+                let theirs = self.units[usize::from(enemy.0)].owner;
+                let seen = theirs != owner && self.sees_unit(owner, enemy);
+                self.place_of(enemy).filter(|_| seen)
+            }
+            Foe::Structure(id) => {
+                let at = self.structure(id).map(|s| s.site.at);
+                at.filter(|&at| self.sees_places(owner, &[at])[0])
+            }
+        };
+        let Some(there) = there else {
             return Vec::new();
         };
         let hurt = match victim {
@@ -324,8 +374,16 @@ impl World {
 
     /// Whether a unit has anything that harms somebody whom it sees of another
     /// one, on the side that they turn to it.
-    fn can_hurt(&self, unit: usize, enemy: usize, from: Vec2) -> bool {
+    fn can_hurt(&self, unit: usize, enemy: Foe, from: Vec2) -> bool {
         let unit = &self.units[unit];
+        let enemy = match enemy {
+            Foe::Unit(enemy) => usize::from(enemy.0),
+            Foe::Structure(id) => {
+                let kind = self.structure(id).map(|s| s.kind);
+                let can = kind.is_some_and(|kind| self.kind_can_raze(unit.kind, kind));
+                return can && self.skirmish.0.is_some();
+            }
+        };
         let weapons = &self.data.unit(unit.kind).weapons;
         let mut enemies = (self.units[enemy].members.iter())
             .map(|&m| &self.entities[self.index_of(m)])
@@ -337,9 +395,13 @@ impl World {
     }
 
     /// Whether there is work for one more unit on an enemy.
-    fn takes_more(&self, unit: usize, enemy: usize) -> bool {
-        let (owner, enemy) = (self.units[unit].owner, self.units[enemy].id);
-        let go = |s: &Sally| s.doing == Doing::GoesFor(enemy);
+    fn takes_more(&self, unit: usize, enemy: Foe) -> bool {
+        let owner = self.units[unit].owner;
+        let doing = match enemy {
+            Foe::Unit(enemy) => Doing::GoesFor(enemy),
+            Foe::Structure(id) => Doing::Storms(id),
+        };
+        let go = |s: &Sally| s.doing == doing;
         let all = self.units.iter().filter(|u| u.owner == owner);
         let there = all.filter(|u| u.sally.0.as_ref().is_some_and(go)).count();
         let answers = self.data.unit(self.units[unit].kind).answers.0;
@@ -347,11 +409,13 @@ impl World {
     }
 
     /// Where a unit has to go to get at an enemy, if a way leads there.
-    fn way_to_shooter(&mut self, unit: usize, enemy: usize) -> Option<Vec2> {
+    fn way_to_shooter(&mut self, unit: usize, enemy: Foe) -> Option<Vec2> {
         self.refresh_grid(unit);
         let here = self.place_of(self.units[unit].id)?;
-        let enemy = self.units[enemy].id;
-        let there = self.way_in(enemy, here).or_else(|| self.place_of(enemy))?;
+        let there = match enemy {
+            Foe::Unit(enemy) => self.way_in(enemy, here).or_else(|| self.place_of(enemy))?,
+            Foe::Structure(id) => self.way_to_raze(unit, id, here)?.0,
+        };
         let grid = self.grid(&self.units[unit]);
         (grid.region_near(here) == grid.region_near(there)).then_some(there)
     }

@@ -16,7 +16,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 25;
+pub const SNAPSHOT_VERSION: i32 = 27;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something | the number of words
@@ -59,7 +59,8 @@ pub const COLUMNS: usize = 8;
 /// number is the ticks until it comes down | the ticks until it goes off << 16.
 /// Instead of a hit it has what that is: 0 smoke, 1 a grenade, and 2 one that goes
 /// into a structure. 9 is that a grenade goes off inside a structure, in the middle
-/// of the one with that number, and the entity is the unit that it is from.
+/// of the one with that number, and the entity is the unit that it is from. 10 is a
+/// shot like 1, but the entity is the structure that it comes from.
 pub const EVENT_WORDS: usize = 8;
 /// Then come the marks. Each is where a player saw an enemy unit before losing
 /// sight of it: the unit, its kind, x and z in raw 16.16, and the tick when that
@@ -229,6 +230,15 @@ fn packed_way(way: Vec2) -> i32 {
     ((way.x.raw() / 4) & 0xffff) | ((way.z.raw() / 4) << 16)
 }
 
+/// Where it hit a vehicle, if it did more there than in front.
+fn weak_number(side: Option<Side>) -> i32 {
+    match side {
+        None | Some(Side::Front) => 0,
+        Some(Side::Flank) => 1,
+        Some(Side::Back) => 2,
+    }
+}
+
 fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
     let words = |kind: i32, weapon: u8, who: i32, from: Vec2, to: Vec2, number: i32| {
         [
@@ -252,12 +262,25 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             weak,
         } => {
             let head = 1 | i32::from(hit) << 16;
-            let number = match weak {
-                None | Some(Side::Front) => 0,
-                Some(Side::Flank) => 1,
-                Some(Side::Back) => 2,
-            };
-            words(head, weapon, by.0 as i32, from, to, number)
+            words(head, weapon, by.0 as i32, from, to, weak_number(weak))
+        }
+        Event::ShotFrom {
+            structure,
+            weapon,
+            from,
+            to,
+            hit,
+            weak,
+        } => {
+            let head = 10 | i32::from(hit) << 16;
+            words(
+                head,
+                weapon,
+                structure.0.into(),
+                from,
+                to,
+                weak_number(weak),
+            )
         }
         Event::Launch {
             by,

@@ -10,6 +10,8 @@ use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Turn, Vec2};
 use crate::hash::{Added, Unhashed};
 use crate::terrain::{Surface, Terrain, cell_centre_cm};
+use crate::weapon::{Weapon, WeaponId};
+use crate::world::EntityId;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -72,6 +74,18 @@ pub struct StructureDef {
     /// Once begun, it is finished without anybody.
     #[serde(default)]
     grows: bool,
+    /// What it shoots with by itself, once it is finished.
+    #[serde(default)]
+    gun: Option<GunDef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GunDef {
+    weapon: String,
+    /// Where the shots come from: to the right of the middle, to the front of it,
+    /// and above the floor.
+    from_cm: [i32; 3],
 }
 
 const IN_THE_BACK: OpeningDef = OpeningDef {
@@ -151,10 +165,47 @@ pub struct StructureKind {
     pub sees: Unhashed<i32>,
     /// Only there if it is so.
     grows: Added<bool>,
+    pub gun: Added<Gun>,
+}
+
+/// What a structure shoots with.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Gun {
+    pub weapon: WeaponId,
+    /// Where the shots come from: to the right and to the front of its middle, and
+    /// how far above the floor.
+    pub at: Vec2,
+    pub up_cm: i32,
+}
+
+impl Gun {
+    /// Only for what flies straight and hits nobody else, in any direction and at
+    /// any time. Nobody is there to turn it, to set it up or to look after others.
+    fn new(def: GunDef, half: Vec2, weapons: &[Weapon]) -> Result<Gun, String> {
+        let GunDef { weapon, from_cm } = def;
+        let id = weapons.iter().position(|w| w.name == weapon);
+        let id = id.ok_or_else(|| format!("no weapon called {weapon}"))?;
+        let it = &weapons[id];
+        if it.melee || it.lob.is_some() || it.blast.is_some() || it.setup > 0 || it.has_arc() {
+            return Err(format!("a structure cannot shoot with {weapon}"));
+        }
+        let [right, front, up_cm] = from_cm;
+        let at = Vec2::from_cm([right, front]);
+        let inside = |v: Fx, half: Fx| v <= half && -v <= half;
+        if !inside(at.x, half.x) || !inside(at.z, half.z) || !(50..=1_500).contains(&up_cm) {
+            return Err(String::from("its gun is not on it"));
+        }
+        let weapon = id as WeaponId;
+        Ok(Gun { weapon, at, up_cm })
+    }
 }
 
 impl StructureKind {
-    pub fn new(name: String, def: StructureDef) -> Result<StructureKind, String> {
+    pub fn new(
+        name: String,
+        def: StructureDef,
+        weapons: &[Weapon],
+    ) -> Result<StructureKind, String> {
         let sound = (100..=2_000).contains(&def.width_cm)
             && (100..=2_000).contains(&def.depth_cm)
             && (120..=600).contains(&def.height_cm)
@@ -187,6 +238,8 @@ impl StructureKind {
         let half = Vec2::from_cm([def.width_cm / 2, def.depth_cm / 2]);
         let ports = def.ports.iter().map(|port| port.place(half, PORT_CM));
         let health = Fx::from_int(def.health);
+        let gun = def.gun.map(|gun| Gun::new(gun, half, weapons)).transpose();
+        let gun = gun.map_err(|e| format!("structure data: {name}: {e}"))?;
         Ok(StructureKind {
             name,
             about: Unhashed(def.about),
@@ -204,6 +257,7 @@ impl StructureKind {
             door: Unhashed(door.map(|door| door.place(half, DOORSTEP_CM))),
             sees: Unhashed(def.sees_cm / 100),
             grows: Added(def.grows.then_some(true)),
+            gun: Added(gun),
         })
     }
 
@@ -256,7 +310,8 @@ impl Site {
         Site { at, facing }
     }
 
-    fn to_map(self, inside: Vec2) -> Vec2 {
+    /// A point that is so far to the right and to the front of its middle.
+    pub(crate) fn to_map(self, inside: Vec2) -> Vec2 {
         self.at + self.turn(inside)
     }
 
@@ -396,6 +451,15 @@ pub(crate) struct Alarm {
     pub dazed: bool,
 }
 
+/// What the gun of a structure is doing.
+#[derive(Clone, Copy, Default, Hash, Debug)]
+pub(crate) struct Aim {
+    pub target: Option<EntityId>,
+    pub reload: u16,
+    /// Shots left before it has to reload.
+    pub burst: u16,
+}
+
 /// One that was ordered, whether it is finished or not.
 #[derive(Clone, Hash, Debug)]
 pub struct Structure {
@@ -416,6 +480,8 @@ pub struct Structure {
     pub door_from: u32,
     /// It cannot be here, but those who planned it had not seen why.
     pub unseen: Added<bool>,
+    /// Only of those that shoot, once they can.
+    pub(crate) aim: Added<Aim>,
 }
 
 #[cfg(test)]
@@ -464,7 +530,7 @@ mod tests {
                 "armour": 50, "build_s": 40, "protection_percent": 90,
                 "port_height_cm": 120, "port_arc_deg": 90, {door} }}"#
         );
-        StructureKind::new("hut".into(), serde_json::from_str(&hut).unwrap())
+        StructureKind::new("hut".into(), serde_json::from_str(&hut).unwrap(), &[])
     }
 
     #[test]
@@ -489,7 +555,7 @@ mod tests {
                     "armour": 50, "build_s": 40, "protection_percent": 90,
                     "port_height_cm": 120, "port_arc_deg": 90, "ports": [{ports}] }}"#
             );
-            StructureKind::new("shed".into(), serde_json::from_str(&def).unwrap()).unwrap()
+            StructureKind::new("shed".into(), serde_json::from_str(&def).unwrap(), &[]).unwrap()
         };
         let north = site([5_000, 5_000], [5_000, 0]);
         assert_eq!(kind("").room(), 0);

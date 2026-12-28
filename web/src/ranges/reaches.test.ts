@@ -3,6 +3,7 @@ import type { Frame } from "../sim/interpolator.ts";
 import type { StructureKind, WeaponKind } from "../sim/module.ts";
 import {
   addGarrison,
+  addGun,
   addPlaces,
   addUnits,
   addUnitsAt,
@@ -50,6 +51,18 @@ const HUT: StructureKind = {
   door: [0, -300, 0, -1],
 };
 const EAST = Math.PI / 2;
+
+test("a building that shoots by itself reaches as far all round its middle", () => {
+  const gun = { weapon: GUN, at_cm: [0, 0, 350] as [number, number, number], harms: [] };
+  const [armed, empty] = [new Reaches(), new Reaches()];
+  addGun(armed, WEAPONS, { x: 10, z: 20, heading: EAST, kind: { ...HUT, gun } });
+  expect(armed.count).toBe(1);
+  expect(armed.outside(10, 85)).toBeCloseTo(0);
+  expect(armed.outside(-55, 20)).toBeCloseTo(0);
+  expect(judge(armed, WEAPONS, 10, 90)).toMatchObject({ metres: 70, reached: false });
+  addGun(empty, WEAPONS, { x: 10, z: 20, heading: EAST, kind: HUT });
+  expect(empty.count).toBe(0);
+});
 
 interface Soldier {
   unit: number;

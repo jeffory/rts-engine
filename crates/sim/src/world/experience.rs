@@ -17,6 +17,8 @@ pub(super) struct Experience {
     /// Ticks that it has been in fights, and the last one with a shot in it.
     fought: u32,
     last_shot: Option<u32>,
+    /// The same as `fought`, but for everybody. It is only there to be measured.
+    in_fights: u32,
 }
 
 impl Default for Experience {
@@ -26,6 +28,7 @@ impl Default for Experience {
             hit_percent: 100,
             fought: 0,
             last_shot: None,
+            in_fights: 0,
         }
     }
 }
@@ -59,11 +62,14 @@ impl World {
                 continue;
             };
             let calm = self.tick - last_shot >= lessons.lull;
-            if calm || unit.members.is_empty() || !self.data.unit(unit.kind).learns.0 {
+            if calm || unit.members.is_empty() {
                 continue;
             }
-            known.fought += 1;
-            known.catch_up(lessons);
+            known.in_fights += 1;
+            if self.data.unit(unit.kind).learns.0 {
+                known.fought += 1;
+                known.catch_up(lessons);
+            }
         }
     }
 
@@ -88,6 +94,11 @@ impl World {
         let known = &mut self.units[unit].experience;
         known.fought = known.fought * people.saturating_sub(1) / people.max(1);
         known.catch_up(self.data.lessons());
+    }
+
+    /// For how many ticks a unit has been in fights, also if it does not learn.
+    pub fn time_in_fights(&self, unit: UnitId) -> u32 {
+        self.units[usize::from(unit.0)].experience.in_fights
     }
 
     /// 0 for beginners. The others are numbered from 1 on, as in the data.
@@ -200,6 +211,7 @@ mod tests {
         let tank = spawn(&mut w, 0, "tank", [3_000, 4_000]);
         run(&mut w, 2 * SECOND);
         assert_eq!((fought(&w, beasts), w.level_of(beasts)), (0, 0));
+        assert!(w.time_in_fights(beasts) > 0);
         assert!(w.level_of(tank) > 0);
     }
 

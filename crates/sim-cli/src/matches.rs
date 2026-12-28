@@ -9,7 +9,7 @@ use sim::data::GameData;
 use sim::fx::Fx;
 use sim::scenario::Scenario;
 use sim::session::Session;
-use sim::world::{Camp, Event, World};
+use sim::world::{Camp, Event, Unit, World};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,6 +30,8 @@ struct Played {
     visited: Vec<Option<u32>>,
     /// Heads and vehicles of each side at these minutes.
     grown: Vec<Vec<[usize; 2]>>,
+    /// Whose, of which kind, and for how many seconds it has been in fights.
+    lives: Vec<(PlayerId, String, u32)>,
     report: Value,
 }
 
@@ -75,9 +77,11 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
         .collect();
     let mut people = Vec::new();
     for (side, name) in def.sides.iter_mut().zip(names) {
-        side.computer = !matches!(name, Some("nobody" | "person"));
-        if name == Some("person") {
-            people.push(side.player);
+        side.computer = !matches!(name, Some("nobody" | "person" | "careless"));
+        match name {
+            Some("person") => people.push(StandIn::new(side.player)),
+            Some("careless") => people.push(StandIn::careless(side.player)),
+            _ => {}
         }
         if let Some(name) = name.filter(|_| side.computer) {
             name.clone_into(&mut side.side);
@@ -112,25 +116,22 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
 fn play_one(
     data: &GameData,
     scenario: &Scenario,
-    people: &[PlayerId],
+    people: &[StandIn],
     seed: u64,
     trace: bool,
 ) -> Result<Played, String> {
-    let mut people: Vec<_> = people
-        .iter()
-        .map(|&player| (player, StandIn::new(player)))
-        .collect();
+    let mut people = people.to_vec();
     let mut session = Session::new(data, scenario.clone(), Some(seed))?;
     let (mut quiet_since, mut lull, mut helpless, mut slowest_us) = (0, 0, 0, 0.0_f64);
     let mut alone_since = Vec::new();
     let mut owners = Vec::new();
     let (mut visited, mut grown) = (Vec::new(), Vec::new());
     for _ in 0..scenario.ticks {
-        for (player, person) in &mut people {
+        for person in &mut people {
             for action in person.orders(session.world()) {
                 session.submit(Command {
                     tick: session.world().tick(),
-                    player: *player,
+                    player: person.player(),
                     action,
                 })?;
             }
@@ -186,6 +187,7 @@ fn play_one(
         slowest_us,
         visited,
         grown,
+        lives: lives(session.world()),
         report: json!(session.report().skirmish),
     })
 }
@@ -197,6 +199,18 @@ fn is_attacked(world: &World, camp: &Camp) -> bool {
         let theirs = world.units()[usize::from(e.unit.0)].owner != camp.player;
         theirs && (e.pos - camp.base).length() <= near
     })
+}
+
+/// Everybody who fights, the dead included.
+fn lives(world: &World) -> Vec<(PlayerId, String, u32)> {
+    let data = world.data();
+    let armed = |u: &&Unit| !data.unit(u.kind).weapons.is_empty();
+    let all = world.units().iter().filter(armed);
+    let life = |u: &Unit| {
+        let seconds = world.time_in_fights(u.id) / TICK_RATE as u32;
+        (u.owner, data.unit(u.kind).name.clone(), seconds)
+    };
+    all.map(life).collect()
 }
 
 fn size_of(world: &World, player: PlayerId) -> [usize; 2] {
@@ -304,7 +318,27 @@ fn summary(all: &[Played]) -> Value {
         let sides = [0, 1].map(|side| [median(side, 0), median(side, 1)]);
         json!({ "minute": minute, "matches": grown().count(), "sides": sides })
     });
+    let mut fights: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (player, kind, seconds) in all.iter().flat_map(|p| &p.lives) {
+        let key = format!("{} {kind}", player.0);
+        fights.entry(key).or_default().push(*seconds as usize);
+    }
+    let fights: BTreeMap<String, Value> = fights
+        .into_iter()
+        .map(|(key, seconds)| {
+            let seconds = sorted(seconds.into_iter());
+            let at = |tenths: usize| seconds[(seconds.len() - 1) * tenths / 10];
+            let last = |least: usize| {
+                let long = seconds.iter().filter(|&&s| s >= least).count();
+                (long * 1_000 / seconds.len()) as f64 / 10.0
+            };
+            let spread = [at(1), at(5), at(9)];
+            let count = seconds.len() / all.len().max(1);
+            (key, json!({ "in_a_match": count, "10_50_90": spread, "percent_45_120": [last(45), last(120)] }))
+        })
+        .collect();
     json!({
+        "seconds_in_fights": fights,
         "matches": all.len(),
         "wins": [wins(0), wins(1)],
         "without_an_end": all.iter().filter(|p| !p.over).count(),

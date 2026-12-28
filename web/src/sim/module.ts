@@ -274,6 +274,17 @@ export interface StructureKind {
   places?: [right: number, front: number][];
   /** The kinds of units that can do something to its walls. */
   razed_by?: number[];
+  /** What it shoots with by itself once it is finished, or null. */
+  gun?: StructureGun | null;
+}
+
+export interface StructureGun {
+  /** Index into the weapons. */
+  weapon: number;
+  /** Where its shots come from: from the middle, and above the floor. */
+  at_cm: [right: number, front: number, up: number];
+  /** What it does to each of `BattleInfo.targets`, or null for walls. */
+  harms: (Harm | null)[];
 }
 
 /** The place that a player has to hold until all waves are beaten. */

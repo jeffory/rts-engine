@@ -1,6 +1,7 @@
 /** Turns what happens in the battle into sounds at places on the map. */
 
 import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
+import { speedOf } from "../render/flights.ts";
 import { releaseOf } from "../render/thrown.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
@@ -36,11 +37,10 @@ const GUNS: Record<string, SoundName> = {
   autocannon: "autocannon",
   tank_gun: "tank-gun",
   launcher: "launcher",
+  spikes: "stake",
 };
 /** Of those who strike, whoever does not cut. */
 const HEAVY: Record<string, SoundName> = { hammers: "bunker-blast" };
-/** Metres per second, the same as the tracers. */
-const BULLET_SPEED = 260;
 /** Events of one tick are spread over it. */
 const TICK_SECONDS = 0.05;
 /** How long before it lands a shell is heard. */
@@ -75,6 +75,10 @@ const JUMP_SPEED = 40;
 const RUNS_SPEED = 1;
 /** Everything whole numbers are multiplied by to look random, from 0 to 1. */
 const scatter = (id: number): number => (id * 0.618034) % 1;
+
+/** The number of the gun: who carries it, or what it is part of. */
+const whose = (event: BattleEvent): number =>
+  (event.type === "shot" ? event.structure : undefined) ?? event.entity;
 
 /** Something that is heard later. */
 interface Later {
@@ -122,7 +126,7 @@ export class BattleCues {
     for (const event of events) {
       const { x, z, entity, type } = event;
       // Always the same for one gun, so that a burst keeps its rhythm.
-      const delay = scatter(entity) * TICK_SECONDS;
+      const delay = scatter(whose(event)) * TICK_SECONDS;
       const weapon = this.info?.weapons[event.weapon];
       if (type === "shot" && weapon?.melee) {
         const heavy = HEAVY[weapon.name];
@@ -132,7 +136,7 @@ export class BattleCues {
         this.#say("shriek", x, z, delay, 1);
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);
-        const flight = Math.hypot(event.toX - x, event.toZ - z) / BULLET_SPEED;
+        const flight = Math.hypot(event.toX - x, event.toZ - z) / speedOf(weapon?.name);
         if (!event.hit && !weapon?.blast_cm) {
           this.#wait("impact", event.toX, event.toZ, delay + flight);
         }

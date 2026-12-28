@@ -2,7 +2,7 @@
 
 import { decodeLedger, type Ledger } from "./ledger.ts";
 
-export const SNAPSHOT_VERSION = 25;
+export const SNAPSHOT_VERSION = 27;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;
@@ -127,6 +127,8 @@ export type BattleEvent = Happening &
         hit: boolean;
         /** Where it hit a vehicle, if it did more harm there than in front. */
         weak?: WeakSide | undefined;
+        /** The structure that shoots by itself, if it was one. Then the entity is -1. */
+        structure?: number;
       }
     /** A shell on its way, which lands after a number of seconds. */
     | { type: "launch"; toX: number; toZ: number; seconds: number }
@@ -283,9 +285,12 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
   const [x = 0, z = 0, toX = 0, toZ = 0] = rest.map((raw) => raw * METRES);
   const number = rest[4] ?? 0;
   const common = { tick, weapon: (head >>> 8) & 0xff, entity, x, z };
+  const shot = { toX, toZ, hit: head >>> 16 === 1, weak: WEAK[number] };
   switch (head & 0xff) {
     case 1:
-      return { ...common, type: "shot", toX, toZ, hit: head >>> 16 === 1, weak: WEAK[number] };
+      return { ...common, type: "shot", ...shot };
+    case 10:
+      return { ...common, type: "shot", ...shot, entity: -1, structure: entity };
     case 2:
       return { ...common, type: "launch", toX, toZ, seconds: number / 20 };
     case 3:

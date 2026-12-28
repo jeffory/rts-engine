@@ -11,8 +11,10 @@ use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::nav::NavGrid;
+use crate::structure::StructureId;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
+use core::hash::{Hash, Hasher};
 
 /// Soldiers look for cover this far from where they were sent, in cells.
 pub(super) const POST_REACH: i32 = 6;
@@ -38,10 +40,28 @@ const AHEAD_CM: i32 = 4_000;
 /// Someone who was pushed this far away goes back.
 const PUSHED_CM: i32 = 80;
 
-/// An enemy squad that this one has seen or been shot at by.
+/// Whoever shoots.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) enum Foe {
+    Unit(UnitId),
+    Structure(StructureId),
+}
+
+/// A unit is hashed as nothing but its number, as it was before structures could
+/// shoot.
+impl Hash for Foe {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Foe::Unit(unit) => unit.hash(state),
+            Foe::Structure(structure) => (u32::MAX, structure).hash(state),
+        }
+    }
+}
+
+/// An enemy that this unit has seen or been shot at by.
 #[derive(Clone, Hash, Debug)]
 pub(super) struct Threat {
-    unit: UnitId,
+    by: Foe,
     at: Vec2,
     seen: u32,
 }
@@ -94,16 +114,20 @@ impl Unit {
 
     /// Where the enemy was that it knows of most recently.
     pub(super) fn last_threat(&self) -> Option<Vec2> {
-        let last = self.threats.iter().max_by_key(|t| (t.seen, t.unit));
+        let last = self.threats.iter().max_by_key(|t| (t.seen, t.by));
         last.map(|t| t.at)
     }
 }
 
 impl World {
     pub(super) fn notice(&mut self, unit: usize, enemy: usize, at: Vec2) {
-        let (threat, seen) = (UnitId(enemy as u16), self.tick);
+        self.keep_in_mind(unit, Foe::Unit(UnitId(enemy as u16)), at);
+    }
+
+    pub(super) fn keep_in_mind(&mut self, unit: usize, by: Foe, at: Vec2) {
+        let seen = self.tick;
         let known = &mut self.units[unit].threats;
-        if let Some(t) = known.iter_mut().find(|t| t.unit == threat) {
+        if let Some(t) = known.iter_mut().find(|t| t.by == by) {
             (t.at, t.seen) = (at, seen);
             return;
         }
@@ -111,11 +135,7 @@ impl World {
             let oldest = (0..known.len()).min_by_key(|&i| (known[i].seen, i));
             known.remove(oldest.unwrap_or(0));
         }
-        known.push(Threat {
-            unit: threat,
-            at,
-            seen,
-        });
+        known.push(Threat { by, at, seen });
     }
 
     /// The enemies who lately fought with anybody on a player's side, the dead
@@ -124,7 +144,10 @@ impl World {
         let mine = move |u: &&Unit| u.owner == owner;
         let threats = self.units.iter().filter(mine).flat_map(|u| &u.threats);
         threats.map(|t| {
-            let kind = self.data.unit(self.units[usize::from(t.unit.0)].kind);
+            let kind = match t.by {
+                Foe::Unit(unit) => self.data.unit(self.units[usize::from(unit.0)].kind),
+                Foe::Structure(id) => return (t.at, self.gun_reach(id)),
+            };
             let ranges = kind.weapons.iter().map(|&w| self.data.weapon(w).range);
             (t.at, ranges.max().unwrap_or(Fx::ZERO).max(kind.charge))
         })
@@ -275,11 +298,16 @@ impl World {
     fn forget(&mut self) {
         let units = &self.units;
         let gone: Vec<bool> = units.iter().map(|u| u.members.is_empty()).collect();
+        let stand: Vec<StructureId> = self.structures.iter().map(|s| s.id).collect();
+        let is_gone = |foe: Foe| match foe {
+            Foe::Unit(unit) => gone[usize::from(unit.0)],
+            Foe::Structure(id) => !stand.contains(&id),
+        };
         let now = self.tick;
         for unit in &mut self.units {
             let last = unit.last_threat();
             unit.threats
-                .retain(|t| !gone[usize::from(t.unit.0)] && t.seen + FORGET_TICKS > now);
+                .retain(|t| !is_gone(t.by) && t.seen + FORGET_TICKS > now);
             // The next ones will probably come from there as well.
             if let (true, Some(at), Some(_)) = (unit.threats.is_empty(), last, unit.ahead.0) {
                 unit.ahead = Added(Some(heading(unit.post, at)));

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
 import { type BattleInfo, joinData, type MatchSide, SimModule } from "../sim/module.ts";
 import { TEST_FILES } from "../testing.ts";
-import { answersTo, factsOf, type Row, rowsOf, whoCan } from "./knowledge.ts";
+import { answersTo, factsOf, gunRows, type Row, rowsOf, whoCan } from "./knowledge.ts";
 
 type Files = Partial<Record<string, Record<string, object>>>;
 
@@ -143,6 +143,17 @@ describe("what a card says about a kind", () => {
     const levels = rowsOf(kind("truck"), info).map(({ level }) => level);
     expect(levels).toEqual(["nothing", "beware"]);
   });
+});
+
+test("a building that shoots is good against whatever its weapon gets through", async () => {
+  const armed = await ask(({ structures }) => {
+    Object.assign(structures?.hut ?? {}, { gun: { weapon: "rifle", from_cm: [0, 0, 200] } });
+  });
+  expect(said(gunRows(0, armed))).toEqual([
+    "Strong against: Soldiers, Beast packs, Trucks",
+    "Useless against: Tanks",
+  ]);
+  expect(gunRows(0, info)).toEqual([]);
 });
 
 describe("what to do about those who come", () => {

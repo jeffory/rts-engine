@@ -6,6 +6,7 @@ use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::sight::{BESIDE, Eyes, Lay};
+use crate::structure::StructureId;
 use alloc::vec::Vec;
 
 /// Everybody is looked for this often, in turns.
@@ -162,11 +163,24 @@ impl World {
 
     /// Tells a unit that it was shot at, if its side does not see by whom.
     pub(super) fn raise_alarm(&mut self, unit: usize, by: usize, from: Vec2) {
-        let unit = &self.units[unit];
-        let (Some(&first), Some(_)) = (unit.members.first(), &self.fog.0) else {
+        if self.has_fog() && !self.sees_unit(self.units[unit].owner, self.units[by].id) {
+            self.report_fire(unit, from);
+        }
+    }
+
+    /// The same if a structure did it.
+    pub(super) fn raise_alarm_from(&mut self, unit: usize, by: StructureId, from: Vec2) {
+        let Some(at) = self.structure(by).map(|s| s.site.at) else {
             return;
         };
-        if !self.sees_unit(unit.owner, self.units[by].id) {
+        if !self.sees_places(self.units[unit].owner, &[at])[0] {
+            self.report_fire(unit, from);
+        }
+    }
+
+    fn report_fire(&mut self, unit: usize, from: Vec2) {
+        let unit = &self.units[unit];
+        if let Some(&first) = unit.members.first() {
             let (unit, at) = (unit.id, self.entities[self.index_of(first)].pos);
             let way = roughly(from - at);
             self.events.push(Event::Alarm { unit, at, way });

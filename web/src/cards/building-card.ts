@@ -4,9 +4,10 @@ import { laidAs } from "../line-works.ts";
 import { make } from "../sight/dom.ts";
 import { building } from "../sight/pictures.ts";
 import { ownKinds } from "../sim/kinds.ts";
-import type { BattleInfo, MatchSide, StructureKind, UnitKind } from "../sim/module.ts";
+import type { BattleInfo, MatchSide, StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
 import { label, one, together } from "../words.ts";
-import type { Known } from "./knowledge.ts";
+import { gunRows, type Known } from "./knowledge.ts";
+import { rowOf } from "./unit-card.ts";
 
 type Builder = Pick<UnitKind, "can_build" | "members"> &
   Partial<Pick<UnitKind, "name" | "used_up">>;
@@ -40,7 +41,20 @@ export function useOf(
   const names = trained.map(({ unit }) => label(unit_kinds[unit]?.name ?? "?", 2).toLowerCase());
   if (names.length > 0) return `Trains ${together(names)}.`;
   // Nobody can go into it, and nothing else has a use yet.
-  return structures[kind]?.ports.length === 0 ? "So far it only stands in the way." : "";
+  const { ports = [], gun } = structures[kind] ?? {};
+  return ports.length === 0 && !gun ? "So far it only stands in the way." : "";
+}
+
+/** What it shoots with, if nobody has to be in it for that. */
+export function shotsOf(
+  { gun, grows }: Pick<StructureKind, "gun" | "grows">,
+  weapons: readonly Pick<WeaponKind, "name" | "range_cm">[],
+): string {
+  const weapon = weapons[gun?.weapon ?? -1];
+  if (!weapon) return "";
+  const what = weapon.name.replaceAll("_", " ");
+  const ready = grows ? "grown" : "finished";
+  return `Shoots ${what} up to ${weapon.range_cm / 100} m by itself, once it is ${ready}.`;
 }
 
 export function buildingCard(name: string, known: Known): HTMLElement {
@@ -53,5 +67,9 @@ export function buildingCard(name: string, known: Known): HTMLElement {
   card.append(make("p", "about", kind.about), make("p", "", timeFor(kind, ownKinds(known))));
   const use = useOf(at, known);
   if (use) card.append(make("p", "", use));
+  const shots = shotsOf(kind, known.weapons);
+  if (shots) {
+    card.append(make("p", "", shots), make("dl", "standings", ...gunRows(at, known).map(rowOf)));
+  }
   return card;
 }

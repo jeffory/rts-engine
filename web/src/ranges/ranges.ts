@@ -12,6 +12,7 @@ import type { WeaponKind } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
 import {
   addGarrison,
+  addGun,
   addPlaces,
   addUnits,
   addUnitsAt,
@@ -32,6 +33,10 @@ export interface Plans {
   to?: { at: Ground; towards: Ground | undefined } | undefined;
   /** What a unit is about to go into, or to build. */
   enters?: { unit: number; structure: Structure | Ghost } | undefined;
+  /** Buildings that are chosen, and may shoot by themselves. */
+  chosen?: readonly Structure[];
+  /** One that a place is being looked for. */
+  placed?: Ghost | undefined;
   /** An order is being aimed, even if it would not send anybody anywhere. */
   aims: boolean;
   /** Where the mouse points, if that needs words. */
@@ -77,7 +82,7 @@ export class Ranges {
 
   /** Call once per drawn frame. */
   frame(selected: (unit: number) => boolean, plans: Plans): void {
-    const { asked, to, enters, aims, point, fires } = plans;
+    const { asked, to, enters, chosen = [], placed, aims, point, fires } = plans;
     const { frame } = this.#sim.playback;
     const weapons = this.#sim.info?.weapons ?? [];
     this.now.clear();
@@ -89,8 +94,10 @@ export class Ranges {
     const stays = (unit: number) => selected(unit) && !away.has(unit);
     addUnits(this.now, frame, stays, guns, (unit) => this.#hostOf(unit));
     addUnitsAt(this.now, frame, guns, away);
+    for (const one of chosen) this.#addGun(this.now, one);
 
     this.next.clear();
+    if (placed) this.#addGun(this.next, placed);
     const { at: from, heading, places } = this.#cover;
     if (enters) {
       const site = this.#siteOf(enters.structure);
@@ -102,13 +109,13 @@ export class Ranges {
       addPlaces(this.next, frame, weapons, places, { by, turn });
     }
 
-    this.onGround = (asked || aims) && this.now.count > 0;
+    this.onGround = (asked || aims || chosen.length > 0) && this.now.count > 0;
     this.#view.terrain.ranges.show(
       this.onGround ? this.now : undefined,
       this.next.count > 0 ? this.next : undefined,
     );
     this.verdict =
-      this.onGround && point ? judge(this.now, weapons, point.on.x, point.on.z) : undefined;
+      (asked || aims) && point ? judge(this.now, weapons, point.on.x, point.on.z) : undefined;
     if (this.verdict && fires) this.verdict.words = "";
     this.#say(point?.page);
   }
@@ -116,6 +123,11 @@ export class Ranges {
   #forPlaces(weapons: readonly WeaponKind[]): Guns {
     if (this.#guns.of !== weapons) this.#guns = { of: weapons, are: forPlaces(weapons) };
     return this.#guns.are;
+  }
+
+  #addGun(out: Reaches, one: Structure | Ghost): void {
+    const site = this.#siteOf(one);
+    if (site) addGun(out, this.#sim.info?.weapons ?? [], site);
   }
 
   #hostOf(unit: number): Site | undefined {

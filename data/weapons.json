@@ -132,6 +132,18 @@
       "scatter_cm": 100
     }
   },
+  "spikes": {
+    "range_cm": 6000,
+    "near_percent": 75,
+    "far_percent": 40,
+    "burst": 3,
+    "burst_gap_ms": 200,
+    "reload_ms": 2200,
+    "damage": 45,
+    "penetration": 8,
+    "suppression": 70,
+    "suppression_radius_cm": 300
+  },
   "blades": {
     "range_cm": 170,
     "near_percent": 75,

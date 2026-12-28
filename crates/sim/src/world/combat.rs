@@ -4,6 +4,7 @@
 //! hits are applied afterwards. Nobody gains from being listed first.
 
 use super::room::Between;
+use super::tactics::Foe;
 use super::throws::Thrown;
 use super::wrecks::Hull;
 use super::{Entity, EntityId, Landscape, World};
@@ -40,7 +41,7 @@ const UNDER_FIRE_TICKS: u32 = 30;
 const SUPPRESSED_AIM: i32 = 50;
 const PINNED_AIM: i32 = 25;
 /// Someone hugging the ground is harder to hit.
-const PINNED_TARGET: i32 = 60;
+pub(super) const PINNED_TARGET: i32 = 60;
 /// How much of the protection from bullets also helps the nerves.
 const COVER_CALMS: i32 = 60;
 /// Those inside a structure see little of who is right outside the wall.
@@ -147,6 +148,15 @@ pub enum Event {
         /// Whose it was.
         unit: UnitId,
     },
+    /// A structure has shot at somebody.
+    ShotFrom {
+        structure: StructureId,
+        weapon: WeaponId,
+        from: Vec2,
+        to: Vec2,
+        hit: bool,
+        weak: Option<Side>,
+    },
 }
 
 /// What one tick of shooting does, until it is applied.
@@ -158,6 +168,8 @@ pub(super) struct Harm {
     pub(super) frights: Vec<(usize, i32)>,
     /// Unit shot at, and the unit that did it with where it was.
     pub(super) alarms: Vec<(usize, usize, Vec2)>,
+    /// Unit shot at, and the structure that did it with where its gun is.
+    pub(super) stings: Vec<(usize, StructureId, Vec2)>,
     /// Structure, and health it loses.
     blows: Vec<(StructureId, i32)>,
     /// Structure shot at, and the unit that did it.
@@ -191,6 +203,7 @@ impl World {
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);
         }
+        self.fire_from_structures(&mut harm);
         self.answer_fire(&harm);
         for (unit, amount) in harm.frights {
             let unit = &mut self.units[unit];
@@ -204,6 +217,12 @@ impl World {
             self.remember_shot(by);
             self.raise_alarm(unit, by, from);
             self.notice(unit, by, from);
+        }
+        for (unit, by, from) in harm.stings {
+            self.units[unit].fired_on = self.tick;
+            self.remember_shot(unit);
+            self.raise_alarm_from(unit, by, from);
+            self.keep_in_mind(unit, Foe::Structure(by), from);
         }
         for (entity, damage) in harm.wounds {
             self.entities[entity].health -= damage;

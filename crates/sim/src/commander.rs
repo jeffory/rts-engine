@@ -55,6 +55,8 @@ const QUEUED: usize = 2;
 const DETOUR: [i32; 2] = [7, 5];
 /// As many as this go to a point that cost it some before.
 const MOST_SETBACKS: usize = 4;
+/// So many more go to a point that a building of the enemy shoots at.
+const GUARDED: usize = 2;
 /// After so many attacks that were beaten off, the next ones get no larger.
 const MOST_BEATEN: usize = 4;
 /// Whoever is this close to where a group gathers is there.
@@ -499,7 +501,8 @@ impl Commander {
             let mut free: Vec<&Own> = now.own.iter().filter(|u| self.is_free(u)).collect();
             free.sort_by_key(|u| ((u.at - at).length(), u.id));
             // They go together, or they would fall one after the other.
-            let needed = 1 + self.setbacks[p];
+            let least = if self.is_guarded(now, at) { GUARDED } else { 0 };
+            let needed = 1 + self.setbacks[p].max(least);
             let Some(first) = free.iter().position(|u| u.takes) else {
                 return;
             };
@@ -514,6 +517,15 @@ impl Commander {
             now.go(party, at, FIGHTING);
             under_way += 1;
         }
+    }
+
+    /// Whether an enemy building that it knows of shoots at whoever is there.
+    fn is_guarded(&self, now: &Now, at: Vec2) -> bool {
+        let data = now.world.data();
+        self.found.iter().any(|known| {
+            let gun = data.structure(known.kind).gun.0;
+            gun.is_some_and(|gun| (known.at - at).length() < data.weapon(gun.weapon).range)
+        })
     }
 
     /// Those who strike and have nobody left there, or too few of them.
@@ -892,12 +904,17 @@ mod tests {
         ),
     ];
 
+    fn planned(data: &str) -> String {
+        PLANS
+            .iter()
+            .fold(data.into(), |data: String, (side, plan)| {
+                assert!(data.contains(side));
+                data.replacen(side, &format!("{side} {plan}"), 1)
+            })
+    }
+
     fn data() -> GameData {
-        let planned = PLANS.iter().fold(data_with(""), |data, (side, plan)| {
-            assert!(data.contains(side));
-            data.replacen(side, &format!("{side} {plan}"), 1)
-        });
-        GameData::from_json(&planned).unwrap()
+        GameData::from_json(&planned(&data_with(""))).unwrap()
     }
 
     /// A match in which the computer plays some of the sides.
@@ -1236,6 +1253,32 @@ mod tests {
         let (soon, later) = (after(5), after(25));
         assert!(later >= soon + 15, "{soon} {later}");
         assert!(after(1_000) <= LATE_S + 1);
+    }
+
+    #[test]
+    fn nobody_goes_alone_to_a_point_that_a_building_shoots_at() {
+        // How many are sent to the nearest point.
+        let sent = |data: &str, seen: bool| {
+            let data = GameData::from_json(&planned(data)).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            for i in 0..4 {
+                crate::testing::battle::spawn(&mut w, 0, "squad", [3_000 + 1_500 * i, 9_500]);
+            }
+            if seen {
+                place(&mut w, THEM, "burrow", [3_000, 4_000]);
+            }
+            w.step();
+            let orders = commander(ME).orders(&w);
+            // Taking points comes first. Whoever attacks may pass there as well.
+            let mut to_it = orders.iter().filter_map(|action| match action {
+                Action::Move { units, to_cm, .. } if *to_cm == [3_000, 6_400] => Some(units.len()),
+                _ => None,
+            });
+            to_it.next().unwrap()
+        };
+        assert_eq!(sent(&thorny(), true), 1 + GUARDED);
+        assert_eq!(sent(&thorny(), false), 1);
+        assert_eq!(sent(&data_with(""), true), 1);
     }
 
     #[test]
