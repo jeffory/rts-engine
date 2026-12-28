@@ -2,9 +2,11 @@
 //! they build: it trains everywhere without a pause, and puts one building beside
 //! each point that it holds.
 
-use super::{Look, StandIn};
+use super::{COMPANY, Look, StandIn};
 use sim::TICK_RATE;
-use sim::command::Action;
+use sim::armour::Side;
+use sim::command::{Action, UnitId};
+use sim::data::UnitKindId;
 use sim::fx::{Fx, Vec2};
 use sim::structure::Structure;
 use sim::world::{Order, Unit};
@@ -91,21 +93,61 @@ impl StandIn {
             let ours = own.iter().any(|s| s.id == school.structure);
             ours && school.queue.iter().any(|&unit| data.unit(unit).can_build)
         });
+        // What only the main building trains is for vehicles that the others can do
+        // nothing to from the front, and comes after so many others.
+        let schools = now.schools().iter().filter(|s| s.owner == self.player);
+        let queues: Vec<UnitKindId> = schools.flat_map(|s| s.queue.iter().copied()).collect();
+        let common = side.trained_in(kind);
+        let is_special = |unit: UnitKindId| {
+            !data.unit(unit).can_build && common.iter().all(|course| course.unit != unit)
+        };
+        let withstands = |id: &&UnitId| {
+            let armour = data
+                .unit(world.units()[usize::from(id.0)].kind)
+                .armour
+                .at(Side::Front);
+            let mut weapons = common
+                .iter()
+                .flat_map(|course| &data.unit(course.unit).weapons);
+            weapons.all(|&weapon| data.weapon(weapon).effect_on(armour) == 0)
+        };
+        let hard = self.vehicles.iter().filter(withstands).count();
+        let is_due = |unit: UnitKindId| {
+            let same = look.mine.iter().filter(|other| other.kind == unit).count();
+            let coming = queues.iter().filter(|&&queued| queued == unit).count();
+            let next = same + coming + 1;
+            next <= hard && next * COMPANY <= look.mine.len() - same
+        };
+        let main = own.iter().find(|s| s.id == camp.main);
+        let main = main.filter(|s| queued(s) < QUEUED);
+        let courses = main.map_or(&[][..], |s| side.trained_in(s.kind));
+        let mut saved: i32 = courses
+            .iter()
+            .filter(|course| is_special(course.unit) && is_due(course.unit))
+            .map(|course| course.supplies)
+            .sum();
         let mut wants_builder = idle.is_empty() && coming.count() == 0 && !wanted.is_empty();
         let mut trains: Vec<_> = own.iter().filter(|s| s.finished).collect();
         trains.sort_by_key(|s| (queued(s), self.trained.get(&s.id).copied(), s.id));
         for s in trains {
             for course in side.trained_in(s.kind) {
                 let builder = data.unit(course.unit).can_build;
+                let special = is_special(course.unit);
                 let wanted = if builder {
                     wants_builder
                 } else {
-                    queued(s) < QUEUED && !(wants_builder && s.id == camp.main)
+                    queued(s) < QUEUED
+                        && !(wants_builder && s.id == camp.main)
+                        && (!special || is_due(course.unit))
                 };
-                if !wanted || purse < course.supplies {
+                let kept = if builder || special { 0 } else { saved };
+                if !wanted || purse < course.supplies + kept {
                     continue;
                 }
                 purse -= course.supplies;
+                if special {
+                    saved -= course.supplies;
+                }
                 wants_builder &= !builder;
                 *self.trained.entry(s.id).or_default() += 1;
                 out.push(Action::Train {

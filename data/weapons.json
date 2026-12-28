@@ -142,5 +142,16 @@
     "suppression": 25,
     "moving_percent": 100,
     "melee": true
+  },
+  "hammers": {
+    "range_cm": 260,
+    "near_percent": 90,
+    "far_percent": 90,
+    "reload_ms": 3200,
+    "damage": 250,
+    "penetration": 60,
+    "suppression": 100,
+    "moving_percent": 100,
+    "melee": true
   }
 }

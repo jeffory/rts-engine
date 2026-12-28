@@ -254,6 +254,37 @@
       ]
     ]
   },
+  "breaker": {
+    "about": "Goes ahead of the packs and breaks tanks and bunkers, but launchers stop it.",
+    "takes_points": false,
+    "members": 1,
+    "movement": "scuttle",
+    "speed_cm_s": 600,
+    "accel_cm_s2": 1200,
+    "turn_deg_s": 240,
+    "radius_cm": 120,
+    "spacing_cm": 350,
+    "sees_cm": 6000,
+    "health": 600,
+    "armour": 24,
+    "side_armour": 14,
+    "back_armour": 8,
+    "eyes_cm": 250,
+    "leads_cm": 900,
+    "charges_cm": 2600,
+    "answers_fire": {
+      "hears_cm": 3000,
+      "goes_cm": 8000,
+      "most": 3
+    },
+    "falls_back": false,
+    "weapons": [
+      [
+        "hammers",
+        1
+      ]
+    ]
+  },
   "brood_carrier": {
     "about": "Walks slowly to where a nest is wanted, and turns into it.",
     "members": 1,

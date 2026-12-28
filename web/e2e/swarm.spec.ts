@@ -269,3 +269,82 @@ test("losses in many places are one line, and a nest that is attacked keeps its 
   await page.screenshot({ path: info.outputPath("lost.png") });
   expect(problems).toEqual([]);
 });
+
+test("the hive trains a breaker, whose card says what it is for and what stops it", async ({
+  page,
+}, info) => {
+  await changed(page, [[', "computer": true', ""]]);
+  const problems = await openAt(page, "match-regulars", 1);
+  // There is not enough for one at the beginning.
+  await step(page, 60);
+  const hive = await placeOf(page, 128, 226);
+  await page.mouse.click(hive.x, hive.y);
+  const offer = quarters(page).getByRole("button", { name: /Breaker/ });
+  await expect(offer).toBeEnabled();
+  await offer.hover();
+  const card = page.locator("#card");
+  await expect(card.locator("h3")).toHaveText("Breaker");
+  await expect(card).toContainText("launchers stop it");
+  await expect(card.locator(".well")).toContainText("Tanks");
+  await page.screenshot({ path: info.outputPath("card.png") });
+  await page.keyboard.press("y");
+  await step(page, 0.05);
+  await expect(quarters(page).getByRole("button", { name: "Breaker: cancel" })).toBeVisible();
+  await step(page, 30);
+  const [breaker = -1] = await units(page, "breaker");
+  expect(breaker).toBeGreaterThanOrEqual(0);
+  await select(page, [breaker]);
+  await expect(page.locator("#selection")).toContainText("Breaker");
+  await page.screenshot({ path: info.outputPath("breaker.png") });
+  expect(problems).toEqual([]);
+});
+
+test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, info) => {
+  const at = (player: number, kind: string, x: number, z: number) => ({
+    ...{ player, kind },
+    at_cm: [x * 100, z * 100],
+  });
+  const field = [
+    at(0, "carver_pack", 86, 212),
+    at(0, "breaker", 94, 212),
+    at(0, "carver_pack", 102, 212),
+    at(1, "heavy_vehicle", 94, 118),
+  ];
+  await changed(page, [
+    ['"units": []', `"units": ${JSON.stringify(field)}`],
+    [', "computer": true', ""],
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 94, z: 165, distance: 60 }));
+  const [breaker = -1] = await units(page, "breaker");
+  const packs = (await units(page, "carver_pack")).slice(0, 2);
+  await page.evaluate(
+    (units) =>
+      window.rts?.command(0, {
+        move: { units, to_cm: [9_400, 11_600], attack: true, together: true },
+      }),
+    [breaker, ...packs],
+  );
+  const ahead = () =>
+    page.evaluate(
+      ([breaker, packs]) => {
+        const all = window.rts?.state().entities ?? [];
+        const front = (units: number[]) =>
+          Math.min(...all.filter((e) => units.includes(e.unit ?? -1)).map((e) => e.z ?? 0));
+        return front(packs) - front([breaker]);
+      },
+      [breaker, packs] as const,
+    );
+  await step(page, 8);
+  expect(await ahead()).toBeGreaterThan(2);
+  await page.screenshot({ path: info.outputPath("ahead.png") });
+  const tank = () =>
+    page.evaluate(
+      () => window.rts?.state().entities.find((e) => e.kind === "heavy_vehicle")?.health ?? 0,
+    );
+  const whole = await tank();
+  for (let i = 0; i < 60 && (await tank()) > whole / 2; i++) await step(page, 0.5);
+  expect(await tank()).toBeLessThanOrEqual(whole / 2);
+  await page.screenshot({ path: info.outputPath("tank.png") });
+  expect(problems).toEqual([]);
+});

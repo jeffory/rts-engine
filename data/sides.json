@@ -39,6 +39,7 @@
         "light_vehicle": 2,
         "heavy_vehicle": 2
       },
+      "answers": [{ "unit": "engineer_squad", "share": 2, "to": ["breaker"] }],
       "builders": 2,
       "saves_with": 60,
       "takers": 3,
@@ -62,13 +63,17 @@
     "trains": {
       "hive": [
         { "unit": "carver_pack", "supplies": 52, "seconds": 14, "count": 2 },
-        { "unit": "brood_carrier", "supplies": 30, "seconds": 14 }
+        { "unit": "brood_carrier", "supplies": 30, "seconds": 14 },
+        { "unit": "breaker", "supplies": 75, "seconds": 20 }
       ],
       "nest": [{ "unit": "carver_pack", "supplies": 26, "seconds": 9 }]
     },
     "plan": {
       "builds": ["nest", "nest", "nest", "nest", "nest"],
-      "wants": { "carver_pack": 1 },
+      "wants": { "carver_pack": 8 },
+      "answers": [
+        { "unit": "breaker", "share": 1, "to": ["heavy_vehicle", "bunker"], "after_s": 240 }
+      ],
       "outposts": true,
       "builders": 2,
       "saves_with": 24,
@@ -79,6 +84,7 @@
       "grows_percent": 50,
       "columns": 3,
       "column_units": 7,
+      "together": true,
       "gathers_s": 20,
       "calls_m": 70
     }

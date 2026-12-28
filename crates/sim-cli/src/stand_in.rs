@@ -13,7 +13,7 @@ use sim::command::{Action, PlayerId, UnitId};
 use sim::fx::{Fx, Vec2};
 use sim::sides::Side;
 use sim::structure::{StructureId, StructureKindId};
-use sim::world::{Camp, Skirmish, Unit, World};
+use sim::world::{Camp, Entity, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What it builds, as places in the list of kinds that train somebody. The next
@@ -40,6 +40,8 @@ pub struct StandIn {
     /// Who stands at which point.
     posts: BTreeMap<UnitId, usize>,
     army: BTreeSet<UnitId>,
+    /// The enemy's vehicles that it has seen and that are still about.
+    vehicles: BTreeSet<UnitId>,
     built: usize,
     /// How many it has trained in each building.
     trained: BTreeMap<StructureId, usize>,
@@ -93,6 +95,17 @@ impl Look<'_> {
         self.camp.base + self.ahead.right() * right + self.ahead * front
     }
 
+    /// The enemy's vehicles that it sees now.
+    fn vehicles(&self) -> impl Iterator<Item = UnitId> {
+        let world = self.world;
+        let theirs = move |id: UnitId| {
+            let unit = &world.units()[usize::from(id.0)];
+            unit.owner == self.enemy.player && world.data().unit(unit.kind).steers
+        };
+        let seen = move |e: &&Entity| theirs(e.unit) && world.is_seen(self.camp.player, e);
+        world.entities().iter().filter(seen).map(|e| e.unit)
+    }
+
     /// Whether its builders turn into what they build.
     fn settles(&self) -> bool {
         let mut kinds = self.side.trains().iter().flat_map(|(_, courses)| courses);
@@ -106,6 +119,7 @@ impl StandIn {
             player,
             posts: BTreeMap::new(),
             army: BTreeSet::new(),
+            vehicles: BTreeSet::new(),
             built: 0,
             trained: BTreeMap::new(),
         }
@@ -120,6 +134,8 @@ impl StandIn {
             return out;
         }
         if let Some(look) = Look::new(world, self.player) {
+            self.vehicles.extend(look.vehicles());
+            self.vehicles.retain(|id| look.at.contains_key(id));
             if look.settles() {
                 self.settle(&look, &mut out);
             } else {
@@ -335,11 +351,19 @@ mod tests {
     use sim::session::Session;
 
     const ME: PlayerId = PlayerId(0);
+    const NOBODY: &str = r#""units": []"#;
 
     /// A match in which nobody plays the other side.
     fn alone(scenario: &str) -> Session {
+        alone_with(scenario, NOBODY)
+    }
+
+    /// The same with some units, who only defend themselves.
+    fn alone_with(scenario: &str, units: &str) -> Session {
         let data = crate::data_in("../../data").unwrap();
         let scenario = crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap();
+        assert!(scenario.contains(NOBODY));
+        let scenario = scenario.replacen(NOBODY, units, 1);
         let mut scenario = Scenario::from_json(&scenario).unwrap();
         for side in &mut scenario.skirmish.as_mut().unwrap().sides {
             side.computer = false;
@@ -401,5 +425,30 @@ mod tests {
         }
         play(&mut s, &mut person, 360);
         assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn what_only_the_main_building_trains_is_for_what_the_others_do_nothing_to() {
+        let leaders = |world: &World| {
+            let mine = world.units().iter().filter(|u| u.owner == ME);
+            let of = |u: &&Unit| world.data().unit(u.kind).name == "breaker";
+            let (leaders, others): (Vec<&Unit>, Vec<&Unit>) = mine.partition(of);
+            assert!(leaders.len() * COMPANY <= others.len());
+            leaders.len()
+        };
+        let most_against = |kind: &str| {
+            let two = [12_800, 13_800]
+                .map(|x| format!(r#"{{ "player": 1, "kind": "{kind}", "at_cm": [{x}, 12000] }}"#));
+            let two = format!(r#""units": [{}]"#, two.join(","));
+            let (mut s, mut person) = (alone_with("match-regulars", &two), StandIn::new(ME));
+            let mut most = 0;
+            for _ in 0..200 {
+                play(&mut s, &mut person, 1);
+                most = most.max(leaders(s.world()));
+            }
+            most
+        };
+        assert_eq!(most_against("light_vehicle"), 0, "packs tear those up");
+        assert!((1..=2).contains(&most_against("heavy_vehicle")));
     }
 }

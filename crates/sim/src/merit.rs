@@ -411,6 +411,7 @@ engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   mortar_squad: Well, 115
   machine_gun_squad: Well, 139
   engineer_squad: Little, 210
+  breaker: Little, 241
   light_vehicle: Little, 317
   brood_carrier: Nothing
 carver_pack:
@@ -420,10 +421,12 @@ carver_pack:
   machine_gun_squad: Well, 133
   engineer_squad: Little, 220
   light_vehicle: Little, 291
+  breaker: Little, 404
   mortar_squad: Little, 438
   brood_carrier: Nothing
 brood_carrier:
   carver_pack: Well, 14
+  breaker: Well, 88
   rifle_squad: Well, 100
   engineer_squad: Well, 142
   machine_gun_squad: Well, 151
@@ -433,6 +436,7 @@ brood_carrier:
   brood_carrier: Nothing
 light_vehicle:
   carver_pack: Well, 7
+  breaker: Well, 51
   machine_gun_squad: Well, 100
   engineer_squad: Well, 130
   light_vehicle: Well, 167
@@ -440,7 +444,18 @@ light_vehicle:
   mortar_squad: Well, 188
   rifle_squad: Little, Better(Back), 191
   brood_carrier: Nothing
+breaker:
+  carver_pack: Well, 10
+  breaker: Well, 30
+  light_vehicle: Well, 100
+  engineer_squad: Well, 104
+  heavy_vehicle: Well, 109
+  machine_gun_squad: Little, Better(Flank), 321
+  brood_carrier: Nothing
+  mortar_squad: Little
+  rifle_squad: Little, Only(Flank)
 heavy_vehicle:
+  breaker: Well, 29
   engineer_squad: Well, 100
   heavy_vehicle: Well, 104
   light_vehicle: Little, Better(Flank), 306
@@ -450,6 +465,7 @@ heavy_vehicle:
   machine_gun_squad: Nothing
   rifle_squad: Nothing
 bunker:
+  breaker: Well, 45
   engineer_squad: Well, 100
   heavy_vehicle: Well, 122
   light_vehicle: Little, 334
