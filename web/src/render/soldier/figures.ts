@@ -4,7 +4,6 @@ import type * as THREE from "three";
 import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { place, underfoot, WALL_M } from "../place.ts";
-import { dress, type Gear } from "../unit-blocks.ts";
 import type { Paint } from "../unit-material.ts";
 import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
 import { bend, type Pose } from "./pose.ts";
@@ -23,15 +22,13 @@ export class SoldierFigures extends Figures<Pose> {
     model: string,
     geometry: THREE.BufferGeometry,
     map: THREE.Texture | null,
-    paint: Paint & { gear?: Gear },
+    paint: Paint,
     most: number,
   ) {
     const manner = MANNERS[model];
     if (!manner) throw new Error(`nobody decided how a ${model} moves`);
     const rig = giveJoints(model, geometry);
-    const { gear } = paint;
-    const worn = gear ? dress(geometry, gear.blocks(), gear.without) : geometry;
-    super(worn, map, paint, bonesIn(rig), most);
+    super(geometry, map, paint, bonesIn(rig), most);
     this.#manner = manner;
     this.#rig = rig;
   }

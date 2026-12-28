@@ -103,6 +103,8 @@ export interface Rig {
   bipod?: { hinge: Spot; feet: Spot };
   /** For one with barrels that turn: the middle between them, at their back end. */
   barrels?: Spot;
+  /** For one with a shield: corners that may stand on the ground, but do not go into it. */
+  keel?: readonly Spot[];
 }
 
 /** How many bones it has. */
@@ -149,6 +151,8 @@ interface Measured {
    * chest, and with the arms from this far out.
    */
   frame?: { above: number; out: number };
+  /** Loose pieces that are nowhere lower than this go along with the chest. */
+  overhead?: number;
   /** See `Rig`. */
   astride?: number;
   /**
@@ -162,6 +166,7 @@ interface Measured {
   bipod?: { hinge: Spot; feet: Spot };
   /** What is ahead of this turns about it. */
   barrels?: Spot;
+  keel?: readonly Spot[];
 }
 
 /** All of them are built alike. Those with a pack stand `back` in the model by so much. */
@@ -274,20 +279,77 @@ const MEASURED: Record<string, Measured> = {
       right: { wrist: [0.05, 0.95, -1.02], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
     },
   },
-  // These have the bodies of others, and what they hold is made of blocks.
-  rigger: WITH_SPADE,
   driller: {
-    ...RIFLEMAN,
-    // From the hip, with the shield ahead of them.
-    shoulder: [0.21, 1.4, -0.1],
-    muzzle: [0, 1.12, -2.7],
-    aiming: { bend: 0.16, twist: 0.4, raise: 0.12, across: 0.24 },
+    middle: [0, 1.02, -0.06],
+    waist: [0, 1.15, -0.05],
+    neck: [0, 1.74, -0.05],
+    leg: {
+      hip: [0.175, 1.02, -0.06],
+      knee: [0.275, 0.56, -0.08],
+      ankle: [0.33, 0.17, -0.08],
+      toes: 0.35,
+    },
+    arm: {
+      shoulder: [0.25, 1.67, 0.06],
+      elbow: [0.58, 1.685, 0.07],
+      wrist: [0.92, 1.75, -0.06],
+      fingertips: [1.12, 1.805, -0.145],
+    },
+    packFrom: 0.2,
+    // In front of the belly, so that the shield is ahead of all of him.
+    shoulder: [0.17, 1.22, -0.33],
+    muzzle: [0, 1.12, -2.63],
+    aiming: { bend: 0.14, twist: 0.4, raise: 0.12, across: 0.24 },
     weapon: {
-      end: [0, 1.04, -1],
-      left: { wrist: [-0.14, 1.04, -1.5], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
-      right: { wrist: [0.05, 0.98, -1.24], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
+      end: [0, 1.12, -1],
+      left: { wrist: [-0.25, 1.16, -1.16], fingers: [0, 0, -1], palm: [0, -1, 0] },
+      right: { wrist: [0.045, 1.13, -0.86], fingers: [-0.1, -0.1, -1], palm: [-1, 0, 0.1] },
     },
     barrels: [0, 1.12, -1.95],
+    keel: [
+      [-0.46, 0.72, -1.74],
+      [0.3, 0.72, -1.74],
+      [-0.46, 1.68, -1.74],
+      [0.3, 1.68, -1.74],
+      // The head of the drill, however far it is turned.
+      ...Array.from({ length: 8 }, (_, i): Spot => {
+        const turn = (i * Math.PI) / 4;
+        return [0.27 * Math.sin(turn), 1.12 + 0.27 * Math.cos(turn), -2.6];
+      }),
+    ],
+  },
+  rigger: {
+    middle: [0, 1.02, -0.1],
+    waist: [0, 1.15, -0.09],
+    neck: [0, 1.72, -0.08],
+    leg: {
+      hip: [0.15, 1.02, -0.1],
+      knee: [0.235, 0.55, -0.13],
+      ankle: [0.285, 0.17, -0.09],
+      toes: 0.25,
+    },
+    arm: {
+      shoulder: [0.25, 1.66, 0.02],
+      elbow: [0.57, 1.63, 0.02],
+      wrist: [0.9, 1.66, -0.04],
+      fingertips: [1.12, 1.675, -0.05],
+    },
+    packFrom: 0.15,
+    overhead: 2.15,
+    shoulder: [0.2, 1.54, -0.2],
+    muzzle: [0, 1.12, -1.85],
+    aiming: FROM_THE_SHOULDER,
+    weapon: {
+      end: [0, 1.12, -1],
+      left: { wrist: [-0.05, 1.02, -1.46], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
+      right: { wrist: [0.045, 0.9, -1.03], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
+      stow: { at: [-0.3, 1.62, 0.2], pitch: Math.PI / 2, yaw: 0, roll: Math.PI / 2 },
+    },
+    tool: {
+      ...ENGINEER.tool,
+      // Beside the bottle.
+      stow: { at: [-0.24, 1.78, 0.32], pitch: Math.PI / 2, yaw: 0, roll: -Math.PI / 2 },
+    },
   },
   launcher: {
     ...ENGINEER,
@@ -435,20 +497,23 @@ function framedOf({ frame }: Measured, out: number, y: number): number {
   return frame && out > 0.165 ? step(frame.above - 0.03, frame.above + 0.03, y) : 0;
 }
 
-/** Whether each point is on the back: loose pieces behind the body, or what is far enough back. */
+/** Whether each point is on the back: loose pieces behind or over the body, or what is far enough back. */
 function packOf(
-  { packFrom, waist, middle }: Measured,
+  { packFrom, waist, middle, overhead = Number.POSITIVE_INFINITY }: Measured,
   at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
   faces: readonly number[],
 ): boolean[] {
   const pieces = piecesOf(at, faces);
   const front = new Map<number, number>();
+  const bottom = new Map<number, number>();
   pieces.forEach((piece, i) => {
     front.set(piece, Math.min(front.get(piece) ?? Number.POSITIVE_INFINITY, at.getZ(i)));
+    bottom.set(piece, Math.min(bottom.get(piece) ?? Number.POSITIVE_INFINITY, at.getY(i)));
   });
   return pieces.map((piece, i) => {
     const behind = (front.get(piece) ?? 0) > middle[2] + 0.1;
-    return behind || (at.getY(i) > waist[1] && at.getZ(i) > packFrom);
+    const over = (bottom.get(piece) ?? 0) > overhead;
+    return behind || over || (at.getY(i) > waist[1] && at.getZ(i) > packFrom);
   });
 }
 
@@ -617,7 +682,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
   const [right, left] = [shift(rig.arm), shift(mirror(rig.arm))];
 
   const shoulder = move(rig.shoulder);
-  const { aiming, weapon, tool, stands, bipod, barrels } = rig;
+  const { aiming, weapon, tool, stands, bipod, barrels, keel } = rig;
   const grip = (reach: Reach, { wrist, fingers, palm }: Grip) =>
     grasp(reach, { wrist: move(wrist), fingers, palm });
   const item = ({ end, stow, ...grips }: Carried, hold: THREE.Matrix4): Item => {
@@ -653,6 +718,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
     }),
     ...(bipod && { bipod: { hinge: move(bipod.hinge), feet: move(bipod.feet) } }),
     ...(barrels && { barrels: move(barrels) }),
+    ...(keel && { keel: keel.map(move) }),
   };
 }
 

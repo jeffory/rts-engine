@@ -118,8 +118,12 @@ describe.each(MODELS)("the %s", (model) => {
       const later = moves.fall(rig, manner, start, way, moves.FALL_SECONDS + 5);
       expect(Math.abs(down.up - later.up)).toBeLessThan(0.002);
       expect(Math.abs(down.bend - later.bend)).toBeLessThan(0.002);
+      // The crane of a rigger is over his head, also when he sits.
+      const crane = (i: number) => body.geometry.getAttribute("position").getY(i) > 2.15;
       const highest = top(
-        body.points(later).filter(({ part }) => part === "legs" || part === "body"),
+        body
+          .points(later)
+          .filter(({ part }, i) => !crane(i) && (part === "legs" || part === "body")),
       );
       const sits = way === "slump" || (manner.planted && way !== "back");
       // Planks on the back reach over the head.

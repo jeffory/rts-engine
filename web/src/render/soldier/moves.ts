@@ -15,6 +15,8 @@ const TURN = 2 * Math.PI;
 export interface Manner {
   /** Brings the weapon to the target when firing. The twist is of the back. */
   aim: readonly [raise: number, across: number, twist: number];
+  /** How much further they bend over it while they stand. */
+  lean: number;
   /** While running. */
   carry: readonly [raise: number, across: number, heave: number];
   /** The same lying down, where ahead is past the head. */
@@ -27,6 +29,8 @@ export interface Manner {
   kick: number;
   /** Whether it puts the weapon on its back and digs with a tool. */
   digs: boolean;
+  /** Whether a shield is on it. It stays in front of them, and is neither raised nor let go. */
+  shielded: boolean;
   /** Whether the weapon has to be set up, and then stands on the ground. */
   setsUp: boolean;
   /** Whether it stands there by itself, beside its carrier. */
@@ -47,6 +51,7 @@ export interface Manner {
 
 const RIFLE: Manner = {
   aim: [0.55, 0.35, 0.5],
+  lean: 0,
   carry: [0.12, 0.1, 0],
   prone: [1.66, 0.88, 0.05, 0],
   dropped: [2.1, 1.2],
@@ -54,6 +59,7 @@ const RIFLE: Manner = {
   thick: 0.08,
   kick: 1,
   digs: false,
+  shielded: false,
   setsUp: false,
   planted: false,
   low: 0,
@@ -82,13 +88,19 @@ export const MANNERS: Record<string, Manner> = {
     // The frame has joints there.
     hips: 0.22,
   },
-  rigger: { ...RIFLE, digs: true, pack: 0.5 },
+  // The rivets are in a box below the gun.
+  rigger: { ...RIFLE, digs: true, pack: 0.34, thick: 0.11, hips: 0.15 },
   // The drill points ahead all the time, as the shield is on it.
   driller: {
     ...RIFLE,
     aim: [0.12, 0.24, 0.4],
+    lean: 0.2,
     carry: [0.12, 0.16, 0],
-    pack: 0.3,
+    prone: [1.28, 0.64, 0.05, 0],
+    dropped: [1.58, 0.75],
+    shielded: true,
+    hips: 0.2,
+    pack: 0.32,
     thick: 0.2,
     kick: 0.6,
     reloads: [Number.POSITIVE_INFINITY, 0, 0],
@@ -297,7 +309,7 @@ export function aimed(manner: Manner, p: Pose, shot: Shot, share = 1): Pose {
 export function aim(rig: Rig, manner: Manner, moment: Moment): Pose {
   const { shot } = moment;
   if (manner.planted) return kneel(rig, manner, moment);
-  return aimed(
+  const p = aimed(
     manner,
     pose(rig, {
       up: -0.08,
@@ -308,6 +320,10 @@ export function aim(rig: Rig, manner: Manner, moment: Moment): Pose {
     }),
     shot,
   );
+  // Bending over takes the weapon down with it.
+  p.bend += manner.lean;
+  p.raise += manner.lean;
+  return p;
 }
 
 /** Down on the right knee. */

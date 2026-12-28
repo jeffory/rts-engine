@@ -15,7 +15,8 @@ import {
 import { MODELS } from "./testing.ts";
 
 /** Its gun has more moving parts. */
-const PLAIN = MODELS.filter((model) => model !== "minigunner");
+/** Those without anything that turns on it. */
+const PLAIN = MODELS.filter((model) => model !== "minigunner" && model !== "driller");
 
 describe.each(MODELS)("the joints of the %s", (model) => {
   test("carry every point of the surface completely", async () => {
@@ -104,6 +105,28 @@ describe.each(PLAIN)("the joints of the %s", (model) => {
     expect([...new Set([...of(-2.4, -1.86), ...of(-1.8, -0.9)])]).toEqual([WEAPON]);
     expect([...of(-9, -2.4)]).toEqual(tool ? [TOOL] : []);
   });
+});
+
+test("the drill turns, and what it is in does not", async () => {
+  const geometry = await loadGeometry("driller");
+  const at = geometry.clone().getAttribute("position");
+  giveJoints("driller", geometry);
+  const carriers = bonesOf(geometry, 0.01);
+  const of = (from: number, to: number) =>
+    new Set(
+      carriers.flatMap((bones, i) => (at.getZ(i) > from && at.getZ(i) < to ? [...bones] : [])),
+    );
+  expect([...of(-9, -2)]).toEqual([BARRELS]);
+  expect([...of(-1.94, -0.9)]).toEqual([WEAPON]);
+});
+
+test("the crane of the rigger goes along with the chest", async () => {
+  const geometry = await loadGeometry("rigger");
+  const at = geometry.clone().getAttribute("position");
+  giveJoints("rigger", geometry);
+  const crane = bonesOf(geometry, 0.01).filter((_, i) => at.getY(i) > 2.15);
+  expect(crane.length).toBeGreaterThan(30);
+  for (const carriers of crane) expect([...carriers]).toEqual([TORSO]);
 });
 
 test("the muzzle is at the front end of the weapon", async () => {

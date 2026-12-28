@@ -11,7 +11,7 @@ import { Document, type vec3 } from "@gltf-transform/core";
 import { atlas } from "./atlas.ts";
 import { type Coat, coated } from "./coat.ts";
 import { Corners, inWorld, io, type Part, part, pictured } from "./model-parts.ts";
-import { repainted } from "./repaint.ts";
+import { type Finer, repainted } from "./repaint.ts";
 import {
   type Beam,
   type Belt,
@@ -75,6 +75,8 @@ interface Piece {
   /** The names of its meshes in the file that was cut, or everything. */
   from?: readonly string[];
   triangles: number;
+  /** Of a detailed model. See `repaint.ts`. */
+  finer?: Finer;
   /** The side of its picture. */
   pixels: number;
   /** What faces down is left out below this height, in metres, as nobody ever sees it. */
@@ -189,7 +191,7 @@ async function taken(piece: Piece, model: Model, file: string, belongs: Owner): 
   // Of so many, the colours are still where they were.
   const most = model.detailed ? 150_000 : piece.triangles;
   const found = await part(file, turn, most, place, seams, undefined, wanted);
-  return model.detailed ? repainted(found, piece.triangles, piece.pixels) : found;
+  return model.detailed ? repainted(found, piece.triangles, piece.pixels, piece.finer) : found;
 }
 
 /** The name of the mesh that is at some place in a file. */

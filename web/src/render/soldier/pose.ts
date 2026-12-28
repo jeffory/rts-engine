@@ -241,6 +241,7 @@ export function bend(
   const digs = rig.tool !== undefined && p.tool > 0.5;
   if (digs) weapon.multiplyMatrices(torso, rig.weapon.stow);
   else weapon.multiplyMatrices(carried, rig.weapon.hold);
+  if (rig.keel && !digs) setDown(rig.keel, ground);
   if (rig.tool) {
     if (digs) tool.multiplyMatrices(carried, rig.tool.hold);
     else tool.multiplyMatrices(torso, rig.tool.stow);
@@ -263,6 +264,17 @@ export function bend(
   bendArm(RIGHT_ARM, rig.rightArm, held, right, free, p.cover, p);
   if (rig.barrels) hinge(barrels.copy(weapon), rig.barrels, 0, 0, p.spun);
   writeBones(out, offset, some[bonesIn(rig) - 1] ?? bones);
+}
+
+/** Lifts the weapon until none of these is in the ground any more. */
+function setDown(corners: readonly Spot[], ground: (right: number, ahead: number) => number): void {
+  let deep = 0;
+  for (const corner of corners) {
+    here.set(...corner).applyMatrix4(weapon);
+    deep = Math.max(deep, ground(here.x, -here.z) - here.y);
+  }
+  here.setFromMatrixPosition(weapon);
+  weapon.setPosition(here.x, here.y + deep, here.z);
 }
 
 /** Folded, the legs of a gun lie along the barrel, closer together. */

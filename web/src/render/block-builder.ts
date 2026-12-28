@@ -31,7 +31,7 @@ const CORNERS = [
 const HERE: Point = [0, 0, 0];
 
 /** With hard edges, and with an index as all others have. */
-export function faceted(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+function faceted(shape: THREE.BufferGeometry): THREE.BufferGeometry {
   const flat = shape.index ? shape.toNonIndexed() : shape;
   flat.computeVertexNormals();
   flat.setIndex(Array.from({ length: flat.getAttribute("position").count }, (_, i) => i));

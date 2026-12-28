@@ -146,8 +146,7 @@ export abstract class Figures<P> {
   ) {
     this.tall = tallness(geometry);
     this.#skeletons = new Skeletons(most, bones);
-    const tinted = geometry.hasAttribute("tint");
-    const material = unitMaterial(map, paint, this.#skeletons, tinted);
+    const material = unitMaterial(map, paint, this.#skeletons);
     this.mesh = new THREE.InstancedMesh(geometry, material, most);
     this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);
     prepareInstances(this.mesh);

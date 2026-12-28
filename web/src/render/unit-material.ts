@@ -12,11 +12,9 @@ export interface Paint {
   paintBack?: number;
   /** Evens out how light or dark the generated textures came out. */
   brightness: number;
-  /** Multiplies the colours of the texture, to dress somebody else in them. */
-  wash?: number;
   /** Something dark at the front, that shows which way it faces. */
   snout?: Snout;
-  /** Fields on top of a machine that are painted in the colour of its side. */
+  /** Fields that are painted in the colour of its side. */
   plates?: readonly Plate[];
 }
 
@@ -91,18 +89,13 @@ export class Skeletons {
   }
 }
 
-/**
- * The model's own texture, with team paint on upper surfaces. If it is `tinted`,
- * some points have a colour of their own instead.
- */
+/** The model's own texture, with team paint on upper surfaces. */
 export function unitMaterial(
   map: THREE.Texture | null,
-  { paintFrom, paintWidth, paintBack = 9, brightness, wash = 0xffffff, snout, plates }: Paint,
+  { paintFrom, paintWidth, paintBack = 9, brightness, snout, plates }: Paint,
   skeletons: Skeletons,
-  tinted = false,
 ): THREE.Material {
-  const colour = { map, color: wash };
-  const material = new THREE.MeshStandardMaterial({ ...colour, roughness: 0.9, metalness: 0 });
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
   if (plates) {
     // Where the parts of a machine meet, one may see into it, and not through it.
     material.side = THREE.DoubleSide;
@@ -111,7 +104,6 @@ export function unitMaterial(
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, true);
     if (snout) darken(shader, snout);
-    if (tinted) tint(shader, brightness);
     if (plates) carryPlaces(shader);
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -142,13 +134,12 @@ export function unitMaterial(
         // Wrecks are given a colour close to black, and soot is everywhere.
         float soot = 1.0 - smoothstep(0.02, 0.05, vColor.r + vColor.g + vColor.b);
         float covered = max(0.06 + 0.76 * vPaint, 0.85 * soot);
-        ${tinted ? "if (vTint.w > 0.5) covered = max(vTint.w > 1.5 ? 0.9 : 0.04, 0.85 * soot);" : ""}
         ${plates ? painted(plates) : ""}
         diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, covered);`,
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const numbers = [paintFrom, paintWidth, paintBack, brightness, snout, tinted, plates];
+  const numbers = [paintFrom, paintWidth, paintBack, brightness, snout, plates];
   const look = `unit ${JSON.stringify(numbers)}`;
   material.customProgramCacheKey = () => look;
   return material;
@@ -184,21 +175,6 @@ function painted(plates: readonly Plate[]): string {
     // The yellow beneath is much brighter than the steel of others.
     paint = mix(paint, vColor.rgb * (0.3 + worn * 1.2), plate);
     covered = max(covered, 0.86 * plate);`;
-}
-
-/** In `w` is what kind of point it is, as in `unit-blocks.ts`. */
-function tint(shader: Shader, brightness: number): void {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute vec4 tint;\nvarying vec4 vTint;")
-    .replace("#include <project_vertex>", "#include <project_vertex>\nvTint = tint;");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec4 vTint;")
-    .replace(
-      "#include <color_fragment>",
-      // It is exactly this bright, unlike a texture.
-      `if (vTint.w > 0.5) diffuseColor.rgb = vTint.rgb / ${brightness.toFixed(2)};
-      #include <color_fragment>`,
-    );
 }
 
 /** Works on the colour of the texture, before the paint goes on. */

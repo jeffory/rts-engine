@@ -10,6 +10,8 @@ import type { Rig } from "./rig.ts";
 
 /** How long they stay in the door after a shot, in seconds. */
 export const LEANS_SECONDS = 0.7;
+/** Held below the shoulder, and no use when it points up. */
+const heavy = ({ setsUp, shielded }: Manner): boolean => setsUp || shielded;
 
 /** With the back to the wall and the weapon close, looking at the door. */
 export function press(rig: Rig, manner: Manner, side: number, seconds: number): Pose {
@@ -21,8 +23,8 @@ export function press(rig: Rig, manner: Manner, side: number, seconds: number): 
     bend: -0.02 + 0.012 * breath,
     nod: 0.06,
     look: side * (1.05 + 0.1 * Math.sin(seconds * 0.8)),
-    raise: manner.setsUp ? manner.carry[0] : 0.95,
-    across: manner.setsUp ? 0 : 0.2,
+    raise: heavy(manner) ? manner.carry[0] : 0.95,
+    across: heavy(manner) ? 0 : 0.2,
     left: { ahead: 0.16, x: -0.17, turn: -0.3, kneeOut: 0.25 },
     right: { ahead: 0.2, x: 0.17, turn: 0.3, kneeOut: 0.25 },
   });
@@ -37,7 +39,7 @@ export function shield(rig: Rig, manner: Manner, side: number, seconds: number):
   p.twist = -0.35 * side;
   p.nod = 0.5;
   p.look = -0.55 * side;
-  p.raise = manner.setsUp ? manner.carry[0] : 0.35;
+  p.raise = heavy(manner) ? manner.carry[0] : 0.35;
   return p;
 }
 
@@ -75,7 +77,8 @@ export function reel(rig: Rig, manner: Manner, ago: number): Pose {
   [p.loose, p.cover] = [1, 1];
   // The weapon hangs from its sling, or stands there.
   if (manner.planted) p.planted = 1;
-  else [p.raise, p.across, p.back] = [manner.setsUp ? 0.3 : -1.25, 0.2, 0.05];
+  else [p.raise, p.across, p.back] = [heavy(manner) ? 0.3 : -1.25, 0.2, 0.05];
+  if (manner.shielded) p.raise = 0.75;
   return p;
 }
 
@@ -85,6 +88,8 @@ export function storm(rig: Rig, manner: Manner, phase: number, speed: number, sh
   p.up -= 0.1;
   p.bend += 0.12;
   p.nod -= 0.1;
+  // What is as long as this and held as low would point at the floor.
+  if (manner.shielded) p.raise += 0.64;
   return p;
 }
 /** `aimed` adds the kick of the shot, which `run` would do once more. */

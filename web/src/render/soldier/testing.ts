@@ -6,7 +6,16 @@ import { bent, carry, loadGeometry } from "../testing.ts";
 import { bend, boneNumbers, type Pose } from "./pose.ts";
 import { BARRELS, giveJoints, LEFT_ARM, LEFT_LEG, type Rig, TOOL, WEAPON } from "./rig.ts";
 
-export const MODELS = ["rifleman", "engineer", "launcher", "minigunner", "mortar", "hand"] as const;
+export const MODELS = [
+  "rifleman",
+  "engineer",
+  "launcher",
+  "minigunner",
+  "mortar",
+  "hand",
+  "driller",
+  "rigger",
+] as const;
 
 export const PARTS = ["legs", "weapon", "tool", "arms", "body"] as const;
 type Part = (typeof PARTS)[number];

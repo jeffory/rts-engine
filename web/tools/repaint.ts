@@ -34,8 +34,19 @@ const unit = (a: vec3): vec3 => {
   return [a[0] / length, a[1] / length, a[2] / length];
 };
 
+/** What is further to a side than this keeps about so many times as many triangles. */
+export interface Finer {
+  beyond: number;
+  times: number;
+}
+
 /** `side` is that of the picture which comes out. */
-export async function repainted(from: Part, most: number, side: number): Promise<Part> {
+export async function repainted(
+  from: Part,
+  most: number,
+  side: number,
+  finer?: Finer,
+): Promise<Part> {
   const { data, info } = await sharp(from.picture)
     .removeAlpha()
     .raw()
@@ -46,7 +57,7 @@ export async function repainted(from: Part, most: number, side: number): Promise
     const i = (y * info.width + x) * 3;
     return [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
   };
-  const { position, index } = simpler(from, most, colour);
+  const { position, index } = simpler(from, most, colour, finer);
   const at = (i: number): vec3 => [
     position[i * 3] ?? 0,
     position[i * 3 + 1] ?? 0,
@@ -98,6 +109,7 @@ function simpler(
   { position, uvs, index }: Part,
   most: number,
   colour: (u: number, v: number) => vec3,
+  finer?: Finer,
 ) {
   const known = new Map<string, number>();
   const points: number[] = [];
@@ -114,7 +126,7 @@ function simpler(
   });
   const [small] = MeshoptSimplifier.simplifyWithAttributes(
     joined,
-    Float32Array.from(points),
+    finer ? enlarged(points, finer) : Float32Array.from(points),
     3,
     Float32Array.from(colours),
     3,
@@ -125,6 +137,24 @@ function simpler(
     ["Prune"],
   );
   return { position: Float32Array.from(points), index: small };
+}
+
+/** The hands of a body as if they were larger, from the wrists on. Small things lose their triangles first. */
+function enlarged(points: readonly number[], { beyond, times }: Finer): Float32Array {
+  const all = Float32Array.from(points);
+  for (const side of [-1, 1]) {
+    const own = [...points.keys()].filter((i) => i % 3 === 0 && (points[i] ?? 0) * side > beyond);
+    const middle = [0, 1, 2].map(
+      (k) => own.reduce((sum, i) => sum + (points[i + k] ?? 0), 0) / own.length,
+    );
+    middle[0] = side * beyond;
+    for (const i of own) {
+      const out = (points[i] ?? 0) * side - beyond;
+      const larger = 1 + (Math.sqrt(times) - 1) * Math.min(1, out / 0.05);
+      for (const [k, m] of middle.entries()) all[i + k] = m + ((points[i + k] ?? 0) - m) * larger;
+    }
+  }
+  return all;
 }
 
 interface Triangle {

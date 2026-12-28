@@ -27,7 +27,6 @@ import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
-import { DRILLER, RIGGER } from "./mining-bodies.ts";
 import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
@@ -36,7 +35,6 @@ import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
 import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
-import type { Gear } from "./unit-blocks.ts";
 import type { Paint, Plate } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 import { joined, MACHINES } from "./vehicle/machines.ts";
@@ -46,18 +44,14 @@ const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 
 interface Look extends Paint {
-  /** File name in `src/models`, or how it is known if it has no file of its own. */
+  /** File name in `src/models`. */
   model: string;
-  /** Whose file it is, if another look has the same one. */
-  file?: string;
   /** The joints it has. */
   body: "soldier" | "creature" | "breaker" | "carrier" | "vehicle" | "drone";
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
-  /** What a soldier wears who has no model yet. */
-  gear?: Gear;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
 }
@@ -87,14 +81,8 @@ const soldier = (model: string, paintBack?: number): Look => {
   const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
   return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
 };
-/** People of the guild: brown overalls over the body of somebody else, and a frame. */
-const miner = (model: string, file: string, gear: Gear): Look => {
-  // The paint is on what they wear.
-  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.9, wash: 0xd6b394 };
-  return { model, file, body: "soldier", footing: 0, gear, ...paint };
-};
-/** The same with a model of their own. A few plates of what they wear are in the colour of their side. */
-const hand = (model: string, plates: readonly Plate[]): Look => {
+/** People of the guild. A few plates of what they wear are in the colour of their side. */
+const miner = (model: string, plates: readonly Plate[]): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
   return { model, body: "soldier", footing: 0, ...paint };
 };
@@ -176,11 +164,19 @@ const LOOKS: Record<string, Look> = {
     brightness: 1.1,
   },
   // The boxes over the shoulders.
-  hand_squad: hand("hand", [
+  hand_squad: miner("hand", [
     { across: [0.17, 0.44], along: [-0.4, 0.3], above: 1.84, sides: true },
   ]),
-  driller_team: miner("driller", "rifleman", DRILLER),
-  rigger_team: miner("rigger", "engineer", RIGGER),
+  // What he has on his back, and the upper edge of his shield.
+  driller_team: miner("driller", [
+    { across: [0, 0.2], along: [0.16, 0.5], above: 1.2, below: 1.8, sides: true },
+    { across: [0, 0.7], along: [-1.8, -1.6], above: 1.5, below: 1.7, sides: true },
+  ]),
+  // The bottle, and the plates on the shoulders.
+  rigger_team: miner("rigger", [
+    { across: [0, 0.15], along: [0.1, 0.5], above: 1.05, below: 1.9, sides: true },
+    { across: [0.27, 0.46], along: [-0.15, 0.2], above: 1.66, below: 1.9, sides: true },
+  ]),
   charge_thrower: mining(
     "charge_thrower",
     [{ across: [0, 0.46], along: [0.22, 0.95], above: 1.15 }],
@@ -406,7 +402,7 @@ export class UnitView {
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
         const machines: Partial<Record<string, Rig>> = MACHINES;
         const rig = machines[look.model];
-        const { geometry, map } = await load(look.file ?? look.model, rig);
+        const { geometry, map } = await load(look.model, rig);
         const all = { ...look, rig };
         const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
