@@ -4,7 +4,7 @@
  * `crates/sim/src/merit.rs`. So a new kind needs nothing but its data.
  */
 
-import { selectable } from "../sim/kinds.ts";
+import { metIn, selectable } from "../sim/kinds.ts";
 import type { BattleInfo, Catch, Target, UnitKind } from "../sim/module.ts";
 import type { Harm } from "../sim/outlook.ts";
 import { label, together } from "../words.ts";
@@ -135,15 +135,19 @@ const kindSeen = (name: string, note = ""): Seen => ({
 /** All who take cover are "Soldiers", as long as they can take the same. */
 function namesOf({ kinds, structure }: Target, known: Known, note: string): Seen[] {
   const { unit_kinds, structures } = known;
+  const met = metIn(known);
   if (structure !== null) {
     const name = label(structures[structure]?.name ?? "?", 2);
-    return [{ name, note, picture: "structure" }];
+    return met.structure(structure) ? [{ name, note, picture: "structure" }] : [];
   }
-  const coverers = selectable(unit_kinds).filter(({ uses_cover }) => uses_cover);
-  if (coverers.length === kinds.length && unit_kinds[kinds[0] ?? -1]?.uses_cover) {
+  const ones = kinds.filter(met.unit);
+  const coverers = selectable(unit_kinds).filter(
+    (kind) => kind.uses_cover && met.unit(unit_kinds.indexOf(kind)),
+  );
+  if (coverers.length === ones.length && unit_kinds[ones[0] ?? -1]?.uses_cover) {
     return [{ name: "Soldiers", note, picture: "soldier" }];
   }
-  return seen(kinds, known, note);
+  return seen(ones, known, note);
 }
 
 /** Those who do that much to a kind, the quickest first. */
@@ -152,13 +156,10 @@ function against(kind: number, effect: Harm, { targets }: Known): number[] {
   return (target?.by ?? []).filter((one) => one.effect === effect).map((one) => one.kind);
 }
 
-/** Without those who only come in a match, unless this is one. */
-const seen = (kinds: readonly number[], { unit_kinds, skirmish }: Known, note = ""): Seen[] =>
-  kinds
-    .filter((kind) => skirmish || !unit_kinds[kind]?.used_up)
-    .map((kind) => kindSeen(unit_kinds[kind]?.name ?? "?", note));
+const seen = (kinds: readonly number[], { unit_kinds }: Known, note = ""): Seen[] =>
+  kinds.map((kind) => kindSeen(unit_kinds[kind]?.name ?? "?", note));
 
-/** Whom a kind is good against, and who is good against it. */
+/** Whom a kind is good against, and who is good against it, out of those whom it can meet. */
 export function rowsOf(kind: number, known: Known): Row[] {
   const rows = SAYS.map(([level, says]): Row => {
     const all = known.targets.flatMap((target) => {
@@ -168,7 +169,7 @@ export function rowsOf(kind: number, known: Known): Row[] {
     });
     return { level, says, all };
   });
-  const quickest = against(kind, "well", known).slice(0, FEW);
+  const quickest = against(kind, "well", known).filter(metIn(known).unit).slice(0, FEW);
   rows.push({ level: "beware", says: "Beware of", all: seen(quickest, known) });
   return rows.filter(({ all }) => all.length > 0);
 }

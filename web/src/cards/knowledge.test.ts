@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
-import { type BattleInfo, joinData, SimModule } from "../sim/module.ts";
+import { type BattleInfo, joinData, type MatchSide, SimModule } from "../sim/module.ts";
 import { TEST_FILES } from "../testing.ts";
 import { answersTo, factsOf, type Row, rowsOf, whoCan } from "./knowledge.ts";
 
@@ -175,17 +175,58 @@ describe("what to do about those who come", () => {
   });
 });
 
-test("those who only come in a match are on no card of another battle", () => {
-  const unit_kinds = info.unit_kinds.map((one) =>
-    one.name === "tank" ? { ...one, used_up: true } : one,
-  );
-  const named = (skirmish: BattleInfo["skirmish"]) =>
-    rowsOf(kind("squad"), { ...info, unit_kinds, skirmish }).flatMap(({ all }) =>
-      all.map(({ name }) => name),
+describe("in a match", () => {
+  /** The player has squads, and the other side has these. */
+  const against = (names: string[], structures: string[] = []): BattleInfo["skirmish"] => {
+    const side = (player: number, units: string[], builds: string[]): MatchSide => ({
+      player,
+      side: "",
+      about: "",
+      computer: player > 0,
+      base_cm: [0, 0],
+      main: 0,
+      most_heads: 0,
+      builds: builds.map((name) => ({
+        structure: info.structures.findIndex((one) => one.name === name),
+        supplies: 1,
+      })),
+      trains: [
+        {
+          structure: 0,
+          units: units.map((name) => ({ unit: kind(name), supplies: 1, seconds: 1, count: 1 })),
+        },
+      ],
+    });
+    const sides = [side(0, ["squad"], ["hut"]), side(1, names, structures)];
+    return { sides, points: [], radius_cm: 0, take_s: 0, most_queued: 0 };
+  };
+
+  test("a card names only whom the other side can have", () => {
+    const squad = (skirmish: BattleInfo["skirmish"]) =>
+      said(rowsOf(kind("squad"), { ...info, skirmish }));
+    expect(squad(against(["beast_pack"]))).toEqual([
+      "Strong against: Beast packs",
+      "Beware of: Beast packs",
+    ]);
+    // With the beasts, who are the quickest, out of the way there is room for a third.
+    expect(squad(against(["squad", "mortar_team", "gun_team", "tank"], ["hut"]))).toEqual([
+      "Strong against: Soldiers",
+      "Weak against: Tanks only from behind, Huts only up close",
+      "Beware of: Mortar teams, Tanks, Squads",
+    ]);
+  });
+
+  test("those who only come in a match are on no card of another battle", () => {
+    const unit_kinds = info.unit_kinds.map((one) =>
+      one.name === "tank" ? { ...one, used_up: true } : one,
     );
-  const match = { sides: [], points: [], radius_cm: 0, take_s: 0, most_queued: 0 };
-  expect(named(match)).toContain("Tanks");
-  expect(named(null)).not.toContain("Tanks");
+    const named = (skirmish: BattleInfo["skirmish"]) =>
+      rowsOf(kind("squad"), { ...info, unit_kinds, skirmish }).flatMap(({ all }) =>
+        all.map(({ name }) => name),
+      );
+    expect(named(against(["tank"]))).toContain("Tanks");
+    expect(named(null)).not.toContain("Tanks");
+  });
 });
 
 test("who can carry out an order is told by their names", () => {

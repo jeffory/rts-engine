@@ -6,15 +6,32 @@ export function selectable<Kind extends Pick<UnitKind, "companion">>(kinds: read
   return kinds.filter((_, kind) => !along.has(kind));
 }
 
+type Battle = Pick<BattleInfo, "unit_kinds"> & { skirmish: { sides: MatchSide[] } | null };
+
+const isOurs = ({ computer }: MatchSide): boolean => !computer;
+const trainedBy = (sides: readonly MatchSide[]): Set<number> =>
+  new Set(sides.flatMap(({ trains }) => trains.flatMap(({ units }) => units.map((u) => u.unit))));
+
 /** All that the player can have in this battle. */
-export function ownKinds({
-  unit_kinds,
-  skirmish,
-}: Pick<BattleInfo, "unit_kinds"> & { skirmish: { sides: MatchSide[] } | null }): UnitKind[] {
-  const ours = skirmish?.sides.find(({ computer }) => !computer);
+export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
+  const ours = skirmish?.sides.find(isOurs);
   if (!ours) return unit_kinds.filter(({ used_up }) => !used_up);
-  const trained = new Set(ours.trains.flatMap(({ units }) => units.map(({ unit }) => unit)));
+  const trained = trainedBy([ours]);
   return unit_kinds.filter((_, kind) => trained.has(kind));
+}
+
+/** Says of a kind of unit or structure whether an enemy can have it in this battle. */
+export function metIn({ unit_kinds, skirmish }: Battle) {
+  if (!skirmish) {
+    return { unit: (kind: number) => !unit_kinds[kind]?.used_up, structure: () => true };
+  }
+  const others = skirmish.sides.filter((side) => !isOurs(side));
+  const trained = trainedBy(others);
+  const built = new Set(others.flatMap(({ builds }) => builds.map((b) => b.structure)));
+  return {
+    unit: (kind: number) => trained.has(kind),
+    structure: (kind: number) => built.has(kind),
+  };
 }
 
 /** The numbers of all kinds of which something is true. */

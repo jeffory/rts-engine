@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ownKinds } from "./kinds.ts";
+import { metIn, ownKinds } from "./kinds.ts";
 import type { MatchSide, UnitKind } from "./module.ts";
 
 const unit_kinds = [
@@ -11,6 +11,7 @@ const side = (player: number, units: number[]) =>
   ({
     player,
     computer: player > 0,
+    builds: [{ structure: 3 + player }],
     trains: [{ structure: 0, units: units.map((unit) => ({ unit })) }],
   }) as MatchSide;
 const names = (kinds: readonly UnitKind[]) => kinds.map(({ name }) => name);
@@ -20,6 +21,19 @@ test("in a match, a side has whom it can train", () => {
   expect(names(ownKinds({ unit_kinds, skirmish }))).toEqual(["engineers"]);
   const swarm = { sides: [side(0, [1, 2])] };
   expect(names(ownKinds({ unit_kinds, skirmish: swarm }))).toEqual(["carrier", "beasts"]);
+});
+
+test("in a match, the player meets only what the others can have", () => {
+  const sides = [side(0, [0]), side(1, [1]), side(2, [2])];
+  const met = metIn({ unit_kinds, skirmish: { sides } });
+  expect([0, 1, 2].map(met.unit)).toEqual([false, true, true]);
+  expect([3, 4, 5].map(met.structure)).toEqual([false, true, true]);
+});
+
+test("in other battles the player may meet all but those who turn into a building", () => {
+  const met = metIn({ unit_kinds, skirmish: null });
+  expect([0, 1, 2].map(met.unit)).toEqual([true, false, true]);
+  expect(met.structure(3)).toBe(true);
 });
 
 test("in other battles nobody has those who turn into a building", () => {
