@@ -235,6 +235,20 @@ mod tests {
     }
 
     #[test]
+    fn how_far_they_go_counts_from_the_last_enemy_they_met() {
+        let mut w = open();
+        let squad = spawn(&mut w, 0, "squad", START);
+        let first = target(&mut w, "squad", FOE);
+        target(&mut w, "squad", [6_400, 1_000]);
+        go(&mut w, 0, squad, [6_400, 1_000], true);
+        until(&mut w, 800, |w| w.units[0].met.0.is_some());
+        w.kill(first);
+        until(&mut w, 100, |w| shooting(w, squad) == 0);
+        until(&mut w, 800, |w| w.units[0].halted);
+        assert!(shooting(&w, squad) >= 6, "{} of 8", shooting(&w, squad));
+    }
+
+    #[test]
     fn whoever_stands_behind_good_cover_does_not_leave_it() {
         let mut t = Terrain::flat(128);
         t.dig_trench(&[[5_000, 9_000], [8_000, 9_000]]);

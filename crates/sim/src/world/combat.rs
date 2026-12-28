@@ -803,7 +803,12 @@ impl World {
                 .push((t, weapon.damage * effect / 100, Some(unit)));
         }
         harm.alarms.push((their_unit, unit, from));
+        let others = harm.frights.len();
         self.frighten(weapon, from, to, their_unit, protection, harm);
+        // Whoever aims badly frightens nobody much either.
+        for (_, fright) in &mut harm.frights[others..] {
+            *fright = self.shaken(unit, *fright);
+        }
     }
 
     /// Whether somebody runs upright towards a point. Creatures always run bent.
@@ -1140,6 +1145,31 @@ mod tests {
             }));
         }
         shots
+    }
+
+    #[test]
+    fn whoever_has_their_head_down_frightens_others_less() {
+        let fright = |suppression: i32, pinned: bool| {
+            let mut w = world(Terrain::flat(128));
+            let us = spawn(&mut w, 0, "squad", [6_400, 3_000]);
+            let them = spawn(&mut w, 1, "squad", [6_400, 6_500]);
+            for e in w.entities.iter_mut().filter(|e| e.unit == them) {
+                (e.weapon, e.health) = (None, 100_000);
+            }
+            for _ in 0..100 {
+                let us = &mut w.units[usize::from(us.0)];
+                (us.suppression, us.pinned) = (suppression, pinned);
+                w.units[usize::from(them.0)].suppression = 0;
+                w.step();
+                let felt = w.units[usize::from(them.0)].suppression;
+                if felt > 0 {
+                    return felt;
+                }
+            }
+            panic!("nobody fired");
+        };
+        assert!(fright(0, false) >= 2 * fright(SUPPRESSED, false));
+        assert!(fright(SUPPRESSED, false) >= 2 * fright(PINNED, true));
     }
 
     #[test]

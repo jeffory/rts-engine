@@ -49,7 +49,7 @@
       "odds_percent": 250,
       "close_odds_percent": 150,
       "close_cm": 2500,
-      "low_percent": 50,
+      "low_percent": 33,
       "gun_counts": 12
     },
     "smoke": {
@@ -325,6 +325,7 @@
     "suppressible": true,
     "fright_percent": 20,
     "weapons": [["bolt_gun", 6]],
+    "closes_in": { "percent": 60, "most_cm": 1500, "cover_percent": 40, "gun_counts": 12 },
     "assaults": { "odds_percent": 180, "close_odds_percent": 120, "close_cm": 2500, "low_percent": 50, "gun_counts": 12 }
   },
   "driller_team": {
@@ -365,6 +366,7 @@
     "fright_percent": 70,
     "repairs_s": 8,
     "weapons": [["rivet_gun", 3]],
+    "closes_in": { "percent": 60, "most_cm": 1500, "cover_percent": 40, "gun_counts": 12 },
     "can_build": true,
     "goes_on_cm": 4000
   },

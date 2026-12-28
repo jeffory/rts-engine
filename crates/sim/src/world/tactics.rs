@@ -360,6 +360,8 @@ impl World {
             unit.halted = false;
             self.begin_orders(&[i]);
         } else if !unit.halted && unit.quiet.is_multiple_of(QUIET_TICKS) {
+            // The next enemy is another one.
+            unit.met = Added(None);
             let post = unit.post;
             let moved = |at: Vec2| (at - post).length() > Fx::from_int(POST_REACH);
             let owner = unit.owner;
