@@ -8,10 +8,10 @@ import { SOUNDS } from "./catalogue.ts";
 import { Mixer } from "./mixer.ts";
 
 const KINDS = [
-  { name: "rifle_squad", radius_cm: 35, uses_cover: true },
-  { name: "carver_pack", radius_cm: 45, uses_cover: false },
-  { name: "light_vehicle", radius_cm: 150, uses_cover: false },
-  { name: "heavy_vehicle", radius_cm: 190, uses_cover: false },
+  { name: "rifle_squad", steers: false, uses_cover: true },
+  { name: "carver_pack", steers: false, uses_cover: false },
+  { name: "light_vehicle", steers: true, uses_cover: false },
+  { name: "heavy_vehicle", steers: true, uses_cover: false },
 ];
 const WEAPONS = [
   { name: "rifle", blast_cm: 0, melee: false },
@@ -21,6 +21,7 @@ const WEAPONS = [
   { name: "blades", blast_cm: 0, melee: true },
   { name: "launcher", blast_cm: 150, melee: false },
   { name: "mine", blast_cm: 300, melee: false },
+  { name: "hammers", blast_cm: 0, melee: true },
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
@@ -117,6 +118,12 @@ describe("BattleCues", () => {
     expect(sounds()).toContain("slash");
     expect(sounds()).toContain("shriek");
     expect(sounds()).not.toContain("rifle");
+  });
+
+  test("a hammer thuds and does not cut", () => {
+    const { cues, sounds } = listener();
+    cues.take([shot(7, true)]);
+    expect(sounds()).toEqual(["bunker-blast", "shriek"]);
   });
 
   test("a mortar is heard, then its shell coming down, then the explosion", () => {

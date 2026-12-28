@@ -149,7 +149,7 @@ export class Effects {
         this.#blast(event.x, event.z, radius);
       } else if (event.type === "collapse") this.#fall(event.x, event.z);
       else if (event.type !== "death") continue;
-      else if ((this.#kinds()[event.kind]?.radius_cm ?? 0) > 100) {
+      else if (this.#kinds()[event.kind]?.steers) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
       }
@@ -452,7 +452,7 @@ export class Effects {
     this.#frame++;
     const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
-      if ((kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) <= 100) continue;
+      if (!kinds[kindIn(frame.packed[i] ?? 0)]?.steers) continue;
       const [id, x, z] = [frame.ids[i] ?? 0, frame.x[i] ?? 0, frame.z[i] ?? 0];
       const track = this.#tracks.get(id) ?? { x, z, gone: 0, seen: 0 };
       const [dx, dz] = [x - track.x, z - track.z];

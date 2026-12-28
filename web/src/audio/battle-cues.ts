@@ -25,7 +25,7 @@ type Ground = (x: number, z: number) => number | undefined;
 type Site = Pick<Structure, "x" | "z" | "finished" | "health">;
 
 export interface Kinds {
-  unit_kinds: readonly Pick<UnitKind, "name" | "radius_cm" | "uses_cover">[];
+  unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "uses_cover">[];
   weapons: readonly Pick<WeaponKind, "name" | "blast_cm" | "melee">[];
 }
 
@@ -36,6 +36,8 @@ const GUNS: Record<string, SoundName> = {
   tank_gun: "tank-gun",
   launcher: "launcher",
 };
+/** Of those who strike, whoever does not cut. */
+const BLOWS: Record<string, SoundName> = { hammers: "bunker-blast" };
 /** Metres per second, the same as the tracers. */
 const BULLET_SPEED = 260;
 /** Events of one tick are spread over it. */
@@ -62,8 +64,6 @@ const RATTLE_SECONDS = 0.9;
 const CLIMBS_SPEED = 0.2;
 /** Work this close to an unfinished bunker is work on it. */
 const SITE_M = 6;
-/** A vehicle is larger than this, a body is not. */
-const BODY_CM = 100;
 /** What a vehicle is heard with as it drives onto it. */
 const CRUSHED: Readonly<Record<number, SoundName>> = {
   [Surface.FlatWire]: "wire-crush",
@@ -124,7 +124,7 @@ export class BattleCues {
       const delay = scatter(entity) * TICK_SECONDS;
       const weapon = this.info?.weapons[event.weapon];
       if (type === "shot" && weapon?.melee) {
-        this.#say("slash", x, z, delay, 1);
+        this.#say(BLOWS[weapon.name] ?? "slash", x, z, delay, 1);
         this.#say("shriek", x, z, delay, 1);
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);
@@ -175,11 +175,11 @@ export class BattleCues {
       if (!kind) continue;
       const below = this.#ground(x, z);
       const last = seen ? this.#ground(this.#x[known] ?? 0, this.#z[known] ?? 0) : below;
-      if (below === Surface.Wire2 && kind.radius_cm <= BODY_CM && speed > CLIMBS_SPEED) {
+      if (below === Surface.Wire2 && !kind.steers && speed > CLIMBS_SPEED) {
         const rattles = last !== below || this.#beat(id, RATTLE_SECONDS, before) >= 0;
         if (rattles) this.#say("wire-rattle", x, z, 0, 1);
       }
-      if (kind.radius_cm > BODY_CM) {
+      if (kind.steers) {
         const crushed = last !== below && below !== undefined ? CRUSHED[below] : undefined;
         if (crushed) this.#say(crushed, x, z, 0, 1);
         this.#move(kind.name === "light_vehicle" ? "engine-light" : "engine-heavy", x, z, speed);
@@ -218,8 +218,8 @@ export class BattleCues {
   }
 
   #lastSound(kind: number): SoundName {
-    const { radius_cm = 0, uses_cover = true } = this.info?.unit_kinds[kind] ?? {};
-    return radius_cm > BODY_CM ? "wreck" : uses_cover ? "fall" : "creature-death";
+    const { steers = false, uses_cover = true } = this.info?.unit_kinds[kind] ?? {};
+    return steers ? "wreck" : uses_cover ? "fall" : "creature-death";
   }
 
   /** If too much is on its way already, this is not missed. */

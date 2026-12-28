@@ -178,8 +178,6 @@ const SHADOW_REACH_M = 8;
 const DUG_IN_M = 0.6;
 /** Whoever is this close to the middle of a vehicle that crosses a trench ducks. */
 const OVERHEAD_M = 4.4;
-/** Kinds of unit with members wider than this are vehicles. */
-const VEHICLE_RADIUS_CM = 100;
 
 const FALLING_SECONDS = 0.45;
 const LYING_SECONDS = 26;
@@ -488,7 +486,7 @@ export class UnitView {
     this.#vehicles.length = 0;
     const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
-      if ((kinds[kindIn(frame.packed[i] ?? 0)]?.radius_cm ?? 0) <= VEHICLE_RADIUS_CM) continue;
+      if (!kinds[kindIn(frame.packed[i] ?? 0)]?.steers) continue;
       this.#vehicles.push({ x: frame.x[i] ?? 0, z: frame.z[i] ?? 0 });
     }
   }
