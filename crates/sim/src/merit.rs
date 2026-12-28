@@ -61,6 +61,8 @@ struct Body {
     /// For those who run all the time.
     speed: Fx,
     is_wall: bool,
+    /// Those inside can be shot at through its ports.
+    has_ports: bool,
 }
 
 /// Everything that can be shot at. Soldiers come first, then other units by
@@ -88,8 +90,10 @@ pub fn targets(data: &GameData) -> Vec<Target> {
         (What::Units(kinds), body)
     });
     let structures = (0..).zip(data.structures());
-    // Units are only ever told to attack those who are inside one.
-    let structures = structures.filter(|(_, kind)| kind.room() > 0);
+    // Those that others can hold, that shoot, or that a side falls with.
+    let is_main = |id| data.sides().all.iter().any(|side| side.main == id);
+    let structures =
+        structures.filter(|(id, kind)| kind.room() > 0 || kind.gun.0.is_some() || is_main(*id));
     let structures = structures.map(|(id, kind)| (What::Structure(id), Body::of_structure(kind)));
     let all = units.chain(structures).map(|(what, body)| Target {
         what,
@@ -158,7 +162,7 @@ impl Merit {
         };
         let direct = |w: &Weapon| w.lob.is_none() && w.blast.is_none();
         let (effect, catch) = match front {
-            Effect::Nothing if body.is_wall => match weapons().any(direct) {
+            Effect::Nothing if body.is_wall => match body.has_ports && weapons().any(direct) {
                 true => (Effect::Little, Some(Catch::UpClose)),
                 false => (Effect::Nothing, None),
             },
@@ -195,6 +199,7 @@ impl Body {
                 _ => kind.speed_per_tick,
             },
             is_wall: false,
+            has_ports: false,
         }
     }
 
@@ -206,6 +211,7 @@ impl Body {
             spacing: Fx::ZERO,
             speed: Fx::ZERO,
             is_wall: true,
+            has_ports: kind.room() > 0,
         }
     }
 
@@ -269,7 +275,7 @@ impl Body {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{DATA, SHIPPED};
+    use crate::testing::{DATA, SHIPPED, matches};
     use Effect::{Little, Nothing, Well};
     use alloc::format;
     use alloc::string::String;
@@ -383,6 +389,31 @@ mod tests {
         }
         // Nobody throws shells at a wall that they lean on.
         assert_eq!(told(&data, "mortars", "hut"), (Nothing, None));
+    }
+
+    #[test]
+    fn a_match_is_about_main_buildings_and_those_that_shoot() {
+        let named = |json: &str| {
+            let data = GameData::from_json(json).unwrap();
+            let all = targets(&data).into_iter();
+            let all = all.filter(|t| matches!(t.what, What::Structure(_)));
+            all.flat_map(|t| names(&data, &t.what)).collect::<Vec<_>>()
+        };
+        assert_eq!(named(DATA), ["hut"]);
+        assert_eq!(named(&matches::data_with("")), ["hut", "keep"]);
+        assert_eq!(named(&matches::thorny()), ["burrow", "hut", "keep"]);
+    }
+
+    #[test]
+    fn whoever_does_nothing_to_a_closed_building_is_useless_against_it() {
+        // The rifle does nothing to the keep, and nobody can be shot at inside.
+        let shipped = GameData::from_json(&matches::data_with("")).unwrap();
+        assert_eq!(told(&shipped, "tank", "keep"), (Well, None));
+        assert_eq!(told(&shipped, "squad", "keep"), (Nothing, None));
+        assert_eq!(
+            told(&shipped, "squad", "hut"),
+            (Little, Some(Catch::UpClose))
+        );
     }
 
     fn names(data: &GameData, what: &What) -> Vec<String> {
@@ -506,21 +537,21 @@ rigger_team:
   light_vehicle: Little, 797
   brood_carrier: Nothing
 hand_squad:
-  carver_pack: Well, 29
-  roadheader: Well, 94
+  carver_pack: Well, 39
   hand_squad: Well, 100
-  driller_team: Well, 118
-  charge_thrower: Well, 128
-  hauler: Well, 178
-  breaker: Well, 182
-  heavy_vehicle: Well, 234
-  mortar_squad: Well, 263
-  machine_gun_squad: Well, 362
-  light_vehicle: Little, 599
-  engineer_squad: Little, 627
-  rigger_team: Little, Better(Flank), 1966
+  roadheader: Well, 126
+  driller_team: Well, 158
+  charge_thrower: Well, 171
+  hauler: Little, 237
+  breaker: Well, 243
+  heavy_vehicle: Well, 311
+  mortar_squad: Well, 326
+  machine_gun_squad: Well, 347
+  engineer_squad: Well, 621
+  light_vehicle: Little, 798
+  rifle_squad: Little, Better(Back), 915
+  rigger_team: Little, 1047
   brood_carrier: Nothing
-  rifle_squad: Little, Only(Flank)
 carver_pack:
   carver_pack: Well, 21
   hand_squad: Well, 100
@@ -666,8 +697,8 @@ roadheader:
   rifle_squad: Nothing
   rigger_team: Nothing
 bunker:
-  driller_team: Well, 21
   roadheader: Well, 29
+  driller_team: Well, 42
   breaker: Well, 45
   engineer_squad: Well, 100
   charge_thrower: Well, 105
@@ -681,6 +712,70 @@ bunker:
   mortar_squad: Little, UpClose
   rifle_squad: Little, UpClose
   rigger_team: Little, UpClose
+command_post:
+  roadheader: Well, 32
+  driller_team: Well, 50
+  breaker: Well, 54
+  light_vehicle: Well, 100
+  engineer_squad: Well, 119
+  charge_thrower: Well, 122
+  heavy_vehicle: Well, 146
+  carver_pack: Little, 282
+  mortar_squad: Little, 336
+  brood_carrier: Nothing
+  hand_squad: Nothing
+  hauler: Nothing
+  machine_gun_squad: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+headquarters:
+  roadheader: Well, 32
+  driller_team: Well, 50
+  breaker: Well, 54
+  light_vehicle: Well, 100
+  engineer_squad: Well, 119
+  charge_thrower: Well, 122
+  heavy_vehicle: Well, 146
+  carver_pack: Little, 282
+  mortar_squad: Little, 335
+  brood_carrier: Nothing
+  hand_squad: Nothing
+  hauler: Nothing
+  machine_gun_squad: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+hive:
+  carver_pack: Little, 26
+  roadheader: Well, 42
+  driller_team: Well, 67
+  breaker: Well, 72
+  light_vehicle: Well, 100
+  hauler: Little, 145
+  engineer_squad: Well, 159
+  charge_thrower: Well, 162
+  heavy_vehicle: Well, 195
+  mortar_squad: Little, 228
+  brood_carrier: Nothing
+  hand_squad: Nothing
+  machine_gun_squad: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+nest:
+  carver_pack: Well, 36
+  hauler: Well, 100
+  roadheader: Well, 156
+  driller_team: Little, 247
+  breaker: Well, 263
+  light_vehicle: Well, 365
+  machine_gun_squad: Little, 471
+  engineer_squad: Well, 475
+  charge_thrower: Little, 615
+  mortar_squad: Well, 680
+  heavy_vehicle: Well, 714
+  hand_squad: Little, 722
+  rigger_team: Little, 756
+  rifle_squad: Little, 967
+  brood_carrier: Nothing
 ";
         assert_eq!(list, known, "The list is now:\n{list}");
     }

@@ -1435,6 +1435,10 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 
 **Strong means that it does much harm, not that it wins.** A machine gun squad alone takes more than half of a carver pack with it, and dies. To say who wins would need cover, numbers and distance.
 
+**Main buildings and buildings that shoot are on the cards too.** A match is won at them, so a player has to read who opens a hive before sending hands at it. The page only names those that the enemy in this match has. A building without ports can be useless to shoot at, because nobody can storm it.
+
+**The sign beside the mouse says "No effect on its walls"** if none of those selected can do anything to the building below it. The click still sends them there, and they fight whoever they meet. Before, the sign was empty, and somebody could wait a long time beside a hive without knowing why.
+
 **Bunkers are never "useless", only "weak, up close".** The mockup crossed them out for rifles. But any squad can storm a bunker through its ports, and the sign beside the mouse says so. The two must not contradict each other.
 
 **All soldiers who can take the same are one target.** They are called "Soldiers" on a card, as long as nobody who takes cover is different. If a kind gets better armour or more health, the simulation makes two targets of them, and the cards name the kinds one by one.
@@ -2896,8 +2900,8 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 | | What it does | What stops it |
 | --- | --- | --- |
-| Hand, six to a squad | One bolt kills a soldier, but it shoots slowly and not far | Packs, machine guns from further away, anybody at its side |
-| Driller, three | Walks up to a bunker behind its shield and drills it open | Many rifles at once, and whatever comes from the side |
+| Hand, six to a squad | One bolt kills a soldier, but it shoots slowly and not far, and does nothing to a main building | Packs, machine guns, mortars and tanks from further away |
+| Driller, three | Walks up to a bunker or a building behind its shield and drills it open | Many rifles at once, and whatever comes from the side |
 | Rigger, three | Builds and repairs | Everything |
 | Charge thrower | Throws a whole blasting charge over a wall, into a trench or a bunker | Mortars, which reach twice as far |
 | Hauler | Quick, and fires from the ore bed | Tanks, many packs |
@@ -2909,9 +2913,22 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **A bolt kills a soldier, and is wasted on a carver.** It used to do 55, which is just what a carver has, so every hit killed one, and a soldier needed two. The stand-in then won all matches against the swarm and hardly any against the Regulars. Now it does 100, and there are 2.1 seconds between two shots. That is worth more than before against soldiers, and much less against many small creatures.
 
-**Hands have armour, and most of it is in front.** Bullets from rifles do nothing to them from there (16 is twice their penetration of 8), a third of their damage from the sides, and all of it from behind. Machine guns only lose a quarter from the front, and scout cars nothing. So the answer to them is to come from two sides or to stay out of their reach. Blades go through all of it, so these numbers only change the matches against the Regulars, and the bolt could be set for the matches against the swarm. *Not taken:* the same armour all around. The guild did better with it, but then riflemen could do nothing at all.
+**A bolt does a tenth of its damage to a building** (`walls_percent`, which the machine gun has as well). Before, somebody who trained nothing but hands won every match against the swarm, in about four minutes. Hands do not stop packs any better than riflemen do for the same price, but twenty squads of them shot down the hive from a distance. Now four squads do nothing to a hive, and nothing to the main building of any other side. *Not taken:* a higher price, a longer training and a longer pause between two bolts. With each of the first two, hands alone still won 16 of 16, and the third made the guild too weak against the Regulars.
 
-**The walls are opened by people and machines that go there.** The drill and the cutter are weapons for close quarters like blades, but go through bunkers. So the guild needs no rule of its own for walls: `raze` sends them, and what is in their way is shot at from the side. The charge thrower is a mortar whose shell counts cover for only a third.
+**Hands have armour, and it lets a third of a rifle bullet through in front,** and at the sides as well, and all of it from behind. It was 16 in front at first, which is twice the penetration of a rifle, so the most common weapon did nothing at all to them. Slow but hard to stop does not mean that nobody can stop them. With 12, three squads of hands still win against three of riflemen in the open and lose 5%, and 40% if the others are in a trench. Machine guns now do all of their damage. For the same price, four squads of hands that attack four machine guns lose 62% of their people, and all of them if the machine guns come to them. Blades go through all of it, so these numbers only change the matches against the Regulars. *Not taken:* the same armour all around. The guild did better with it, but then riflemen could do nothing at all.
+
+**The computer's Regulars answer hands with machine guns, and go for two points at a time instead of three.** The second mattered more. In matches that were over in four minutes, their first squads had died one by one at three points, and hardly anybody was at home when the guild came. For a person with the swarm it changes little: the stand-in won 8 of 24 matches against it, and 9 before. *Not taken:* that they stay in their own half for the first minute. No match was over before 7.5 minutes then, but the stand-in won none of 16 with the guild.
+
+| The stand-in with the guild, seeds from 101 on | It won before | Median | It wins now | Median |
+| --- | --- | --- | --- | --- |
+| It reads the cards, against the Regulars | 9 of 16 | 7.1 min, 3.2 to 12.9 | **24 of 48** | **10.6 min, 4.1 to 20.4** |
+| It reads the cards, against the swarm | 16 of 16 | 3.2 min, 2.9 to 4.5 | 16 of 16 | 3.7 min, 3.0 to 5.9 |
+| It trains only hands, against the swarm | 16 of 16 | 3.6 min, 3.4 to 5.3 | 0 of 48 | nobody had won after 30 min |
+| It trains only hands, against the Regulars | 0 of 16 | 8.6 min, 7.3 to 11.2 | 0 of 16 | 9.5 min, 8.1 to 10.7 |
+
+The matches against the computer's swarm are still too short. That is not up to the guild alone: with the Regulars, the one that reads the cards won 16 of 16 against it as well.
+
+**The walls are opened by people and machines that go there.** The drill and the cutter are weapons for close quarters like blades, but go through bunkers. So the guild needs no rule of its own for walls: `raze` sends them, and what is in their way is shot at from the side. The charge thrower is a mortar whose shell counts cover for only a third. The drill does half of its damage to buildings. One team opens an empty bunker in 17 seconds, and a command post in 47. With all of its damage it was 8 and 23, and two teams had a command post down in 11.
 
 **The guild has no trenches, bunkers or launchers.** Its riggers put up sandbags, wire and mines, and that is all. Digging would be one word in the data, but whoever digs in is like the Regulars again.
 

@@ -318,7 +318,7 @@
     "spacing_cm": 190,
     "sees_cm": 6000,
     "health": 280,
-    "armour": 16,
+    "armour": 12,
     "side_armour": 12,
     "back_armour": 6,
     "uses_cover": true,
@@ -329,7 +329,7 @@
     "assaults": { "odds_percent": 180, "close_odds_percent": 120, "close_cm": 2500, "low_percent": 50, "gun_counts": 12 }
   },
   "driller_team": {
-    "about": "Walks up to a bunker behind its shield and drills it open.",
+    "about": "Walks up to bunkers and buildings behind its shield and drills them open.",
     "only_in_matches": true,
     "members": 3,
     "learns": true,

@@ -47,7 +47,12 @@ export type Deed = { units: number[] } & (
   | { does: "build" | "repair" | "enter" | "raze"; structure: Structure }
   | { does: "dig" | "mend"; trench: Trench }
   | { does: "fix"; vehicle: Damaged }
-  | { does: "move" | "attack-move" | "patrol" | "fire-at"; at: Ground }
+  | {
+      does: "move" | "attack-move" | "patrol" | "fire-at";
+      at: Ground;
+      /** The click is on a building of the enemy that none of them can do anything to. */
+      inVain?: boolean;
+    }
 );
 
 export type Does = Deed["does"];
@@ -78,7 +83,7 @@ export function deedsOf(
     const others = all.filter((unit) => !able.includes(unit));
     const { x, z } = structure;
     if (able.length > 0) deeds.push({ does: "raze", units: [...able, ...others], structure });
-    else deeds.push({ does: "attack-move", units: all, at: { x, z } });
+    else deeds.push({ does: "attack-move", units: all, at: { x, z }, inVain: true });
   } else if (structure) {
     const { attack, build, enter, move } = visit(structure, sent, player);
     const { finished, garrison, x, z } = structure;

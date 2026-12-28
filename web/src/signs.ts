@@ -53,11 +53,12 @@ export const UNARMED: Sign = {
  * `shoots` is how far the building shoots that they would tear down, in metres.
  */
 export function signOf(
-  { does }: Deed,
+  deed: Deed,
   chance: Chance | undefined,
   open: boolean,
   shoots?: number,
 ): Sign {
+  const { does } = deed;
   if (does !== "attack" && does !== "raze" && !open) {
     return { says: "no-way", picture: "closed", words: "No way there" };
   }
@@ -65,6 +66,7 @@ export function signOf(
   if (does === "raze" && shoots) {
     return { ...sign, words: `${WORDS.raze}. It shoots up to ${shoots} m` };
   }
+  if ("inVain" in deed && deed.inVain) return { ...sign, words: "No effect on its walls" };
   if (does !== "attack" || !chance) {
     return { ...sign, words: WORDS[does] ?? "" };
   }

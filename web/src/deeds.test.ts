@@ -68,6 +68,8 @@ describe("a click", () => {
     const harmless = [{ ...rifles, razes: false }];
     expect(click({ structure, razes: true }, [tank, ...harmless])).toEqual([["raze", 3, 2]]);
     expect(click({ structure, razes: true }, harmless)).toEqual([["attack-move", 2]]);
+    const [vain] = deedsOf({ ...ground, structure, razes: true }, harmless, false, 0);
+    expect(vain).toMatchObject({ inVain: true });
     const held = bunker({ owner: 1, holder: 1, garrison: 9 });
     expect(click({ structure: held, razes: true })).toEqual([["attack", 1, 2, 3]]);
     expect(click({ structure: bunker(), razes: true })).toEqual([

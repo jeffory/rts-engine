@@ -346,7 +346,7 @@ test("a click on the enemy's base tears it down, for those who have something fo
     }, unit);
   for (const [kind, words] of [
     ["engineer_squad", "Tear it down. It shoots up to 60 m"],
-    ["rifle_squad", ""],
+    ["rifle_squad", "No effect on its walls"],
   ] as const) {
     const [unit = -1] = await units(page, kind);
     await page.evaluate((unit) => window.rts?.select([unit]), unit);

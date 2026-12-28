@@ -176,6 +176,7 @@
     "reload_ms": 2100,
     "damage": 100,
     "penetration": 14,
+    "walls_percent": 10,
     "suppression": 35,
     "moving_percent": 60
   },
@@ -196,6 +197,7 @@
     "reload_ms": 1800,
     "damage": 100,
     "penetration": 62,
+    "walls_percent": 50,
     "suppression": 40,
     "moving_percent": 100,
     "melee": true

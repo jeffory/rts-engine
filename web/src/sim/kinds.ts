@@ -33,14 +33,24 @@ export const levelsFor = (
 ): readonly Level[] => learnsTogether(info)?.learns ?? info?.levels ?? [];
 
 /** Says of a kind of unit or structure whether an enemy can have it in this battle. */
-export function metIn({ unit_kinds, skirmish }: Battle) {
+export function metIn({
+  unit_kinds,
+  structures,
+  skirmish,
+}: Battle & Pick<BattleInfo, "structures">) {
   if (!skirmish) {
-    return { unit: (kind: number) => !unit_kinds[kind]?.only_in_matches, structure: () => true };
+    return {
+      unit: (kind: number) => !unit_kinds[kind]?.only_in_matches,
+      // Buildings are only torn down in a match. Here it is about those inside.
+      structure: (kind: number) => (structures[kind]?.ports.length ?? 0) > 0,
+    };
   }
   const ours = oursIn(skirmish.sides);
   const others = skirmish.sides.filter((side) => side !== ours);
   const trained = trainedBy(others);
-  const built = new Set(others.flatMap(({ builds }) => builds.map((b) => b.structure)));
+  const built = new Set(
+    others.flatMap(({ main, builds }) => [main, ...builds.map((b) => b.structure)]),
+  );
   return {
     unit: (kind: number) => trained.has(kind),
     structure: (kind: number) => built.has(kind),

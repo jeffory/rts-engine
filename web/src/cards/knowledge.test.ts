@@ -209,7 +209,7 @@ describe("in a match", () => {
       about: "",
       computer: player > 0,
       base_cm: [0, 0],
-      main: 0,
+      main: info.structures.findIndex(({ name }) => name === "shed"),
       most_heads: 0,
       builds: builds.map((name) => ({
         structure: info.structures.findIndex((one) => one.name === name),

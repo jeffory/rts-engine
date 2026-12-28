@@ -16,6 +16,14 @@ async function withMore(page: Page, more: { units?: object[]; structures?: objec
   });
 }
 
+/** The mouse rests on the picture of the only unit that is selected. It goes through to the battlefield. */
+async function overPortrait(page: Page, name: string) {
+  const portrait = await page.getByRole("button", { name: `${name}: go there` }).boundingBox();
+  if (!portrait) throw new Error("it is not on the page");
+  const [x, y] = [portrait.x + portrait.width / 2, portrait.y + portrait.height * 0.7];
+  await page.mouse.move(x, y, { steps: 4 });
+}
+
 const buildings = (page: Page) =>
   page.evaluate(() => window.rts?.structures().filter(({ owner }) => owner === 0) ?? []);
 
@@ -94,15 +102,35 @@ test("drillers open a bunker that they were sent to", async ({ page }, info) => 
   expect(problems).toEqual([]);
 });
 
+test("hands are told that a hive takes drillers", async ({ page }, info) => {
+  await withMore(page, { units: [{ player: 0, kind: "driller_team", at_cm: [12800, 21000] }] });
+  const problems = await openAt(page, "match-swarm:guild,swarm", 1, { fog: false });
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 32, distance: 90, heading: 0 }));
+  const hive = await placeOf(page, 128, 26);
+  for (const [kind, name, says, words] of [
+    ["hand_squad", "Hand squad", /Useless against.*Hives/, "No effect on its walls"],
+    ["driller_team", "Driller team", /Strong against.*Hives/, /^Tear it down/],
+  ] as const) {
+    const [one = -1] = await units(page, kind);
+    await page.evaluate((unit) => window.rts?.select([unit]), one);
+    await expect(page.locator("#selection")).toContainText(name);
+    await overPortrait(page, name);
+    await expect(page.locator("#card")).toContainText(says);
+    await page.screenshot({ path: info.outputPath(`${kind}.png`) });
+    await page.mouse.move(hive.x + 5, hive.y);
+    await page.mouse.move(hive.x, hive.y);
+    await expect(page.locator("#sign")).toHaveText(words);
+    await page.screenshot({ path: info.outputPath(`${kind}-at-the-hive.png`) });
+  }
+  expect(problems).toEqual([]);
+});
+
 test("the cards of the guild's units say what they are for", async ({ page }, info) => {
   await withMore(page, { units: [{ player: 0, kind: "roadheader", at_cm: [12800, 21000] }] });
   const problems = await openAt(page, MATCH, 1);
   await page.evaluate((all) => window.rts?.select(all), await units(page, "roadheader"));
   await expect(page.locator("#selection")).toContainText("Roadheader");
-  const portrait = await page.getByRole("button", { name: "Roadheader: go there" }).boundingBox();
-  if (!portrait) throw new Error("it is not on the page");
-  const [x, y] = [portrait.x + portrait.width / 2, portrait.y + portrait.height * 0.7];
-  await page.mouse.move(x, y, { steps: 4 });
+  await overPortrait(page, "Roadheader");
   await expect(page.locator("#card")).toContainText("fires on the way");
   await page.screenshot({ path: info.outputPath("roadheader.png") });
   expect(problems).toEqual([]);
