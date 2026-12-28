@@ -359,6 +359,9 @@ pub struct Unit {
     /// How many ticks somebody new has been on the way to it.
     refill: Added<u32>,
     assault: Added<Assault>,
+    /// How many enemies it has killed. Nothing depends on it, so it is no part of
+    /// the state.
+    pub killed: Unhashed<u32>,
 }
 
 impl Unit {
@@ -573,6 +576,7 @@ impl World {
             raid: Added(None),
             refill: Added(None),
             assault: Added(None),
+            killed: Unhashed(0),
         });
         self.hand_out_weapons(usize::from(id.0));
         id

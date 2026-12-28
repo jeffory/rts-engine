@@ -535,7 +535,8 @@ impl World {
                 continue;
             }
             let luck = self.rng.below(2 * inside.spread as u32 + 1) as i32;
-            harm.wounds.push((i, inside.damage - inside.spread + luck));
+            let damage = inside.damage - inside.spread + luck;
+            harm.wounds.push((i, damage, Some(grenade.unit)));
             if !rattled.contains(&unit) {
                 rattled.push(unit);
                 harm.frights.push((unit, inside.suppression));

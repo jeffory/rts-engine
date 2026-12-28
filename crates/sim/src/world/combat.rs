@@ -162,8 +162,9 @@ pub enum Event {
 /// What one tick of shooting does, until it is applied.
 #[derive(Default)]
 pub(super) struct Harm {
-    /// Entity, and health it loses.
-    pub(super) wounds: Vec<(usize, i32)>,
+    /// Entity, health it loses, and the unit that did it. A mine or a building is
+    /// no unit.
+    pub(super) wounds: Vec<(usize, i32, Option<usize>)>,
     /// Unit, and how much more frightened it gets.
     pub(super) frights: Vec<(usize, i32)>,
     /// Unit shot at, and the unit that did it with where it was.
@@ -228,14 +229,26 @@ impl World {
             self.raise_alarm_from(unit, by, from);
             self.keep_in_mind(unit, Foe::Structure(by), from);
         }
-        for (entity, damage) in harm.wounds {
+        for (entity, damage, by) in harm.wounds {
+            let stood = self.entities[entity].health > 0;
             self.entities[entity].health -= damage;
+            if stood && self.entities[entity].health <= 0 {
+                self.give_credit(entity, by);
+            }
         }
         self.strike_structures(&harm.blows);
         self.calm_down();
         self.bury_the_dead();
         self.forget_fallen_in_sight();
         self.learn();
+    }
+
+    /// Writes down who killed somebody, for the end of a match.
+    fn give_credit(&mut self, dead: usize, by: Option<usize>) {
+        let theirs = self.units[usize::from(self.entities[dead].unit.0)].owner;
+        if let Some(by) = by.filter(|&by| self.units[by].owner != theirs) {
+            self.units[by].killed.0 += 1;
+        }
     }
 
     pub(super) fn weapon_of(&self, e: &Entity) -> Option<&Weapon> {
@@ -782,7 +795,8 @@ impl World {
             harm.strike(shelter, weapon.harm_to_walls(armour), Some(unit));
         }
         if hit && !stops {
-            harm.wounds.push((t, weapon.damage * effect / 100));
+            harm.wounds
+                .push((t, weapon.damage * effect / 100, Some(unit)));
         }
         harm.alarms.push((their_unit, unit, from));
         self.frighten(weapon, from, to, their_unit, protection, harm);
@@ -926,7 +940,7 @@ impl World {
                 // Not from where it lands: a shell that goes over a tank does
                 // not hit it from behind.
                 let damage = weapon.damage * self.harm_from(weapon, e, from).0 / 100;
-                harm.wounds.push((i, damage * left(blast.radius) / 100));
+                harm.wounds.push((i, damage * left(blast.radius) / 100, by));
             }
             let fright = weapon.suppression * left(reach) / 100;
             match rattled.iter_mut().find(|(other, _)| *other == unit) {

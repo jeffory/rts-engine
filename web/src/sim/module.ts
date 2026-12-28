@@ -390,7 +390,14 @@ export interface Report {
       killed: number;
       /** How many points it had at the start, and again after every `every_s`. */
       points: number[];
+      /** The unit that has killed the most. Null if none has killed anybody. */
+      best: { kind: string; killed: number; stands: boolean } | null;
+      /** How much there was of its main building at the worst moment, and in which tick. */
+      least_percent: number;
+      least_at: number;
     }[];
+    /** Every time that a point got another owner, in this order. */
+    taken: { tick: number; point: number; owner: number | null }[];
   };
   /** `started` counts everyone who has been on the map. */
   players: { player: number; started: number; lost: number }[];

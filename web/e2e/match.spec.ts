@@ -364,13 +364,38 @@ test("a click on the enemy's base tears it down, for those who have something fo
 
 test("whoever does nothing loses, and hears how it went", async ({ page }, info) => {
   test.setTimeout(90_000);
+  // Somebody is at a point, so that there is something to tell.
+  await withMore(page, "match-swarm", [{ player: 0, kind: "rifle_squad", at: [74, 206] }]);
   const problems = await openAt(page, "match-swarm", 1);
   const card = page.getByRole("dialog");
   for (let minute = 0; minute < 15 && !(await card.isVisible()); minute++) await step(page, 60);
-  await expect(card).toContainText("You lost the match");
+  await expect(card.getByRole("heading")).toHaveText("You lost");
   await expect(card).toContainText("Your command post has fallen");
-  await expect(card).toContainText("Enemies killed");
-  await expect(card.getByRole("img", { name: /^Points over time/ })).toBeVisible();
+  for (const name of ["Length", "Enemies killed", "Your losses", "Supplies never spent"])
+    await expect(card).toContainText(name);
+  const course = card.getByRole("img", {
+    name: /^Points over time. You had up to [1-7], they had up to [1-7]\./,
+  });
+  await expect(course).toBeVisible();
+  // What it tells is what the simulation has written down.
+  const best = await page.evaluate(async () => {
+    const report = await window.rts?.report();
+    return report?.skirmish?.sides.find(({ player }) => player === 0)?.best;
+  });
+  expect(best?.killed).toBeGreaterThan(1);
+  await expect(card).toContainText(`killed ${best?.killed} enemies`);
+  await expect(card).toContainText(/You held the Fuel dump for \d+:\d\d/);
+
+  // With the mouse on it, it says how it stood then.
+  const tip = card.getByText(/^\d+:\d\d {2}You \d, they \d$/);
+  await expect(tip).toBeHidden();
+  const box = await course.boundingBox();
+  if (!box) throw new Error("it is not on the page");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(tip).toBeVisible();
   await page.screenshot({ path: info.outputPath("lost.png") });
+  await expect(card.getByRole("button", { name: /Play again/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
   expect(problems).toEqual([]);
 });

@@ -142,7 +142,7 @@ impl World {
             weak: weak.filter(|_| hit),
         });
         if hit {
-            harm.wounds.push((t, weapon.damage * effect / 100));
+            harm.wounds.push((t, weapon.damage * effect / 100, None));
         }
         harm.stings.push((unit, id, from));
         self.frighten(weapon, muzzle.0, to, unit, protection, harm);

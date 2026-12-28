@@ -3,7 +3,7 @@
 
 use crate::TICK_RATE;
 use crate::command::PlayerId;
-use crate::world::World;
+use crate::world::{Camp, World};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::Serialize;
@@ -15,6 +15,29 @@ pub const EVERY_S: u32 = 10;
 pub struct Chronicle {
     /// For each side of the match, in their order.
     points: Vec<Vec<u8>>,
+    /// Who had each point when it was looked at last.
+    owners: Vec<Option<PlayerId>>,
+    taken: Vec<Taken>,
+    /// Of each side, how little was left of its main building, and when.
+    least: Vec<(i32, u32)>,
+}
+
+/// Another side has a point from now on.
+#[derive(Clone, Serialize)]
+pub struct Taken {
+    pub tick: u32,
+    /// Its place in the list of points.
+    pub point: usize,
+    pub owner: Option<PlayerId>,
+}
+
+/// The unit of a side that has killed the most.
+#[derive(Serialize)]
+pub struct Best {
+    pub kind: String,
+    pub killed: u32,
+    /// Whether some of it are still alive.
+    pub stands: bool,
 }
 
 /// A match in a run report.
@@ -25,6 +48,8 @@ pub struct MatchReport {
     pub winner: Option<PlayerId>,
     pub sides: Vec<SideReport>,
     pub every_s: u32,
+    /// Every time that a point was taken, in this order.
+    pub taken: Vec<Taken>,
 }
 
 #[derive(Serialize)]
@@ -40,6 +65,12 @@ pub struct SideReport {
     pub killed: u32,
     /// How many points it had at the start, and again after every `every_s`.
     pub points: Vec<u8>,
+    /// Undefined if none has killed anybody.
+    pub best: Option<Best>,
+    /// How much there was of its main building at the worst moment, in percent,
+    /// and in which tick that was.
+    pub least_percent: i32,
+    pub least_at: u32,
 }
 
 impl Chronicle {
@@ -53,6 +84,24 @@ impl Chronicle {
             let camps = now.camps().iter();
             let counts = camps.map(|camp| held(camp.player).count() as u8);
             self.points.push(counts.collect());
+        }
+        self.owners.resize(now.points().len(), None);
+        for (point, (was, p)) in self.owners.iter_mut().zip(now.points()).enumerate() {
+            if *was != p.owner {
+                *was = p.owner;
+                self.taken.push(Taken {
+                    tick: world.tick(),
+                    point,
+                    owner: p.owner,
+                });
+            }
+        }
+        self.least.resize(now.camps().len(), (100, 0));
+        for (least, camp) in self.least.iter_mut().zip(now.camps()) {
+            let left = left_of_main(world, camp);
+            if left < least.0 {
+                *least = (left, world.tick());
+            }
         }
     }
 
@@ -74,14 +123,35 @@ impl Chronicle {
             lost: lost(camp.player),
             killed: all - lost(camp.player),
             points: self.points.iter().map(|counts| counts[n]).collect(),
+            best: best_of(world, camp.player),
+            least_percent: self.least.get(n).map_or(100, |least| least.0),
+            least_at: self.least.get(n).map_or(0, |least| least.1),
         });
         Some(MatchReport {
             over: now.is_over(),
             winner: now.winner(),
             sides: sides.collect(),
             every_s: EVERY_S,
+            taken: self.taken.clone(),
         })
     }
+}
+
+/// In percent. Nothing once it has fallen.
+fn left_of_main(world: &World, camp: &Camp) -> i32 {
+    let main = world.structures().iter().find(|s| s.id == camp.main);
+    main.map_or(0, |s| world.data().structure(s.kind).percent(s.health))
+}
+
+/// The first of them, if several have killed equally many.
+fn best_of(world: &World, player: PlayerId) -> Option<Best> {
+    let mine = world.units().iter().filter(|u| u.owner == player);
+    let most = mine.rev().max_by_key(|u| u.killed.0)?;
+    (most.killed.0 > 0).then(|| Best {
+        kind: world.data().unit(most.kind).name.clone(),
+        killed: most.killed.0,
+        stands: !most.members.is_empty(),
+    })
 }
 
 #[cfg(test)]
@@ -138,6 +208,55 @@ mod tests {
         assert_eq!(theirs.points, [0; 5]);
         assert!(mine.spent > 0 && theirs.spent == 0);
         assert_eq!((mine.lost, theirs.killed), (0, 0));
+        assert!(theirs.best.is_none());
+        assert_eq!((mine.least_percent, mine.least_at), (100, 0));
+        let [taken] = &report.taken[..] else {
+            panic!("not one");
+        };
+        assert_eq!((taken.point, taken.owner), (0, Some(ME)));
+        assert!((200..=400).contains(&taken.tick), "{}", taken.tick);
+    }
+
+    #[test]
+    fn it_knows_who_has_killed_the_most_and_when_a_main_building_was_nearly_lost() {
+        let mut s = session();
+        let squad = unit(s.world(), ME, "squad");
+        let base = s.world().skirmish().unwrap().camps()[1].base.to_cm();
+        s.submit(Command {
+            tick: 0,
+            player: ME,
+            action: crate::command::Action::Move {
+                units: vec![squad],
+                to_cm: [base[0], base[1] + 1_500],
+                queue: false,
+                attack: true,
+                towards_cm: None,
+                together: false,
+            },
+        })
+        .unwrap();
+        s.run(20 * 90);
+        let sides = s.report().skirmish.unwrap().sides;
+        let [mine, theirs] = &sides[..] else {
+            panic!("not two");
+        };
+        let kills = |player| {
+            let of = s.world().units().iter().filter(move |u| u.owner == player);
+            of.map(|u| u.killed.0).sum::<u32>()
+        };
+        assert!(kills(ME) > 0);
+        assert_eq!((kills(ME), kills(THEM)), (mine.killed, theirs.killed));
+        let best = mine.best.as_ref().unwrap();
+        assert_eq!((best.kind.as_str(), best.killed), ("squad", kills(ME)));
+        assert_eq!(
+            best.stands,
+            !s.world().units()[usize::from(squad.0)].members.is_empty()
+        );
+        let main = main_of(s.world(), THEM);
+        let left = s.world().structures().iter().find(|t| t.id == main);
+        let left = left.map(|t| s.world().data().structure(t.kind).percent(t.health));
+        assert_eq!(theirs.least_percent, left.unwrap_or(0));
+        assert_eq!(theirs.least_percent < 100, theirs.least_at > 0);
     }
 
     #[test]

@@ -256,7 +256,7 @@ test("whoever plays the swarm hears about the hive, and not about a base", async
   await expect(purse(page)).toContainText("25/230");
   const card = page.getByRole("dialog");
   for (let minute = 0; minute < 25 && !(await card.isVisible()); minute++) await step(page, 60);
-  await expect(card).toContainText("You lost the match");
+  await expect(card.getByRole("heading")).toHaveText("You lost");
   await expect(card).toContainText("Your hive has fallen");
   expect(await page.evaluate(() => window.rts?.alerts().length)).toBe(0);
   expect(problems).toEqual([]);

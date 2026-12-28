@@ -867,7 +867,7 @@ mod tests {
         let hurt: Vec<UnitId> = harm
             .wounds
             .iter()
-            .map(|&(i, _)| w.entities[i].unit)
+            .map(|&(i, ..)| w.entities[i].unit)
             .collect();
         assert_eq!(hurt, alloc::vec![holders; 4]);
         assert!(w.bursts_in(id, PlayerId(1)).is_none());

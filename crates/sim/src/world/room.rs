@@ -171,7 +171,8 @@ impl World {
             weak: weak.filter(|_| hit),
         });
         if hit {
-            harm.wounds.push((t, weapon.damage * effect / 100));
+            harm.wounds
+                .push((t, weapon.damage * effect / 100, Some(unit)));
         }
         harm.frights.push((their_unit, weapon.suppression));
         harm.alarms.push((their_unit, unit, from));

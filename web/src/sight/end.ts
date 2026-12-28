@@ -1,11 +1,22 @@
 /** How a battle ended. The field can still be looked at behind it. */
 
+import { drawing, HEXAGON } from "../icons.ts";
 import { IN_MENU, keys } from "../keys.ts";
-import { describeMatchEnd, figuresOf, pointsOverTime } from "../match/report.ts";
+import { course } from "../match/course.ts";
+import {
+  courseOf,
+  type Deed,
+  deedsOf,
+  describeMatchEnd,
+  figuresOf,
+  momentsOf,
+  type Names,
+} from "../match/report.ts";
 import { PLAYER } from "../player.ts";
 import type { Report } from "../sim/module.ts";
 import { make, makeButton } from "./dom.ts";
 import { hint, hintAt } from "./key-hint.ts";
+import { building, portrait } from "./pictures.ts";
 
 /** What it says first: how it ended, and why. */
 export function describeEnd(
@@ -22,6 +33,16 @@ export function describeEnd(
 
 /** The key for another battle does nothing for so long. It also lays smoke. */
 const EARLY_MS = 1000;
+
+function told({ picture, title, words }: Deed): HTMLElement {
+  const shown =
+    picture === "point"
+      ? drawing(`<path d="${HEXAGON}"/>`, "0 0 24 24", "icon outline")
+      : "unit" in picture
+        ? portrait(picture.unit)
+        : building(picture.building);
+  return make("div", "", make("span", "who", shown), make("p", "", make("b", "", title), words));
+}
 
 export class EndPanel {
   readonly element = make("section");
@@ -73,31 +94,33 @@ export class EndPanel {
     this.#fill(outcome, describeEnd(outcome, overrun, held), figures);
   }
 
-  /** `mains` are the buildings that both stood and fell with. */
-  showMatch(
-    outcome: "won" | "lost",
-    { skirmish, tick }: Report,
-    mains: { ours: string; theirs: string },
-  ): void {
+  showMatch(outcome: "won" | "lost", { skirmish, tick }: Report, names: Names): void {
     if (!skirmish) return;
-    const figures = figuresOf(skirmish, tick, PLAYER);
-    const held = pointsOverTime(skirmish, PLAYER);
-    this.#fill(outcome, describeMatchEnd(outcome, skirmish, mains), figures, held);
+    const figures = figuresOf(outcome, skirmish, tick, PLAYER);
+    const moments = momentsOf(outcome, skirmish, PLAYER, names);
+    const deeds = deedsOf(outcome, skirmish, tick, PLAYER, names);
+    this.#fill(outcome, describeMatchEnd(outcome, skirmish, names), figures, [
+      // Of a match that was over at once there is nothing to draw.
+      ...(tick > 0 ? [course(courseOf(skirmish, PLAYER), moments, tick, names.points.length)] : []),
+      ...(deeds.length > 0 ? [make("div", "deeds", ...deeds.map(told))] : []),
+    ]);
+    this.element.classList.add("match");
   }
 
   #fill(
     outcome: "won" | "lost",
-    [words, how]: [string, string],
+    [title, how]: [string, string],
     figures: [name: string, value: string][],
-    more?: HTMLElement,
+    more: readonly HTMLElement[] = [],
   ): void {
-    const title = make("h1", "", words);
-    title.id = "outcome-title";
+    const heading = make("h1", "", title);
+    heading.id = "outcome-title";
     const rows = figures.map(([name, value]) =>
       make("div", "", make("dt", "", name), make("dd", "", value)),
     );
 
-    const again = makeButton("main", "Fight again", hintAt(IN_MENU.again));
+    const words = more.length > 0 ? "Play again" : "Fight again";
+    const again = makeButton("main", words, hintAt(IN_MENU.again));
     again.addEventListener("click", this.#use.again);
     const leave = makeButton("", "Leave", hintAt(IN_MENU.leave));
     leave.addEventListener("click", () => this.#leave());
@@ -105,10 +128,10 @@ export class EndPanel {
     look.addEventListener("click", () => this.hide());
     this.element.className = outcome;
     this.element.replaceChildren(
-      title,
+      heading,
       make("p", "", how),
       make("dl", "", ...rows),
-      ...(more ? [more] : []),
+      ...more,
       make("div", "ends", again, look, leave),
     );
     this.element.hidden = false;

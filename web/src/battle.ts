@@ -1,6 +1,7 @@
 /** Starts battles, says how they stand, and shows how they ended. */
 
 import { GAME_DATA, scenarioText } from "./content.ts";
+import type { Names } from "./match/report.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import { make, show } from "./sight/dom.ts";
@@ -139,29 +140,34 @@ export class Battle {
     return sum;
   }
 
-  /** What kind of building each side lives by. */
-  get #mains(): { ours: string; theirs: string } {
+  /** What kind of building each side lives by, and what the points are called. */
+  get #names(): Names {
     const { skirmish, structures = [] } = this.#sim.info ?? {};
     const main = (ours: boolean) => {
       const side = skirmish?.sides.find(({ player }) => (player === PLAYER) === ours);
       return structures[side?.main ?? -1]?.name ?? "base";
     };
-    return { ours: main(true), theirs: main(false) };
+    const points = skirmish?.points.map(({ name }) => name) ?? [];
+    return { ours: main(true), theirs: main(false), points };
   }
 
   /** Call once per drawn frame. */
   frame(now: number): void {
     const passed = now - this.#before;
     this.#before = now;
-    if (this.#card && !this.#sim.pace.paused && !this.#view.falls(Object.values(this.#mains))) {
+    if (
+      this.#card &&
+      !this.#sim.pace.paused &&
+      !this.#view.falls([this.#names.ours, this.#names.theirs])
+    ) {
       this.#card.left_ms -= passed;
       if (this.#card.left_ms <= 0) this.#showCard();
     }
     if (!this.begun || this.#over) return;
     const outcome = this.#sim.playback.newest?.ledger?.outcome;
     if (outcome) {
-      const mains = this.#mains;
-      void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report, mains));
+      const names = this.#names;
+      void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report, names));
       return;
     }
     if (now < this.#next || !this.#sim.info?.hold) return;

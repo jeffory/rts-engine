@@ -594,32 +594,165 @@
   color: var(--red);
 }
 
-/* How many points each had, on the card at the end */
-.points-held {
-  display: grid;
-  gap: 0.4rem;
-  width: min(36rem, 90%);
-  margin-top: 1.4rem;
-  text-align: center;
+/* How a match ended, which has more to say than other battles */
+#outcome.match {
+  inset: 9% 14rem auto;
+  padding: 1.6rem 0 1.8rem;
 }
-.points-held svg {
+#outcome.match > p {
+  margin: 0.4rem 0 1.1rem;
+}
+#outcome.match dl div {
+  padding: 0.7rem 1.6rem 0;
+}
+#outcome.match .ends {
+  margin-top: 1.3rem;
+}
+.course {
+  position: relative;
+  width: 58rem;
+  max-width: 100%;
+  margin-top: 2.5rem;
+  padding-left: 4.4rem;
+}
+.plot {
+  position: relative;
+  height: 7.4rem;
+  pointer-events: auto;
+}
+.plot svg {
   display: block;
   width: 100%;
-  height: 4.5rem;
+  height: 100%;
+  overflow: visible;
 }
-.points-held path {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 2.5;
+.plot path {
   vector-effect: non-scaling-stroke;
 }
-.points-held path.theirs {
-  stroke: var(--red);
+.plot .grid {
+  stroke: rgb(246 241 226 / 0.16);
+  stroke-width: 1;
 }
-.points-held .ours {
+.plot .axis {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.plot .minute {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.plot .ours {
+  fill: var(--line);
+  opacity: 0.88;
+}
+.plot .theirs {
+  fill: var(--red);
+  opacity: 0.88;
+}
+.course .whose {
+  position: absolute;
+  left: 0;
+  width: 3.6rem;
   font-weight: 700;
+  line-height: 1.1;
 }
-.points-held .theirs {
+.course .up {
+  top: 0.6rem;
+}
+.course .down {
+  top: 4.4rem;
   color: var(--red);
+}
+.moment {
+  position: absolute;
+  top: -1.3rem;
+  height: calc(50% + 1.3rem);
+  padding-left: 0.4rem;
+  border-left: 1.5px solid;
+  line-height: 1;
+  white-space: nowrap;
+}
+.moment.left {
+  padding: 0 0.4rem 0 0;
+  border: 0;
+  border-right: 1.5px solid;
+  translate: -100% 0;
+}
+.minutes {
+  position: relative;
+  height: 1.2rem;
+}
+.minutes span {
+  position: absolute;
+  top: 0.15rem;
+  color: #cfcab9;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.cross {
+  position: absolute;
+  inset: -0.2rem auto -0.2rem 0;
+  border-left: 1.5px solid var(--amber);
+}
+.tip {
+  position: absolute;
+  bottom: -1.9rem;
+  z-index: 1;
+  padding: 0.2rem 0.6rem;
+  translate: -50% 0;
+  background: rgb(var(--glass) / 0.95);
   font-weight: 700;
+  white-space: pre;
+}
+.deeds {
+  display: flex;
+  justify-content: center;
+  gap: 1.4rem;
+  width: 62rem;
+  max-width: 100%;
+  margin-top: 1.1rem;
+}
+.deeds > div {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  flex: 0 1 calc((100% - 2.8rem) / 3);
+  gap: 0.6rem;
+  align-items: start;
+}
+.deeds .who {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  height: 5rem;
+  border-bottom: 2px solid;
+}
+/* Of people it shows the head and the shoulders. */
+.deeds .bust {
+  flex: none;
+  align-self: flex-start;
+  height: 7.2rem;
+}
+.deeds .low {
+  align-self: flex-end;
+  height: 5rem;
+}
+.deeds .who > img:not(.bust) {
+  max-width: 100%;
+  max-height: 100%;
+}
+.deeds .who > .icon {
+  height: 3.4rem;
+  margin-bottom: 0.6rem;
+}
+.deeds p {
+  line-height: 1.2;
+}
+.deeds b {
+  display: block;
+}
+@media (max-width: 1700px) {
+  .deeds {
+    width: 56rem;
+  }
 }

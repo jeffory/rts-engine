@@ -2441,7 +2441,7 @@ The project owner chose it from a mock-up in the browser, which had three versio
 
 **Supplies stand right above the map.** The points are on the map and what they bring is above it, so one look is enough. The alerts moved up to make room, and nothing moves in battles without supplies. The other versions were a place in the upper left corner, which is far from the map, and a scale in the middle with all prices on it, which took much of the view.
 
-**What is spent falls out of the sum, and what comes back rises into it.** For two seconds the change stands beside the sum. The simulation says for that how much has been paid so far (snapshot version 28). The page only sees whole supplies, and what comes in between two looks would have made some changes one too small. Nothing about the battle itself is new, so all hashes stay the same.
+**What is spent falls out of the sum, and what comes back rises into it.** For two seconds the change stands beside the sum. Several orders in a row are told as one sum, because their prices were written over each other. The simulation says for that how much has been paid so far (snapshot version 28). The page only sees whole supplies, and what comes in between two looks would have made some changes one too small. Nothing about the battle itself is new, so all hashes stay the same.
 
 **Whoever wants too much reads there what is missing,** "135 short, in 0:45", on the plate of whatever is in danger. It comes for units, for buildings in the row and for a place that is clicked, with the sound for a refusal. The buttons say when it can be paid as well, but whoever uses the keys does not look at them.
 
@@ -2451,7 +2451,7 @@ The project owner chose it from a mock-up in the browser, which had three versio
 
 **The ring says it as well,** for whoever looks at the ground: unbroken if it is ours, with teeth if it is theirs, and dashes if it is nobody's. While somebody takes it, that much of it has their pattern. While two fight over it, six parts change between them.
 
-**The name comes when somebody asks for it.** It is there with the mouse in the ring, and for all points while H is held, as for units. Seven names and incomes all the time covered a good part of the field. What happens there is always written, "Ours in 6 s".
+**The name comes when somebody asks for it.** It is there with the mouse in the ring, and for all points while H is held, as for units. Seven names and incomes all the time covered a good part of the field. What happens there is always written, "Ours in 6 s". The words stand above the sign and not below it, where they covered whoever stood on the point.
 
 **Alerts about points say what to do.** "Losing the East quarry / Send somebody" and "Old pumps are lost / −90 a minute". They stand above the supplies like all the others, and C leads there. The names come from the scenario and may be in the singular or the plural, so the words are put together by a small function that has tests for all seven.
 
@@ -2466,6 +2466,14 @@ The project owner chose it from a mock-up in the browser, which had three versio
 **Several buildings have one place each instead of a queue.** It shows whom that one trains and how many wait there, and a click chooses only this one. Six nests fit in one line.
 
 **What is too expensive fills up.** Its sign is bright from below for as much as there are supplies, with "in 0:23" beside the red price. The row of buildings to put up looks the same now. A full queue and a full army are no question of supplies, so the price goes, and "Queue full" or "Army full" stands there.
+
+**The end shows how a match went.** Points over time are two areas on one line of time, ours upwards and theirs downwards, so its shape says who was ahead and when that changed. With two lines, as before, one covered the other whenever both had equally many. Up to two moments are written on it, when it turned round and what it was like before that. With the mouse on it, it says how many points both had then.
+
+**Up to three things are told below it, and only things that have happened:** the unit that has killed the most, how close it was for the main building that still stands, and the point that was held the longest. If there are fewer, a point that has changed hands again and again takes the place. A match in which nothing of it is worth telling has no such row. The mock-up had more of them, such as the metres that were dug and who was the last one standing. The simulation does not count those, and each would need a count of its own.
+
+**The simulation counts kills for each unit, and does nothing with them.** Every wound knows which unit it comes from. Mines, nests and the hive are no units, so what they kill is nobody's. The number is left out of the state, as all that follows from it is a sentence, so all hashes stay the same. The report also has the time of every change of a point, and how little was left of each main building.
+
+**What the fog hid stays hidden, but for one number.** The best unit is only the player's own. Whoever lost reads how much was left of the enemy's main building at the worst moment. It is over then, and to know that it was close is worth more than the secret.
 
 ### The swarm for a player
 
