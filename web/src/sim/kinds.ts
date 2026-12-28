@@ -8,13 +8,14 @@ export function selectable<Kind extends Pick<UnitKind, "companion">>(kinds: read
 
 type Battle = Pick<BattleInfo, "unit_kinds"> & { skirmish: { sides: MatchSide[] } | null };
 
-const isOurs = ({ computer }: MatchSide): boolean => !computer;
+const oursIn = (sides: readonly MatchSide[]): MatchSide | undefined =>
+  sides.find(({ computer }) => !computer);
 const trainedBy = (sides: readonly MatchSide[]): Set<number> =>
   new Set(sides.flatMap(({ trains }) => trains.flatMap(({ units }) => units.map((u) => u.unit))));
 
 /** All that the player can have in this battle. */
 export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
-  const ours = skirmish?.sides.find(isOurs);
+  const ours = oursIn(skirmish?.sides ?? []);
   if (!ours) return unit_kinds.filter(({ used_up }) => !used_up);
   const trained = trainedBy([ours]);
   return unit_kinds.filter((_, kind) => trained.has(kind));
@@ -25,7 +26,8 @@ export function metIn({ unit_kinds, skirmish }: Battle) {
   if (!skirmish) {
     return { unit: (kind: number) => !unit_kinds[kind]?.used_up, structure: () => true };
   }
-  const others = skirmish.sides.filter((side) => !isOurs(side));
+  const ours = oursIn(skirmish.sides);
+  const others = skirmish.sides.filter((side) => side !== ours);
   const trained = trainedBy(others);
   const built = new Set(others.flatMap(({ builds }) => builds.map((b) => b.structure)));
   return {

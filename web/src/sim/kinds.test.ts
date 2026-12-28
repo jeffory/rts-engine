@@ -30,6 +30,13 @@ test("in a match, the player meets only what the others can have", () => {
   expect([3, 4, 5].map(met.structure)).toEqual([false, true, true]);
 });
 
+test("somebody else is met even if no computer plays for them", () => {
+  const sides = [side(0, [0]), { ...side(1, [1]), computer: false }];
+  const met = metIn({ unit_kinds, skirmish: { sides } });
+  expect([0, 1, 2].map(met.unit)).toEqual([false, true, false]);
+  expect([3, 4].map(met.structure)).toEqual([false, true]);
+});
+
 test("in other battles the player may meet all but those who turn into a building", () => {
   const met = metIn({ unit_kinds, skirmish: null });
   expect([0, 1, 2].map(met.unit)).toEqual([true, false, true]);
