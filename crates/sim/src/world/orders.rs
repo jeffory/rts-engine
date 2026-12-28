@@ -15,6 +15,7 @@ use crate::structure::StructureKindId;
 use crate::trench::percent_dug;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
+use core::cmp::Reverse;
 
 /// Space between units of a group, on top of their own size.
 const UNIT_GAP_CM: i32 = 150;
@@ -107,7 +108,7 @@ impl World {
     }
 
     /// Each unit's place in a group that is sent somewhere, by unit index. `at`
-    /// says where each of them comes from.
+    /// says where each of them comes from. Whoever leads gets one in the first row.
     pub(super) fn formation(
         &self,
         units: &[usize],
@@ -122,7 +123,8 @@ impl World {
             .iter()
             .map(|&i| ((at(i) - from).dot(ahead), i))
             .collect();
-        sorted.sort_by_key(|&(forward, i)| (core::cmp::Reverse(forward), i));
+        let leads = |i: usize| self.data.unit(self.units[i].kind).leads.0;
+        sorted.sort_by_key(|&(forward, i)| (Reverse(leads(i)), Reverse(forward), i));
 
         let columns = match facing {
             Some(_) => abreast(units.len(), MOST_ABREAST),

@@ -171,6 +171,10 @@ struct UnitDef {
     /// comes back to its place. The others stay where they are.
     #[serde(default)]
     answers_fire: Option<AnswersDef>,
+    /// How far ahead of the others it walks when they are sent somewhere
+    /// together.
+    #[serde(default)]
+    leads_cm: i32,
     /// Of one member.
     #[serde(default = "a_hundred")]
     health: i32,
@@ -288,6 +292,7 @@ pub struct UnitKind {
     /// Zero if it does not charge.
     pub charge: Fx,
     pub answers: Unhashed<Option<AnswersKind>>,
+    pub leads: Unhashed<Fx>,
     pub health: i32,
     pub armour: Armour,
     pub eyes_cm: i32,
@@ -430,6 +435,9 @@ impl GameData {
             if !(0..=10_000).contains(&def.goes_on_cm) {
                 return Err(format!("unit data: {name}: goes_on_cm must be 0 to 10000"));
             }
+            if !(0..=3_000).contains(&def.leads_cm) {
+                return Err(format!("unit data: {name}: leads_cm must be 0 to 3000"));
+            }
             if positive.iter().any(|&v| v <= 0) || def.speed_cm_s > fastest * 6 / 5 {
                 return Err(format!(
                     "unit data: {name}: members and sizes must be positive, and speed_cm_s at most {}",
@@ -529,6 +537,7 @@ impl GameData {
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
                 charge,
                 answers: Unhashed(answers),
+                leads: Unhashed(Fx::from_cm(def.leads_cm)),
                 health: def.health,
                 armour,
                 eyes_cm: def.eyes_cm,
@@ -809,6 +818,20 @@ mod tests {
         for (charges, goes) in [(0, 8_000), (2_000, 1_900), (2_000, 20_001)] {
             let bad = with(charges, goes).unwrap_err();
             assert!(bad.contains("a: answers_fire"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn any_kind_can_lead_and_battles_without_it_stay_as_they_were() {
+        let without = with_unit(r#""members":1,"movement":"foot""#).unwrap();
+        assert_eq!(without.unit(0).leads.0, Fx::ZERO);
+        let leads =
+            |cm: i32| with_unit(&format!(r#""members":1,"movement":"foot","leads_cm":{cm}"#));
+        let data = leads(900).unwrap();
+        assert_eq!(data.unit(0).leads.0, Fx::from_int(9));
+        assert_eq!(state_hash(without.unit(0)), state_hash(data.unit(0)));
+        for bad in [-1, 3_001] {
+            assert!(leads(bad).unwrap_err().contains("leads_cm"), "{bad}");
         }
     }
 

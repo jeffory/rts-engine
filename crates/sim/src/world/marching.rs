@@ -159,9 +159,11 @@ impl World {
         }
     }
 
-    /// How far a unit still has to go to its places, on average.
+    /// How far a unit still has to go to its places, on average. Whoever leads
+    /// counts as further back, so that the others let it get ahead.
     fn left_to_go(&self, unit: &Unit) -> Fx {
         let count = Fx::from_int(unit.members.len() as i32);
+        let leads = self.data.unit(unit.kind).leads.0;
         let members = unit
             .members
             .iter()
@@ -171,7 +173,7 @@ impl World {
             let way = self.way_from(unit, e.pos, goal);
             Some(way.unwrap_or((goal - e.pos).length()) / count)
         });
-        left.fold(Fx::ZERO, |sum, left| sum + left)
+        left.fold(leads, |sum, left| sum + left)
     }
 
     /// How far it is from some point to a place at the end of a unit's route.
@@ -331,6 +333,32 @@ mod tests {
         together(&mut w, &units, SOUTH);
         let ticks = arrivals(&mut w, &units, 700);
         assert!(spread(&ticks) <= 40, "{ticks:?}");
+    }
+
+    #[test]
+    fn whoever_leads_gets_ahead_of_the_others_and_no_further() {
+        for behind in [0, 1_200] {
+            let tank = r#""tank": { "leads_cm": 900,"#;
+            let data = DATA.replacen(r#""tank": {"#, tank, 1);
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = World::new(data, Terrain::flat(256), 1);
+            w.declare_truce();
+            let mut units = row(&mut w, &["beasts", "beasts", "squad"], 4_000);
+            units.push(spawn(&mut w, 0, "tank", [7_600, 4_000 - behind]));
+            together(&mut w, &units, [6_400, 22_000]);
+            let ahead = |w: &World| {
+                let others = units[..3].iter().map(|&u| at(w, u).z).max().unwrap();
+                (at(w, units[3]).z - others).to_cm()
+            };
+            run(&mut w, 400);
+            for _ in 0..300 {
+                w.step();
+                let ahead = ahead(&w);
+                assert!((400..1_100).contains(&ahead), "{ahead} at {}", w.tick());
+            }
+            let ticks = arrivals(&mut w, &units, 600);
+            assert!(spread(&ticks) <= 60, "{ticks:?}");
+        }
     }
 
     #[test]
