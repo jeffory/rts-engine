@@ -35,6 +35,10 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
     "They fire there until they get another order, whether they see anybody there or not.",
 };
 
+/** The same for those who would otherwise go for whoever shoots at them. */
+const HOLDS =
+  "Until their next order they no longer go for whoever shoots from afar, only for those who come close.";
+
 export function orderCard(name: OrderName, able: boolean, known: Known): HTMLElement {
   // With nothing to choose from, the order is about that one building.
   const kinds = ownKinds(known);
@@ -54,6 +58,9 @@ export function orderCard(name: OrderName, able: boolean, known: Known): HTMLEle
     make("h3", "", key, order?.words ?? ""),
     make("p", "about", ABOUT[name]()),
   );
+  if (name === "stop" && kinds.some(({ answers_fire }) => answers_fire)) {
+    card.append(make("p", "about", HOLDS));
+  }
   if (!able) card.append(make("p", "unable", whoCan(kinds.filter(order?.able ?? Boolean))));
   return card;
 }

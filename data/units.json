@@ -232,7 +232,7 @@
     ]
   },
   "carver_pack": {
-    "about": "Runs at the nearest enemy and cuts down whoever it reaches.",
+    "about": "Runs at whoever comes close or shoots at it, and cuts down whoever it reaches.",
     "members": 12,
     "movement": "scuttle",
     "speed_cm_s": 780,
@@ -245,6 +245,7 @@
     "armour": 0,
     "eyes_cm": 110,
     "charges_cm": 2600,
+    "answers_fire": { "hears_cm": 3000, "goes_cm": 8000, "most": 3 },
     "falls_back": false,
     "weapons": [
       [

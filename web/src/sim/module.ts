@@ -168,6 +168,8 @@ export interface UnitKind {
   used_up: boolean;
   /** Whether it obeys an order to fall back. */
   falls_back: boolean;
+  /** Without orders it goes for whoever shoots at it or near it, unless it was told to stop. */
+  answers_fire: boolean;
   /** Whether it can repair vehicles. */
   repairs: boolean;
   /** Whether it is a vehicle. */

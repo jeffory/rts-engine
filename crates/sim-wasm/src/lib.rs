@@ -389,6 +389,7 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "steers": unit.steers,
         "used_up": unit.is_used_up(),
         "falls_back": unit.falls_back.0,
+        "answers_fire": unit.answers.0.is_some(),
         "can_garrison": unit.can_garrison,
         "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),
         "smoke": unit.smoke.0.is_some(),

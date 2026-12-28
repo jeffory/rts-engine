@@ -2436,6 +2436,40 @@ This is a first version to play with. Its look is chosen separately, so everythi
 
 **It is all of them on the map, and not only those in view as with units.** Nests stand beside points far from each other, and hardly ever are two of them in view. Where new units go is set for all of them with one click, which is how a swarm gathers. Whoever wants only one nest clicks on it, on the field or in the row of chosen ones.
 
+### Packs that go for whoever shoots
+
+**A pack without orders goes for whoever shoots at it, and comes back.** It used to run only at enemies within 26 metres. A rifle reaches 50 and a machine gun 65, so packs beside a nest stood there and were shot one after the other, unless the player saw it in time. Now they also go when a unit or a building of their side within 30 metres of them is shot at. This is a property of a kind of unit (`answers_fire` in `units.json`, rules in `crates/sim/src/world/sally.rs`), and only the carver pack has it. Whoever has a gun answers fire from where they are, so soldiers do not need it.
+
+**They go only for somebody whom their side sees and whom they can hurt from there.** A mortar that nobody sees fires on, and they stand still under its shells. To run where the shells come from would tell the player what the fog hides. Against a scout car blades do all their damage. Against a tank they do nothing in front or at the side, so nobody runs at one, unless it has its back to them. Whoever is within 26 metres is still attacked in any case. If no way leads to the enemy, they stay as well.
+
+**They go no further than 80 metres from their place.** That is a little more than any gun reaches that needs to see its target. An enemy who gets further away is given up, and they go home. The place is remembered until they are back there, so somebody who comes again and again always starts from the same 80 metres. If they had to turn round because their way was too long, they do not listen to anybody before they are home.
+
+**Three packs at most come to help against the same enemy.** Those who are shot at themselves always go. Otherwise one scout car would draw a whole army 80 metres out of its base. If there are more enemies, the next packs go for the next ones.
+
+**An order comes first, at once.** It replaces what they do by themselves, also with Shift, since nobody gave them the order that they have. Then their old place is forgotten. Units that move, guard, patrol, attack or tear something down only do what they did before.
+
+**Stop means that they hold their place.** Until their next order they run only at those who come within 26 metres of it, and go back. No new button is needed for that: Stop already said that they stay where they are, and its card now says this too. Whoever is to stay close to something guards it, which holds them within 20 metres as before.
+
+**It also goes for those who stand on a point.** It stays with their side when they leave, and they come back. The computer knows about it: a pack that takes a point and goes for somebody is not replaced by the next one, and one that is part of an attack is sent on and does not go home. Otherwise it would have turned round halfway to the enemy.
+
+**They give themselves an ordinary attack-move.** So they find their way, fight whoever they meet and show their route like all others, and the page needed nothing new. To make them charge over 80 metres was the other idea. Whoever charges looks at everybody around them in every tick, and runs straight at them.
+
+**What it is worth.** One unit of the Regulars opens fire on packs without orders. These are 20 battles each, 40 seconds long, and before, not one enemy fell in any of them:
+
+| Who shoots, and from where | 1 pack, before and now | 2 packs | 3 packs |
+| --- | --- | --- | --- |
+| Rifle squad, 45 m: creatures lost | 100%, 100% | 95%, 66% | 66%, 38% |
+| Machine gun squad, 45 m | 100%, 42% | 99%, 21% | 77%, 13% |
+| Machine gun squad, 60 m | 100%, 64% | 71%, 29% | 48%, 19% |
+| Scout car, 45 m | 78%, 23% | 40%, 10% | 27%, 6% |
+
+Now nearly all of these enemies are dead at the end, but not the rifle squad that shoots at a single pack. That one does not get there. It would die in its place as well.
+
+**It costs next to nothing.** Nobody looks for attackers. The shots of a tick are known anyway, and only units that have the property and nothing to do are compared with them. With 400 people, half of them packs under fire, a tick takes 0.27 ms on average instead of 0.26 if nobody may go. When all 17 packs set off, the longest tick is 1.7 ms instead of 0.9. In `big-battle` the longest is 7.5 ms, with and without this.
+
+- All 68 scenarios have the same hashes as before with the old data. With the new data only `match-swarm` and `match-regulars` have others. In all other battles the packs always have an order, so `hold-the-gap` and `gap-held` are what they were.
+- Around a long obstacle they may run up to 80 metres and turn back without having got at anybody.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

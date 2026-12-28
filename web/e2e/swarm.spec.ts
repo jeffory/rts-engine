@@ -187,6 +187,49 @@ test("whoever plays the swarm hears about the hive, and not about a base", async
   expect(problems).toEqual([]);
 });
 
+test("packs go for whoever shoots from afar and come back, and Stop says how to keep them there", async ({
+  page,
+}, info) => {
+  const [x, z] = [94, 196];
+  const packs = [-9, 0, 9].map((east) => ({
+    ...{ player: 0, kind: "carver_pack" },
+    at_cm: [(x + east) * 100, z * 100],
+  }));
+  const squads = [
+    { player: 1, kind: "rifle_squad", at_cm: [x * 100, 15_500] },
+    { player: 1, kind: "rifle_squad", at_cm: [22_000, 3_000] },
+  ];
+  await changed(page, [
+    ['"units": []', `"units": ${JSON.stringify([...packs, ...squads])}`],
+    [', "computer": true', ""],
+  ]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 94, z: 180 }));
+  const near = async (metres: number) => {
+    const all = await page.evaluate(() => window.rts?.state().entities ?? []);
+    const beside = (e: (typeof all)[number]) => Math.hypot((e.x ?? 0) - x, (e.z ?? 0) - z) < metres;
+    return all.filter((e) => e.kind === "carver_pack" && e.owner === 0 && beside(e));
+  };
+  const ours = [...new Set((await near(20)).map((e) => e.unit ?? -1))];
+  await select(page, ours);
+  const count = async (metres: number) =>
+    (await near(metres)).filter((e) => ours.includes(e.unit ?? -1)).length;
+  const until = async (so: () => Promise<boolean>) => {
+    for (let i = 0; i < 120 && !(await so()); i++) await step(page, 0.25);
+    expect(await so()).toBe(true);
+  };
+  await until(async () => (await count(30)) < (await count(100)) / 2);
+  await page.screenshot({ path: info.outputPath("goes.png") });
+  await until(async () => (await count(18)) === (await count(100)));
+  expect(await count(18)).toBeGreaterThan(6);
+  await page.screenshot({ path: info.outputPath("back.png") });
+
+  await orders(page).filter({ hasText: "Stop" }).hover();
+  await expect(page.locator(".order-card")).toContainText("no longer go for whoever shoots");
+  await page.screenshot({ path: info.outputPath("stop.png") });
+  expect(problems).toEqual([]);
+});
+
 test("losses in many places are one line, and a nest that is attacked keeps its own", async ({
   page,
 }, info) => {
