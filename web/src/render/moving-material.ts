@@ -1,4 +1,4 @@
-/** How the buildings of the swarm are painted. Bones move their parts, as in units. */
+/** How buildings with parts that move are painted. Bones move them, as in units. */
 
 import * as THREE from "three";
 import { NUMBERS_PER_BONE } from "./joints.ts";
@@ -7,25 +7,30 @@ import { bendByBones, type Skeletons } from "./unit-material.ts";
 /**
  * The model's own texture, with the colour of its owner where `tint` says so.
  * After the bones of each copy come numbers for how light each of them is.
+ * `backs` is how light the backs of its surfaces are: those of the first bone,
+ * and all others.
  */
-export function broodMaterial(
+export function movingMaterial(
   map: THREE.Texture | null,
   skeletons: Skeletons,
   bones: number,
+  backs: readonly [first: number, others: number],
 ): THREE.Material {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0 });
-  // One sees into broken ribs and open pods.
+  // One sees into what is open or broken.
   material.side = THREE.DoubleSide;
   material.shadowSide = THREE.BackSide;
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, true);
     shader.uniforms.lightFrom = { value: bones * NUMBERS_PER_BONE };
+    shader.uniforms.backs = { value: new THREE.Vector2(...backs) };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
         attribute vec3 tint;
         uniform int lightFrom;
+        uniform vec2 backs;
         varying vec4 vTint; varying float vInside;`,
       )
       .replace(
@@ -35,8 +40,7 @@ export function broodMaterial(
         ivec2 place = ivec2((gl_InstanceID % row) * int(boneLayout.x) * 3 + number / 4,
           gl_InstanceID / row);
         vTint = vec4(tint, texelFetch(bones, place, 0)[number % 4]);
-        // The teeth of a bed are so thin that one sees their backs.
-        vInside = boneIds.x < 0.5 ? 0.45 : 0.0;`,
+        vInside = boneIds.x < 0.5 ? backs.x : backs.y;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec4 vTint; varying float vInside;")
@@ -59,13 +63,13 @@ export function broodMaterial(
         reflectedLight.indirectSpecular *= shines;`,
       );
   };
-  material.customProgramCacheKey = () => "brood";
+  material.customProgramCacheKey = () => "moving building";
   return material;
 }
 
-export function broodShadow(skeletons: Skeletons): THREE.Material {
+export function movingShadow(skeletons: Skeletons): THREE.Material {
   const material = new THREE.MeshDepthMaterial();
   material.onBeforeCompile = (shader) => bendByBones(shader, skeletons, false);
-  material.customProgramCacheKey = () => "shadow of brood";
+  material.customProgramCacheKey = () => "shadow of a moving building";
   return material;
 }

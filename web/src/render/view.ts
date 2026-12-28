@@ -10,7 +10,7 @@ import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
-import { BroodView } from "./brood-view.ts";
+import { isBrood } from "./brood-model.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
 import { CommandView } from "./command-view.ts";
 import { DangerMarks } from "./danger.ts";
@@ -21,6 +21,7 @@ import { GunView } from "./gun-view.ts";
 import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
+import { MovingBuildings } from "./moving-buildings.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { PointMarks } from "./point-marks.ts";
 import { RefugeMarks } from "./refuge-marks.ts";
@@ -53,7 +54,7 @@ export class View {
   readonly mines: MineView;
   readonly structures: StructureView;
   /** Those of the swarm. */
-  readonly brood: BroodView;
+  readonly moving: MovingBuildings;
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
   readonly things: ThingsView;
@@ -140,16 +141,18 @@ export class View {
     this.guns = new GunView(this.ground, player);
     const { wood, soil, rooms, seen } = this.terrain;
     this.things = new ThingsView(seen);
-    this.brood = new BroodView(this.ground, soil, seen);
+    this.moving = new MovingBuildings(this.ground, soil, seen);
     this.mines = new MineView(this.ground, wood);
     this.thrown = new ThrownThings(seen);
     this.structures = new StructureView(
-      ...([this.ground, structures, wood, soil, this.things, rooms, this.brood] as const),
+      ...([this.ground, structures, wood, soil, this.things, rooms, this.moving] as const),
     );
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
     this.units.emergesAt = (x, z, tall) => {
-      if (!this.brood.trainsAt(x, z, player)) return false;
+      const from = this.moving.arrived(x, z, player);
+      // Only the swarm comes out of the earth.
+      if (!from || !isBrood(from)) return false;
       this.effects.dig(x, z, tall);
       return true;
     };
@@ -160,7 +163,7 @@ export class View {
       this.terrain.rebuilt,
       this.units.object,
       this.structures.object,
-      this.brood.object,
+      this.moving.object,
       this.things.object,
       this.thrown.object,
       this.trenches.object,
@@ -282,7 +285,7 @@ export class View {
 
   /** Whether a building of one of these kinds is coming down where one can see it. */
   falls(kinds: readonly string[]): boolean {
-    return this.brood.falling.some(({ kind, x, z }) => kinds.includes(kind) && this.sees(x, z));
+    return this.moving.falling.some(({ kind, x, z }) => kinds.includes(kind) && this.sees(x, z));
   }
 
   /** Everyone as they appear on the page now, for selecting. */
@@ -333,7 +336,7 @@ export class View {
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
-    this.brood.advance(elapsed, this.#lens);
+    this.moving.advance(elapsed, this.#lens);
     this.indoors.update(frame, events, elapsed);
     this.#beginThrows(events, frame);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);

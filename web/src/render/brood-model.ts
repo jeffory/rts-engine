@@ -7,7 +7,12 @@
 import * as THREE from "three";
 import { hash } from "../terrain/noise.ts";
 import { broken } from "./brood-break.ts";
+import type { Plan, Stage } from "./building-life.ts";
+import { about, Joined, type Look, write } from "./building-mesh.ts";
+import type { Work } from "./building-work.ts";
 import { NUMBERS_PER_BONE, step } from "./joints.ts";
+import type { Ground, Lie, MovingModel, Shapes, Spot } from "./moving-model.ts";
+import { Relief } from "./relief.ts";
 
 export type BroodKind = "hive" | "nest";
 export const isBrood = (name: string): name is BroodKind => name in LAYOUTS;
@@ -130,26 +135,6 @@ export interface Part {
   drop: THREE.Vector3;
 }
 
-/** How far a building is with everything that happens to it, from 0 to 1. */
-export interface Stage {
-  grown: number;
-  ruined: number;
-  /** For each part, how far it has grown again, and how far it has fallen. */
-  sprout: Float32Array;
-  down: Float32Array;
-}
-
-/** The ground below a building: a height in its middle, and how it rises along x and z. */
-export interface Lie {
-  high: number;
-  x: number;
-  z: number;
-}
-export interface Spot {
-  x: number;
-  z: number;
-  heading: number;
-}
 const ORIGIN: Spot = { x: 0, z: 0, heading: 0 };
 /** Nothing is lifted further than this because of a bump. */
 const MOST_LIFT_M = 0.45;
@@ -164,16 +149,18 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** How a pod looks when it has burst. */
 const FLAT = new THREE.Vector3(1.34, 0.2, 1.18);
 
-type Shapes = (name: string) => THREE.BufferGeometry | undefined;
+/** How long a pod takes to grow again. */
+const SPROUT_SECONDS = 5;
 
-export class BroodModel {
+export class BroodModel implements MovingModel {
   readonly geometry: THREE.BufferGeometry;
   /** The first one carries the base. */
   readonly bones: number;
   readonly parts: readonly Part[];
   readonly rim: number;
-  /** After the bones come numbers for how light each is, in as many places. */
   readonly places: number;
+  readonly plan: Plan;
+  readonly earth = this;
   readonly #layout: Layout;
 
   constructor(kind: BroodKind, shapeOf: Shapes) {
@@ -210,6 +197,9 @@ export class BroodModel {
     this.bones = bones;
     this.places = bones + Math.ceil(bones / NUMBERS_PER_BONE);
     this.geometry = mesh.finish();
+    // How far it has grown is up to `pose`.
+    const parts = this.parts.map(() => ({ starts: 0 }));
+    this.plan = { parts, sprout_s: SPROUT_SECONDS, apart_s: 0.17, ruin_s: 2.6 };
   }
 
   #put(
@@ -266,8 +256,12 @@ export class BroodModel {
     return { ...part, bones: [bone, bone + 1], pivot, ...top.rest(points, pivot, up, way) };
   }
 
-  /** Writes the bones of one copy. `seconds` are those of the battle, for its breath. */
-  pose(out: Float32Array, { grown, ruined, sprout, down }: Stage, seconds: number, at = 0): void {
+  pose(
+    out: Float32Array,
+    { grown, ruined, sprout, down }: Stage,
+    { seconds }: Pick<Work, "seconds">,
+    at = 0,
+  ): void {
     const { spreads, deep, lasts, settles, base } = this.#layout;
     const light = (bone: number, much: number) => {
       out[at + this.bones * NUMBERS_PER_BONE + bone] = much;
@@ -336,7 +330,7 @@ export class BroodModel {
   }
 
   /** How it lies on uneven ground: along the slope, and nowhere below a bump. */
-  lieOn(ground: (x: number, z: number) => number, spot = ORIGIN): Lie {
+  lieOn(ground: Ground, spot = ORIGIN): Lie {
     const [sin, cos] = [Math.sin(spot.heading), Math.cos(spot.heading)];
     const heights: [x: number, z: number, high: number][] = [];
     for (const share of [0, 0.3, 0.55, 0.8, 1]) {
@@ -362,8 +356,7 @@ export class BroodModel {
     return { ...lie, high: lie.high + Math.min(MOST_LIFT_M, bump) };
   }
 
-  /** Earth for `drape`, with nothing in it yet. */
-  skirt(): { geometry: THREE.BufferGeometry } {
+  skirt(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     const count = SPOKES * SKIRT.length;
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * count), 3));
@@ -380,15 +373,14 @@ export class BroodModel {
       }
     }
     geometry.setIndex(faces);
-    return { geometry };
+    return geometry;
   }
 
-  /** Lays the earth around it, from its edge down to the real ground. */
   drape(
     geometry: THREE.BufferGeometry,
     grown: number,
     lie: Lie,
-    ground: (x: number, z: number) => number,
+    ground: Ground,
     spot = ORIGIN,
   ): void {
     const { spreads, heap } = this.#layout;
@@ -419,7 +411,7 @@ export class BroodModel {
   }
 }
 
-const [matrix, after, shift] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+const [matrix, after] = [new THREE.Matrix4(), new THREE.Matrix4()];
 const [scale, move, axis, side] = [
   new THREE.Vector3(),
   new THREE.Vector3(),
@@ -427,27 +419,6 @@ const [scale, move, axis, side] = [
   new THREE.Vector3(),
 ];
 const turn = new THREE.Quaternion();
-
-/** out = scaled and turned about a point, and then moved. */
-function about(
-  out: THREE.Matrix4,
-  { x, y, z }: THREE.Vector3,
-  turned: THREE.Quaternion,
-  size: THREE.Vector3,
-  by: THREE.Vector3,
-): THREE.Matrix4 {
-  out.compose(side.set(x, y, z).add(by), turned, size);
-  return out.multiply(shift.makeTranslation(-x, -y, -z));
-}
-
-/** The way the shader wants it: three rows. */
-function write(out: Float32Array, at: number, { elements }: THREE.Matrix4): void {
-  for (let row = 0; row < 3; row++) {
-    for (let column = 0; column < 4; column++) {
-      out[at + 4 * row + column] = elements[4 * column + row] ?? 0;
-    }
-  }
-}
 
 /** The same shape with other places for its points. */
 function changed(
@@ -471,148 +442,3 @@ const filled = (bed: THREE.BufferGeometry) =>
 /** The pit ends above the ground. Nobody sees that, as it is black by then. */
 const dug = (mound: THREE.BufferGeometry) =>
   changed(mound, (x, y, z) => (Math.hypot(x, z) < PIT.within ? Math.max(y, PIT.black) : y));
-
-interface Look {
-  paint: (y: number) => number;
-  light: (x: number, y: number, z: number) => number;
-  /** Skin is greyer than the sun makes it. */
-  cool?: number;
-}
-
-/** Many shapes as one, with a bone for each of its points. */
-class Joined {
-  readonly #numbers = {
-    position: [] as number[],
-    normal: [] as number[],
-    uv: [] as number[],
-    bone: [] as number[],
-    tint: [] as number[],
-  };
-  readonly #faces: number[] = [];
-
-  add(shape: THREE.BufferGeometry, place: THREE.Matrix4, of: number, look: Look): THREE.Vector3[] {
-    const { position, normal, uv, bone, tint } = this.#numbers;
-    const [at, facing, corner] = [
-      shape.getAttribute("position"),
-      shape.getAttribute("normal"),
-      shape.getAttribute("uv"),
-    ];
-    const shade = shape.getAttribute("shade");
-    const upright = new THREE.Matrix3().getNormalMatrix(place);
-    const first = bone.length;
-    const added: THREE.Vector3[] = [];
-    for (let i = 0; i < at.count; i++) {
-      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-      const point = new THREE.Vector3(x, y, z).applyMatrix4(place);
-      const out = new THREE.Vector3().fromBufferAttribute(facing, i).applyMatrix3(upright);
-      position.push(...point.toArray());
-      normal.push(...out.normalize().toArray());
-      uv.push(corner.getX(i), corner.getY(i));
-      const light = look.light(x, y, z) * (shade?.getX(i) ?? 1);
-      tint.push(look.paint(y), light, look.cool ?? 0);
-      bone.push(of);
-      added.push(point);
-    }
-    const faces = shape.getIndex()?.array ?? [];
-    const mirrored = place.determinant() < 0;
-    for (let t = 0; t < faces.length; t += 3) {
-      const [a = 0, b = 0, c = 0] = [faces[t], faces[t + 1], faces[t + 2]];
-      const three = mirrored ? [a, c, b] : [a, b, c];
-      this.#faces.push(...three.map((i) => first + i));
-    }
-    return added;
-  }
-
-  /** All corners of all triangles so far, one after the other. */
-  get points(): THREE.Vector3[] {
-    return this.#faces.map((i) => new THREE.Vector3().fromArray(this.#numbers.position, 3 * i));
-  }
-
-  finish(): THREE.BufferGeometry {
-    const { position, normal, uv, bone, tint } = this.#numbers;
-    const geometry = new THREE.BufferGeometry();
-    const attach = (name: string, numbers: number[], size: number) =>
-      geometry.setAttribute(name, new THREE.Float32BufferAttribute(numbers, size));
-    attach("position", position, 3);
-    attach("normal", normal, 3);
-    attach("uv", uv, 2);
-    attach("tint", tint, 3);
-    attach(
-      "boneIds",
-      bone.flatMap((one) => [one, 0, 0, 0]),
-      4,
-    );
-    attach(
-      "boneShares",
-      bone.flatMap(() => [1, 0, 0, 0]),
-      4,
-    );
-    geometry.setIndex(this.#faces);
-    return geometry;
-  }
-}
-
-const CELL_M = 0.4;
-const REACH_M = 12;
-
-/** How high the base is at each place, for what comes to lie on it. */
-class Relief {
-  readonly #side = Math.ceil((2 * REACH_M) / CELL_M);
-  readonly #high = new Float32Array(this.#side * this.#side);
-
-  /** Takes the corners of triangles. */
-  constructor(corners: readonly THREE.Vector3[]) {
-    for (let t = 0; t < corners.length; t += 3) {
-      const [a, b, c] = [corners[t], corners[t + 1], corners[t + 2]];
-      if (!a || !b || !c) continue;
-      const steps = Math.ceil((2 * Math.max(a.distanceTo(b), a.distanceTo(c))) / CELL_M) + 1;
-      for (let i = 0; i <= steps; i++) {
-        for (let k = 0; k <= steps - i; k++) {
-          const [u, v] = [i / steps, k / steps];
-          const at = this.#cell(
-            a.x + u * (b.x - a.x) + v * (c.x - a.x),
-            a.z + u * (b.z - a.z) + v * (c.z - a.z),
-          );
-          const y = a.y + u * (b.y - a.y) + v * (c.y - a.y);
-          this.#high[at] = Math.max(this.#high[at] ?? 0, y);
-        }
-      }
-    }
-  }
-
-  #cell(x: number, z: number): number {
-    const one = (v: number) =>
-      Math.min(this.#side - 1, Math.max(0, Math.floor((v + REACH_M) / CELL_M)));
-    return one(z) * this.#side + one(x);
-  }
-
-  /** How something long that falls one way comes to lie as low as it can. */
-  rest(
-    points: readonly THREE.Vector3[],
-    pivot: THREE.Vector3,
-    up: THREE.Vector3,
-    way: THREE.Vector3,
-  ): { falls: THREE.Quaternion; drop: THREE.Vector3 } {
-    let best = { falls: new THREE.Quaternion(), drop: new THREE.Vector3() };
-    let lowest = Number.POSITIVE_INFINITY;
-    const point = new THREE.Vector3();
-    for (let pitch = -32; pitch <= 24; pitch += 2) {
-      const angle = THREE.MathUtils.degToRad(pitch);
-      const lies = way.clone().multiplyScalar(Math.cos(angle)).addScaledVector(UP, Math.sin(angle));
-      const falls = new THREE.Quaternion().setFromUnitVectors(up, lies);
-      // Off its stump.
-      const drop = way.clone().multiplyScalar(0.7);
-      let [room, middle] = [Number.POSITIVE_INFINITY, 0];
-      for (const at of points) {
-        point.copy(at).sub(pivot).applyQuaternion(falls).add(pivot).add(drop);
-        room = Math.min(room, point.y - (this.#high[this.#cell(point.x, point.z)] ?? 0));
-        middle += point.y / points.length;
-      }
-      // It digs in a little.
-      drop.y = -room - 0.25;
-      if (middle + drop.y >= lowest) continue;
-      [lowest, best] = [middle + drop.y, { falls, drop }];
-    }
-    return best;
-  }
-}

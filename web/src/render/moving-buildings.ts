@@ -1,16 +1,18 @@
 /**
- * Draws the buildings of the swarm: all of one kind at once, however far each
- * of them has grown or fallen apart.
+ * Draws buildings with parts that move: all of one kind at once, however far
+ * each of them has been built or has fallen apart.
  */
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { type Goal, Life } from "./brood-life.ts";
-import { broodMaterial, broodShadow } from "./brood-material.ts";
-import { type BroodKind, BroodModel, type Lie, type Spot } from "./brood-model.ts";
+import { type BroodKind, BroodModel } from "./brood-model.ts";
+import { type Goal, Life } from "./building-life.ts";
+import { BROKEN, IDLE, type Task, Work } from "./building-work.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import { movingMaterial, movingShadow } from "./moving-material.ts";
+import type { Lie, MovingModel, Shapes, Spot } from "./moving-model.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { shaded } from "./shaded.ts";
 import { Skeletons } from "./unit-material.ts";
@@ -22,13 +24,37 @@ const FILES = import.meta.glob<string>("../models/brood.glb", {
   eager: true,
 });
 
-const MOST: Readonly<Record<BroodKind, number>> = { hive: 24, nest: 128 };
+export type MovingKind = BroodKind;
+export const isMoving = (name: string): name is MovingKind => name in KINDS;
+
+interface Look {
+  /** The name of its file, and any mesh in there. All of them share one picture. */
+  file: string;
+  mesh: string;
+  make: (shapeOf: Shapes) => MovingModel;
+  most: number;
+  /** As far from its middle, there is nothing of it, and nothing of its shadow. */
+  reach_m: number;
+  /** How light the backs of its first part are, and those of all others. */
+  backs: readonly [number, number];
+  /** Many of them side by side should not all look the same. */
+  turned?: boolean;
+}
+
+/** The teeth of a bed are so thin that one sees their backs. */
+const BROOD = { file: "brood", mesh: "rib", backs: [0.45, 0] } as const;
+const KINDS: Readonly<Record<MovingKind, Look>> = {
+  hive: { ...BROOD, make: (shapeOf) => new BroodModel("hive", shapeOf), most: 24, reach_m: 30 },
+  nest: {
+    ...BROOD,
+    make: (shapeOf) => new BroodModel("nest", shapeOf),
+    ...{ most: 128, reach_m: 14, turned: true },
+  },
+};
 const MOST_WRECKS = 24;
-/** As far from its middle, there is nothing of it, and nothing of its shadow. */
-const REACH_M: Readonly<Record<BroodKind, number>> = { hive: 30, nest: 14 };
 /** A finished one is gone before one hears that it has fallen, or the other way round. */
 const WAITS_SECONDS = 0.6;
-/** One that has not grown up yet goes back into the ground. */
+/** One that is not finished yet is taken away again. */
 const WITHERS_SECONDS = 1.6;
 
 /** No two of a few in a row are turned the same way. */
@@ -37,13 +63,15 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const BESIDE_M = 7;
 
 interface Building extends Spot {
-  kind: BroodKind;
+  id: number;
+  kind: MovingKind;
   owner: number;
   life: Life;
+  work: Work;
   goal: Goal;
   place: THREE.Matrix4;
   lie: Lie;
-  earth: THREE.Mesh;
+  earth: THREE.Mesh | undefined;
   /** How far it had grown when the earth around it was laid. */
   laid: number;
   finished: boolean;
@@ -52,26 +80,31 @@ interface Building extends Spot {
 }
 
 interface Kind {
-  model: BroodModel;
+  model: MovingModel;
   mesh: THREE.InstancedMesh;
   skeletons: Skeletons;
   /** For the preview of where it would be. */
   shape: THREE.BufferGeometry;
 }
 
-export class BroodView {
+/** Below this health, in percent, nothing runs any more. */
+const RUNS_FROM = 35;
+
+export class MovingBuildings {
+  /** What goes on in the player's own. */
+  tasks: ReadonlyMap<number, Task> = new Map();
+
   readonly object = new THREE.Group();
   readonly ready: Promise<unknown>;
   readonly #ground: TerrainField;
   readonly #soil: THREE.Material;
-  readonly #kinds = new Map<BroodKind, Kind>();
+  readonly #kinds = new Map<MovingKind, Kind>();
   readonly #standing = new Map<number, Building>();
   /** Gone from the list, but not from the picture. */
   readonly #leaving: Building[] = [];
   readonly #wrecks: Building[] = [];
   /** What stood already when the models had not been loaded. */
   #waiting: (() => void) | undefined;
-  #seconds = 0;
   readonly #frustum = new THREE.Frustum();
   readonly #sphere = new THREE.Sphere();
   readonly #matrix = new THREE.Matrix4();
@@ -84,17 +117,27 @@ export class BroodView {
   }
 
   async #load(seen: SeenGround): Promise<void> {
-    const file = await new GLTFLoader().loadAsync(Object.values(FILES)[0] ?? "");
-    const meshOf = (name: string) => file.scene.getObjectByName(name) as THREE.Mesh | undefined;
-    const map = (meshOf("rib")?.material as THREE.MeshStandardMaterial | undefined)?.map ?? null;
-    if (map) map.anisotropy = 8;
-    for (const kind of ["hive", "nest"] as const) {
-      const model = new BroodModel(kind, (name) => meshOf(name)?.geometry);
-      const skeletons = new Skeletons(MOST[kind], model.places);
-      const material = broodMaterial(map, skeletons, model.bones);
+    const loader = new GLTFLoader();
+    const files = new Map(
+      await Promise.all(
+        Object.entries(FILES).map(async ([path, url]) => {
+          const name = path.replace(/^.*\/|\.glb$/g, "");
+          return [name, (await loader.loadAsync(url)).scene] as const;
+        }),
+      ),
+    );
+    for (const [name, look] of Object.entries(KINDS)) {
+      const kind = name as MovingKind;
+      const scene = files.get(look.file);
+      const meshOf = (name: string) => scene?.getObjectByName(name) as THREE.Mesh | undefined;
+      const paint = meshOf(look.mesh)?.material as THREE.MeshStandardMaterial | undefined;
+      if (paint?.map) paint.map.anisotropy = 8;
+      const model = look.make((name) => meshOf(name)?.geometry);
+      const skeletons = new Skeletons(look.most, model.places);
+      const material = movingMaterial(paint?.map ?? null, skeletons, model.bones, look.backs);
       seen.cover(material);
-      const mesh = new THREE.InstancedMesh(model.geometry, material, MOST[kind]);
-      mesh.customDepthMaterial = broodShadow(skeletons);
+      const mesh = new THREE.InstancedMesh(model.geometry, material, look.most);
+      mesh.customDepthMaterial = movingShadow(skeletons);
       prepareInstances(mesh);
       mesh.castShadow = mesh.receiveShadow = true;
       this.object.add(mesh);
@@ -108,13 +151,13 @@ export class BroodView {
     this.#waiting?.();
   }
 
-  /** Its shape when it has grown, around the middle of its floor. */
-  shapeOf(kind: BroodKind): THREE.BufferGeometry | undefined {
+  /** Its shape when it is finished, around the middle of its floor. */
+  shapeOf(kind: MovingKind): THREE.BufferGeometry | undefined {
     return this.#kinds.get(kind)?.shape;
   }
 
   /** Call when anything about them has changed. */
-  show(structures: readonly (Structure & { name: BroodKind })[]): void {
+  show(structures: readonly (Structure & { name: MovingKind })[]): void {
     this.#waiting = undefined;
     if (this.#kinds.size === 0) {
       this.#waiting = () => this.show(structures);
@@ -140,7 +183,7 @@ export class BroodView {
   }
 
   /** It has been destroyed. What is left of it stays there. */
-  collapse(kind: BroodKind, spot: Spot): void {
+  collapse(kind: MovingKind, spot: Spot): void {
     const here = (one: Building) => Math.hypot(one.x - spot.x, one.z - spot.z) < 1;
     const at = this.#leaving.findIndex(here);
     let [wreck] = at < 0 ? [] : this.#leaving.splice(at, 1);
@@ -165,21 +208,24 @@ export class BroodView {
 
   /** `seconds` are those of the battle. */
   advance(seconds: number, lens: THREE.PerspectiveCamera): void {
-    this.#seconds += seconds;
     this.#leave(seconds);
     lens.updateMatrixWorld();
     this.#matrix.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
     this.#frustum.setFromProjectionMatrix(this.#matrix);
     for (const { mesh } of this.#kinds.values()) mesh.count = 0;
     for (const building of this.#all()) {
-      const { kind, life, goal, owner, place } = building;
+      const { id, kind, life, work, goal, owner, place } = building;
       if (!life.still) life.advance(goal, seconds);
+      work.advance(
+        goal.ruined || goal.health < RUNS_FROM ? BROKEN : (this.tasks.get(id) ?? IDLE),
+        seconds,
+      );
       this.#lay(building);
       const drawn = this.#kinds.get(kind);
       if (!drawn || !this.#inView(building)) continue;
       const { model, mesh, skeletons } = drawn;
-      if (mesh.count === MOST[kind]) continue;
-      model.pose(skeletons.numbers, life.stage, this.#seconds, skeletons.at(mesh.count));
+      if (mesh.count === KINDS[kind].most) continue;
+      model.pose(skeletons.numbers, life.stage, work, skeletons.at(mesh.count));
       mesh.setMatrixAt(mesh.count, place);
       mesh.setColorAt(mesh.count, this.#colours[owner % this.#colours.length] as THREE.Color);
       mesh.count++;
@@ -190,22 +236,24 @@ export class BroodView {
     }
   }
 
-  /** Whether someone new here comes out of one of that player's. */
-  trainsAt(x: number, z: number, player: number): boolean {
-    return [...this.#standing.values()].some((one) => {
+  /** Someone new is here. Says which kind of building of that player they come out of, if any. */
+  arrived(x: number, z: number, player: number): MovingKind | undefined {
+    const from = [...this.#standing.values()].find((one) => {
       if (one.owner !== player || !one.finished) return false;
       const rim = this.#kinds.get(one.kind)?.model.rim ?? 0;
       return Math.hypot(one.x - x, one.z - z) < rim + BESIDE_M;
     });
+    from?.work.arrived();
+    return from?.kind;
   }
 
   /** What has been destroyed and has not come to rest yet. */
-  get falling(): readonly { kind: BroodKind; x: number; z: number }[] {
+  get falling(): readonly { kind: MovingKind; x: number; z: number }[] {
     return this.#wrecks.filter(({ life }) => !life.still);
   }
 
   /** For tests: what is drawn of each, and how it is. */
-  get shown(): { kind: BroodKind; grown: number; fallen: number; ruined: number }[] {
+  get shown(): { kind: MovingKind; grown: number; fallen: number; ruined: number }[] {
     return this.#all().map(({ kind, life: { stage } }) => {
       const fallen = stage.down.filter((down) => down === 1).length;
       return { kind, grown: stage.grown, fallen, ruined: stage.ruined };
@@ -227,12 +275,11 @@ export class BroodView {
   }
 
   #raise(
-    kind: BroodKind,
+    kind: MovingKind,
     { id, owner, x, z, heading }: Spot & { id: number; owner: number },
   ): Building {
     const { model } = this.#kinds.get(kind) as Kind;
-    // Nests are round. Many of them side by side should not all look the same.
-    const turn = kind === "nest" ? GOLDEN_ANGLE * id : 0;
+    const turn = KINDS[kind].turned ? GOLDEN_ANGLE * id : 0;
     const spot = { x, z, heading: heading + turn };
     const lie = model.lieOn(this.#under, spot);
     // Its walls stay upright on a slope, and its foot follows the ground.
@@ -240,23 +287,25 @@ export class BroodView {
       .makeRotationY(-spot.heading)
       .multiply(new THREE.Matrix4().makeShear(lie.x, 0, 0, 0, 0, lie.z))
       .setPosition(x, lie.high, z);
-    const { geometry } = model.skirt();
-    const earth = new THREE.Mesh(geometry, this.#soil);
-    earth.receiveShadow = true;
-    this.object.add(earth);
-    const life = new Life(model.parts.length, id);
+    const earth = model.earth && new THREE.Mesh(model.earth.skirt(), this.#soil);
+    if (earth) {
+      earth.receiveShadow = true;
+      this.object.add(earth);
+    }
+    const [life, work] = [new Life(model.plan, id), new Work()];
     const goal = { grown: 0, health: 100, ruined: false };
-    const rest = { life, goal, place, lie, earth, laid: -1, finished: false };
-    return { ...spot, kind, owner, ...rest };
+    const rest = { life, work, goal, place, lie, earth, laid: -1, finished: false };
+    return { ...spot, id, kind, owner, ...rest };
   }
 
   /** The earth around it moves along while it grows. */
   #lay(building: Building): void {
     const { kind, life, earth, laid, lie } = building;
     const { grown } = life.stage;
-    if (grown === laid || (Math.abs(grown - laid) < 0.004 && grown < 1)) return;
+    if (!earth || grown === laid || (Math.abs(grown - laid) < 0.004 && grown < 1)) return;
     building.laid = grown;
-    this.#kinds.get(kind)?.model.drape(earth.geometry, grown, lie, this.#under, building);
+    const { model } = this.#kinds.get(kind) ?? {};
+    model?.earth?.drape(earth.geometry, grown, lie, this.#under, building);
   }
 
   /** How high the ground is without the buildings on it. Smooth, as it is drawn. */
@@ -276,12 +325,12 @@ export class BroodView {
 
   #inView({ kind, x, z, lie }: Building): boolean {
     this.#sphere.center.set(x, lie.high, z);
-    this.#sphere.radius = REACH_M[kind];
+    this.#sphere.radius = KINDS[kind].reach_m;
     return this.#frustum.intersectsSphere(this.#sphere);
   }
 
   #drop(building: Building | undefined): void {
-    if (!building) return;
+    if (!building?.earth) return;
     building.earth.geometry.dispose();
     this.object.remove(building.earth);
   }

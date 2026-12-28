@@ -446,7 +446,7 @@ test("a breaker goes ahead of the packs and hammers the tank", async ({ page }, 
 });
 
 const buildings = (page: Page, kind: string) =>
-  page.evaluate((kind) => window.rts?.brood().filter((one) => one.kind === kind) ?? [], kind);
+  page.evaluate((kind) => window.rts?.buildings().filter((one) => one.kind === kind) ?? [], kind);
 
 test("a nest is seen to grow, and new packs climb out of the ground beside it", async ({
   page,
@@ -517,7 +517,7 @@ test("a destroyed nest and a destroyed hive fall apart and stay there", async ({
   await page.evaluate(() => window.rts?.camera({ x: 122, z: 224, distance: 60, heading: 0 }));
   expect(await buildings(page, "hive")).toMatchObject([{ grown: 1, ruined: 0 }]);
   const ruins = async () =>
-    (await page.evaluate(() => window.rts?.brood() ?? [])).filter(({ ruined }) => ruined > 0);
+    (await page.evaluate(() => window.rts?.buildings() ?? [])).filter(({ ruined }) => ruined > 0);
   // Parts come off before it falls.
   let hurt = 0;
   for (let i = 0; i < 80 && (await ruins()).length < 2; i++) {
@@ -553,7 +553,7 @@ for (const [where, camera, least, most] of [
       await window.rts?.resume(1);
       while (at.card === 0) {
         const now = await new Promise<number>(requestAnimationFrame);
-        const hive = window.rts?.brood().find(({ kind }) => kind === "hive");
+        const hive = window.rts?.buildings().find(({ kind }) => kind === "hive");
         if (hive && hive.ruined > 0) at.fell ||= now;
         if (hive?.ruined === 1 && hive.fallen === 9) at.down ||= now;
         if (!document.getElementById("outcome")?.hidden) at.card = now;

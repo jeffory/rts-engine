@@ -39,8 +39,8 @@ export function createDebugApi(
 ) {
   /** Resolves once the newest snapshot and terrain are on screen, and what is seen of it. */
   async function rendered(): Promise<void> {
-    const { units, smoke, things, brood } = view;
-    await Promise.all([units.ready, smoke.ready, things.ready, brood.ready]);
+    const { units, smoke, things, moving } = view;
+    await Promise.all([units.ready, smoke.ready, things.ready, moving.ready]);
     do await new Promise((done) => requestAnimationFrame(done));
     while (!sim.playback.settled || !sim.looked || !view.terrain.settled);
     view.terrain.seen.finish();
@@ -131,7 +131,7 @@ export function createDebugApi(
     /** Everything built or planned, as the page knows it. */
     structures: () => player.structures.all,
     /** The buildings of the swarm as they are drawn, and how far each has grown or fallen apart. */
-    brood: () => view.brood.shown,
+    buildings: () => view.moving.shown,
     /** How many creatures are still coming up out of the ground. */
     climbing: () => view.units.climbing,
     /** What the build tool shows, if it is in use. */

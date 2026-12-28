@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import * as THREE from "three";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { StructureKind } from "../sim/module.ts";
-import { Life } from "./brood-life.ts";
-import { type BroodKind, BroodModel, isBrood, type Stage } from "./brood-model.ts";
+import { type BroodKind, BroodModel, isBrood } from "./brood-model.ts";
+import { Life, type Stage } from "./building-life.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
 import { bent, loadShapes } from "./testing.ts";
 
@@ -34,7 +34,7 @@ const whole = (parts: number): Stage => ({
 /** Every point of it in some stage. */
 function points(model: BroodModel, stage: Stage, seconds = 0) {
   const bones = new Float32Array(model.bones * NUMBERS_PER_BONE);
-  model.pose(bones, stage, seconds);
+  model.pose(bones, stage, { seconds });
   return bent(model.geometry, bones);
 }
 const top = (all: { y: number }[]) => all.reduce((most, { y }) => Math.max(most, y), -99);
@@ -138,7 +138,7 @@ describe.each(names)("the %s", (name) => {
 
 describe("the life of a nest", () => {
   const parts = 12;
-  const life = () => new Life(parts, 7);
+  const life = (seed = 7) => new Life(modelOf("nest").plan, seed);
   const fallen = (one: Life) => one.stage.down.filter((down) => down === 1).length;
   const run = (one: Life, seconds: number, goal: Parameters<Life["advance"]>[0]) => {
     for (let t = 0; t < seconds; t += 1 / 60) one.advance(goal, 1 / 60);
@@ -211,7 +211,7 @@ describe("the life of a nest", () => {
 
   test("differs from one to the next", () => {
     const order = (seed: number) => {
-      const one = new Life(parts, seed);
+      const one = life(seed);
       one.settle({ grown: 1, health: 60, ruined: false });
       return [...one.stage.down].join();
     };
@@ -224,7 +224,7 @@ describe("the earth around it", () => {
     const model = modelOf(name);
     const slope = (x: number, z: number) => 4 + 0.05 * x - 0.04 * z + 0.12 * Math.sin(x + z);
     const lies = model.lieOn(slope);
-    const { geometry } = model.skirt();
+    const geometry = model.skirt();
     model.drape(geometry, 1, lies, slope);
     const at = geometry.getAttribute("position");
     const place = new THREE.Vector3();
