@@ -37,6 +37,8 @@ export interface Manner {
   over: number;
   /** How far what is on the back reaches past it, in metres. */
   pack: number;
+  /** How much further out the arm goes past the hip in a throw from below, in radians. */
+  hips: number;
   /** Holds the weapon in the lap: raised, and pointed to the right. */
   sits: readonly [raise: number, across: number];
   /** After how many shots, and from when to when after the last of them, in seconds. */
@@ -57,6 +59,7 @@ const RIFLE: Manner = {
   low: 0,
   over: 0.62,
   pack: 0.04,
+  hips: 0,
   sits: [1.35, 0.25],
   reloads: [5, 0.3, 1],
 };
@@ -64,7 +67,21 @@ const RIFLE: Manner = {
 export const MANNERS: Record<string, Manner> = {
   rifleman: RIFLE,
   engineer: { ...RIFLE, digs: true, pack: 0.24 },
-  hand: { ...RIFLE, pack: 0.34, thick: 0.12, kick: 1.5, over: 0.5 },
+  // A heavy gun, held below the shoulder.
+  hand: {
+    ...RIFLE,
+    aim: [0.3, 0.3, 0.45],
+    carry: [0.14, 0.05, 0],
+    prone: [1.445, 0.75, 0.05, 0],
+    dropped: [1.76, 0.85],
+    thick: 0.15,
+    kick: 1.5,
+    low: 0.14,
+    over: 0.5,
+    pack: 0.36,
+    // The frame has joints there.
+    hips: 0.22,
+  },
   rigger: { ...RIFLE, digs: true, pack: 0.5 },
   // The drill points ahead all the time, as the shield is on it.
   driller: {
@@ -320,7 +337,8 @@ export function kneel(rig: Rig, manner: Manner, { shot, seconds }: Moment): Pose
 
 function flat(rig: Rig, manner: Manner): Pose {
   const [raise, across, heave, back] = manner.prone;
-  const ankles = { pitch: 1.35, kneeUp: -0.25, kneeOut: 1, kneeAhead: 0.15 };
+  // Wide feet stand on their edge.
+  const ankles = { lift: rig.astride, pitch: 1.35, kneeUp: -0.25, kneeOut: 1, kneeAhead: 0.15 };
   return pose(rig, {
     up: -rig.middle[1] + 0.2 + manner.thick,
     ahead: -0.3,
@@ -587,6 +605,7 @@ export function crawl(rig: Rig, manner: Manner, phase: number): Pose {
   const foot = (offset: number, side: number): Foot => {
     const f = stepping(phase + offset, CRAWL_STRIDE, 0.55, 0.05, 0.5, 0);
     f.ahead -= 1.08;
+    f.lift += rig.astride;
     f.x = side * (0.25 + 0.14 * smooth(-1.32, -0.82, f.ahead));
     return { ...f, pitch: 1.35, turn: side * 0.6, kneeOut: 1, kneeUp: -0.15, kneeAhead: 0.4 };
   };
@@ -746,6 +765,7 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
       left: {
         x: -0.32,
         ahead: -1.36,
+        lift: rig.astride,
         pitch: 1.45,
         turn: -0.7,
         kneeOut: 1,
@@ -755,6 +775,7 @@ export function fall(rig: Rig, manner: Manner, start: Pose, wanted: Way, t: numb
       right: {
         x: 0.24 + 0.1 * side,
         ahead: -1.12,
+        lift: rig.astride,
         pitch: 1.4,
         turn: 0.9,
         kneeOut: 1,

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import { bonesOf } from "../testing.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
 import { HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG, TOOL, WEAPON } from "./rig.ts";
@@ -145,6 +146,21 @@ function pointing(body: Mannequin, pose: Pose): { right: number; up: number } {
 }
 
 /** Everyone whose gun has to be set up. */
+test("feet on wide plates do not step on each other", () => {
+  const { body, rig, manner } = cast("hand");
+  const bones = bonesOf(body.geometry, 0.9);
+  const across = (pose: Pose, bone: number) =>
+    body.points(pose).flatMap(({ x }, i) => (bones[i]?.has(bone) ? [x] : []));
+  for (const speed of [1, 3.8]) {
+    for (const phase of times(12)) {
+      const pose = moves.run(rig, manner, phase, speed, NO_SHOT);
+      const [left, right] = [across(pose, LEFT_LEG + 2), across(pose, RIGHT_LEG + 2)];
+      const between = Math.min(...right) - Math.max(...left);
+      expect(between, `${speed} m/s, ${phase.toFixed(2)}`).toBeGreaterThan(0);
+    }
+  }
+});
+
 const CREWS = MODELS.filter((model) => MANNERS[model]?.setsUp);
 
 describe.each(CREWS)("the gun of the %s", (model) => {

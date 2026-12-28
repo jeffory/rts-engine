@@ -9,14 +9,20 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Document, type vec3 } from "@gltf-transform/core";
 import { atlas } from "./atlas.ts";
+import { type Coat, coated } from "./coat.ts";
 import { Corners, inWorld, io, type Part, part, pictured } from "./model-parts.ts";
+import { repainted } from "./repaint.ts";
 import {
   type Beam,
   type Belt,
   beam,
   belt,
   type Picks,
+  type Plate,
   picks,
+  plate,
+  type Rod,
+  rod,
   type Turned,
   turned,
 } from "./shapes.ts";
@@ -37,6 +43,8 @@ type Exact =
   | ({ shape: "turned"; part: string } & Turned)
   | ({ shape: "picks"; part: string } & Picks)
   | ({ shape: "beam"; part: string } & Beam)
+  | ({ shape: "plate"; part: string } & Plate)
+  | ({ shape: "rod"; part: string } & Rod)
   | ({ shape: "belt"; first: number } & Belt);
 
 /**
@@ -46,6 +54,8 @@ type Exact =
  */
 interface Model {
   whole: string;
+  /** Whether that is the detailed one, for want of a simple version. See `repaint.ts`. */
+  detailed?: true;
   cut?: string;
   /** Degrees to turn it until it faces -z. */
   turn: number;
@@ -54,6 +64,8 @@ interface Model {
   broad?: number;
   /** In the file, once turned: what comes to stand on the ground in the middle. */
   origin: vec3;
+  /** See `atlas.ts`. */
+  lighter?: number;
 }
 
 interface Piece {
@@ -72,12 +84,16 @@ interface Piece {
   ahead?: number;
   /** Only what is higher than this. */
   above?: number;
+  /** What is further to a side than the first and higher than the second of these is left out. */
+  without?: readonly (readonly [side: number, height: number])[];
   /** Only what is on this side of the middle is taken, and the other side is the same. */
   twice?: "left" | "right";
   /** Compared to how it was made, around its own middle: across, up and along. */
   size?: vec3;
   /** Then it is moved by so many metres. */
   moved?: vec3;
+  /** What of it gets another colour. */
+  coat?: Coat;
 }
 
 /** Steeper than this towards the ground counts as facing down. */
@@ -93,7 +109,7 @@ const { models, columns, seams, pieces, shapes } = JSON.parse(
 const beside = (file = "") => resolve(dirname(source), file);
 
 const owners = new Map<string, Owner>();
-const pictures: { from: string; picture: Uint8Array; side: number }[] = [];
+const pictures: { from: string; picture: Uint8Array; side: number; lighter?: number }[] = [];
 const made: { part: string; shape: Part; picture: number }[] = [];
 for (const piece of pieces) {
   const model = models[piece.model];
@@ -106,9 +122,13 @@ for (const piece of pieces) {
   const shape = piece.twice ? doubled(found, piece.twice === "right" ? 1 : -1) : found;
   let picture = pictures.findIndex((known) => known.from === file);
   if (picture < 0) {
-    picture = pictures.push({ from: file, picture: shape.picture, side: piece.pixels }) - 1;
+    const { lighter } = model;
+    const own = { from: file, picture: shape.picture, side: piece.pixels };
+    picture = pictures.push({ ...own, ...(lighter && { lighter }) }) - 1;
   }
   arrange(shape, model.broad ?? 1, piece);
+  const own = pictures[picture];
+  if (own && piece.coat) own.picture = await coated(shape, piece.coat, model.lighter);
   made.push({ part: piece.part, shape, picture });
 }
 if (shapes) {
@@ -121,6 +141,8 @@ if (shapes) {
     if (exact.shape === "turned") add(exact.part, turned(exact));
     else if (exact.shape === "picks") add(exact.part, picks(exact));
     else if (exact.shape === "beam") add(exact.part, beam(exact));
+    else if (exact.shape === "plate") add(exact.part, plate(exact));
+    else if (exact.shape === "rod") add(exact.part, rod(exact));
     else {
       const { runs, frame } = belt(exact);
       add("hull", frame);
@@ -147,9 +169,9 @@ for (const [name, corners] of all) {
 console.log(`${target}: ${sum} triangles, a picture of ${width} x ${height}`);
 await io.write(target, document);
 
-function taken(piece: Piece, model: Model, file: string, belongs: Owner): Promise<Part> {
+async function taken(piece: Piece, model: Model, file: string, belongs: Owner): Promise<Part> {
   const { from, bare = -Infinity, behind = -Infinity, ahead = Infinity, twice } = piece;
-  const { above = -Infinity } = piece;
+  const { above = -Infinity, without = [] } = piece;
   const { turn, scale, origin } = model;
   const facing = (turn * Math.PI) / 180;
   const wanted = (x: number, y: number, z: number, up: number) => {
@@ -158,11 +180,16 @@ function taken(piece: Piece, model: Model, file: string, belongs: Owner): Promis
     const along = (z * Math.cos(facing) - x * Math.sin(facing) - origin[2]) * scale;
     if (along < behind || along > ahead) return false;
     const across = (x * Math.cos(facing) + z * Math.sin(facing) - origin[0]) * scale;
+    const out = Math.abs(across) * (model.broad ?? 1);
+    if (without.some(([side, high]) => out > side && height > high)) return false;
     if (twice && (twice === "right" ? across : -across) < -OVERLAP_M) return false;
     return !from || from.includes(belongs(x, y, z));
   };
   const place = () => ({ scale, broad: 1, origin, to: [0, 0, 0] as vec3 });
-  return part(file, turn, piece.triangles, place, seams, undefined, wanted);
+  // Of so many, the colours are still where they were.
+  const most = model.detailed ? 150_000 : piece.triangles;
+  const found = await part(file, turn, most, place, seams, undefined, wanted);
+  return model.detailed ? repainted(found, piece.triangles, piece.pixels) : found;
 }
 
 /** The name of the mesh that is at some place in a file. */

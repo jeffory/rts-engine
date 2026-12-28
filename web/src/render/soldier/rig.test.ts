@@ -160,6 +160,30 @@ test("planks and shells go along with the chest, and not with the head", async (
   }
 });
 
+test("the boxes of a frame go along with the chest, and struts lead from them to the arms", async () => {
+  const geometry = await loadGeometry("hand");
+  const at = geometry.clone().getAttribute("position");
+  giveJoints("hand", geometry);
+  const bones = bonesOf(geometry, 0.01);
+  const over = (from: number, to: number, above: number) =>
+    bones.filter((_, i) => {
+      const out = Math.abs(at.getX(i));
+      return at.getZ(i) > -0.9 && out > from && out < to && at.getY(i) > above;
+    });
+  const boxes = over(0.18, 0.45, 1.84);
+  expect(boxes.length).toBeGreaterThan(30);
+  for (const carriers of boxes) expect([...carriers]).toEqual([TORSO]);
+  // With points at their ends only, they stay straight.
+  const faces = Array.from(geometry.getIndex()?.array ?? []);
+  for (const arm of [LEFT_ARM, RIGHT_ARM]) {
+    const struts = Array.from({ length: faces.length / 3 }, (_, t) => {
+      const corners = faces.slice(t * 3, t * 3 + 3).map((i) => [...(bones[i] ?? [])].join());
+      return corners.includes(`${TORSO}`) && corners.includes(`${arm}`) ? 1 : 0;
+    });
+    expect(struts.reduce<number>((sum, n) => sum + n, 0)).toBeGreaterThan(7);
+  }
+});
+
 test("the open hands of the rifleman close around a handle", async () => {
   const open = await loadGeometry("rifleman");
   const closed = open.clone();

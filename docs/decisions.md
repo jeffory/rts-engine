@@ -2731,7 +2731,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **What counts as quick is measured by one's own side.** A card says that somebody is good against something if they need at most twice as long as the quickest who shoots at it. With hands in the list, everybody else would have looked slow, on the cards of a match without any guild as well. The swarm has nobody who shoots, so it only has to keep up with the slowest of the other sides. All 90 entries that were there before are the same.
 
-**The people are blocks on bodies that exist, for now.** Hands, drillers and riggers are the soldier with a frame, a shield or a crane of blocks on his bones, so they walk, aim and fall as he does. They are ochre and worn yellow, which no other side is, and the colour of the player is on top, where the camera looks. Their pictures on the cards were taken of the same bodies. `render/unit-blocks.ts` and `render/mining-bodies.ts` go once there are models.
+**Drillers and riggers are blocks on bodies that exist, for now.** They are the soldier with a shield or a crane of blocks on his bones, so they walk, aim and fall as he does. They are ochre and worn yellow, which no other side is, and the colour of the player is on top, where the camera looks. Their pictures on the cards were taken of the same bodies. `render/unit-blocks.ts` and `render/mining-bodies.ts` go once there are models.
 
 **The machines are put together from two sources** (`scripts/prepare-machine.sh`). The hulls come from Tripo, made after the pictures that the project owner chose. Whatever is round or straight is an exact shape: the drum with its picks, the tyres, the barrels, the tube, the boom and the tracks. The surfaces of those are cut from pictures of the same Tripo models, so both look alike. With 4,000 triangles, Tripo's own wheels were oval, its drum was a lump with shards, and both would have wobbled as soon as they turned. *Not taken:* more triangles, which made the rest better and the round parts hardly.
 
@@ -2748,6 +2748,14 @@ The third side. Its people wear work frames and its machines used to dig. It has
 **The colour of the player is on a few plates of each machine**, on the pixels between given edges and not on whole triangles, which are large on these hulls. Barrels stay dark, because they show where a machine aims.
 
 **One sees the inside of a machine and not through it.** Its surfaces are drawn from both sides. Where two parts of the hull meet there are small gaps, and the ground behind them would shine through as bright spots.
+
+**The hand has a body of his own.** Tripo made it after the picture that the project owner chose, with spread arms and nothing in the hands. It has the joints of the soldiers with numbers of its own, so he walks, aims, lies and falls as they do. His gun was made alone and hangs in front of him in the file, like the weapons of the soldiers.
+
+**The boxes over his shoulders belong to the chest, and the struts from them to the arms are held at their ends only.** They are exact shapes and stay straight, however the arms bend. Those that came with the model had points in between and bent like rubber.
+
+**He is brown and ochre, and only the boxes have the colour of the player,** on all sides. The player sees him from behind most of the time, where the model was nearly black, so his pack has a broad ochre plate. It is only in the picture (`web/tools/coat.ts`), and what was there shows through as light and dark.
+
+**Hands stand wider than others** (`astride` in `web/src/render/soldier/rig.ts`), as their feet are plates of 40 centimetres. In the stance of the soldiers one plate stood on the other.
 
 **One field, and the sides are chosen when the match starts.** A name such as `match-swarm:guild,regulars` is the scenario file with other sides in it. The simulation gets the finished text, as from any file, so a replay needs nothing else. *Not taken:* a file for each pairing. There are six by now, and all but two lines would be the same.
 

@@ -97,6 +97,8 @@ export interface Rig {
     aside: number;
     right: THREE.Matrix4;
   };
+  /** How much further to its side each foot goes than those of others, as they are wide. */
+  astride: number;
   /** For a gun with legs: what they turn about, and the middle between their feet. */
   bipod?: { hinge: Spot; feet: Spot };
   /** For one with barrels that turn: the middle between them, at their back end. */
@@ -142,6 +144,13 @@ interface Measured {
   arm: Reach;
   /** What is on the back begins here. It goes along with the chest. */
   packFrom: number;
+  /**
+   * Of a frame over the shoulders: what is higher than this goes along with the
+   * chest, and with the arms from this far out.
+   */
+  frame?: { above: number; out: number };
+  /** See `Rig`. */
+  astride?: number;
   /**
    * What aiming does to the back and the weapon. The weapon is held so that it
    * then points straight ahead. Or else, how it is carried.
@@ -236,8 +245,36 @@ const WITH_SPADE: Measured = {
 const MEASURED: Record<string, Measured> = {
   rifleman: WITH_RIFLE,
   engineer: WITH_SPADE,
+  hand: {
+    middle: [0, 1.02, -0.04],
+    waist: [0, 1.15, -0.04],
+    neck: [0, 1.74, -0.05],
+    leg: {
+      hip: [0.165, 1.02, -0.04],
+      knee: [0.22, 0.57, -0.04],
+      ankle: [0.27, 0.17, -0.025],
+      toes: 0.4,
+    },
+    arm: {
+      shoulder: [0.25, 1.66, 0],
+      elbow: [0.6, 1.66, -0.01],
+      wrist: [0.94, 1.65, 0.03],
+      fingertips: [1.149, 1.64, 0.035],
+    },
+    packFrom: 0.2,
+    frame: { above: 1.77, out: 0.46 },
+    astride: 0.06,
+    // Below the shoulder, with one hand on the handle on top.
+    shoulder: [0.21, 1.55, -0.12],
+    muzzle: [0, 1.1, -2.2],
+    aiming: { bend: 0.14, twist: 0.45, raise: 0.3, across: 0.3 },
+    weapon: {
+      end: [0, 1.08, -1],
+      left: { wrist: [-0.1, 1.3, -1.36], fingers: [1, 0, -0.1], palm: [0, -1, 0] },
+      right: { wrist: [0.05, 0.95, -1.02], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
+    },
+  },
   // These have the bodies of others, and what they hold is made of blocks.
-  hand: { ...WITH_RIFLE, muzzle: [0.01, 1.12, -2.14] },
   rigger: WITH_SPADE,
   driller: {
     ...RIFLEMAN,
@@ -316,7 +353,7 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
   const rig = MEASURED[name];
   if (!rig) throw new Error(`no joints measured for ${name}`);
   closeHands(geometry, rig.arm);
-  pressPlates(geometry, rig.arm);
+  if (!rig.frame) pressPlates(geometry, rig.arm);
   const at = geometry.getAttribute("position");
   const faces = Array.from(geometry.getIndex()?.array ?? []);
   const carriers = new Carriers(at.count);
@@ -351,13 +388,14 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
 
     const upper = 1 - leg;
     const chest = pack || step(rig.waist[1] - 0.08, rig.waist[1] + 0.17, y);
-    const head = (1 - pack) * headOf(rig, x, y);
     const [out, limb] = [Math.abs(x), x > 0 ? RIGHT_ARM : LEFT_ARM];
+    const framed = framedOf(rig, out, y);
+    const head = (1 - pack) * (1 - framed) * headOf(rig, x, y);
     // The armpit stays with the chest. Fingers may hang lower than that.
-    const arm =
-      (1 - pack) *
-      step(shoulder[0] - 0.05, shoulder[0] + 0.1, out) *
-      (out > elbow[0] ? 1 : step(1.42, 1.55, y));
+    const sleeve =
+      step(shoulder[0] - 0.05, shoulder[0] + 0.1, out) * (out > elbow[0] ? 1 : step(1.42, 1.55, y));
+    const strut = out > (rig.frame?.out ?? 0) ? 1 : 0;
+    const arm = (1 - pack) * (sleeve + (strut - sleeve) * framed);
     const fore = step(elbow[0] - 0.06, elbow[0] + 0.06, out);
     const hand = step(wrist[0] - 0.03, wrist[0] + 0.03, out);
     add(limb, upper * arm * (1 - fore));
@@ -390,6 +428,11 @@ export function giveJoints(name: string, geometry: THREE.BufferGeometry): Rig {
 function headOf({ neck }: Measured, x: number, y: number): number {
   const wide = 0.145 + 0.1 * step(1.8, 1.86, y);
   return step(neck[1] - 0.03, neck[1] + 0.05, y) * (1 - step(wide, wide + 0.045, Math.abs(x)));
+}
+
+/** How much of a point is part of a frame over the shoulders. The helmet is between its boxes. */
+function framedOf({ frame }: Measured, out: number, y: number): number {
+  return frame && out > 0.165 ? step(frame.above - 0.03, frame.above + 0.03, y) : 0;
 }
 
 /** Whether each point is on the back: loose pieces behind the body, or what is far enough back. */
@@ -446,6 +489,8 @@ function wholePieces(
 const DOWN = new THREE.Vector3(0, -1, 0);
 /** Fingers bend from here on, in metres from the wrist, around something so thick. */
 const [KNUCKLES_M, HANDLE_M] = [0.075, 0.04];
+/** What is further above a hand than this is not part of it. */
+const BACK_OF_HAND_M = 0.055;
 
 /** Where a hand is: along the fingers, and with the palm to the y axis. */
 function handAt(wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3): THREE.Matrix4 {
@@ -468,7 +513,7 @@ function closeHands(geometry: THREE.BufferGeometry, right: Reach): void {
       if (at.getX(i) * side < right.wrist[0]) continue;
       point.fromBufferAttribute(at, i).applyMatrix4(back);
       const angle = Math.max(0, point.x - KNUCKLES_M) / HANDLE_M;
-      if (angle === 0) continue;
+      if (angle === 0 || point.y < -BACK_OF_HAND_M) continue;
       const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
       const inside = HANDLE_M - point.y;
       point.set(KNUCKLES_M + inside * sin, HANDLE_M - inside * cos, point.z);
@@ -585,6 +630,7 @@ function centred(rig: Measured, geometry: THREE.BufferGeometry): Rig {
     neck: move(rig.neck),
     shoulder,
     muzzle: move(rig.muzzle),
+    astride: rig.astride ?? 0,
     leftLeg: legFrom({ ...mirror(leg), toes: -leg.toes }),
     rightLeg: legFrom(leg),
     leftArm: armFrom(left, -1),

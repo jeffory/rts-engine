@@ -99,7 +99,7 @@ function bowling(manner: Manner, p: Pose, { ago, side }: Throw): Pose {
   p.swing = lerp(lerp(LOW_BACK, LOW_LETS_GO, first), LOW_THROUGH, then);
   p.reach = lerp(lerp(0.9, 0.97, first), 0.8, then);
   // Straight ahead, and not inwards like the other one.
-  p.apart = 0.25 * p.swing - 0.3 + PAST_HIP;
+  p.apart = 0.25 * p.swing - 0.3 + PAST_HIP + manner.hips;
   const turned = 0.65 * Math.min(MOST_SIDE, Math.max(-MOST_SIDE, side));
   const twist = lerp(lerp(0.4, -0.12, first), -0.2, then);
   p.twist = lerp(p.twist, turned + twist, share);

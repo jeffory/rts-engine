@@ -27,7 +27,7 @@ import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
-import { DRILLER, HAND, RIGGER } from "./mining-bodies.ts";
+import { DRILLER, RIGGER } from "./mining-bodies.ts";
 import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
@@ -92,6 +92,11 @@ const miner = (model: string, file: string, gear: Gear): Look => {
   // The paint is on what they wear.
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.9, wash: 0xd6b394 };
   return { model, file, body: "soldier", footing: 0, gear, ...paint };
+};
+/** The same with a model of their own. A few plates of what they wear are in the colour of their side. */
+const hand = (model: string, plates: readonly Plate[]): Look => {
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
+  return { model, body: "soldier", footing: 0, ...paint };
 };
 /** One of the guild that has a model. A few plates are in the colour of its side. */
 const mining = (
@@ -170,7 +175,10 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0.9,
     brightness: 1.1,
   },
-  hand_squad: miner("hand", "rifleman", HAND),
+  // The boxes over the shoulders.
+  hand_squad: hand("hand", [
+    { across: [0.17, 0.44], along: [-0.4, 0.3], above: 1.84, sides: true },
+  ]),
   driller_team: miner("driller", "rifleman", DRILLER),
   rigger_team: miner("rigger", "engineer", RIGGER),
   charge_thrower: mining(

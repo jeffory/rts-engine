@@ -28,6 +28,8 @@ export interface Plate {
   /** What is lower is not painted, and neither is what is higher. */
   above: number;
   below?: number;
+  /** Whether its sides are painted as well, and not only what faces up. */
+  sides?: true;
 }
 
 /** In metres, in the model. */
@@ -171,13 +173,14 @@ function painted(plates: readonly Plate[]): string {
   const within = (at: string, [from, to]: Plate["along"]) =>
     `step(${from.toFixed(2)}, ${at}) * step(${at}, ${to.toFixed(2)})`;
   const all = plates.map(
-    ({ across, along, above, below = 9 }) =>
+    ({ across, along, above, below = 9, sides }) =>
       `plate = max(plate, ${within("vPlace.y", [above, below])}
-        * ${within("abs(vPlace.x)", across)} * ${within("vPlace.z", along)});`,
+        * ${within("abs(vPlace.x)", across)} * ${within("vPlace.z", along)}
+        * ${sides ? "1.0" : "smoothstep(0.25, 0.6, vPlace.w)"});`,
   );
   return `float plate = 0.0;
     ${all.join("\n")}
-    plate *= smoothstep(0.25, 0.6, vPlace.w) * (1.0 - soot);
+    plate *= 1.0 - soot;
     // The yellow beneath is much brighter than the steel of others.
     paint = mix(paint, vColor.rgb * (0.3 + worn * 1.2), plate);
     covered = max(covered, 0.86 * plate);`;

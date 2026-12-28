@@ -51,28 +51,6 @@ function frame(b: UnitBlocks, bulk: number): UnitBlocks {
   return b;
 }
 
-/** In a heavy frame with boxes over the shoulders, and with a gun like a crate. */
-export const HAND: Gear = {
-  without: [WEAPON],
-  blocks() {
-    const b = frame(new UnitBlocks(), 1.2);
-    for (const side of [-1, 1]) {
-      b.on(TORSO)
-        .box([0.3, 0.3, 0.42], [side * 0.36, 1.92, 0.12], OCHRE)
-        .box([0.24, 0.04, 0.34], [side * 0.36, 2.09, 0.12], "team")
-        .hazard([0.3, 0.1, 0.02], [side * 0.36, 1.86, -0.1], 5);
-    }
-    b.on(WEAPON)
-      .box([0.17, 0.25, 0.72], [0.01, 1.1, -1.42], WORN)
-      .box([0.13, 0.12, 0.5], [0.01, 1.28, -1.36], DARK)
-      .box([0.11, 0.24, 0.17], [0.01, 0.9, -1.66], DARK)
-      .box([0.18, 0.08, 0.14], [0.01, 1.12, -1.72], OCHRE)
-      .tube([0.01, 1.12, -1.78], [0.01, 1.12, -2.08], 0.062, STEEL)
-      .tube([0.01, 1.12, -2.02], [0.01, 1.12, -2.14], 0.085, DARK);
-    return b.finish();
-  },
-};
-
 /** With a drill as long as they are, and a shield on it that they walk behind. */
 export const DRILLER: Gear = {
   without: [WEAPON],

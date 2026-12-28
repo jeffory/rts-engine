@@ -7,6 +7,8 @@ interface Picture {
   picture: Uint8Array;
   /** How many pixels wide and high it gets. */
   side: number;
+  /** More than 1 makes what is dark lighter, and leaves what is light alone. */
+  lighter?: number;
 }
 
 /**
@@ -20,8 +22,13 @@ export async function atlas(all: readonly Picture[], columns: number) {
   );
   const pictures = await Promise.all(
     places.map(async ({ left, top, side }, i) => {
-      const input = sharp(all[i]?.picture).resize(side, side).png();
-      return { input: await input.toBuffer(), left, top };
+      const { picture, lighter = 1 } = all[i] ?? {};
+      const raw = sharp(picture).removeAlpha().resize(side, side).raw();
+      const pixels = await raw.toBuffer();
+      for (const [at, value] of pixels.entries()) {
+        pixels[at] = Math.round(255 * (value / 255) ** (1 / lighter));
+      }
+      return { input: pixels, raw: { width: side, height: side, channels: 3 as const }, left, top };
     }),
   );
   const empty = { width, height, channels: 3, background: "#555" } as const;

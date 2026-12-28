@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
-import { DRILLER, HAND, RIGGER } from "./mining-bodies.ts";
+import { DRILLER, RIGGER } from "./mining-bodies.ts";
 import { bonesIn, giveJoints, WEAPON } from "./soldier/rig.ts";
 import { loadGeometry } from "./testing.ts";
 import { dress, TEAM, TEXTURE } from "./unit-blocks.ts";
@@ -12,7 +12,6 @@ function kindsOf(geometry: THREE.BufferGeometry): number[] {
 }
 
 describe.each([
-  ["hand", "rifleman", HAND],
   ["driller", "rifleman", DRILLER],
   ["rigger", "engineer", RIGGER],
 ] as const)("a %s", async (name, model, gear) => {

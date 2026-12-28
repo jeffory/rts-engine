@@ -141,12 +141,16 @@ const STRAIGHT = {
 
 /** The pose in which the model was made, with some things changed. */
 export function pose(rig: Rig, changes: Changes = {}): Pose {
+  const foot = (leg: Leg, to: Partial<Foot> = {}, side: 1 | -1): Foot => {
+    const { x = leg.ankle[0] - side * rig.astride } = to;
+    return { ...atRest(leg), ...to, x: x + side * rig.astride };
+  };
   return {
     ...STRAIGHT,
     spun: 0,
     ...changes,
-    left: { ...atRest(rig.leftLeg), ...changes.left },
-    right: { ...atRest(rig.rightLeg), ...changes.right },
+    left: foot(rig.leftLeg, changes.left, -1),
+    right: foot(rig.rightLeg, changes.right, 1),
   };
 }
 

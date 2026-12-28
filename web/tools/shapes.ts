@@ -4,6 +4,7 @@
  */
 
 import type { vec3 } from "@gltf-transform/core";
+import { Vector3 } from "three";
 import { linkOf } from "../src/render/vehicle/rig.ts";
 import type { Part } from "./model-parts.ts";
 
@@ -56,15 +57,38 @@ export interface Beam {
   rest: Field;
 }
 
+/** A flat plate with corners that bulge outwards everywhere, seen from ahead. */
+export interface Plate {
+  outline: readonly vec3[];
+  thick: number;
+  /** Both show the same places as (x, y). */
+  front: Window;
+  back: Window;
+  edge: Field;
+}
+
+/** A straight bar between two places. */
+export interface Rod {
+  from: vec3;
+  to: vec3;
+  radius: number;
+  sides: number;
+  field: Field;
+}
+
 /** Bent teeth around a wheel that turns about the x axis, forwards at the top. */
 export interface Picks {
   at: vec3;
+  /** Whether it turns about the z axis instead. Along that is ahead then. */
+  ahead?: true;
   /** Where each row is along the axis, and how many teeth it has. */
   rows: readonly number[];
   each: number;
   radius: number;
   length: number;
   width: number;
+  /** How much further along the axis their tips are. */
+  lean?: number;
   field: Field;
 }
 
@@ -194,7 +218,57 @@ export function beam({ x, width, profile, side, top, rest }: Beam): Shape {
   return surface.finish();
 }
 
-export function picks({ at, rows, each, radius, length, width, field }: Picks): Shape {
+export function plate({ outline, thick, front, back, edge }: Plate): Shape {
+  const surface = new Surface();
+  const next = (i: number) => outline[(i + 1) % outline.length] as vec3;
+  const area = outline.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0);
+  // From ahead, x goes to the left.
+  const round = area < 0 ? outline : [...outline].reverse();
+  const behind = ([x, y, z]: vec3): vec3 => [x, y, z + thick];
+  const last = [...round].reverse();
+  surface.face(
+    round,
+    round.map(([x, y]) => through(front, x, y)),
+  );
+  surface.face(
+    last.map(behind),
+    last.map(([x, y]) => through(back, x, y)),
+  );
+  round.forEach((a, i) => {
+    const b = round[(i + 1) % round.length] as vec3;
+    surface.quad([b, a, behind(a), behind(b)], edge);
+  });
+  return surface.finish();
+}
+
+export function rod({ from, to, radius, sides, field }: Rod): Shape {
+  const surface = new Surface();
+  const [start, end] = [new Vector3(...from), new Vector3(...to)];
+  const way = end.clone().sub(start).normalize();
+  const over = new Vector3(0, 0, 1).cross(way).normalize();
+  const ring = (middle: Vector3) =>
+    Array.from({ length: sides }, (_, i) =>
+      over
+        .clone()
+        .applyAxisAngle(way, (i * 2 * Math.PI) / sides)
+        .multiplyScalar(radius)
+        .add(middle)
+        .toArray(),
+    );
+  const [a, b] = [ring(start), ring(end)];
+  for (let i = 0; i < sides; i++) {
+    const next = (i + 1) % sides;
+    surface.quad([a[i], a[next], b[next], b[i]] as [vec3, vec3, vec3, vec3], field);
+  }
+  const [left, top] = field;
+  const plain = a.map((): [number, number] => [left, top]);
+  surface.face([...a].reverse(), plain);
+  surface.face(b, plain);
+  return surface.finish();
+}
+
+export function picks(all: Picks): Shape {
+  const { at, ahead: long, rows, each, radius, length, width, lean = 0, field } = all;
   const surface = new Surface();
   rows.forEach((row, r) => {
     for (let i = 0; i < each; i++) {
@@ -202,21 +276,21 @@ export function picks({ at, rows, each, radius, length, width, field }: Picks): 
       const turn = ((i + (r % 2) / 2) * 2 * Math.PI) / each;
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
       /** Along the axis, out from it, and ahead in the direction of the turn. */
-      const point = (along: number, out: number, ahead: number): vec3 => [
-        at[0] + row + along,
-        at[1] + out * c + ahead * s,
-        at[2] + out * s - ahead * c,
-      ];
-      const ring = (out: number, ahead: number, wide: number, deep: number) =>
+      const point = (along: number, out: number, ahead: number): vec3 => {
+        const [x, y, z] = [row + along, out * c + ahead * s, out * s - ahead * c];
+        return long ? [at[0] + z, at[1] + y, at[2] - x] : [at[0] + x, at[1] + y, at[2] + z];
+      };
+      const ring = (out: number, ahead: number, wide: number, deep: number, over = 0) =>
         [
-          point(-wide / 2, out, ahead - deep / 2),
-          point(wide / 2, out, ahead - deep / 2),
-          point(wide / 2, out, ahead + deep / 2),
-          point(-wide / 2, out, ahead + deep / 2),
+          point(over - wide / 2, out, ahead - deep / 2),
+          point(over + wide / 2, out, ahead - deep / 2),
+          point(over + wide / 2, out, ahead + deep / 2),
+          point(over - wide / 2, out, ahead + deep / 2),
         ] as const;
       const foot = ring(radius - 0.04, 0, width, length * 0.62);
-      const knee = ring(radius + length * 0.6, length * 0.2, width * 0.85, length * 0.45);
-      const tip = point(0, radius + length, length * 1.05);
+      const far = radius + length * 0.6;
+      const knee = ring(far, length * 0.2, width * 0.85, length * 0.45, lean * 0.35);
+      const tip = point(lean, radius + length, length * 1.05);
       for (let k = 0; k < 4; k++) {
         const [a, b] = [k, (k + 1) % 4] as [0 | 1 | 2 | 3, 0 | 1 | 2 | 3];
         surface.quad([foot[a], foot[b], knee[b], knee[a]], field);
