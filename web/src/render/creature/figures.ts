@@ -28,7 +28,7 @@ export class CreatureFigures extends Figures<Pose> {
   }
 
   cast(id: number): Creature {
-    return new Creature(id);
+    return new Creature(id, this.#size);
   }
 
   protected settle(

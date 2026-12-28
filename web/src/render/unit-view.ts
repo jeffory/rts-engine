@@ -597,7 +597,7 @@ export class UnitView {
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       if (body.figures) {
-        this.#drawBody(ground, body, -SINKS_M[look.body] * sunk);
+        this.#drawBody(ground, body, -SINKS_M[look.body] * (look.size ?? 1) * sunk);
         continue;
       }
       place(this.#matrix, ground, look, heading, x, -SETTLED_M - 2.6 * sunk, z);
