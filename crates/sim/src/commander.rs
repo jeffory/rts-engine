@@ -389,14 +389,18 @@ impl Commander {
             }
         }
         now.alarmed = !attacks.is_empty();
+        let full = now.is_full();
         let mut called: Vec<Vec<UnitId>> = attacks.iter().map(|_| Vec::new()).collect();
         for unit in now.own.iter().filter(|u| u.fights) {
             let reach = metres(now.plan.numbers.calls_m);
             let before = self.errands.get(&unit.id);
-            // An attack is not called off for an outpost.
+            // An attack is not called off for an outpost. If everybody is there who can
+            // be, it is not called off at all: they would be sent out again at once.
             let strikes = before == Some(&Errand::Strike);
             let nearest = (0..attacks.len())
-                .filter(|&a| (attacks[a] - unit.at).length() <= reach && (at_main[a] || !strikes))
+                .filter(|&a| {
+                    (attacks[a] - unit.at).length() <= reach && (at_main[a] && !full || !strikes)
+                })
                 .min_by_key(|&a| (attacks[a] - unit.at).length());
             let Some(a) = nearest else {
                 if matches!(before, Some(Errand::Defend(_))) && unit.idle {
@@ -1282,6 +1286,39 @@ mod tests {
                 if attacks { fighting } else { 0 },
                 "{more} more"
             );
+        }
+    }
+
+    /// Otherwise they would turn round every second for as long as somebody is there.
+    #[test]
+    fn a_full_side_is_not_called_back_by_whoever_stands_at_its_door() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 4000, "takers": 0"#;
+        let mut w = scenario().build(&data_where(from, to), 1).unwrap();
+        for i in 0..9 {
+            crate::testing::battle::spawn(&mut w, 1, "beasts", [1_000 + 1_100 * i, 3_500]);
+        }
+        crate::testing::battle::spawn(&mut w, 0, "squad", [6_400, 2_700]);
+        w.step();
+        let mut them = commander(THEM);
+        let mut struck: Vec<UnitId> = Vec::new();
+        for action in them.orders(&w) {
+            w.apply(THEM, &action);
+            if let Action::Raze { units, .. } = action {
+                struck.extend(units);
+            }
+        }
+        assert!(struck.len() > 8);
+        for _ in 0..3 {
+            seconds(&mut w, 1);
+            for action in them.orders(&w) {
+                w.apply(THEM, &action);
+                let (Action::Move { units, .. } | Action::Raze { units, .. }) = action else {
+                    continue;
+                };
+                let turned = units.iter().filter(|u| struck.contains(u)).count();
+                assert_eq!(turned, 0, "tick {}", w.tick());
+            }
         }
     }
 
