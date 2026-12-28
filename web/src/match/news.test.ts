@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { MatchNews } from "./news.ts";
-import type { PointView } from "./stand.ts";
+import type { PointView, Stand } from "./stand.ts";
 
 const quiet: PointView = {
   name: "Quarry",
@@ -31,6 +31,29 @@ test("points that change hands are told once, and nothing at the first look", ()
   expect(kinds(news.look(5, [{ ...quiet, owner: "theirs" }], []))).toEqual(["point-lost"]);
   // What they do among themselves is not for us.
   expect(news.look(6, [quiet], [])).toEqual([]);
+});
+
+test("a side that gets better as a whole is told once for each level", () => {
+  const news = new MatchNews(0);
+  const learns = [
+    { name: "Toughened", after_s: 10, hit_percent: 100, shrugs_off_percent: 10 },
+    { name: "Hardened", after_s: 20, hit_percent: 100, shrugs_off_percent: 20 },
+  ];
+  const at = (level: number, levels: typeof learns | null = learns) => {
+    const ours = { side: "swarm", base_cm: [500, 600], learns: levels };
+    return news.lessons({ ours, ledger: { learned: { level, percent: 3 } } } as unknown as Stand);
+  };
+  expect(at(0)).toEqual([]);
+  expect(at(1)).toMatchObject([
+    { kind: "learned", x: 5, z: 6, place: "Swarm toughened", says: "Shrugs off 10% of hits" },
+  ]);
+  expect(at(1)).toEqual([]);
+  expect(at(2)).toMatchObject([{ place: "Swarm hardened", says: "Shrugs off 20% of hits" }]);
+  news.clear();
+  expect(at(2)).toEqual([]);
+  news.clear();
+  at(0, null);
+  expect(at(1, null)).toEqual([]);
 });
 
 test("what has grown by itself is told, as nobody was there to say so", () => {

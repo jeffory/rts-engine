@@ -1960,7 +1960,7 @@ Units that fight get better (issue #21). The rules are in `crates/sim/src/world/
 
 **It belongs to the unit and not to its people.** Deaths change nothing, so a veteran squad of two is still one, and worth bringing back. When units can fall back and get new people, those are to know nothing, and the unit is to have the average. That is one number in one place then (`fought` in `Experience`), and a unit can also lose a level by it. It is not built yet.
 
-**Soldiers and vehicles of both sides learn, creatures do not.** Few enemies live long enough: three to five of them in a battle reach the first level, and almost none the second.
+**Soldiers and vehicles of both sides learn, creatures do not.** In a match the whole swarm learns instead (see "The swarm learns together"). Few enemies live long enough: three to five of them in a battle reach the first level, and almost none the second.
 
 **The stripes of an enemy show where and as long as their health does,** which is with the mouse on them or with H held, and only while somebody sees them. The player has to be able to tell why a fight is lost, and it is one rule instead of two. Nobody could know more than that. So there is no word above an enemy who gets better and no line for it, the mark of one who went out of sight does not say it, and the page is not even told how far an enemy is to the next level.
 
@@ -2424,9 +2424,9 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
 
-**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks with eight units, or after two minutes with whatever it has, and keeps nobody at home. A large attack splits into up to three groups of at least seven units, a small one stays together. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
+**How it plays is data.** Each side has a `plan` in `data/sides.json`: what it builds in which order, how many of each unit it wants compared to the others, how many points it goes for at once, when it attacks and in how many groups. The code knows no side. The swarm attacks with eight units, or after 90 seconds with whatever it has, and keeps nobody at home. A large attack splits into up to three groups of at least seven units, a small one stays together. The Regulars wait four minutes or for eight units, go in two groups and keep two units back. `attacker.rs` stays for the battles that are not a match.
 
-**The swarm leaves the middle alone at first.** For 120 seconds it only takes the points on its own side, and its first attack arrives after about two and a half minutes (85 seconds and two minutes before its nests could shoot, see "Nests that shoot"). It used to be in the middle after 40 seconds, and a person needs about 90 to build a barracks and send people out. How long is a number in the plan (`settles_s`).
+**The swarm leaves the middle alone at first.** For 110 seconds it only takes the points on its own side, and its first attack arrives after about three minutes (85 seconds and two minutes before its nests could shoot and the swarm could learn). It used to be in the middle after 40 seconds, and a person needs about 90 to build a barracks and send people out. Both times are numbers in the plan (`settles_s` and `strikes_from_s`).
 
 **It helps itself out of trouble, or a match has no end.** These rules all come from watching it play against itself:
 
@@ -2449,7 +2449,8 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in | 45% | 8.4 min, 5.6 to 12.7 |
+| The stand-in, now (120 matches) | 42% | 9.6 min, 6.5 to 14.5 |
+| The stand-in, before nests shot | 45% | 8.4 min, 5.6 to 12.7 |
 | The computer | 60% | 10.6 min, 5.3 to 14.9 |
 | The stand-in, since nests shoot (120 matches) | 47% | 9.1 min, 5.4 to 13.1 |
 | The stand-in, before there were breakers | 43% | 8.3 min, 5.5 to 12.1 |
@@ -2462,7 +2463,8 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the swarm against the computer's Regulars | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in (240 matches) | 55% | 8.8 min, 5.1 to 12.9 |
+| The stand-in, now (120 matches) | 43% | 10.4 min, 6.5 to 15.5 |
+| The stand-in, before nests shot and the swarm learned (240 matches) | 55% | 8.8 min, 5.1 to 12.9 |
 | The stand-in, before there were breakers (240 matches) | 53% | 8.9 min, 5.1 to 12.9 |
 | The stand-in, before packs answered fire (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
 | The same, attacking with 6 packs (60 matches) | 23% | 8.8 min, 4.5 to 10.8 |
@@ -2478,7 +2480,7 @@ This is a first version. The numbers were found by letting the computer play, an
 
 **Somebody who trains only one kind shows whether the others are needed.** `--sides only=hand_squad:guild,swarm` trains nothing else, and builds only what trains it. If that wins nearly every match, the unit is too good, however even the other numbers are.
 
-**How a match goes.** The first attack reaches a base after two and a half minutes at the earliest. The Regulars have about 50 people in minute 5 and 70 to 90 in minutes 9 to 13, with two to five vehicles. The swarm has about 170 in minute 5, and between 25 and 85 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
+**How a match goes.** The first attack of the swarm reaches a base after three minutes in the middle. The Regulars have about 60 people from minute 5 on, with up to four vehicles. The swarm has 95 to 115 in minute 5, and between 30 and 90 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
 
 **What made the difference:**
 
@@ -2492,7 +2494,7 @@ This is a first version. The numbers were found by letting the computer play, an
 - **Not taken: riflemen from the command post,** so that a side without barracks can still defend itself. The stand-in then won 3 to 15% with the swarm and 98% with the Regulars.
 - **Not taken: more people for the Regulars at the start.** The computer gets nothing as a present, and the README says so.
 
-**A carver pack costs 26 now, wherever it is trained.** It was 23 from the hive and 24 from a nest. Since packs without orders go for whoever shoots at them, an army of the Regulars no longer gets near a nest for nothing. With the old prices the stand-in won 75% with the swarm and 23% with the Regulars, so both had moved the same way, and one price puts both back. These are 60 matches each, always the same ones, and the first row is 240 other ones:
+**A carver pack cost 26 from then on, wherever it is trained.** Now it is 30, because the swarm learns (see "The swarm learns together"). It was 23 from the hive and 24 from a nest. Since packs without orders go for whoever shoots at them, an army of the Regulars no longer gets near a nest for nothing. With the old prices the stand-in won 75% with the swarm and 23% with the Regulars, so both had moved the same way, and one price puts both back. These are 60 matches each, always the same ones, and the first row is 240 other ones:
 
 | A pack costs, from the hive and from a nest | The stand-in wins with the swarm | With the Regulars |
 | --- | --- | --- |
@@ -2653,7 +2655,7 @@ Now nearly all of these enemies are dead at the end, but not the rifle squad tha
 
 So 9 metres is a trade: the tank wins one battle in seven, and half as many creatures die. With 12 the breaker is alone for too long.
 
-**It is slow against people, and that is on purpose.** It strikes once in 3.2 seconds, and one person at a time. A rifle squad that stands still does lose to it, since rifles do nothing to it from the front. But with the 60 metres that it walks this takes 35 to 45 seconds. Two packs are done in less than 20, and cost 52.
+**It is slow against people, and that is on purpose.** It strikes once in 3.2 seconds, and one person at a time. A rifle squad that stands still does lose to it, since rifles do nothing to it from the front. But with the 60 metres that it walks this takes 35 to 45 seconds. Two packs are done in less than 20, and cost 52 at that time.
 
 **Two squads of engineers stop it.** They cost 80, and it lost all 60 battles against them. Its card says so. Rifles do nothing to it in front, a little at the side and a lot from behind. A tank with a rifle squad stops it as well, if no packs come along.
 
@@ -2661,7 +2663,7 @@ So 9 metres is a trade: the tank wins one battle in seven, and half as many crea
 
 **It takes no points,** like vehicles. Before, single breakers were left standing at points.
 
-| A breaker alone, and with packs. 60 battles each, 60 metres apart, and the Regulars stand still | A breaker (75) | Two packs (52) | A breaker and two packs (127) | Four packs (104) |
+| A breaker alone, and with packs at 26 each. 60 battles each, 60 metres apart, and the Regulars stand still | A breaker (75) | Two packs (52) | A breaker and two packs (127) | Four packs (104) |
 | --- | --- | --- | --- | --- |
 | Tank (180) | 87%, loses 13% | 0%, loses 100% | 85%, loses 43% | 38%, loses 84% |
 | Tank and rifle squad (230) | 10%, loses 90% | 0%, loses 99% | 83%, loses 84% | 40%, loses 89% |
@@ -2816,6 +2818,51 @@ The list of units is part of the hash, so with the new data every scenario has a
 **One can see it before it is too late.** The range is an outline on the ground when a nest is chosen or being placed, like that of units. The sign beside the mouse says "It shoots up to 60 m" to whoever is about to attack one. The spikes are pale, slower than bullets, and stay in the ground for some seconds, so one still sees where they came from. The sound is the one of a stake that is driven in.
 
 With the data from before, all 68 hashes are the same.
+
+### The swarm learns together
+
+**What one creature lives through makes all of them better (owner).** The owner missed that creatures gain experience, because they die too fast for it. That is so: a pack is in fights for 10 seconds in the middle, and one in 40 gets to the 45 seconds that a squad needs for its first level. So experience belongs to the whole side here. The seconds that each unit spends in fights are added up and stay when it dies. At certain sums all creatures get better at once, also those that hatch later.
+
+**It is data.** A side in `data/sides.json` can have `learns_together`: how much one unit can add, and what each level is called, needs and gives. The rules are in `crates/sim/src/world/together.rs`. The code knows no side by its name.
+
+**Two levels, after 400 and 1300 seconds of all units together.** With the stand-in the first one came after 4:16 in the middle (3:36 to 4:51 in most matches), and 4 matches in 100 were over before it. The second came after 9:15, in every other match. Whoever fights more gets there sooner, and whoever waits at home gets nothing.
+
+**No unit adds more than 30 seconds.** Otherwise two packs in a fight without an end would be worth more than an army. Dying adds nothing. A pack that lives for 30 seconds is worth twice as much as one that dies after 15, so nobody gains by sending them away to die.
+
+**One hit in ten does nothing, and later one in five.** The first idea was less harm by each hit. But a carver has 55 health and a bullet does 30, so with 15% less it needs three hits instead of two, and there is no step in between. A share of the hits can be as small as one likes. A better aim was worth less and is nothing that one sees.
+
+**A pack costs 30 now instead of 26, and that pays for it.** Creatures have to run through fire before they can bite, so a few more who arrive change a lot. That is why even 6% was far too strong at the old price.
+
+| The stand-in with the swarm against the computer's Regulars, always the same 48 matches | It wins | Median |
+| --- | --- | --- |
+| No levels, a pack costs 26 | 50% | 9.8 min |
+| 15% and then 40% less harm by each hit, 26 | 100% | 6.6 min |
+| Hits 20% and then 60% more often, 26 | 77% | 9.3 min |
+| 6% and then 12% of the hits do nothing, 26 | 88% | 7.5 min |
+| 10% and 20%, 26 | 85% | 7.9 min |
+| 10% and 20%, 28 | 73% | 10.3 min |
+| **10% and 20%, 30** | **52%** | **10.5 min** |
+| **The same with riflemen who close in, 120 other matches** | **43%** | **10.4 min** |
+
+If the swarm is still too hard for a person, a price of 29 is the first thing to try. One supply more or less was worth about ten matches in a hundred.
+
+**By the clock a pack lives no longer than before,** 10 seconds in fights in the middle. There are fewer of them (149 creatures after five minutes instead of 176), and they are tougher later on. What the player gets is that nothing is lost any more when a pack dies. Somebody who sends every pack off alone as soon as it is there won 19% of 48 matches with it, and 6% of the same ones without.
+
+**The computer's swarm learns the same way, and its plan was set again.** With packs at 30 and the plan from "Nests that shoot" it had become too weak. When it goes for the points in the middle counts for more than when it attacks, as the table shows. So the plan has two numbers for that now. It leaves the middle alone for 110 seconds, and attacks no base before 150, so there is time for a barracks. From then on it attacks every 90 seconds at the latest, instead of every 120.
+
+| The stand-in with the Regulars against the computer's swarm, 48 matches each | It wins | Median |
+| --- | --- | --- |
+| The plan from "Nests that shoot" | 65% | 9.7 min |
+| In the middle from 100 s, attacks from 150 s and every 75 s | 35% | 10.4 min |
+| **In the middle from 110 s, attacks from 150 s and every 90 s** | **46%** | **10.7 min** |
+| In the middle from 120 s, attacks from 150 s and every 75 s, five nests | 65% | 10.8 min |
+| In the middle from 150 s, attacks every 75 s, five nests | 98% | 7.0 min |
+| **The plan that was taken, with riflemen who close in, 120 other matches** | **42%** | **9.6 min** |
+| The guild against it, with riflemen who close in | 60% | 6.1 min |
+
+**The player hears of it once and can look it up at any time.** A line above the minimap and a sound say that the swarm got a level, and what it gives. Beside the supplies stands how far it is to the next one. All creatures have the stripes that the Regulars have, and the card of a unit says in one sentence how the swarm learns.
+
+- **Not taken: packs that wait beside a nest** and leave an enemy alone who is out of reach of its spikes. The hive of somebody who does nothing fell just as early (after 3.7 minutes instead of 3.8), and the stand-in won as often as before. The pack that was shot at went alone, and the others watched.
 
 ### The mining guild
 

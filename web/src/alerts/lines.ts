@@ -22,6 +22,7 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   better: { picture: "stripes2", words: "Better now" },
   raid: { picture: "bunker", words: "under attack" },
   grown: { picture: "grow", words: "is ready" },
+  learned: { picture: "stripes2", words: "now" },
   // What is said about points, their names decide. See `aboutPoint`.
   "point-ours": { picture: "crate", words: "" },
   "point-losing": { picture: "crate", words: "" },
@@ -39,11 +40,12 @@ class Line {
   readonly element: HTMLButtonElement;
 
   constructor(alert: Alert, { structures }: Known, go: () => void) {
-    const { kind, built } = alert;
+    const { kind, built, place } = alert;
     const { picture, words } = LOOKS[kind];
     const building = structures[built ?? -1];
     const point = aboutPoint(alert);
-    const own = building ? `${label(building.name, 1)} ${words}` : words;
+    const what = building ? label(building.name, 1) : place;
+    const own = what ? `${what} ${words}` : words;
     write(this.#words, point?.words ?? own);
     const says = make("span", "says-what", this.#words, this.#about);
     this.element = makeButton(
@@ -57,11 +59,11 @@ class Line {
   }
 
   update(alert: Alert, { unit_kinds, levels }: Known, next: boolean): void {
-    const { kind, units, percent } = alert;
+    const { kind, units, percent, says } = alert;
     const top = levels.at(-1);
     if (kind === "better" && top) write(this.#words, `${label(top.name, 2)} now`);
     const who = listed(counted(units), unit_kinds);
-    const more = aboutPoint(alert)?.more ?? who;
+    const more = says ?? aboutPoint(alert)?.more ?? who;
     write(this.#about, percent === undefined ? more : `${percent}% left`);
     show(this.#key, next);
   }

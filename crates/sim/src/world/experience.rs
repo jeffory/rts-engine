@@ -4,6 +4,7 @@
 use super::{Entity, World};
 use crate::command::UnitId;
 use crate::experience::Lessons;
+use crate::hash::Added;
 use core::hash::{Hash, Hasher};
 
 /// What a unit has learned. It belongs to the unit and not to its people, so it
@@ -19,6 +20,8 @@ pub(super) struct Experience {
     last_shot: Option<u32>,
     /// The same as `fought`, but for everybody. It is only there to be measured.
     in_fights: u32,
+    /// What it has added to that of its side, if that learns together.
+    given: Added<u32>,
 }
 
 impl Default for Experience {
@@ -29,6 +32,7 @@ impl Default for Experience {
             fought: 0,
             last_shot: None,
             in_fights: 0,
+            given: Added(None),
         }
     }
 }
@@ -49,6 +53,9 @@ impl Hash for Experience {
         if self.level > 0 {
             (self.level, self.hit_percent, self.fought, self.last_shot).hash(state);
         }
+        if self.given.0.is_some() {
+            (self.given, self.last_shot).hash(state);
+        }
     }
 }
 
@@ -56,6 +63,7 @@ impl World {
     /// Whoever has fired at somebody, or was fired at, is in a fight for a while.
     pub(super) fn learn(&mut self) {
         let lessons = self.data.lessons();
+        let mut together = self.those_who_share();
         for unit in &mut self.units {
             let known = &mut unit.experience;
             let Some(last_shot) = known.last_shot else {
@@ -66,11 +74,19 @@ impl World {
                 continue;
             }
             known.in_fights += 1;
+            if let Some(share) = together.iter_mut().find(|s| s.player == unit.owner) {
+                let given = known.given.0.get_or_insert(0);
+                if *given < share.most {
+                    *given += 1;
+                    share.more += 1;
+                }
+            }
             if self.data.unit(unit.kind).learns.0 {
                 known.fought += 1;
                 known.catch_up(lessons);
             }
         }
+        self.learn_together(&together);
     }
 
     pub(super) fn remember_shot(&mut self, unit: usize) {
@@ -101,13 +117,19 @@ impl World {
         self.units[usize::from(unit.0)].experience.in_fights
     }
 
-    /// 0 for beginners. The others are numbered from 1 on, as in the data.
+    /// 0 for beginners. The others are numbered from 1 on, as in the data. Units
+    /// of a side that learns together have its level.
     pub fn level_of(&self, unit: UnitId) -> u8 {
-        self.units[usize::from(unit.0)].experience.level
+        let unit = &self.units[usize::from(unit.0)];
+        let shared = self.level_of_side(unit.owner);
+        shared.map_or(unit.experience.level, |(level, _)| level)
     }
 
     /// How much of the way from its level to the next one is behind it, in percent.
     pub fn way_to_next(&self, unit: UnitId) -> u8 {
+        if let Some((_, percent)) = self.level_of_side(self.units[usize::from(unit.0)].owner) {
+            return percent;
+        }
         let known = &self.units[usize::from(unit.0)].experience;
         let levels = &self.data.lessons().levels;
         let level = usize::from(known.level);
@@ -119,7 +141,8 @@ impl World {
 
     /// How often someone hits, in percent of what is usual.
     pub(super) fn aim_of(&self, me: &Entity) -> i32 {
-        self.units[usize::from(me.unit.0)].experience.hit_percent
+        let unit = &self.units[usize::from(me.unit.0)];
+        unit.experience.hit_percent * self.aim_of_side(unit.owner) / 100
     }
 }
 

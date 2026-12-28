@@ -12,6 +12,7 @@ use sim::armour::Side;
 use sim::command::{Action, Command, PlayerId};
 use sim::data::{GameData, UnitKind};
 use sim::effect::Effect;
+use sim::experience::Together;
 use sim::fx::{Fx, Vec2};
 use sim::known::KnownGround;
 use sim::merit::{self, Catch, Target, What};
@@ -465,6 +466,18 @@ fn about_target(target: &Target) -> Value {
 
 /// The sides and the points of a match, with everything that does not change
 /// while it goes on. Kinds are numbers, as everywhere else.
+fn about_lessons(learns: &Together) -> Vec<Value> {
+    let levels = learns.levels.iter().map(|level| {
+        json!({
+            "name": level.name.0,
+            "after_s": level.after / TICK_RATE as u32,
+            "hit_percent": level.hit_percent,
+            "shrugs_off_percent": level.shrugs_off_percent,
+        })
+    });
+    levels.collect()
+}
+
 fn about_match(session: &Session) -> Option<Value> {
     let (now, def) = (
         session.world().skirmish()?,
@@ -500,6 +513,7 @@ fn about_match(session: &Session) -> Option<Value> {
                 "most_heads": side.most_heads,
                 "builds": builds.collect::<Vec<_>>(),
                 "trains": trains.collect::<Vec<_>>(),
+                "learns": side.learns.0.as_ref().map(about_lessons),
             }))
         });
     let points = now.points().iter().zip(&def.points).map(|(point, def)| {

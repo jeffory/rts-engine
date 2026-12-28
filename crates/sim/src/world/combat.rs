@@ -231,6 +231,10 @@ impl World {
             self.keep_in_mind(unit, Foe::Structure(by), from);
         }
         for (entity, damage, by) in harm.wounds {
+            let owner = self.units[usize::from(self.entities[entity].unit.0)].owner;
+            if self.shrugs_off(owner) {
+                continue;
+            }
             let stood = self.entities[entity].health > 0;
             self.entities[entity].health -= damage;
             if stood && self.entities[entity].health <= 0 {

@@ -30,6 +30,8 @@ struct Played {
     visited: Vec<Option<u32>>,
     /// Heads and vehicles of each side at these minutes.
     grown: Vec<Vec<[usize; 2]>>,
+    /// When each side reached each of its levels, if it learns together.
+    learned: Vec<Vec<u32>>,
     /// Whose, of which kind, and for how many seconds it has been in fights.
     lives: Vec<(PlayerId, String, u32)>,
     report: Value,
@@ -143,6 +145,7 @@ fn play_one(
     let mut alone_since = Vec::new();
     let mut owners = Vec::new();
     let (mut visited, mut grown) = (Vec::new(), Vec::new());
+    let mut learned: Vec<Vec<u32>> = Vec::new();
     for _ in 0..scenario.ticks {
         for person in &mut people {
             for action in person.orders(session.world()) {
@@ -178,6 +181,11 @@ fn play_one(
                 *visited = is_attacked(world, camp).then_some(tick / TICK_RATE as u32);
             }
         }
+        learned.resize(now.camps().len(), Vec::new());
+        for (camp, learned) in now.camps().iter().zip(&mut learned) {
+            let (level, _) = world.level_of_side(camp.player).unwrap_or_default();
+            learned.resize(usize::from(level), tick / TICK_RATE as u32);
+        }
         if LOOKS_AT
             .iter()
             .any(|minute| tick == minute * 60 * TICK_RATE as u32)
@@ -204,6 +212,7 @@ fn play_one(
         slowest_us,
         visited,
         grown,
+        learned,
         lives: lives(session.world()),
         report: json!(session.report().skirmish),
     })
@@ -354,7 +363,20 @@ fn summary(all: &[Played]) -> Value {
             (key, json!({ "in_a_match": count, "10_50_90": spread, "percent_45_120": [last(45), last(120)] }))
         })
         .collect();
+    // For each side and each level: in how many matches it got there, and when.
+    let learned = [0, 1].map(|side| {
+        let of = |p: &Played| p.learned.get(side).map_or(0, Vec::len);
+        let levels = 0..all.iter().map(of).max().unwrap_or(0);
+        let levels = levels.map(|level| {
+            let at = all.iter().filter_map(|p| p.learned.get(side)?.get(level));
+            let at = sorted(at.map(|&s| s as usize));
+            let spread = [1, 5, 9].map(|tenths| at[(at.len() - 1) * tenths / 10]);
+            json!({ "matches": at.len(), "after_s_10_50_90": spread })
+        });
+        levels.collect::<Vec<_>>()
+    });
     json!({
+        "levels_of_sides": learned,
         "seconds_in_fights": fights,
         "matches": all.len(),
         "wins": [wins(0), wins(1)],

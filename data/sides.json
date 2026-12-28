@@ -64,11 +64,18 @@
     "builds": { "nest": 50 },
     "trains": {
       "hive": [
-        { "unit": "carver_pack", "supplies": 52, "seconds": 14, "count": 2 },
+        { "unit": "carver_pack", "supplies": 60, "seconds": 14, "count": 2 },
         { "unit": "brood_carrier", "supplies": 30, "seconds": 14 },
         { "unit": "breaker", "supplies": 75, "seconds": 20 }
       ],
-      "nest": [{ "unit": "carver_pack", "supplies": 26, "seconds": 9 }]
+      "nest": [{ "unit": "carver_pack", "supplies": 30, "seconds": 9 }]
+    },
+    "learns_together": {
+      "most_s": 30,
+      "levels": [
+        { "name": "Toughened", "after_s": 400, "shrugs_off_percent": 10 },
+        { "name": "Hardened", "after_s": 1300, "shrugs_off_percent": 20 }
+      ]
     },
     "plan": {
       "builds": ["nest", "nest", "nest", "nest"],
@@ -79,10 +86,11 @@
       "outposts": true,
       "builders": 2,
       "saves_with": 24,
-      "settles_s": 120,
+      "settles_s": 110,
       "takers": 3,
       "strikes_with": 8,
-      "strikes_after_s": 120,
+      "strikes_from_s": 150,
+      "strikes_after_s": 90,
       "grows_percent": 50,
       "columns": 3,
       "column_units": 7,

@@ -5,8 +5,9 @@
  */
 
 import { icon } from "../icons.ts";
-import { make, measure, show, write } from "../sight/dom.ts";
+import { explain, make, measure, show, write } from "../sight/dom.ts";
 import { mark } from "../sight/pictures.ts";
+import { gainsOf, levelIn, RankMark } from "../sight/rank.ts";
 import type { UnitKind } from "../sim/module.ts";
 import { amount } from "../words.ts";
 import { armyIsFull, type Stand, shortOf, toldTogether } from "./stand.ts";
@@ -22,8 +23,18 @@ export class Purse {
   readonly #heads = make("b");
   readonly #most = make("span");
   readonly #people = make("p", "heads");
+  /** What the whole side has learned, if it learns together. */
+  readonly #rank = new RankMark();
+  readonly #level = make("span");
+  readonly #lesson = make("p", "lesson", this.#rank.element, this.#level);
   readonly #share = make("i");
-  readonly #army = make("div", "army", this.#people, make("div", "share", this.#share));
+  readonly #army = make(
+    "div",
+    "army",
+    this.#people,
+    make("div", "share", this.#share),
+    this.#lesson,
+  );
   readonly #refusal = make("div", "refusal");
   #stand: Stand | undefined;
   /** Of which kind the picture beside their number is. */
@@ -72,6 +83,7 @@ export class Purse {
       Math.min(100, Math.round((100 * (heads + coming)) / Math.max(1, mostHeads))),
     );
     this.#army.classList.toggle("full", armyIsFull(stand, all));
+    this.#teach(stand);
   }
 
   /** Somebody wants something that costs more than there is. */
@@ -116,5 +128,20 @@ export class Purse {
     if (kind === this.#kind) return;
     this.#kind = kind;
     this.#people.replaceChildren(kind ? mark(kind) : icon("soldier"), this.#heads, this.#most);
+  }
+
+  #teach({ ours, ledger: { learned } }: Stand): void {
+    const levels = ours.learns ?? [];
+    show(this.#lesson, levels.length > 0);
+    if (levels.length === 0) return;
+    const [level, next] = [levelIn(learned, levels), levels[learned.level]];
+    this.#rank.update(learned, 0, next !== undefined);
+    write(this.#level, next ? `${learned.percent}%` : (level?.name ?? ""));
+    const has = level && `${level.name}: ${gainsOf(level).toLowerCase()}.`;
+    const way =
+      next &&
+      `${learned.percent}% of the way to ${next.name.toLowerCase()} (${gainsOf(next).toLowerCase()}).`;
+    const how = `All of the ${ours.side} learns from every fight`;
+    explain(this.#lesson, [has, way, how].filter((words) => words).join(" "));
   }
 }

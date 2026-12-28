@@ -1,7 +1,7 @@
 /** How the experience of units is written and drawn. */
 
 import { type IconName, icon } from "../icons.ts";
-import type { Level } from "../sim/module.ts";
+import type { Level, MatchSide } from "../sim/module.ts";
 import type { Learned } from "../sim/snapshot.ts";
 import { explain, make, measure, show, write } from "./dom.ts";
 
@@ -17,8 +17,20 @@ export const levelIn = (learned: Learned | undefined, levels: readonly Level[]) 
   levels[(learned?.level ?? 0) - 1];
 
 export function gainsOf(level: Level | undefined): string {
-  if (!level || level.hit_percent <= 100) return "";
-  return `Hits ${level.hit_percent < MUCH ? "" : "much "}more often`;
+  if (!level) return "";
+  const { hit_percent, shrugs_off_percent = 0 } = level;
+  const hits = hit_percent > 100 ? `Hits ${hit_percent < MUCH ? "" : "much "}more often` : "";
+  const tough = shrugs_off_percent > 0 ? `Shrugs off ${shrugs_off_percent}% of hits` : "";
+  return hits && tough ? `${tough}, ${hits.toLowerCase()}` : tough || hits;
+}
+
+/** How a whole side comes to that, in one sentence. */
+export function sharedLesson({ side, learns }: MatchSide): string {
+  const [first, ...others] = learns ?? [];
+  if (!first) return "";
+  const gains = [first, ...others].map((level) => gainsOf(level).toLowerCase());
+  const then = gains.length > 1 ? `, and in the end ${gains.at(-1)}` : "";
+  return `The whole ${side} learns from what each one lives through in fights, also after its death: it ${gains[0]}${then}`;
 }
 
 const time = (seconds: number): string =>
@@ -56,7 +68,7 @@ export class RankMark {
     const shown = above ? `${level} and more` : String(level);
     if (shown === this.#shown) return;
     this.#shown = shown;
-    show(this.element, level > 0);
+    show(this.element, level > 0 || above);
     const stripes = Array.from({ length: level }, () => make("i", "", icon("stripes1")));
     if (above) stripes.push(make("i", "next", icon("stripes1"), icon("stripes1")));
     this.#stripes.replaceChildren(...stripes);

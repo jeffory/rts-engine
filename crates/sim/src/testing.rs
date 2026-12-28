@@ -536,6 +536,16 @@ pub mod matches {
         data.replace(r#""sees_cm": 3000, "grows": true"#, ARMED)
     }
 
+    /// The same data, but the pack learns together.
+    pub fn wise() -> String {
+        let lull = r#""experience": { "lull_s": 5, "levels": [] }, "#;
+        let learns = r#""learns_together": { "most_s": 10, "levels": [
+            { "name": "Tough", "after_s": 15, "shrugs_off_percent": 50 },
+            { "name": "Tougher", "after_s": 30, "shrugs_off_percent": 80, "hit_percent": 140 }
+        ] }, "main": "keep", "supplies": 60"#;
+        data_with(lull).replace(r#""main": "keep", "supplies": 60"#, learns)
+    }
+
     /// The diggers in the south against the pack in the north, with two points on
     /// the line between them.
     pub fn scenario() -> Scenario {

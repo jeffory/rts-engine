@@ -123,6 +123,7 @@ export class MatchSight {
     if (!stand || !newest || stand.ledger.outcome) return;
     const seconds = newest.tick / TICKS_PER_SECOND;
     const grows = which(sim.info?.structures ?? [], ({ grows }) => grows);
+    alerts.tell(...this.#news.lessons(stand));
     for (const news of this.#news.look(seconds, this.points, all, grows)) alerts.tell(news);
   }
 

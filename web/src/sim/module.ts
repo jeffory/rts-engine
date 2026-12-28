@@ -309,6 +309,8 @@ export interface Level {
   after_s: number;
   /** How often they hit, compared to those without any level. */
   hit_percent: number;
+  /** What a hit does to them. Only for a side that learns together. */
+  shrugs_off_percent?: number;
 }
 
 /** One of those who play a match. Kinds are indices, as in a snapshot. */
@@ -324,6 +326,8 @@ export interface MatchSide {
   most_heads: number;
   builds: { structure: number; supplies: number }[];
   trains: { structure: number; units: Course[] }[];
+  /** Its levels, if all of it learns from what each of its units lives through. */
+  learns?: Level[] | null;
 }
 
 /** Something that can be trained in a structure, `count` units at once for that price. */

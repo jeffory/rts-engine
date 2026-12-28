@@ -45,6 +45,7 @@ mod skirmish;
 mod smoke;
 mod tactics;
 mod throws;
+mod together;
 mod training;
 mod unseen;
 mod watch;

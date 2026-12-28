@@ -62,6 +62,22 @@ describe("a match", () => {
     expect(grown).toEqual(["hive", "nest"]);
   });
 
+  test("says what a side has learned that learns together", async () => {
+    const sim = await SimModule.create(wasm);
+    const start = JSON.parse(scenario);
+    const [ours, others] = start.skirmish.sides;
+    [ours.side, others.side, ours.fought_s] = [others.side, ours.side, 60_000];
+    sim.load(data, JSON.stringify(start));
+    sim.watchAs(ME);
+    const [mine, theirs] = sim.info().skirmish?.sides ?? [];
+    expect(mine?.learns?.length).toBeGreaterThan(1);
+    expect(theirs?.learns).toBeNull();
+    expect(ledgerOf(sim).learned).toEqual({ level: mine?.learns?.length, percent: 100 });
+    const snapshot = decodeSnapshot(sim.snapshot());
+    expect([...snapshot.learned.values()].every(({ level }) => level > 0)).toBe(true);
+    expect((await begun()).info().skirmish?.sides[0]?.learns).toBeNull();
+  });
+
   test("shows supplies, points and what is being trained", async () => {
     const sim = await begun();
     const match = sim.info().skirmish as Match;

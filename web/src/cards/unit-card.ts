@@ -3,7 +3,8 @@
 import { icon } from "../icons.ts";
 import { make } from "../sight/dom.ts";
 import { mark } from "../sight/pictures.ts";
-import { lessonOf } from "../sight/rank.ts";
+import { lessonOf, sharedLesson } from "../sight/rank.ts";
+import { learnsTogether } from "../sim/kinds.ts";
 import { label } from "../words.ts";
 import { answersTo, factsOf, type Known, type Picture, type Row, rowsOf } from "./knowledge.ts";
 import { scaleOf } from "./scale.ts";
@@ -51,8 +52,10 @@ export function unitCard(
   }
   const rows = comes ? answersTo(kind, mine, known) : rowsOf(kind, known);
   text.append(make("p", "about", facts.about), make("dl", "standings", ...rows.map(rowOf)));
-  const learns = !comes && known.unit_kinds[kind]?.learns;
-  const notes = [...facts.notes, learns ? lessonOf(known.levels) : ""].filter((note) => note);
+  const together = learnsTogether(known);
+  const learns = known.unit_kinds[kind]?.learns ? lessonOf(known.levels) : "";
+  const lesson = comes ? "" : together ? sharedLesson(together) : learns;
+  const notes = [...facts.notes, lesson].filter((note) => note);
   if (notes.length > 0) {
     text.append(make("div", "notes", ...notes.map((note) => make("p", "", note))));
   }

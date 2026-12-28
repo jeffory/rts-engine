@@ -19,6 +19,7 @@ export type AlertKind =
   // Only in a match, see `match/news.ts`.
   | "raid"
   | "grown"
+  | "learned"
   | "point-ours"
   | "point-losing"
   | "point-lost";
@@ -42,6 +43,8 @@ export interface News extends Place {
   place?: string;
   /** What that place brings in a minute. */
   income?: number;
+  /** What else there is to say. */
+  says?: string;
 }
 
 /** What has to be known about a unit. */

@@ -1,8 +1,10 @@
 /** Finds what the player should hear about in a match. Knows nothing about the page. */
 
 import type { AlertKind, News } from "../alerts/lookout.ts";
+import { gainsOf } from "../sight/rank.ts";
 import type { Structure } from "../sim/structures.ts";
-import type { PointView } from "./stand.ts";
+import { label } from "../words.ts";
+import type { PointView, Stand } from "./stand.ts";
 
 /** Whoever has heard of an attack on a building does not hear of it again for so long. */
 const CALM_S = 40;
@@ -16,6 +18,7 @@ export class MatchNews {
   /** Buildings of ours that are not finished. */
   #growing = new Set<number>();
   readonly #told = new Map<number, number>();
+  #level: number | undefined;
 
   constructor(player: number) {
     this.#player = player;
@@ -27,6 +30,20 @@ export class MatchNews {
     this.#health.clear();
     this.#growing.clear();
     this.#told.clear();
+    this.#level = undefined;
+  }
+
+  /** Whether the whole side of the player has got better since the last look. */
+  lessons({ ours, ledger }: Pick<Stand, "ours" | "ledger">): News[] {
+    const { level } = ledger.learned;
+    const before = this.#level ?? level;
+    this.#level = level;
+    const reached = ours.learns?.[level - 1];
+    if (level <= before || !reached) return [];
+    const [x, z] = ours.base_cm;
+    const place = `${label(ours.side, 1)} ${reached.name.toLowerCase()}`;
+    const says = gainsOf(reached);
+    return [{ kind: "learned", x: x / 100, z: z / 100, units: [], joins: false, place, says }];
   }
 
   /**

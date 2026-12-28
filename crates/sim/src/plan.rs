@@ -35,6 +35,8 @@ pub struct PlanDef {
     /// It attacks with so many units, or with whoever is there after some time.
     pub strikes_with: usize,
     pub strikes_after_s: u32,
+    /// It attacks no base before this, but can take points everywhere.
+    pub strikes_from_s: u32,
     /// How much larger the next attack is for each group that was beaten off, and
     /// how much longer it can wait for that.
     pub grows_percent: usize,
@@ -81,6 +83,7 @@ impl Default for PlanDef {
             takers: 2,
             strikes_with: 6,
             strikes_after_s: 180,
+            strikes_from_s: 0,
             grows_percent: 0,
             columns: 1,
             column_units: 2,

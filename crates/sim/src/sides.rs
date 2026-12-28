@@ -5,7 +5,8 @@
 
 use crate::TICK_RATE;
 use crate::data::{UnitKind, UnitKindId};
-use crate::hash::{Unhashed, state_hash};
+use crate::experience::{Together, TogetherDef};
+use crate::hash::{Added, Unhashed, state_hash};
 use crate::plan::{Plan, PlanDef};
 use crate::structure::{StructureKind, StructureKindId};
 use alloc::collections::BTreeMap;
@@ -43,6 +44,8 @@ pub struct SideDef {
     /// What can be trained in which structure.
     #[serde(default)]
     trains: BTreeMap<String, Vec<CourseDef>>,
+    /// Without this only its units learn, those that do.
+    learns_together: Option<TogetherDef>,
     /// How the computer plays it.
     #[serde(default)]
     plan: PlanDef,
@@ -99,6 +102,7 @@ pub struct Side {
     pub starts_with: Vec<UnitKindId>,
     builds: Vec<(StructureKindId, i32)>,
     trains: Vec<(StructureKindId, Vec<Course>)>,
+    pub learns: Added<Together>,
     /// Its orders are what counts, and not why it gives them.
     pub plan: Unhashed<Plan>,
 }
@@ -234,6 +238,7 @@ impl Side {
             trains.push((find_structure(built)?, there));
         }
         let starts_with = def.starts_with.iter().map(|unit| find_unit(unit));
+        let learns = def.learns_together.map(Together::new).transpose();
         Ok(Side {
             main: find_structure(&def.main)?,
             supplies: def.supplies,
@@ -242,6 +247,7 @@ impl Side {
             starts_with: starts_with.collect::<Result<_, _>>()?,
             builds,
             trains,
+            learns: Added(learns.map_err(problem)?),
             about: Unhashed(def.about),
             grows: Unhashed(def.grows),
             plan: Unhashed(def.plan.find(units, structures).map_err(problem)?),

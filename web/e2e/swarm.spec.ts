@@ -212,6 +212,8 @@ test("a double click chooses all nests, and they share what is trained", async (
   await expect(quarters(page).getByRole("heading")).toHaveText("3 nests");
   await expect(cells(page)).toHaveCount(3);
 
+  // Supplies for three packs, and soon for a fourth.
+  await step(page, 12);
   // One each, although the page hears of a new queue only a tick later.
   for (let i = 0; i < 3; i++) await page.keyboard.press("r");
   await step(page, 0.05);
@@ -222,7 +224,7 @@ test("a double click chooses all nests, and they share what is trained", async (
   await step(page, 0.05);
   await expect(cells(page)).toHaveText(["2", "1", "1"]);
   await expect(quarters(page)).toContainText("4 in training, the next in 0:05");
-  expect(await supplies(page)).toBeLessThan(26);
+  expect(await supplies(page)).toBeLessThan(30);
   await page.keyboard.press("Delete");
   await step(page, 0.05);
   await expect(cells(page)).toHaveText(["1", "1", "1"]);

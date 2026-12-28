@@ -1,4 +1,4 @@
-import type { BattleInfo, MatchSide, UnitKind } from "./module.ts";
+import type { BattleInfo, Level, MatchSide, UnitKind } from "./module.ts";
 
 /** Those that a player can select, and nothing that only goes along with them. */
 export function selectable<Kind extends Pick<UnitKind, "companion">>(kinds: readonly Kind[]) {
@@ -20,6 +20,17 @@ export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
   const trained = trainedBy([ours]);
   return unit_kinds.filter((_, kind) => trained.has(kind));
 }
+
+/** The player's side, if all of it learns from what each unit lives through. */
+export function learnsTogether(info: Pick<Battle, "skirmish"> | undefined): MatchSide | undefined {
+  const ours = oursIn(info?.skirmish?.sides ?? []);
+  return ours?.learns ? ours : undefined;
+}
+
+/** What the units of the player can reach. */
+export const levelsFor = (
+  info: (Pick<Battle, "skirmish"> & Pick<BattleInfo, "levels">) | undefined,
+): readonly Level[] => learnsTogether(info)?.learns ?? info?.levels ?? [];
 
 /** Says of a kind of unit or structure whether an enemy can have it in this battle. */
 export function metIn({ unit_kinds, skirmish }: Battle) {

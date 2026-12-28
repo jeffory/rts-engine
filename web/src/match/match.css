@@ -150,6 +150,16 @@
     translate: -0.15rem 0;
   }
 }
+/* What a side that learns together has learned, also while the army is full */
+#purse .lesson {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 0.3rem;
+  color: var(--line);
+  font-size: 0.95rem;
+}
 /* Alerts move up to make room for it. */
 #sight:has(#purse:not([hidden])) #alerts {
   bottom: calc(var(--map) + 6.6rem);

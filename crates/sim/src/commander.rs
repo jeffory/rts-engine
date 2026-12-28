@@ -622,7 +622,8 @@ impl Commander {
         let after_s = numbers.strikes_after_s * percent as u32 / 100;
         let restless = waited >= after_s * crate::TICK_RATE as u32;
         let enough = free.len() * 100 >= numbers.strikes_with * percent;
-        if !now.is_settled() || !(enough || restless || all_in) {
+        let early = now.world.tick() < numbers.strikes_from_s * crate::TICK_RATE as u32;
+        if !now.is_settled() || early || !(enough || restless || all_in) {
             return;
         }
         // Whoever is nearest to the base stays there.
@@ -1133,6 +1134,26 @@ mod tests {
         let first = them.orders(&w);
         assert!(goes(&first, [3_000, 4_500]));
         assert!(!goes(&first, [9_800, 6_400]) && charges(&first) == 0);
+        play(&mut w, &mut them, 90, |orders| charges(orders) > 0);
+        assert!(w.tick() >= 20 * 60, "{}", w.tick());
+    }
+
+    #[test]
+    fn it_can_take_points_everywhere_before_it_attacks_a_base() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "strikes_from_s": 60, "takers": 2"#;
+        let mut w = scenario().build(&data_where(from, to), 1).unwrap();
+        for x in [2_000, 4_000, 6_000, 8_000] {
+            crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+        }
+        let mut them = commander(THEM);
+        let first = them.orders(&w);
+        let goes = |to: [i32; 2]| {
+            let mut orders = first.iter();
+            orders.any(|a| matches!(a, Action::Move { to_cm, .. } if *to_cm == to))
+        };
+        assert!(goes([3_000, 6_400]) && goes([9_800, 6_400]), "{first:?}");
+        assert_eq!(charges(&first), 0);
         play(&mut w, &mut them, 90, |orders| charges(orders) > 0);
         assert!(w.tick() >= 20 * 60, "{}", w.tick());
     }

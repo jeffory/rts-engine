@@ -27,6 +27,7 @@ import { teachManners } from "./sight/manners.ts";
 import { loadPortraits } from "./sight/pictures.ts";
 import { volumeMark } from "./sight/volume-mark.ts";
 import { SimClient } from "./sim/client.ts";
+import { learnsTogether } from "./sim/kinds.ts";
 
 /** A stall longer than this is skipped, not caught up on. */
 const LONGEST_FRAME_SECONDS = 0.1;
@@ -140,7 +141,10 @@ function draw(now: number): void {
   const kinds = sim.info?.unit_kinds ?? [];
   lastSeen.update(newest?.marks ?? [], newest?.tick ?? 0, kinds, (...at) => view.onPage(...at));
   player.back.place();
-  levelWords.look(newest, player.roster.units, sim.info?.levels ?? [], view);
+  // If a whole side gets better at once, one line says so.
+  if (!learnsTogether(sim.info)) {
+    levelWords.look(newest, player.roster.units, sim.info?.levels ?? [], view);
+  }
   levelWords.frame(seconds, frame, view);
   minimap.frame(now);
   sound.frame(now, events, elapsed);

@@ -43,6 +43,9 @@ pub struct CampDef {
     /// The computer gives the orders.
     #[serde(default, skip_serializing_if = "no")]
     pub computer: bool,
+    /// What it has already learned together, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fought_s: Option<u16>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,6 +88,9 @@ pub struct Camp {
     pub spent: i32,
     /// How many have turned into buildings, which is no loss.
     pub(super) used_up: u32,
+    /// For how many ticks its units have been in fights, if the side learns from
+    /// that. See `Together`.
+    pub(super) learned: Added<u32>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -145,6 +151,8 @@ impl World {
                 ..
             } = sides[side];
             let starts_with = sides[side].starts_with.clone();
+            let fought = u32::from(camp.fought_s.unwrap_or(0)) * TICK_RATE as u32;
+            let learned = Added(sides[side].learns.0.as_ref().map(|_| fought));
             if camps.iter().any(|other| other.player == camp.player) {
                 return Err(format!("skirmish: player {} is there twice", camp.player.0));
             }
@@ -164,6 +172,7 @@ impl World {
                 fallen: false,
                 spent: 0,
                 used_up: 0,
+                learned,
             });
         }
         if heads > MOST_ENTITIES {

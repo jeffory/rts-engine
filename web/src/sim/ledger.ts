@@ -1,6 +1,8 @@
 /** Reads what `crates/sim/src/ledger.rs` adds to a snapshot in a match. Keep them in step. */
 
-const LEDGER_WORDS = 9;
+import type { Learned } from "./snapshot.ts";
+
+const LEDGER_WORDS = 11;
 const SCHOOL_WORDS = 5;
 const METRES = 1 / 65536;
 const TICKS_PER_SECOND = 20;
@@ -39,6 +41,8 @@ export interface Ledger {
   coming: number;
   mostHeads: number;
   outcome: "won" | "lost" | undefined;
+  /** What the whole side has learned, if it learns together. */
+  learned: Learned;
   points: PointState[];
   schools: School[];
 }
@@ -57,6 +61,7 @@ function decodePoint(word: number): PointState {
 export function decodeLedger(all: Int32Array): Ledger {
   const [supplies = 0, income = 0, heads = 0, coming = 0, mostHeads = 0] = all;
   const [stands = 0, pointCount = 0, schoolCount = 0, spent = 0] = all.subarray(5);
+  const [level = 0, percent = 0] = all.subarray(9);
   const points = Array.from(all.subarray(LEDGER_WORDS, LEDGER_WORDS + pointCount), decodePoint);
   const schools: School[] = [];
   let at = LEDGER_WORDS + pointCount;
@@ -72,5 +77,7 @@ export function decodeLedger(all: Int32Array): Ledger {
     schools.push({ structure, queue, done: done / TICKS_PER_SECOND, rally });
   }
   const outcome = ([undefined, "won", "lost"] as const)[stands];
-  return { supplies, spent, income, heads, coming, mostHeads, outcome, points, schools };
+  const learned = { level, percent };
+  const counted = { heads, coming, mostHeads, outcome, learned, points, schools };
+  return { supplies, spent, income, ...counted };
 }

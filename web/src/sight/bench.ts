@@ -8,7 +8,7 @@ import { type IconName, icon } from "../icons.ts";
 import type { Selection } from "../input/selection.ts";
 import { strengthOf } from "../render/health-bars.ts";
 import { ownKinds } from "../sim/kinds.ts";
-import type { BattleInfo, UnitKind } from "../sim/module.ts";
+import type { BattleInfo, Level, UnitKind } from "../sim/module.ts";
 import { isJoined, type Tended } from "../sim/refuge.ts";
 import type { Load, Wait } from "../sim/throws.ts";
 import { label, short } from "../words.ts";
@@ -76,7 +76,7 @@ export interface BenchActions {
   order(order: OrderName, other: boolean): void;
 }
 
-type Known = Pick<BattleInfo, "unit_kinds" | "levels">;
+type Known = Pick<BattleInfo, "unit_kinds"> & { levels: readonly Level[] };
 
 /** What a unit suffers or does as a picture, changed only when it is another. */
 class PlightMark {

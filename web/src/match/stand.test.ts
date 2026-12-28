@@ -52,6 +52,7 @@ const ledger: Ledger = {
   coming: 8,
   mostHeads: 100,
   outcome: undefined,
+  learned: { level: 0, percent: 0 },
   points: [
     { owner: 1, taker: 0, held: 4.5, foughtOver: false },
     { owner: undefined, taker: undefined, held: 0, foughtOver: true },

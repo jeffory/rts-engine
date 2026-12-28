@@ -8,8 +8,10 @@ use alloc::vec::Vec;
 /// First supplies, what they grow by in a minute, heads on the map, heads that
 /// are being trained, the most heads, how it stands, the number of points, the
 /// number of structures that train, and all that was paid so far without what came
-/// back. It stands at 0 while it goes on, 1 if it is won and 2 if it is lost.
-pub const LEDGER_WORDS: usize = 9;
+/// back. It stands at 0 while it goes on, 1 if it is won and 2 if it is lost. Then
+/// the level that the whole side has reached and how much of the way to the next one
+/// is behind it, in percent, or 0 for both if it does not learn together.
+pub const LEDGER_WORDS: usize = 11;
 /// Each point in the order of the scenario: the owner and one more, or 0 | the
 /// same for who is taking it << 4 | 1 << 8 while nothing moves because two are
 /// there | for how many ticks they have been taking it << 16.
@@ -32,6 +34,7 @@ pub fn write_ledger(world: &World, player: PlayerId, out: &mut Vec<i32>) {
         Some(Outcome::Lost) => 2,
     };
     let schools = || now.schools().iter().filter(|s| s.owner == player);
+    let (level, further) = world.level_of_side(player).unwrap_or_default();
     out.extend([
         camp.map_or(0, |camp| camp.supplies()),
         world.income_of(player),
@@ -42,6 +45,8 @@ pub fn write_ledger(world: &World, player: PlayerId, out: &mut Vec<i32>) {
         now.points().len() as i32,
         schools().count() as i32,
         camp.map_or(0, |camp| camp.spent),
+        i32::from(level),
+        i32::from(further),
     ]);
     out.extend(now.points().iter().map(point_word));
     for school in schools() {
@@ -75,9 +80,12 @@ fn write_school(school: &School, out: &mut Vec<i32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::GameData;
     use crate::fx::Vec2;
     use crate::testing::battle::*;
-    use crate::testing::matches::{ME, THEM, begun, main_of, raze, seconds, supplies, train};
+    use crate::testing::matches::{
+        ME, THEM, begun, main_of, raze, scenario, seconds, supplies, train, wise,
+    };
     use crate::world::World;
     use alloc::vec;
 
@@ -104,9 +112,21 @@ mod tests {
                 w.skirmish().unwrap().points().len() as i32,
                 0,
                 0,
+                0,
+                0,
             ]
         );
         assert_ne!(words, ledger(&w, THEM));
+    }
+
+    #[test]
+    fn it_says_what_a_whole_side_has_learned() {
+        let data = GameData::from_json(&wise()).unwrap();
+        let mut start = scenario();
+        start.skirmish.as_mut().unwrap().sides[1].fought_s = Some(21);
+        let w = start.build(&data, 1).unwrap();
+        assert_eq!(ledger(&w, THEM)[9..11], [1, 40]);
+        assert_eq!(ledger(&w, ME)[9..11], [0, 0]);
     }
 
     #[test]

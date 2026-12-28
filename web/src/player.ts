@@ -56,7 +56,7 @@ import {
 import type { SimClient } from "./sim/client.ts";
 import { decodeFirings, type Firing } from "./sim/firing.ts";
 import { TICKS_PER_SECOND } from "./sim/interpolator.ts";
-import { ownKinds } from "./sim/kinds.ts";
+import { levelsFor, ownKinds } from "./sim/kinds.ts";
 import type { Action, StructureKind, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
@@ -545,7 +545,8 @@ export class Player {
       void this.#askAbout(unit, order);
     }
     const holds = this.#firings.find((firing) => firing.unit === unit && !firing.queued);
-    const { unit_kinds: kinds = [], levels = [] } = this.#sim.info ?? {};
+    const { unit_kinds: kinds = [] } = this.#sim.info ?? {};
+    const levels = levelsFor(this.#sim.info);
     const waits = holds && { waits: whyNot(holds, kinds) };
     const ward = this.roster.units.get(this.#wards.get(unit ?? -1) ?? -1);
     const guards = ward && { guards: one(kinds[ward.kind]) };
