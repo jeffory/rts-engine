@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt, placeBunker } from "./battle.ts";
+import { cameraStill, openAt, placeBunker } from "./battle.ts";
 
 type Point = readonly [x: number, z: number];
 
@@ -39,7 +39,7 @@ async function look(page: Page, units: number[], [x, z]: Point, distance = 110):
     },
     [units, { x, z, distance, heading: 0 }] as const,
   );
-  await page.waitForTimeout(300);
+  await cameraStill(page);
 }
 
 /** How light the ground is at some points, from 0 to 255 for each colour. */
