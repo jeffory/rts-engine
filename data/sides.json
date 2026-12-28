@@ -61,10 +61,10 @@
     "builds": { "nest": 50 },
     "trains": {
       "hive": [
-        { "unit": "carver_pack", "supplies": 46, "seconds": 14, "count": 2 },
+        { "unit": "carver_pack", "supplies": 52, "seconds": 14, "count": 2 },
         { "unit": "brood_carrier", "supplies": 30, "seconds": 14 }
       ],
-      "nest": [{ "unit": "carver_pack", "supplies": 24, "seconds": 9 }]
+      "nest": [{ "unit": "carver_pack", "supplies": 26, "seconds": 9 }]
     },
     "plan": {
       "builds": ["nest", "nest", "nest", "nest", "nest"],

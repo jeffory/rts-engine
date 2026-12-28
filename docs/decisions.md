@@ -2360,23 +2360,26 @@ This is a first version. The numbers were found by letting the computer play, an
 
 | Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in | 52% | 9.5 min, 7.6 to 13.1 |
-| The computer | 89% | 12.1 min, 8.6 to 18.5 |
+| The stand-in | 43% | 8.3 min, 5.5 to 12.1 |
+| The computer | 68% | 12.1 min, 5.3 to 16.6 |
+| The stand-in, before packs answered fire | 52% | 9.5 min, 7.6 to 13.1 |
+| The computer, before that | 89% | 12.1 min, 8.6 to 18.5 |
 | The stand-in, attacking with 9 units (60 matches, first version) | 43% | 8.3 min, 5.8 to 10.4 |
 | The stand-in, attacking with 14 units (60 matches, first version) | 72% | 10.0 min, 7.7 to 12.8 |
 | Nobody (24 matches, first version) | 0% | 3.8 min, 3.6 to 3.9 |
 
 | Who plays the swarm against the computer's Regulars | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The stand-in (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
-| The stand-in, attacking with 6 packs (60 matches) | 23% | 8.8 min, 4.5 to 10.8 |
-| The stand-in, attacking with 9 packs (60 matches) | 28% | 9.8 min, 4.7 to 13.3 |
-| The stand-in, attacking with 14 packs (60 matches) | 57% | 8.1 min, 5.3 to 13.5 |
+| The stand-in (240 matches) | 53% | 8.9 min, 5.1 to 12.9 |
+| The stand-in, before packs answered fire (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
+| The same, attacking with 6 packs (60 matches) | 23% | 8.8 min, 4.5 to 10.8 |
+| The same, attacking with 9 packs (60 matches) | 28% | 9.8 min, 4.7 to 13.3 |
+| The same, attacking with 14 packs (60 matches) | 57% | 8.1 min, 5.3 to 13.5 |
 | Nobody (24 matches) | 0% | 3.6 min, 3.5 to 3.7 |
 
-**What the stand-in does matters more than the prices.** With the Regulars, there are 29 points between attacks of 9 and of 14 units, and with the swarm as many again. So the table says that the match is open, and not how often a certain person will win.
+**What the stand-in does matters as much as the prices.** With the Regulars, there are 29 points between attacks of 9 and of 14 units, and with the swarm as many again. So the table says that the match is open, and not how often a certain person will win.
 
-**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 70 people in minute 5 and 60 to 90 in minutes 9 to 13, with two to five vehicles, and the swarm has between 80 and 170. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
+**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 50 people in minute 5 and 70 to 90 in minutes 9 to 13, with two to five vehicles. The swarm has about 170 in minute 5, and between 25 and 85 after that. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
 
 **What made the difference:**
 
@@ -2389,6 +2392,20 @@ This is a first version. The numbers were found by letting the computer play, an
 
 - **Not taken: riflemen from the command post,** so that a side without barracks can still defend itself. The stand-in then won 3 to 15% with the swarm and 98% with the Regulars.
 - **Not taken: more people for the Regulars at the start.** The computer gets nothing as a present, and the README says so.
+
+**A carver pack costs 26 now, wherever it is trained.** It was 23 from the hive and 24 from a nest. Since packs without orders go for whoever shoots at them, an army of the Regulars no longer gets near a nest for nothing. With the old prices the stand-in won 75% with the swarm and 23% with the Regulars, so both had moved the same way, and one price puts both back. These are 60 matches each, always the same ones, and the first row is 240 other ones:
+
+| A pack costs, from the hive and from a nest | The stand-in wins with the swarm | With the Regulars |
+| --- | --- | --- |
+| 26, 26 (240 matches) | 53%, 8.9 min | 43%, 8.3 min |
+| 23, 24 | 75%, 6.0 min | 23%, 7.3 min |
+| 25, 26 | 60%, 8.4 min | 47%, 8.5 min |
+| 26, 27 | 38%, 9.3 min | 50%, 8.5 min |
+| 29, 30 | 20%, 8.3 min | 87%, 8.9 min |
+| 23, 24, but they go only 60 metres | 77%, 6.0 min | 68%, 9.6 min |
+
+- **The price matters a lot.** One more for a pack is worth about ten points here. Packs are all that the swarm buys, so it has that many fewer of them.
+- **Not taken: 60 metres instead of 80.** Machine guns and rocket launchers reach further than that, so packs would stand still again under their fire. It also helps only one of the two pairings.
 
 What to try next: a main building that lasts longer, since many matches end with the first attack that gets through; and something for the swarm against tanks, because time is on the side of the Regulars.
 
