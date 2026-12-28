@@ -159,6 +159,47 @@ test("a chosen building trains whoever can be paid for, and sends them to its ma
   expect(problems).toEqual([]);
 });
 
+test("the queue has five places, and a click takes out whoever stands there", async ({
+  page,
+}, info) => {
+  const problems = await openAt(page, "match-swarm", 1);
+  await page.keyboard.press("Tab");
+  const places = quarters(page).getByRole("list", { name: "In training" }).getByRole("button");
+  await expect(places).toHaveCount(5);
+  await expect(places.first()).toBeDisabled();
+  const tab = quarters(page).getByRole("button", { name: /^Command post, \d in training$/ });
+  await expect(tab).toBeHidden();
+
+  for (let i = 0; i < 5; i++) await page.keyboard.press("r");
+  await step(page, 5);
+  await expect(waiting(page)).toHaveCount(5);
+  await expect(tab).toHaveAccessibleName("Command post, 5 in training");
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  const offer = quarters(page).getByRole("button", { name: /Queue full/ });
+  await expect(offer).toBeVisible();
+  const far = await quarters(page)
+    .getByRole("list", { name: "In training" })
+    .getByRole("listitem")
+    .first()
+    .evaluate((place) => Number.parseInt(place.style.getPropertyValue("--h"), 10));
+  expect(far).toBeGreaterThan(10);
+
+  // It says what comes back before it is done.
+  const third = places.nth(2);
+  await expect(third.getByText(/^\+\d+$/)).toBeHidden();
+  await third.hover();
+  const back = Number(await third.getByText(/^\+\d+$/).textContent());
+  await expect(third.getByText(`+${back}`)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("places.png") });
+  const before = await supplies(page);
+  await third.click();
+  await step(page, 0.05);
+  await expect(waiting(page)).toHaveCount(4);
+  await expect(offer).toBeHidden();
+  expect((await supplies(page)) - before).toBeGreaterThanOrEqual(back);
+  expect(problems).toEqual([]);
+});
+
 test("Tab chooses a building that trains somebody, if no units are selected", async ({ page }) => {
   const problems = await openAt(page, "match-swarm", 1);
   await page.keyboard.press("Tab");

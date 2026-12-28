@@ -14,12 +14,13 @@ import {
 } from "../buildings.ts";
 import { cardFor } from "../cards/subjects.ts";
 import { keys } from "../keys.ts";
+import { Price } from "../match/price.ts";
 import { priceOf, type Stand, waitFor } from "../match/stand.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { label } from "../words.ts";
-import { make, makeButton, press, show, write } from "./dom.ts";
+import { make, makeButton, measure, press, show } from "./dom.ts";
 import { hint, hintAt } from "./key-hint.ts";
-import { mark } from "./pictures.ts";
+import { filling } from "./pictures.ts";
 
 export class BuildMenu {
   readonly element = make("section", "build-menu");
@@ -27,7 +28,7 @@ export class BuildMenu {
   readonly #tabs = new Map<string, HTMLButtonElement>();
   readonly #buttons = new Map<string, HTMLButtonElement>();
   /** Only in a match. */
-  readonly #prices = new Map<string, HTMLElement>();
+  readonly #prices = new Map<string, Price>();
   #dear: ReadonlySet<string> = new Set();
   #supplies: number | undefined;
   readonly #next = make("span", "next", hint("kind"), " the next");
@@ -100,16 +101,16 @@ export class BuildMenu {
 
   #button({ kind, key }: Choice): HTMLButtonElement {
     const words = make("span", "name", label(kind, 1));
-    const price = make("span", "costs");
-    price.hidden = true;
+    const price = new Price();
+    price.element.hidden = true;
     this.#prices.set(kind, price);
     const button = makeButton(
       "to-build",
-      mark(kind),
+      filling(kind),
       make("i", "stroke"),
       hintAt(key, "small"),
       words,
-      price,
+      price.element,
     );
     button.addEventListener("click", () => this.#choose(kind));
     cardFor(button, () => ({ about: "building", kind }));
@@ -120,14 +121,17 @@ export class BuildMenu {
   #showPrices(battle: BattleInfo | undefined, stand: Stand | undefined): void {
     this.#supplies = stand?.ledger.supplies;
     const dear = new Set<string>();
-    for (const [kind, words] of this.#prices) {
+    for (const [kind, tag] of this.#prices) {
       const at = battle?.structures.findIndex(({ name }) => name === kind) ?? -1;
       const price = stand && priceOf(stand, at);
-      show(words, price !== undefined);
+      show(tag.element, price !== undefined);
       const wait = price === undefined || !stand ? "" : waitFor(price, stand.ledger);
       if (wait) dear.add(kind);
-      words.classList.toggle("dear", wait !== "");
-      write(words, wait ? `${price} ${wait}` : String(price ?? ""));
+      const button = this.#buttons.get(kind);
+      button?.classList.toggle("dear", wait !== "");
+      if (price === undefined || !stand) continue;
+      tag.update(price, wait);
+      if (button) measure(button, Math.min(100, Math.floor((100 * stand.ledger.supplies) / price)));
     }
     this.#dear = dear;
   }

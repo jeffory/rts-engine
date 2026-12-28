@@ -4,7 +4,7 @@ import type { Task } from "../render/building-work.ts";
 import type { Ledger, PointState, School } from "../sim/ledger.ts";
 import type { BattleInfo, Course, Match, MatchSide, UnitKind } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
-import { amount, clock } from "../words.ts";
+import { amount, clock, within } from "../words.ts";
 
 export interface Stand {
   match: Match;
@@ -131,6 +131,17 @@ export function tasksOf(
 export const schoolOf = ({ ledger }: Stand, id: number): School | undefined =>
   ledger.schools.find(({ structure }) => structure === id);
 
+/** Where new units go, by its name if that is at a point. */
+export function whereTo(
+  { match }: Pick<Stand, "match">,
+  { x, z }: { x: number; z: number },
+): string {
+  const near = match.points.find(
+    ({ at_cm: [px, pz] }) => Math.hypot(100 * x - px, 100 * z - pz) <= match.radius_cm,
+  );
+  return near ? within(near.name) : "the mark";
+}
+
 /** How many places in the army one of them takes. The ammunition drone counts as well. */
 export const headsOf = (kind: Pick<UnitKind, "members" | "companion"> | undefined): number =>
   (kind?.members ?? 1) + (kind?.companion == null ? 0 : 1);
@@ -146,14 +157,17 @@ export function armyIsFull(
   return room < (all.length > 0 ? smallest : 1);
 }
 
-/** Why somebody cannot be trained at the moment. Empty if they can. */
+/** Why somebody cannot be trained at the moment. */
+export type Refusal = "unfinished" | "queue" | "army" | "price";
+
+/** Undefined if they can. */
 export function whyNoTraining(
   { ledger, match }: Stand,
   { supplies, count }: Course,
   members: number,
   waiting: number,
-): string {
-  if (waiting >= match.most_queued) return "queue full";
-  if (ledger.heads + ledger.coming + members * count > ledger.mostHeads) return "no room";
-  return waitFor(supplies, ledger);
+): Refusal | undefined {
+  if (waiting >= match.most_queued) return "queue";
+  if (ledger.heads + ledger.coming + members * count > ledger.mostHeads) return "army";
+  return ledger.supplies < supplies ? "price" : undefined;
 }

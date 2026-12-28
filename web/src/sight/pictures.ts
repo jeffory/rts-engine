@@ -6,6 +6,7 @@
  */
 
 import { FACES } from "../render/unit-view.ts";
+import { make } from "./dom.ts";
 
 export const PORTRAITS = import.meta.glob<string>("./portraits/*.webp", {
   query: "?url",
@@ -75,3 +76,7 @@ export function mark(kind: string): Element {
   svg.setAttribute("aria-hidden", "true");
   return svg;
 }
+
+/** The same, of which as much from below is bright as `--h` says of the part around it. */
+export const filling = (kind: string): HTMLElement =>
+  make("span", "filling", mark(kind), make("span", "bright", mark(kind)));

@@ -2459,6 +2459,14 @@ The project owner chose it from a mock-up in the browser, which had three versio
 
 **Whatever has to be drawn is drawn once.** The ring of each point has a buffer of its own, which only changes when the point or the ground does. All of them are there from the beginning, so no shader has to be compiled in the middle of a battle. A sign only moves with the camera, and its size is never asked for.
 
+**The queue of a building is five places in its panel.** So it is always seen how many more fit in. The first one fills up while somebody is trained, and says when they are ready. With the mouse on a place there is a cross and the price that comes back, and a click takes out whoever stands there. It is the whole price, as before. The other versions in the mock-up were a row of portraits and a scale of time.
+
+**All kinds of buildings that train somebody stand in a row above,** with how many wait in all buildings of that kind, and a thin line for whoever is ready first. The main building is the first, and the others go from the cheapest to the dearest, as in the row for putting them up. A click or Tab goes there. So nobody has to go round the base to see where nobody is trained. It is the same row as the one for groups of buildings.
+
+**Several buildings have one place each instead of a queue.** It shows whom that one trains and how many wait there, and a click chooses only this one. Six nests fit in one line.
+
+**What is too expensive fills up.** Its sign is bright from below for as much as there are supplies, with "in 0:23" beside the red price. The row of buildings to put up looks the same now. A full queue and a full army are no question of supplies, so the price goes, and "Queue full" or "Army full" stands there.
+
 ### The swarm for a player
 
 **A side is chosen within "Skirmish", on the start screen.** One line below the name says "You play", with both sides beside it. The words, the names on the field and the camera change with it. Left and Right choose the side, Up and Down the battle. A name for each side in the list was the alternative, and with a third side there would have been three names for one kind of battle.

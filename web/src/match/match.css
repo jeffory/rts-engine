@@ -119,6 +119,10 @@
 #purse .army.full {
   color: var(--red);
 }
+/* What is spent would fall out below the plate, where it cannot be read. */
+#purse:has(.short) .change {
+  display: none;
+}
 /* Not enough: the plate of whatever is in danger */
 #purse .short {
   position: absolute;
@@ -175,64 +179,44 @@
   background: linear-gradient(
     to top,
     rgb(var(--glass) / 0.95),
-    rgb(var(--glass) / 0.78) 50%,
+    rgb(var(--glass) / 0.8) 58%,
     rgb(var(--glass) / 0)
   );
-  mask: linear-gradient(90deg, transparent, #000 13rem calc(100% - 13rem), transparent);
+  mask: linear-gradient(
+    90deg,
+    transparent,
+    #0004 4rem,
+    #000b 8.5rem,
+    #000 13rem calc(100% - 13rem),
+    #000b calc(100% - 8.5rem),
+    #0004 calc(100% - 4rem),
+    transparent
+  );
 }
 #quarters .stand {
-  align-self: center;
-  height: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 17rem;
+  height: 11.5rem;
+  padding-bottom: 0.9rem;
 }
 #quarters .stand img {
-  display: block;
-  width: 14.5rem;
+  max-width: 100%;
+  max-height: 100%;
 }
-.queue {
-  display: flex;
-  gap: 0.35rem;
-  margin-bottom: 0.6rem;
+#quarters .facts {
+  width: 17rem;
 }
-.waiting {
-  --h: 0%;
-  display: grid;
-  place-items: center;
-  width: 2.6rem;
-  height: 2.3rem;
-  border-bottom: 3px solid;
-  border-image: linear-gradient(90deg, var(--amber) var(--h), rgb(246 241 226 / 0.45) var(--h)) 1;
+#quarters .doing {
+  margin-bottom: 0.35rem;
+  white-space: nowrap;
 }
-.waiting .icon {
-  height: 1.7rem;
+#quarters .rally {
+  white-space: nowrap;
 }
-.waiting:hover:not(:disabled) {
-  color: var(--red);
-}
-/* One of several buildings, with how many wait there */
-.among {
-  flex-wrap: wrap;
-  max-width: 26rem;
-}
-.waiting.one {
-  grid-auto-flow: column;
-  gap: 0.2rem;
-  justify-content: center;
-  width: 3.1rem;
-}
-.waiting.one b:empty {
-  display: none;
-}
-.waiting.one.unfinished {
-  opacity: 0.5;
-}
-.waiting.one.hurt {
-  color: var(--red);
-}
-.waiting.one:hover:not(:disabled) {
-  color: var(--amber);
-}
-.waiting:disabled {
-  cursor: default;
+#quarters .count {
+  margin-top: 0.3rem;
 }
 .walls {
   height: 0.55rem;
@@ -244,68 +228,247 @@
   height: 100%;
   background: currentColor;
 }
-.to-train {
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
-  width: 6.6rem;
-  padding: 0.4rem 0.1rem 0;
+/* A sign, of which as much is bright as is done or paid for */
+.filling {
+  position: relative;
+  display: block;
 }
-.to-train > .icon {
-  height: 2.2rem;
+.filling .icon {
+  display: block;
 }
-.to-train .stroke {
-  width: 1.2rem;
-  height: 2px;
-  background: currentColor;
-  transition: width 90ms;
+.filling .bright {
+  position: absolute;
+  inset: 0;
 }
-.to-train:hover .stroke {
-  width: 4.6rem;
+
+/* Who waits in it, or all that are chosen */
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
 }
-.to-train:active {
+.places li {
+  position: relative;
+  width: 3rem;
+  height: 2.7rem;
+  border-bottom: 2px solid;
+}
+.places .free,
+.places .first {
+  border-color: rgb(246 241 226 / 0.35);
+}
+.places .first {
   color: var(--amber);
 }
-.to-train kbd {
-  font-size: 1.18rem;
+.places .first::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: var(--h);
+  height: 4px;
+  background: var(--amber);
+}
+.place {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.place:disabled {
+  cursor: default;
+}
+.place .sign .icon {
+  height: 1.9rem;
+}
+.places .filling > .icon {
+  opacity: 0.35;
+}
+.places .filling .bright {
+  clip-path: inset(calc(100% - var(--h)) 0 0);
+}
+.undo {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  align-content: center;
+  gap: 0.1rem;
+  background: rgb(var(--glass) / 0.86);
+  color: var(--line);
+}
+.undo .icon {
+  height: 0.95rem;
+}
+.undo b {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.place:not(:disabled):is(:hover, :focus-visible) .undo {
+  display: grid;
+}
+.among {
+  gap: 0.3rem;
+}
+.among li {
+  width: 2.3rem;
+  height: 2.4rem;
+}
+.among .sign .icon {
+  height: 1.6rem;
+}
+.among b {
+  position: absolute;
+  right: 0.1rem;
+  top: -0.1rem;
+  padding: 0 0.15rem;
+  background: rgb(var(--glass) / 0.8);
+  font-size: 0.9rem;
   line-height: 1.1;
 }
-.to-train .name {
-  line-height: 1.05;
-  text-align: center;
+.among b:empty {
+  display: none;
 }
-.to-train .wait {
-  font-size: 0.95rem;
+.among .hurt {
+  color: var(--red);
 }
-.to-train.dear > :is(.icon, .stroke, kbd, .name) {
-  opacity: 0.55;
+.among .place:hover {
+  color: var(--amber);
+}
+.among.many li {
+  width: 2rem;
+  height: 2rem;
+}
+.among.many .sign .icon {
+  height: 1.3rem;
+}
+
+/* The kinds of buildings that train somebody, and below them whom the chosen one trains */
+#quarters .side {
+  width: calc(6 * var(--order));
+}
+#quarters .build-groups {
+  margin-left: 0;
+}
+#quarters .build-group {
+  position: relative;
+}
+.build-group .many:not(:empty) {
+  margin-left: 0.35rem;
+}
+.build-group .far {
+  position: absolute;
+  inset: auto 0 -3px;
+  height: 3px;
+  background: linear-gradient(90deg, currentColor var(--h, 0%), rgb(246 241 226 / 0.3) 0);
+}
+.build-group:not(.works) .far {
+  display: none;
+}
+#quarters .build-row {
+  justify-content: flex-start;
+  padding-bottom: 14px;
+}
+#quarters .to-build {
+  flex: 0 0 calc(1.5 * var(--order));
+}
+.nobody {
+  padding: 1.2rem 0 2.4rem;
 }
 .costs {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  font-weight: 700;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 1.15rem;
+  font-size: 0.98rem;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 .costs .icon {
   height: 1rem;
 }
+.to-build .costs .icon {
+  height: 1rem;
+}
+.takes {
+  color: #cfcab9;
+}
+.takes:empty {
+  display: none;
+}
+.build-menu .costs {
+  flex-wrap: wrap;
+  gap: 0 0.35rem;
+}
+.build-menu .build-row {
+  align-items: flex-start;
+}
 .costs.dear,
-.to-train.dear :is(.costs, .wait) {
+.dear .price {
   color: var(--red);
+}
+.dear :is(kbd, .name) {
+  opacity: 0.62;
+}
+.dear .takes {
+  color: var(--line);
+}
+/* The bright one is for whatever fills up, and would only lie over the other. */
+:is(.order, .to-build):not(.dear) .bright {
+  display: none;
+}
+.dear .filling > .icon {
+  opacity: 0.32;
+}
+.dear .filling .bright {
+  clip-path: inset(calc(100% - var(--h)) 0 0);
+}
+.why {
+  display: none;
+}
+.waits .costs {
+  display: none;
+}
+.waits .why {
+  display: block;
+  min-height: 1.15rem;
+  font-size: 0.95rem;
+  line-height: 1.15rem;
+}
+.to-build.waits :is(.filling, kbd, .name) {
+  opacity: 0.45;
 }
 /* What costs something without a row to choose from: below its name, as a second line */
 .order .costs {
-  justify-content: center;
   white-space: nowrap;
 }
-.to-build .costs {
-  font-size: 0.95rem;
-  line-height: 1;
-}
-
 /* Whoever is selected could not do it with all the supplies in the world */
 .order:disabled .costs.dear {
   color: inherit;
+}
+@media (max-width: 1700px) {
+  #quarters .stand {
+    width: 13rem;
+  }
+  #quarters .facts {
+    width: 16rem;
+  }
+  .places:not(.among) li {
+    width: 2.8rem;
+  }
+  /* The price is right below the name, however many lines that has. */
+  .to-build:has(.costs:not([hidden])) .name {
+    min-height: 0;
+  }
+}
+@media (max-width: 1400px) {
+  #quarters .build-groups {
+    gap: 1.1rem;
+  }
 }
 
 /* The signs of the points over the field. Below everything else, as enemies who were seen are. */

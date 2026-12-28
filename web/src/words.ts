@@ -20,9 +20,9 @@ const SEVERAL: ReadonlySet<string> = new Set(["tank_traps", "low_wall", "headqua
 /** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */
 export function label(name: string, count: number): string {
   const words = NAMES[name] ?? name.replaceAll("_", " ");
-  return (
-    words.charAt(0).toUpperCase() + words.slice(1) + (count === 1 || SEVERAL.has(name) ? "" : "s")
-  );
+  // "Barracks" sounds like several already.
+  const same = count === 1 || SEVERAL.has(name) || words.endsWith("s");
+  return words.charAt(0).toUpperCase() + words.slice(1) + (same ? "" : "s");
 }
 
 /** For where a picture already says that it is a squad, and where there is little room. */

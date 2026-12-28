@@ -90,3 +90,8 @@ test("times are written as minutes and seconds", () => {
 test("large sums are easy to read", () => {
   expect([0, 340, 1240, 12000].map(amount)).toEqual(["0", "340", "1,240", "12,000"]);
 });
+
+test("a name that ends like several gets no other s", () => {
+  expect(label("barracks", 2)).toBe("Barracks");
+  expect(count(2, "tank_works")).toBe("2 tank works");
+});

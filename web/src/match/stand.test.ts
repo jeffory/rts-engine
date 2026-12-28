@@ -17,6 +17,7 @@ import {
   tasksOf,
   toldTogether,
   waitFor,
+  whereTo,
   whyNoTraining,
 } from "./stand.ts";
 
@@ -147,16 +148,21 @@ test("the army is full once nobody fits in any more", () => {
   );
 });
 
+test("nobody is trained without supplies, a place in the queue, or room for more people", () => {
+  expect(whyNoTraining(stand, rifles, 8, 1)).toBeUndefined();
+  expect(whyNoTraining(stand, { ...rifles, supplies: 90 }, 8, 1)).toBe("price");
+  expect(whyNoTraining(stand, rifles, 8, 5)).toBe("queue");
+  expect(whyNoTraining(stand, rifles, 33, 1)).toBe("army");
+  expect(whyNoTraining(stand, { ...rifles, count: 5 }, 8, 1)).toBe("army");
+});
+
+test("new units go to a point by its name, or else to the mark", () => {
+  expect(whereTo(stand, { x: 15, z: 40 })).toBe("the Quarry");
+  expect(whereTo(stand, { x: 30, z: 40 })).toBe("the mark");
+});
+
 test("what is spent in one go is told as one sum, and what comes back on its own", () => {
   expect(toldTogether(0, -40)).toBe(-40);
   expect(toldTogether(-40, -100)).toBe(-140);
   expect(toldTogether(-140, 100)).toBe(100);
-});
-
-test("nobody is trained without supplies, a place in the queue, or room for more people", () => {
-  expect(whyNoTraining(stand, rifles, 8, 1)).toBe("");
-  expect(whyNoTraining(stand, { ...rifles, supplies: 90 }, 8, 1)).toBe("in 0:05");
-  expect(whyNoTraining(stand, rifles, 8, 5)).toBe("queue full");
-  expect(whyNoTraining(stand, rifles, 33, 1)).toBe("no room");
-  expect(whyNoTraining(stand, { ...rifles, count: 5 }, 8, 1)).toBe("no room");
 });
