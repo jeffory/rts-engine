@@ -469,6 +469,8 @@ test("a nest is seen to grow, and new packs climb out of the ground beside it", 
   }
   expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
   expect(new Set(sizes).size).toBeGreaterThan(5);
+  // After a long step the page still draws what was there before it.
+  await step(page, 0.5);
   expect(await grown()).toBe(1);
 
   // Those who were there from the beginning do not climb out of anything.
