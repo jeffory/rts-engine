@@ -72,7 +72,8 @@ test("a brood carrier turns into a nest where the player clicks", async ({ page 
   await page.screenshot({ path: info.outputPath("where.png") });
   await page.mouse.click(at.x, at.y);
   await step(page, 0.05);
-  expect(before - (await supplies(page))).toBeGreaterThan(40);
+  // On a slow computer the page shows it a little later.
+  await expect.poll(async () => before - (await supplies(page))).toBeGreaterThan(40);
   await expect(page.locator("#selection")).toContainText("Going to grow a nest");
   expect(await page.evaluate(() => window.rts?.site())).toBeUndefined();
 
