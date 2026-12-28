@@ -311,6 +311,8 @@ pub enum Order {
     /// is hashed with their places in this list.
     Raze {
         structure: StructureId,
+        /// The number of those who were sent there to go together.
+        group: Added<u32>,
     },
 }
 
@@ -818,7 +820,8 @@ impl World {
                 units,
                 structure,
                 queue,
-            } => self.order_razing(player, units, *structure, *queue),
+                together,
+            } => self.order_razing(player, units, *structure, *queue, *together),
             Action::Enter {
                 units,
                 structure,

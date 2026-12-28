@@ -380,6 +380,7 @@ impl StandIn {
                 units: waiting,
                 structure: enemy.main,
                 queue: true,
+                together: true,
             });
         } else {
             let idle = |id: &UnitId| world.units()[usize::from(id.0)].orders.is_empty();
@@ -404,6 +405,7 @@ impl StandIn {
                     units,
                     structure: enemy.main,
                     queue: false,
+                    together: true,
                 });
             }
         }
@@ -432,6 +434,7 @@ fn send_each(look: &Look, out: &mut Vec<Action>) {
                 units: vec![unit.id],
                 structure: look.enemy.main,
                 queue: false,
+                together: true,
             },
         });
     }

@@ -4,6 +4,7 @@ import { Kept, type Tended } from "../sim/refuge.ts";
 import { Gun, Order, Role, type Snapshot } from "../sim/snapshot.ts";
 import {
   aboutHolding,
+  aboutWaiting,
   arrange,
   bestOf,
   companionOf,
@@ -221,6 +222,21 @@ describe("the roster", () => {
     expect(aboutHolding([], [], false)).toBe("");
   });
 
+  test("those who stand still for others of their group say so, however many are selected", () => {
+    const roster = seen(
+      snapshot([
+        { id: 0, unit: 0, order: Order.Wait },
+        { id: 1, unit: 1, order: Order.Wait },
+        { id: 2, unit: 2, order: Order.Raze },
+      ]),
+    );
+    expect(aboutWaiting([0, 1, 2], roster)).toBe("2 of them wait for the others");
+    expect(aboutWaiting([0, 2], roster)).toBe("1 of them waits for the others");
+    expect(aboutWaiting([0, 1], roster)).toBe("Waiting for the others");
+    expect(aboutWaiting([2], roster)).toBe("");
+    expect(aboutWaiting([], roster)).toBe("");
+  });
+
   test("engineers have nothing to do once they have had no order and no enemy for a while", () => {
     const at = (tick: number, how: Partial<Member>) =>
       snapshot([{ id: 0, unit: 0, kind: 1, ...how }], tick);
@@ -277,6 +293,10 @@ describe("what a unit is said to do", () => {
       undefined,
     ],
     [{ order: Order.Enter }, "Going into a bunker", undefined],
+    [{ order: Order.Raze }, "Tearing down a building", undefined],
+    [{ order: Order.Raze, flags: FLAG.target }, "Firing", undefined],
+    [{ order: Order.Wait }, "Waiting for the others", undefined],
+    [{ order: Order.Wait, fear: 4 }, "Under fire", "fire"],
     [{ order: Order.Patrol }, "Patrolling", undefined],
     [{ order: Order.Smoke }, "Laying smoke", undefined],
     [{ order: Order.Grenade }, "Throwing a grenade", undefined],

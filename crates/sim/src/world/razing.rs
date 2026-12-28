@@ -35,23 +35,28 @@ impl World {
         ids: &[UnitId],
         id: StructureId,
         queue: bool,
+        together: bool,
     ) -> bool {
         let there = self.structure_or_ruin(id).filter(|s| s.owner != player);
         let Some((kind, site)) = there.map(|s| (s.kind, s.site)) else {
             return false;
         };
-        let units = self.obeying(player, ids);
+        let all = self.obeying(player, ids);
         let (able, others): (Vec<usize>, Vec<usize>) =
-            units.into_iter().partition(|&i| self.can_raze(i, kind));
+            all.iter().partition(|&&i| self.can_raze(i, kind));
         if able.is_empty() || self.skirmish.0.is_none() {
             return false;
         }
-        self.give(&able, queue, |_| Order::Raze { structure: id });
+        let group = self.new_group(&all, together);
+        self.give(&able, queue, |_| Order::Raze {
+            structure: id,
+            group,
+        });
         if !others.is_empty() {
             let from = self.middle_of(&others, |i| self.position(i, queue));
             let def = self.data.structure(kind);
             let near = self.clamp_to_map(site.edge(def, from, Fx::from_cm(CLEAR_CM)));
-            self.order_move(&others, near, None, queue, true, false);
+            self.send_to(&others, near, None, queue, true, group);
         }
         true
     }
@@ -83,7 +88,7 @@ impl World {
     /// The structure that a unit is told to tear down now.
     fn told_to_raze(&self, unit: usize) -> Option<StructureId> {
         match self.units[unit].orders.front() {
-            Some(&Order::Raze { structure }) => Some(structure),
+            Some(&Order::Raze { structure, .. }) => Some(structure),
             _ => None,
         }
     }
@@ -328,7 +333,9 @@ mod tests {
     use crate::fx::{Fx, Vec2};
     use crate::terrain::Terrain;
     use crate::testing::battle::*;
-    use crate::testing::matches::{ME, THEM, begun, build, data_with, place, raze, scenario};
+    use crate::testing::matches::{
+        ME, THEM, begun, build, data_with, place, raze, raze_with, scenario,
+    };
     use crate::world::Event;
     use alloc::vec;
     use alloc::vec::Vec;
@@ -452,6 +459,194 @@ mod tests {
         until(&mut w, 1_200, |w| health(w, shed) < 380);
     }
 
+    /// A match with a slow one that leads, and nobody in it yet.
+    fn with_a_ram() -> World {
+        let ram = r#""ram": {
+            "members": 1, "movement": "foot", "speed_cm_s": 500, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 60, "spacing_cm": 200, "health": 300,
+            "leads_cm": 900, "weapons": [["claws", 1]]
+        }, "mother": {"#;
+        let data = data_with("").replacen(r#""mother": {"#, ram, 1);
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = scenario().build(&data, 1).unwrap();
+        w.declare_truce();
+        w
+    }
+
+    /// How far a slow one that leads is ahead of the last and of the first of some
+    /// packs, in centimetres, once somebody is close to what they tear down. It set
+    /// off 10 m behind them.
+    fn lead_of_the_slow(together: bool, first_to: Option<[i32; 2]>) -> [i32; 2] {
+        let mut w = with_a_ram();
+        let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+        let mut units: Vec<UnitId> = (0..3)
+            .map(|n| spawn(&mut w, 1, "beasts", [1_600 + 800 * n, 10_500]))
+            .collect();
+        units.push(spawn(&mut w, 1, "ram", [2_400, 11_500]));
+        if let Some(to_cm) = first_to {
+            let action = Action::Move {
+                units: units.clone(),
+                to_cm,
+                queue: false,
+                attack: true,
+                towards_cm: None,
+                together: true,
+            };
+            assert!(w.apply(THEM, &action));
+        }
+        let action = Action::Raze {
+            units: units.clone(),
+            structure: keep,
+            queue: first_to.is_some(),
+            together,
+        };
+        assert!(w.apply(THEM, &action));
+        until(&mut w, 1_000, |w| {
+            let mut all = units.iter();
+            all.any(|&unit| away(w, unit, keep) < Fx::from_int(30))
+        });
+        let slow = away(&w, units[3], keep);
+        let packs = || units[..3].iter().map(|&unit| away(&w, unit, keep));
+        [packs().max(), packs().min()].map(|pack| (pack.unwrap() - slow).to_cm())
+    }
+
+    #[test]
+    fn those_told_together_go_as_a_group_and_whoever_leads_is_first() {
+        for first_to in [None, Some([2_400, 9_500])] {
+            let [last, first] = lead_of_the_slow(true, first_to);
+            assert!(first > 300 && last < 1_600, "{first} {last} {first_to:?}");
+            let [_, first] = lead_of_the_slow(false, first_to);
+            assert!(first < 0, "each goes as fast as it can: {first}");
+        }
+    }
+
+    /// Two packs that are to tear something down, one 45 m behind the other.
+    fn one_after_the_other() -> (World, [UnitId; 2], StructureId) {
+        let mut w = with_a_ram();
+        let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+        let units = [8_000, 12_500].map(|z| spawn(&mut w, 1, "beasts", [2_400, z]));
+        (w, units, keep)
+    }
+
+    /// How far each member of some units is from the walls, the closest first.
+    fn all_away(w: &World, units: &[UnitId], id: StructureId) -> Vec<Fx> {
+        let s = w.structure(id).unwrap();
+        let kind = w.data().structure(s.kind);
+        let theirs = w.entities().iter().filter(|e| units.contains(&e.unit));
+        let mut all: Vec<Fx> = theirs.map(|e| s.site.distance(kind, e.pos)).collect();
+        all.sort_unstable();
+        all
+    }
+
+    /// Runs until the first of them is 60 m away, and says how far the last is then.
+    fn last_when_the_first_goes_on(
+        w: &mut World,
+        units: &[UnitId],
+        id: StructureId,
+        mut each: impl FnMut(&mut World),
+    ) -> Fx {
+        while all_away(w, units, id)[0] > Fx::from_int(60) {
+            each(w);
+            run(w, 1);
+            assert!(w.tick < 1_000);
+        }
+        *all_away(w, units, id).last().unwrap()
+    }
+
+    #[test]
+    fn those_in_front_stop_until_the_last_is_there_and_then_go_on() {
+        let (mut w, units, keep) = one_after_the_other();
+        assert!(raze_with(&mut w, &units, keep, true));
+        let mut stood = 0;
+        let last = last_when_the_first_goes_on(&mut w, &units, keep, |w| {
+            let first = w.entities().iter().find(|e| e.unit == units[0]).unwrap();
+            stood += u32::from(w.tick > 20 && first.velocity == Vec2::ZERO);
+        });
+        assert!(last < Fx::from_int(78), "{last:?}");
+        assert!(stood > 40, "{stood}");
+        until(&mut w, 400, |w| {
+            all_away(w, &units, keep)[0] < Fx::from_int(2)
+        });
+    }
+
+    #[test]
+    fn a_pack_that_is_strung_out_waits_for_its_own_and_not_right_at_the_walls() {
+        let (mut w, units, keep) = one_after_the_other();
+        let first = w.units[usize::from(units[0].0)].members.clone();
+        for id in first.into_iter().skip(2) {
+            let i = w.index_of(id);
+            w.entities[i].pos.z += Fx::from_int(45);
+        }
+        assert!(raze_with(&mut w, &units, keep, true));
+        let last = last_when_the_first_goes_on(&mut w, &units, keep, |_| ());
+        assert!(last < Fx::from_int(78), "{last:?}");
+    }
+
+    #[test]
+    fn nobody_waits_once_one_of_them_was_shot_at() {
+        for shot_at in [0, 1] {
+            let (mut w, units, keep) = one_after_the_other();
+            assert!(raze_with(&mut w, &units, keep, true));
+            let last = last_when_the_first_goes_on(&mut w, &units, keep, |w| {
+                w.units[usize::from(units[shot_at].0)].fired_on = w.tick;
+            });
+            assert!(last > Fx::from_int(80), "{last:?}");
+        }
+    }
+
+    #[test]
+    fn nobody_waits_for_whoever_is_stuck_or_far_behind() {
+        for (stuck, second) in [(true, [2_400, 12_500]), (false, [12_300, 12_500])] {
+            let (mut w, units, keep) = one_after_the_other();
+            let put_back = |w: &mut World| {
+                for id in w.units[usize::from(units[1].0)].members.clone() {
+                    let i = w.index_of(id);
+                    (w.entities[i].stalled, w.entities[i].pos) = (2, Vec2::from_cm(second));
+                }
+            };
+            put_back(&mut w);
+            assert!(raze_with(&mut w, &units, keep, true));
+            let last = last_when_the_first_goes_on(&mut w, &units, keep, |w| {
+                if stuck {
+                    put_back(w);
+                }
+            });
+            assert!(last > Fx::from_int(85), "{stuck} {last:?}");
+        }
+    }
+
+    #[test]
+    fn one_alone_notices_nothing_of_all_that() {
+        let after = |together| {
+            let (mut w, units, keep) = one_after_the_other();
+            assert!(raze_with(&mut w, &units[..1], keep, together));
+            run(&mut w, 300);
+            crate::hash::state_hash(&w)
+        };
+        assert_eq!(after(true), after(false));
+    }
+
+    #[test]
+    fn those_who_go_along_do_not_push_the_leader_aside() {
+        let pushed = |together| {
+            let mut w = with_a_ram();
+            let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+            let ram = spawn(&mut w, 1, "ram", [2_400, 11_000]);
+            let packs = [0, 1, 2].map(|n| spawn(&mut w, 1, "beasts", [2_650 + 150 * n, 11_000]));
+            assert!(raze_with(
+                &mut w,
+                &[&[ram], &packs[..]].concat(),
+                keep,
+                together
+            ));
+            let west = |w: &World| w.position(usize::from(ram.0), false).x;
+            let before = west(&w);
+            run(&mut w, 60);
+            (before - west(&w)).to_cm()
+        };
+        assert!(pushed(true) < 20 && pushed(false) > 60);
+    }
+
     #[test]
     fn who_can_do_nothing_to_it_goes_along_or_refuses() {
         let mut w = empty();
@@ -464,6 +659,7 @@ mod tests {
             units: vec![squad, tank],
             structure: shed,
             queue: false,
+            together: false,
         };
         assert!(w.apply(ME, &both));
         run(&mut w, 200);

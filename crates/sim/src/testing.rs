@@ -634,12 +634,17 @@ pub mod matches {
     }
 
     pub fn raze(w: &mut World, unit: UnitId, structure: StructureId) -> bool {
+        raze_with(w, &[unit], structure, false)
+    }
+
+    pub fn raze_with(w: &mut World, units: &[UnitId], id: StructureId, together: bool) -> bool {
         let action = Action::Raze {
-            units: vec![unit],
-            structure,
+            units: units.to_vec(),
+            structure: id,
             queue: false,
+            together,
         };
-        w.apply(w.units()[usize::from(unit.0)].owner, &action)
+        w.apply(w.units()[usize::from(units[0].0)].owner, &action)
     }
 
     pub fn seconds(w: &mut World, seconds: u32) {

@@ -69,7 +69,7 @@ export type Action =
   /** Without a place, new units stay in front of the structure. */
   | { rally: { structure: number; at_cm?: [number, number] } }
   /** Tears an enemy structure down. Those who cannot do anything to it go along. */
-  | { raze: { units: number[]; structure: number; queue?: boolean } }
+  | { raze: { units: number[]; structure: number; queue?: boolean; together?: boolean } }
   /** Only the first unit that fits goes in. */
   | { enter: { units: number[]; structure: number; queue?: boolean } }
   /** Units that cannot repair vehicles ignore this. It has to be a damaged one of theirs. */

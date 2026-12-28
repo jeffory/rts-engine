@@ -362,6 +362,90 @@ test("a click on the enemy's base tears it down, for those who have something fo
   expect(problems).toEqual([]);
 });
 
+test("those sent to tear something down together stay together, until a second click", async ({
+  page,
+}) => {
+  await withMore(page, "match-swarm", [
+    { player: 0, kind: "engineer_squad", at: [118, 100] },
+    { player: 0, kind: "heavy_vehicle", at: [138, 100] },
+  ]);
+  const problems = await openAt(page, "match-swarm", 1, { fog: false });
+  const all = (
+    await Promise.all(["engineer_squad", "heavy_vehicle"].map((kind) => units(page, kind)))
+  )
+    .flat()
+    .sort((a, b) => a - b);
+  await page.evaluate((all) => window.rts?.select(all), all);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 32, distance: 90, heading: 0 }));
+  await cameraStill(page);
+  const { x, y } = (await page.evaluate(() => window.rts?.onPage(128, 26))) ?? { x: 0, y: 0 };
+  const sent = async () => {
+    await step(page, 1);
+    const replay = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "{}");
+    type Raze = { units: number[]; structure: number; together?: boolean };
+    type Command = { player: number; action: { raze?: Raze } };
+    const ours = (replay.commands as Command[]).filter(({ player }) => player === 0);
+    return ours.flatMap(({ action: { raze } }) => (raze ? [raze] : []));
+  };
+  await page.mouse.click(x, y, { button: "right" });
+  expect(await sent()).toMatchObject([{ units: all, together: true }]);
+  await page.waitForTimeout(500);
+  await page.mouse.dblclick(x, y, { button: "right" });
+  const [, first, second] = await sent();
+  expect(first).toMatchObject({ units: all, together: true });
+  expect(second).toMatchObject({ units: all, structure: first?.structure });
+  expect(second).not.toHaveProperty("together");
+  expect(problems).toEqual([]);
+});
+
+test("those in front of a group say that they wait before they tear something down", async ({
+  page,
+}, info) => {
+  const more = [
+    { player: 0, kind: "rifle_squad", at: [122, 98] as const },
+    { player: 0, kind: "engineer_squad", at: [132, 98] as const },
+    { player: 0, kind: "heavy_vehicle", at: [128, 148] as const },
+  ];
+  await withMore(page, "match-swarm", more, [], { led: false });
+  const problems = await openAt(page, "match-swarm", 1, { fog: false });
+  // Those that were there from the beginning are further south.
+  const all = await page.evaluate(() => {
+    const north = (window.rts?.state().entities ?? []).filter((e) => (e.z ?? 0) < 160);
+    return [...new Set(north.filter((e) => e.owner === 0).map((e) => e.unit ?? -1))];
+  });
+  expect(all).toHaveLength(3);
+  await page.evaluate((all) => window.rts?.select(all), all);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 70, distance: 110, heading: 0 }));
+  await click(page, 128, 26, "right");
+  const says = page.locator("#selection .says");
+  const cards = page.getByRole("region", { name: "Selected units" });
+  await step(page, 1);
+  await expect(cards.getByRole("button", { name: /^Tank: tearing down a building/ })).toBeVisible();
+  const two = "2 of them wait for the others";
+  const said = async () => (await says.textContent()) ?? "";
+  for (let second = 0; second < 15 && (await said()) !== two; second++) await step(page, 1);
+  await expect(says).toHaveText(two);
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 108, distance: 62, heading: 0 }));
+  await cameraStill(page);
+  await page.screenshot({ path: info.outputPath("waits.png") });
+  await page.evaluate((unit) => window.rts?.select([unit]), all[0] ?? -1);
+  await expect(page.locator("#selection .doing")).toHaveText("Waiting for the others");
+  await page.screenshot({ path: info.outputPath("one-waits.png") });
+  await page.evaluate((all) => window.rts?.select(all), all);
+  await expect(says).toHaveText(two);
+  const closest = () =>
+    page.evaluate((all) => {
+      const ours = window.rts?.state().entities.filter((e) => all.includes(e.unit ?? -1)) ?? [];
+      return Math.min(...ours.map((e) => e.z ?? 0));
+    }, all);
+  const line = await closest();
+  for (let second = 0; second < 20 && (await said()) !== ""; second++) await step(page, 1);
+  await expect(says).toHaveText("");
+  await step(page, 1);
+  expect(await closest()).toBeLessThan(line - 1);
+  expect(problems).toEqual([]);
+});
+
 test("whoever does nothing loses, and hears how it went", async ({ page }, info) => {
   test.setTimeout(90_000);
   // Somebody is at a point, so that there is something to tell.

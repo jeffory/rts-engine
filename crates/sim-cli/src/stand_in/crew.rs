@@ -110,6 +110,7 @@ impl StandIn {
                     units: there,
                     structure: enemy.main,
                     queue: false,
+                    together: true,
                 });
             } else {
                 out.push(go(there, to, true));

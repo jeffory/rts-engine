@@ -113,6 +113,8 @@ impl World {
                 };
                 let beside = beside.and_then(|b| self.pace_beside(b, &self.entities[index]));
                 let dodges = self.entities[index].is_dodging();
+                let waits = !dodges && self.waits(pace, self.entities[index].pos);
+                let together = pace.map(|p| if waits { Fx::ZERO } else { p.speed });
                 let mover = Mover {
                     index,
                     grid,
@@ -120,7 +122,7 @@ impl World {
                     route,
                     routed: unit.route.is_some(),
                     speed: speed * Fx::from_cm(percent),
-                    pace: pace.or(beside).filter(|_| !dodges).unwrap_or(Fx::MAX),
+                    pace: together.or(beside).filter(|_| !dodges).unwrap_or(Fx::MAX),
                     pinned: Some(unit).filter(|u| u.pinned && !staying && !runs),
                     radius: kind.radius,
                     comfort: (kind.spacing - kind.radius - kind.radius) / Fx::from_int(2),
@@ -153,7 +155,10 @@ impl World {
                 if let Some(left) = left.filter(|_| kind.steers) {
                     e.gear = Some(self.choose_gear(&self.entities[index], ahead, left));
                 }
-                self.note_progress(e, left, kind.speed_per_tick);
+                // Whoever stands still to wait for the others is not stuck.
+                if !waits {
+                    self.note_progress(e, left, kind.speed_per_tick);
+                }
                 let still = wish == Vec2::ZERO && e.goal.is_none();
                 let look = self.way_to_turn(e, true);
                 if kind.steers {
@@ -436,7 +441,9 @@ impl World {
             let offset = other.pos - me.pos;
             let distance = offset.length();
             let gap = (distance - mover.radius - other.radius).max(Fx::ZERO);
-            if gap < mover.comfort && distance > Fx::ZERO {
+            // Those who go along keep their distance from whoever leads them.
+            let yields = gap < mover.comfort && !self.leads(mover.index, other.tag);
+            if yields && distance > Fx::ZERO {
                 let push = (mover.comfort - gap) / mover.comfort;
                 lean += -offset.with_length(push * Fx::from_cm(60));
             }

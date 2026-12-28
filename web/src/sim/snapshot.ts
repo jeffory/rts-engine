@@ -64,6 +64,8 @@ export const Order = {
   Charge: 18,
   /** Tears an enemy structure down. */
   Raze: 19,
+  /** The same, but it stands still until the others of its group are there. */
+  Wait: 20,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */

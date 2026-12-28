@@ -1171,7 +1171,7 @@ Half was chosen because it lies in a gap of the present numbers: 49% is the most
 
 **The rule remembers nothing.** In every tick, each group looks at how far everybody still has to go along the way. Those who are as far as the middle of the group go at the speed of the slowest. Whoever has less far to go than that goes slower, by a twentieth for each metre, but never slower than half. Whoever has further to go goes faster, if they can. So a gap closes by itself, whether a corner opened it, a crowd, or a gun that had to be packed up. A unit belongs to the group for as long as this order is the one that it carries out. Any other order ends that, without anybody having to be told.
 
-- **Nobody stands still to wait.** With that, those ahead would block a gap for those behind, and two units could wait for each other for ever.
+- **Nobody stands still to wait.** With that, those ahead would block a gap for those behind, and two units could wait for each other for ever. There is one exception, before an enemy building (see "Together against a building").
 - **There is no leader.** He could be killed or get stuck, and all others with him.
 - **A speed that is worked out once for the whole way** would be simpler. But it does not close a gap that opens on the way.
 - 12, 20 and 35 metres for catching up, and 30, 50 and 70% for waiting were compared. Small groups arrive the same with all of them. In a crowd, more waiting costs time: with 12 metres `crossing` takes 70 seconds instead of 64, and with 30% one run took 71.
@@ -1225,6 +1225,43 @@ Known limits:
 - Units that are up to 60 metres apart arrive at the same time. Those who are near the place already go there at half speed.
 - Infantry climbs low walls that vehicles drive round. Then the group splits on the way, and still arrives together.
 - Groups are not kept apart from others. Two groups in a narrow gap still push through each other.
+
+### Together against a building
+
+**Whoever is sent to tear something down goes as a group,** as with any other order to go somewhere. That holds for the player, for the computer and for the stand-in. Before, each went as fast as it could, so 14 packs and two breakers from the same base came to the building over 12 seconds, and the breakers last of all. `together` is part of the order here too, and on the page a second click on the same building lets each go as fast as it can.
+
+**With that alone the breakers still came last,** and the packs over 8 seconds. Two things were in the way, and there is one rule against each:
+
+- **Whoever is there first stops 65 metres from the walls,** until the last one is no more than 12 metres behind that line. No building shoots further than 60. The distance counts for each soldier and each creature by itself, so a pack that is strung out closes up at the line.
+- **Whoever leads is not pushed aside any more.** In a crowd everybody leans away from everybody a little. A breaker has up to a dozen small ones around it, and all of these together cost it a good part of its speed. Now those who go along with it make room, and it goes straight on. This holds wherever a group goes.
+
+| 14 packs and 2 breakers, 30 m from the main building. Seconds after the first: nine of ten / the last breaker | All start in the base | The same, with a point on the way | They have gathered in the middle |
+| --- | --- | --- | --- |
+| Each as fast as it can (12 starts) | 12.5 / 16.9 | 11.5 / 13.2 | 8.2 / 12.2 |
+| Together, and nothing else (24) | 8.1 / 9.6 | 6.4 / 6.5 | 3.7 / 4.4 |
+| Together, and not pushed aside (24) | 6.6 / 5.7 | 5.2 / 2.0 | 3.8 / 3.6 |
+| Together, with both rules (48) | 3.4 / 2.4 | 3.1 / 1.6 | 3.2 / 2.3 |
+
+The numbers are medians. With both rules nine of ten were there within 5 seconds in 143 of 144 starts. The first one comes one to eight seconds later for it.
+
+**Nobody waits under fire.** Once one of them was shot at within the last three seconds, all go on. Nor do they wait for whoever is stuck, or more than 60 metres behind the line. Whoever is already closer than 45 metres goes on as well: somebody who stands beside the walls does not go back or stop there.
+
+**Those who wait say so.** A front that stops in the open looks like an order that was refused. So a unit says "Waiting for the others" where it says what it does. If several are selected, the line above the orders says it, such as "2 of them wait for the others". There is no new sign for it. On the way a unit says "Tearing down a building" now. Before, it said "Waiting for orders", although it had one.
+
+- **The line was first measured by how far a unit still has to go,** on average over its members. That was wrong. A pack that was strung out only stopped when its first members were 17 metres from the middle of the building. Nine of ten came within 5 seconds in half of the starts from the base, and once it took them 25.
+- **Waiting more on the way** (35, 25 or 10% of the speed instead of 50) made it worse in the one start that was tried. Those who creep ahead stand in the way of the breakers.
+- **A line at 50 metres** is no better, and inside the range of the buildings.
+- **Small ones push large ones less, by size,** did about as much as the rule for whoever leads. But it would hold for everybody, a tank among riflemen as well, and that is another question.
+- **The large ones set off first** was not tried, because these two were enough.
+
+| Wins of the stand-in against the computer, the same 192 matches each | Before | Now | More won, more lost |
+| --- | --- | --- | --- |
+| It plays the swarm | 57% | 50% | 25, 39 |
+| It plays the Regulars | 42% | 53% | 50, 29 |
+
+So it is the Regulars who gain by it. That is probably more than chance, and for the swarm it may be chance. Their army has slow and fast ones in it, so it may help them more to come together than packs that are all equally fast. That was not looked into. Both are close to 50 now, so nothing was balanced.
+
+One unit alone has no group and never waits.
 
 ## Firing at a place
 
@@ -2692,7 +2729,7 @@ Now nearly all of these enemies are dead at the end, but not the rifle squad tha
 
 **It is a unit like all others, made from data.** Armour by side, claws, running at enemies, tearing down and answering fire were there. Three things were missing. Each is a rule or a property for any unit:
 
-- **`leads_cm`: the others let it walk ahead.** Units that are sent together arrive together. Whoever leads counts as so much further back, so the others slow down until it is that far ahead, and it gets a place in the first row. The table below shows what that costs.
+- **`leads_cm`: the others let it walk ahead.** Units that are sent together arrive together. Whoever leads counts as so much further back, so the others slow down until it is that far ahead, and it gets a place in the first row. It does not lean away from those who go along either, they keep their distance from it (see "Together against a building"). The table below shows what that costs.
 - **A blow that breaks walls hits the walls.** Claws reached the people inside through a bunker that they could have broken. Now whoever can break it does that first, and those inside are in danger once it falls.
 - **A heavy blow is not wasted on somebody small.** Those who run at enemies take whoever is closest. So the breaker hammered at riflemen while a tank stood beside them. Now an enemy counts as up to 15 metres further away, by how much of the blow is more than they can take. Blades never do too much, so packs choose as before.
 
@@ -2728,25 +2765,6 @@ So 9 metres is a trade: the tank wins one battle in seven, and half as many crea
 
 A cell says how often the swarm wins, and how much of it is lost. The bunker is lost only with everybody in it.
 
-### Large creatures take up as much room as their bodies
-
-The breaker and the brood carrier were half as wide for the simulation as they look. So others walked through them. Beside the hive somebody was inside a standing breaker 71% of the time, and inside a carrier 49%.
-
-**The radii are measured on the models:** 190 cm for the breaker instead of 120, and 180 cm for the brood carrier instead of 110. The models are 214 and 202 cm to their widest points, but those are the tips of legs. The distances that they keep in a group grew with them, from 350 to 500 and from 300 to 460 cm.
-
-**They still get everywhere.** On `three_ways` both reach the same 148 of 150 places as before (the other two are inside the main buildings), and on `broken_ridge` all 79. That has to be so, because the ground that is open to creatures does not depend on how wide they are. The narrowest way there has 1.0 m to each side of the middle, so they brush against rock there. A breaker reaches all 22 kinds of buildings, from two sides each, and hits as early as before. It takes somewhat longer for the people in a trench: 35 seconds instead of 27 against riflemen who do not shoot.
-
-**Whoever builds stands clear of the walls with the whole body.** Builders stood 1.1 m from the walls. The wider brood carrier was on its own site there, so it was in its own way and waited for itself for ever. No nest after the first was built, and the swarm won 6 of 48 matches instead of 22. Now the place depends on the width, and somebody 5 m wide can build as well.
-
-| Wins of the stand-in against the computer, 48 matches each | Before | Now |
-| --- | --- | --- |
-| It plays the swarm | 46% | 52% |
-| It plays the Regulars | 58% | 54% |
-
-Both are within chance. Of the same matches it won 10 more and 7 fewer with the swarm, and 13 more and 15 fewer with the Regulars. Attacks on trenches end as before.
-
-On the page the ring below a large creature is wider as well, and so is the place where a click selects it.
-
 **A tank is still worth its price.** With riflemen or engineers beside it, it stops a breaker that comes alone, and a breaker with two packs loses most of its creatures against them.
 
 **The plan of a side can answer what it has seen.** In `data/sides.json` it has `answers`: a unit, how many of it, and what they are an answer to. Once the computer has seen such a unit or building, it trains them for the rest of the match. With `after_s` it does so from some time on in any case. The swarm answers tanks and bunkers with breakers, one for eight packs, and after four minutes always, so that a person meets them. The Regulars answer breakers with engineers, and those whom they do not need for building fight.
@@ -2779,6 +2797,25 @@ Nothing went on for ever. For the stand-ins, two points are less than chance alo
 **Large creatures are no vehicles.** The page took everybody with a radius of more than a metre for one. So a brood carrier sounded like a tank and died in a burning wreck. Now it asks whether a unit steers.
 
 The list of units is part of the hash, so with the new data every scenario has another one, although nobody in them is a breaker. With the old data all 68 hashes are the same as before. With the new data the reports of 67 are the same as before in everything but the hashes and the time they took, and only `match-swarm` comes out differently.
+
+### Large creatures take up as much room as their bodies
+
+The breaker and the brood carrier were half as wide for the simulation as they look. So others walked through them. Beside the hive somebody was inside a standing breaker 71% of the time, and inside a carrier 49%.
+
+**The radii are measured on the models:** 190 cm for the breaker instead of 120, and 180 cm for the brood carrier instead of 110. The models are 214 and 202 cm to their widest points, but those are the tips of legs. The distances that they keep in a group grew with them, from 350 to 500 and from 300 to 460 cm.
+
+**They still get everywhere.** On `three_ways` both reach the same 148 of 150 places as before (the other two are inside the main buildings), and on `broken_ridge` all 79. That has to be so, because the ground that is open to creatures does not depend on how wide they are. The narrowest way there has 1.0 m to each side of the middle, so they brush against rock there. A breaker reaches all 22 kinds of buildings, from two sides each, and hits as early as before. It takes somewhat longer for the people in a trench: 35 seconds instead of 27 against riflemen who do not shoot.
+
+**Whoever builds stands clear of the walls with the whole body.** Builders stood 1.1 m from the walls. The wider brood carrier was on its own site there, so it was in its own way and waited for itself for ever. No nest after the first was built, and the swarm won 6 of 48 matches instead of 22. Now the place depends on the width, and somebody 5 m wide can build as well.
+
+| Wins of the stand-in against the computer, 48 matches each | Before | Now |
+| --- | --- | --- |
+| It plays the swarm | 46% | 52% |
+| It plays the Regulars | 58% | 54% |
+
+Both are within chance. Of the same matches it won 10 more and 7 fewer with the swarm, and 13 more and 15 fewer with the Regulars. Attacks on trenches end as before.
+
+On the page the ring below a large creature is wider as well, and so is the place where a click selects it.
 
 ### The hive and the nest
 

@@ -292,7 +292,10 @@ impl World {
                         self.does(call.unit, Doing::Storms(structure));
                         let orders = &mut self.units[call.unit].orders;
                         orders.clear();
-                        orders.push_back(Order::Raze { structure });
+                        orders.push_back(Order::Raze {
+                            structure,
+                            group: Added(None),
+                        });
                     }
                 }
                 sent.push(call.unit);

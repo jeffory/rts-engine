@@ -4,13 +4,15 @@
 //! Nobody leads and nothing is remembered. In every tick, each group looks at
 //! how far everybody still has to go. They go as fast as the slowest of them
 //! can, those who have less far to go than the others a little slower, and
-//! those who have further a little faster if they can.
+//! those who have further a little faster if they can. Before they tear
+//! something down, those in front stop until the others are there.
 
 use super::driving::Gear;
 use super::movement::metres;
-use super::{Order, Unit, World};
+use super::{Entity, Order, Unit, World};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
+use crate::structure::StructureId;
 use alloc::vec::Vec;
 
 /// Someone this much further from the end than the middle of the group goes
@@ -23,6 +25,15 @@ const WAITING_PERCENT: i32 = 50;
 const LOST_CM: i32 = 6_000;
 /// Nor are those who have not got any nearer for so many seconds.
 const STUCK_AFTER: u8 = 2;
+/// Those who are to tear something down wait for the others this far from its
+/// walls. No building shoots further than 60 m.
+const LAST_STRETCH_CM: i32 = 6_500;
+/// Whoever is closer than that by more than this does not wait any more.
+const TOO_CLOSE_CM: i32 = 2_000;
+/// They go on once the last of them is no further behind than this.
+const NEARLY_THERE_CM: i32 = 1_200;
+/// Nobody stands still to wait for so long after one of them was shot at.
+const SHOT_AT_TICKS: u32 = 60;
 /// Whatever is further away than this counts as so far away. More of it would
 /// be too much for the numbers here.
 const FAR_M: i32 = 8_000;
@@ -37,6 +48,34 @@ struct Marcher {
     speed: Fx,
     /// It has yet to get to some other point first.
     later: bool,
+    /// What it is to tear down there.
+    razes: Option<StructureId>,
+}
+
+/// How a unit goes because of the others in its group.
+#[derive(Clone, Copy)]
+pub(super) struct Pace {
+    pub(super) speed: Fx,
+    /// Its members do not start on the last stretch to this yet.
+    waits_at: Option<StructureId>,
+}
+
+impl Order {
+    /// Whether it is a march, which some units can be sent on together, and the
+    /// number of those who were.
+    fn march(&self) -> Option<Added<u32>> {
+        match self {
+            Order::Move { group, .. } | Order::Raze { group, .. } => Some(*group),
+            _ => None,
+        }
+    }
+
+    fn razes(&self) -> Option<StructureId> {
+        match self {
+            Order::Raze { structure, .. } => Some(*structure),
+            _ => None,
+        }
+    }
 }
 
 impl World {
@@ -51,8 +90,8 @@ impl World {
         }
     }
 
-    /// The speed that each unit keeps to because of the others in its group.
-    pub(super) fn paces(&self) -> Vec<Option<Fx>> {
+    /// How each unit goes because of the others in its group.
+    pub(super) fn paces(&self) -> Vec<Option<Pace>> {
         let mut paces = alloc::vec![None; self.units.len()];
         let mut marchers = self.marchers();
         marchers.sort_unstable_by_key(|m| (m.group, m.left, m.unit));
@@ -63,9 +102,14 @@ impl World {
             let [first, .., last] = party else { continue };
             let middle = first.left + (last.left - first.left) / Fx::from_int(2);
             let speed = party.iter().map(|m| m.speed).min().unwrap_or(first.speed);
+            let razed = party.iter().find_map(|m| m.razes);
+            let waits_at = razed.filter(|&id| self.has_late_ones(party, id));
             for m in party.iter().filter(|m| !m.later) {
                 let share = Fx::from_int(1) + (m.left - middle) / Fx::from_cm(CATCH_UP_CM);
-                paces[m.unit] = Some(speed * share.max(Fx::from_cm(WAITING_PERCENT)));
+                paces[m.unit] = Some(Pace {
+                    speed: speed * share.max(Fx::from_cm(WAITING_PERCENT)),
+                    waits_at,
+                });
             }
         }
         paces
@@ -78,8 +122,7 @@ impl World {
             return marchers;
         }
         for (i, unit) in self.units.iter().enumerate() {
-            if let Some(&Order::Move { group, .. }) = unit.orders.front()
-                && let Some(group) = group.0
+            if let Some(Added(Some(group))) = unit.orders.front().and_then(Order::march)
                 && !self.falls_out(unit)
             {
                 marchers.push(Marcher {
@@ -88,6 +131,7 @@ impl World {
                     unit: i,
                     speed: self.top_speed(unit),
                     later: false,
+                    razes: unit.orders.front().and_then(Order::razes),
                 });
             }
         }
@@ -99,7 +143,7 @@ impl World {
             }
             let mut left = self.left_to_go(unit);
             for (last, order) in unit.orders.iter().zip(unit.orders.iter().skip(1)) {
-                let &Order::Move { group, .. } = order else {
+                let Some(group) = order.march() else {
                     break;
                 };
                 let (Some(from), Some(to)) = (
@@ -124,6 +168,7 @@ impl World {
                         unit: i,
                         speed: self.top_speed(unit),
                         later: true,
+                        razes: order.razes(),
                     });
                 }
             }
@@ -131,10 +176,64 @@ impl World {
         marchers
     }
 
+    /// Whether those in front should wait for somebody before they go up to what
+    /// they are to tear down.
+    fn has_late_ones(&self, party: &[Marcher], id: StructureId) -> bool {
+        let there = Fx::from_cm(LAST_STRETCH_CM + NEARLY_THERE_CM);
+        let lost = Fx::from_cm(LAST_STRETCH_CM + LOST_CM);
+        let late = |e: &Entity| {
+            let far = self.away_from_walls(id, e.pos);
+            let comes = e.goal.is_some() && e.stalled < STUCK_AFTER;
+            comes && far.is_some_and(|far| far > there && far <= lost)
+        };
+        !party.iter().any(|m| self.was_shot_at(m.unit))
+            && party.iter().any(|m| {
+                let mut members = self.units[m.unit].members.iter();
+                let on_the_way = m.later && m.left > there;
+                on_the_way || !m.later && members.any(|&e| late(&self.entities[self.index_of(e)]))
+            })
+    }
+
+    fn away_from_walls(&self, id: StructureId, at: Vec2) -> Option<Fx> {
+        let s = self.structure_or_ruin(id)?;
+        Some(s.site.distance(self.data.structure(s.kind), at))
+    }
+
+    /// Whether somebody stands still until the others are there. The rest of the
+    /// unit goes on up to the same line.
+    pub(super) fn waits(&self, pace: Option<Pace>, at: Vec2) -> bool {
+        let far = pace.and_then(|pace| self.away_from_walls(pace.waits_at?, at));
+        let line = LAST_STRETCH_CM - TOO_CLOSE_CM..=LAST_STRETCH_CM;
+        far.is_some_and(|far| line.contains(&far.to_cm()))
+    }
+
+    /// The units that wait for others now, with at least half of their members.
+    pub(crate) fn who_waits(&self) -> Vec<bool> {
+        let waits = |(unit, pace): (&Unit, Option<Pace>)| {
+            let members = unit.members.iter();
+            let stand = |&&e: &&_| self.waits(pace, self.entities[self.index_of(e)].pos);
+            pace.is_some() && members.filter(stand).count() * 2 >= unit.members.len()
+        };
+        self.units.iter().zip(self.paces()).map(waits).collect()
+    }
+
+    fn was_shot_at(&self, unit: usize) -> bool {
+        let fired_on = self.units[unit].fired_on;
+        fired_on > 0 && fired_on + SHOT_AT_TICKS > self.tick
+    }
+
+    /// Whether one of two leads a group, and the other goes along with it.
+    pub(super) fn leads(&self, one: usize, other: usize) -> bool {
+        let unit = |e: usize| &self.units[usize::from(self.entities[e].unit.0)];
+        let ahead = |e: usize| self.data.unit(unit(e).kind).leads.0 > Fx::ZERO;
+        let group = |e: usize| unit(e).orders.front().and_then(Order::march)?.0;
+        ahead(one) && !ahead(other) && group(one).is_some() && group(one) == group(other)
+    }
+
     /// Whether a unit is not on its way, or cannot keep up now. Nobody waits
     /// for it then, and it is on its own until it can go on.
     pub(super) fn falls_out(&self, unit: &Unit) -> bool {
-        let on_its_way = matches!(unit.orders.front(), Some(Order::Move { .. }));
+        let on_its_way = unit.orders.front().is_some_and(|o| o.march().is_some());
         let charges = unit.assault.0.is_some();
         if !on_its_way || unit.members.is_empty() || unit.halted || unit.pinned || charges {
             return true;

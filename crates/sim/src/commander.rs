@@ -236,6 +236,7 @@ impl<'a> Now<'a> {
             units,
             structure,
             queue,
+            together: self.plan.numbers.together,
         });
     }
 

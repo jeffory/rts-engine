@@ -211,6 +211,9 @@ pub enum Action {
         structure: StructureId,
         #[serde(default)]
         queue: bool,
+        /// As for `Move`.
+        #[serde(default, skip_serializing_if = "no")]
+        together: bool,
     },
     /// Goes into a finished structure. Only one unit fits, so the nearest of
     /// these does it. It comes out again when it is told to go somewhere.

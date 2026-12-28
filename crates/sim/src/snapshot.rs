@@ -128,6 +128,7 @@ pub fn write_snapshot(
     out.extend(entities.iter().map(|e| e.pos.x.raw()));
     out.extend(entities.iter().map(|e| e.pos.z.raw()));
     out.extend(entities.iter().map(|e| i32::from(e.unit.0)));
+    let waits = world.who_waits();
     out.extend(entities.iter().map(|e| {
         let unit = &world.units()[usize::from(e.unit.0)];
         let told = unit.orders.front().filter(|_| {
@@ -136,6 +137,7 @@ pub fn write_snapshot(
         });
         let order = match told {
             Some(_) if world.is_charging(unit.id) => 18,
+            Some(_) if waits[usize::from(e.unit.0)] => 20,
             Some(order) => world.lays(order).map_or(order_number(told), laying_number),
             None => 0,
         };
@@ -609,6 +611,33 @@ mod tests {
         assert_eq!(order_number(Some(&smoke)), 10);
         let (target, at) = (one, Vec2::ZERO);
         assert_eq!(order_number(Some(&Order::Mend { target, at })), 17);
+    }
+
+    #[test]
+    fn a_side_is_told_which_of_its_units_wait_for_the_others() {
+        use crate::testing::battle::{run, spawn};
+        use crate::testing::matches::{ME, THEM, begun, place, raze_with};
+        let mut w = begun();
+        w.declare_truce();
+        let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+        let units = [8_000, 12_500].map(|z| spawn(&mut w, 1, "beasts", [2_400, z]));
+        assert!(raze_with(&mut w, &units, keep, true));
+        run(&mut w, 60);
+        let told = |player: PlayerId, unit: crate::command::UnitId| {
+            let mut out = Vec::new();
+            write_snapshot(&w, Some(&View::new(player, &w)), &[], &mut out);
+            let n = out[2] as usize;
+            let units = &out[HEADER_WORDS + 3 * n..][..n];
+            let at = units.iter().position(|&u| u == i32::from(unit.0))?;
+            let packed = out[HEADER_WORDS + 4 * n + at] as u32;
+            Some(packed >> 29 | packed >> 20 & 8 | packed >> 16 & 16)
+        };
+        assert_eq!(units.map(|unit| told(THEM, unit)), [Some(20), Some(19)]);
+        assert!(
+            units
+                .iter()
+                .all(|&unit| told(ME, unit).is_none_or(|order| order == 0))
+        );
     }
 
     #[test]

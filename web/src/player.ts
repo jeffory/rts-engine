@@ -37,6 +37,7 @@ import { Ladder } from "./sight/ladder.ts";
 import { canDo, type OnlyBuilding, type OrderName } from "./sight/orders.ts";
 import {
   aboutHolding,
+  aboutWaiting,
   nextArmy,
   nextIdle,
   nextKind,
@@ -110,9 +111,11 @@ const CLOSE_M = 3;
 /** Shown in red. */
 const FIGHTS: readonly Does[] = ["attack", "attack-move", "patrol", "raze"];
 
+/** What some of them can do as a group. */
+const GO_TOGETHER: readonly Does[] = ["move", "attack-move", "patrol", "raze"];
+
 /** Whether it matters for them how fast the others go. */
-const isGroup = ({ does, units }: Deed): boolean =>
-  (does === "move" || does === "attack-move" || does === "patrol") && units.length > 1;
+const isGroup = ({ does, units }: Deed): boolean => GO_TOGETHER.includes(does) && units.length > 1;
 
 /** Orders for which the player then clicks on the battlefield. */
 const AIMS: readonly OrderName[] = ["move", "attack", "patrol", "guard"] satisfies Aim[];
@@ -127,7 +130,14 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
     case "repair":
       return { resume_building: { units, structure: deed.structure.id, queue } };
     case "raze":
-      return { raze: { units, structure: deed.structure.id, queue } };
+      return {
+        raze: {
+          units,
+          structure: deed.structure.id,
+          queue,
+          together: together && isGroup(deed),
+        },
+      };
     case "enter":
       return { enter: { units, structure: deed.structure.id, queue } };
     case "dig":
@@ -550,7 +560,10 @@ export class Player {
     const waits = holds && { waits: whyNot(holds, kinds) };
     const ward = this.roster.units.get(this.#wards.get(unit ?? -1) ?? -1);
     const guards = ward && { guards: one(kinds[ward.kind]) };
-    this.#bench.note = this.#note.version === this.selection.version ? this.#note.words : "";
+    const { units, version } = this.selection;
+    // One alone says it beside its name.
+    const waiting = units.length > 1 ? aboutWaiting(units, this.roster) : "";
+    this.#bench.note = waiting || (this.#note.version === version ? this.#note.words : "");
     const progress =
       order === Order.Hold ? waits : order === Order.Guard ? guards : this.#work?.progress;
     const known = { unit_kinds: kinds, levels };

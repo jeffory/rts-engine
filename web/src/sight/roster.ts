@@ -30,6 +30,7 @@ import { another, one } from "../words.ts";
 const CALM_TICKS = 40;
 /** What is left of a unit that should fall back, at the most. */
 const WEAK_PERCENT = 50;
+const WAITING = "Waiting for the others";
 
 export interface UnitState {
   unit: number;
@@ -299,6 +300,14 @@ export function aboutHolding(
     : `${count} of them ${there}. G leaves those out`;
 }
 
+/** For those selected who stand still, so that this does not look like an order refused. */
+export function aboutWaiting(units: readonly number[], roster: Roster): string {
+  const wait = units.filter((unit) => roster.units.get(unit)?.order === Order.Wait).length;
+  if (wait === 0) return "";
+  if (wait === units.length) return WAITING;
+  return `${wait} of them ${wait === 1 ? "waits" : "wait"} for the others`;
+}
+
 /** The kind before or after the one picked out. Undefined if there is only one. */
 export function nextKind(
   kinds: readonly number[],
@@ -410,6 +419,10 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
     case Order.Attack:
       if (state.clears) return "Clearing a bunker";
       return state.firing ? "Firing" : "Attacking";
+    case Order.Raze:
+      return state.firing ? "Firing" : "Tearing down a building";
+    case Order.Wait:
+      return WAITING;
     default:
       if (state.firing) return `Firing${state.inside ? " from a bunker" : ""}`;
       if (state.inside) return "In a bunker";

@@ -77,8 +77,21 @@ impl World {
             units.retain(|&i| !self.goes_alone(i, to, attack));
         }
         let group = self.new_group(&units, together);
-        let offsets = self.formation(&units, to, facing, |i| self.position(i, queue));
-        self.give(&units, queue, |i| Order::Move {
+        self.send_to(&units, to, facing, queue, attack, group);
+    }
+
+    /// Sends units who already have the number of their group, or none.
+    pub(super) fn send_to(
+        &mut self,
+        units: &[usize],
+        to: Vec2,
+        facing: Option<Vec2>,
+        queue: bool,
+        attack: bool,
+        group: Added<u32>,
+    ) {
+        let offsets = self.formation(units, to, facing, |i| self.position(i, queue));
+        self.give(units, queue, |i| Order::Move {
             to,
             offset: offsets[i],
             attack,
@@ -337,7 +350,7 @@ impl World {
                     Some(at) => (at, Vec2::ZERO),
                     None => continue,
                 },
-                Order::Raze { structure } => match self.way_to_raze(i, structure, start) {
+                Order::Raze { structure, .. } => match self.way_to_raze(i, structure, start) {
                     Some((at, _)) => (at, Vec2::ZERO),
                     None => continue,
                 },
@@ -387,7 +400,7 @@ impl World {
                 _ => None,
             };
             let torn = match order {
-                Order::Raze { structure } => self.way_to_raze(i, structure, start),
+                Order::Raze { structure, .. } => self.way_to_raze(i, structure, start),
                 _ => None,
             };
             self.units[i].waiting = waits;
@@ -406,7 +419,7 @@ impl World {
                 self.surround(i, structure);
             } else if let Order::Mend { target, .. } = order {
                 self.stand_around(i, target);
-            } else if let (Order::Raze { structure }, Some((_, true))) = (&order, torn) {
+            } else if let (Order::Raze { structure, .. }, Some((_, true))) = (&order, torn) {
                 self.surround(i, *structure);
             } else if let Some(structure) = stormed {
                 match self.clears_of(i) {
@@ -688,7 +701,7 @@ impl World {
                     structure, over, ..
                 }) => !self.needs_work(structure) && self.is_over_at(i, structure, over),
                 Some(Order::FireAt { .. }) => self.has_fired_enough(i),
-                Some(&Order::Raze { structure }) => self.is_razed(i, structure),
+                Some(&Order::Raze { structure, .. }) => self.is_razed(i, structure),
                 Some(&Order::Guard { ward }) => self.units[usize::from(ward.0)].members.is_empty(),
                 Some(&Order::Throw { over, .. }) => over,
                 Some(&Order::Mend { target, .. }) => !self.needs_repair(unit.owner, target),
@@ -767,7 +780,7 @@ impl World {
             }
             Order::Build { structure, .. }
             | Order::Enter { structure, .. }
-            | Order::Raze { structure } => {
+            | Order::Raze { structure, .. } => {
                 let s = self.structure_or_ruin(*structure)?;
                 let kind = self.data.structure(s.kind);
                 let door = s.site.door(kind).map(|(door, _)| door);
