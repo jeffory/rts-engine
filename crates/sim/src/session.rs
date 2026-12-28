@@ -102,7 +102,9 @@ impl Session {
         let world = scenario.build(data, seed)?;
         let sides = scenario.skirmish.iter().flat_map(|def| &def.sides);
         let computers = sides.filter(|side| side.computer);
-        let commanders = computers.map(|side| Commander::new(side.player)).collect();
+        let commanders = computers
+            .map(|side| Commander::on_level(side.player, side.plays.clone()))
+            .collect();
         let mut session = Session {
             hashes: alloc::vec![(0, state_hash(&world))],
             scenario,

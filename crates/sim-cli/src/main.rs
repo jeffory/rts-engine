@@ -19,7 +19,7 @@ const USAGE: &str = "usage:
   sim-cli check <scenario.json>     run it with every seed it asks for
   sim-cli replay <replay.json>
   sim-cli play <match.json> [--seeds N] [--seed FIRST] [--sides A,B] [--minutes N]
-                            [--quiet | --trace]
+                            [--level NAME] [--quiet | --trace]
                                     the computer plays all sides against each other,
                                     or leaves one alone if that is called nobody,
                                     for an hour at most. person is a simple script
@@ -28,7 +28,9 @@ const USAGE: &str = "usage:
                                     reader one that trains what the cards call good
                                     against those it has seen, only=hand_squad one
                                     that trains nothing else, and person:guild one
-                                    for that side
+                                    for that side.
+                                    The level is how the computer plays, if not as
+                                    usual, and stands in data/sides.json
 Run from the repository root, or set RTS_DATA to the data directory.";
 
 fn main() -> ExitCode {

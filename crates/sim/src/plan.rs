@@ -55,6 +55,33 @@ pub struct PlanDef {
     pub together: bool,
     /// How far away from an attack somebody can be and still come to help.
     pub calls_m: i32,
+    /// No attack is larger than this. With 0 all go who can.
+    pub strikes_most: usize,
+    /// No attack comes sooner than this after the one before.
+    pub strikes_apart_s: u32,
+    /// It wants no more people than this. With 0 as many as its side can have.
+    pub heads_most: usize,
+    /// It gives orders no more often than this. With 0 that is every time it can.
+    pub thinks_every_s: u32,
+    /// How else the player can choose to have it played, by name.
+    levels: BTreeMap<String, LevelDef>,
+}
+
+/// The numbers of a plan that are others on this level.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LevelDef {
+    settles_s: Option<u32>,
+    strikes_from_s: Option<u32>,
+    takers: Option<usize>,
+    strikes_with: Option<usize>,
+    strikes_after_s: Option<u32>,
+    strikes_most: Option<usize>,
+    strikes_apart_s: Option<u32>,
+    grows_percent: Option<usize>,
+    keeps_home: Option<usize>,
+    heads_most: Option<usize>,
+    thinks_every_s: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -92,6 +119,11 @@ impl Default for PlanDef {
             turns_back_percent: 0,
             together: false,
             calls_m: 80,
+            strikes_most: 0,
+            strikes_apart_s: 0,
+            heads_most: 0,
+            thinks_every_s: 0,
+            levels: BTreeMap::new(),
         }
     }
 }
@@ -102,6 +134,18 @@ pub struct Plan {
     pub wants: Vec<(UnitKindId, u32)>,
     pub answers: Vec<Answer>,
     pub numbers: PlanDef,
+    levels: Vec<(String, PlanDef)>,
+}
+
+impl Plan {
+    /// Nothing if it has no such level.
+    pub fn numbers_on(&self, level: Option<&str>) -> Option<&PlanDef> {
+        let Some(level) = level else {
+            return Some(&self.numbers);
+        };
+        let found = self.levels.iter().find(|(name, _)| name == level);
+        found.map(|(_, numbers)| numbers)
+    }
 }
 
 /// See `PlanDef::answers`.
@@ -114,6 +158,23 @@ pub struct Answer {
 }
 
 impl PlanDef {
+    fn on(&self, level: &LevelDef) -> PlanDef {
+        PlanDef {
+            settles_s: level.settles_s.unwrap_or(self.settles_s),
+            strikes_from_s: level.strikes_from_s.unwrap_or(self.strikes_from_s),
+            takers: level.takers.unwrap_or(self.takers),
+            strikes_with: level.strikes_with.unwrap_or(self.strikes_with),
+            strikes_after_s: level.strikes_after_s.unwrap_or(self.strikes_after_s),
+            strikes_most: level.strikes_most.unwrap_or(self.strikes_most),
+            strikes_apart_s: level.strikes_apart_s.unwrap_or(self.strikes_apart_s),
+            grows_percent: level.grows_percent.unwrap_or(self.grows_percent),
+            keeps_home: level.keeps_home.unwrap_or(self.keeps_home),
+            heads_most: level.heads_most.unwrap_or(self.heads_most),
+            thinks_every_s: level.thinks_every_s.unwrap_or(self.thinks_every_s),
+            ..self.clone()
+        }
+    }
+
     pub fn find(self, units: &[UnitKind], structures: &[StructureKind]) -> Result<Plan, String> {
         let find_structure = |name: &String| {
             let at = structures.iter().position(|s| s.name == *name);
@@ -149,6 +210,11 @@ impl PlanDef {
             builds: builds.collect::<Result<_, _>>()?,
             wants: wants.collect::<Result<_, _>>()?,
             answers: answers.collect::<Result<_, _>>()?,
+            levels: self
+                .levels
+                .iter()
+                .map(|(name, level)| (name.clone(), self.on(level)))
+                .collect(),
             numbers: self,
         })
     }

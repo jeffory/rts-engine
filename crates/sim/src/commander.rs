@@ -8,10 +8,11 @@
 use crate::command::{Action, PlayerId, UnitId};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
-use crate::plan::Plan;
+use crate::plan::{Plan, PlanDef};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::world::{Entity, Order, Point, World};
 use alloc::collections::BTreeMap;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// An enemy this close to one of its buildings attacks that.
@@ -66,12 +67,16 @@ const LATE_S: u32 = 90;
 
 pub struct Commander {
     player: PlayerId,
+    /// One of those in the plan of its side, if not the usual one.
+    level: Option<String>,
     /// The enemy's buildings that it has seen, and not seen gone.
     found: Vec<Target>,
     /// Which of the answers in its plan it has had a reason for.
     needed: Vec<bool>,
     errands: BTreeMap<UnitId, Errand>,
     parties: Vec<Party>,
+    /// When it last gave orders.
+    thought: Option<u32>,
     struck: u32,
     strikes: usize,
     /// How many groups were beaten off. Less than that once it tears something down.
@@ -119,6 +124,7 @@ struct Own {
 struct Now<'a> {
     world: &'a World,
     plan: &'a Plan,
+    numbers: &'a PlanDef,
     me: PlayerId,
     base: Vec2,
     /// The enemy base that is nearest.
@@ -150,7 +156,7 @@ fn nearest(places: impl Iterator<Item = Vec2>, to: Vec2) -> Option<Vec2> {
 }
 
 impl<'a> Now<'a> {
-    fn new(world: &'a World, me: PlayerId) -> Option<Now<'a>> {
+    fn new(world: &'a World, me: PlayerId, level: Option<&str>) -> Option<Now<'a>> {
         let (now, camp, side) = (world.skirmish()?, world.camp(me)?, world.side_of(me)?);
         if now.is_over() || camp.fallen {
             return None;
@@ -161,6 +167,7 @@ impl<'a> Now<'a> {
         Some(Now {
             world,
             plan: &side.plan.0,
+            numbers: side.plan.0.numbers_on(level)?,
             me,
             base: camp.base,
             target: Target {
@@ -179,17 +186,23 @@ impl<'a> Now<'a> {
 
     /// It has been long enough since the beginning to attack somebody.
     fn is_settled(&self) -> bool {
-        self.world.tick() >= self.plan.numbers.settles_s * crate::TICK_RATE as u32
+        self.world.tick() >= self.numbers.settles_s * crate::TICK_RATE as u32
+    }
+
+    /// How many people it can have, or wants if that is less.
+    fn most_heads(&self) -> usize {
+        let side = self.world.side_of(self.me);
+        let most = side.map_or(0, |side| side.most_heads);
+        match self.numbers.heads_most {
+            0 => most,
+            wanted => most.min(wanted),
+        }
     }
 
     /// It has about as many people as it can have.
     fn is_full(&self) -> bool {
-        let most = self
-            .world
-            .side_of(self.me)
-            .map_or(0, |side| side.most_heads);
         let heads: usize = self.own.iter().map(|u| u.heads).sum();
-        heads * 10 >= most * 9
+        heads * 10 >= self.most_heads() * 9
     }
 
     fn points(&self) -> &'a [Point] {
@@ -306,12 +319,18 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
 
 impl Commander {
     pub fn new(player: PlayerId) -> Commander {
+        Commander::on_level(player, None)
+    }
+
+    pub fn on_level(player: PlayerId, level: Option<String>) -> Commander {
         Commander {
             player,
+            level,
             found: Vec::new(),
             needed: Vec::new(),
             errands: BTreeMap::new(),
             parties: Vec::new(),
+            thought: None,
             struck: 0,
             strikes: 0,
             beaten: 0,
@@ -325,9 +344,17 @@ impl Commander {
 
     /// What it orders now. Call it every `THINK_TICKS`.
     pub fn orders(&mut self, world: &World) -> Vec<Action> {
-        let Some(mut now) = Now::new(world, self.player) else {
+        let Some(mut now) = Now::new(world, self.player, self.level.as_deref()) else {
             return Vec::new();
         };
+        let pause = now.numbers.thinks_every_s * crate::TICK_RATE as u32;
+        if self
+            .thought
+            .is_some_and(|before| world.tick() < before + pause)
+        {
+            return Vec::new();
+        }
+        self.thought = Some(world.tick());
         self.look(&now);
         self.learn(&mut now);
         self.count_losses(&now);
@@ -336,7 +363,7 @@ impl Commander {
         self.go_on(&mut now);
         self.strike(&mut now);
         // Few people need company sooner than they need another building.
-        if fighting(&now) < now.plan.numbers.saves_with {
+        if fighting(&now) < now.numbers.saves_with {
             train(&mut now);
             build(&mut now);
         } else {
@@ -434,7 +461,7 @@ impl Commander {
         let full = now.is_full();
         let mut called: Vec<Vec<UnitId>> = attacks.iter().map(|_| Vec::new()).collect();
         for unit in now.own.iter().filter(|u| u.fights) {
-            let reach = metres(now.plan.numbers.calls_m);
+            let reach = metres(now.numbers.calls_m);
             let before = self.errands.get(&unit.id);
             // An attack is not called off for an outpost. If everybody is there who can
             // be, it is not called off at all: they would be sent out again at once.
@@ -494,7 +521,7 @@ impl Commander {
         wanted.retain(|&p| !going(p));
         wanted.sort_by_key(|&p| ((points[p].at - now.base).length(), p));
         for p in wanted {
-            if under_way >= now.plan.numbers.takers {
+            if under_way >= now.numbers.takers {
                 return;
             }
             let at = points[p].at;
@@ -530,7 +557,7 @@ impl Commander {
 
     /// Those who strike and have nobody left there, or too few of them.
     fn go_on(&mut self, now: &mut Now) {
-        let least = now.plan.numbers.turns_back_percent;
+        let least = now.numbers.turns_back_percent;
         for mut party in core::mem::take(&mut self.parties) {
             let striking = |id: &UnitId| self.errands.get(id) == Some(&Errand::Strike);
             party.units.retain(striking);
@@ -569,7 +596,7 @@ impl Commander {
     /// Groups that have waited for each other go on together.
     fn charge(&mut self, now: &mut Now) {
         let passed = |since: u32, s: u32| now.world.tick() - since >= s * crate::TICK_RATE as u32;
-        let patience = now.plan.numbers.gathers_s;
+        let patience = now.numbers.gathers_s;
         let mut ready: Vec<usize> = Vec::new();
         for strike in self.parties.iter().map(|party| party.strike) {
             let waiting = || {
@@ -610,7 +637,7 @@ impl Commander {
 
     /// Attacks once there are enough of them, or once it has waited long enough.
     fn strike(&mut self, now: &mut Now) {
-        let numbers = &now.plan.numbers;
+        let numbers = now.numbers;
         let striking = |u: &&Own| self.errands.get(&u.id) == Some(&Errand::Strike);
         let others = now.own.iter().filter(|u| u.fights && !striking(u));
         // Nobody else can come, so waiting makes no attack any larger.
@@ -622,21 +649,26 @@ impl Commander {
         let after_s = numbers.strikes_after_s * percent as u32 / 100;
         let restless = waited >= after_s * crate::TICK_RATE as u32;
         let enough = free.len() * 100 >= numbers.strikes_with * percent;
+        // Even a side that has everybody it can have leaves this time in between.
+        let apart = numbers.strikes_apart_s * crate::TICK_RATE as u32;
+        let too_soon = self.strikes > 0 && waited < apart;
         let early = now.world.tick() < numbers.strikes_from_s * crate::TICK_RATE as u32;
-        if !now.is_settled() || early || !(enough || restless || all_in) {
+        if !now.is_settled() || early || too_soon || !(enough || restless || all_in) {
             return;
         }
         // Whoever is nearest to the base stays there.
         free.sort_by_key(|u| ((u.at - now.base).length(), u.id));
         let stay = if all_in { 0 } else { numbers.keeps_home };
-        let free: Vec<&Own> = free.split_off(stay.min(free.len()));
+        let mut free: Vec<&Own> = free.split_off(stay.min(free.len()));
+        if numbers.strikes_most > 0 {
+            free.truncate(numbers.strikes_most);
+        }
         if free.is_empty() {
             return;
         }
         let most = free.len() / numbers.column_units.max(1);
         let columns = numbers.columns.min(most).max(1);
         // All columns get some of each kind.
-        let mut free = free;
         free.sort_by_key(|u| (u.kind, u.id));
         let column = |k: usize| free.iter().skip(k).step_by(columns);
         let columns: Vec<(Vec<UnitId>, usize)> = (0..columns)
@@ -782,7 +814,7 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
             middle + way.with_length(metres(out))
         })
     };
-    if !now.plan.numbers.outposts {
+    if !now.numbers.outposts {
         let places = AROUND_BASE_M.iter().flat_map(|&out| around(now.base, out));
         return places.into_iter().find(fits);
     }
@@ -826,10 +858,10 @@ fn train(now: &mut Now) {
     }
     let next = next_building(now);
     let builds = |kind: UnitKindId| data.unit(kind).can_build;
-    let lacks_builders = next.is_some() && now.count(builds) < now.plan.numbers.builders;
+    let lacks_builders = next.is_some() && now.count(builds) < now.numbers.builders;
     let has_builder = now.own.iter().any(|u| u.builds);
     let price = next.and_then(|kind| side.price_of(kind)).unwrap_or(0);
-    let saves = has_builder && !now.alarmed && fighting(now) >= now.plan.numbers.saves_with;
+    let saves = has_builder && !now.alarmed && fighting(now) >= now.numbers.saves_with;
     let reserve = if saves { price } else { 0 };
     let mut heads: usize = now.own.iter().map(|u| u.heads).sum();
     heads += now.queued().map(|(_, heads)| heads).sum::<usize>();
@@ -857,7 +889,7 @@ fn train(now: &mut Now) {
     let mut busy: Vec<StructureId> = Vec::new();
     for (lack, id, course) in choices {
         let more = data.unit(course.unit).heads() * usize::from(course.count);
-        if busy.contains(&id) || heads + more > side.most_heads {
+        if busy.contains(&id) || heads + more > now.most_heads() {
             continue;
         }
         let kept = if lack == 0 { 0 } else { reserve };
@@ -887,7 +919,6 @@ mod tests {
     use crate::session::Session;
     use crate::testing::matches::*;
     use alloc::format;
-    use alloc::string::String;
     use alloc::vec;
 
     /// How these two are played here.
@@ -1156,6 +1187,95 @@ mod tests {
         assert_eq!(charges(&first), 0);
         play(&mut w, &mut them, 90, |orders| charges(orders) > 0);
         assert!(w.tick() >= 20 * 60, "{}", w.tick());
+    }
+
+    #[test]
+    fn on_an_easier_level_it_comes_later_with_fewer_and_thinks_less_often() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 20, "takers": 0, "levels": { "easier": {
+            "settles_s": 60, "strikes_most": 3, "strikes_apart_s": 50, "thinks_every_s": 5 } }"#;
+        let data = data_where(from, to);
+        // When how many are sent to attack, in seconds.
+        let strikes = |level: Option<&str>| {
+            let mut w = scenario().build(&data, 1).unwrap();
+            for x in [2_000, 4_000, 6_000, 8_000, 10_000, 11_500] {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_500]);
+            }
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            let (mut all, mut orders_at) = (Vec::new(), Vec::new());
+            for second in 0..150 {
+                w.take_supplies(THEM);
+                let before = them.strikes;
+                let orders = them.orders(&w);
+                if them.strikes > before {
+                    let sent = them.parties.iter().filter(|party| party.strike == before);
+                    all.push((second, sent.map(|party| party.units.len()).sum()));
+                }
+                if !orders.is_empty() {
+                    orders_at.push(second);
+                }
+                seconds(&mut w, 1);
+            }
+            (all, orders_at)
+        };
+        let (usual, _): (Vec<(u32, usize)>, _) = strikes(None);
+        assert!(usual[0].0 < 5 && usual[0].1 >= 6, "{usual:?}");
+        let (easier, thoughts) = strikes(Some("easier"));
+        assert_eq!((easier[0].0, easier[0].1), (60, 3), "{easier:?}");
+        assert!(easier.len() > 1, "{easier:?}");
+        for pair in easier.windows(2) {
+            assert!(pair[1].1 <= 3 && pair[1].0 >= pair[0].0 + 50, "{easier:?}");
+        }
+        assert!(thoughts.iter().all(|s| s % 5 == 0), "{thoughts:?}");
+    }
+
+    /// It keeps the supplies then, and has not been given any less.
+    #[test]
+    fn on_an_easier_level_it_can_want_a_smaller_army() {
+        let from = r#""strikes_after_s": 20, "takers": 2"#;
+        let to = r#""strikes_after_s": 4000, "takers": 2,
+            "levels": { "easier": { "heads_most": 30 } }"#;
+        let data = data_where(from, to);
+        let heads = |level: Option<&str>| {
+            let mut w = scenario().build(&data, 1).unwrap();
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            for _ in 0..240 {
+                for action in them.orders(&w) {
+                    if matches!(action, Action::Train { .. }) {
+                        w.apply(THEM, &action);
+                    }
+                }
+                seconds(&mut w, 1);
+            }
+            let heads: usize = muster(&w, THEM).iter().map(|u| u.heads).sum();
+            (heads, supplies(&w, THEM))
+        };
+        let ((usual, _), (easier, saved)) = (heads(None), heads(Some("easier")));
+        assert!(usual > 40, "{usual}");
+        assert!(
+            (18..=30).contains(&easier) && saved > 50,
+            "{easier} {saved}"
+        );
+    }
+
+    #[test]
+    fn a_level_has_to_be_in_the_plan_of_the_side() {
+        let data = data_where(
+            r#""columns": 2"#,
+            r#""columns": 2, "levels": { "easier": {} }"#,
+        );
+        let begin = |level: &str| {
+            let mut scenario = scenario();
+            let them = &mut scenario.skirmish.as_mut().unwrap().sides[1];
+            (them.computer, them.plays) = (true, Some(level.into()));
+            Session::new(&data, scenario, None).map(|_| ())
+        };
+        assert_eq!(begin("easier"), Ok(()));
+        let wrong = begin("harder").unwrap_err();
+        assert!(
+            wrong.contains("harder") && wrong.contains("pack"),
+            "{wrong}"
+        );
     }
 
     #[test]

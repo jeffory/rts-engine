@@ -2,6 +2,7 @@
 
 import { GAME_DATA, scenarioText } from "./content.ts";
 import type { Names } from "./match/report.ts";
+import { playedOn } from "./pages/opponent.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
 import { make, show } from "./sight/dom.ts";
@@ -61,6 +62,9 @@ export class Battle {
     this.#clear();
   }
 
+  /** How the computer plays a match, if not as usual. */
+  level: string | undefined;
+
   /** Whether it has begun. Until then the units may be those of the next one already. */
   get begun(): boolean {
     return this.#loaded === this.#run;
@@ -100,7 +104,7 @@ export class Battle {
     const run = ++this.#run;
     this.#name = name;
     this.#clear();
-    const text = await scenarioText(name, fog);
+    const text = playedOn(await scenarioText(name, fog), this.level);
     const { hold, map_size_m } = await this.#sim.load(GAME_DATA, text, seed);
     this.#loaded = run;
     this.#view.setMap(map_size_m);

@@ -50,7 +50,18 @@
       "keeps_home": 2,
       "turns_back_percent": 35,
       "together": true,
-      "calls_m": 120
+      "calls_m": 120,
+      "levels": {
+        "easier": {
+          "settles_s": 300,
+          "takers": 2,
+          "strikes_with": 4,
+          "strikes_most": 5,
+          "strikes_apart_s": 120,
+          "heads_most": 65,
+          "thinks_every_s": 4
+        }
+      }
     }
   },
   "swarm": {
@@ -96,7 +107,18 @@
       "column_units": 7,
       "together": true,
       "gathers_s": 20,
-      "calls_m": 70
+      "calls_m": 70,
+      "levels": {
+        "easier": {
+          "settles_s": 240,
+          "takers": 2,
+          "strikes_with": 3,
+          "strikes_most": 3,
+          "strikes_apart_s": 120,
+          "heads_most": 60,
+          "thinks_every_s": 4
+        }
+      }
     }
   },
   "guild": {
@@ -132,7 +154,18 @@
       "keeps_home": 1,
       "turns_back_percent": 30,
       "together": true,
-      "calls_m": 100
+      "calls_m": 100,
+      "levels": {
+        "easier": {
+          "settles_s": 300,
+          "takers": 2,
+          "strikes_with": 4,
+          "strikes_most": 5,
+          "strikes_apart_s": 120,
+          "heads_most": 55,
+          "thinks_every_s": 4
+        }
+      }
     }
   }
 }

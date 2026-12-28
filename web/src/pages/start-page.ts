@@ -7,12 +7,14 @@ import { make, makeButton, press, show, write } from "../sight/dom.ts";
 import { hint, hintAt } from "../sight/key-hint.ts";
 import { label } from "../words.ts";
 import { BATTLES, type Brief, briefOn, change, NAMES, type Offer, type Tag } from "./battles.ts";
+import { type Opponent, OpponentRow } from "./opponent.ts";
 
 export interface StartUse {
   /** Where a point above the ground is on the page. */
   onPage(x: number, z: number, up: number): { x: number; y: number } | undefined;
-  /** Another one has been chosen. */
+  /** Another one has been chosen, or it is to be played in another way. */
   chose(battle: Offer): void;
+  opponent: Opponent;
   begin(): void;
   settings(): void;
 }
@@ -177,7 +179,10 @@ export class StartPage {
       all.setAttribute("aria-label", words.textContent ?? "");
       return all;
     });
-    if (rows.length > 0) chooses.push(like);
+    if (rows.length > 0) {
+      const { opponent, chose } = this.#use;
+      chooses.push(new OpponentRow(opponent, () => chose(this.#chosen)).element, like);
+    }
     const more = make("div", "more", ...chooses, about, facts, begin);
     const line: Line = { offers, last: first, name, more, rows, like, about, facts };
     return [line];

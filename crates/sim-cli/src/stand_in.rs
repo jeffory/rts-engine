@@ -411,12 +411,16 @@ impl StandIn {
     }
 }
 
-/// Everybody who has nothing to do goes to the nearest point that is not theirs, or
+/// Everybody who has nothing to do, and cannot build, goes to the nearest point that is not theirs, or
 /// else for the enemy's base.
 fn send_each(look: &Look, out: &mut Vec<Action>) {
     let data = look.world.data();
     let idle = look.mine.iter().filter(|u| u.orders.is_empty());
-    for unit in idle.filter(|u| !data.unit(u.kind).weapons.is_empty()) {
+    let fights = |u: &&&Unit| {
+        let kind = data.unit(u.kind);
+        !kind.weapons.is_empty() && !kind.can_build
+    };
+    for unit in idle.filter(fights) {
         let from = look.at[&unit.id];
         let points = look.now.points().iter();
         let open = points.filter(|point| point.owner != Some(look.camp.player));
@@ -513,6 +517,14 @@ mod tests {
         assert!(built.contains(&"barracks") && built.len() > 1, "{built:?}");
         play(&mut s, &mut person, 600);
         assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn a_careless_one_builds_as_well() {
+        let mut s = alone("match-swarm");
+        play(&mut s, &mut StandIn::careless(ME), 180);
+        let built = built(s.world());
+        assert!(built.contains(&"barracks"), "{built:?}");
     }
 
     #[test]

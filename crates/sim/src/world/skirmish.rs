@@ -43,6 +43,9 @@ pub struct CampDef {
     /// The computer gives the orders.
     #[serde(default, skip_serializing_if = "no")]
     pub computer: bool,
+    /// One of the `levels` in the plan of its side, if not the usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plays: Option<String>,
     /// What it has already learned together, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fought_s: Option<u16>,
@@ -144,6 +147,14 @@ impl World {
             let sides = &self.data.sides().all;
             let side = sides.iter().position(|side| side.name == camp.side);
             let side = side.ok_or_else(|| format!("skirmish: no side called {}", camp.side))?;
+            let level = camp.plays.as_deref();
+            if sides[side].plan.0.numbers_on(level).is_none() {
+                let name = level.unwrap_or_default();
+                return Err(format!(
+                    "skirmish: {} has no level called {name}",
+                    camp.side
+                ));
+            }
             let Side {
                 main,
                 supplies,

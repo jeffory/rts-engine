@@ -7,6 +7,7 @@ import type { CameraSetting } from "./input/camera-setting.ts";
 import { keys } from "./keys.ts";
 import { BATTLES, called, type Offer } from "./pages/battles.ts";
 import { MenuPage } from "./pages/menu-page.ts";
+import type { Opponent } from "./pages/opponent.ts";
 import { SettingsPage } from "./pages/settings-page.ts";
 import { Stage } from "./pages/stage.ts";
 import { StartPage } from "./pages/start-page.ts";
@@ -28,6 +29,7 @@ export interface PagesUse {
   battle: Battle;
   volume: Volume;
   camera: CameraSetting;
+  opponent: Opponent;
   /** What belongs to the battle, and is out of reach meanwhile. */
   sight: HTMLElement;
 }
@@ -61,6 +63,7 @@ export class Pages {
     this.#start = new StartPage({
       onPage: (x, z, up) => view.onPage(x, z, up),
       chose: () => this.#offer(),
+      opponent: use.opponent,
       begin: () => void this.#begin(),
       settings: () => this.#openSettings(),
     });
@@ -210,7 +213,8 @@ export class Pages {
 
   /** Loads a battle that stands still from its first moment on. */
   async #load({ file, waits }: Offer, run: number): Promise<void> {
-    const { sim, battle } = this.#use;
+    const { sim, battle, opponent } = this.#use;
+    battle.level = opponent.level;
     document.body.classList.add("covered");
     const dark = new Promise((done) => setTimeout(done, sim.info ? COVER_MS : 0));
     await Promise.all([sim.setPace({ paused: true, speed: 1 }), dark]);

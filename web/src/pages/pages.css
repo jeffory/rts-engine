@@ -136,17 +136,22 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
   margin: 0.2rem 0 0.7rem;
   color: var(--faint);
 }
-.start .as {
+.start :is(.as, .how) {
   padding: 0.1rem 0.1rem 0.15rem;
   border-bottom: 2px solid transparent;
   font-weight: 700;
 }
-.start .as:hover {
+.start :is(.as, .how):hover {
   border-bottom-color: currentColor;
 }
-.start .as[aria-pressed="true"] {
+.start :is(.as, .how)[aria-pressed="true"] {
   border-bottom-color: currentColor;
   color: var(--amber);
+}
+.start .sides > .how-about {
+  width: auto;
+  color: var(--faint);
+  font-size: 1.06rem;
 }
 .start .facts {
   margin: 0.4rem 0 1.1rem;
@@ -256,8 +261,11 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
 /* Or the longer list would reach the names of places. */
 @media (max-height: 640px) {
   .start .names {
-    bottom: 6%;
-    gap: 0.6rem;
+    bottom: 3%;
+    gap: 0.5rem;
+  }
+  .start .facts {
+    margin-bottom: 0.5rem;
   }
 }
 @media (max-height: 760px) {

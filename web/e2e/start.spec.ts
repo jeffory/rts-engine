@@ -96,6 +96,40 @@ test("Begin leads straight into the battle that was behind it", async ({ page })
   expect(problems).toEqual([]);
 });
 
+test("a match can be played against an easier computer, and the page remembers it", async ({
+  page,
+}, info) => {
+  const problems = await openStart(page);
+  const how = page.locator('.start .how[aria-pressed="true"]');
+  await expect(page.locator(".start .how").first()).toBeHidden();
+  await page.getByRole("button", { name: "Skirmish" }).click();
+  await expect(how).toHaveText("Normal");
+  await page.getByRole("button", { name: "Easier" }).click();
+  await expect(how).toHaveText("Easier");
+  await waiting(page);
+  await expect(page.locator(".start")).toContainText("Comes later, and with fewer");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("easier.png") });
+  const plays = async () => {
+    const replay = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "null");
+    return replay.scenario.skirmish.sides.map((side: { plays?: string }) => side.plays);
+  };
+  expect(await plays()).toEqual([undefined, "easier"]);
+  // It is the same for the other side, and after the page was closed.
+  await page.reload();
+  await waiting(page);
+  await page.getByRole("button", { name: "Skirmish" }).click();
+  await expect(how).toHaveText("Easier");
+  const own = page.getByRole("group", { name: "You play" });
+  await own.getByRole("button", { name: "Swarm" }).click();
+  await waiting(page);
+  expect(await plays()).toEqual([undefined, "easier"]);
+  await page.getByRole("button", { name: "Normal" }).click();
+  await waiting(page);
+  expect(await plays()).toEqual([undefined, undefined]);
+  expect(problems).toEqual([]);
+});
+
 test("another battle can be chosen with the arrow keys or the mouse", async ({ page }, info) => {
   const problems = await openStart(page);
   await page.keyboard.press("ArrowDown");

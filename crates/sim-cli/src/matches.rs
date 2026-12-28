@@ -48,7 +48,7 @@ const MINUTES: u32 = 60;
 
 pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String> {
     let (mut seeds, mut sides, mut quiet, mut trace) = (20, None, false, false);
-    let mut minutes = MINUTES;
+    let (mut minutes, mut level) = (MINUTES, None);
     let mut scenario = Scenario::from_json(scenario)?;
     let mut options = options.iter();
     while let Some(option) = options.next() {
@@ -68,6 +68,7 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
                 minutes = most.ok_or("--minutes needs a number")?;
             }
             "--sides" => sides = Some(options.next().ok_or("--sides needs names")?),
+            "--level" => level = Some(options.next().ok_or("--level needs a name")?),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -90,6 +91,7 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
         if !name.is_empty() {
             name.clone_into(&mut side.side);
         }
+        side.plays = level.filter(|_| side.computer).map(|&name| name.into());
         match who {
             "person" => people.push(StandIn::new(side.player)),
             "careless" => people.push(StandIn::careless(side.player)),

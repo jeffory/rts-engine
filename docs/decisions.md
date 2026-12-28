@@ -2441,6 +2441,32 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **`sim-cli play` lets it play against itself** over many seeds. It says who won and when, for how long nothing happened, and whether a side was left without anybody who can take a point. A match that is not over after an hour counts as one without an end, and the command fails. With `--sides nobody,swarm`, one side does nothing, which shows whether an attack is worth anything by itself.
 
+### An easier computer
+
+**There are two levels, "Easier" and "Normal".** The owner found the game hard, and whoever plays for the first time has nobody else to practise with. The row stands on the start screen below the two sides, and the browser remembers the choice. "Normal" is what it was.
+
+**The easier computer plays the same game, only less well.** It takes longer before its first attack, sends a limited number at once, leaves time between two attacks, goes for fewer points at a time, gives its orders every four seconds, and wants no more than a certain number of people. It pays the same prices and earns the same. What it does not spend stays with it, as with a beginner. Handing it less would have been the simplest way, but then a player would learn to beat somebody who cannot exist. Its units fight as well as ever, so a mistake still costs something.
+
+**Only attacking later and with fewer made it harder.** The stand-in with the swarm won 17% against that instead of 52%, and the careless player 4% instead of 19%. Small attacks lose few people, so the whole army stood at home and nobody got into the base. That is why the size of the army is limited as well (`heads_most`).
+
+**It is data.** The `plan` of a side has `levels`, and each of them names only the numbers that differ. A scenario says with `plays` which one a side uses, so a replay knows it as well. A level that the side does not have is refused when the match starts.
+
+**Whoever is careless should win about every other match, and whoever does nothing should still have a base after five minutes.** Careless is somebody who sends every unit off alone as soon as it is there.
+
+| Who plays | Wins against "Easier", 48 matches each | Median | Wins against "Normal" |
+| --- | --- | --- | --- |
+| The swarm, careless | 60% | 29.8 min | 19% of 48 |
+| The swarm, the stand-in | 92% | 5.1 min | 43% of 120 |
+| The Regulars, careless | 58% | 8.8 min | 29% of 24 |
+| The Regulars, the stand-in | 100% | 5.3 min | 42% of 120 |
+| The swarm, and does nothing (24 matches) | the hive falls after 6:48 at the earliest | 7.9 min | |
+| The Regulars, and do nothing (24 matches) | the command post falls after 9:36 at the earliest | 15.9 min | |
+
+- **How large the army may be decides almost everything.** With at most 80 Regulars the careless player won 21%, with 65 about every other match, and with 55 nearly all (24 matches each). The swarm wants at most 60 creatures and sends three packs at a time. With eight at a time the careless player won 17%.
+- **A careless swarm wins slowly.** It holds most of the points, and sends its packs one by one into a base that defends itself. Three of the 48 matches were not over after an hour.
+- **The easier guild is not measured.** It has at most 55 people, by comparison with the Regulars. Nobody can choose it as the opponent yet.
+- **The careless player used to send the engineers as well,** and so never had any barracks with the Regulars. In `sim-cli` those who build stay at home now.
+
 ### The balance of a match
 
 This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
