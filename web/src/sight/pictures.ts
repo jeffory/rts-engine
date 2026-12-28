@@ -49,7 +49,7 @@ export function portrait(kind: string): HTMLImageElement {
   if (naturalHeight > 0) image.style.aspectRatio = `${naturalWidth} / ${naturalHeight}`;
   image.alt = "";
   image.draggable = false;
-  image.className = low ? "bust low" : "bust";
+  image.className = `bust ${name}${low ? " low" : ""}`;
   return image;
 }
 
