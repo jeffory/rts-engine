@@ -4,7 +4,7 @@
 //! kind, which shows whether that alone is enough. The one that is called person has a
 //! fixed list instead, whoever it is up against.
 
-use super::{BUILDS, BUILDS_OF_TWO, Look, SITES, StandIn, TURNS};
+use super::{BUILDS, BUILDS_OF_TWO, COMPANY, Look, SITES, StandIn};
 use sim::command::{Action, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::effect::Effect;
@@ -26,8 +26,9 @@ const DANGERS: usize = 3;
 pub(super) enum Taste {
     /// One after the other, whoever the enemy is.
     Turns,
-    /// Who does well against each kind, the quickest first, as on its card.
-    Cards(BTreeMap<UnitKindId, Vec<UnitKindId>>),
+    /// Who does anything against each kind, as on its card: those who do well first, and
+    /// the quickest first among them. The number says how many do well.
+    Cards(BTreeMap<UnitKindId, (usize, Vec<UnitKindId>)>),
     Only(UnitKindId),
 }
 
@@ -38,9 +39,11 @@ impl Taste {
             let What::Units(kinds) = target.what else {
                 continue;
             };
-            let good = target.by.iter().filter(|m| m.effect == Effect::Well);
-            let good: Vec<UnitKindId> = good.map(|m| m.kind).collect();
-            cards.extend(kinds.into_iter().map(|kind| (kind, good.clone())));
+            let those = |effect| target.by.iter().filter(move |m| m.effect == effect);
+            let any = those(Effect::Well).chain(those(Effect::Little));
+            let any: Vec<UnitKindId> = any.map(|m| m.kind).collect();
+            let card = (those(Effect::Well).count(), any);
+            cards.extend(kinds.into_iter().map(|kind| (kind, card.clone())));
         }
         Taste::Cards(cards)
     }
@@ -66,6 +69,14 @@ fn shortest(wanted: &Counts, have: &Counts) -> Option<UnitKindId> {
 }
 
 impl StandIn {
+    /// Whether nobody who can do any harm has been seen yet.
+    fn has_met_nobody(&self, look: &Look) -> bool {
+        let units = look.world.units();
+        let kinds = self.seen.iter().map(|id| units[usize::from(id.0)].kind);
+        let mut armed = kinds.filter(|&kind| !look.world.data().unit(kind).weapons.is_empty());
+        armed.next().is_none()
+    }
+
     /// One for each enemy it has seen, out of those that it can have.
     fn wanted(&self, look: &Look, can: impl Fn(UnitKindId) -> bool) -> Counts {
         let mut wanted = Counts::new();
@@ -87,15 +98,27 @@ impl StandIn {
                 };
                 for id in met {
                     let kind = look.world.units()[usize::from(id.0)].kind;
-                    let good = cards.get(&kind).into_iter().flatten().copied();
-                    let good: Vec<UnitKindId> = good.filter(|&unit| can(unit)).collect();
+                    if look.world.data().unit(kind).weapons.is_empty() {
+                        continue;
+                    }
+                    let Some((well, any)) = cards.get(&kind) else {
+                        continue;
+                    };
+                    let good: Vec<UnitKindId> = any[..*well]
+                        .iter()
+                        .copied()
+                        .filter(|&unit| can(unit))
+                        .collect();
                     let is_warned = |unit: &UnitKindId| {
-                        let dangers = cards.get(unit).into_iter().flatten();
+                        let dangers = cards.get(unit).into_iter();
+                        let dangers = dangers.flat_map(|(well, any)| &any[..*well]);
                         let mut dangers = dangers.filter(|&&other| theirs.has(other)).take(DANGERS);
                         dangers.any(|&other| other == kind)
                     };
                     let best = good.iter().find(|unit| !is_warned(unit));
-                    if let Some(&unit) = best.or(good.first()) {
+                    // Somebody who does a little is better than nobody.
+                    let weak = any[*well..].iter().find(|&&unit| can(unit));
+                    if let Some(&unit) = best.or(good.first()).or(weak) {
                         *wanted.entry(unit).or_default() += 1;
                     }
                 }
@@ -159,62 +182,70 @@ impl StandIn {
             train(there, course, &mut purse);
         }
 
-        // The dearest first, and nobody spends what is meant for whom it needs most.
-        let here = |unit| own.iter().any(|s| s.finished && trains(s.kind, unit));
-        let wanted = self.wanted(look, here);
-        let mut schools: Vec<&Structure> = own.iter().copied().filter(|s| s.finished).collect();
-        let dearest = |s: &&Structure| side.trained_in(s.kind).iter().map(|c| c.supplies).max();
-        schools.sort_by_key(|s| (Reverse(dearest(s)), s.id));
-        let (mut saved, mut all_busy) = (0, true);
-        for s in schools {
-            let courses = side.trained_in(s.kind).iter();
+        // The best that each of them trains, for as long as there are enough others beside
+        // what comes from the later kinds.
+        let first = kinds.first().map(|&(kind, _)| kind);
+        let is_special = |kind| first != Some(kind) && kinds.iter().any(|&(k, _)| k == kind);
+        let all = mine.len();
+        let choose = |kind: StructureKindId, have: &Counts| -> Option<&Course> {
+            let courses = side.trained_in(kind).iter();
             let courses: Vec<&Course> = courses.filter(|c| !builds_things(c.unit)).collect();
-            if courses.is_empty() || queue(s).len() >= QUEUED {
-                continue;
+            let such = |unit: UnitKindId| courses.iter().any(|c| c.unit == unit);
+            let have_such: usize = (have.iter().filter(|&(&unit, _)| such(unit)))
+                .map(|(_, count)| count)
+                .sum();
+            let is_choosy = !matches!(self.taste, Taste::Only(_));
+            if is_choosy && is_special(kind) && have_such * COMPANY >= all {
+                return None;
             }
-            let done = self.trained.entry(s.id).or_default();
-            let course = if wanted.is_empty() {
-                Some(courses[TURNS[*done % TURNS.len()] % courses.len()])
-            } else {
-                let good = courses.iter().filter(|c| wanted.contains_key(&c.unit));
-                good.copied()
-                    .max_by_key(|c| (short(c.unit, &wanted, &have), Reverse(c.unit)))
+            let wanted = self.wanted(look, such);
+            let unit = match shortest(&wanted, have) {
+                Some(unit) => unit,
+                None if is_choosy && self.has_met_nobody(look) => courses.first()?.unit,
+                None => return None,
             };
-            let Some(course) = course else { continue };
+            courses.into_iter().find(|c| c.unit == unit)
+        };
+        // Whoever can be paid now is trained. Only when there are enough others for each
+        // that comes from a later kind is the next one due, and all wait until it is paid.
+        let schools = own.iter().copied().filter(|s| s.finished);
+        let mut turns: Vec<(usize, &Structure)> = Vec::new();
+        for s in schools {
+            let special = is_special(s.kind);
+            for place in queue(s).len()..QUEUED {
+                turns.push((if special { 0 } else { 1 + place }, s));
+            }
+        }
+        turns.sort_by_key(|&(turn, s)| (turn, s.id));
+        let (mut saved, mut all_busy) = (0, true);
+        for (_, s) in turns {
+            let Some(course) = choose(s.kind, &have) else {
+                continue;
+            };
             if purse >= course.supplies + saved {
-                *done += 1;
                 *have.entry(course.unit).or_default() += 1;
                 train(s.id, course, &mut purse);
             } else {
                 all_busy = false;
-                if shortest(&wanted, &have) == Some(course.unit) {
-                    saved += course.supplies;
+                if is_special(s.kind) {
+                    saved = course.supplies;
                 }
             }
         }
 
-        // What trains those it needs most, where those that will come out of what is
-        // being built are there already.
-        let wanted = self.wanted(look, |unit| side.has(unit));
-        for s in own.iter().filter(|s| !s.finished) {
-            for course in side.trained_in(s.kind) {
-                *have.entry(course.unit).or_default() +=
-                    usize::from(wanted.contains_key(&course.unit));
-            }
-        }
-        let by_list = || {
-            let builds = if kinds.len() > 2 {
-                BUILDS
-            } else {
-                BUILDS_OF_TWO
-            };
-            builds.get(self.built).and_then(|&n| kinds.get(n))
+        let builds = if kinds.len() > 2 {
+            &BUILDS
+        } else {
+            &BUILDS_OF_TWO
         };
-        let is_first = self.built == 0 && !matches!(self.taste, Taste::Only(_));
-        let next = match shortest(&wanted, &have).filter(|_| !is_first) {
-            Some(unit) => kinds.iter().find(|&&(kind, _)| trains(kind, unit)),
-            None => by_list(),
+        let useful = |kind| match self.taste {
+            Taste::Only(unit) => trains(kind, unit),
+            _ => !self.wanted(look, |unit| trains(kind, unit)).is_empty(),
         };
+        let listed = builds.get(self.built).and_then(|&n| kinds.get(n));
+        let next = (listed.into_iter().chain(&kinds))
+            .find(|&&(kind, _)| useful(kind))
+            .or(kinds.first());
         let Some((&(kind, price), at)) = next.zip(SITES.get(self.built)) else {
             return;
         };

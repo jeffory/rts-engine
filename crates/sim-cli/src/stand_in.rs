@@ -580,46 +580,156 @@ mod tests {
         all
     }
 
-    /// Whom it trains for as long as it has seen nobody but two of these.
-    fn answers_to(kind: &str, scenario: &str) -> Vec<String> {
+    /// Whom it trains for as long as it has seen nobody but two of these: in the shift
+    /// houses, and in the yard.
+    fn answers_to(kind: &str, scenario: &str) -> (Vec<String>, Vec<String>) {
         let mut s = alone_as(scenario, &two_of(kind), Some("guild"));
         let mut reader = StandIn::reader(ME, s.world().data());
         let mut all = Vec::new();
         for _ in 0..120 {
+            let has_seen = !reader.seen.is_empty();
+            let trained = trained(&mut s, &mut reader, LOOKS_EVERY_S);
             let world = s.world();
             let is_it = |id: &UnitId| {
                 let unit = world.units()[usize::from(id.0)].kind;
                 world.data().unit(unit).name == kind
             };
+            // What it does in this look may already be about somebody else.
             if !reader.seen.iter().all(is_it) {
                 break;
             }
-            let has_seen = !reader.seen.is_empty();
-            let trained = trained(&mut s, &mut reader, 4);
             all.extend(trained.into_iter().filter(|_| has_seen));
         }
         assert!(all.len() > 4, "{all:?}");
-        all
+        let data = s.world().data();
+        let yard = data.find_structure("conversion_yard").unwrap();
+        let courses = data.side("guild").unwrap().trained_in(yard);
+        let is_machine = |unit: &String| {
+            let mut kinds = courses.iter().map(|c| &data.unit(c.unit).name);
+            kinds.any(|name| name == unit)
+        };
+        all.into_iter().partition(|unit| !is_machine(unit))
     }
 
     #[test]
     fn a_reader_trains_what_the_card_of_those_it_has_seen_names_first() {
-        let all = answers_to("rifle_squad", "match-regulars");
-        assert!(all.iter().all(|kind| kind == "hand_squad"), "{all:?}");
+        for (kind, scenario) in [
+            ("rifle_squad", "match-regulars"),
+            ("carver_pack", "match-swarm"),
+        ] {
+            let (people, _) = answers_to(kind, scenario);
+            assert!(people.iter().all(|kind| kind == "hand_squad"), "{people:?}");
+        }
+    }
+
+    #[test]
+    fn whoever_a_reader_can_pay_now_is_trained() {
+        // It has a house and a yard, two packs in sight, which call for roadheaders, and
+        // no points.
+        let with = r#""structures": [
+            { "player": 0, "kind": "shift_house", "at_cm": [10000, 21500], "towards_cm": [12800, 0] },
+            { "player": 0, "kind": "conversion_yard", "at_cm": [15600, 21500], "towards_cm": [12800, 0] }
+          ],
+          "units": [
+            { "player": 1, "kind": "carver_pack", "at_cm": [12400, 17000] },
+            { "player": 1, "kind": "carver_pack", "at_cm": [13200, 17000] }
+          ]"#;
+        let mut s = alone_as("match-swarm", with, Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
+        let guild = data.side("guild").unwrap();
+        let find = |name| data.find_structure(name).unwrap();
+        let hand = guild.trained_in(find("shift_house"))[0];
+        let (mut still, mut longest, mut machines) = ([0; 2], [0; 2], 0);
+        for _ in 0..180 {
+            for action in reader.orders(s.world()) {
+                let Action::Train { kind, .. } = &action else {
+                    continue;
+                };
+                machines += usize::from(kind == "roadheader");
+                let command = Command {
+                    tick: s.world().tick(),
+                    player: ME,
+                    action,
+                };
+                s.submit(command).unwrap();
+            }
+            for _ in 0..LOOKS_EVERY_S * TICK_RATE as u32 {
+                s.step();
+            }
+            let now = s.world().skirmish().unwrap();
+            let mut mine = s.world().structures().iter();
+            let house = mine.find(|h| h.owner == ME && h.kind == find("shift_house"));
+            let school = now
+                .schools()
+                .iter()
+                .find(|x| x.structure == house.unwrap().id);
+            let is_still = school.is_none_or(|x| x.queue.is_empty());
+            let has_money = now.camps()[0].supplies() >= hand.supplies;
+            for (n, is) in [is_still, is_still && has_money].into_iter().enumerate() {
+                still[n] = if is {
+                    still[n] + LOOKS_EVERY_S as i32
+                } else {
+                    0
+                };
+                longest[n] = longest[n].max(still[n]);
+            }
+        }
+        assert!(machines > 1, "nothing to save for");
+        // As long as it takes to earn one machine, and then a hand.
+        let courses = guild.trained_in(find("conversion_yard")).iter();
+        let machine = courses.map(|c| c.supplies).max().unwrap();
+        let earned_in = |supplies: i32| supplies * 60 / guild.income + 2 * LOOKS_EVERY_S as i32;
+        let most = [earned_in(machine + hand.supplies), earned_in(machine)];
+        assert!(longest[0] <= most[0], "{longest:?} {most:?}");
+        assert!(longest[1] <= most[1], "{longest:?} {most:?}");
+    }
+
+    #[test]
+    fn a_reader_trains_people_beside_its_machines() {
+        let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        let (mut people, mut machines) = (0, 0);
+        for _ in 0..90 {
+            for kind in trained(&mut s, &mut reader, 4) {
+                if kind == "hand_squad" {
+                    people += 1;
+                } else {
+                    machines += 1;
+                }
+                assert!(machines * COMPANY <= people + 8, "{machines} {people}");
+            }
+        }
+        assert!(machines > 0 && people > 8, "{machines} {people}");
     }
 
     #[test]
     fn a_reader_leaves_out_whoever_has_to_beware_of_them() {
-        // The card of the guns names hands first, and that of the hands warns of guns.
-        let all = answers_to("machine_gun_squad", "match-regulars");
-        assert!(all.iter().all(|kind| kind == "driller_team"), "{all:?}");
-        // Packs are a danger to all but roadheaders, and hands are the best until there
-        // is a yard for those.
-        let all = answers_to("carver_pack", "match-swarm");
-        let yard = all.iter().position(|kind| kind == "roadheader").unwrap();
-        assert!(yard > 2, "{all:?}");
-        let either = |kind: &String| kind == "hand_squad" || kind == "roadheader";
-        assert!(all.iter().all(either), "{all:?}");
+        // The card of tanks names drillers before throwers, and that of drillers warns of
+        // tanks. The one of packs names haulers first, and theirs warns of packs.
+        let (people, _) = answers_to("heavy_vehicle", "match-regulars");
+        assert!(
+            people.iter().all(|kind| kind == "charge_thrower"),
+            "{people:?}"
+        );
+        let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        let all = trained(&mut s, &mut reader, 360);
+        assert!(all.iter().any(|kind| kind == "roadheader"), "{all:?}");
+        assert!(!all.iter().any(|kind| kind == "hauler"), "{all:?}");
+    }
+
+    #[test]
+    fn a_reader_wants_nothing_special_against_nobody_or_the_unarmed() {
+        let (people, machines) = answers_to("brood_carrier", "match-swarm");
+        assert!(people.iter().all(|kind| kind == "hand_squad"), "{people:?}");
+        assert!(machines.iter().all(|kind| kind == "hauler"), "{machines:?}");
+        let mut s = alone_as("match-swarm", NOBODY, Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        while reader.seen.is_empty() {
+            let all = trained(&mut s, &mut reader, 4);
+            assert!(all.iter().all(|kind| kind == "hand_squad"), "{all:?}");
+        }
     }
 
     #[test]
