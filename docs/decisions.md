@@ -1903,6 +1903,26 @@ An order ended only when everybody was there. So one soldier or drone without a 
 
 **Somebody on top of a wreck stays there.** That is as it was. The others no longer wait for them, but only a shell or another change of the ground sets them free.
 
+### Whoever is put where nobody gets about
+
+A breaker could not get at a tank that stood in rock. It stopped about nine metres away and was shot. The breaker was not the reason: the tank had been put there in the sandbox. On the two maps that there are, breakers hit all of 80 tanks that had driven to a place at rock by themselves, but only 3 of 160 that had been put into it. In 24 matches no tank ever stood in rock. The rules are in `crates/sim/src/world/placing.rs`.
+
+**Whoever is put somewhere from where they cannot get about begins at the nearest place from where they can.** This is so in the sandbox, for the units of a scenario, and for those who come later in one. Now all 160 are hit. Those who are trained had such a rule already.
+
+**It is not enough that they can stand there.** The first version only asked that. But the top of a ridge is level enough for a tank, and two in three of the tanks stood up there, where nothing can follow.
+
+**A part of the map counts if it is at least a tenth as large as the largest.** With only the largest, two scout cars of `big-battle-obstacles` would have begun 54 and 60 m away, because the obstacles there cut the map in two for wheels. On both maps, the tops of all ridges together are less than a tenth.
+
+**Whoever can climb out over earth stays where they were put,** so that a squad can begin in a crater.
+
+**Measurements of `big-battle` from before cannot be compared with later ones.** Eleven rifle squads of it and its three variants had stood on the ridge or in its side since the scenario was made, and nine of them could never leave it. Now the files put them into the open behind the ridge, in a row with the others, and a test says that nobody there has to be moved. In front of the ridge they would be in the fire at once, and 40 to 60 fewer would be alive at tick 300.
+
+**The speed tests open that battle at another moment,** at tick 330 instead of 420, since more people die in it now. In fog it is 580: the squads on the ridge had been easy to see, and now most enemies come into sight later. How many there have to be is as before.
+
+**A scout car of `repaired` begins beside a wreck.** It is dropped where the one before it lies. The other 65 scenarios keep their hashes.
+
+**Not taken: a breaker that strikes into rock from further away.** That would be a rule for something that no match shows.
+
 ## Many buildings, and what kind of game it is
 
 Decided by the project owner on 27 December 2026. For the menu there was a mockup in the real game, with 18 buildings and three ways to choose one.

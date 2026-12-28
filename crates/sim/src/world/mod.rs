@@ -32,6 +32,7 @@ mod movement;
 mod orders;
 mod outlook;
 mod patrol;
+mod placing;
 mod raid;
 mod razing;
 mod refill;
@@ -882,7 +883,7 @@ impl World {
         if self.entities.len() + def.heads() > MOST_ENTITIES {
             return false;
         }
-        let at = self.clamp_to_map(at);
+        let at = self.place_for(kind, self.clamp_to_map(at), &mut Vec::new());
         let unit = usize::from(self.spawn_unit(player, kind, at).0);
         let hostile = |e: &&Entity| self.units[usize::from(e.unit.0)].owner != player;
         let enemies = self.entities.iter().filter(hostile);

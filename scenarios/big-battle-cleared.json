@@ -195,27 +195,27 @@
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [3400, 9400]
+      "at_cm": [3400, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [5450, 9400]
+      "at_cm": [5450, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [7500, 9400]
+      "at_cm": [7500, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [9550, 9400]
+      "at_cm": [9550, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [11600, 9400]
+      "at_cm": [11600, 7300]
     },
     {
       "player": 1,
@@ -225,27 +225,27 @@
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [15700, 9400]
+      "at_cm": [15700, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [17750, 9400]
+      "at_cm": [17750, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [19800, 9400]
+      "at_cm": [19800, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [21850, 9400]
+      "at_cm": [21850, 7300]
     },
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [3400, 8100]
+      "at_cm": [3400, 7800]
     },
     {
       "player": 1,
@@ -275,7 +275,7 @@
     {
       "player": 1,
       "kind": "rifle_squad",
-      "at_cm": [15700, 8100]
+      "at_cm": [15700, 7800]
     },
     {
       "player": 1,

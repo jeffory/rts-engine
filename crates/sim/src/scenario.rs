@@ -246,20 +246,23 @@ impl Scenario {
             data.find_unit(name)
                 .ok_or_else(|| format!("scenario: no unit kind called {name}"))
         };
+        let mut grounds = Vec::new();
         for unit in &self.units {
-            let at = Vec2::from_cm(unit.at_cm);
-            let id = world.spawn_unit(unit.player, find(&unit.kind)?, at);
+            let kind = find(&unit.kind)?;
+            let at = world.place_for(kind, Vec2::from_cm(unit.at_cm), &mut grounds);
+            let id = world.spawn_unit(unit.player, kind, at);
             world.season(id, unit.fought());
         }
         let mut arrivals = Vec::new();
         for (wave, def) in self.waves.iter().enumerate() {
             for unit in &def.units {
+                let kind = find(&unit.kind)?;
                 arrivals.push(Arrival {
                     tick: def.tick,
                     wave: wave as u16,
                     owner: unit.player,
-                    kind: find(&unit.kind)?,
-                    at: Vec2::from_cm(unit.at_cm),
+                    kind,
+                    at: world.place_for(kind, Vec2::from_cm(unit.at_cm), &mut grounds),
                     fought: Added(Some(unit.fought()).filter(|&ticks| ticks > 0)),
                 });
             }

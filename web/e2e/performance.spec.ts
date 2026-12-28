@@ -259,19 +259,21 @@ test("the ranges of 400 units on the move drop no frames, from the first press o
   expect(gaps.frames).toBeGreaterThan(348);
 });
 
-for (const [scenario, met, how] of [
-  ["big-battle-seen", 330, "without fog"],
-  ["big-battle", 280, "in fog"],
+// Each begins as late as there are still a twentieth more people than it needs.
+for (const [scenario, from, met, how] of [
+  ["big-battle-seen", 330, 330, "without fog"],
+  // Most enemies come into sight only then.
+  ["big-battle", 580, 280, "in fog"],
   // Beside each bar there are stripes then.
-  ["big-battle-seen", 330, "where all are veterans"],
-  ["big-battle-obstacles", 330, "over all that both sides may lay"],
+  ["big-battle-seen", 330, 330, "where all are veterans"],
+  ["big-battle-obstacles", 330, 330, "over all that both sides may lay"],
 ] as const) {
   test(`a battle of 400 drops no frames while shells tear up the ground, ${how}`, async ({
     page,
   }) => {
     await expectQuietMachine(page);
     if (how === "where all are veterans") await season(page, "big-battle", 130);
-    await openAt(page, scenario, 420);
+    await openAt(page, scenario, from);
     await page.evaluate(() => {
       const units = window.rts?.state().entities.map((e) => e.unit ?? 0) ?? [];
       window.rts?.select([...new Set(units)]);
@@ -298,7 +300,7 @@ for (const [scenario, met, how] of [
     else expect(striped).toBe(0);
     // In the fog others come into sight meanwhile.
     if (how !== "in fog") expect(before - after).toBeGreaterThan(10);
-    expect(tick).toBeGreaterThan(640);
+    expect(tick - from).toBeGreaterThan(220);
     expect(fighting.late).toBe(0);
     expect(fighting.frames).toBeGreaterThan(696);
     expect(await programs(), "a shader was compiled in the battle").toBe(compiled);

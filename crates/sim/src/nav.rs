@@ -919,6 +919,23 @@ impl NavGrid {
         self.regions.iter().filter(|&&r| r == region).count()
     }
 
+    /// The regions that are more than the top of a ridge or a yard: those at least
+    /// a tenth as large as the largest. A map can be cut in two.
+    pub fn wide_regions(&self) -> Vec<u32> {
+        let sizes = self.region_sizes(|_| true);
+        let largest = sizes.values().copied().max().unwrap_or(0);
+        let wide = sizes.into_iter().filter(|&(_, size)| size * 10 >= largest);
+        wide.map(|(region, _)| region).collect()
+    }
+
+    /// Whether someone can stand in a cell, and is in one of these regions there or
+    /// can climb out into one over earth.
+    pub fn gets_to(&self, from: Cell, regions: &[u32]) -> bool {
+        let way = self.fits(from).then(|| self.way_over(from, false));
+        let end = way.flatten().map(|way| way.last().copied().unwrap_or(from));
+        end.is_some_and(|cell| regions.contains(&self.region(cell)))
+    }
+
     pub fn region(&self, cell: Cell) -> u32 {
         self.regions[cell as usize]
     }
