@@ -314,7 +314,7 @@ const lamp = (name: string, x: number, z: number, high: number, starts: number):
       }),
     ]),
   ],
-  arrives: { about: [x, SLAB_TOP, z], turn: [88, 0, 0] },
+  arrives: { about: [x, SLAB_TOP, z], turn: [z < 0 ? 88 : -88, 0, 0] },
   falls: {
     about: [x, SLAB_TOP, z],
     turn: [z < 0 ? 97 : -97, 0, 0],
@@ -428,7 +428,8 @@ function headquarters(shapes: Shapes): Member[] {
         ...rod([5.1, 4.8, z], [1.6, TOP - 0.4, z], [1, 0.34], IRON, { shade: 1.25 }),
         ...rod([5.3, 4.9, z], [1.8, TOP - 0.3, z], [0.5, 0.3], RUST, { shade: 1.4 }),
       ],
-      arrives: { about: [5.1, 4.8, z], turn: [0, 0, -70] },
+      // It is pushed up from the roof. Beside the house there may be another one.
+      arrives: { about: [5.1, 4.8, z], grows: [0.04, 0.04, 1] },
       falls: {
         ...{ about: [5.1, 4.8, z], turn: [0, 13, 69], drop: [-0.6, -3.5, 1.6] },
         ...{ holds: 0.9, seconds: 2.6 },
@@ -609,7 +610,7 @@ function conversionYard(shapes: Shapes): Member[] {
       const x = i ? 5.9 : -5.9;
       return {
         ...{ name: `legs ${i}`, plain: leg, starts: 0.55 + 0.07 * i },
-        arrives: { about: [x, 0.4, z], turn: [0, 0, i ? -86 : 86] },
+        arrives: { about: [x, 0.4, z], turn: [0, 0, i ? 86 : -86] },
         falls: {
           ...{ about: [x, 0.4, z], turn: [82 + 3 * i, 0, i ? -5 : 4], drop: [0, 0.9, 0] },
           ...{ holds: 0.7, seconds: 2.4, slow: 2.6 },
@@ -619,7 +620,7 @@ function conversionYard(shapes: Shapes): Member[] {
     {
       ...{ name: "beam", on: "legs 0", plain: beam, starts: 0.7 },
       // Like a drawbridge, down onto the other legs.
-      arrives: { about: [-4.5, 8.75, z], turn: [0, 0, 62] },
+      arrives: { about: [-4.5, 8.75, z], turn: [0, 0, 82] },
     },
     {
       ...{ name: "trolley", on: "beam", starts: 0.78 },

@@ -175,6 +175,21 @@ describe.each(names)("the %s", (name) => {
     }
   });
 
+  test("does not sweep through its neighbours while it is built", () => {
+    const model = modelOf(name);
+    const life = new Life(model.plan, 3);
+    const [w, d] = FOOTPRINTS[name];
+    for (let t = 0; t < 10; t += 0.2) {
+      life.advance({ grown: 1, health: 100, ruined: false }, 0.2);
+      const all = points(model, life.stage);
+      // Only walls lie on the ground outside before they are tipped up.
+      const high = all.filter(({ y }) => y > 4.5);
+      expect(reach(all, "x") - w / 2, `at ${t.toFixed(1)} s`).toBeLessThan(3.7);
+      expect(reach(all, "z") - d / 2, `at ${t.toFixed(1)} s`).toBeLessThan(3.7);
+      expect(reach(high, "x") - w / 2, `above at ${t.toFixed(1)} s`).toBeLessThan(0.5);
+    }
+  });
+
   test("lies low when it is destroyed, on its own ground and dark", () => {
     const model = modelOf(name);
     const stage = settled(model, 1, 0, true);
