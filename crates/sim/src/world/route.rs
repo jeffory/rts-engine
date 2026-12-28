@@ -266,11 +266,9 @@ impl World {
             let e = &self.entities[self.index_of(m)];
             let mut behind = Fx::ZERO;
             if closing.is_some() {
-                let useful = |w| {
-                    enemies
-                        .iter()
-                        .any(|&t| self.harm_from(w, &self.entities[t], e.pos).0 > 0)
-                };
+                // They may turn another side to it by the time it is there.
+                let armour = |&t: &usize| self.data.unit(self.kind_of(&self.entities[t])).armour;
+                let useful = |w| enemies.iter().any(|t| armour(t).yields_to(w));
                 if !self.weapon_of(e).is_some_and(useful) {
                     continue;
                 }
@@ -410,7 +408,7 @@ mod tests {
     use crate::data::GameData;
     use crate::terrain::{Surface, Terrain};
     use crate::testing::DATA;
-    use crate::testing::battle::{closers_on, enter, field, go, hut, run, spawn, until};
+    use crate::testing::battle::{closers, closers_on, enter, field, go, hut, run, spawn, until};
     use alloc::vec;
 
     const MIDDLE: i32 = 12_800;
@@ -563,6 +561,28 @@ mod tests {
         let w = closers_on(ridge(256, 120), 1_500);
         let stop = compare(w, "squad", [MIDDLE, 20_000], enemy);
         assert!((15..34).contains(&stop), "{stop} m");
+    }
+
+    #[test]
+    fn it_ends_beside_those_who_carry_plates_in_front_of_them() {
+        // Bullets do nothing to them from where the way begins.
+        let plates = r#""squad": { "armour": 20, "side_armour": 5,"#;
+        let data = closers(1_500).replacen(r#""squad": {"#, plates, 1);
+        let mut t = Terrain::flat(256);
+        for x in 60..256 {
+            t.build_wall(x, 120, 400);
+        }
+        let mut w = World::new(GameData::from_json(&data).unwrap(), t, 1);
+        let unit = spawn(&mut w, 0, "sappers", [MIDDLE, 15_000]);
+        let target = harmless(&mut w, "squad", [9_000, 10_500]);
+        let there = leader(&w, unit) - leader(&w, target);
+        for e in w.entities.iter_mut().filter(|e| e.unit == target) {
+            e.facing = there.with_length(Fx::from_int(1));
+        }
+        attack(&mut w, unit, target, false);
+        run(&mut w, 5);
+        let gap = (end(&w, unit) - leader(&w, target)).length();
+        assert!(gap > Fx::from_int(20), "{gap:?}");
     }
 
     #[test]

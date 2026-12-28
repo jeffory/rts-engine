@@ -223,6 +223,10 @@ pub mod battle {
     /// shoot, but no further than so many centimetres. All others in the test data
     /// stop with the first who can.
     pub fn closers_on(ground: Terrain, most_cm: i32) -> World {
+        World::new(GameData::from_json(&closers(most_cm)).unwrap(), ground, 1)
+    }
+
+    pub fn closers(most_cm: i32) -> String {
         let closes = format!(
             r#"{{"closes_in": {{ "percent": 75, "most_cm": {most_cm}, "cover_percent": 40,
                 "gun_counts": 12 }},"#
@@ -235,8 +239,7 @@ pub mod battle {
             });
         // The squad comes first.
         let data = data.replacen(r#""members": 4"#, r#""members": 8"#, 1);
-        let data = data.replacen(r#"["rifle", 4]"#, r#"["rifle", 8]"#, 1);
-        World::new(GameData::from_json(&data).unwrap(), ground, 1)
+        data.replacen(r#"["rifle", 4]"#, r#"["rifle", 8]"#, 1)
     }
 
     /// The same field for those who throw grenades. Of the units in the test data
