@@ -23,8 +23,6 @@ const BUILDS: [usize; 5] = [0, 1, 0, 2, 0];
 const SITES: [[i32; 2]; 5] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8]];
 /// So many go for the enemy's base together.
 const ARMY: usize = 12;
-/// The same for a side whose builders turn into buildings.
-const SWARM: usize = 10;
 /// With less of them than this left, those who are there come back.
 const TOO_FEW: usize = 3;
 /// An enemy this close to the base calls everybody who is not at a point.
@@ -279,8 +277,7 @@ impl StandIn {
             .filter(|&at| (at - camp.base).length() <= Fx::from_int(ALARM_M))
             .min_by_key(|&at| (at - camp.base).length());
         let waiting = free(&self.posts, &self.army);
-        let enough = if look.settles() { SWARM } else { ARMY };
-        if waiting.len() >= enough {
+        if waiting.len() >= ARMY {
             self.army.extend(&waiting);
             out.push(go(waiting.clone(), now.points().last()?.at, true));
             out.push(Action::Raze {

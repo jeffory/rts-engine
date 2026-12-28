@@ -31,7 +31,7 @@
       "tank_works": [{ "unit": "heavy_vehicle", "supplies": 180, "seconds": 50 }]
     },
     "plan": {
-      "builds": ["barracks", "motor_pool", "barracks", "tank_works", "barracks"],
+      "builds": ["barracks", "barracks", "motor_pool", "barracks", "tank_works"],
       "wants": {
         "rifle_squad": 5,
         "machine_gun_squad": 3,
@@ -39,9 +39,9 @@
         "light_vehicle": 2,
         "heavy_vehicle": 2
       },
-      "builders": 1,
+      "builders": 2,
       "saves_with": 60,
-      "takers": 2,
+      "takers": 3,
       "strikes_with": 8,
       "strikes_after_s": 240,
       "columns": 2,

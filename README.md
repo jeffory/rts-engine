@@ -83,7 +83,7 @@ You have the Regulars in the south, and the computer plays the swarm in the nort
 - **With the swarm,** the hive trains carver packs and brood carriers. To grow a nest, select a brood carrier, press B and click where it is to be. The carrier goes there and turns into it, and the nest then grows by itself and trains more packs. The swarm tears buildings down with its blades. It cannot dig, build cover, throw or fall back, so there are no buttons for that.
 - **You can have 150 people,** with vehicles and drones counted as one each. The swarm can have 230.
 
-The swarm takes the points on its side first, and its first attack comes after about two minutes. From then on it attacks every minute or so, from several sides once it is large, and grows nests beside its points. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
+The swarm takes the points on its side first, and its first attack comes after about two minutes. From then on it attacks every minute or so, from several sides once it is large, and grows nests beside its points. The Regulars want barracks first, and tanks later. Their first attack can be at your hive after three minutes if you leave them alone, and much later if you keep them busy at home. The computer plays by the same rules as you: it pays the same prices, sees only what its units see, and gets nothing as a present.
 
 ## Controls
 

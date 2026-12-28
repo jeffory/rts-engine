@@ -2352,19 +2352,27 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
 
-**A person is not the computer.** The computer's Regulars keep most of their people together at home, and a person need not play like that. So `sim-cli play` has a stand-in for a person (`--sides person,swarm`, in `stand_in.rs`): it puts one unit at each of the four nearest points, trains without a pause, builds from what is left over, and attacks whenever twelve units are together. It never digs, falls back or picks a target.
+**A person is not the computer.** The computer's Regulars keep most of their people together at home, and a person need not play like that. So `sim-cli play` has a stand-in for a person (`--sides person,swarm`, in `stand_in.rs`): it puts one unit at each of the four nearest points, trains without a pause, builds from what is left over, and attacks whenever twelve units are together. It never digs, falls back or picks a target. It can play the swarm as well, with one nest at home and one behind each point that it holds. It asks the data whether builders are used up, and not which side it is.
 
 | Who plays the Regulars against the swarm, 240 matches each | They win | Median, and 10% to 90% |
 | --- | --- | --- |
-| The computer | 61% | 11.9 min, 5.4 to 22.6 |
-| The stand-in | 52% | 9.9 min, 7.3 to 13.8 |
-| The stand-in, attacking with 9 units (60 matches) | 43% | 8.3 min, 5.8 to 10.4 |
-| The stand-in, attacking with 14 units (60 matches) | 72% | 10.0 min, 7.7 to 12.8 |
-| Nobody (24 matches) | 0% | 3.8 min, 3.6 to 3.9 |
+| The stand-in | 52% | 9.5 min, 7.6 to 13.1 |
+| The computer | 89% | 12.1 min, 8.6 to 18.5 |
+| The stand-in, attacking with 9 units (60 matches, first version) | 43% | 8.3 min, 5.8 to 10.4 |
+| The stand-in, attacking with 14 units (60 matches, first version) | 72% | 10.0 min, 7.7 to 12.8 |
+| Nobody (24 matches, first version) | 0% | 3.8 min, 3.6 to 3.9 |
 
-**What the stand-in does matters more than the prices.** Between attacks of 9 and of 14 units there are 29 points. So the table says that the match is open, and not how often a certain person will win.
+| Who plays the swarm against the computer's Regulars | They win | Median, and 10% to 90% |
+| --- | --- | --- |
+| The stand-in (240 matches) | 48% | 8.3 min, 4.7 to 12.7 |
+| The stand-in, attacking with 6 packs (60 matches) | 23% | 8.8 min, 4.5 to 10.8 |
+| The stand-in, attacking with 9 packs (60 matches) | 28% | 9.8 min, 4.7 to 13.3 |
+| The stand-in, attacking with 14 packs (60 matches) | 57% | 8.1 min, 5.3 to 13.5 |
+| Nobody (24 matches) | 0% | 3.6 min, 3.5 to 3.7 |
 
-**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 70 people in minute 5 and 60 to 90 in minutes 9 to 13, with two to five vehicles, and the swarm has between 80 and 170. None of the 480 matches went on for ever. The longest took 43 minutes.
+**What the stand-in does matters more than the prices.** With the Regulars, there are 29 points between attacks of 9 and of 14 units, and with the swarm as many again. So the table says that the match is open, and not how often a certain person will win.
+
+**How a match goes.** The first attack reaches a base just before minute two at the earliest. The Regulars have about 70 people in minute 5 and 60 to 90 in minutes 9 to 13, with two to five vehicles, and the swarm has between 80 and 170. None of the matches in these tables went on for ever. The longest took 33 minutes, one of the computer against itself.
 
 **What made the difference:**
 
@@ -2372,6 +2380,11 @@ This is a first version. The numbers were found by letting the computer play, an
 - **The swarm has to be able to spend what it earns.** It sat on up to 2,800 supplies, because its few nests trained too slowly, and then a lower price changed nothing. Its training times were cut to a half and a third.
 - **Large attacks are worth more than many small ones.** Against the computer's Regulars, eight units in one group win far more often than in two or three.
 - **Training before building.** The computer's Regulars began the tank works in the second minute, with one barracks, and lost three of four matches. Now they build from what is left until they have 60 people.
+
+**The computer's Regulars had to learn to defend themselves.** When a person first had the swarm, the stand-in won 68% of the matches, and half of them were over after five minutes. The Regulars put up a motor pool while they still had only one barracks. Three things in their plan were changed. The second barracks comes before the motor pool and the tank works last, there are two squads of engineers and not one, and three points are taken at once and not two. The first two keep an early attack out. The third spreads them a little, or they would win almost four of five matches. No price changed, and the plan of the swarm did not either, so whoever plays the Regulars has the same opponent as before. Only the computer against itself is no longer even. That is no match that anybody plays, and a plan for each opponent would be needed to have both.
+
+- **Not taken: riflemen from the command post,** so that a side without barracks can still defend itself. The stand-in then won 3 to 15% with the swarm and 98% with the Regulars.
+- **Not taken: more people for the Regulars at the start.** The computer gets nothing as a present, and the README says so.
 
 What to try next: a main building that lasts longer, since many matches end with the first attack that gets through; and something for the swarm against tanks, because time is on the side of the Regulars.
 
