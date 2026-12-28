@@ -23,6 +23,7 @@ import {
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { type Block, BREAKER } from "./creature/blocks.ts";
 import { CreatureFigures } from "./creature/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
 import type { Actor, Figures, Ledge, Situation, Standing } from "./figures.ts";
@@ -53,6 +54,8 @@ interface Look extends Paint {
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
+  /** On a creature that has no model of its own yet. */
+  blocks?: readonly Block[];
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
 }
@@ -105,6 +108,20 @@ const LOOKS: Record<string, Look> = {
     brightness: 0.7,
     size: 2.4,
   },
+  // The same, with a low hood and two hammers.
+  breaker: {
+    model: "creature",
+    as: "breaker",
+    body: "creature",
+    footing: 0,
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 1.5,
+    // The colour of rust all over.
+    snout: { above: 1.0, from: -3, to: -1.2 },
+    size: 1.75,
+    blocks: BREAKER,
+  },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -144,6 +161,7 @@ export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "creature", mark: "brood-carrier" },
+  breaker: { portrait: "breaker", mark: "breaker" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car" },
   heavy_vehicle: { portrait: "tank", mark: "tank" },
 };

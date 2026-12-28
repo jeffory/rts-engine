@@ -5,10 +5,16 @@ import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { tilt, uneven } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
+import { addBlocks, type Block } from "./blocks.ts";
 import { Creature } from "./creature.ts";
 import { DEATH_SECONDS } from "./moves.ts";
 import { bend, type Ground, type Pose } from "./pose.ts";
 import { BONES, giveJoints } from "./rig.ts";
+
+function jointed(model: THREE.BufferGeometry, blocks: readonly Block[] | undefined) {
+  giveJoints(model);
+  return blocks ? addBlocks(model, blocks) : model;
+}
 
 export class CreatureFigures extends Figures<Pose> {
   readonly stillAfter = DEATH_SECONDS;
@@ -19,11 +25,10 @@ export class CreatureFigures extends Figures<Pose> {
     _model: string,
     geometry: THREE.BufferGeometry,
     map: THREE.Texture | null,
-    paint: Paint,
+    paint: Paint & { blocks?: readonly Block[] },
     most: number,
   ) {
-    super(geometry, map, paint, BONES, most);
-    giveJoints(geometry);
+    super(jointed(geometry, paint.blocks), map, paint, BONES, most);
     this.#size = paint.size ?? 1;
   }
 
