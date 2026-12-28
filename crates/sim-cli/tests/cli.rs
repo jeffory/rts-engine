@@ -85,3 +85,28 @@ fn who_trains_one_kind_has_to_be_able_to() {
     }
     assert_ne!(play("only=hand_squad:guild").status.code(), Some(2));
 }
+
+#[test]
+fn a_trace_says_who_is_being_trained_and_who_is_at_the_base() {
+    let match_ = "scenarios/match-swarm.json";
+    let sides = "person:guild,swarm";
+    let options = [
+        "--seeds",
+        "1",
+        "--minutes",
+        "3",
+        "--sides",
+        sides,
+        "--trace",
+    ];
+    let output = cli(&[&["play", match_], &options[..]].concat());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let lines = text.lines().map(|l| serde_json::from_str(l).unwrap());
+    let minutes: Vec<serde_json::Value> = lines
+        .filter(|l: &serde_json::Value| l["minute"].is_number())
+        .collect();
+    assert!(minutes.len() > 2);
+    assert!(minutes.iter().all(|m| m["at_base"].is_object()));
+    let trains = |m: &serde_json::Value| m["queued"].as_array().is_some_and(|q| !q.is_empty());
+    assert!(minutes.iter().any(trains), "{text}");
+}

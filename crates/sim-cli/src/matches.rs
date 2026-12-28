@@ -4,13 +4,14 @@
 use crate::stand_in::StandIn;
 use serde_json::{Value, json};
 use sim::TICK_RATE;
-use sim::command::{Command, PlayerId};
+use sim::command::{Command, PlayerId, UnitId};
 use sim::data::GameData;
 use sim::fx::Fx;
 use sim::scenario::Scenario;
 use sim::session::Session;
-use sim::world::{Camp, Event, Unit, World};
-use std::collections::BTreeMap;
+use sim::structure::StructureId;
+use sim::world::{Camp, Entity, Event, Unit, World};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -266,6 +267,32 @@ fn print_minute(world: &World) {
             let all: &mut Vec<i32> = buildings.entry(name.clone()).or_default();
             all.push(percent);
         }
+        let mut at_base = BTreeMap::new();
+        let near = |e: &&Entity| (e.pos - camp.base).length() <= Fx::from_int(AT_BASE_M);
+        let near: BTreeSet<UnitId> = world
+            .entities()
+            .iter()
+            .filter(near)
+            .map(|e| e.unit)
+            .collect();
+        for unit in near.iter().map(|id| &world.units()[usize::from(id.0)]) {
+            if unit.owner != camp.player {
+                let name = &world.data().unit(unit.kind).name;
+                *at_base.entry(name.clone()).or_insert(0) += 1;
+            }
+        }
+        // What each building trains, those that stand still too.
+        let own = |s: &StructureId| world.structures().iter().any(|b| b.id == *s && b.finished);
+        let schools = now.schools().iter();
+        let schools = schools.filter(|s| s.owner == camp.player && own(&s.structure));
+        let queued: Vec<Vec<&str>> = schools
+            .map(|s| {
+                s.queue
+                    .iter()
+                    .map(|&unit| world.data().unit(unit).name.as_str())
+                    .collect()
+            })
+            .collect();
         let points = now.points().iter();
         println!(
             "{}",
@@ -278,6 +305,8 @@ fn print_minute(world: &World) {
                 "heads": world.heads(camp.player),
                 "units": units,
                 "buildings": buildings,
+                "queued": queued,
+                "at_base": at_base,
             })
         );
     }

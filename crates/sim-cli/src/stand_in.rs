@@ -634,6 +634,38 @@ mod tests {
         }
     }
 
+    /// Whom it trains first in a shift house once it sees so many packs.
+    fn among_packs(count: i32) -> Vec<String> {
+        let house = r#""structures": [{
+            "player": 0, "kind": "shift_house", "at_cm": [10000, 21500], "towards_cm": [12800, 0]
+        }]"#;
+        let packs: Vec<String> = (0..count)
+            .map(|i| {
+                let x = 10_000 + 700 * i;
+                format!(r#"{{ "player": 1, "kind": "carver_pack", "at_cm": [{x}, 17000] }}"#)
+            })
+            .collect();
+        let with = format!(r#"{house}, "units": [{}]"#, packs.join(","));
+        let mut s = alone_as("match-swarm", &with, Some("guild"));
+        let mut reader = StandIn::reader(ME, s.world().data());
+        let mut all = Vec::new();
+        for _ in 0..30 {
+            all.extend(trained(&mut s, &mut reader, LOOKS_EVERY_S));
+        }
+        all
+    }
+
+    #[test]
+    fn a_reader_brings_somebody_who_opens_the_main_building() {
+        // Hands stop packs, but do nothing to a hive.
+        let few = among_packs(2);
+        assert!(few.iter().all(|kind| kind != "driller_team"), "{few:?}");
+        let many = among_packs(8);
+        let count = |kind: &str| many.iter().filter(|one| *one == kind).count();
+        assert!(count("driller_team") > 0, "{many:?}");
+        assert!(count("hand_squad") > count("driller_team"), "{many:?}");
+    }
+
     #[test]
     fn whoever_a_reader_can_pay_now_is_trained() {
         // It has a house and a yard, two packs in sight, which call for roadheaders, and
@@ -704,10 +736,10 @@ mod tests {
         let (mut people, mut machines) = (0, 0);
         for _ in 0..90 {
             for kind in trained(&mut s, &mut reader, 4) {
-                if kind == "hand_squad" {
-                    people += 1;
-                } else {
+                if ["hauler", "roadheader"].contains(&kind.as_str()) {
                     machines += 1;
+                } else {
+                    people += 1;
                 }
                 assert!(machines * COMPANY <= people + 8, "{machines} {people}");
             }

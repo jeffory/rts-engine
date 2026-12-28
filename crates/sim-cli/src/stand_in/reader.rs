@@ -28,24 +28,32 @@ pub(super) enum Taste {
     Turns,
     /// Who does anything against each kind, as on its card: those who do well first, and
     /// the quickest first among them. The number says how many do well.
-    Cards(BTreeMap<UnitKindId, (usize, Vec<UnitKindId>)>),
+    Cards {
+        units: BTreeMap<UnitKindId, (usize, Vec<UnitKindId>)>,
+        /// Who does well against each building, the quickest first.
+        buildings: BTreeMap<StructureKindId, Vec<UnitKindId>>,
+    },
     Only(UnitKindId),
 }
 
 impl Taste {
     pub(super) fn cards(data: &GameData) -> Taste {
-        let mut cards = BTreeMap::new();
+        let (mut units, mut buildings) = (BTreeMap::new(), BTreeMap::new());
         for target in merit::targets(data) {
-            let What::Units(kinds) = target.what else {
-                continue;
-            };
             let those = |effect| target.by.iter().filter(move |m| m.effect == effect);
+            let kinds = match target.what {
+                What::Units(kinds) => kinds,
+                What::Structure(kind) => {
+                    buildings.insert(kind, those(Effect::Well).map(|m| m.kind).collect());
+                    continue;
+                }
+            };
             let any = those(Effect::Well).chain(those(Effect::Little));
             let any: Vec<UnitKindId> = any.map(|m| m.kind).collect();
             let card = (those(Effect::Well).count(), any);
-            cards.extend(kinds.into_iter().map(|kind| (kind, card.clone())));
+            units.extend(kinds.into_iter().map(|kind| (kind, card.clone())));
         }
-        Taste::Cards(cards)
+        Taste::Cards { units, buildings }
     }
 
     pub(super) fn allows(&self, unit: UnitKindId) -> bool {
@@ -77,7 +85,8 @@ impl StandIn {
         armed.next().is_none()
     }
 
-    /// One for each enemy it has seen, out of those that it can have.
+    /// One for each enemy it has seen, out of those that it can have, and one in so
+    /// many for what the enemy falls with.
     fn wanted(&self, look: &Look, can: impl Fn(UnitKindId) -> bool) -> Counts {
         let mut wanted = Counts::new();
         match &self.taste {
@@ -85,7 +94,10 @@ impl StandIn {
             Taste::Only(unit) => {
                 wanted.insert(*unit, 1);
             }
-            Taste::Cards(cards) => {
+            Taste::Cards {
+                units: cards,
+                buildings,
+            } => {
                 let Some(theirs) = look.world.side_of(look.enemy.player) else {
                     return wanted;
                 };
@@ -96,6 +108,12 @@ impl StandIn {
                 } else {
                     about
                 };
+                let main = buildings.get(&theirs.main).into_iter().flatten();
+                if let Some(unit) = main.copied().find(|&unit| can(unit))
+                    && met.len() >= COMPANY
+                {
+                    wanted.insert(unit, met.len() / COMPANY);
+                }
                 for id in met {
                     let kind = look.world.units()[usize::from(id.0)].kind;
                     if look.world.data().unit(kind).weapons.is_empty() {
