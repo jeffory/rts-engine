@@ -163,6 +163,9 @@ impl World {
 mod tests {
     use super::*;
     use crate::command::{Action, PlayerId};
+    use crate::data::GameData;
+    use crate::terrain::Terrain;
+    use crate::testing::DATA;
     use crate::testing::battle::*;
     use alloc::vec;
 
@@ -293,6 +296,28 @@ mod tests {
         w.step();
         assert_eq!(w.structures()[0].garrison, None);
         assert_eq!(w.structures()[0].health, Fx::from_int(400));
+    }
+
+    #[test]
+    fn claws_that_break_walls_go_for_those_and_not_for_who_is_behind() {
+        let strong = DATA.replacen(
+            r#""damage": 40, "penetration": 25, "moving_percent": 100, "melee": true"#,
+            r#""damage": 40, "penetration": 50, "moving_percent": 100, "melee": true"#,
+            1,
+        );
+        assert_ne!(strong, DATA);
+        let mut w = World::new(GameData::from_json(&strong).unwrap(), Terrain::flat(128), 1);
+        let id = hut(&mut w, [6_000, 6_000]);
+        let inside = spawn(&mut w, 0, "squad", [6_000, 6_500]);
+        assert!(enter(&mut w, 0, inside, id));
+        until(&mut w, 100, |w| w.is_all_inside(0, id));
+        let beasts = spawn(&mut w, 1, "beasts", [6_000, 8_000]);
+        attack(&mut w, 1, beasts, inside);
+        until(&mut w, 200, |w| {
+            w.structures()[0].health < Fx::from_int(400)
+        });
+        until(&mut w, 400, |w| w.structures().is_empty());
+        assert!(alive(&w, inside) > 0, "the walls went before the people");
     }
 
     #[test]

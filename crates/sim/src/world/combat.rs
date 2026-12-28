@@ -485,7 +485,9 @@ impl World {
     pub(super) fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
         let (s, kind) = self.host_of(them)?;
         let effect = weapon.effect_on(kind.armour);
-        (effect > 0 && !s.site.touches(kind, me.pos)).then_some(effect)
+        // Whoever leans on the walls shoots past them.
+        let at_them = weapon.melee || !s.site.touches(kind, me.pos);
+        (effect > 0 && at_them).then_some(effect)
     }
 
     /// Whether nothing is in the way. A weapon that fires over obstacles needs
@@ -725,12 +727,14 @@ impl World {
             self.clamp_to_map(target + off)
         };
         let (effect, weak) = self.harm_from(weapon, &self.entities[t], from);
+        // A blow lands on the walls, and does not go on to who is behind them.
+        let stops = breaks_in && weapon.melee;
         self.events.push(Event::Shot {
             by,
             weapon: weapon_id,
             from,
             to,
-            hit,
+            hit: hit || stops,
             weak: weak.filter(|_| hit),
         });
         if let Some(blast) = weapon.blast {
@@ -744,7 +748,7 @@ impl World {
             let damage = weapon.damage * weapon.effect_on(armour) / 100;
             harm.strike(shelter, damage, Some(unit));
         }
-        if hit {
+        if hit && !stops {
             harm.wounds.push((t, weapon.damage * effect / 100));
         }
         harm.alarms.push((their_unit, unit, from));
