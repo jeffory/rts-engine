@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { TerrainField } from "../../terrain/field.ts";
 import { VehicleFigures } from "./figures.ts";
 
-const PARKED = { turret: 0, recoil: 0, rolled: 0, curve: 0 };
+const PARKED = { turret: 0, recoil: 0, rolled: 0, curve: 0, swung: 0, up: 0 };
 const EAST = Math.PI / 2;
 
 /** How upright a scout car stands, from 0 to 1, on ground of that height. */

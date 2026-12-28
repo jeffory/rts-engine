@@ -16,6 +16,18 @@ export interface Paint {
   wash?: number;
   /** Something dark at the front, that shows which way it faces. */
   snout?: Snout;
+  /** Fields on top of a machine that are painted in the colour of its side. */
+  plates?: readonly Plate[];
+}
+
+/** In metres, in the model. It is on both sides, unless it begins in the middle. */
+export interface Plate {
+  across: readonly [from: number, to: number];
+  /** Behind the middle, and negative ahead of it. */
+  along: readonly [from: number, to: number];
+  /** What is lower is not painted, and neither is what is higher. */
+  above: number;
+  below?: number;
 }
 
 /** In metres, in the model. */
@@ -83,16 +95,22 @@ export class Skeletons {
  */
 export function unitMaterial(
   map: THREE.Texture | null,
-  { paintFrom, paintWidth, paintBack = 9, brightness, wash = 0xffffff, snout }: Paint,
+  { paintFrom, paintWidth, paintBack = 9, brightness, wash = 0xffffff, snout, plates }: Paint,
   skeletons: Skeletons,
   tinted = false,
 ): THREE.Material {
   const colour = { map, color: wash };
   const material = new THREE.MeshStandardMaterial({ ...colour, roughness: 0.9, metalness: 0 });
+  if (plates) {
+    // Where the parts of a machine meet, one may see into it, and not through it.
+    material.side = THREE.DoubleSide;
+    material.shadowSide = THREE.BackSide;
+  }
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, true);
     if (snout) darken(shader, snout);
     if (tinted) tint(shader, brightness);
+    if (plates) carryPlaces(shader);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -123,14 +141,46 @@ export function unitMaterial(
         float soot = 1.0 - smoothstep(0.02, 0.05, vColor.r + vColor.g + vColor.b);
         float covered = max(0.06 + 0.76 * vPaint, 0.85 * soot);
         ${tinted ? "if (vTint.w > 0.5) covered = max(vTint.w > 1.5 ? 0.9 : 0.04, 0.85 * soot);" : ""}
+        ${plates ? painted(plates) : ""}
         diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, covered);`,
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const numbers = [paintFrom, paintWidth, paintBack, brightness, snout, tinted];
+  const numbers = [paintFrom, paintWidth, paintBack, brightness, snout, tinted, plates];
   const look = `unit ${JSON.stringify(numbers)}`;
   material.customProgramCacheKey = () => look;
   return material;
+}
+
+/** Tells the pixels where they are on the model at rest, and how much they face up. */
+function carryPlaces(shader: Shader): void {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec4 vPlace;")
+    .replace(
+      "#include <project_vertex>",
+      "#include <project_vertex>\nvPlace = vec4(position, normal.y);",
+    );
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <common>",
+    "#include <common>\nvarying vec4 vPlace;",
+  );
+}
+
+/** Pixel by pixel, as the triangles of a machine are too large for straight edges. */
+function painted(plates: readonly Plate[]): string {
+  const within = (at: string, [from, to]: Plate["along"]) =>
+    `step(${from.toFixed(2)}, ${at}) * step(${at}, ${to.toFixed(2)})`;
+  const all = plates.map(
+    ({ across, along, above, below = 9 }) =>
+      `plate = max(plate, ${within("vPlace.y", [above, below])}
+        * ${within("abs(vPlace.x)", across)} * ${within("vPlace.z", along)});`,
+  );
+  return `float plate = 0.0;
+    ${all.join("\n")}
+    plate *= smoothstep(0.25, 0.6, vPlace.w) * (1.0 - soot);
+    // The yellow beneath is much brighter than the steel of others.
+    paint = mix(paint, vColor.rgb * (0.3 + worn * 1.2), plate);
+    covered = max(covered, 0.86 * plate);`;
 }
 
 /** In `w` is what kind of point it is, as in `unit-blocks.ts`. */

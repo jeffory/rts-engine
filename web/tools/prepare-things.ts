@@ -14,7 +14,7 @@
 
 import { parseArgs } from "node:util";
 import { Document } from "@gltf-transform/core";
-import sharp from "sharp";
+import { atlas } from "./atlas.ts";
 import { Corners, io, part, pictured } from "./model-parts.ts";
 
 const { values, positionals } = parseArgs({
@@ -53,26 +53,15 @@ const parts = await Promise.all(
     ),
   ),
 );
-const { spots, width, height } = laidOut(things.map(({ side }) => side));
-const pictures = await Promise.all(
-  parts.map(async ({ picture }, i) => {
-    const { left, top, side } = spots[i] ?? { left: 0, top: 0, side: 1 };
-    return { input: await sharp(picture).resize(side, side).png().toBuffer(), left, top };
-  }),
+const { image, spots } = await atlas(
+  parts.map(({ picture }, i) => ({ picture, side: things[i]?.side ?? 1 })),
+  Number(values.columns),
 );
-const empty = { width, height, channels: 3, background: "#555" } as const;
-const image = await sharp({ create: empty }).composite(pictures).jpeg({ quality: 88 }).toBuffer();
 const document = new Document();
 const material = pictured(document, image);
 parts.forEach((part, i) => {
-  const { left, top, side } = spots[i] ?? { left: 0, top: 0, side: 1 };
   const corners = new Corners();
-  corners.add(part, {
-    left: left / width,
-    top: top / height,
-    across: side / width,
-    down: side / height,
-  });
+  corners.add(part, spots[i] ?? { left: 0, top: 0, across: 1, down: 1 });
   const name = things[i]?.name ?? "";
   corners.write(document, material, name);
   const size = [0, 1, 2].map((axis) => {
@@ -86,23 +75,3 @@ parts.forEach((part, i) => {
   console.log(`${name}: ${corners.triangles} triangles, ${size.join(" x ")} m`);
 });
 await io.write(target, document);
-
-/** Finds a place for each picture, in rows and in the order that they come in. */
-function laidOut(sides: readonly number[]) {
-  const [unit, most] = [Math.min(...sides), Math.max(...sides)];
-  const columns = Math.min(Number(values.columns), sides.length) * (most / unit);
-  const taken = new Set<string>();
-  const spots = sides.map((side) => {
-    const cells = side / unit;
-    const all = Array.from({ length: cells * cells }, (_, i) => [i % cells, Math.floor(i / cells)]);
-    for (let at = 0; ; at++) {
-      const [x, y] = [at % columns, Math.floor(at / columns)];
-      const own = all.map(([dx = 0, dy = 0]) => [x + dx, y + dy] as const);
-      if (own.some(([x, y]) => x >= columns || taken.has(`${x} ${y}`))) continue;
-      for (const [x, y] of own) taken.add(`${x} ${y}`);
-      return { left: x * unit, top: y * unit, side };
-    }
-  });
-  const height = Math.max(...spots.map(({ top, side }) => top + side));
-  return { spots, width: columns * unit, height };
-}

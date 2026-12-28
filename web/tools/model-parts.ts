@@ -1,6 +1,13 @@
 /** What the tools that make models smaller have in common. */
 
-import { type Document, type Material, NodeIO, type vec3 } from "@gltf-transform/core";
+import {
+  type Accessor,
+  type Document,
+  type Material,
+  type mat4,
+  NodeIO,
+  type vec3,
+} from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
 import * as THREE from "three";
@@ -33,11 +40,15 @@ export const io = new NodeIO()
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 
 export type Box = readonly [low: vec3, high: vec3];
+export type Keeps = (x: number, y: number, z: number, up: number) => boolean;
 export type Place = (box: Box) => { scale: number; broad: number; origin: vec3; to: vec3 };
 
 /**
  * Reads a model, turns it, puts it in its place and cuts its triangles. The
  * higher `seams` is, the less may its picture be pulled over the gaps in it.
+ * `name` is the mesh to take, if there are several, and `keeps` says of the
+ * middle of a triangle, as it is in the file, and of how much that faces up
+ * from -1 to 1, whether it is wanted.
  */
 export async function part(
   file: string,
@@ -45,18 +56,20 @@ export async function part(
   most: number,
   place: Place,
   seams = 0.5,
+  name?: string,
+  keeps?: Keeps,
 ): Promise<Part> {
   const node = (await io.read(file))
     .getRoot()
     .listNodes()
-    .find((n) => n.getMesh());
+    .find((n) => n.getMesh() && (name === undefined || n.getName() === name));
   const primitive = node?.getMesh()?.listPrimitives()[0];
   const picture = primitive?.getMaterial()?.getBaseColorTexture()?.getImage() ?? undefined;
   const points = primitive?.getAttribute("POSITION");
   const spots = primitive?.getAttribute("TEXCOORD_0");
   const faces = primitive?.getIndices()?.getArray();
   if (!node || !points || !spots || !faces || !picture) {
-    throw new Error(`${file}: expected one indexed mesh with a colour texture`);
+    throw new Error(`${file}: expected an indexed mesh ${name ?? ""} with a colour texture`);
   }
   // By element, since both may be stored as small whole numbers.
   const uvs = new Float32Array(spots.getCount() * 2);
@@ -64,7 +77,8 @@ export async function part(
   const position = placed(node.getWorldMatrix(), points.getCount(), degrees, place, (i) =>
     points.getElement(i, [0, 0, 0]),
   );
-  const kept = withoutSpecks(position, faces);
+  const wanted = keeps ? chosen(node.getWorldMatrix(), points, faces, keeps) : faces;
+  const kept = withoutSpecks(position, wanted);
   const [index] = MeshoptSimplifier.simplifyWithAttributes(
     kept,
     position,
@@ -79,8 +93,34 @@ export async function part(
     // borders cannot be simplified and the count stops several times too high.
     ["Permissive", "Prune"],
   );
-  console.log(`${file}: ${index.length / 3} triangles from ${faces.length / 3}`);
+  console.log(`${name ?? file}: ${index.length / 3} triangles from ${kept.length / 3}`);
   return { position, uvs, index, picture };
+}
+
+function chosen(matrix: mat4, points: Accessor, faces: ArrayLike<number>, keeps: Keeps): number[] {
+  const corner = (i: number) => inWorld(matrix, points.getElement(faces[i] ?? 0, [0, 0, 0]));
+  return Array.from(faces).filter((_, i) => {
+    const first = i - (i % 3);
+    const [a, b, c] = [corner(first), corner(first + 1), corner(first + 2)];
+    const [x, y, z] = [0, 1, 2].map((k) => ((a[k] ?? 0) + (b[k] ?? 0) + (c[k] ?? 0)) / 3) as vec3;
+    const [ux, uz, vx, vz] = [b[0] - a[0], b[2] - a[2], c[0] - a[0], c[2] - a[2]];
+    const [uy, vy] = [b[1] - a[1], c[1] - a[1]];
+    const up = uz * vx - ux * vz;
+    const area = Math.hypot(uy * vz - uz * vy, up, ux * vy - uy * vx);
+    return keeps(x, y, z, up / (area || 1));
+  });
+}
+
+export function inWorld(
+  m: ArrayLike<number>,
+  [x, y, z]: ArrayLike<number> & Iterable<number>,
+): vec3 {
+  const of = (row: number) =>
+    (m[row] ?? 0) * (x ?? 0) +
+    (m[4 + row] ?? 0) * (y ?? 0) +
+    (m[8 + row] ?? 0) * (z ?? 0) +
+    (m[12 + row] ?? 0);
+  return [of(0), of(1), of(2)];
 }
 
 function withoutSpecks(position: Float32Array, faces: ArrayLike<number>): Uint32Array {
@@ -113,11 +153,7 @@ function placed(
   const low: vec3 = [Infinity, Infinity, Infinity];
   const high: vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count; i++) {
-    const [x, y, z] = read(i);
-    const world = [0, 1, 2].map(
-      (r) => (m[r] ?? 0) * x + (m[4 + r] ?? 0) * y + (m[8 + r] ?? 0) * z + (m[12 + r] ?? 0),
-    );
-    const [wx = 0, wy = 0, wz = 0] = world;
+    const [wx, wy, wz] = inWorld(m, read(i));
     const turned = [wx * cos + wz * sin, wy, wz * cos - wx * sin];
     out.set(turned, i * 3);
     for (let a = 0; a < 3; a++) {

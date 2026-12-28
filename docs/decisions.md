@@ -2666,7 +2666,7 @@ With the data from before, all 68 hashes are the same.
 
 ### The mining guild
 
-The third side. Its people wear work frames and its machines used to dig. It has six kinds of units, which have placeholder bodies, and three buildings (see "The buildings of the mining guild"). The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
+The third side. Its people wear work frames and its machines used to dig. It has six kinds of units, of which the three kinds of people still have placeholder bodies, and three buildings (see "The buildings of the mining guild"). The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
 
 | | What it does | What stops it |
 | --- | --- | --- |
@@ -2693,7 +2693,23 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **What counts as quick is measured by one's own side.** A card says that somebody is good against something if they need at most twice as long as the quickest who shoots at it. With hands in the list, everybody else would have looked slow, on the cards of a match without any guild as well. The swarm has nobody who shoots, so it only has to keep up with the slowest of the other sides. All 90 entries that were there before are the same.
 
-**The placeholders are blocks on bodies that exist.** Hands, drillers and riggers are the soldier with a frame, a shield or a crane of blocks on his bones, so they walk, aim and fall as he does. The machines are blocks altogether, with an arm and a cutter that turns. They are ochre and worn yellow, which no other side is, and the colour of the player is on top, where the camera looks. Their pictures on the cards were taken of the same bodies. `render/unit-blocks.ts` and `render/mining-bodies.ts` go once there are models.
+**The people are blocks on bodies that exist, for now.** Hands, drillers and riggers are the soldier with a frame, a shield or a crane of blocks on his bones, so they walk, aim and fall as he does. They are ochre and worn yellow, which no other side is, and the colour of the player is on top, where the camera looks. Their pictures on the cards were taken of the same bodies. `render/unit-blocks.ts` and `render/mining-bodies.ts` go once there are models.
+
+**The machines are put together from two sources** (`scripts/prepare-machine.sh`). The hulls come from Tripo, made after the pictures that the project owner chose. Whatever is round or straight is an exact shape: the drum with its picks, the tyres, the barrels, the tube, the boom and the tracks. The surfaces of those are cut from pictures of the same Tripo models, so both look alike. With 4,000 triangles, Tripo's own wheels were oval, its drum was a lump with shards, and both would have wobbled as soon as they turned. *Not taken:* more triangles, which made the rest better and the round parts hardly.
+
+**One half of the roadheader is the other half in a mirror.** Its right side was torn in the model, and its left side was clean.
+
+**The parts have names in the file, and the joints are numbers** (`MACHINES` in `web/src/render/vehicle/machines.ts`). Tripo cuts its models into parts, and those tell which part of a machine each triangle belongs to. The older vehicles are taken apart by the place of their loose pieces, which would not have worked for machines with as many parts as these.
+
+**The arm of the roadheader only goes up and down.** The whole machine turns towards what it cuts, as the rules say. At rest the boom is raised, so that its shadow tells what it is. It comes down when somebody is close, to the height of whatever it cuts, and the drum turns from then on. Each blow of the rules is a bite into the target, with the machine leaning in.
+
+**Tracks move link by link.** Each side has four runs, and each run slides by one link and jumps back, which nobody can see because all links look the same. Turning on the spot moves the two sides in opposite directions. The tank of the Regulars has tracks that stand still, as they are hidden behind plates.
+
+**The charge thrower lowers its tube and lifts its legs while it drives.** Both take as long as setting up does in the rules, so whoever sees the tube come up knows how much time is left.
+
+**The colour of the player is on a few plates of each machine**, on the pixels between given edges and not on whole triangles, which are large on these hulls. Barrels stay dark, because they show where a machine aims.
+
+**One sees the inside of a machine and not through it.** Its surfaces are drawn from both sides. Where two parts of the hull meet there are small gaps, and the ground behind them would shine through as bright spots.
 
 **One field, and the sides are chosen when the match starts.** A name such as `match-swarm:guild,regulars` is the scenario file with other sides in it. The simulation gets the finished text, as from any file, so a replay needs nothing else. *Not taken:* a file for each pairing. There are six by now, and all but two lines would be the same.
 
@@ -2737,6 +2753,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
+- A machine of the guild has its parts by name in its file, and its joints in `MACHINES` (`web/src/render/vehicle/machines.ts`). `prepare-machine.sh` makes the file from a recipe, which lies with the original models. The tests there notice a gun that sweeps through the hull, links that do not follow each other, and a drum that is not round.
 - The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
 - The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.

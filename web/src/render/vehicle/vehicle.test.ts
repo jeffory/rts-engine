@@ -4,7 +4,18 @@ import type { Situation } from "../figures.ts";
 import type { Spot } from "../joints.ts";
 import { NUMBERS_PER_BONE } from "../joints.ts";
 import { carry } from "../testing.ts";
-import { bonesIn, DRUM, GUN, HULL, type Rig, TURRET, WHEELS } from "./rig.ts";
+import {
+  ARM,
+  boneNamed,
+  bonesIn,
+  DRUM,
+  GUN,
+  HULL,
+  linkOf,
+  type Rig,
+  TURRET,
+  WHEELS,
+} from "./rig.ts";
 import { bend, type Pose, recoil, Vehicle } from "./vehicle.ts";
 
 const RIG: Rig = {
@@ -16,7 +27,7 @@ const RIG: Rig = {
     { middle: [1, 0.5, 1], radius: 0.5, steers: false },
   ],
 };
-const PARKED: Pose = { turret: 0, recoil: 0, rolled: 0, curve: 0 };
+const PARKED: Pose = { turret: 0, recoil: 0, rolled: 0, curve: 0, swung: 0, up: 0 };
 
 function around(heading: number, aim: number): Situation {
   const calm = { suppressed: false, pinned: false, working: false, dugIn: false };
@@ -73,7 +84,7 @@ test("a wreck keeps its turret the way it was", () => {
   tank.advance(0, around(0, 0.7), 0.05);
   const pose = tank.die();
   tank.advance(0, around(0, 0), 0.05);
-  expect(pose()).toEqual({ ...PARKED, turret: 0.7 });
+  expect(pose(1)).toEqual({ ...PARKED, turret: 0.7 });
 });
 
 test("wheels roll as far as the vehicle goes, so they do not slide", () => {
@@ -110,33 +121,132 @@ test("a parked vehicle leaves its wheels the way they were", () => {
   expect(car.pose().curve).toBe(curve);
 });
 
-test("a cutter turns and swings while it strikes, and its gun does not kick", () => {
-  const header = new Vehicle(true);
+const ARM_RIG = { joint: [0, 1.5, -1], drum: [0, 1.5, -4], raised: 0.3 } as const;
+const CUTTER: Rig = { ...RIG, wheels: [], arm: ARM_RIG };
+const run = (one: Vehicle, seconds: number, around: Situation) => {
+  for (let i = 0; i < seconds * 20; i++) one.advance(0, around, 0.05);
+};
+/** Where the middle of the drum is. */
+const drumOf = (one: Vehicle) => carried(one.pose(), DRUM, ARM_RIG.drum, CUTTER);
+
+test("a cutter lowers its turning drum onto what it strikes, and its gun does not kick", () => {
+  const header = new Vehicle(ARM_RIG);
   header.advance(0, around(0, 0), 0.05);
-  expect(header.pose()).toMatchObject({ cuts: 0, spun: 0 });
-  header.fire(0, { away: 2, high: 1 });
-  for (let i = 0; i < 20; i++) header.advance(0, around(0, 0), 0.05);
+  expect(header.pose().spun).toBe(0);
+  const [, rest = 0] = drumOf(header);
+  // At rest it is held up in front.
+  expect(rest).toBeCloseTo(1.5 + 3 * Math.sin(0.3), 2);
+  header.fire(0, { away: 4, high: 1.6 });
+  run(header, 1, around(0, 0));
   expect(header.doing).toBe("cuts");
-  const { cuts, spun = 0, recoil } = header.pose();
-  expect([cuts, recoil]).toEqual([1, 0]);
-  expect(spun).toBeGreaterThan(5);
+  expect(header.pose().recoil).toBe(0);
+  expect(header.pose().spun).toBeGreaterThan(5);
+  const [x, tank = 0] = drumOf(header);
+  // It goes up and down only, as the whole machine turns to what it strikes.
+  expect(x).toBe(0);
+  expect(tank).toBeLessThan(1.7);
+  expect(tank).toBeGreaterThan(1.1);
+  header.fire(0, { away: 4, high: 0.15 });
+  run(header, 1, around(0, 0));
+  // Somebody on foot is lower, but it does not go into the ground.
+  expect(drumOf(header)[1]).toBeLessThan(tank);
+  expect(drumOf(header)[1]).toBeGreaterThan(0.75);
   // Nothing is left to cut, and it comes to rest.
-  for (let i = 0; i < 40; i++) header.advance(0, around(0, 0), 0.05);
-  expect(header.pose().cuts).toBe(0);
+  run(header, 4, around(0, 0));
+  expect(drumOf(header)[1]).toBeCloseTo(rest, 2);
   expect(header.doing).toBe("stands by");
+});
+
+test("each blow drives the drum further down for a moment", () => {
+  const header = new Vehicle(ARM_RIG);
+  const heights: number[] = [];
+  for (let i = 0; i < 28 * 3; i++) {
+    // As often as the rules let it strike.
+    if (i % 28 === 0) header.fire(0, { away: 4, high: 1.6 });
+    header.advance(0, around(0, 0), 0.05);
+    if (i >= 28) heights.push(drumOf(header)[1] ?? 0);
+  }
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.12);
+});
+
+test("a cutter gets ready as soon as an enemy is close enough", () => {
+  const header = new Vehicle(ARM_RIG);
+  run(header, 1, { ...around(0, 0), prey: 9 });
+  expect(header.pose().spun).toBe(0);
+  run(header, 1, { ...around(0, 0), prey: 4 });
+  expect(header.pose().spun).toBeGreaterThan(3);
+  expect(header.doing).toBe("stands by");
+});
+
+test("the arm of a wrecked cutter falls", () => {
+  const header = new Vehicle(ARM_RIG);
+  header.advance(0, around(0, 0), 0.05);
+  const pose = header.die();
+  const height = (age: number) => carried(pose(age), DRUM, ARM_RIG.drum, CUTTER)[1] ?? 0;
+  expect(height(0)).toBeGreaterThan(height(0.2));
+  expect(height(0.2)).toBeGreaterThan(height(3));
+  expect(height(3)).toBe(height(9));
+  expect(height(9)).toBeGreaterThan(0.75);
+});
+
+test("the drum turns forwards at its top", () => {
+  const level = { ...ARM_RIG, raised: 0 };
+  const top = (spun: number) => carried({ spun }, DRUM, [0, 2, -4], { ...CUTTER, arm: level });
+  expect(top(0.1)[2]).toBeLessThan(-4);
+  expect(top(Math.PI)).toEqual([0, 1, -4]);
   // One without an arm has nothing of this.
   expect(new Vehicle().pose()).toEqual(PARKED);
 });
 
-test("the arm of a cutter takes its drum along", () => {
-  const rig: Rig = { ...RIG, arm: { joint: [0, 1.5, -1], drum: [0, 1.5, -4] } };
-  expect(carried({}, DRUM, [0, 1.5, -4], rig)).toEqual([0, 1.5, -4]);
-  // At work it goes down, and to one side.
-  const [x = 0, y = 0, z = 0] = carried({ cuts: 1, spun: 5 }, DRUM, [0, 1.5, -4], rig);
-  expect(y).toBeLessThan(1.3);
-  expect(Math.abs(x)).toBeGreaterThan(0.2);
-  expect(z).toBeGreaterThan(-4);
-  // Half a turn brings what was on top of it to the bottom.
-  const top = carried({ cuts: 0, spun: Math.PI }, DRUM, [0, 2, -4], rig);
-  expect(top).toEqual([0, 1, -4]);
+const TRACKS = { half: 1.2, high: 0.4, front: -2, rear: 2, radius: 0.35, around: 4 };
+const CRAWLER: Rig = { ...RIG, wheels: [], tracks: TRACKS };
+/** A point on one of the runs: bottom, back, top and front, first on the left and then on the right. */
+const onRun = (run: number, changes: Partial<Pose>, point: Spot) =>
+  carried(changes, boneNamed(CRAWLER, `track ${run}`) ?? 0, point, CRAWLER);
+
+test("the links on the ground stay where they are while the machine drives over them", () => {
+  const link = linkOf(TRACKS);
+  expect(onRun(0, { rolled: 0.1 }, [-1.2, 0.05, 0])[2]).toBeCloseTo(0.1, 3);
+  expect(onRun(2, { rolled: 0.1 }, [-1.2, 0.75, 0])[2]).toBeCloseTo(-0.1, 3);
+  // At the back they go up, and at the front they come down.
+  expect(onRun(1, { rolled: 0.1 }, [-1.2, 0.4, 2.35])[1]).toBeGreaterThan(0.45);
+  expect(onRun(3, { rolled: 0.1 }, [-1.2, 0.4, -2.35])[1]).toBeLessThan(0.35);
+  // One link further everything looks the same, and it begins again.
+  expect(onRun(0, { rolled: link + 0.1 }, [-1.2, 0.05, 0])[2]).toBeCloseTo(0.1, 3);
+  expect(onRun(0, { rolled: -0.1 }, [-1.2, 0.05, 0])[2]).toBeCloseTo(link - 0.1, 3);
+});
+
+test("the tracks run against each other where it turns on the spot", () => {
+  const digger = new Vehicle();
+  digger.advance(0, around(0, 0), 0.05);
+  // To the right, for 0.1 m at each track.
+  digger.advance(0, around(0.1 / 1.2, 0), 0.05);
+  const pose = digger.pose();
+  expect(onRun(0, pose, [-1.2, 0.05, 0])[2]).toBeCloseTo(0.1, 2);
+  expect(onRun(4, pose, [1.2, 0.05, 0])[2]).toBeCloseTo(linkOf(TRACKS) - 0.1, 2);
+});
+
+const THROWER: Rig = {
+  ...RIG,
+  wheels: [],
+  mount: { joint: [0, 1, 0], along: [0, 0.6, -0.8], packed: 0.4 },
+  legs: [{ joint: [0.5, 1, -0.5], packed: 0.7 }],
+};
+
+test("a thrower raises its tube and lets its legs down while it is set up", () => {
+  const foot: Spot = [0.5, 0, -2];
+  const leg = boneNamed(THROWER, "leg 0") ?? 0;
+  expect(carried({ up: 1 }, leg, foot, THROWER)).toEqual(foot);
+  expect(carried({ up: 0 }, leg, foot, THROWER)[1]).toBeGreaterThan(0.6);
+  const mouth: Spot = [0, 2.2, -1.6];
+  expect(carried({ up: 1 }, GUN, mouth, THROWER)).toEqual(mouth);
+  expect(carried({ up: 0 }, GUN, mouth, THROWER)[1]).toBeLessThan(1.8);
+  // It is thrown back along itself, and what holds it stays.
+  const [, y = 0, z = 0] = carried({ up: 1, recoil: 1 }, GUN, mouth, THROWER);
+  expect(y).toBeCloseTo(2.2 - 0.6 * RIG.kick, 3);
+  expect(z).toBeCloseTo(-1.6 + 0.8 * RIG.kick, 3);
+  expect(carried({ up: 1, recoil: 1 }, ARM, mouth, THROWER)).toEqual(mouth);
+  const one = new Vehicle();
+  one.advance(0, { ...around(0, 0), gunUp: 0.4 }, 0.05);
+  expect(one.pose().up).toBe(0.4);
 });

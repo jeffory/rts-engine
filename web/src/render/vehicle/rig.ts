@@ -1,13 +1,14 @@
 /**
- * Finds the turret, the gun and the wheels of the generated vehicles. Their
- * models come as loose pieces, and whole pieces are given to one part or another.
+ * The joints of vehicles. Of the older models it finds the turret, the gun and
+ * the wheels: they come as loose pieces, and whole pieces are given to one part
+ * or another.
  */
 
 import * as THREE from "three";
 import { Carriers, piecesOf, type Spot } from "../joints.ts";
 
 export const [HULL, TURRET, GUN, ARM, DRUM] = [0, 1, 2, 3, 4];
-/** The first of the wheels. The others follow. */
+/** The first of the wheels. The others follow, then the runs of the tracks, and then the legs. */
 export const WHEELS = 5;
 
 export interface Wheel {
@@ -24,18 +25,77 @@ export interface Rig {
   /** How far a shot throws the gun back, in metres. */
   kick: number;
   wheels: readonly Wheel[];
-  /** For one that cuts with a drum: where its arm is held, and the middle of the drum. */
-  arm?: { joint: Spot; drum: Spot };
+  arm?: Arm;
+  tracks?: Tracks;
+  mount?: Mount;
+  legs?: readonly Leg[];
 }
 
-/** One that is built from blocks, with its bones. */
-export interface Machine {
-  geometry: THREE.BufferGeometry;
-  rig: Rig;
+/** For one that cuts with a drum. */
+export interface Arm {
+  joint: Spot;
+  /** The middle of the drum. */
+  drum: Spot;
+  /** How much higher the arm is held while it has nothing to do, in radians. */
+  raised: number;
 }
+
+/** Two belts of links, each with four runs that move on their own: bottom, back, top and front. */
+export interface Tracks {
+  /** How far they are from the middle of the machine. */
+  half: number;
+  /** The middles of their ends, and how far the links are from those. */
+  high: number;
+  front: number;
+  rear: number;
+  radius: number;
+  /** Links at each end. */
+  around: number;
+}
+
+/** What holds a gun that is raised to shoot. The gun is thrown back along itself. */
+export interface Mount {
+  joint: Spot;
+  /** Which way the gun points while it is raised, one long. */
+  along: Spot;
+  /** How far it is lowered to drive, in radians. */
+  packed: number;
+}
+
+/** It stands on the ground while the gun is set up. */
+export interface Leg {
+  joint: Spot;
+  /** How far it is lifted to drive, in radians. */
+  packed: number;
+}
+
+/** The length of one link. After so many metres a track looks as it did before. */
+export const linkOf = ({ radius, around }: Pick<Tracks, "radius" | "around">): number =>
+  (Math.PI * radius) / around;
+
+const RUNS = 8;
+export const runsFrom = (rig: Rig): number => WHEELS + rig.wheels.length;
+export const legsFrom = (rig: Rig): number => runsFrom(rig) + (rig.tracks ? RUNS : 0);
 
 /** How many bones it has. */
-export const bonesIn = (rig: Rig | undefined): number => WHEELS + (rig?.wheels.length ?? 0);
+export const bonesIn = (rig: Rig | undefined): number =>
+  rig ? legsFrom(rig) + (rig.legs?.length ?? 0) : WHEELS;
+
+const NAMES: Partial<Record<string, number>> = {
+  hull: HULL,
+  turret: TURRET,
+  gun: GUN,
+  arm: ARM,
+  drum: DRUM,
+};
+
+/** Those of which there are several have a number: "wheel 0", "track 0" or "leg 0". */
+export function boneNamed(rig: Rig, name: string): number | undefined {
+  const [, kind, number] = /^(wheel|track|leg) (\d+)$/.exec(name) ?? [];
+  if (!kind) return NAMES[name];
+  const first = { wheel: () => WHEELS, track: runsFrom, leg: legsFrom }[kind];
+  return first && first(rig) + Number(number);
+}
 
 interface Measured extends Rig {
   /** What lies wholly above this belongs to the turret... */

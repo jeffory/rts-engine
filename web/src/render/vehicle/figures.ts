@@ -24,7 +24,7 @@ export class VehicleFigures extends Figures<Pose> {
     look: Paint & { footing: number; rig?: Rig | undefined },
     most: number,
   ) {
-    // What was built from blocks has its bones already.
+    // What comes in parts has its bones already.
     const rig = look.rig ?? giveParts(model, geometry);
     super(geometry, map, look, bonesIn(rig), most);
     this.#rig = rig;
@@ -32,7 +32,7 @@ export class VehicleFigures extends Figures<Pose> {
   }
 
   cast(): Vehicle {
-    return new Vehicle(this.#rig?.arm !== undefined);
+    return new Vehicle(this.#rig?.arm);
   }
 
   protected settle(

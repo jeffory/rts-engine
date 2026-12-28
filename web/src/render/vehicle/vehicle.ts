@@ -2,8 +2,22 @@
 
 import * as THREE from "three";
 import type { Actor, Situation, Struck } from "../figures.ts";
-import { hinge, writeBones } from "../joints.ts";
-import { ARM, bonesIn, DRUM, GUN, HULL, type Rig, TURRET, WHEELS } from "./rig.ts";
+import { hinge, step, writeBones } from "../joints.ts";
+import {
+  ARM,
+  type Arm,
+  bonesIn,
+  DRUM,
+  GUN,
+  HULL,
+  legsFrom,
+  linkOf,
+  type Rig,
+  runsFrom,
+  type Tracks,
+  TURRET,
+  WHEELS,
+} from "./rig.ts";
 
 export interface Pose {
   /** How far the turret is turned to the right of the hull, in radians. */
@@ -14,8 +28,12 @@ export interface Pose {
   rolled: number;
   /** How sharply it turns to the right, in radians for each metre ahead. */
   curve: number;
-  /** For one with an arm: how far it is at work, from 0 to 1, and how far its drum has turned. */
-  cuts?: number;
+  /** How far it has turned to the right altogether, in radians. */
+  swung: number;
+  /** How far its gun is set up, from 0 to 1. */
+  up: number;
+  /** For one with an arm: how far that is lowered, and how far its drum has turned, in radians. */
+  arm?: number;
   spun?: number;
 }
 
@@ -31,10 +49,25 @@ export function recoil(seconds: number): number {
 
 /** The drum goes on for so long after a blow, and the next one comes before that. */
 const CUTS_SECONDS = 1.7;
-/** How long it takes to get going, and how fast it turns then, in radians per second. */
-const [STARTS_SECONDS, DRUM_RATE] = [0.35, 11];
-/** How far the arm goes down and to the sides while it cuts, in radians. */
-const [BITES, SWEEPS] = [0.13, 0.17];
+/** How long the arm takes to come down and to go up again, and how fast the drum turns then. */
+const [DOWN_SECONDS, UP_SECONDS, DRUM_RATE] = [0.45, 1.4, 11];
+/** It gets ready for an enemy this close, in metres from its middle. */
+const READY_M = 6;
+/** The middle of the drum is so much lower than the top of what it cuts, and never lower than this. */
+const [INTO_M, LOWEST_M] = [0.15, 0.98];
+/** How far each blow drives the arm down, in radians, and for how long. */
+const [BITES, BITE_SECONDS] = [0.075, 0.8];
+/** How much the arm shakes while the drum is in something. */
+const SHAKES = 0.006;
+/** How long the arm of a wreck takes to fall. */
+const DROPS_SECONDS = 0.6;
+
+/** How far the arm has to be lowered to bring its drum to a height. */
+function lowered({ joint, drum }: Arm, height: number): number {
+  const [up, ahead] = [drum[1] - joint[1], joint[2] - drum[2]];
+  const wanted = (Math.max(LOWEST_M, height) - joint[1]) / Math.hypot(up, ahead);
+  return Math.atan2(up, ahead) - Math.asin(Math.min(1, Math.max(-1, wanted)));
+}
 
 /** Slower than this, in metres per second, nobody can tell which way it curves. */
 const CREEPS = 0.2;
@@ -50,12 +83,19 @@ export class Vehicle implements Actor<Pose> {
   #heading: number | undefined;
   #sinceShot = Number.POSITIVE_INFINITY;
   #sinceBlow = Number.POSITIVE_INFINITY;
+  #swung = 0;
+  #up = 0;
+  /** How far the arm is down, from 0 to 1, and how far that is for what it cuts. */
   #cuts = 0;
+  #down = 0;
+  #aims = 0;
   #spun = 0;
-  readonly #hasArm: boolean;
+  readonly #arm: Arm | undefined;
 
-  constructor(hasArm = false) {
-    this.#hasArm = hasArm;
+  constructor(arm?: Arm) {
+    this.#arm = arm;
+    // Most of what it meets is a vehicle or a wall.
+    if (arm) this.#down = this.#aims = lowered(arm, 1.5);
   }
 
   get doing(): string {
@@ -64,20 +104,29 @@ export class Vehicle implements Actor<Pose> {
   }
 
   fire(_bearing = 0, struck?: Struck): void {
-    if (struck) this.#sinceBlow = 0;
-    else this.#sinceShot = 0;
+    if (!struck) this.#sinceShot = 0;
+    else {
+      this.#sinceBlow = 0;
+      if (this.#arm) this.#aims = lowered(this.#arm, struck.high - INTO_M);
+    }
   }
 
-  advance(moved: number, { heading, aim }: Situation, seconds: number): void {
+  advance(moved: number, { heading, aim, gunUp, prey }: Situation, seconds: number): void {
+    const turned = Math.sin(heading - (this.#heading ?? heading));
     this.#turret = aim - heading;
     this.#sinceShot += seconds;
     this.#rolled += moved;
-    const change = (this.#sinceBlow < CUTS_SECONDS ? seconds : -seconds) / STARTS_SECONDS;
+    this.#swung += turned;
+    this.#up = gunUp;
+    if (this.#arm) {
+      const works = this.#sinceBlow < CUTS_SECONDS || (prey !== undefined && prey < READY_M);
+      const change = works ? seconds / DOWN_SECONDS : -seconds / UP_SECONDS;
+      this.#cuts = Math.min(1, Math.max(0, this.#cuts + change));
+      this.#down += (this.#aims - this.#down) * Math.min(1, (2 * seconds) / DOWN_SECONDS);
+      this.#spun += this.#cuts * DRUM_RATE * seconds;
+    }
     this.#sinceBlow += seconds;
-    this.#cuts = Math.min(1, Math.max(0, this.#cuts + change));
-    this.#spun += this.#cuts * DRUM_RATE * seconds;
     if (Math.abs(moved) > CREEPS * seconds) {
-      const turned = Math.sin(heading - (this.#heading ?? heading));
       this.#curve += (turned / moved - this.#curve) * Math.min(1, STEERS * seconds);
     }
     this.#heading = heading;
@@ -89,22 +138,62 @@ export class Vehicle implements Actor<Pose> {
       recoil: recoil(this.#sinceShot),
       rolled: this.#rolled,
       curve: this.#curve,
-      ...(this.#hasArm && { cuts: this.#cuts, spun: this.#spun }),
+      swung: this.#swung,
+      up: this.#up,
+      ...(this.#arm && { arm: this.#lowers(this.#arm), spun: this.#spun }),
     };
   }
 
-  /** The wreck keeps its turret and its wheels the way they were. */
-  die(): () => Pose {
+  #lowers({ raised }: Arm): number {
+    const cuts = step(0, 1, this.#cuts);
+    const blow = Math.min(1, this.#sinceBlow / BITE_SECONDS);
+    // Down at once, and slowly out of it again.
+    const bites = BITES * Math.sin(Math.PI * Math.sqrt(blow)) + SHAKES * Math.sin(3 * this.#spun);
+    return -raised * (1 - cuts) + (this.#down + (blow < 1 ? bites : 0)) * cuts;
+  }
+
+  /** The wreck keeps its turret and its wheels the way they were, and drops its arm. */
+  die(): (age: number) => Pose {
     const pose = { ...this.pose(), recoil: 0 };
-    return () => pose;
+    const [arm, from = 0] = [this.#arm, pose.arm];
+    if (!arm) return () => pose;
+    const fallen = Math.max(from, lowered(arm, LOWEST_M));
+    return (age) => {
+      const part = Math.min(1, age / DROPS_SECONDS) ** 2;
+      return { ...pose, arm: from + (fallen - from) * part };
+    };
   }
 }
 
-const bones = Array.from({ length: WHEELS + 6 }, () => new THREE.Matrix4());
+const bones = Array.from({ length: WHEELS + 16 }, () => new THREE.Matrix4());
+const fresh = (bone: number) => (bones[bone] as THREE.Matrix4).identity();
 const [hull, turret, gun, arm, drum] = [HULL, TURRET, GUN, ARM, DRUM].map(
   (bone) => bones[bone] as THREE.Matrix4,
 ) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
 const back = new THREE.Matrix4();
+
+/**
+ * Links that all look the same only have to go on by less than one of them. Then
+ * they start again, and nobody can tell.
+ */
+function crawl(tracks: Tracks, first: number, { rolled, swung }: Pose): void {
+  const { half, high, front, rear, radius } = tracks;
+  const link = linkOf(tracks);
+  [-1, 1].forEach((side, i) => {
+    const gone = rolled - side * half * swung;
+    const on = gone - Math.floor(gone / link) * link;
+    const [bottom, back, top, ahead] = [0, 1, 2, 3].map((run) => fresh(first + 4 * i + run)) as [
+      THREE.Matrix4,
+      THREE.Matrix4,
+      THREE.Matrix4,
+      THREE.Matrix4,
+    ];
+    bottom.makeTranslation(0, 0, on);
+    top.makeTranslation(0, 0, -on);
+    hinge(back, [0, high, rear], on / radius, 0, 0);
+    hinge(ahead, [0, high, front], on / radius, 0, 0);
+  });
+}
 
 /** Writes the bones for a pose. */
 export function bend(out: Float32Array, offset: number, rig: Rig | undefined, pose: Pose): void {
@@ -117,23 +206,27 @@ export function bend(out: Float32Array, offset: number, rig: Rig | undefined, po
     hinge(turret, rig.ring, 0, pose.turret, 0);
     gun.copy(turret).multiply(back.makeTranslation(0, 0, rig.kick * pose.recoil));
     if (rig.arm) {
-      const { cuts = 0, spun = 0 } = pose;
-      // From side to side a few times slower than the drum turns.
-      hinge(arm, rig.arm.joint, BITES * cuts, SWEEPS * cuts * Math.sin(spun / 5), 0);
+      const { arm: down = -rig.arm.raised, spun = 0 } = pose;
+      hinge(arm, rig.arm.joint, down, 0, 0);
       hinge(drum.copy(arm), rig.arm.drum, spun, 0, 0);
     }
+    if (rig.mount) {
+      const { joint, along, packed } = rig.mount;
+      const kick = -rig.kick * pose.recoil;
+      hinge(arm, joint, packed * (1 - pose.up), 0, 0);
+      const [x, y, z] = along.map((v) => v * kick) as [number, number, number];
+      gun.copy(arm).multiply(back.makeTranslation(x, y, z));
+    }
+    rig.legs?.forEach(({ joint, packed }, i) => {
+      hinge(fresh(legsFrom(rig) + i), joint, -packed * (1 - pose.up), 0, 0);
+    });
+    if (rig.tracks) crawl(rig.tracks, runsFrom(rig), pose);
     // It turns about a point beside the wheels that do not steer.
     const rear = rig.wheels.find(({ steers }) => !steers)?.middle[2] ?? 0;
     rig.wheels.forEach(({ middle, radius, steers }, i) => {
       const angle = Math.atan(pose.curve * (rear - middle[2]));
       const steer = steers ? Math.min(MOST_STEER, Math.max(-MOST_STEER, angle)) : 0;
-      hinge(
-        (bones[WHEELS + i] as THREE.Matrix4).identity(),
-        middle,
-        pose.rolled / radius,
-        steer,
-        0,
-      );
+      hinge(fresh(WHEELS + i), middle, pose.rolled / radius, steer, 0);
     });
   }
   writeBones(out, offset, bones.slice(0, bonesIn(rig)));

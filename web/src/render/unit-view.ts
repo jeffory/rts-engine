@@ -27,7 +27,7 @@ import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
-import { DRILLER, HAND, hauler, RIGGER, roadheader, thrower } from "./mining-bodies.ts";
+import { DRILLER, HAND, RIGGER } from "./mining-bodies.ts";
 import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
@@ -37,9 +37,10 @@ import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
 import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
 import type { Gear } from "./unit-blocks.ts";
-import type { Paint } from "./unit-material.ts";
+import type { Paint, Plate } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
-import type { Machine } from "./vehicle/rig.ts";
+import { joined, MACHINES } from "./vehicle/machines.ts";
+import type { Rig } from "./vehicle/rig.ts";
 
 const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
@@ -55,9 +56,8 @@ interface Look extends Paint {
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
-  /** What a soldier wears who has no model yet, and a machine that has none. */
+  /** What a soldier wears who has no model yet. */
   gear?: Gear;
-  build?: () => Machine;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
 }
@@ -93,9 +93,15 @@ const miner = (model: string, file: string, gear: Gear): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.9, wash: 0xd6b394 };
   return { model, file, body: "soldier", footing: 0, gear, ...paint };
 };
-const machine = (model: string, build: () => Machine, footing: number, tracks?: Tracks): Look => {
-  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1 };
-  return { model, build, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
+/** One of the guild that has a model. A few plates are in the colour of its side. */
+const mining = (
+  model: keyof typeof MACHINES,
+  plates: readonly Plate[],
+  footing: number,
+  tracks?: Tracks,
+): Look => {
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
+  return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
@@ -167,10 +173,34 @@ const LOOKS: Record<string, Look> = {
   hand_squad: miner("hand", "rifleman", HAND),
   driller_team: miner("driller", "rifleman", DRILLER),
   rigger_team: miner("rigger", "engineer", RIGGER),
-  charge_thrower: machine("thrower", thrower, 1, { length: 2.2, apart: 1.56 }),
-  hauler: machine("hauler", hauler, 1.9),
-  roadheader: machine("roadheader", roadheader, 2, { length: 4.6, apart: 2.84 }),
+  charge_thrower: mining(
+    "charge_thrower",
+    [{ across: [0, 0.46], along: [0.22, 0.95], above: 1.15 }],
+    1,
+    { length: 1.8, apart: 1.6 },
+  ),
+  hauler: mining(
+    "hauler",
+    [
+      { across: [0, 0.62], along: [-2.35, -1.45], above: 1.5, below: 2.2 },
+      { across: [0, 0.6], along: [-0.35, 0.6], above: 2.9 },
+    ],
+    1.9,
+  ),
+  roadheader: mining(
+    "roadheader",
+    [
+      { across: [0.9, 1.4], along: [-0.9, 0.8], above: 1.7, below: 2.2 },
+      // On the house of the gun, and not on its barrel.
+      { across: [0.7, 1.5], along: [-0.3, 0.8], above: 2.6 },
+      { across: [0, 0.75], along: [1.4, 2.9], above: 2.2 },
+    ],
+    2,
+    { length: 4.8, apart: 2.4 },
+  ),
 };
+/** Those who raise or lower something for an enemy that is close. */
+const STRIKES = new Set(["breaker", "roadheader"]);
 interface Face {
   portrait?: string;
   mark: string;
@@ -352,18 +382,24 @@ export class UnitView {
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
-    const load = async (model: string) => {
+    const load = async (model: string, rig: Rig | undefined) => {
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
-      const { geometry, material } = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
-      return { geometry, map: (material as THREE.MeshStandardMaterial).map };
+      const meshes: THREE.Mesh[] = [];
+      file.scene.traverse((part) => {
+        if (part instanceof THREE.Mesh) meshes.push(part);
+      });
+      const [{ geometry, material }] = meshes as [THREE.Mesh];
+      const { map } = material as THREE.MeshStandardMaterial;
+      // Three.js changes a name that something in the file had already.
+      const parts = meshes.map((mesh) => [mesh.userData.name as string, mesh.geometry] as const);
+      return { geometry: rig ? joined(rig, new Map(parts)) : geometry, map };
     };
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
-        const built = look.build?.();
-        const { geometry, map } = built
-          ? { ...built, map: null }
-          : await load(look.file ?? look.model);
-        const all = { ...look, rig: built?.rig };
+        const machines: Partial<Record<string, Rig>> = MACHINES;
+        const rig = machines[look.model];
+        const { geometry, map } = await load(look.file ?? look.model, rig);
+        const all = { ...look, rig };
         const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(look.model, figures);
@@ -522,7 +558,7 @@ export class UnitView {
           now.dugIn ||= !indoor.door;
         }
         now.went = went;
-        if (look.body === "breaker") now.prey = this.#atHand.nearest(frame, i);
+        if (STRIKES.has(look.model)) now.prey = this.#atHand.nearest(frame, i);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
