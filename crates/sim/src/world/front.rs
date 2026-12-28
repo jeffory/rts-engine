@@ -63,7 +63,7 @@ impl World {
             return Some(way);
         }
         let front = self.front_of(e)?;
-        let free = hull && e.turret.is_some() || self.tick >= front.quiet_from;
+        let free = hull && e.turret_in_hand().is_some() || self.tick >= front.quiet_from;
         free.then_some(front.way)
     }
 

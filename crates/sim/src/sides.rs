@@ -23,6 +23,9 @@ pub struct SideDef {
     /// For whoever chooses a side. Changes no battle.
     #[serde(default)]
     about: String,
+    /// How it gets stronger, as a part of a sentence that tells a player what to do.
+    #[serde(default)]
+    grows: String,
     /// The structure it stands and falls with.
     main: String,
     /// What it has at the start, and what it gets every minute without holding
@@ -88,6 +91,7 @@ impl Default for Rules {
 pub struct Side {
     pub name: String,
     pub about: Unhashed<String>,
+    pub grows: Unhashed<String>,
     pub main: StructureKindId,
     pub supplies: i32,
     pub income: i32,
@@ -128,6 +132,12 @@ impl Side {
     pub fn trains(&self) -> &[(StructureKindId, Vec<Course>)] {
         &self.trains
     }
+
+    /// Whether it can train this anywhere.
+    pub fn has(&self, unit: UnitKindId) -> bool {
+        let mut courses = self.trains.iter().flat_map(|(_, courses)| courses);
+        courses.any(|course| course.unit == unit)
+    }
 }
 
 /// All of that together.
@@ -157,6 +167,11 @@ impl Sides {
             .map(|(name, def)| Side::new(name, def, units, structures));
         let all = all.collect::<Result<_, _>>()?;
         Ok(Sides { all, rules })
+    }
+
+    /// Whether some side can have both of these.
+    pub fn are_together(&self, one: UnitKindId, other: UnitKindId) -> bool {
+        self.all.iter().any(|side| side.has(one) && side.has(other))
     }
 
     /// Stands for all of the data that only a match uses. That is not hashed by
@@ -228,6 +243,7 @@ impl Side {
             builds,
             trains,
             about: Unhashed(def.about),
+            grows: Unhashed(def.grows),
             plan: Unhashed(def.plan.find(units, structures).map_err(problem)?),
             name,
         })

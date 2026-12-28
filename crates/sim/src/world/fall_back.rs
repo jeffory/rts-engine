@@ -260,7 +260,7 @@ impl World {
         let known = self.units.iter().filter(hostile).filter_map(|u| {
             let at = self.known_place(player, u.id)?;
             let kind = self.data.unit(u.kind);
-            let ranges = kind.weapons.iter().map(|&w| self.data.weapon(w).range);
+            let ranges = kind.arms().map(|w| self.data.weapon(w).range);
             let far = ranges.max().unwrap_or(Fx::ZERO).max(kind.charge);
             let [least, most] = DANGER_M;
             Some((u.id, at, (far.raw() >> 16).clamp(least, most)))

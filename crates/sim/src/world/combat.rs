@@ -7,7 +7,7 @@ use super::room::Between;
 use super::tactics::Foe;
 use super::throws::Thrown;
 use super::wrecks::Hull;
-use super::{Entity, EntityId, Landscape, World};
+use super::{Entity, EntityId, Landscape, SideArm, World};
 use crate::armour::Side;
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
@@ -192,6 +192,7 @@ impl World {
         }
         for i in 0..self.entities.len() {
             self.look_for_target(i);
+            self.look_beside(i);
         }
         self.look_for_walls();
         self.turn_turrets();
@@ -202,12 +203,15 @@ impl World {
         self.set_off_mines(&mut harm);
         for i in 0..self.entities.len() {
             self.work_weapon(i, &mut harm);
+            self.work_beside(i, &mut harm);
         }
         self.fire_from_structures(&mut harm);
         self.answer_fire(&harm);
         for (unit, amount) in harm.frights {
             let unit = &mut self.units[unit];
-            if self.data.unit(unit.kind).suppressible {
+            let kind = self.data.unit(unit.kind);
+            if kind.suppressible {
+                let amount = amount * kind.fright_percent.0 / 100;
                 unit.suppression = (unit.suppression + amount).min(MOST_SUPPRESSION);
             }
         }
@@ -317,17 +321,21 @@ impl World {
         self.bury_the_dead();
     }
 
-    fn look_for_target(&mut self, i: usize) {
+    pub(super) fn look_for_target(&mut self, i: usize) {
         let me = &self.entities[i];
         let busy = me.is_working() || self.only_runs(me);
         let Some(weapon) = self.weapon_of(me).filter(|_| !busy) else {
             self.entities[i].target = None;
             return;
         };
-        let charge = self
-            .data
-            .unit(self.units[usize::from(me.unit.0)].kind)
-            .charge;
+        let charge = match self.is_beside(me) {
+            true => Fx::ZERO,
+            false => {
+                self.data
+                    .unit(self.units[usize::from(me.unit.0)].kind)
+                    .charge
+            }
+        };
         let still_there = me.target.is_some_and(|t| {
             let target = self.entities.binary_search_by_key(&t, |e| e.id);
             target.is_ok_and(|t| {
@@ -595,7 +603,11 @@ impl World {
             let (Some(turn), Some(turret)) = (kind.turret_per_tick, me.turret) else {
                 continue;
             };
-            let aim = (!self.truce).then(|| self.aims_at(me)).flatten();
+            let aims_at = || match me.beside.0 {
+                Some(arm) => arm.target.map(|t| self.entities[self.index_of(t)].pos),
+                None => self.aims_at(me),
+            };
+            let aim = (!self.truce).then(aims_at).flatten();
             let to = match aim {
                 Some(at) => (at - me.pos).with_length(Fx::from_int(1)),
                 None if self.on_the_move(me) => me.facing,
@@ -611,7 +623,7 @@ impl World {
     }
 
     /// One tick of aiming, setting up, reloading and firing.
-    fn work_weapon(&mut self, i: usize, harm: &mut Harm) {
+    pub(super) fn work_weapon(&mut self, i: usize, harm: &mut Harm) {
         let me = &self.entities[i];
         let Some(weapon) = self.weapon_of(me).cloned() else {
             return;
@@ -628,6 +640,7 @@ impl World {
         let one = Fx::from_int(1);
         let way = self.aims_at(me).map(|at| (at - pos).with_length(one));
         let moving = self.on_the_move(me);
+        let turret = me.turret_in_hand();
         let look = self.stance(me, &weapon, way).0;
         let ready = way.is_none_or(|way| self.is_ready(me, &weapon, way));
 
@@ -637,7 +650,7 @@ impl World {
             me.burst = 0;
             return;
         }
-        if way.is_some() && !moving && me.turret.is_none() {
+        if way.is_some() && !moving && turret.is_none() {
             me.facing = turn.apply(me.facing, look);
         }
         if !ready {
@@ -653,11 +666,13 @@ impl World {
             if me.reload > 0 || !self.reaches(me, them) {
                 return;
             }
-            self.entities[i].facing = way;
+            if !steers {
+                self.entities[i].facing = way;
+            }
         }
         let me = &self.entities[i];
         // Those on foot can turn at the hips while they walk.
-        let on_target = match me.turret {
+        let on_target = match turret {
             Some(turret) => turret.dot(way) > Fx::from_cm(TURRET_ON_TARGET),
             None => moving && !steers || me.facing.dot(way) > Fx::from_cm(90),
         };
@@ -997,9 +1012,11 @@ impl World {
         }
         for i in 0..self.entities.len() {
             let gone = |t: &EntityId| self.entities.binary_search_by_key(t, |e| e.id).is_err();
-            if self.entities[i].target.as_ref().is_some_and(gone) {
-                self.entities[i].target = None;
-            }
+            let me = &self.entities[i];
+            let target = me.target.filter(|t| !gone(t));
+            let beside = me.beside.0.map(|arm| arm.without(gone));
+            let me = &mut self.entities[i];
+            (me.target, me.beside) = (target, Added(beside));
         }
         thinned.sort_unstable();
         thinned.dedup();
@@ -1032,6 +1049,10 @@ impl World {
                 (e.weapon, e.target, e.burst) = (weapon, None, 0);
                 (e.set_up, e.aim) = (0, Vec2::ZERO);
                 e.reload = weapon.map_or(0, |w| self.data.weapon(w).reload);
+            }
+            if let (Some(beside), None) = (kind.beside.0, e.beside.0) {
+                let reload = self.data.weapon(beside).reload;
+                e.beside = Added(Some(SideArm::new(beside, reload)));
             }
         }
     }
@@ -1123,6 +1144,29 @@ mod tests {
         assert!(left.0 == 0 || left.1 == 0, "{left:?}");
         assert_ne!(left, (0, 0));
         assert_eq!(w.entities().len(), left.0 + left.1);
+    }
+
+    #[test]
+    fn those_who_are_hard_to_frighten_go_on_longer() {
+        let frightened = |percent: i32| {
+            let data = DATA.replacen(
+                r#""suppressible": true"#,
+                &alloc::format!(r#""suppressible": true, "fright_percent": {percent}"#),
+                1,
+            );
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = World::new(data, Terrain::flat(256), 1);
+            let squad = spawn(&mut w, 0, "squad", [10_000, 10_000]);
+            spawn(&mut w, 1, "gunners", [10_000, 14_500]);
+            let mut most = 0;
+            for _ in 0..120 {
+                w.step();
+                most = most.max(unit(&w, squad).suppression);
+            }
+            most
+        };
+        let (usual, half) = (frightened(100), frightened(50));
+        assert!(half > 0 && half * 10 < usual * 7, "{half} of {usual}");
     }
 
     #[test]

@@ -148,6 +148,10 @@ struct UnitDef {
     /// The first thing that it builds is made of itself, and it is gone then.
     #[serde(default)]
     used_up: bool,
+    /// A player meets it in a match and nowhere else, so the cards of other battles
+    /// leave it out. Changes no battle.
+    #[serde(default)]
+    only_in_matches: bool,
     /// When it has dug or built what it was told to, it goes on by itself to
     /// more of that, this close to where it was sent. The same goes for
     /// mending. Units without this wait to be told.
@@ -197,10 +201,18 @@ struct UnitDef {
     /// Can be kept down by fire.
     #[serde(default)]
     suppressible: bool,
+    /// How much of the fright that fire gives others gets to it, if any does.
+    #[serde(default = "a_hundred")]
+    fright_percent: i32,
     /// Weapons with how many members carry each. The first ones are the most
     /// important: when their carriers fall, others take them over.
     #[serde(default)]
     weapons: Vec<(String, u16)>,
+    /// What each member has beside that. It fires by itself, on the move as well,
+    /// at whatever it does the most to. The turret is for this one then, and to
+    /// use the first weapon the whole body has to turn.
+    #[serde(default)]
+    side_weapon: Option<String>,
     /// Goes along with the people of this unit without being one of them.
     companion: Option<CompanionDef>,
     /// Gets better by fighting.
@@ -284,6 +296,7 @@ pub struct UnitKind {
     pub can_build: bool,
     /// Only there if it is so.
     used_up: Added<bool>,
+    pub only_in_matches: Unhashed<bool>,
     /// Zero if it does not go on to more work by itself.
     pub goes_on: Unhashed<Fx>,
     pub can_garrison: bool,
@@ -300,8 +313,11 @@ pub struct UnitKind {
     pub sees: Unhashed<i32>,
     pub uses_cover: bool,
     pub suppressible: bool,
+    pub fright_percent: Unhashed<i32>,
     /// One for each member that has one.
     pub weapons: Vec<WeaponId>,
+    /// What each of them has beside that. See `world::beside`.
+    pub beside: Added<WeaponId>,
     pub companion: Added<Companion>,
     pub learns: Unhashed<bool>,
     pub smoke: Unhashed<Option<SmokeKind>>,
@@ -330,6 +346,11 @@ impl UnitKind {
     /// How many there are of it on the map, with what goes along.
     pub fn heads(&self) -> usize {
         usize::from(self.members) + usize::from(self.companion.0.is_some())
+    }
+
+    /// Every kind of weapon that it has, the one beside the others last.
+    pub fn arms(&self) -> impl Iterator<Item = WeaponId> + Clone {
+        self.weapons.iter().copied().chain(self.beside.0)
     }
 
     /// Whether it is gone once it has begun to build something.
@@ -467,6 +488,25 @@ impl GameData {
             if carried.len() > usize::from(def.members) {
                 return Err(format!("unit data: {name}: more weapons than members"));
             }
+            let beside = def.side_weapon.map(|weapon| {
+                let id = weapons.iter().position(|w| w.name == weapon);
+                let id = id.ok_or_else(|| {
+                    format!("unit data: {name}: no side_weapon called {weapon}")
+                })?;
+                let plain = !weapons[id].melee && weapons[id].setup == 0 && !weapons[id].at_places.0;
+                if !plain || def.turret_deg_s == 0 || carried.len() < usize::from(def.members) {
+                    return Err(format!(
+                        "unit data: {name}: a side_weapon needs a turret and members who all have a weapon, and is none for close quarters, for places or to set up"
+                    ));
+                }
+                Ok(id as WeaponId)
+            });
+            let beside = Added(beside.transpose()?);
+            if !(1..=100).contains(&def.fright_percent) {
+                return Err(format!(
+                    "unit data: {name}: fright_percent must be 1 to 100"
+                ));
+            }
             let armour = Armour::new(def.armour, def.side_armour, def.back_armour);
             let armour = armour.ok_or_else(|| {
                 format!(
@@ -532,6 +572,7 @@ impl GameData {
                 digs_per_tick: Fx::from_cm(def.digs_cm_s) / Fx::from_int(TICK_RATE),
                 can_build: def.can_build,
                 used_up: Added(def.used_up.then_some(true)),
+                only_in_matches: Unhashed(def.only_in_matches || def.used_up),
                 goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
@@ -544,7 +585,9 @@ impl GameData {
                 sees: Unhashed(def.sees_cm / 100),
                 uses_cover: def.uses_cover,
                 suppressible: def.suppressible,
+                fright_percent: Unhashed(def.fright_percent),
                 weapons: carried,
+                beside,
                 learns: Unhashed(def.learns),
                 smoke: Unhashed(smoke),
                 clears: Unhashed(clears),

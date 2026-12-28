@@ -284,7 +284,7 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
     let mine = mine.filter_map(|unit| {
         let at = *leaders.get(&unit.id)?;
         let kind = world.data().unit(unit.kind);
-        let ranges = kind.weapons.iter().map(|&w| world.data().weapon(w).range);
+        let ranges = kind.arms().map(|w| world.data().weapon(w).range);
         let armed = !kind.weapons.is_empty();
         let builds = kind.can_build && (builders > 0 || !armed);
         builders -= usize::from(builds && armed);

@@ -77,13 +77,17 @@ pub fn play(data: &str, scenario: &str, options: &[&str]) -> Result<bool, String
         .collect();
     let mut people = Vec::new();
     for (side, name) in def.sides.iter_mut().zip(names) {
-        side.computer = !matches!(name, Some("nobody" | "person" | "careless"));
-        match name {
-            Some("person") => people.push(StandIn::new(side.player)),
-            Some("careless") => people.push(StandIn::careless(side.player)),
+        let (who, name) = match name.map(|name| name.split_once(':').unwrap_or((name, ""))) {
+            Some((who @ ("nobody" | "person" | "careless"), name)) => (who, name),
+            other => ("", other.map_or("", |(name, _)| name)),
+        };
+        side.computer = who.is_empty();
+        match who {
+            "person" => people.push(StandIn::new(side.player)),
+            "careless" => people.push(StandIn::careless(side.player)),
             _ => {}
         }
-        if let Some(name) = name.filter(|_| side.computer) {
+        if !name.is_empty() {
             name.clone_into(&mut side.side);
         }
     }

@@ -53,6 +53,10 @@ pub struct StructureDef {
     armour: i32,
     /// How long one builder needs for it.
     build_s: i32,
+    /// Nobody can put it up in any other battle, whatever that says. Only for the
+    /// page, as nobody builds without having been told to.
+    #[serde(default)]
+    only_in_matches: bool,
     /// How much of the fire that goes at a port is kept off whoever is behind.
     #[serde(default)]
     protection_percent: i32,
@@ -145,6 +149,7 @@ pub struct StructureKind {
     pub about: Unhashed<String>,
     /// How long one builder needs for it.
     pub build_s: Unhashed<i32>,
+    pub only_in_matches: Unhashed<bool>,
     /// Half of its width and half of its depth.
     pub half: Vec2,
     pub height_cm: i32,
@@ -244,6 +249,7 @@ impl StructureKind {
             name,
             about: Unhashed(def.about),
             build_s: Unhashed(def.build_s),
+            only_in_matches: Unhashed(def.only_in_matches),
             half,
             height_cm: def.height_cm,
             health,

@@ -3,6 +3,7 @@
 mod armed;
 mod assault;
 mod battle;
+mod beside;
 mod building;
 mod charge;
 mod clearing;
@@ -49,6 +50,7 @@ mod watch;
 mod wrecks;
 
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
+pub use beside::SideArm;
 pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use fall_back::Refuge;
@@ -168,6 +170,8 @@ pub struct Entity {
     reload: u16,
     /// Shots left before it has to reload.
     burst: u16,
+    /// Taken out while it is the one in hand.
+    pub beside: Added<SideArm>,
     /// How far its weapon is set up, if it has to be. See `guns::READY`.
     set_up: u16,
     /// The middle of the arc that it then covers. Zero when it is packed up.
@@ -1009,6 +1013,7 @@ fn new_entity(
         target: None,
         reload: 0,
         burst: 0,
+        beside: Added(None),
         set_up: 0,
         aim: Vec2::ZERO,
         berth: None,

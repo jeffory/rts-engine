@@ -11,8 +11,9 @@ use crate::weapon::{Weapon, left_of_blast};
 use alloc::vec::Vec;
 
 /// A unit does well only if it needs at most this long, in percent of what the
-/// quickest one that shoots needs. The limit lies in the widest gap near two.
-/// See `docs/decisions.md`.
+/// quickest one that shoots needs. That is one of its own side, or else of any:
+/// what a side can do about something does not change with who else there is. The
+/// limit lies in the widest gap near two. See `docs/decisions.md`.
 const QUICK_ENOUGH: i64 = 200;
 
 /// Something to shoot at, and how good every kind of unit is at it, the
@@ -112,8 +113,15 @@ fn rank(data: &GameData, body: &Body) -> Vec<Merit> {
         .collect();
     // Whoever has to get there first would make all who shoot look slow.
     let shooting = all.iter().filter(|m| m.is_shooting(data));
-    let quickest = shooting.filter_map(|m| m.ticks).min();
+    let shooting: Vec<(UnitKindId, i64)> =
+        shooting.filter_map(|m| Some((m.kind, m.ticks?))).collect();
+    let quickest_of = |is_one: &dyn Fn(UnitKindId) -> bool| {
+        let those = shooting.iter().filter(|(kind, _)| is_one(*kind));
+        those.map(|&(_, ticks)| ticks).min()
+    };
     for merit in &mut all {
+        let beside = quickest_of(&|kind| data.sides().are_together(merit.kind, kind));
+        let quickest = beside.or_else(|| quickest_of(&|_| true));
         let too_long = |quickest| {
             let ticks = merit.ticks;
             ticks.is_none_or(|ticks| ticks * 100 > quickest * QUICK_ENOUGH)
@@ -130,7 +138,7 @@ impl Merit {
     /// What armour and walls have to say about it. It does not know yet
     /// whether somebody else is much quicker.
     fn of(data: &GameData, id: UnitKindId, kind: &UnitKind, body: &Body) -> Merit {
-        let weapons = || kind.weapons.iter().map(|&w| data.weapon(w));
+        let weapons = || kind.arms().map(|w| data.weapon(w));
         let best = |side| {
             let effects = weapons().map(|w| Effect::of(w, body.armour, side));
             effects.max().unwrap_or(Effect::Nothing)
@@ -163,8 +171,8 @@ impl Merit {
     }
 
     fn is_shooting(&self, data: &GameData) -> bool {
-        let weapons = &data.unit(self.kind).weapons;
-        weapons.iter().all(|&w| !data.weapon(w).melee)
+        let mut weapons = data.unit(self.kind).arms();
+        weapons.all(|w| !data.weapon(w).melee)
     }
 }
 
@@ -285,6 +293,47 @@ mod tests {
         let alone = GameData::from_json(&alone).unwrap();
         assert_eq!(told(&alone, "sappers", "squad"), (Well, None));
         assert_eq!(told(&alone, "squad", "squad"), (Little, None));
+    }
+
+    #[test]
+    fn guns_are_measured_by_those_of_their_own_side() {
+        // Half as many, who are far better shots.
+        let team = r#""heavy_gun", 1], ["rifle", 1]]"#;
+        let sharp = DATA
+            .replacen(team, r#""heavy_gun", 1], ["laser", 1]]"#, 1)
+            .replacen(
+                r#""claws": {"#,
+                r#""laser": {
+                "range_cm": 5000, "near_percent": 100, "far_percent": 100, "reload_ms": 500,
+                "damage": 100, "penetration": 20
+            },
+            "claws": {"#,
+                1,
+            );
+        let all = GameData::from_json(&sharp).unwrap();
+        assert_eq!(told(&all, "squad", "sappers"), (Little, None));
+        let side = |name: &str, unit: &str| {
+            format!(
+                r#""{name}": {{
+                    "main": "shed", "supplies": 1, "income": 1, "most_heads": 9,
+                    "starts_with": [], "builds": {{}},
+                    "trains": {{ "shed": [{{ "unit": "{unit}", "supplies": 1, "seconds": 1 }}] }}
+                }}"#
+            )
+        };
+        let sides = [side("one", "squad"), side("other", "team")].join(",");
+        let sides = format!(r#"{{ "sides": {{ {sides} }}, "units": {{"#);
+        let apart = sharp.replacen(
+            r#"{
+    "units": {"#,
+            &sides,
+            1,
+        );
+        let apart = GameData::from_json(&apart).unwrap();
+        assert_eq!(told(&apart, "squad", "sappers"), (Well, None));
+        assert_eq!(told(&apart, "team", "sappers"), (Well, None));
+        // Nobody on their side shoots, so they are measured by everybody.
+        assert_eq!(told(&apart, "mortars", "sappers"), (Little, None));
     }
 
     #[test]

@@ -373,7 +373,12 @@ pub extern "C" fn hash() {
 
 fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
     let carried = unit.weapons.chunk_by(|a, b| a == b);
-    let carried: Vec<_> = carried.map(|some| (some[0], some.len())).collect();
+    let mut carried: Vec<_> = carried.map(|some| (some[0], some.len())).collect();
+    carried.extend(
+        unit.beside
+            .0
+            .map(|weapon| (weapon, usize::from(unit.members))),
+    );
     let armour = [Side::Front, Side::Flank, Side::Back].map(|side| unit.armour.at(side));
     json!({
         "name": unit.name,
@@ -387,7 +392,9 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "can_build": unit.can_build,
         "repairs": unit.repairs.0 > 0,
         "steers": unit.steers,
+        "movement": data.classes()[usize::from(unit.movement)].name,
         "used_up": unit.is_used_up(),
+        "only_in_matches": unit.only_in_matches.0,
         "falls_back": unit.falls_back.0,
         "answers_fire": unit.answers.0.is_some(),
         "can_garrison": unit.can_garrison,
@@ -562,6 +569,7 @@ pub extern "C" fn info() {
                     "name": s.name,
                     "about": s.about.0,
                     "may_build": session.world().may_build(id as u8),
+                    "only_in_matches": s.only_in_matches.0,
                     "build_s": s.build_s.0,
                     "grows": s.grows(),
                     "width_cm": half_width * 2,

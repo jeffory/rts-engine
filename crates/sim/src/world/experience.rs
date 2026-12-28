@@ -319,8 +319,9 @@ mod tests {
     fn in_the_game_all_that_can_be_ordered_learns_and_no_creature_does() {
         let data = GameData::from_json(SHIPPED).unwrap();
         for (_, kind) in data.selectable() {
+            let is_creature = data.classes()[usize::from(kind.movement)].name == "scuttle";
             // Nor does anybody who never fights.
-            let should = kind.charge == Fx::ZERO && !kind.weapons.is_empty();
+            let should = !is_creature && !kind.weapons.is_empty();
             assert_eq!(kind.learns.0, should, "{}", kind.name);
         }
         let levels = &data.lessons().levels;

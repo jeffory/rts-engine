@@ -6,6 +6,7 @@
 //! there are enough of them they all go for the enemy's base. Nobody digs, falls
 //! back, throws anything on an order or picks a target.
 
+mod crew;
 mod settler;
 
 use sim::TICK_RATE;
@@ -16,9 +17,13 @@ use sim::structure::{StructureId, StructureKindId};
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What it builds, as places in the list of kinds that train somebody. The next
-/// one comes once all the others are busy and there is still enough left for it.
+/// What it builds, as places in the list of kinds that train somebody, the
+/// cheapest first. The next one comes once all the others are busy and there is
+/// still enough left for it.
 const BUILDS: [usize; 5] = [0, 1, 0, 2, 0];
+/// The same for a side with no more than two such kinds. The dear one can wait, as
+/// all that is dear comes from it.
+const BUILDS_OF_TWO: [usize; 5] = [0, 0, 1, 0, 1];
 /// To the right of the base and in front of it, in metres.
 const SITES: [[i32; 2]; 5] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8]];
 /// So many go for the enemy's base together.
@@ -41,6 +46,10 @@ pub struct StandIn {
     /// Who stands at which point.
     posts: BTreeMap<UnitId, usize>,
     army: BTreeSet<UnitId>,
+    /// Of a side with few people: whether they go for the enemy's base, and where
+    /// they were sent last.
+    striking: bool,
+    heads_for: Option<Vec2>,
     /// The enemy's vehicles that it has seen and that are still about.
     vehicles: BTreeSet<UnitId>,
     built: usize,
@@ -122,6 +131,8 @@ impl StandIn {
             player,
             posts: BTreeMap::new(),
             army: BTreeSet::new(),
+            striking: false,
+            heads_for: None,
             vehicles: BTreeSet::new(),
             built: 0,
             trained: BTreeMap::new(),
@@ -160,6 +171,8 @@ impl StandIn {
             }
             if self.careless {
                 send_each(&look, &mut out);
+            } else if look.has_few_people() {
+                self.send_crew(&look, &mut out);
             } else {
                 self.send(&look, &mut out);
             }
@@ -181,9 +194,10 @@ impl StandIn {
         let data = world.data();
         let mut purse = camp.supplies();
         let kinds = side.builds().iter().copied();
-        let kinds: Vec<(StructureKindId, i32)> = kinds
+        let mut kinds: Vec<(StructureKindId, i32)> = kinds
             .filter(|&(kind, _)| !side.trained_in(kind).is_empty())
             .collect();
+        kinds.sort_by_key(|&(_, price)| price);
         let works_on = |id: StructureId| {
             let mut orders = mine.iter().flat_map(|u| &u.orders);
             orders.any(
@@ -243,7 +257,12 @@ impl StandIn {
             }
         }
 
-        let next = BUILDS.get(self.built).and_then(|&n| kinds.get(n));
+        let builds = if kinds.len() > 2 {
+            BUILDS
+        } else {
+            BUILDS_OF_TWO
+        };
+        let next = builds.get(self.built).and_then(|&n| kinds.get(n));
         let builder = mine
             .iter()
             .find(|u| data.unit(u.kind).can_build && u.orders.is_empty());
@@ -403,6 +422,11 @@ mod tests {
 
     /// The same with some units, who only defend themselves.
     fn alone_with(scenario: &str, units: &str) -> Session {
+        alone_as(scenario, units, None)
+    }
+
+    /// The same, but I have another side than the scenario says.
+    fn alone_as(scenario: &str, units: &str, mine: Option<&str>) -> Session {
         let data = crate::data_in("../../data").unwrap();
         let scenario = crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap();
         assert!(scenario.contains(NOBODY));
@@ -410,6 +434,9 @@ mod tests {
         let mut scenario = Scenario::from_json(&scenario).unwrap();
         for side in &mut scenario.skirmish.as_mut().unwrap().sides {
             side.computer = false;
+            if let Some(name) = mine.filter(|_| side.player == ME) {
+                name.clone_into(&mut side.side);
+            }
         }
         Session::new(&GameData::from_json(&data).unwrap(), scenario, None).unwrap()
     }
@@ -446,6 +473,42 @@ mod tests {
         assert!(built.contains(&"barracks") && built.len() > 1, "{built:?}");
         play(&mut s, &mut person, 600);
         assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn it_can_play_a_side_with_fewer_kinds_of_buildings() {
+        let mut s = alone_as("match-swarm", NOBODY, Some("guild"));
+        let mut person = StandIn::new(ME);
+        play(&mut s, &mut person, 420);
+        let built = built(s.world());
+        assert_eq!(built[0], "shift_house");
+        assert!(built.contains(&"conversion_yard"), "{built:?}");
+        play(&mut s, &mut person, 780);
+        assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn few_people_leave_nobody_at_a_point_and_go_together() {
+        let mut s = alone_as("match-swarm", NOBODY, Some("guild"));
+        let mut person = StandIn::new(ME);
+        play(&mut s, &mut person, 240);
+        let world = s.world();
+        let points = world.skirmish().unwrap().points().iter();
+        assert!(points.filter(|p| p.owner == Some(ME)).count() > 4);
+        let fights = |u: &&Unit| u.owner == ME && !world.data().unit(u.kind).can_build;
+        let fighters: Vec<UnitId> = world.units().iter().filter(fights).map(|u| u.id).collect();
+        let places: Vec<Vec2> = (fighters.iter())
+            .filter_map(|&id| world.entities().iter().find(|e| e.unit == id))
+            .map(|e| e.pos)
+            .collect();
+        let near = |a: &&Vec2| {
+            let with = places
+                .iter()
+                .filter(|&&b| (**a - b).length() < Fx::from_int(45));
+            with.count() * 2 > places.len()
+        };
+        assert!(places.len() > 6, "{places:?}");
+        assert!(places.iter().any(|a| near(&a)), "{places:?}");
     }
 
     #[test]

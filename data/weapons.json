@@ -165,5 +165,88 @@
     "suppression": 100,
     "moving_percent": 100,
     "melee": true
+  },
+  "bolt_gun": {
+    "range_cm": 3200,
+    "near_percent": 80,
+    "far_percent": 40,
+    "reload_ms": 2100,
+    "damage": 100,
+    "penetration": 14,
+    "suppression": 35,
+    "moving_percent": 60
+  },
+  "rivet_gun": {
+    "range_cm": 2400,
+    "near_percent": 55,
+    "far_percent": 25,
+    "reload_ms": 1100,
+    "damage": 24,
+    "penetration": 10,
+    "suppression": 20,
+    "moving_percent": 40
+  },
+  "drill": {
+    "range_cm": 200,
+    "near_percent": 65,
+    "far_percent": 65,
+    "reload_ms": 1800,
+    "damage": 100,
+    "penetration": 62,
+    "suppression": 40,
+    "moving_percent": 100,
+    "melee": true
+  },
+  "charge_launcher": {
+    "range_cm": 4500,
+    "min_range_cm": 1200,
+    "near_percent": 100,
+    "far_percent": 100,
+    "reload_ms": 6500,
+    "damage": 230,
+    "penetration": 55,
+    "suppression": 350,
+    "suppression_radius_cm": 900,
+    "setup_ms": 2500,
+    "pack_ms": 1500,
+    "blast": { "radius_cm": 560, "crater_radius_cm": 330, "crater_depth_cm": 130, "cover_percent": 35 },
+    "lob": { "shell_cm_s": 2200, "scatter_cm": 350 },
+    "at_places": true
+  },
+  "twin_gun": {
+    "range_cm": 4200,
+    "near_percent": 50,
+    "far_percent": 20,
+    "burst": 20,
+    "burst_gap_ms": 50,
+    "reload_ms": 600,
+    "damage": 16,
+    "penetration": 16,
+    "suppression": 24,
+    "suppression_radius_cm": 400,
+    "moving_percent": 60
+  },
+  "cutter": {
+    "range_cm": 480,
+    "near_percent": 95,
+    "far_percent": 95,
+    "reload_ms": 1400,
+    "damage": 160,
+    "penetration": 70,
+    "suppression": 120,
+    "moving_percent": 100,
+    "melee": true
+  },
+  "short_gun": {
+    "range_cm": 3000,
+    "near_percent": 75,
+    "far_percent": 45,
+    "reload_ms": 4500,
+    "damage": 80,
+    "penetration": 34,
+    "suppression": 160,
+    "suppression_radius_cm": 400,
+    "moving_percent": 60,
+    "blast": { "radius_cm": 280, "crater_radius_cm": 120, "crater_depth_cm": 30, "cover_percent": 80 }
   }
 }

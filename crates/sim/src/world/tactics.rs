@@ -148,7 +148,7 @@ impl World {
                 Foe::Unit(unit) => self.data.unit(self.units[usize::from(unit.0)].kind),
                 Foe::Structure(id) => return (t.at, self.gun_reach(id)),
             };
-            let ranges = kind.weapons.iter().map(|&w| self.data.weapon(w).range);
+            let ranges = kind.arms().map(|w| self.data.weapon(w).range);
             (t.at, ranges.max().unwrap_or(Fx::ZERO).max(kind.charge))
         })
     }
