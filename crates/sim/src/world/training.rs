@@ -12,6 +12,8 @@ use alloc::vec::Vec;
 /// New units step out this far in front of the walls, and this far apart.
 const BEFORE_CM: i32 = 400;
 const APART_CM: i32 = 600;
+/// If nobody can stand there, they come out no further away than this.
+const BESIDE_M: i32 = 30;
 
 /// A structure where units are trained, once anybody has asked for that.
 #[derive(Clone, Hash, Debug)]
@@ -211,7 +213,14 @@ impl World {
             .map(|s| (s.site, self.data.structure(s.kind).half))?;
         let ahead = site.facing * (half.z + Fx::from_cm(ahead));
         let at = site.at + ahead + site.facing.right() * Fx::from_cm(aside);
-        let unit = usize::from(self.spawn_unit(owner, kind, self.clamp_to_map(at)).0);
+        let at = self.clamp_to_map(at);
+        // Another structure may stand right in front of this one.
+        let grid = &self.grids[usize::from(self.grid_id(owner, kind))];
+        let shut = !grid.fits(grid.cell_at(at));
+        let open = |cell| !grid.trapped(cell);
+        let beside = shut.then(|| grid.nearest(at, BESIDE_M, open)).flatten();
+        let at = beside.map_or(at, |cell| grid.centre(cell));
+        let unit = usize::from(self.spawn_unit(owner, kind, at).0);
         for m in 0..self.units[unit].members.len() {
             let e = self.index_of(self.units[unit].members[m]);
             self.entities[e].facing = site.facing;
@@ -297,6 +306,26 @@ mod tests {
         assert!(w.unit_is_idle(w.units().last().unwrap().id));
         let theirs = main_of(&w, THEM);
         assert!(!rally(&mut w, theirs, Some([3_000, 8_000])));
+    }
+
+    #[test]
+    fn nobody_comes_out_inside_another_structure() {
+        let (mut w, shed) = with_shed();
+        place(&mut w, ME, "shed", [9_000, 8_880]);
+        assert!(rally(&mut w, shed, Some([3_000, 8_000])));
+        assert!(train(&mut w, ME, shed, "squad"));
+        run(&mut w, 102);
+        assert_eq!(count(&w, ME, "squad"), 2);
+        let new = w.units().last().unwrap().id;
+        seconds(&mut w, 40);
+        let there = Vec2::from_cm([3_000, 8_000]);
+        for e in w.entities().iter().filter(|e| e.unit == new) {
+            assert!(
+                (e.pos - there).length() < Fx::from_int(8),
+                "{:?}",
+                e.pos.to_cm()
+            );
+        }
     }
 
     #[test]

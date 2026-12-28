@@ -2321,6 +2321,8 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **Builders can be used up, and buildings can grow.** Both are traits in the data (`used_up` and `grows`). The brood carrier walks somewhere, turns into the beginning of a nest, and the nest finishes itself. Only the first of several carriers does it. If it is beaten down before that, it is gone for good. The project owner has not decided yet whether the swarm builds like that at all.
 
+**New people come out where there is room.** That is in front of the building. If another building stands there, they come out beside it, at the nearest place from which there is a way. They used to appear inside its walls and never got out again. Once the computer's Regulars had put a motor pool before the door of their barracks, up to 150 people stood in there, and the match had no end. To keep the place in front of a door free was the other idea, but a wreck can lie there as well, and a player would have to learn a rule for it.
+
 **What only a match uses is not in the hash of other battles.** The state gets a stamp of that data only in a match. All 66 scenarios that were there before were run with the old program and with the new one, on the old data, and every hash was the same.
 
 **An order's place in the list is part of the hash.** The new order first stood in the middle of `Order`, and a guard's hashes changed with it. New orders go to the end.
