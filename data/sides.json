@@ -144,26 +144,28 @@
     },
     "plan": {
       "builds": ["shift_house", "shift_house", "conversion_yard", "shift_house", "conversion_yard"],
-      "wants": { "hand_squad": 5, "driller_team": 2, "charge_thrower": 1, "hauler": 2, "roadheader": 2 },
+      "wants": { "hand_squad": 11, "driller_team": 2, "charge_thrower": 2, "hauler": 4, "roadheader": 2 },
+      "answers": [{ "unit": "driller_team", "share": 4, "to": ["heavy_vehicle", "breaker", "bunker"] }],
       "builders": 2,
+      "repairs": true,
       "saves_with": 60,
-      "takers": 3,
-      "strikes_with": 7,
-      "strikes_after_s": 200,
+      "settles_s": 125,
+      "takers": 2,
+      "hurries_at": 5,
+      "hurries_with": 5,
+      "strikes_from_s": 180,
+      "strikes_with": 6,
+      "strikes_after_s": 240,
       "columns": 2,
-      "keeps_home": 1,
+      "keeps_home": 2,
       "turns_back_percent": 30,
       "together": true,
       "calls_m": 100,
       "levels": {
         "easier": {
-          "settles_s": 300,
-          "takers": 2,
-          "strikes_with": 4,
-          "strikes_most": 5,
-          "strikes_apart_s": 120,
-          "heads_most": 55,
-          "thinks_every_s": 4
+          "strikes_from_s": 240,
+          "strikes_most": 8,
+          "heads_most": 90
         }
       }
     }

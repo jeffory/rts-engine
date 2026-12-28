@@ -326,7 +326,7 @@ impl World {
 
     /// Takes health off structures. Those that have none left fall down on
     /// whoever is inside.
-    pub(super) fn strike_structures(&mut self, harm: &[(StructureId, i32)]) {
+    pub(crate) fn strike_structures(&mut self, harm: &[(StructureId, i32)]) {
         for &(id, damage) in harm {
             if let Some(at) = self.structures.iter().position(|s| s.id == id) {
                 let before = self.structures[at].health;

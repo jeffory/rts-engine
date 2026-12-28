@@ -6,7 +6,16 @@ import { keys } from "../keys.ts";
 import { make, makeButton, press, show, write } from "../sight/dom.ts";
 import { hint, hintAt } from "../sight/key-hint.ts";
 import { label } from "../words.ts";
-import { BATTLES, type Brief, briefOn, change, NAMES, type Offer, type Tag } from "./battles.ts";
+import {
+  BATTLES,
+  type Brief,
+  briefOn,
+  change,
+  NAMES,
+  type Offer,
+  opponents,
+  type Tag,
+} from "./battles.ts";
 import { type Opponent, OpponentRow } from "./opponent.ts";
 
 export interface StartUse {
@@ -119,7 +128,8 @@ export class StartPage {
 
   /** The side that comes so many places after the one that is chosen now. */
   #next({ offers, rows }: Line, who: Row["who"], by: number): void {
-    const sides = [...(rows.find((row) => row.who === who)?.sides.keys() ?? [])];
+    const all = [...(rows.find((row) => row.who === who)?.sides.keys() ?? [])];
+    const sides = who === "own" ? all : opponents(offers, this.#chosen);
     const side = after(sides, this.#chosen[who], by);
     if (side) this.#choose(change(offers, this.#chosen, { [who]: side }));
   }
@@ -137,8 +147,12 @@ export class StartPage {
       if (chosen) line.last = this.#chosen;
       press(line.name, chosen);
       show(line.more, chosen);
+      const against = opponents(line.offers, line.last);
       for (const { who, sides } of line.rows)
-        for (const [side, button] of sides) press(button, side === line.last[who]);
+        for (const [side, button] of sides) {
+          press(button, side === line.last[who]);
+          show(button, who === "own" || against.includes(side));
+        }
       write(line.like, SIDES[line.last.own ?? ""]?.about ?? "");
       const brief = this.#briefs.get(line.last);
       write(line.about, brief?.about ?? "");

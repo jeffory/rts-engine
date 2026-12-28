@@ -2525,10 +2525,12 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 - **How large the army may be decides almost everything.** With at most 80 Regulars the careless player won 21%, with 65 about every other match, and with 55 nearly all (24 matches each). The swarm wants at most 60 creatures and sends three packs at a time. With eight at a time the careless player won 17%.
 - **A careless swarm wins slowly.** It holds most of the points, and sends its packs one by one into a base that defends itself. Three of the 48 matches were not over after an hour.
-- **The easier guild is not measured.** It has at most 55 people, by comparison with the Regulars. Nobody can choose it as the opponent yet.
+- **The easier guild is easier in other ways.** With the numbers of the Regulars the careless player won 47 of 48 matches against it, and with 80 people instead of 55 still 46. It is slow and has little, so it cannot make up for five minutes at home, and small attacks with pauses between them are wasted. So it settles as long as on "Normal", comes a minute later, sends at most eight units and wants at most 90 people. The careless player wins 59% then (96 matches), and the first attack is at their base after five minutes.
 - **The careless player used to send the engineers as well,** and so never had any barracks with the Regulars. In `sim-cli` those who build stay at home now.
 
 ### The balance of a match
+
+**Nothing about the balance is decided with fewer than 48 matches, and the same seeds are played before and after.** 24 matches said twice that a change does nothing, and 48 showed that it did. Even 48 can mislead: with one plan of the guild the stand-in won 23 of 48, and 14 of the next 48. Whoever takes the best of several plans on the same matches flatters it, so the one that is taken is played once more, on 96 seeds that none of them has seen, and those are the numbers that count. Every pairing that a changed number can touch is played: two for the plan of the Regulars, three for that of the guild.
 
 This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
 
@@ -2993,7 +2995,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **Hands have armour, and it lets a third of a rifle bullet through in front,** and at the sides as well, and all of it from behind. It was 16 in front at first, which is twice the penetration of a rifle, so the most common weapon did nothing at all to them. Slow but hard to stop does not mean that nobody can stop them. With 12, three squads of hands still win against three of riflemen in the open and lose 5%, and 40% if the others are in a trench. Machine guns now do all of their damage. For the same price, four squads of hands that attack four machine guns lose 62% of their people, and all of them if the machine guns come to them. Blades go through all of it, so these numbers only change the matches against the Regulars. *Not taken:* the same armour all around. The guild did better with it, but then riflemen could do nothing at all.
 
-**The computer's Regulars answer hands with machine guns, and go for two points at a time instead of three.** The second mattered more. In matches that were over in four minutes, their first squads had died one by one at three points, and hardly anybody was at home when the guild came. For a person with the swarm it changes little: the stand-in won 8 of 24 matches against it, and 9 before. *Not taken:* that they stay in their own half for the first minute. No match was over before 7.5 minutes then, but the stand-in won none of 16 with the guild.
+**The computer's Regulars answer hands with machine guns, and go for two points at a time instead of three.** The second mattered more. In matches that were over in four minutes, their first squads had died one by one at three points, and hardly anybody was at home when the guild came. It also made them weaker against the swarm, which was seen only after the release: the stand-in with the swarm won 33 of 48 matches against them, and 16 of the same 48 before. Since large creatures have their full width and whoever tears something down goes as a group, it is 23. *Not taken:* that they attack with eleven units instead of eight. It would have made up for that, but it is no longer needed, and the swarm is hard enough to play. *Not taken either:* that they stay in their own half for the first minute. No match was over before 7.5 minutes then, but the stand-in won none of 16 with the guild.
 
 | The stand-in with the guild, seeds from 101 on | It won before | Median | It wins now | Median |
 | --- | --- | --- | --- | --- |
@@ -3002,9 +3004,31 @@ The third side. Its people wear work frames and its machines used to dig. It has
 | It trains only hands, against the swarm | 16 of 16 | 3.6 min, 3.4 to 5.3 | 0 of 48 | nobody had won after 30 min |
 | It trains only hands, against the Regulars | 0 of 16 | 8.6 min, 7.3 to 11.2 | 0 of 16 | 9.5 min, 8.1 to 10.7 |
 
+| The plan of the computer's Regulars, the same 48 seeds each | The guild that reads the cards wins | The stand-in with the swarm wins |
+| --- | --- | --- |
+| Three points at a time, attacks with 8, before those two changes | | 16, 10.7 min |
+| Two points at a time, attacks with 8, before them | 20, 10.3 min | 33, 10.3 min |
+| **Two points at a time, attacks with 8, now** | **30, 6.7 min, none under 3.9** | **23, 10.9 min** |
+| Two points at a time, attacks with 11, now | 22, 10.7 min, none under 4.4 | 20, 12.3 min |
+
 The matches against the computer's swarm are still too short. That is not up to the guild alone: with the Regulars, the one that reads the cards won 16 of 16 against it as well.
 
+**The swarm still starts with 100 supplies, and its short matches against the guild are left open.** After two minutes the guild has spent about 1100 supplies and the swarm 490, as it starts with less and leaves the middle alone for 110 seconds. It has nine packs then, and three when the drillers reach the hive. More money helps against the guild, but too little, and it upsets the matches against the Regulars:
+
+| The swarm starts with | The guild that reads the cards against it | The stand-in with the Regulars against it | The stand-in with the swarm against the Regulars |
+| --- | --- | --- | --- |
+| 100 | 16 of 16, 3.7 min | 41 of 72 | 45 of 72 |
+| 150 | 16 of 16, 4.8 min | 28 of 48 | 32 of 48 |
+| 200 | 32 of 32, 4.5 and 5.1 min | 23 of 72 | 49 of 72 |
+| 300 | 13 of 16, 5.0 min | 4 of 24 | 19 of 24 |
+| 200, and in the middle from 60 s | 16 of 16, 4.8 min | 0 of 24 | |
+| 300, and in the middle from 60 s | 14 of 16, 5.6 min | 0 of 24 | |
+
+*Not taken either,* as they made no difference: that packs come home from 120 metres away instead of 70, that they go for two points at a time, that they stay at home for four minutes, and that they go for points in threes.
+
 **The walls are opened by people and machines that go there.** The drill and the cutter are weapons for close quarters like blades, but go through bunkers. So the guild needs no rule of its own for walls: `raze` sends them, and what is in their way is shot at from the side. The charge thrower is a mortar whose shell counts cover for only a third. The drill does half of its damage to buildings. One team opens an empty bunker in 17 seconds, and a command post in 47. With all of its damage it was 8 and 23, and two teams had a command post down in 11.
+
+**The card of the hauler is too modest, and that is left open.** It calls the hauler weak against all soldiers and scout cars, but two of them beat three squads of riflemen for the same price without a loss. Guns that hit more often (70% close by instead of 50%, and 30% far away instead of 20%) would make the card say "Strong", and no other word on any card would change. *Not taken:* whoever reads the cards then brings haulers against the Regulars. While those attacked with eleven units, that won 31 of 96 matches instead of 49 of the same 96. While they attacked with eight, it was 18 instead of 20 of 48, so this can be looked at again. *Not taken either,* as they gave nobody a reason to bring them: a drill that strikes half as often and twice as hard, and more armour at the back of the roadheader.
 
 **The guild has no trenches, bunkers or launchers.** Its riggers put up sandbags, wire and mines, and that is all. Digging would be one word in the data, but whoever digs in is like the Regulars again.
 
@@ -3045,6 +3069,42 @@ The matches against the computer's swarm are still too short. That is not up to 
 **One field, and the sides are chosen when the match starts.** A name such as `match-swarm:guild,regulars` is the scenario file with other sides in it. The simulation gets the finished text, as from any file, so a replay needs nothing else. *Not taken:* a file for each pairing. There are six by now, and all but two lines would be the same.
 
 **Nobody fights their own side.** Two swarms may have 460 heads together, and the page is made for 400. Two guilds would be possible, but then only the colour would tell the two apart, and the start screen would have to say why the swarm cannot do it. Whoever chooses the side of the other gives them their own.
+
+### The computer plays the mining guild
+
+**Its plan is data like the others.** It takes the points on its own side, goes for more after 125 seconds, and its first attack can be at the base of the Regulars after four minutes. Half of its people are hands. It trains more drillers once it has seen a tank, a breaker or a bunker.
+
+**Its riggers repair** (`repairs` in the plan). Whoever can build and has nothing to do goes to the nearest building that is damaged, as long as no enemy is at any of them. The other two sides do not do it, so they play as before.
+
+**Whoever wins against a stand-in for a person is not yet an opponent.** The first plan looked right: the stand-in won 49 of 96 matches with the Regulars and 63 of 96 with the swarm. But the careless player, who sends every unit off alone as soon as it is there, won 48 of 48 with the Regulars and 39 of 48 with the swarm. The stand-in only goes for its four nearest points. The careless one takes six or seven, while the guild still settled at home. From now on each plan is measured against both, and the careless player has to win less often than the stand-in.
+
+**Once its enemies hold five points, it settles no longer, and five units go for a point together** (`hurries_at` and `hurries_with`). Everybody can see on the map who holds a point, so it knows nothing that a player would not know. The stand-in never holds more than four, and its matches stay as they were.
+
+These were played before large creatures had their full width and before groups waited for each other, and it settled for 110 seconds:
+
+| Who wins against the computer's guild, the same 48 seeds | Stand-in, Regulars | Careless, Regulars | Stand-in, swarm | Careless, swarm |
+| --- | --- | --- | --- | --- |
+| It settles, whatever happens | 29 | 48 | 29 | 39 |
+| From five points on, three go together | 29 | 7 | 29 | 46 |
+| **From five points on, five go together** | **29** | **22** | | 37 |
+| The same, and only those within 50 m come home to help | 27 | 33 | 34 | 48 |
+| The same as in bold, and from the beginning nobody goes for a point alone | 19 | 22 | 43 | 30 |
+
+**How long it settles decides how strong it is.** With groups that wait for each other, the plan in bold was too hard for the stand-in, and no harder for the careless player. If it settles for longer, the stand-in wins much more often. The careless one does not. A third of them hold five points after two minutes and three quarters after three, and then the guild comes for them anyway. The stand-in never held five in any of 96 matches.
+
+| Who wins against the computer's guild with the Regulars, 96 matches each | Stand-in | Careless |
+| --- | --- | --- |
+| It settles for 110 s | 39% | 40% |
+| The same, with six hands to a driller instead of 5.5 | 34% | 48% |
+| It settles for 150 s | 83% | 27% |
+| It settles for 125 s | 62% | 34% |
+| **It settles for 125 s, on seeds that none of these had seen** | **60%, 11.3 min** | **36%, 8.1 min** |
+| Easier, chosen on the same seeds as the first four | | 53% |
+| **Easier, on the new seeds** | 92%, 8.6 min | **59%, 8.6 min** |
+
+**Open: machines arrive without their people.** In a match that was watched on the page, a roadheader stood beside the barracks before any hands were near it. In twelve matches of the stand-in the guild came to the base 14 times. Eight times a driller or a roadheader was there 12 to 56 metres before the first hands, and three times no hands were within 130 metres of the base. So they are shot at alone. Nothing is changed for now, as it would move all of the numbers above. It is to be looked at when the guild has its other machines.
+
+**The computer's guild is not offered to the swarm.** No plan held against both players there. For the same price packs beat each unit of the guild and each mix that was tried. Two squads of hands beat two packs without a loss, but one squad alone dies. So the guild loses its first squad at a point after about a minute, and has two thirds of the money of the swarm after two. If nobody goes alone, it is too slow, and the stand-in wins nearly always. What is missing is somebody who stops many small creatures. The guild may get that with its other machines. *Not taken:* offering it all the same, as an opponent that somebody careless beats three times in four teaches nobody anything.
 
 ### The buildings of the mining guild
 

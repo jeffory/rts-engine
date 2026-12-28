@@ -184,9 +184,17 @@ impl<'a> Now<'a> {
         })
     }
 
-    /// It has been long enough since the beginning to attack somebody.
+    /// It has been long enough since the beginning to attack somebody, or its
+    /// enemies leave it no time.
     fn is_settled(&self) -> bool {
-        self.world.tick() >= self.numbers.settles_s * crate::TICK_RATE as u32
+        self.world.tick() >= self.numbers.settles_s * crate::TICK_RATE as u32 || self.hurries()
+    }
+
+    /// Everybody can see on the map who holds a point.
+    fn hurries(&self) -> bool {
+        let theirs = |p: &&Point| p.owner.is_some_and(|owner| owner != self.me);
+        let most = self.numbers.hurries_at;
+        most > 0 && self.points().iter().filter(theirs).count() >= most
     }
 
     /// How many people it can have, or wants if that is less.
@@ -371,6 +379,7 @@ impl Commander {
             build(&mut now);
             train(&mut now);
         }
+        repair(&mut now);
         now.out
     }
 
@@ -530,7 +539,10 @@ impl Commander {
             free.sort_by_key(|u| ((u.at - at).length(), u.id));
             // They go together, or they would fall one after the other.
             let least = if self.is_guarded(now, at) { GUARDED } else { 0 };
-            let needed = 1 + self.setbacks[p].max(least);
+            let mut needed = 1 + self.setbacks[p].max(least);
+            if now.hurries() {
+                needed = needed.max(now.numbers.hurries_with);
+            }
             let Some(first) = free.iter().position(|u| u.takes) else {
                 return;
             };
@@ -788,6 +800,38 @@ fn build(now: &mut Now) {
         towards_cm: now.target.at.to_cm(),
         queue: false,
     });
+}
+
+/// Whoever has nothing to build goes to the nearest building that is damaged.
+fn repair(now: &mut Now) {
+    if !now.numbers.repairs || now.alarmed {
+        return;
+    }
+    let data = now.world.data();
+    let hurt = |s: &&Structure| s.finished && s.health < data.structure(s.kind).health;
+    let mut hurt: Vec<&Structure> = now.mine().filter(hurt).collect();
+    let sent = |id: UnitId| {
+        now.out.iter().any(|action| match action {
+            Action::Build { units, .. } | Action::ResumeBuilding { units, .. } => {
+                units.contains(&id)
+            }
+            _ => false,
+        })
+    };
+    let can = |u: &&Own| u.builds && u.idle && !data.unit(u.kind).is_used_up();
+    let mut orders = Vec::new();
+    for unit in now.own.iter().filter(can).filter(|u| !sent(u.id)) {
+        let far = |s: &Structure| ((s.site.at - unit.at).length(), s.id);
+        let Some(k) = (0..hurt.len()).min_by_key(|&k| far(hurt[k])) else {
+            break;
+        };
+        orders.push(Action::ResumeBuilding {
+            units: Vec::from([unit.id]),
+            structure: hurt.swap_remove(k).id,
+            queue: false,
+        });
+    }
+    now.out.append(&mut orders);
 }
 
 /// The first of its list that it does not have, or that it has too few of.
@@ -1171,6 +1215,39 @@ mod tests {
     }
 
     #[test]
+    fn it_hurries_once_its_enemies_hold_many_points() {
+        // To whom of its own half and of the middle it sends how many.
+        let parties = |hurries_at: usize| {
+            let to = format!(
+                r#""strikes_after_s": 20, "settles_s": 60, "takers": 2,
+                "hurries_at": {hurries_at}, "hurries_with": 3"#
+            );
+            let data = data_where(r#""strikes_after_s": 20, "takers": 2"#, &to);
+            let mut scenario = scenario();
+            scenario.skirmish.as_mut().unwrap().points[0].at_cm = [3_000, 4_500];
+            let mut w = scenario.build(&data, 1).unwrap();
+            crate::testing::battle::spawn(&mut w, 0, "squad", [9_800, 6_400]);
+            seconds(&mut w, 15);
+            let held = w.skirmish().unwrap().points().iter();
+            assert_eq!(held.filter(|p| p.owner == Some(ME)).count(), 1);
+            for x in [2_000, 3_000, 4_000, 5_000, 6_000, 7_000, 8_000] {
+                crate::testing::battle::spawn(&mut w, 1, "beasts", [x, 3_000]);
+            }
+            let orders = commander(THEM).orders(&w);
+            [[3_000, 4_500], [9_800, 6_400]].map(|at| {
+                let sent = orders.iter().map(|action| match action {
+                    Action::Move { units, to_cm, .. } if *to_cm == at => units.len(),
+                    _ => 0,
+                });
+                sent.sum::<usize>()
+            })
+        };
+        assert_eq!(parties(0), [1, 0]);
+        assert_eq!(parties(2), [1, 0]);
+        assert_eq!(parties(1), [3, 3]);
+    }
+
+    #[test]
     fn it_can_take_points_everywhere_before_it_attacks_a_base() {
         let from = r#""strikes_after_s": 20, "takers": 2"#;
         let to = r#""strikes_after_s": 20, "strikes_from_s": 60, "takers": 2"#;
@@ -1277,6 +1354,52 @@ mod tests {
             wrong.contains("harder") && wrong.contains("pack"),
             "{wrong}"
         );
+    }
+
+    #[test]
+    fn whoever_builds_repairs_if_the_plan_says_so_and_no_enemy_is_there() {
+        let missing_after = |plan: &str, enemy: Option<[i32; 2]>| {
+            let data = data_where(r#""strikes_after_s": 60"#, plan);
+            let mut w = scenario().build(&data, 1).unwrap();
+            let base = w.structures().iter().find(|s| s.owner == ME).unwrap();
+            let (id, whole) = (base.id, base.health);
+            w.strike_structures(&[(id, 60)]);
+            if let Some(at) = enemy {
+                let tank = w.data().find_unit("tank").unwrap();
+                w.spawn_unit(THEM, tank, Vec2::from_cm(at));
+            }
+            let mut me = commander(ME);
+            let mut sent = 0;
+            for _ in 0..90 {
+                for action in me.orders(&w) {
+                    // Nobody trains or fights here.
+                    let works = match &action {
+                        Action::ResumeBuilding { structure, .. } => {
+                            sent += usize::from(*structure == id);
+                            true
+                        }
+                        Action::Build { .. } => true,
+                        _ => false,
+                    };
+                    if works {
+                        w.apply(ME, &action);
+                    }
+                }
+                seconds(&mut w, 1);
+            }
+            let left = w.structures().iter().find(|s| s.id == id);
+            let left = left.map(|s| s.health);
+            (sent, left.map(|left| whole - left))
+        };
+        let (never, always) = (
+            r#""strikes_after_s": 60"#,
+            r#""strikes_after_s": 60, "repairs": true"#,
+        );
+        assert_eq!(missing_after(never, None), (0, Some(Fx::from_int(60))));
+        let (sent, missing) = missing_after(always, None);
+        assert!(sent > 0);
+        assert_eq!(missing, Some(Fx::ZERO));
+        assert_eq!(missing_after(always, Some([6_400, 9_500])).0, 0);
     }
 
     #[test]

@@ -50,15 +50,18 @@ const FILES: Readonly<Record<string, string>> = {
   "regulars,swarm": "match-swarm",
   "swarm,regulars": "match-regulars",
 };
-/** Those that the computer can play so far. */
-const OPPONENTS: readonly string[] = ["regulars", "swarm"];
+/** Whoever can be chosen, those that came first in front. */
+const ALL: readonly string[] = ["regulars", "swarm", "guild"];
+
+/** The computer's guild is overrun by packs that come one by one. */
+const NOT_YET: readonly string[] = ["swarm,guild"];
 
 /**
- * Everybody against everybody else, those that came first in front. Nobody fights
- * their own side, as only the colour would tell the two apart.
+ * Everybody against everybody else. Nobody fights their own side, as only the
+ * colour would tell the two apart.
  */
-const MATCHES: readonly Offer[] = ["regulars", "swarm", "guild"].flatMap((own) =>
-  OPPONENTS.filter((other) => other !== own).map((against) => {
+const MATCHES: readonly Offer[] = ALL.flatMap((own) =>
+  ALL.filter((other) => other !== own && !NOT_YET.includes(`${own},${other}`)).map((against) => {
     const sides = `${own},${against}`;
     const main = label(SIDES[own]?.main ?? "", 1).toLowerCase();
     const base = { name: `Your ${main}`, more: "if it falls, you have lost" };
@@ -116,6 +119,12 @@ export function change(
   }
   const same = offers.filter((offer) => offer.own === next.own);
   return same.find((offer) => offer.against === next.against) ?? same[0];
+}
+
+/** Whom the player can choose against them, those included for whom they change sides. */
+export function opponents(offers: readonly Offer[], now: Offer): string[] {
+  const all = [...new Set(offers.flatMap(({ own }) => own ?? []))];
+  return all.filter((against) => change(offers, now, { against })?.against === against);
 }
 
 const TICKS_PER_SECOND = 20;

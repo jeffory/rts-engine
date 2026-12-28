@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { SIDES, scenarioNames, scenarioText } from "../content.ts";
 import { partsOf } from "../match/between.ts";
-import { BATTLES, briefOn, called, change, NAMES } from "./battles.ts";
+import { BATTLES, briefOn, called, change, NAMES, opponents } from "./battles.ts";
 
 describe("the battles on the start screen", () => {
   test("are those that are meant to be played, and all exist", () => {
@@ -20,11 +20,16 @@ describe("the battles on the start screen", () => {
     const sides = NAMES.map((offers) =>
       offers.map(({ own, against }) => own && `${own},${against}`),
     );
-    const matches = ["regulars,swarm", "swarm,regulars", "guild,regulars", "guild,swarm"];
+    const matches = [
+      ...["regulars,swarm", "regulars,guild", "swarm,regulars"],
+      ...["guild,regulars", "guild,swarm"],
+    ];
     expect(sides).toEqual([[undefined], [undefined], matches, [undefined]]);
     expect(NAMES.flat()).toEqual(BATTLES);
-    // Everybody can be played.
-    expect(new Set(NAMES[2]?.map(({ own }) => own))).toEqual(new Set(Object.keys(SIDES)));
+    // Everybody can be played, and by the computer too.
+    const everybody = new Set(Object.keys(SIDES));
+    expect(new Set(NAMES[2]?.map(({ own }) => own))).toEqual(everybody);
+    expect(new Set(NAMES[2]?.map(({ against }) => against))).toEqual(everybody);
     const names = NAMES.map((offers) => new Set(offers.map(({ name }) => name)));
     expect(names.map(({ size }) => size)).toEqual([1, 1, 1, 1]);
   });
@@ -49,6 +54,13 @@ describe("the battles on the start screen", () => {
     expect(change(offers, pair("guild", "swarm"), { against: "regulars" })).toBe(
       pair("guild", "regulars"),
     );
+    // The computer's guild only meets the Regulars.
+    const guild = pair("regulars", "guild");
+    expect(change(offers, guild, { own: "swarm" })).toBe(pair("swarm", "regulars"));
+    expect(opponents(offers, first)).toEqual(["regulars", "swarm", "guild"]);
+    expect(opponents(offers, pair("swarm", "regulars"))).toEqual(["regulars", "swarm"]);
+    expect(opponents(offers, pair("guild", "regulars"))).toEqual(["regulars", "swarm", "guild"]);
+    expect(opponents(offers, pair("guild", "swarm"))).toEqual(["regulars", "swarm"]);
     // Whoever takes the side of the other gives them their own.
     expect(change(offers, first, { own: "swarm" })).toBe(pair("swarm", "regulars"));
     expect(change(offers, first, { against: "regulars" })).toBe(pair("swarm", "regulars"));
@@ -84,16 +96,19 @@ describe("the battles on the start screen", () => {
 
   test("say what comes, as the scenario has it", async () => {
     const all = await Promise.all(BATTLES.map(briefOn));
-    const [gap, take, match, other] = all;
+    const [gap, take] = all;
     const sandbox = all.at(-1);
     expect(gap?.about).toContain("Hold the post");
     expect(gap?.facts).toBe("8 waves in 10 minutes. The first comes after 100 seconds");
     expect(take?.about).toContain("Take the post");
     expect(take?.facts).toBe("4 units on your side");
-    expect(match?.about).toContain("tear down the hive");
-    expect(match?.facts).toMatch(/^7 points to take/);
-    expect(other?.about).toContain("tear down the command post");
-    expect(other?.facts).toBe(match?.facts);
+    const theirs = { regulars: "command post", swarm: "hive", guild: "headquarters" };
+    BATTLES.forEach(({ against }, i) => {
+      if (!against) return;
+      const main = theirs[against as keyof typeof theirs];
+      expect(all[i]?.about).toContain(`tear down the ${main}`);
+      expect(all[i]?.facts).toMatch(/^7 points to take/);
+    });
     expect(sandbox?.about).toContain("Nothing to hold");
     expect(sandbox?.facts).toBe("8 units on your side");
   });

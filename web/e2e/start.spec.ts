@@ -158,7 +158,7 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await waiting(page);
   await expect(chosen(page)).toHaveText("Skirmish");
   await expect(page.locator(".start")).toContainText("tear down the command post");
-  await expect(page.locator(".tag", { hasText: "Your hive" })).toBeVisible();
+  await expect(page.locator(".tag:visible", { hasText: "Your hive" })).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("swarm.png") });
   // The third side can meet both others.
@@ -174,8 +174,13 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await waiting(page);
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("guild.png") });
+  // The computer's guild is there for the Regulars only.
+  const others = row("Against").getByRole("button");
+  await expect(others).toHaveText(["Regulars", "Swarm"]);
   await page.keyboard.press("ArrowLeft");
   await expect(as).toHaveText("Swarm");
+  await expect(against).toHaveText("Regulars");
+  await expect(others).toHaveText(["Regulars", "Swarm"]);
   await page.keyboard.press("ArrowDown");
   await expect(chosen(page)).toHaveText("Sandbox");
   await waiting(page);
@@ -186,6 +191,14 @@ test("another battle can be chosen with the arrow keys or the mouse", async ({ p
   await page.keyboard.press("ArrowUp");
   await expect(as).toHaveText("Swarm");
   await row("You play").getByRole("button", { name: "Regulars" }).click();
+  await expect(against).toHaveText("Swarm");
+  await expect(others).toHaveText(["Regulars", "Swarm", "Guild"]);
+  await row("Against").getByRole("button", { name: "Guild" }).click();
+  await expect(page.locator(".start")).toContainText("tear down the headquarters");
+  await waiting(page);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath("against-guild.png") });
+  await row("Against").getByRole("button", { name: "Swarm" }).click();
   await expect(page.locator(".start")).toContainText("tear down the hive");
   await page.getByRole("button", { name: "Hold the gap" }).click();
   await expect(chosen(page)).toHaveText("Hold the gap");

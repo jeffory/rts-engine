@@ -24,6 +24,8 @@ pub struct PlanDef {
     pub outposts: bool,
     /// How many units that can build it keeps while there is something to build.
     pub builders: usize,
+    /// Those who can build repair its buildings while no enemy is at one of them.
+    pub repairs: bool,
     /// From so many fighting heads on it puts the next building first. Before
     /// that it trains whom it can, and builds with what is left.
     pub saves_with: usize,
@@ -32,6 +34,11 @@ pub struct PlanDef {
     pub settles_s: u32,
     /// How many points it goes for at once.
     pub takers: usize,
+    /// Once its enemies hold so many points, it settles no longer. With 0 it
+    /// never minds.
+    pub hurries_at: usize,
+    /// So many units then go for a point together.
+    pub hurries_with: usize,
     /// It attacks with so many units, or with whoever is there after some time.
     pub strikes_with: usize,
     pub strikes_after_s: u32,
@@ -105,9 +112,12 @@ impl Default for PlanDef {
             answers: Vec::new(),
             outposts: false,
             builders: 1,
+            repairs: false,
             saves_with: 20,
             settles_s: 0,
             takers: 2,
+            hurries_at: 0,
+            hurries_with: 1,
             strikes_with: 6,
             strikes_after_s: 180,
             strikes_from_s: 0,
