@@ -16,7 +16,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Bump this when the layout changes. `web/src/sim/snapshot.ts` checks it.
-pub const SNAPSHOT_VERSION: i32 = 27;
+pub const SNAPSHOT_VERSION: i32 = 28;
 /// Version, tick, entity count, a number that is another one whenever something
 /// about a trench plan or a mine has changed, event count, the same for structures, the
 /// number of marks, and how many units have learned something | the number of words

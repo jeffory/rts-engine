@@ -2,7 +2,7 @@
 
 import { decodeLedger, type Ledger } from "./ledger.ts";
 
-export const SNAPSHOT_VERSION = 27;
+export const SNAPSHOT_VERSION = 28;
 export const HEADER_WORDS = 8;
 export const COLUMNS = 8;
 export const EVENT_WORDS = 8;

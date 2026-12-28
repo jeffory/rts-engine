@@ -2,13 +2,16 @@ import { describe, expect, test } from "vitest";
 import type { Ledger } from "../sim/ledger.ts";
 import type { Match } from "../sim/module.ts";
 import {
+  armyIsFull,
   coursesOf,
   describePoint,
+  headsOf,
   pointsOf,
   priceOf,
   type Stand,
   schoolOf,
   secondsUntil,
+  shortOf,
   standOf,
   tasksOf,
   waitFor,
@@ -40,6 +43,7 @@ const match: Match = {
 };
 const ledger: Ledger = {
   supplies: 80,
+  spent: 300,
   income: 120,
   heads: 60,
   coming: 8,
@@ -101,6 +105,13 @@ describe("prices", () => {
     expect(waitFor(210, { ...ledger, income: 0 })).toBe("too expensive");
   });
 
+  test("say how much is missing to whoever wants something all the same", () => {
+    expect(shortOf(215, ledger)).toBe("135 short, in 1:08");
+    expect(shortOf(1500, ledger)).toBe("1,420 short, in 11:50");
+    expect(shortOf(215, { ...ledger, income: 0 })).toBe("135 short");
+    expect(shortOf(80, ledger)).toBe("");
+  });
+
   test("are those of our own side", () => {
     expect(priceOf(stand, 7)).toBe(120);
     expect(priceOf(stand, 8)).toBeUndefined();
@@ -109,6 +120,25 @@ describe("prices", () => {
     expect(schoolOf(stand, 31)?.done).toBe(5);
     expect(schoolOf(stand, 32)).toBeUndefined();
   });
+});
+
+test("the army is full once nobody fits in any more", () => {
+  const kinds = [{ members: 8, companion: null }];
+  expect(headsOf(kinds[0])).toBe(8);
+  expect(headsOf({ members: 2, companion: 5 }), "a drone counts as well").toBe(3);
+  const full = (heads: number, count = 1) => {
+    const units = [{ ...rifles, count }];
+    const ours = { ...stand.ours, trains: [{ structure: 7, units }] };
+    return armyIsFull({ ...stand, ours, ledger: { ...ledger, heads } }, kinds);
+  };
+  expect(full(84), "with the 8 that are coming").toBe(false);
+  expect(full(85)).toBe(true);
+  expect(full(77, 2)).toBe(true);
+  expect(armyIsFull({ ...stand, ours: { ...stand.ours, trains: [] } }, kinds)).toBe(false);
+  const over = { ...ledger, heads: 100, coming: 0 };
+  expect(armyIsFull({ ...stand, ours: { ...stand.ours, trains: [] }, ledger: over }, [])).toBe(
+    true,
+  );
 });
 
 test("nobody is trained without supplies, a place in the queue, or room for more people", () => {

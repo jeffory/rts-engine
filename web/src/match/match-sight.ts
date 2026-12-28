@@ -47,9 +47,12 @@ export class MatchSight {
       idle: () => player.selection.size === 0,
       order: (action) => player.order(action),
       refused: () => player.refused(),
+      tooDear: (price) => this.#purse.tooDear(price),
+      noRoom: () => this.#purse.noRoom(),
       centre: ({ x, z }) => view.rig.glide(x, z),
     });
     player.quarters = this.quarters;
+    player.tooDear = (price) => this.#purse.tooDear(price);
     page.prepend(this.#names.element);
     page.append(this.#purse.element);
   }
@@ -57,6 +60,7 @@ export class MatchSight {
   /** For a new battle. */
   clear(): void {
     this.#news.clear();
+    this.#purse.clear();
     this.#seen = [];
     this.quarters.choose();
   }
@@ -85,7 +89,8 @@ export class MatchSight {
     this.points = stand ? pointsOf(stand, PLAYER) : [];
     player.stand = stand;
     view.moving.tasks = stand ? tasksOf(stand, all) : new Map();
-    this.#purse.update(stand, sim.info ? ownKinds(sim.info) : []);
+    const { info } = sim;
+    this.#purse.update(stand, info?.unit_kinds ?? [], info ? ownKinds(info) : []);
     this.#names.show(this.points);
     this.quarters.update(stand, sim.info, all);
     // Other battles have nothing to choose.

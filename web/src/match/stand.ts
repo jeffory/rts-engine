@@ -2,9 +2,9 @@
 
 import type { Task } from "../render/building-work.ts";
 import type { Ledger, PointState, School } from "../sim/ledger.ts";
-import type { BattleInfo, Course, Match, MatchSide } from "../sim/module.ts";
+import type { BattleInfo, Course, Match, MatchSide, UnitKind } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
-import { clock } from "../words.ts";
+import { amount, clock } from "../words.ts";
 
 export interface Stand {
   match: Match;
@@ -84,6 +84,14 @@ export function waitFor(price: number, ledger: Ledger): string {
   return Number.isFinite(seconds) ? `in ${clock(seconds)}` : "too expensive";
 }
 
+/** "135 short, in 0:45", or nothing if there is enough. */
+export function shortOf(price: number, ledger: Ledger): string {
+  const seconds = secondsUntil(price, ledger);
+  if (seconds === 0) return "";
+  const missing = `${amount(price - ledger.supplies)} short`;
+  return Number.isFinite(seconds) ? `${missing}, in ${clock(seconds)}` : missing;
+}
+
 export const priceOf = ({ ours }: Stand, structure: number): number | undefined =>
   ours.builds.find((offer) => offer.structure === structure)?.supplies;
 
@@ -108,6 +116,21 @@ export function tasksOf(
 /** What a building trains now, and where it sends them. */
 export const schoolOf = ({ ledger }: Stand, id: number): School | undefined =>
   ledger.schools.find(({ structure }) => structure === id);
+
+/** How many places in the army one of them takes. The ammunition drone counts as well. */
+export const headsOf = (kind: Pick<UnitKind, "members" | "companion"> | undefined): number =>
+  (kind?.members ?? 1) + (kind?.companion == null ? 0 : 1);
+
+/** Whether not even the smallest that this side trains has a place any more. */
+export function armyIsFull(
+  { ours, ledger }: Stand,
+  kinds: readonly Pick<UnitKind, "members" | "companion">[],
+): boolean {
+  const all = ours.trains.flatMap(({ units }) => units);
+  const smallest = Math.min(...all.map(({ unit, count }) => headsOf(kinds[unit]) * count));
+  const room = ledger.mostHeads - ledger.heads - ledger.coming;
+  return room < (all.length > 0 ? smallest : 1);
+}
 
 /** Why somebody cannot be trained at the moment. Empty if they can. */
 export function whyNoTraining(

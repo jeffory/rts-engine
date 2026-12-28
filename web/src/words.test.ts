@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Obstacle } from "./sim/obstacle.ts";
 import {
+  amount,
   another,
   clock,
   count,
@@ -76,4 +77,8 @@ test("single units are counted by their kind", () => {
 
 test("times are written as minutes and seconds", () => {
   expect([0, 9, 75, 600].map(clock)).toEqual(["0:00", "0:09", "1:15", "10:00"]);
+});
+
+test("large sums are easy to read", () => {
+  expect([0, 340, 1240, 12000].map(amount)).toEqual(["0", "340", "1,240", "12,000"]);
 });

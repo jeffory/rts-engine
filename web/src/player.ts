@@ -167,6 +167,8 @@ export class Player {
   ordered: (action: Action) => void = () => {};
   /** Told when the player asks for something that cannot be done. */
   refused: () => void = () => {};
+  /** Told as well if that is because of the price. */
+  tooDear: (price: number) => void = () => {};
   /** Told when Escape is pressed and there is nothing to put away. */
   nothingLeft: () => void = () => {};
   readonly trenches: Trenches;
@@ -195,7 +197,7 @@ export class Player {
     },
     // Without a choice there is no row to choose from.
     () => (this.#only ? undefined : (this.structures.placed ?? this.trenches.placed)),
-    () => this.refused(),
+    (kind) => this.#refuse(kind),
   );
   readonly #bench = new Bench(
     {
@@ -278,7 +280,7 @@ export class Player {
         // With Shift there may be another one, but only as long as somebody is left for it.
         if (--this.#settlers <= 0) this.structures.tool.stop();
       },
-      () => this.refused(),
+      () => this.#refuse(this.structures.placed ?? ""),
       (kind) => this.#wait(kind) === "",
     );
     this.fire = new FireTool(surface, {
@@ -654,7 +656,7 @@ export class Player {
     if (!this.#canBuild()) this.refused();
     else if (!only) {
       if (!active) this.#menu.start();
-    } else if (only.wait) this.refused();
+    } else if (only.wait) this.#refuse(only.kind);
     else if (!placing) {
       const others = this.#acting(({ can_build, used_up }) => can_build && !used_up).size;
       const units = [...this.#acting(({ used_up }) => used_up)];
@@ -675,10 +677,21 @@ export class Player {
     return { kind, price: priceOf(this.stand, at) ?? 0, wait: this.#wait(kind) };
   }
 
+  /** What a building costs in this match. */
+  #priceOf(kind: string): number | undefined {
+    const at = this.#sim.info?.structures.findIndex(({ name }) => name === kind) ?? -1;
+    return this.stand && priceOf(this.stand, at);
+  }
+
+  /** For a building that nobody can put up now. */
+  #refuse(kind: string): void {
+    this.refused();
+    if (this.#wait(kind)) this.tooDear(this.#priceOf(kind) ?? 0);
+  }
+
   /** For how long a building is too expensive, in words. Empty if it is not. */
   #wait(kind: string): string {
-    const at = this.#sim.info?.structures.findIndex(({ name }) => name === kind) ?? -1;
-    const price = this.stand && priceOf(this.stand, at);
+    const price = this.#priceOf(kind);
     return this.stand && price !== undefined ? waitFor(price, this.stand.ledger) : "";
   }
 

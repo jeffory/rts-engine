@@ -1,47 +1,112 @@
-/* What only a match has. It uses the look of the sight, and is meant to be replaced as a whole. */
+/* What only a match has, in the look of the sight. */
 
 /* biome-ignore-all lint/style/noDescendingSpecificity: it compares parts of the page that share no elements */
 
 /* Supplies and people, on top of the map */
 #purse {
   position: absolute;
+  z-index: 0;
   right: 1.3rem;
-  bottom: calc(var(--map) + 2.3rem);
-  display: grid;
-  grid-template-columns: auto auto 1fr;
-  gap: 0 0.55rem;
-  align-items: center;
+  bottom: calc(var(--map) + 1.6rem);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
   width: var(--map);
-  padding: 0.45rem 0.7rem;
+  padding: 0.55rem 0.6rem 0.5rem;
   background: rgb(var(--glass) / 0.8);
+  box-shadow: 0 0 2.5rem 0.6rem rgb(var(--glass) / 0.55);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 #purse > .icon {
-  grid-row: span 2;
-  height: 1.9rem;
+  flex: none;
+  height: 2.1rem;
 }
 #purse .supplies {
-  font-size: 1.75rem;
-  line-height: 1;
+  font:
+    700 2.4rem / 0.9 "D-DIN Condensed",
+    sans-serif;
 }
 #purse .income {
-  grid-column: 2 / 4;
   font-size: 0.95rem;
 }
-#purse .people {
-  justify-self: end;
+/* What comes in rises into the sum, and what is spent falls out of it. */
+#purse .sum {
+  position: relative;
+  width: fit-content;
+}
+#purse .change {
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  bottom: 0.35rem;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+#purse .change.out {
+  animation: falls 2.2s ease-in both;
+}
+#purse .change.in {
+  animation: rises 2.2s ease-out both;
+}
+@keyframes falls {
+  0%,
+  45% {
+    opacity: 1;
+    translate: 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 1.1rem;
+  }
+}
+@keyframes rises {
+  from {
+    opacity: 0;
+    translate: 0 1.1rem;
+  }
+  25%,
+  60% {
+    opacity: 1;
+    translate: 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -0.4rem;
+  }
+}
+#purse .income :is(.more, .less) {
+  animation: noticed 1.8s ease-out;
+}
+#purse .income .less {
+  --line: var(--red);
+}
+@keyframes noticed {
+  0%,
+  50% {
+    color: var(--ink);
+    background: var(--line);
+    text-shadow: none;
+    box-shadow: 0 0 0 0.2rem var(--line);
+  }
+}
+#purse .army {
+  margin-left: auto;
 }
 #purse .heads {
   display: flex;
   align-items: center;
 }
 #purse .heads .icon {
-  height: 1.1rem;
-  margin-right: 0.3rem;
+  height: 1.35rem;
+  margin-right: 0.35rem;
+}
+#purse .heads b {
+  font-size: 1.25rem;
 }
 #purse .share {
-  height: 3px;
-  margin-top: 0.15rem;
-  background: rgb(246 241 226 / 0.25);
+  height: 0.5rem;
+  margin-top: 0.45rem;
+  border: 1px solid;
 }
 #purse .share i {
   display: block;
@@ -49,12 +114,46 @@
   height: 100%;
   background: currentColor;
 }
-#purse.full .people {
-  color: var(--amber);
+#purse .army.full {
+  color: var(--red);
+}
+/* Not enough: the plate of whatever is in danger */
+#purse .short {
+  position: absolute;
+  z-index: 1;
+  left: 0.1rem;
+  top: 0.2rem;
+  padding: 0.55rem 1.1rem 0.6rem 0.7rem;
+  background: var(--red);
+  color: var(--ink);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8rem), calc(100% - 0.8rem) 100%, 0 100%);
+  animation: knocks 0.28s ease-out;
+}
+@keyframes knocks {
+  0% {
+    translate: -0.35rem 0;
+  }
+  40% {
+    translate: 0.3rem 0;
+  }
+  70% {
+    translate: -0.15rem 0;
+  }
 }
 /* Alerts move up to make room for it. */
 #sight:has(#purse:not([hidden])) #alerts {
   bottom: calc(var(--map) + 6.6rem);
+}
+
+@media (max-width: 1700px) {
+  #purse .short {
+    padding-right: 0.8rem;
+    font-size: 1.1rem;
+  }
 }
 
 /* The chosen building, where selected units would stand */

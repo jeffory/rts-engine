@@ -1,53 +1,113 @@
-/** What the player has to spend, what that grows by, and how many people there can be. */
+/**
+ * What the player has to spend, what that grows by, and how large the army is,
+ * right above the map. Whoever asks for too much hears in the same place what
+ * is missing.
+ */
 
 import { icon } from "../icons.ts";
 import { make, measure, show, write } from "../sight/dom.ts";
 import { mark } from "../sight/pictures.ts";
 import type { UnitKind } from "../sim/module.ts";
-import type { Stand } from "./stand.ts";
+import { amount } from "../words.ts";
+import { armyIsFull, type Stand, shortOf } from "./stand.ts";
+
+/** For how long something that was just spent or refused can be read. The styles have the same. */
+const TOLD_MS = 2200;
+const MOST_CHANGES = 2;
 
 export class Purse {
   readonly element = make("section");
   readonly #supplies = make("b", "supplies");
-  readonly #income = make("span", "income");
+  readonly #changes = make("span", "changes");
+  readonly #income = make("p", "income");
   readonly #heads = make("b");
   readonly #most = make("span");
-  readonly #full = make("i");
   readonly #people = make("p", "heads");
+  readonly #share = make("i");
+  readonly #army = make("div", "army", this.#people, make("div", "share", this.#share));
+  readonly #refusal = make("div", "refusal");
+  #stand: Stand | undefined;
   /** Of which kind the picture beside their number is. */
   #kind: string | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.element.id = "purse";
     this.element.hidden = true;
     this.element.setAttribute("aria-label", "Supplies");
+    this.#refusal.setAttribute("role", "status");
     this.element.append(
       icon("crate"),
-      this.#supplies,
-      make("div", "people", this.#people, make("div", "share", this.#full)),
-      this.#income,
+      make("div", "", make("p", "sum", this.#supplies, this.#changes), this.#income),
+      this.#army,
+      this.#refusal,
     );
   }
 
-  /** `kinds` are those that the player can have. */
-  update(stand: Stand | undefined, kinds: readonly UnitKind[]): void {
+  /** For a new battle. */
+  clear(): void {
+    this.#stand = undefined;
+    this.#changes.replaceChildren();
+    this.#refusal.replaceChildren();
+  }
+
+  /** `all` are the kinds of this battle, and `own` those that the player can have. */
+  update(stand: Stand | undefined, all: readonly UnitKind[], own: readonly UnitKind[]): void {
     show(this.element, stand !== undefined);
+    const before = this.#stand?.ledger;
+    this.#stand = stand;
     if (!stand) return;
-    // A soldier stands for all who fight like one, or else the first kind that fights.
-    const fights = kinds.filter(({ weapons }) => weapons.length > 0);
-    const kind = fights.some(({ uses_cover }) => uses_cover) ? "" : (fights[0]?.name ?? "");
-    if (kind !== this.#kind) {
-      this.#kind = kind;
-      const picture = kind ? mark(kind) : icon("soldier");
-      this.#people.replaceChildren(picture, this.#heads, this.#most);
-    }
-    const { supplies, income, heads, coming, mostHeads } = stand.ledger;
-    write(this.#supplies, String(supplies));
-    write(this.#income, `+${income} a minute`);
+    this.#picture(own);
+    const { supplies, spent, income, heads, coming, mostHeads } = stand.ledger;
+    write(this.#supplies, amount(supplies));
+    if (before && spent !== before.spent) this.#tell(before.spent - spent);
+    if (income !== before?.income) this.#showIncome(income, before?.income);
     write(this.#heads, String(heads + coming));
     write(this.#most, `/${mostHeads}`);
-    const share = Math.min(100, Math.round((100 * (heads + coming)) / Math.max(1, mostHeads)));
-    measure(this.#full, share);
-    this.element.classList.toggle("full", share >= 98);
+    measure(
+      this.#share,
+      Math.min(100, Math.round((100 * (heads + coming)) / Math.max(1, mostHeads))),
+    );
+    this.#army.classList.toggle("full", armyIsFull(stand, all));
+  }
+
+  /** Somebody wants something that costs more than there is. */
+  tooDear(price: number): void {
+    if (this.#stand) this.#refuse(shortOf(price, this.#stand.ledger));
+  }
+
+  /** Somebody wants more people than there may be. */
+  noRoom(): void {
+    this.#refuse("The army is full");
+  }
+
+  /** A new part each time, because that begins its movement again. */
+  #refuse(words: string): void {
+    if (!words) return;
+    this.#refusal.replaceChildren(make("p", "short", words));
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#refusal.replaceChildren(), TOLD_MS);
+  }
+
+  #tell(change: number): void {
+    const words = `${change < 0 ? "−" : "+"}${amount(Math.abs(change))}`;
+    const told = make("b", `change ${change < 0 ? "out" : "in"}`, words);
+    this.#changes.append(told);
+    while (this.#changes.childElementCount > MOST_CHANGES) this.#changes.firstChild?.remove();
+    setTimeout(() => told.remove(), TOLD_MS);
+  }
+
+  #showIncome(now: number, before: number | undefined): void {
+    const way = before === undefined ? "" : now > before ? "more" : "less";
+    this.#income.replaceChildren(make("span", way, `+${amount(now)} a minute`));
+  }
+
+  /** A soldier stands for all who fight like one, or else the first kind that fights. */
+  #picture(own: readonly UnitKind[]): void {
+    const fights = own.filter(({ weapons }) => weapons.length > 0);
+    const kind = fights.some(({ uses_cover }) => uses_cover) ? "" : (fights[0]?.name ?? "");
+    if (kind === this.#kind) return;
+    this.#kind = kind;
+    this.#people.replaceChildren(kind ? mark(kind) : icon("soldier"), this.#heads, this.#most);
   }
 }

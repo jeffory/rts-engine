@@ -12,11 +12,11 @@ import { make, makeButton, measure, name as nameIt, show, write } from "../sight
 import { hint, hintAt } from "../sight/key-hint.ts";
 import { building, mark } from "../sight/pictures.ts";
 import type { School } from "../sim/ledger.ts";
-import type { Action, BattleInfo, Course, UnitKind } from "../sim/module.ts";
+import type { Action, BattleInfo, Course } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
 import { clock, count, label, short } from "../words.ts";
 import { shareOut } from "./share-out.ts";
-import { coursesOf, type Stand, schoolOf, whyNoTraining } from "./stand.ts";
+import { coursesOf, headsOf, type Stand, schoolOf, whyNoTraining } from "./stand.ts";
 
 /** By where they are, as in the row of buildings. */
 const KEYS: readonly Key[] = ["KeyR", "KeyT", "KeyY", "KeyU", "KeyI"];
@@ -30,6 +30,9 @@ export interface QuartersUse {
   order(action: Action): void;
   /** What was asked for cannot be done now. */
   refused(): void;
+  /** That is because it costs this much, or because the army is full. */
+  tooDear(price: number): void;
+  noRoom(): void;
   centre(at: { x: number; z: number }): void;
 }
 
@@ -48,10 +51,6 @@ interface Cell {
 }
 
 const NOTHING: School = { structure: -1, queue: [], done: 0, rally: undefined };
-
-/** The ammunition drone counts as well. */
-const headsOf = (kind: UnitKind | undefined): number =>
-  (kind?.members ?? 1) + (kind?.companion == null ? 0 : 1);
 
 export class Quarters {
   readonly element = make("section");
@@ -342,6 +341,10 @@ export class Quarters {
     const more = Math.min(many ? MANY : 1, paid, fit);
     const to = shareOut(waiting, more, course.seconds, match.most_queued);
     if (to.length === 0) this.#use.refused();
+    if (shareOut(waiting, 1, course.seconds, match.most_queued).length > 0) {
+      if (fit < 1) this.#use.noRoom();
+      else if (paid < 1) this.#use.tooDear(course.supplies);
+    }
     for (const id of to) {
       this.#used.set(id, ++this.#orders);
       this.#use.order({ train: { structure: id, kind: kind.name } });

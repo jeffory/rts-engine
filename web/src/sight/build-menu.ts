@@ -42,9 +42,10 @@ export class BuildMenu {
   constructor(
     choose: (kind: string) => void,
     placed: () => string | undefined,
-    refused: () => void,
+    /** For one that costs too much. */
+    refused: (kind: string) => void,
   ) {
-    this.#choose = (kind) => (this.#dear.has(kind) ? refused() : choose(kind));
+    this.#choose = (kind) => (this.#dear.has(kind) ? refused(kind) : choose(kind));
     this.#placed = placed;
     this.element.setAttribute("aria-label", "What to build");
     this.element.hidden = true;

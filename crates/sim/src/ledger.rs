@@ -6,10 +6,10 @@ use crate::world::{Outcome, Point, School, World};
 use alloc::vec::Vec;
 
 /// First supplies, what they grow by in a minute, heads on the map, heads that
-/// are being trained, the most heads, how it stands, the number of points and
-/// the number of structures that train. It stands at 0 while it goes on, 1 if it
-/// is won and 2 if it is lost.
-pub const LEDGER_WORDS: usize = 8;
+/// are being trained, the most heads, how it stands, the number of points, the
+/// number of structures that train, and all that was paid so far without what came
+/// back. It stands at 0 while it goes on, 1 if it is won and 2 if it is lost.
+pub const LEDGER_WORDS: usize = 9;
 /// Each point in the order of the scenario: the owner and one more, or 0 | the
 /// same for who is taking it << 4 | 1 << 8 while nothing moves because two are
 /// there | for how many ticks they have been taking it << 16.
@@ -25,7 +25,7 @@ pub fn write_ledger(world: &World, player: PlayerId, out: &mut Vec<i32>) {
     let (Some(now), Some(side)) = (world.skirmish(), world.side_of(player)) else {
         return;
     };
-    let supplies = world.camp(player).map_or(0, |camp| camp.supplies());
+    let camp = world.camp(player);
     let stands = match world.outcome_for(player) {
         None => 0,
         Some(Outcome::Won) => 1,
@@ -33,7 +33,7 @@ pub fn write_ledger(world: &World, player: PlayerId, out: &mut Vec<i32>) {
     };
     let schools = || now.schools().iter().filter(|s| s.owner == player);
     out.extend([
-        supplies,
+        camp.map_or(0, |camp| camp.supplies()),
         world.income_of(player),
         world.heads(player) as i32,
         world.heads_in_training(player) as i32,
@@ -41,6 +41,7 @@ pub fn write_ledger(world: &World, player: PlayerId, out: &mut Vec<i32>) {
         stands,
         now.points().len() as i32,
         schools().count() as i32,
+        camp.map_or(0, |camp| camp.spent),
     ]);
     out.extend(now.points().iter().map(point_word));
     for school in schools() {
@@ -102,6 +103,7 @@ mod tests {
                 0,
                 w.skirmish().unwrap().points().len() as i32,
                 0,
+                0,
             ]
         );
         assert_ne!(words, ledger(&w, THEM));
@@ -154,6 +156,8 @@ mod tests {
         let words = ledger(&w, ME);
         assert_eq!(words[7], 1);
         assert!(words[3] > 0);
+        assert!(words[8] > 0);
+        assert_eq!(words[8], w.camp(ME).unwrap().spent);
         let to = Vec2::from_cm([3_000, 4_000]);
         let kind = i32::from(w.data().find_unit("sappers").unwrap());
         assert_eq!(

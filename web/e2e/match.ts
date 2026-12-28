@@ -5,8 +5,36 @@ import { cameraStill } from "./battle.ts";
 
 export const purse = (page: Page) => page.getByRole("region", { name: "Supplies" });
 export const supplies = async (page: Page) =>
-  Number(await purse(page).locator(".supplies").textContent());
+  Number((await purse(page).locator(".supplies").textContent())?.replace(",", ""));
 export const quarters = (page: Page) => page.getByRole("region", { name: "Chosen building" });
+
+interface More {
+  player: number;
+  kind: string;
+  at: readonly [x: number, z: number];
+}
+
+/** The match begins with these as well. Places are in metres. */
+export async function withMore(
+  page: Page,
+  scenario: string,
+  units: readonly More[],
+  structures: readonly More[] = [],
+): Promise<void> {
+  const placed = (all: readonly More[]) =>
+    all.map(({ player, kind, at: [x, z] }) => ({ player, kind, at_cm: [x * 100, z * 100] }));
+  const built = placed(structures).map((one) => ({ ...one, towards_cm: [12_800, 12_800] }));
+  const more = `"structures": ${JSON.stringify(built)}, "units": ${JSON.stringify(placed(units))}`;
+  await page.route(`**/scenarios/${scenario}.json*`, async (route) => {
+    const response = await route.fetch();
+    // It comes as a line of code that holds the text.
+    const body = (await response.text()).replace(
+      '\\"units\\": []',
+      JSON.stringify(more).slice(1, -1),
+    );
+    await route.fulfill({ response, body });
+  });
+}
 
 export const step = (page: Page, seconds: number) =>
   page.evaluate(async (ticks) => {

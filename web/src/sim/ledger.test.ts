@@ -85,6 +85,7 @@ describe("a match", () => {
     sim.step(20);
     const after = ledgerOf(sim);
     expect(after.supplies).toBe(before.supplies - 2 * (course?.supplies ?? 0) + 1);
+    expect([before.spent, after.spent]).toEqual([0, 2 * (course?.supplies ?? 0)]);
     expect(after.coming).toBeGreaterThan(0);
     expect(after.schools).toEqual([
       {
@@ -97,6 +98,7 @@ describe("a match", () => {
     sim.command(ME, { cancel_training: { structure, place: 1 } });
     sim.step(1);
     expect(ledgerOf(sim).schools[0]?.queue).toEqual([course?.unit]);
+    expect(ledgerOf(sim).spent, "it comes back").toBe(course?.supplies);
   });
 
   test("tells of units that tear something down", async () => {

@@ -2419,7 +2419,7 @@ What to try next: a main building that lasts longer, since many matches end with
 
 ### A match on the page
 
-This is a first version to play with. Its look is chosen separately, so everything that shows a match is in `web/src/match`, `render/point-marks.ts` and `minimap/points.ts`, and uses the styles that were there.
+Everything that shows a match is in `web/src/match`, `render/point-marks.ts` and `minimap/points.ts`. What it does is described here, and what it looks like in "The look of a match".
 
 **A chosen building stands where selected units do,** and there are never both. Orders and training have the same place on the screen and the same row of keys, so nobody has to look elsewhere. A list of all buildings at the edge would save the way to them, but it covers more of the battle. Tab goes from one kind of training building to the next instead, and chooses the first one if nothing is selected.
 
@@ -2434,6 +2434,18 @@ This is a first version to play with. Its look is chosen separately, so everythi
 **Placeholders for the swarm.** The hive and the nest were blocks made in code like all other buildings, and the brood carrier was the present creature at more than twice its size. All three have models of their own now (see "The hive and the nest" and "The model of the brood carrier").
 
 **Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
+
+### The look of a match
+
+The project owner chose it from a mock-up in the browser, which had three versions of each part side by side.
+
+**Supplies stand right above the map.** The points are on the map and what they bring is above it, so one look is enough. The alerts moved up to make room, and nothing moves in battles without supplies. The other versions were a place in the upper left corner, which is far from the map, and a scale in the middle with all prices on it, which took much of the view.
+
+**What is spent falls out of the sum, and what comes back rises into it.** For two seconds the change stands beside the sum. The simulation says for that how much has been paid so far (snapshot version 28). The page only sees whole supplies, and what comes in between two looks would have made some changes one too small. Nothing about the battle itself is new, so all hashes stay the same.
+
+**Whoever wants too much reads there what is missing,** "135 short, in 0:45", on the plate of whatever is in danger. It comes for units, for buildings in the row and for a place that is clicked, with the sound for a refusal. The buttons say when it can be paid as well, but whoever uses the keys does not look at them.
+
+**The army is full once nobody fits in any more.** Then its bar and its number are red. With 229 of 230 people there is no room for two packs, and a bar that is not quite full would have hidden that.
 
 ### The swarm for a player
 

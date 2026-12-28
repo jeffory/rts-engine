@@ -1,6 +1,6 @@
 /** Reads what `crates/sim/src/ledger.rs` adds to a snapshot in a match. Keep them in step. */
 
-const LEDGER_WORDS = 8;
+const LEDGER_WORDS = 9;
 const SCHOOL_WORDS = 5;
 const METRES = 1 / 65536;
 const TICKS_PER_SECOND = 20;
@@ -30,6 +30,8 @@ export interface School {
 
 export interface Ledger {
   supplies: number;
+  /** All that was paid so far, without what came back. */
+  spent: number;
   /** What they grow by in a minute. */
   income: number;
   heads: number;
@@ -54,7 +56,7 @@ function decodePoint(word: number): PointState {
 
 export function decodeLedger(all: Int32Array): Ledger {
   const [supplies = 0, income = 0, heads = 0, coming = 0, mostHeads = 0] = all;
-  const [stands = 0, pointCount = 0, schoolCount = 0] = all.subarray(5);
+  const [stands = 0, pointCount = 0, schoolCount = 0, spent = 0] = all.subarray(5);
   const points = Array.from(all.subarray(LEDGER_WORDS, LEDGER_WORDS + pointCount), decodePoint);
   const schools: School[] = [];
   let at = LEDGER_WORDS + pointCount;
@@ -70,5 +72,5 @@ export function decodeLedger(all: Int32Array): Ledger {
     schools.push({ structure, queue, done: done / TICKS_PER_SECOND, rally });
   }
   const outcome = ([undefined, "won", "lost"] as const)[stands];
-  return { supplies, income, heads, coming, mostHeads, outcome, points, schools };
+  return { supplies, spent, income, heads, coming, mostHeads, outcome, points, schools };
 }
