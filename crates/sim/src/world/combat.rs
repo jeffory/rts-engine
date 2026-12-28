@@ -40,10 +40,11 @@ const UNDER_FIRE_TICKS: u32 = 30;
 /// What is left of someone's accuracy, in percent.
 const SUPPRESSED_AIM: i32 = 50;
 const PINNED_AIM: i32 = 25;
+/// Whoever goes slower than this only takes a step to the side, in centimetres
+/// for each tick.
+const RUNS_CM: i32 = 2;
 /// Someone hugging the ground is harder to hit.
 pub(super) const PINNED_TARGET: i32 = 60;
-/// How much of the protection from bullets also helps the nerves.
-const COVER_CALMS: i32 = 60;
 /// Those inside a structure see little of who is right outside the wall.
 const BLIND_AIM: i32 = 40;
 /// Shells for a wall go off this far in front of it. See `PORT_CM`.
@@ -751,6 +752,9 @@ impl World {
             chance = chance * BLIND_AIM / 100;
         }
         chance = self.shaken(unit, chance);
+        if self.runs_at(them, from) {
+            chance = chance * weapon.runners_percent.0 / 100;
+        }
         if self.units[their_unit].pinned {
             chance = chance * PINNED_TARGET / 100;
         }
@@ -800,6 +804,18 @@ impl World {
         }
         harm.alarms.push((their_unit, unit, from));
         self.frighten(weapon, from, to, their_unit, protection, harm);
+    }
+
+    /// Whether somebody runs upright towards a point. Creatures always run bent.
+    fn runs_at(&self, them: &Entity, at: Vec2) -> bool {
+        let one = Fx::from_int(1);
+        self.data.unit(self.kind_of(them)).uses_cover
+            && them.velocity.length() > Fx::from_cm(RUNS_CM)
+            && them
+                .velocity
+                .with_length(one)
+                .dot((at - them.pos).with_length(one))
+                > Fx::from_cm(70)
     }
 
     /// The chance to hit something for someone who may have learned a lot, be on
@@ -870,9 +886,8 @@ impl World {
         if weapon.suppression == 0 {
             return;
         }
-        let calm = |protection: i32| 100 - protection * COVER_CALMS / 100;
         harm.frights
-            .push((aimed_at, weapon.suppression * calm(protection) / 100));
+            .push((aimed_at, weapon.fright_behind(protection)));
         let owner = self.units[aimed_at].owner;
         let first = harm.frights.len() - 1;
         for e in &self.entities {
@@ -883,10 +898,9 @@ impl World {
                 continue;
             }
             if (e.pos - to).length() <= weapon.suppression_radius {
-                let calm = calm(
-                    self.protection_of(e, (from, self.cover.ground_cm(&self.terrain, from) + 150)),
-                );
-                harm.frights.push((unit, weapon.suppression * calm / 200));
+                let from = (from, self.cover.ground_cm(&self.terrain, from) + 150);
+                let fright = weapon.fright_behind(self.protection_of(e, from));
+                harm.frights.push((unit, fright / 2));
             }
         }
     }
@@ -1126,6 +1140,40 @@ mod tests {
             }));
         }
         shots
+    }
+
+    #[test]
+    fn whoever_runs_at_a_rifle_is_hit_more_often() {
+        // One of two shots, and at those who run at it every one.
+        let half = r#""near_percent": 50, "far_percent": 50, "runners_percent": 200"#;
+        let data = DATA.replacen(r#""near_percent": 60, "far_percent": 20"#, half, 1);
+        let misses = |kind: &str, to: [i32; 2]| {
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = World::new(data, Terrain::flat(128), 1);
+            spawn(&mut w, 0, "squad", [6_400, 3_000]);
+            let them = spawn(&mut w, 1, kind, [6_400, 6_500]);
+            for e in w.entities.iter_mut().filter(|e| e.unit == them) {
+                (e.weapon, e.health) = (None, 100_000);
+            }
+            go(&mut w, 1, them, to, false);
+            run(&mut w, 15);
+            let mut missed = [0, 0];
+            for _ in 0..60 {
+                w.units[1].suppression = 0;
+                w.step();
+                for event in w.events() {
+                    if let Event::Shot { hit, .. } = event {
+                        missed[usize::from(*hit)] += 1;
+                    }
+                }
+            }
+            assert!(missed[0] + missed[1] > 6, "{missed:?}");
+            missed[0]
+        };
+        assert_eq!(misses("squad", [6_400, 4_000]), 0);
+        assert!(misses("squad", [6_400, 12_000]) > 0, "away from it");
+        assert!(misses("squad", [12_000, 6_500]) > 0, "past it");
+        assert!(misses("beasts", [6_400, 4_000]) > 0, "creatures run bent");
     }
 
     #[test]

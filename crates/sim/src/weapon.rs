@@ -36,6 +36,13 @@ pub struct WeaponDef {
     suppression: i32,
     #[serde(default = "three_metres")]
     suppression_radius_cm: i32,
+    /// How much of the protection that cover gives also helps the nerves, in
+    /// percent.
+    #[serde(default = "three_fifths")]
+    cover_calms_percent: i32,
+    /// How often it hits people who run at it, in percent of what is usual.
+    #[serde(default = "as_usual")]
+    runners_percent: i32,
     /// How well it can be fired on the move. Zero means not at all.
     #[serde(default)]
     moving_percent: i32,
@@ -102,6 +109,14 @@ fn three_metres() -> i32 {
     300
 }
 
+fn three_fifths() -> i32 {
+    60
+}
+
+fn as_usual() -> i32 {
+    100
+}
+
 fn all_round() -> i32 {
     360
 }
@@ -120,6 +135,8 @@ pub struct Weapon {
     penetration: i32,
     pub suppression: i32,
     pub suppression_radius: Fx,
+    cover_calms: Unhashed<i32>,
+    pub runners_percent: Unhashed<i32>,
     pub moving_percent: i32,
     /// In ticks.
     pub setup: u16,
@@ -182,6 +199,8 @@ impl Weapon {
             && (0..=100_000).contains(&def.damage)
             && (0..=1_000).contains(&def.suppression)
             && (0..=2_000).contains(&def.suppression_radius_cm)
+            && (0..=100).contains(&def.cover_calms_percent)
+            && (100..=1_000).contains(&def.runners_percent)
             && def.blast.as_ref().is_none_or(|b| {
                 (1..=1_500).contains(&b.radius_cm)
                     && (0..=1_500).contains(&b.crater_radius_cm)
@@ -212,6 +231,8 @@ impl Weapon {
             penetration: def.penetration,
             suppression: def.suppression,
             suppression_radius: Fx::from_cm(def.suppression_radius_cm),
+            cover_calms: Unhashed(def.cover_calms_percent),
+            runners_percent: Unhashed(def.runners_percent),
             moving_percent: def.moving_percent,
             setup: ticks(def.setup_ms),
             pack: ticks(def.pack_ms),
@@ -282,6 +303,11 @@ impl Weapon {
     pub fn cover_percent(&self) -> i32 {
         self.blast.map_or(100, |b| b.cover_percent)
     }
+
+    /// How much one shot frightens somebody whom the ground protects so much.
+    pub fn fright_behind(&self, protection: i32) -> i32 {
+        self.suppression * (100 - protection * self.cover_calms.0 / 100) / 100
+    }
 }
 
 /// At the edge of a blast this much of the damage is left, in percent.
@@ -335,6 +361,16 @@ mod tests {
     }
 
     #[test]
+    fn cover_calms_as_much_as_the_weapon_lets_it() {
+        let fright = |more: &str, protection| {
+            let gun = weapon(&format!(r#""range_cm":5000,"suppression":20{more}"#)).unwrap();
+            gun.fright_behind(protection)
+        };
+        assert_eq!((fright("", 0), fright("", 50)), (20, 14));
+        assert_eq!(fright(r#","cover_calms_percent":100"#, 50), 10);
+    }
+
+    #[test]
     fn times_are_whole_ticks_and_never_zero() {
         let gun = weapon(r#""range_cm":5000,"burst":5,"burst_gap_ms":10,"setup_ms":1500"#).unwrap();
         assert_eq!((gun.reload, gun.burst_gap, gun.setup), (20, 1, 30));
@@ -348,6 +384,8 @@ mod tests {
             r#""range_cm":5000,"arc_deg":0"#,
             r#""range_cm":5000,"arc_deg":120"#,
             r#""range_cm":5000,"moving_percent":120"#,
+            r#""range_cm":5000,"cover_calms_percent":101"#,
+            r#""range_cm":5000,"runners_percent":99"#,
             r#""range_cm":5000,"at_places":true"#,
         ] {
             assert!(weapon(bad).unwrap_err().contains("gun"), "{bad}");

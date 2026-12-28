@@ -1047,7 +1047,7 @@ mod tests {
     #[test]
     fn those_who_come_from_the_open_start_from_above_and_spread_out() {
         let mut w = with_trench();
-        let sappers = spawn(&mut w, "sappers", [5_700, 4_700]);
+        let sappers = spawn(&mut w, "sappers", [6_000, 4_400]);
         dig(&mut w, &[sappers], &[[5_000, 5_050], [6_500, 5_050]]);
         let mut at_once = 0;
         for _ in 0..80 {

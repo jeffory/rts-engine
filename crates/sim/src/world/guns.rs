@@ -274,7 +274,7 @@ mod tests {
         // A bank between them and the enemy, two metres away. No step of it is
         // high enough to rest the gun on, which would be worth leaving for.
         for x in 55..65 {
-            for (z, height) in [(67, 45), (68, 90), (69, 90)] {
+            for (z, height) in [(67, 40), (68, 70), (69, 70)] {
                 w.terrain.shape(x, z, height, crate::terrain::Surface::Soil);
             }
         }

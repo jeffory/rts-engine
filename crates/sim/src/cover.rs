@@ -7,8 +7,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 /// Protection in percent behind something `FULL_CM` or higher.
-pub const BEST: i32 = 75;
-const FULL_CM: i32 = 160;
+pub const BEST: i32 = 80;
+const FULL_CM: i32 = 130;
 /// Anything lower is a bump in the ground.
 const LEAST_CM: i32 = 25;
 /// The highest thing a soldier leaning on it can still fire over.
@@ -405,10 +405,10 @@ mod tests {
         let soldier = [3_050, 3_150];
         // Standing on the bank and firing down.
         assert_eq!(against(&t, soldier, [3_050, 2_980]), 0);
-        // From a tower 20 m away, 20 m up.
+        // From a tower 20 m away, 23 m up.
         for z in 9..13 {
             for x in 28..33 {
-                t.shape(x, z, 2_000, Surface::Rock);
+                t.shape(x, z, 2_300, Surface::Rock);
             }
         }
         let tower = against(&t, soldier, [3_050, 1_150]);

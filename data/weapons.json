@@ -7,6 +7,8 @@
     "damage": 30,
     "penetration": 8,
     "suppression": 20,
+    "cover_calms_percent": 100,
+    "runners_percent": 150,
     "moving_percent": 40
   },
   "machine_gun": {
