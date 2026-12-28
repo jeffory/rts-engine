@@ -326,7 +326,7 @@ mod tests {
             }
             for other in &data.sides().all {
                 let walls = data.structure(other.main).armour;
-                let breaks = |w: &u8| data.weapon(*w).effect_on(walls) > 0;
+                let breaks = |w: &u8| data.weapon(*w).effect_on_walls(walls) > 0;
                 let mut armed = kinds.clone();
                 assert!(
                     armed.any(|kind| kind.weapons.iter().any(breaks)),

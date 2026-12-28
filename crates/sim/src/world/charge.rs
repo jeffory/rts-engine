@@ -38,7 +38,7 @@ impl World {
             return false;
         };
         let weapons = &self.data.unit(self.units[unit].kind).weapons;
-        let breaks = |&w: &u8| self.data.weapon(w).effect_on(kind.armour) > 0;
+        let breaks = |&w: &u8| self.data.weapon(w).effect_on_walls(kind.armour) > 0;
         self.garrisoned(unit).is_none() && !weapons.iter().any(breaks)
     }
 

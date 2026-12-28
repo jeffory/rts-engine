@@ -2635,7 +2635,7 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 **Any building can have a weapon.** In `data/structures.json` it has a `gun`, with a weapon from `data/weapons.json` and the point from which it shoots. Nothing in the code knows a nest by its name (`crates/sim/src/world/armed.rs`). The point is in the data because it belongs to the model: the spikes start above the middle, high enough to come out over the pods and over the edge of the pit. A weapon that has to be set up, throws in a high curve, bursts or strikes from close up is refused when the data are read, since nobody has needed one yet. The sentry gun can use the same rule, but it still has no weapon. It is one of the placeholders, and the owner wants to decide about those.
 
-**Why 60 metres.** Rifles reach 50. With 50 for the spikes as well, everybody could stand far enough away, and nests did not kill one soldier in any of the trials. Machine guns reach 65, mortars and tanks more. Those are the answer to a nest, and its card says what it is strong and weak against.
+**Why 60 metres.** Rifles reach 50. With 50 for the spikes as well, everybody could stand far enough away, and nests did not kill one soldier in any of the trials. Machine guns reach 65, mortars and tanks more. Those are the answer to a nest, and its card says what it is strong and weak against. With 70 a mortar was the only one left on foot. A machine gun died after 11 seconds, and three nests side by side stopped four rifle squads in 9 battles of 12 and two machine guns in all of them. Every nest is to have a counter that a player can find, also without vehicles.
 
 | Against one nest without packs, on open ground, 12 battles each | The nest falls | Attackers left |
 | --- | --- | --- |
@@ -2644,13 +2644,13 @@ The list of units is part of the hash, so with the new data every scenario has a
 | Two rifle squads | never, 20% left | none, after 85 s |
 | Three rifle squads | after 44 s | 67% |
 | Four rifle squads | after 30 s | 84% |
-| One machine gun | after 11 s | all |
+| One machine gun | after 39 s | all |
 | One scout car | after 31 s | it has 35% of its health |
 | One tank | after 69 s | it is not scratched |
 
-**A machine gun is still too good against a nest that stands alone.** It needs 11 seconds, and it did before. That is what the packs beside the nest are for: they go for whoever shoots at it. A range of 66 metres changed nothing, because the gun counts its own 65 from the wall of the nest.
+**A machine gun does only a quarter of its harm to walls.** It used to need 11 seconds for a nest, so that was gone before its owner had read the warning. Now it needs 39, which is enough to send packs. With one in front of the nest, the gun was lost in 11 battles of 12. How much of its harm walls take can be said of any weapon, with `walls_percent` in `data/weapons.json`. More armour for the nest would have stopped rifles before it stopped the gun, and with enough health for that a tank would have needed three times as long. Only nests and the hive notice it, as a machine gun gets through no other walls. It now does nothing to a hive, and did next to nothing before.
 
-**Nests are no wall of guns.** Three of them side by side do stop four rifle squads one time in four, but not a tank and not two machine guns. Each costs 80 with the brood carrier that turns into it, and stays where it is.
+**Nests are no wall of guns.** Three of them side by side do stop four rifle squads one time in four, but not a tank, and two machine guns take one in 21 seconds. Each costs 80 with the brood carrier that turns into it, and stays where it is.
 
 **Whoever is hit is pinned down a little and knows where it came from.** A spike frightens like three bullets of a rifle. The building counts as a threat from then on, and if it is out of sight, the red arc shows the direction. The enemy learns no more than that: if they have not seen the nest yet, they see only the last 25 metres of the shot.
 

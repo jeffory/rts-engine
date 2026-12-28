@@ -144,7 +144,10 @@ impl Merit {
     fn of(data: &GameData, id: UnitKindId, kind: &UnitKind, body: &Body) -> Merit {
         let weapons = || kind.arms().map(|w| data.weapon(w));
         let best = |side| {
-            let effects = weapons().map(|w| Effect::of(w, body.armour, side));
+            let effects = weapons().map(|w| match body.is_wall {
+                true => Effect::of_share(w.effect_on_walls(body.armour.at(side))),
+                false => Effect::of(w, body.armour, side),
+            });
             effects.max().unwrap_or(Effect::Nothing)
         };
         let front = best(Side::Front);
@@ -230,7 +233,10 @@ impl Body {
 
     /// In hundredths, from the front and on average.
     fn health_per_hit(&self, weapon: &Weapon) -> i64 {
-        let harm = weapon.damage * self.armour.harm(weapon, Side::Front) / 100;
+        let harm = match self.is_wall {
+            true => weapon.harm_to_walls(self.armour.at(Side::Front)),
+            false => weapon.damage * self.armour.harm(weapon, Side::Front) / 100,
+        };
         let Some(blast) = weapon.blast else {
             return i64::from(harm.min(self.health)) * 100;
         };

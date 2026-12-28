@@ -511,7 +511,7 @@ impl World {
     /// percent, if this weapon is used on those and not on the people.
     pub(super) fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
         let (s, kind) = self.host_of(them)?;
-        let effect = weapon.effect_on(kind.armour);
+        let effect = weapon.effect_on_walls(kind.armour);
         // Whoever leans on the walls shoots past them.
         let at_them = weapon.melee || !s.site.touches(kind, me.pos);
         (effect > 0 && at_them).then_some(effect)
@@ -779,8 +779,7 @@ impl World {
             // Nobody misses a wall.
             let armour = self.structure(shelter).map(|s| s.kind);
             let armour = armour.map_or(0, |kind| self.data.structure(kind).armour);
-            let damage = weapon.damage * weapon.effect_on(armour) / 100;
-            harm.strike(shelter, damage, Some(unit));
+            harm.strike(shelter, weapon.harm_to_walls(armour), Some(unit));
         }
         if hit && !stops {
             harm.wounds.push((t, weapon.damage * effect / 100));
@@ -940,7 +939,7 @@ impl World {
             let distance = s.site.distance(kind, at);
             if distance <= blast.radius {
                 let left = left_of_blast(distance, blast.radius);
-                let damage = weapon.damage * weapon.effect_on(kind.armour) / 100;
+                let damage = weapon.harm_to_walls(kind.armour);
                 harm.strike(s.id, damage * left / 100, by);
             }
         }

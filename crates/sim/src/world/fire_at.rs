@@ -325,7 +325,7 @@ impl World {
             landing,
             walls: there.map(|s| {
                 let armour = self.data.structure(s.kind).armour;
-                Effect::of_share(weapon.effect_on(armour))
+                Effect::of_share(weapon.effect_on_walls(armour))
             }),
         }
     }

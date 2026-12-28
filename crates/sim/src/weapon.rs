@@ -2,7 +2,7 @@
 
 use crate::TICK_RATE;
 use crate::fx::{Fx, Turn, Vec2};
-use crate::hash::Unhashed;
+use crate::hash::{Added, Unhashed};
 use alloc::format;
 use alloc::string::String;
 use serde::Deserialize;
@@ -58,6 +58,8 @@ pub struct WeaponDef {
     /// go off there.
     #[serde(default)]
     at_places: bool,
+    /// How much of that harm it does to the walls of a structure.
+    walls_percent: Option<i32>,
     /// Claws and the like. The range counts from the edge of the target's
     /// body, and only what can be walked up to can be reached.
     #[serde(default)]
@@ -131,6 +133,7 @@ pub struct Weapon {
     pub lob: Option<Lob>,
     pub at_places: Unhashed<bool>,
     pub melee: bool,
+    walls_percent: Added<i32>,
 }
 
 /// What resting it on an edge is good for.
@@ -163,7 +166,7 @@ impl Weapon {
             def.moving_percent,
             def.blast.as_ref().map_or(0, |b| b.cover_percent),
         ];
-        let sound = percent.iter().all(|p| (0..=100).contains(p))
+        let sound = percent.iter().chain(&def.walls_percent).all(|p| (0..=100).contains(p))
             && (50..=20_000).contains(&def.range_cm)
             && (0..def.range_cm).contains(&def.min_range_cm)
             && (1..=100).contains(&def.burst)
@@ -196,6 +199,7 @@ impl Weapon {
         Ok(Weapon {
             name,
             melee: def.melee,
+            walls_percent: Added(def.walls_percent),
             at_places: Unhashed(def.at_places),
             range: Fx::from_cm(def.range_cm),
             min_range: Fx::from_cm(def.min_range_cm),
@@ -260,6 +264,20 @@ impl Weapon {
         ((2 * self.penetration - armour) * 100 / armour).max(0)
     }
 
+    /// The health that one shot takes from walls with this armour.
+    pub fn harm_to_walls(&self, armour: i32) -> i32 {
+        let percent = self.walls_percent.0.unwrap_or(100);
+        self.damage * self.effect_on(armour) / 100 * percent / 100
+    }
+
+    /// The same in percent of its damage. Nothing if no health is lost by it.
+    pub fn effect_on_walls(&self, armour: i32) -> i32 {
+        match self.harm_to_walls(armour) {
+            0 => 0,
+            _ => (self.effect_on(armour) * self.walls_percent.0.unwrap_or(100) / 100).max(1),
+        }
+    }
+
     /// How much of the protection that cover gives counts against it.
     pub fn cover_percent(&self) -> i32 {
         self.blast.map_or(100, |b| b.cover_percent)
@@ -300,6 +318,20 @@ mod tests {
         let gun = weapon(r#""range_cm":5000"#).unwrap();
         let through = [0, 10, 15, 20, 60].map(|armour| gun.effect_on(armour));
         assert_eq!(through, [100, 100, 33, 0, 0]);
+    }
+
+    #[test]
+    fn walls_can_take_less_harm_than_people() {
+        let usual = weapon(r#""range_cm":5000"#).unwrap();
+        assert_eq!([0, 15, 20].map(|a| usual.harm_to_walls(a)), [30, 9, 0]);
+        let light = weapon(r#""range_cm":5000,"walls_percent":50"#).unwrap();
+        assert_eq!([0, 15, 20].map(|a| light.harm_to_walls(a)), [15, 4, 0]);
+        assert_eq!(light.effect_on(0), 100, "people are no walls");
+        // What would do no harm in the end does nothing.
+        let none = weapon(r#""range_cm":5000,"walls_percent":10"#).unwrap();
+        assert_eq!((none.harm_to_walls(15), none.effect_on_walls(15)), (0, 0));
+        assert_eq!((none.harm_to_walls(0), none.effect_on_walls(0)), (3, 10));
+        assert!(weapon(r#""range_cm":5000,"walls_percent":-1"#).is_err());
     }
 
     #[test]

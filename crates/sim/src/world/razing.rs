@@ -67,7 +67,7 @@ impl World {
         let weapons = &self.data.unit(unit).weapons;
         weapons
             .iter()
-            .any(|&w| self.data.weapon(w).effect_on(armour) > 0)
+            .any(|&w| self.data.weapon(w).effect_on_walls(armour) > 0)
     }
 
     /// Whether a unit has to go right up to the walls, because nothing else that
@@ -76,7 +76,8 @@ impl World {
         let armour = self.data.structure(kind).armour;
         let weapons = &self.data.unit(self.units[unit].kind).weapons;
         let far = weapons.iter().map(|&w| self.data.weapon(w));
-        !far.into_iter().any(|w| !w.melee && w.effect_on(armour) > 0)
+        !far.into_iter()
+            .any(|w| !w.melee && w.effect_on_walls(armour) > 0)
     }
 
     /// The structure that a unit is told to tear down now.
@@ -123,7 +124,7 @@ impl World {
         let members = members.map(|&m| &self.entities[self.index_of(m)]);
         let useful = members.filter(|e| {
             let weapon = self.weapon_of(e);
-            weapon.is_some_and(|w| !w.melee && w.effect_on(armour) > 0)
+            weapon.is_some_and(|w| !w.melee && w.effect_on_walls(armour) > 0)
         });
         let (all, there) = useful.fold((0, 0), |(all, there), e| {
             (all + 1, there + i32::from(e.wall.0 == Some(id)))
@@ -239,7 +240,7 @@ impl World {
         if s.owner == owner
             || s.garrison.is_some_and(ours)
             || !is_there(s)
-            || weapon.effect_on(kind.armour) == 0
+            || weapon.effect_on_walls(kind.armour) == 0
         {
             return false;
         }
@@ -309,8 +310,8 @@ impl World {
         let armour = self
             .structure(id)
             .map(|s| self.data.structure(s.kind).armour);
-        let effect = armour.map_or(0, |armour| weapon.effect_on(armour));
-        harm.strike(id, weapon.damage * effect / 100, Some(unit));
+        let damage = armour.map_or(0, |armour| weapon.harm_to_walls(armour));
+        harm.strike(id, damage, Some(unit));
     }
 }
 
@@ -370,6 +371,27 @@ mod tests {
         assert!(w.structures().iter().all(|s| s.id != shed));
         run(&mut w, 2);
         assert!(w.unit_is_idle(tank));
+    }
+
+    #[test]
+    fn a_weapon_against_people_needs_longer_for_walls() {
+        let seconds = |percent: i32| {
+            let rifle = r#""rifle": {"#;
+            assert!(data_with("").contains(rifle));
+            let less = alloc::format!(r#"{rifle} "walls_percent": {percent},"#);
+            let data = GameData::from_json(&data_with("").replace(rifle, &less)).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            let burrow = place(&mut w, THEM, "burrow", PLACE);
+            let squad = spawn(&mut w, 0, "squad", [6_400, 8_000]);
+            assert_eq!(raze(&mut w, squad, burrow), percent > 0);
+            (0..100).find(|_| {
+                run(&mut w, 20);
+                health(&w, burrow) == 0
+            })
+        };
+        let (quick, slow) = (seconds(100).unwrap(), seconds(20).unwrap());
+        assert!(slow > 2 * quick, "{quick} {slow}");
+        assert_eq!(seconds(0), None);
     }
 
     #[test]
