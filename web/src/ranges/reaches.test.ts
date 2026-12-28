@@ -37,6 +37,7 @@ const HUT: StructureKind = {
   name: "hut",
   about: "",
   may_build: true,
+  only_in_matches: false,
   build_s: 20,
   width_cm: 400,
   depth_cm: 400,

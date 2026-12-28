@@ -21,17 +21,18 @@ export class VehicleFigures extends Figures<Pose> {
     model: string,
     geometry: THREE.BufferGeometry,
     map: THREE.Texture | null,
-    look: Paint & { footing: number },
+    look: Paint & { footing: number; rig?: Rig | undefined },
     most: number,
   ) {
-    const rig = giveParts(model, geometry);
+    // What was built from blocks has its bones already.
+    const rig = look.rig ?? giveParts(model, geometry);
     super(geometry, map, look, bonesIn(rig), most);
     this.#rig = rig;
     this.#stance = { footing: look.footing, wall: STEEPEST * look.footing };
   }
 
   cast(): Vehicle {
-    return new Vehicle();
+    return new Vehicle(this.#rig?.arm !== undefined);
   }
 
   protected settle(

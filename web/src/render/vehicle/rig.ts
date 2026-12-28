@@ -6,9 +6,9 @@
 import * as THREE from "three";
 import { Carriers, piecesOf, type Spot } from "../joints.ts";
 
-export const [HULL, TURRET, GUN] = [0, 1, 2];
+export const [HULL, TURRET, GUN, ARM, DRUM] = [0, 1, 2, 3, 4];
 /** The first of the wheels. The others follow. */
-export const WHEELS = 3;
+export const WHEELS = 5;
 
 export interface Wheel {
   middle: Spot;
@@ -24,6 +24,14 @@ export interface Rig {
   /** How far a shot throws the gun back, in metres. */
   kick: number;
   wheels: readonly Wheel[];
+  /** For one that cuts with a drum: where its arm is held, and the middle of the drum. */
+  arm?: { joint: Spot; drum: Spot };
+}
+
+/** One that is built from blocks, with its bones. */
+export interface Machine {
+  geometry: THREE.BufferGeometry;
+  rig: Rig;
 }
 
 /** How many bones it has. */

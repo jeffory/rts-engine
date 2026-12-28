@@ -110,7 +110,7 @@ function describeHealth(
   const members = kind?.members ?? 1;
   const strength = strengthIn(state, kind);
   if (members === 1) return `${kind?.steers ? "Hull" : "Health"} ${strength}%`;
-  const who = kind?.uses_cover ? "soldiers" : "left";
+  const who = kind?.movement === "foot" ? "soldiers" : "left";
   const people = `${state.health.length} of ${members} ${who}, ${strength}%`;
   if (!companion?.health) return people;
   return `${people}. ${label(companion.name, 1)} ${companion.health}%`;

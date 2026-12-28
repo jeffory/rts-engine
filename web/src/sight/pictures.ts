@@ -41,7 +41,7 @@ export async function loadPortraits(): Promise<void> {
 
 export function portrait(kind: string): HTMLImageElement {
   const image = new Image();
-  const name = FACES[kind]?.portrait ?? "";
+  const { portrait: name = "", low } = FACES[kind] ?? {};
   const path = `./portraits/${name}.webp`;
   image.src = PORTRAITS[path] ?? "";
   // Its place is as wide as the picture before that has been drawn.
@@ -49,7 +49,7 @@ export function portrait(kind: string): HTMLImageElement {
   if (naturalHeight > 0) image.style.aspectRatio = `${naturalWidth} / ${naturalHeight}`;
   image.alt = "";
   image.draggable = false;
-  image.className = `bust ${name}`;
+  image.className = low ? "bust low" : "bust";
   return image;
 }
 

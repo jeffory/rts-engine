@@ -6,12 +6,17 @@ import { LAID } from "./line-works.ts";
 import { BUILDINGS, MARKS } from "./sight/pictures.ts";
 
 const file = new URL("../../data/structures.json", import.meta.url);
-const data: Record<string, { grows?: boolean }> = JSON.parse(await readFile(file, "utf8"));
+const data: Record<string, { grows?: boolean; only_in_matches?: boolean }> = JSON.parse(
+  await readFile(file, "utf8"),
+);
 /** What grows by itself is nothing for engineers. */
 const built = Object.keys(data).filter((name) => !data[name]?.grows);
 const laid = LAID.map(({ name }) => name);
 const kinds = [...built, ...laid];
 const all = GROUPS.flatMap(({ choices }) => choices);
+const structure = (name: string, may_build = true) => {
+  return { name, may_build, only_in_matches: data[name]?.only_in_matches ?? false };
+};
 
 describe("what engineers can put up", () => {
   test("is everything that there is, once", () => {
@@ -31,14 +36,24 @@ describe("what engineers can put up", () => {
     const needed = ["forward", "left", "back", "right", "turnLeft", "turnRight"] as const;
     const others = [...needed, "bunker", "pause", "kind", "away"] as const;
     const taken = others.map((wish) => WISHES[wish].key);
-    const used = all.map(({ key }) => key);
-    expect(used).not.toContain("");
-    expect(new Set([...used, ...taken]).size).toBe(used.length + taken.length);
+    expect(all.map(({ key }) => key)).not.toContain("");
+    // No side has the buildings of another one.
+    const structures = built.map((name) => structure(name));
+    const mine = built.filter((name) => data[name]?.only_in_matches);
+    const side = { builds: mine.map((name) => ({ structure: built.indexOf(name) })) };
+    for (const groups of [
+      offered({ structures, may_lay: laid }),
+      offered({ structures, may_lay: [] }, side),
+    ]) {
+      const used = groups.flatMap(({ choices }) => choices.map(({ key }) => key));
+      expect(used.length).toBeGreaterThan(2);
+      expect(new Set([...used, ...taken]).size).toBe(used.length + taken.length);
+    }
   });
 
   test("is only what the battle allows, and no group is empty", () => {
     const only = (names: readonly string[]) => ({
-      structures: built.map((name) => ({ name, may_build: names.includes(name) })),
+      structures: built.map((name) => structure(name, names.includes(name))),
       may_lay: laid.filter((name) => names.includes(name)),
     });
     const bunker = { kind: "bunker", key: "KeyZ" };
@@ -47,18 +62,19 @@ describe("what engineers can put up", () => {
     expect(both).toEqual([
       { name: "Defence", choices: [bunker, { kind: "low_wall", key: "KeyM" }] },
     ]);
-    expect(offered(only(kinds))).toEqual(GROUPS);
+    // What only a match has is in none of these.
+    expect(offered(only(kinds))).toEqual(GROUPS.filter(({ name }) => name !== "Mine"));
     expect(offered(only([]))).toEqual([]);
   });
 
   test("is only what the side builds in a match", () => {
-    const structures = ["barracks", "bunker"].map((name) => ({ name, may_build: true }));
+    const structures = ["barracks", "shift_house"].map((name) => structure(name));
     const only = offered({ structures, may_lay: [] }, { builds: [{ structure: 1 }] });
-    expect(only.map(({ name }) => name)).toEqual(["Defence"]);
+    expect(only.map(({ name }) => name)).toEqual(["Mine"]);
   });
 
   test("needs no choice if a side has only one building, and nobody who lays lines", () => {
-    const structures = ["barracks", "nest", "hive"].map((name) => ({ name, may_build: true }));
+    const structures = ["barracks", "nest", "hive"].map((name) => structure(name));
     const battle = { structures, may_lay: ["wire"] };
     const side = { builds: [{ structure: 1 }] };
     expect(onlyOne(battle, side, false)).toBe(1);
@@ -75,20 +91,22 @@ describe("what engineers can put up", () => {
 });
 
 describe("choosing", () => {
-  const [base, army, defence] = GROUPS;
+  /** What is never offered together with "Mine", which has keys of the same row. */
+  const together = GROUPS.filter(({ name }) => name !== "Mine");
+  const [base, army, defence] = together;
 
   test("goes by the key, whichever group is shown", () => {
-    expect(choiceAt(GROUPS, "KeyT")?.kind).toBe("barracks");
-    expect(choiceAt(GROUPS, "Digit1")?.kind).toBe("command_post");
+    expect(choiceAt(together, "KeyT")?.kind).toBe("barracks");
+    expect(choiceAt(together, "Digit1")?.kind).toBe("command_post");
     expect(choiceAt([base as Group], "KeyT")).toBeUndefined();
     expect(choiceAt(GROUPS, "")).toBeUndefined();
     expect(groupOf(GROUPS, "barracks")).toBe(army);
   });
 
   test("goes round the groups both ways", () => {
-    expect(nextGroup(GROUPS, base, 1)).toBe(army);
-    expect(nextGroup(GROUPS, defence, 1)).toBe(base);
-    expect(nextGroup(GROUPS, base, -1)).toBe(defence);
+    expect(nextGroup(together, base, 1)).toBe(army);
+    expect(nextGroup(together, defence, 1)).toBe(base);
+    expect(nextGroup(together, base, -1)).toBe(defence);
     expect(nextGroup([], undefined, 1)).toBeUndefined();
   });
 });

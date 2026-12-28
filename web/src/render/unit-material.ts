@@ -12,6 +12,8 @@ export interface Paint {
   paintBack?: number;
   /** Evens out how light or dark the generated textures came out. */
   brightness: number;
+  /** Multiplies the colours of the texture, to dress somebody else in them. */
+  wash?: number;
   /** Something dark at the front, that shows which way it faces. */
   snout?: Snout;
 }
@@ -75,16 +77,22 @@ export class Skeletons {
   }
 }
 
-/** The model's own texture, with team paint on upper surfaces. */
+/**
+ * The model's own texture, with team paint on upper surfaces. If it is `tinted`,
+ * some points have a colour of their own instead.
+ */
 export function unitMaterial(
   map: THREE.Texture | null,
-  { paintFrom, paintWidth, paintBack = 9, brightness, snout }: Paint,
+  { paintFrom, paintWidth, paintBack = 9, brightness, wash = 0xffffff, snout }: Paint,
   skeletons: Skeletons,
+  tinted = false,
 ): THREE.Material {
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 });
+  const colour = { map, color: wash };
+  const material = new THREE.MeshStandardMaterial({ ...colour, roughness: 0.9, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, true);
     if (snout) darken(shader, snout);
+    if (tinted) tint(shader, brightness);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -114,13 +122,30 @@ export function unitMaterial(
         // Wrecks are given a colour close to black, and soot is everywhere.
         float soot = 1.0 - smoothstep(0.02, 0.05, vColor.r + vColor.g + vColor.b);
         float covered = max(0.06 + 0.76 * vPaint, 0.85 * soot);
+        ${tinted ? "if (vTint.w > 0.5) covered = max(vTint.w > 1.5 ? 0.9 : 0.04, 0.85 * soot);" : ""}
         diffuseColor.rgb = mix(diffuseColor.rgb * ${brightness.toFixed(2)}, paint, covered);`,
       );
   };
   // Three.js would otherwise share one program between different looks.
-  const look = `unit ${JSON.stringify([paintFrom, paintWidth, paintBack, brightness, snout])}`;
+  const numbers = [paintFrom, paintWidth, paintBack, brightness, snout, tinted];
+  const look = `unit ${JSON.stringify(numbers)}`;
   material.customProgramCacheKey = () => look;
   return material;
+}
+
+/** In `w` is what kind of point it is, as in `unit-blocks.ts`. */
+function tint(shader: Shader, brightness: number): void {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nattribute vec4 tint;\nvarying vec4 vTint;")
+    .replace("#include <project_vertex>", "#include <project_vertex>\nvTint = tint;");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec4 vTint;")
+    .replace(
+      "#include <color_fragment>",
+      // It is exactly this bright, unlike a texture.
+      `if (vTint.w > 0.5) diffuseColor.rgb = vTint.rgb / ${brightness.toFixed(2)};
+      #include <color_fragment>`,
+    );
 }
 
 /** Works on the colour of the texture, before the paint goes on. */

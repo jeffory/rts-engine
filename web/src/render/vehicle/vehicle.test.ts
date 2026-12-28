@@ -4,7 +4,7 @@ import type { Situation } from "../figures.ts";
 import type { Spot } from "../joints.ts";
 import { NUMBERS_PER_BONE } from "../joints.ts";
 import { carry } from "../testing.ts";
-import { bonesIn, GUN, HULL, type Rig, TURRET, WHEELS } from "./rig.ts";
+import { bonesIn, DRUM, GUN, HULL, type Rig, TURRET, WHEELS } from "./rig.ts";
 import { bend, type Pose, recoil, Vehicle } from "./vehicle.ts";
 
 const RIG: Rig = {
@@ -108,4 +108,35 @@ test("a parked vehicle leaves its wheels the way they were", () => {
   const curve = driven(car, 5, 0.1);
   for (let i = 0; i < 30; i++) car.advance(0, around(2, 1), 1 / 60);
   expect(car.pose().curve).toBe(curve);
+});
+
+test("a cutter turns and swings while it strikes, and its gun does not kick", () => {
+  const header = new Vehicle(true);
+  header.advance(0, around(0, 0), 0.05);
+  expect(header.pose()).toMatchObject({ cuts: 0, spun: 0 });
+  header.fire(0, { away: 2, high: 1 });
+  for (let i = 0; i < 20; i++) header.advance(0, around(0, 0), 0.05);
+  expect(header.doing).toBe("cuts");
+  const { cuts, spun = 0, recoil } = header.pose();
+  expect([cuts, recoil]).toEqual([1, 0]);
+  expect(spun).toBeGreaterThan(5);
+  // Nothing is left to cut, and it comes to rest.
+  for (let i = 0; i < 40; i++) header.advance(0, around(0, 0), 0.05);
+  expect(header.pose().cuts).toBe(0);
+  expect(header.doing).toBe("stands by");
+  // One without an arm has nothing of this.
+  expect(new Vehicle().pose()).toEqual(PARKED);
+});
+
+test("the arm of a cutter takes its drum along", () => {
+  const rig: Rig = { ...RIG, arm: { joint: [0, 1.5, -1], drum: [0, 1.5, -4] } };
+  expect(carried({}, DRUM, [0, 1.5, -4], rig)).toEqual([0, 1.5, -4]);
+  // At work it goes down, and to one side.
+  const [x = 0, y = 0, z = 0] = carried({ cuts: 1, spun: 5 }, DRUM, [0, 1.5, -4], rig);
+  expect(y).toBeLessThan(1.3);
+  expect(Math.abs(x)).toBeGreaterThan(0.2);
+  expect(z).toBeGreaterThan(-4);
+  // Half a turn brings what was on top of it to the bottom.
+  const top = carried({ cuts: 0, spun: Math.PI }, DRUM, [0, 2, -4], rig);
+  expect(top).toEqual([0, 1, -4]);
 });

@@ -834,7 +834,7 @@ input[type="range"]:focus-visible {
   height: 100%;
   margin: 0 auto;
 }
-.stand :is(.tank, .scout-car) {
+.stand .low {
   translate: 0 -0.9rem;
 }
 .facts {
@@ -900,7 +900,7 @@ input[type="range"]:focus-visible {
   height: 6.6rem;
 }
 /* Nothing stands above a vehicle in its picture. */
-.line .body:has(.tank, .scout-car) {
+.line .body:has(.low) {
   align-content: end;
   height: 5.1rem;
 }
@@ -1905,7 +1905,7 @@ input[type="range"]:focus-visible {
   .line .bust {
     height: 4.4rem;
   }
-  .line .body:has(.tank, .scout-car),
+  .line .body:has(.low),
   .line .pinned .body {
     height: 3.4rem;
   }

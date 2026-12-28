@@ -120,6 +120,20 @@ describe("what a card says about a kind", () => {
     ]);
   });
 
+  test("tells what its blade is for and what its gun does, if a machine has both", async () => {
+    const both = await ask(({ units, weapons }) => {
+      Object.assign(weapons ?? {}, { cutter: { ...weapons?.blades } });
+      Object.assign(units?.tank ?? {}, {
+        weapons: [["cutter", 1]],
+        side_weapon: "cannon",
+        turret_deg_s: 50,
+      });
+    });
+    expect(factsOf(kind("tank", both), both).notes).toContain(
+      "Has to be right beside whoever its cutter is for. Its cannon fires on the way",
+    );
+  });
+
   test("names all soldiers together, and whoever is not like them on their own", async () => {
     expect(said(rowsOf(kind("squad"), info))).toEqual([
       "Strong against: Soldiers, Beast packs",
@@ -229,7 +243,7 @@ describe("in a match", () => {
 
   test("those who only come in a match are on no card of another battle", () => {
     const unit_kinds = info.unit_kinds.map((one) =>
-      one.name === "tank" ? { ...one, used_up: true } : one,
+      one.name === "tank" ? { ...one, only_in_matches: true } : one,
     );
     const named = (skirmish: BattleInfo["skirmish"]) =>
       rowsOf(kind("squad"), { ...info, unit_kinds, skirmish }).flatMap(({ all }) =>

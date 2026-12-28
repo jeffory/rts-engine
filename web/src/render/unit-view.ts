@@ -27,6 +27,7 @@ import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
+import { DRILLER, HAND, hauler, RIGGER, roadheader, thrower } from "./mining-bodies.ts";
 import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
@@ -35,21 +36,28 @@ import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
 import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
+import type { Gear } from "./unit-blocks.ts";
 import type { Paint } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
+import type { Machine } from "./vehicle/rig.ts";
 
 const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
 
 interface Look extends Paint {
-  /** File name in `src/models`. */
+  /** File name in `src/models`, or how it is known if it has no file of its own. */
   model: string;
+  /** Whose file it is, if another look has the same one. */
+  file?: string;
   /** The joints it has. */
   body: "soldier" | "creature" | "breaker" | "carrier" | "vehicle" | "drone";
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
+  /** What a soldier wears who has no model yet, and a machine that has none. */
+  gear?: Gear;
+  build?: () => Machine;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
 }
@@ -78,6 +86,16 @@ const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
   const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
   return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
+};
+/** People of the guild: brown overalls over the body of somebody else, and a frame. */
+const miner = (model: string, file: string, gear: Gear): Look => {
+  // The paint is on what they wear.
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.9, wash: 0xd6b394 };
+  return { model, file, body: "soldier", footing: 0, gear, ...paint };
+};
+const machine = (model: string, build: () => Machine, footing: number, tracks?: Tracks): Look => {
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1 };
+  return { model, build, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
@@ -146,9 +164,21 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0.9,
     brightness: 1.1,
   },
+  hand_squad: miner("hand", "rifleman", HAND),
+  driller_team: miner("driller", "rifleman", DRILLER),
+  rigger_team: miner("rigger", "engineer", RIGGER),
+  charge_thrower: machine("thrower", thrower, 1, { length: 2.2, apart: 1.56 }),
+  hauler: machine("hauler", hauler, 1.9),
+  roadheader: machine("roadheader", roadheader, 2, { length: 4.6, apart: 2.84 }),
 };
+interface Face {
+  portrait?: string;
+  mark: string;
+  /** Its picture is wide rather than high, and nothing stands above it there. */
+  low?: true;
+}
 /** How a kind of unit is shown on the page: files in `src/sight/portraits` and `marks`. */
-export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>> = {
+export const FACES: Readonly<Record<string, Face>> = {
   rifle_squad: { portrait: "rifleman", mark: "rifle" },
   machine_gun_squad: { portrait: "machine-gunner", mark: "machine-gun" },
   // It is shown with those it belongs to.
@@ -158,8 +188,14 @@ export const FACES: Readonly<Record<string, { portrait?: string; mark: string }>
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   breaker: { portrait: "breaker", mark: "breaker" },
-  light_vehicle: { portrait: "scout-car", mark: "scout-car" },
-  heavy_vehicle: { portrait: "tank", mark: "tank" },
+  light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },
+  heavy_vehicle: { portrait: "tank", mark: "tank", low: true },
+  hand_squad: { portrait: "hand", mark: "hand" },
+  driller_team: { portrait: "driller", mark: "driller" },
+  rigger_team: { portrait: "rigger", mark: "rigger" },
+  charge_thrower: { portrait: "charge-thrower", mark: "charge-thrower", low: true },
+  hauler: { portrait: "hauler", mark: "hauler", low: true },
+  roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
 };
 const UNKNOWN: Look = {
   model: "",
@@ -316,15 +352,19 @@ export class UnitView {
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
+    const load = async (model: string) => {
+      const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
+      const { geometry, material } = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
+      return { geometry, map: (material as THREE.MeshStandardMaterial).map };
+    };
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
-        const { model } = look;
-        const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
-        const mesh = file.scene.getObjectByProperty("isMesh", true) as THREE.Mesh;
-        const { map } = mesh.material as THREE.MeshStandardMaterial;
-        const figures = new JOINTED[look.body](model, mesh.geometry, map, look, MAX_PER_MODEL);
+        const built = look.build?.();
+        const { geometry, map } = built ? { ...built, map: null } : await load(look.file ?? look.model);
+        const all = { ...look, rig: built?.rig };
+        const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
-        this.#figures.set(model, figures);
+        this.#figures.set(look.model, figures);
         this.object.add(figures.mesh);
       }),
     );
@@ -339,8 +379,9 @@ export class UnitView {
       const walker = this.#walkers.get(event.entity);
       if (event.type === "shot" || event.type === "launch") {
         const { x, z, toX, toZ } = event;
-        const struck = this.#before && this.#atHand.struck(this.#before, x, z, toX, toZ);
-        walker?.actor?.fire(Math.atan2(toX - x, z - toZ), struck);
+        const { melee } = this.#weapons()[event.weapon] ?? {};
+        const struck = melee && this.#before && this.#atHand.struck(this.#before, x, z, toX, toZ);
+        walker?.actor?.fire(Math.atan2(toX - x, z - toZ), struck || undefined);
       }
       // It was there all the time, and does not burst now.
       const found = event.type === "wreck";

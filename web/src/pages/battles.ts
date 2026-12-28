@@ -1,7 +1,9 @@
 /** The battles that the start screen offers, and what can be said about them beforehand. */
 
-import { scenarioText } from "../content.ts";
+import { SIDES, scenarioText } from "../content.ts";
+import { partsOf } from "../match/between.ts";
 import type { CameraPose } from "../render/camera.ts";
+import { label } from "../words.ts";
 
 /** The wheel would make it steeper than this when nothing is said about it. */
 export type Pose = Omit<CameraPose, "pitch"> & { pitch?: number };
@@ -17,18 +19,19 @@ export interface Tag {
 }
 
 export interface Offer {
-  /** Of its file in `scenarios/`. */
+  /** Of its scenario, as in `scenarioText`. */
   file: string;
   name: string;
-  /** The side that one plays, if another offer of the same name has the other one. */
-  as?: string;
+  /** The sides, if there are other offers of the same name with others. */
+  own?: string;
+  against?: string;
   /** Where the camera waits on the start screen, and where the battle begins. */
   waits: Pose;
   begins: Pose;
   tags: readonly Tag[];
 }
 
-/** The field is the same for both sides, and the player is always in the south. */
+/** The field is the same for all sides, and the player is always in the south. */
 const SKIRMISH = {
   name: "Skirmish",
   waits: { x: 128, z: 214, distance: 62, heading: -14, pitch: 11 },
@@ -41,6 +44,28 @@ const CROSSING: Tag = {
   name: "The crossing",
   more: "whoever holds it earns more",
 };
+
+/** Two of the matches had a file before all others were made from one of them. */
+const FILES: Readonly<Record<string, string>> = {
+  "regulars,swarm": "match-swarm",
+  "swarm,regulars": "match-regulars",
+};
+/** Those that the computer can play so far. */
+const OPPONENTS: readonly string[] = ["regulars", "swarm"];
+
+/**
+ * Everybody against everybody else, those that came first in front. Nobody fights
+ * their own side, as only the colour would tell the two apart.
+ */
+const MATCHES: readonly Offer[] = ["regulars", "swarm", "guild"].flatMap((own) =>
+  OPPONENTS.filter((other) => other !== own).map((against) => {
+    const sides = `${own},${against}`;
+    const main = label(SIDES[own]?.main ?? "", 1).toLowerCase();
+    const base = { name: `Your ${main}`, more: "if it falls, you have lost" };
+    const tags = [{ x: 128, z: 230, up: 1, ...base }, CROSSING];
+    return { ...SKIRMISH, file: FILES[sides] ?? `match-swarm:${sides}`, own, against, tags };
+  }),
+);
 
 export const BATTLES: readonly [Offer, ...Offer[]] = [
   {
@@ -60,24 +85,7 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
     begins: { x: 128, z: 178, distance: 74, heading: 0 },
     tags: [{ x: 133.5, z: 106, up: 6, name: "The post", more: "theirs, and a gun guards it" }],
   },
-  {
-    ...SKIRMISH,
-    file: "match-swarm",
-    as: "Regulars",
-    tags: [
-      { x: 128, z: 230, up: 1, name: "Your base", more: "if it falls, you have lost" },
-      CROSSING,
-    ],
-  },
-  {
-    ...SKIRMISH,
-    file: "match-regulars",
-    as: "Swarm",
-    tags: [
-      { x: 128, z: 230, up: 0, name: "Your hive", more: "if it falls, you have lost" },
-      CROSSING,
-    ],
-  },
+  ...MATCHES,
   {
     file: "sandbox",
     name: "Sandbox",
@@ -91,6 +99,24 @@ export const BATTLES: readonly [Offer, ...Offer[]] = [
 export const NAMES: readonly (readonly Offer[])[] = [
   ...new Set(BATTLES.map(({ name }) => name)),
 ].map((name) => BATTLES.filter((battle) => battle.name === name));
+
+/**
+ * What is offered instead if the player wants another side, or another one against
+ * them. Whoever takes the side of the other gives them their own.
+ */
+export function change(
+  offers: readonly Offer[],
+  { own, against }: Offer,
+  want: { own?: string; against?: string },
+): Offer | undefined {
+  const next = { own, against, ...want };
+  if (next.own === next.against) {
+    if (want.own) next.against = own;
+    else next.own = against;
+  }
+  const same = offers.filter((offer) => offer.own === next.own);
+  return same.find((offer) => offer.against === next.against) ?? same[0];
+}
 
 const TICKS_PER_SECOND = 20;
 
@@ -128,9 +154,10 @@ export async function briefOn({ file }: Offer): Promise<Brief> {
 
 /** What a battle is called, also if it is not offered. */
 export function called(file: string): string {
-  const words = file.replaceAll("-", " ");
+  const { file: name } = partsOf(file);
+  const words = name.replaceAll("-", " ");
   return (
-    BATTLES.find((battle) => battle.file === file)?.name ??
+    BATTLES.find((battle) => battle.file === name)?.name ??
     words.charAt(0).toUpperCase() + words.slice(1)
   );
 }

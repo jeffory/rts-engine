@@ -1,10 +1,12 @@
 /** The start screen: the names of the battles over the field where the chosen one will be. */
 
+import { SIDES } from "../content.ts";
 import { icon } from "../icons.ts";
 import { keys } from "../keys.ts";
 import { make, makeButton, press, show, write } from "../sight/dom.ts";
 import { hint, hintAt } from "../sight/key-hint.ts";
-import { BATTLES, type Brief, briefOn, NAMES, type Offer, type Tag } from "./battles.ts";
+import { label } from "../words.ts";
+import { BATTLES, type Brief, briefOn, change, NAMES, type Offer, type Tag } from "./battles.ts";
 
 export interface StartUse {
   /** Where a point above the ground is on the page. */
@@ -15,14 +17,22 @@ export interface StartUse {
   settings(): void;
 }
 
+/** Who can be chosen for a match, in one of two places. */
+interface Row {
+  who: "own" | "against";
+  sides: ReadonlyMap<string, HTMLElement>;
+}
+
 interface Line {
-  /** One for each side that can be played. */
+  /** One for each two sides that can meet. */
   offers: readonly Offer[];
   /** Which one it was when the player last looked at this name. */
   last: Offer;
   name: HTMLElement;
   more: HTMLElement;
-  sides: readonly HTMLElement[];
+  rows: readonly Row[];
+  /** What the side of the player is like. */
+  like: HTMLElement;
   about: HTMLElement;
   facts: HTMLElement;
 }
@@ -86,7 +96,7 @@ export class StartPage {
     if (event.repeat) return;
     const line = this.#lines.find(({ offers }) => offers.includes(this.#chosen));
     if (battles) this.#choose(after(this.#lines, line, battles)?.last);
-    else if (sides) this.#choose(after(line?.offers ?? [], this.#chosen, sides));
+    else if (sides && line) this.#next(line, event.shiftKey ? "against" : "own", sides);
     if (battles || sides) return;
     if (keys.released(event) === "settings") this.#use.settings();
     // On a button it presses that.
@@ -105,6 +115,13 @@ export class StartPage {
     }
   }
 
+  /** The side that comes so many places after the one that is chosen now. */
+  #next({ offers, rows }: Line, who: Row["who"], by: number): void {
+    const sides = [...(rows.find((row) => row.who === who)?.sides.keys() ?? [])];
+    const side = after(sides, this.#chosen[who], by);
+    if (side) this.#choose(change(offers, this.#chosen, { [who]: side }));
+  }
+
   #choose(battle: Offer | undefined): void {
     if (!battle || battle === this.#chosen) return;
     this.chosen = battle;
@@ -118,10 +135,9 @@ export class StartPage {
       if (chosen) line.last = this.#chosen;
       press(line.name, chosen);
       show(line.more, chosen);
-      line.offers.forEach((offer, i) => {
-        const side = line.sides[i];
-        if (side) press(side, offer === line.last);
-      });
+      for (const { who, sides } of line.rows)
+        for (const [side, button] of sides) press(button, side === line.last[who]);
+      write(line.like, SIDES[line.last.own ?? ""]?.about ?? "");
       const brief = this.#briefs.get(line.last);
       write(line.about, brief?.about ?? "");
       write(line.facts, brief?.facts ?? "");
@@ -139,15 +155,31 @@ export class StartPage {
     const begin = makeButton("begin", "Begin", hintAt("Enter"));
     begin.addEventListener("click", this.#use.begin);
     const [about, facts] = [make("p"), make("p", "facts")];
-    const sides = offers.flatMap((offer) => {
-      if (!offer.as) return [];
-      const side = makeButton("as", offer.as);
-      side.addEventListener("click", () => this.#choose(offer));
-      return [side];
+    const row = (who: Row["who"]): Row => {
+      // In the same order in both rows.
+      const all = new Set(offers.flatMap((offer) => offer.own ?? []));
+      const names = [...all].filter((side) => offers.some((offer) => offer[who] === side));
+      const sides = names.map((side) => {
+        const button = makeButton("as", label(side, 1));
+        button.addEventListener("click", () =>
+          this.#choose(change(offers, line.last, { [who]: side })),
+        );
+        return [side, button] as const;
+      });
+      return { who, sides: new Map(sides) };
+    };
+    const rows = first.own ? [row("own"), row("against")] : [];
+    const like = make("p", "like");
+    const chooses = rows.map(({ who, sides }) => {
+      const words = make("span", "", who === "own" ? "You play" : "Against");
+      const all = make("div", "sides", words, ...sides.values());
+      all.setAttribute("role", "group");
+      all.setAttribute("aria-label", words.textContent ?? "");
+      return all;
     });
-    const row = make("div", "sides", make("span", "", "You play"), ...sides);
-    const more = make("div", "more", ...(sides.length > 0 ? [row] : []), about, facts, begin);
-    const line: Line = { offers, last: first, name, more, sides, about, facts };
+    if (rows.length > 0) chooses.push(like);
+    const more = make("div", "more", ...chooses, about, facts, begin);
+    const line: Line = { offers, last: first, name, more, rows, like, about, facts };
     return [line];
   }
 }

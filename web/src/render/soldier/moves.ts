@@ -64,6 +64,18 @@ const RIFLE: Manner = {
 export const MANNERS: Record<string, Manner> = {
   rifleman: RIFLE,
   engineer: { ...RIFLE, digs: true, pack: 0.24 },
+  hand: { ...RIFLE, pack: 0.34, thick: 0.12, kick: 1.5, over: 0.5 },
+  rigger: { ...RIFLE, digs: true, pack: 0.5 },
+  // The drill points ahead all the time, as the shield is on it.
+  driller: {
+    ...RIFLE,
+    aim: [0.12, 0.24, 0.4],
+    carry: [0.12, 0.16, 0],
+    pack: 0.3,
+    thick: 0.2,
+    kick: 0.6,
+    reloads: [Number.POSITIVE_INFINITY, 0, 0],
+  },
   launcher: {
     ...RIFLE,
     aim: [0.05, 0.05, 0.12],

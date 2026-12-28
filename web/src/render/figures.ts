@@ -94,7 +94,7 @@ export interface Actor<P> {
   /** How far they have turned from the way that the simulation says. */
   readonly turned?: number;
   readonly step?: Step | undefined;
-  /** It has just fired or struck in some direction, and what, if it goes by that. */
+  /** It has just fired in some direction, or struck what is there. */
   fire(bearing: number, struck?: Struck): void;
   /** Where its last blow landed or will, once for each hammer, for those who go by what they strike. */
   readonly landing?: readonly { right: number; ahead: number; high: number }[];
@@ -146,7 +146,9 @@ export abstract class Figures<P> {
   ) {
     this.tall = tallness(geometry);
     this.#skeletons = new Skeletons(most, bones);
-    this.mesh = new THREE.InstancedMesh(geometry, unitMaterial(map, paint, this.#skeletons), most);
+    const tinted = geometry.hasAttribute("tint");
+    const material = unitMaterial(map, paint, this.#skeletons, tinted);
+    this.mesh = new THREE.InstancedMesh(geometry, material, most);
     this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);
     prepareInstances(this.mesh);
     this.#there = new THREE.InstancedBufferAttribute(new Float32Array(most).fill(1), 1);

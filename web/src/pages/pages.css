@@ -126,7 +126,15 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
   display: flex;
   align-items: baseline;
   gap: 1.1rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.3rem;
+}
+/* The sides below each other begin in the same place. */
+.start .sides > span {
+  width: 5rem;
+}
+.start .like {
+  margin: 0.2rem 0 0.7rem;
+  color: var(--faint);
 }
 .start .as {
   padding: 0.1rem 0.1rem 0.15rem;

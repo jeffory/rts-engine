@@ -29,6 +29,8 @@ const group = (name: string, keys: readonly Key[], kinds: readonly string[]): Gr
 });
 
 export const GROUPS: readonly Group[] = [
+  // For a side that has nothing of the next two.
+  group("Mine", ["KeyT", "KeyY", "KeyU"], ["shift_house", "conversion_yard", "headquarters"]),
   group(
     "Base",
     ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"],
@@ -47,16 +49,18 @@ export const GROUPS: readonly Group[] = [
 ];
 
 type Offer = Pick<BattleInfo, "may_lay"> & {
-  structures: readonly Pick<StructureKind, "name" | "may_build">[];
+  structures: readonly Pick<StructureKind, "name" | "may_build" | "only_in_matches">[];
 };
 type Side = { builds: readonly { structure: number }[] };
 
 /** The groups with what can be built in this battle, without those that have nothing. */
 export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
   // In a match it is the side that says what it can build.
-  const allows = (at: number) => !side || side.builds.some(({ structure }) => structure === at);
   const built = structures
-    .filter(({ may_build }, at) => may_build && allows(at))
+    .filter(({ may_build, only_in_matches }, at) => {
+      const allows = side?.builds.some(({ structure }) => structure === at) ?? !only_in_matches;
+      return may_build && allows;
+    })
     .map(({ name }) => name);
   const allowed = new Set([...built, ...may_lay]);
   return GROUPS.map(({ name, choices }) => ({

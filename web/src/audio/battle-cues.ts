@@ -27,7 +27,7 @@ type Ground = (x: number, z: number) => number | undefined;
 type Site = Pick<Structure, "x" | "z" | "finished" | "health">;
 
 export interface Kinds {
-  unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "uses_cover">[];
+  unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "movement">[];
   weapons: readonly Pick<WeaponKind, "name" | "blast_cm" | "melee">[];
 }
 
@@ -38,9 +38,16 @@ const GUNS: Record<string, SoundName> = {
   tank_gun: "tank-gun",
   launcher: "launcher",
   spikes: "stake",
+  bolt_gun: "machine-gun",
+  twin_gun: "autocannon",
+  short_gun: "launcher",
 };
 /** Of those who strike, whoever does not cut. */
 const HEAVY: Record<string, SoundName> = { hammers: "bunker-blast" };
+/** Machines that cut. They do not scream. */
+const TOOLS: Record<string, readonly SoundName[]> = { drill: ["saw"], cutter: ["wire-crush", "saw"] };
+/** The way of moving of creatures. */
+const CRAWLS = "scuttle";
 /** Events of one tick are spread over it. */
 const TICK_SECONDS = 0.05;
 /** How long before it lands a shell is heard. */
@@ -130,10 +137,11 @@ export class BattleCues {
       const weapon = this.info?.weapons[event.weapon];
       if (type === "shot" && weapon?.melee) {
         const heavy = HEAVY[weapon.name];
+        const tool = TOOLS[weapon.name];
         // When one sees it land, and where.
         if (heavy) this.#wait(heavy, event.toX, event.toZ, IMPACT_SECONDS);
-        else this.#say("slash", x, z, delay, 1);
-        this.#say("shriek", x, z, delay, 1);
+        for (const sound of tool ?? (heavy ? ["shriek"] : ["slash", "shriek"]))
+          this.#say(sound, x, z, delay, 1);
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);
         const flight = Math.hypot(event.toX - x, event.toZ - z) / speedOf(weapon?.name);
@@ -190,8 +198,8 @@ export class BattleCues {
       if (kind.steers) {
         const crushed = last !== below && below !== undefined ? CRUSHED[below] : undefined;
         if (crushed) this.#say(crushed, x, z, 0, 1);
-        this.#move(kind.name === "light_vehicle" ? "engine-light" : "engine-heavy", x, z, speed);
-      } else if (!kind.uses_cover) {
+        this.#move(kind.movement === "wheels" ? "engine-light" : "engine-heavy", x, z, speed);
+      } else if (kind.movement === CRAWLS) {
         if (speed < RUNS_SPEED) continue;
         this.#move("scuttle", x, z, speed);
         if (this.#beat(id, CALL_SECONDS, before) >= 0) this.#say("shriek", x, z, 0, 0.6);
@@ -226,8 +234,8 @@ export class BattleCues {
   }
 
   #lastSound(kind: number): SoundName {
-    const { steers = false, uses_cover = true } = this.info?.unit_kinds[kind] ?? {};
-    return steers ? "wreck" : uses_cover ? "fall" : "creature-death";
+    const { steers = false, movement } = this.info?.unit_kinds[kind] ?? {};
+    return steers ? "wreck" : movement === CRAWLS ? "creature-death" : "fall";
   }
 
   /** If too much is on its way already, this is not missed. */

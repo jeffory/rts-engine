@@ -10,6 +10,7 @@ const HOUSE: StructureKind = {
   name: "house",
   about: "",
   may_build: true,
+  only_in_matches: false,
   build_s: 20,
   width_cm: 800,
   depth_cm: 600,

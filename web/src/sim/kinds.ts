@@ -16,7 +16,7 @@ const trainedBy = (sides: readonly MatchSide[]): Set<number> =>
 /** All that the player can have in this battle. */
 export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
   const ours = oursIn(skirmish?.sides ?? []);
-  if (!ours) return unit_kinds.filter(({ used_up }) => !used_up);
+  if (!ours) return unit_kinds.filter(({ only_in_matches }) => !only_in_matches);
   const trained = trainedBy([ours]);
   return unit_kinds.filter((_, kind) => trained.has(kind));
 }
@@ -24,7 +24,7 @@ export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
 /** Says of a kind of unit or structure whether an enemy can have it in this battle. */
 export function metIn({ unit_kinds, skirmish }: Battle) {
   if (!skirmish) {
-    return { unit: (kind: number) => !unit_kinds[kind]?.used_up, structure: () => true };
+    return { unit: (kind: number) => !unit_kinds[kind]?.only_in_matches, structure: () => true };
   }
   const ours = oursIn(skirmish.sides);
   const others = skirmish.sides.filter((side) => side !== ours);

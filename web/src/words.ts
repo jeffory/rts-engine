@@ -14,8 +14,8 @@ const NAMES: Readonly<Record<string, string>> = {
   wire: "Wire",
   mines: "Minefield",
 };
-/** Those of which there are always several. */
-const SEVERAL: ReadonlySet<string> = new Set(["tank_traps", "low_wall"]);
+/** Those of which there are always several, or whose name sounds like it. */
+const SEVERAL: ReadonlySet<string> = new Set(["tank_traps", "low_wall", "headquarters"]);
 
 /** "rifle_squad" reads as "Rifle squad", or "Rifle squads" if there are more. */
 export function label(name: string, count: number): string {

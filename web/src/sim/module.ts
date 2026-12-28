@@ -164,8 +164,10 @@ export interface UnitKind {
   digs: boolean;
   /** Whether it can put up structures. */
   can_build: boolean;
-  /** It turns into what it builds. Only a match has such units. */
+  /** It turns into what it builds. */
   used_up: boolean;
+  /** Nobody meets it anywhere else. */
+  only_in_matches: boolean;
   /** Whether it obeys an order to fall back. */
   falls_back: boolean;
   /** Without orders it goes for whoever shoots at it or near it, unless it was told to stop. */
@@ -178,6 +180,8 @@ export interface UnitKind {
   can_garrison: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;
+  /** "foot", "wheels", "tracks" or "scuttle", as in `data/movement.json`. */
+  movement: string;
   /** Whether anybody in it has a weapon that can be fired at a place. */
   fires_at_places: boolean;
   /** Whether it can lay smoke, by hand or with a gun. */
@@ -254,6 +258,8 @@ export interface StructureKind {
   about: string;
   /** Whether anybody can put one up in this battle. */
   may_build: boolean;
+  /** Nobody can put it up anywhere else. */
+  only_in_matches: boolean;
   /** For how many seconds one person would work on it. */
   build_s: number;
   /** Once begun it is finished without anybody. */

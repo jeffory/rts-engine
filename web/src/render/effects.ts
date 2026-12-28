@@ -76,6 +76,24 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 300, width: 0.14, colour: colour(0xffc890, 4) },
     splash: 0,
   },
+  bolt_gun: {
+    muzzle: 1.45,
+    flash: 1.3,
+    tracer: { speed: 190, width: 0.1, colour: colour(0xffb255, 3.4) },
+    splash: 1,
+  },
+  twin_gun: {
+    muzzle: 2.6,
+    flash: 1.2,
+    tracer: { speed: 230, width: 0.07, colour: colour(0xffa040, 4) },
+    splash: 0.9,
+  },
+  short_gun: {
+    muzzle: 2.7,
+    flash: 2.8,
+    tracer: { speed: 170, width: 0.15, colour: colour(0xffc890, 4) },
+    splash: 0,
+  },
   launcher: {
     muzzle: 1.6,
     flash: 1.8,
@@ -85,6 +103,12 @@ const GUNS: Record<string, GunLook> = {
   mortar: {
     muzzle: 1.3,
     flash: 1.4,
+    tracer: { speed: 0, width: 0, colour: FLASH },
+    splash: 0,
+  },
+  charge_launcher: {
+    muzzle: 2.5,
+    flash: 2.4,
     tracer: { speed: 0, width: 0, colour: FLASH },
     splash: 0,
   },

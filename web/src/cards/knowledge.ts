@@ -106,7 +106,13 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
     else if (range_cm > unit.sees_m * 100) {
       notes.push("Shoots further than it sees, so others have to spot for it");
     }
-    if (melee) notes.push("Has to be right beside whoever it attacks");
+    const [, second] = carried;
+    if (melee && second) {
+      const [cuts, fires] = [first, second].map(({ weapon }) => plural(weapon.name, 1));
+      notes.push(
+        `Has to be right beside whoever its ${cuts} is for. Its ${fires} fires on the way`,
+      );
+    } else if (melee) notes.push("Has to be right beside whoever it attacks");
   }
   if (unit.grenades) {
     const { range_cm, wait_s } = unit.grenades;

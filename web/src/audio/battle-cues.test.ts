@@ -9,10 +9,11 @@ import { SOUNDS } from "./catalogue.ts";
 import { Mixer } from "./mixer.ts";
 
 const KINDS = [
-  { name: "rifle_squad", steers: false, uses_cover: true },
-  { name: "carver_pack", steers: false, uses_cover: false },
-  { name: "light_vehicle", steers: true, uses_cover: false },
-  { name: "heavy_vehicle", steers: true, uses_cover: false },
+  { name: "rifle_squad", steers: false, movement: "foot" },
+  { name: "carver_pack", steers: false, movement: "scuttle" },
+  { name: "light_vehicle", steers: true, movement: "wheels" },
+  { name: "heavy_vehicle", steers: true, movement: "tracks" },
+  { name: "driller_team", steers: false, movement: "foot" },
 ];
 const WEAPONS = [
   { name: "rifle", blast_cm: 0, melee: false },
@@ -23,6 +24,7 @@ const WEAPONS = [
   { name: "launcher", blast_cm: 150, melee: false },
   { name: "mine", blast_cm: 300, melee: false },
   { name: "hammers", blast_cm: 0, melee: true },
+  { name: "drill", blast_cm: 0, melee: true },
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
@@ -233,6 +235,15 @@ describe("BattleCues", () => {
       pass(cues, 0.2);
       expect(sounds()).toEqual([...first, "impact"]);
     }
+  });
+
+  test("a drill is heard, and nobody who has one shrieks", () => {
+    const { cues, moved, sounds } = listener();
+    cues.take([{ ...COMMON, type: "shot", weapon: 8, toX: 11, toZ: 20, hit: true }]);
+    expect(sounds()).toEqual(["saw"]);
+    for (let i = 0; i < 600; i++) cues.frame(frame([{ id: 1, kind: 4, x: i * 0.06 }]), 1 / 60, []);
+    expect(sounds()).toEqual(["saw"]);
+    expect(moved).toEqual([]);
   });
 
   test("whoever storms a structure is heard on its planks while they run", () => {

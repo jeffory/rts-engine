@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { scenarioNames, scenarioText } from "../content.ts";
-import { BATTLES, briefOn, called, NAMES } from "./battles.ts";
+import { SIDES, scenarioNames, scenarioText } from "../content.ts";
+import { partsOf } from "../match/between.ts";
+import { BATTLES, briefOn, called, change, NAMES } from "./battles.ts";
 
 describe("the battles on the start screen", () => {
   test("are those that are meant to be played, and all exist", () => {
-    const files = BATTLES.map(({ file }) => file);
+    const files = [...new Set(BATTLES.map(({ file }) => partsOf(file).file))];
     expect(files).toEqual([
       "hold-the-gap",
       "take-the-gap",
@@ -16,11 +17,41 @@ describe("the battles on the start screen", () => {
   });
 
   test("are one of a name, and a side is chosen within it", () => {
-    const sides = NAMES.map((offers) => offers.map(({ as }) => as));
-    expect(sides).toEqual([[undefined], [undefined], ["Regulars", "Swarm"], [undefined]]);
+    const sides = NAMES.map((offers) =>
+      offers.map(({ own, against }) => own && `${own},${against}`),
+    );
+    const matches = ["regulars,swarm", "swarm,regulars", "guild,regulars", "guild,swarm"];
+    expect(sides).toEqual([[undefined], [undefined], matches, [undefined]]);
     expect(NAMES.flat()).toEqual(BATTLES);
+    // Everybody can be played.
+    expect(new Set(NAMES[2]?.map(({ own }) => own))).toEqual(new Set(Object.keys(SIDES)));
     const names = NAMES.map((offers) => new Set(offers.map(({ name }) => name)));
     expect(names.map(({ size }) => size)).toEqual([1, 1, 1, 1]);
+  });
+
+  test("of a match are between the sides that they say", async () => {
+    for (const { file, own, against } of NAMES[2] ?? []) {
+      const { skirmish } = JSON.parse(await scenarioText(file));
+      const sides = skirmish.sides.map(({ side }: { side: string }) => side);
+      expect(sides, file).toEqual([own, against]);
+    }
+  });
+
+  test("change with the sides, and nobody fights their own", () => {
+    const offers = NAMES[2] ?? [];
+    const pair = (own: string, against: string) => {
+      const found = offers.find((offer) => offer.own === own && offer.against === against);
+      if (!found) throw new Error(`no match of ${own} against ${against}`);
+      return found;
+    };
+    const first = pair("regulars", "swarm");
+    expect(change(offers, first, { own: "guild" })).toBe(pair("guild", "swarm"));
+    expect(change(offers, pair("guild", "swarm"), { against: "regulars" })).toBe(
+      pair("guild", "regulars"),
+    );
+    // Whoever takes the side of the other gives them their own.
+    expect(change(offers, first, { own: "swarm" })).toBe(pair("swarm", "regulars"));
+    expect(change(offers, first, { against: "regulars" })).toBe(pair("swarm", "regulars"));
   });
 
   test("of both sides are the same field, and the player is in the south of it", async () => {
@@ -52,7 +83,9 @@ describe("the battles on the start screen", () => {
   });
 
   test("say what comes, as the scenario has it", async () => {
-    const [gap, take, match, other, sandbox] = await Promise.all(BATTLES.map(briefOn));
+    const all = await Promise.all(BATTLES.map(briefOn));
+    const [gap, take, match, other] = all;
+    const sandbox = all.at(-1);
     expect(gap?.about).toContain("Hold the post");
     expect(gap?.facts).toBe("8 waves in 10 minutes. The first comes after 100 seconds");
     expect(take?.about).toContain("Take the post");
@@ -68,6 +101,7 @@ describe("the battles on the start screen", () => {
   test("have a name, and so does any other scenario", () => {
     expect(called("hold-the-gap")).toBe("Hold the gap");
     expect(called("match-regulars")).toBe("Skirmish");
+    expect(called("match-swarm:guild,swarm")).toBe("Skirmish");
     expect(called("bunker-stormed")).toBe("Bunker stormed");
   });
 });

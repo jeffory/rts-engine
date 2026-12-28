@@ -214,24 +214,43 @@ const RIFLEMAN = {
 /** The middle of the minigun. The chute on its right side moves it off the middle of the item. */
 const MINIGUN_X = -0.0855;
 
+const WITH_RIFLE: Measured = {
+  ...RIFLEMAN,
+  shoulder: [0.19, 1.56, -0.08],
+  muzzle: RIFLE_MUZZLE,
+  aiming: FROM_THE_SHOULDER,
+  weapon: RIFLE,
+};
+const WITH_SPADE: Measured = {
+  ...ENGINEER,
+  shoulder: [0.19, 1.56, -0.22],
+  muzzle: RIFLE_MUZZLE,
+  aiming: FROM_THE_SHOULDER,
+  weapon: {
+    ...RIFLE,
+    stow: { at: [-0.3, 1.62, 0.16], pitch: Math.PI / 2, yaw: 0, roll: Math.PI / 2 },
+  },
+};
+
 /** Measured on the models, in their own coordinates: metres, facing -z. */
 const MEASURED: Record<string, Measured> = {
-  rifleman: {
+  rifleman: WITH_RIFLE,
+  engineer: WITH_SPADE,
+  // These have the bodies of others, and what they hold is made of blocks.
+  hand: { ...WITH_RIFLE, muzzle: [0.01, 1.12, -2.14] },
+  rigger: WITH_SPADE,
+  driller: {
     ...RIFLEMAN,
-    shoulder: [0.19, 1.56, -0.08],
-    muzzle: RIFLE_MUZZLE,
-    aiming: FROM_THE_SHOULDER,
-    weapon: RIFLE,
-  },
-  engineer: {
-    ...ENGINEER,
-    shoulder: [0.19, 1.56, -0.22],
-    muzzle: RIFLE_MUZZLE,
-    aiming: FROM_THE_SHOULDER,
+    // From the hip, with the shield ahead of them.
+    shoulder: [0.21, 1.4, -0.1],
+    muzzle: [0, 1.12, -2.7],
+    aiming: { bend: 0.16, twist: 0.4, raise: 0.12, across: 0.24 },
     weapon: {
-      ...RIFLE,
-      stow: { at: [-0.3, 1.62, 0.16], pitch: Math.PI / 2, yaw: 0, roll: Math.PI / 2 },
+      end: [0, 1.04, -1],
+      left: { wrist: [-0.14, 1.04, -1.5], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
+      right: { wrist: [0.05, 0.98, -1.24], fingers: [-0.15, -0.25, -1], palm: [-1, 0, 0.15] },
     },
+    barrels: [0, 1.12, -1.95],
   },
   launcher: {
     ...ENGINEER,
