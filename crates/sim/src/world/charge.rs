@@ -4,6 +4,7 @@ use super::{Entity, World};
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
 use crate::structure::StructureId;
+use crate::weapon::Weapon;
 use alloc::vec::Vec;
 
 /// How far out those stand who fight someone inside a structure.
@@ -14,6 +15,9 @@ const CROWDED_CM: i32 = 200;
 /// Someone who has an enemy in mind stays with them unless another is this
 /// much closer.
 const LOYAL_CM: i32 = 250;
+/// A blow that is wholly wasted on somebody makes them look this much further
+/// away, so that a hammer falls on the tank and not on who runs beside it.
+const WASTED_CM: i32 = 1_500;
 /// How many enemies someone looks for a way to before giving up for now.
 const LOOKS: usize = 5;
 /// Nobody changes course for less than this.
@@ -84,6 +88,7 @@ impl World {
             }
             let others = pack.iter().filter(|&&p| p == them.id).count().min(8) as i32;
             let mut rank = distance + Fx::from_cm(CROWDED_CM * others);
+            rank += Fx::from_cm(WASTED_CM * self.wasted_on(me, weapon, them) / 100);
             if me.target == Some(them.id) {
                 rank -= Fx::from_cm(LOYAL_CM);
             }
@@ -102,6 +107,16 @@ impl World {
             self.reaches(me, them) || self.gets_at(grid, me.pos, self.approach(me, them))
         };
         best.iter().find(open).map(|&(_, t)| t)
+    }
+
+    /// How much of a blow is more than somebody can take even if they are well,
+    /// in percent. Walls that it breaks take all of it.
+    fn wasted_on(&self, me: &Entity, weapon: &Weapon, them: &Entity) -> i32 {
+        let health = self.data.unit(self.kind_of(them)).health;
+        if weapon.damage <= health || self.breaks_in(weapon, me, them).is_some() {
+            return 0;
+        }
+        (weapon.damage - health) * 100 / weapon.damage
     }
 
     /// Whether someone with claws, a blade or the like can strike an enemy
@@ -318,6 +333,44 @@ mod tests {
         });
         until(&mut w, 400, |w| w.structures().is_empty());
         assert!(alive(&w, inside) > 0, "the walls went before the people");
+    }
+
+    #[test]
+    fn a_heavy_blow_is_for_those_who_are_worth_it() {
+        let heavy = DATA.replacen(
+            r#""damage": 40, "penetration": 25, "moving_percent": 100, "melee": true"#,
+            r#""damage": 400, "penetration": 50, "moving_percent": 100, "melee": true"#,
+            1,
+        );
+        assert_ne!(heavy, DATA);
+        let whom = |data: &str, tank: [i32; 2]| {
+            let mut w = World::new(GameData::from_json(data).unwrap(), Terrain::flat(128), 1);
+            let beasts = spawn(&mut w, 1, "beasts", [6_000, 6_000]);
+            let squad = spawn(&mut w, 0, "squad", [6_000, 5_300]);
+            spawn(&mut w, 0, "tank", tank);
+            w.step();
+            let target = w
+                .entities()
+                .iter()
+                .find(|e| e.unit == beasts)
+                .unwrap()
+                .target;
+            let target = w.entities().iter().find(|e| Some(e.id) == target).unwrap();
+            if target.unit == squad {
+                "squad"
+            } else {
+                "tank"
+            }
+        };
+        assert_eq!(
+            whom(&heavy, [6_000, 7_300]),
+            "tank",
+            "a little further away"
+        );
+        assert_eq!(whom(&heavy, [6_000, 8_000]), "squad", "much further away");
+        // Light blows are never too much for anybody.
+        let light = heavy.replacen(r#""damage": 400"#, r#""damage": 40"#, 1);
+        assert_eq!(whom(&light, [6_000, 7_300]), "squad");
     }
 
     #[test]
