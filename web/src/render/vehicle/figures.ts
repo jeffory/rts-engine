@@ -6,13 +6,14 @@ import { Figures, type Standing } from "../figures.ts";
 import { place, STEEPEST, tilt } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { bonesIn, GUN, giveParts, type Rig } from "./rig.ts";
-import { bend, type Pose, Vehicle } from "./vehicle.ts";
+import { bend, DROPS_SECONDS, type Pose, Vehicle } from "./vehicle.ts";
 
 /** Vehicles are heavy. Without this they seem to hover, as the sun is low. */
 export const SETTLED_M = 0.09;
 
 export class VehicleFigures extends Figures<Pose> {
-  readonly stillAfter = 0;
+  /** Nothing but an arm still moves on a wreck. */
+  readonly stillAfter: number;
   readonly #rig: Rig | undefined;
   /** Nothing leans on what is steeper than it could drive over, as on a wall. */
   readonly #stance: { footing: number; wall: number };
@@ -28,6 +29,7 @@ export class VehicleFigures extends Figures<Pose> {
     const rig = look.rig ?? giveParts(model, geometry);
     super(geometry, map, look, bonesIn(rig), most);
     this.#rig = rig;
+    this.stillAfter = rig?.arm ? DROPS_SECONDS : 0;
     this.#stance = { footing: look.footing, wall: STEEPEST * look.footing };
   }
 

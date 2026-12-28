@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { expect, test } from "vitest";
 import type { TerrainField } from "../../terrain/field.ts";
 import { VehicleFigures } from "./figures.ts";
+import { MACHINES } from "./machines.ts";
 
 const PARKED = { turret: 0, recoil: 0, rolled: 0, curve: 0, swung: 0, up: 0 };
 const EAST = Math.PI / 2;
@@ -22,4 +23,13 @@ test("a scout car stays level beside the wall of a building, and follows a steep
   for (const heading of [0, EAST, 2.4]) expect(upright(wall, heading, 9.5)).toBeGreaterThan(0.99);
   // Climbing 60 cm for each metre.
   expect(upright((x) => 0.6 * x, EAST, 5)).toBeCloseTo(1 / Math.hypot(1, 0.6), 5);
+});
+
+test("a wreck does not freeze before its arm has come down", () => {
+  const look = { footing: 2, paintFrom: 9, paintWidth: 0, brightness: 1, rig: MACHINES.roadheader };
+  const figures = new VehicleFigures("roadheader", new THREE.BoxGeometry(), null, look, 1);
+  const falls = figures.cast().die();
+  const [soon, late] = [falls(figures.stillAfter), falls(60)];
+  expect(late.arm).toBeGreaterThan((falls(0).arm ?? 0) + 0.2);
+  expect(soon.arm).toBeCloseTo(late.arm ?? 0, 5);
 });

@@ -60,7 +60,7 @@ const [BITES, BITE_SECONDS] = [0.075, 0.8];
 /** How much the arm shakes while the drum is in something. */
 const SHAKES = 0.006;
 /** How long the arm of a wreck takes to fall. */
-const DROPS_SECONDS = 0.6;
+export const DROPS_SECONDS = 0.6;
 
 /** How far the arm has to be lowered to bring its drum to a height. */
 function lowered({ joint, drum }: Arm, height: number): number {
