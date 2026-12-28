@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Joins generated GLBs into one model with one picture, in web/src/models.
-# Usage: prepare-things.sh <name> [--texture PIXELS] NAME=<in.glb>,HEIGHT_M,TRIANGLES,DEGREES...
+# Usage: prepare-things.sh <name> [--texture PIXELS] [--columns N] [--seams N]
+#        NAME=<in.glb>,HEIGHT_M,TRIANGLES,DEGREES[,PIXELS]...
 # The files of the things are given with their full paths.
 set -euo pipefail
 name=$1

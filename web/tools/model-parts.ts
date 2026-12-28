@@ -35,12 +35,16 @@ export const io = new NodeIO()
 export type Box = readonly [low: vec3, high: vec3];
 export type Place = (box: Box) => { scale: number; broad: number; origin: vec3; to: vec3 };
 
-/** Reads a model, turns it, puts it in its place and cuts its triangles. */
+/**
+ * Reads a model, turns it, puts it in its place and cuts its triangles. The
+ * higher `seams` is, the less may its picture be pulled over the gaps in it.
+ */
 export async function part(
   file: string,
   degrees: number,
   most: number,
   place: Place,
+  seams = 0.5,
 ): Promise<Part> {
   const node = (await io.read(file))
     .getRoot()
@@ -67,7 +71,7 @@ export async function part(
     3,
     uvs,
     2,
-    [0.5, 0.5],
+    [seams, seams],
     null,
     Math.min(most * 3, kept.length),
     1,
