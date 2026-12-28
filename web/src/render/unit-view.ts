@@ -360,7 +360,9 @@ export class UnitView {
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
         const built = look.build?.();
-        const { geometry, map } = built ? { ...built, map: null } : await load(look.file ?? look.model);
+        const { geometry, map } = built
+          ? { ...built, map: null }
+          : await load(look.file ?? look.model);
         const all = { ...look, rig: built?.rig };
         const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });

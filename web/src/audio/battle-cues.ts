@@ -45,7 +45,10 @@ const GUNS: Record<string, SoundName> = {
 /** Of those who strike, whoever does not cut. */
 const HEAVY: Record<string, SoundName> = { hammers: "bunker-blast" };
 /** Machines that cut. They do not scream. */
-const TOOLS: Record<string, readonly SoundName[]> = { drill: ["saw"], cutter: ["wire-crush", "saw"] };
+const TOOLS: Record<string, readonly SoundName[]> = {
+  drill: ["saw"],
+  cutter: ["wire-crush", "saw"],
+};
 /** The way of moving of creatures. */
 const CRAWLS = "scuttle";
 /** Events of one tick are spread over it. */

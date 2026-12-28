@@ -2664,6 +2664,41 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 With the data from before, all 68 hashes are the same.
 
+### The mining guild
+
+The third side. Its people wear work frames and its machines used to dig. It has six kinds of units and three buildings so far, all with placeholder bodies. The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
+
+| | What it does | What stops it |
+| --- | --- | --- |
+| Hand, six to a squad | One bolt kills a soldier, but it shoots slowly and not far | Packs, machine guns from further away, anybody at its side |
+| Driller, three | Walks up to a bunker behind its shield and drills it open | Many rifles at once, and whatever comes from the side |
+| Rigger, three | Builds and repairs | Everything |
+| Charge thrower | Throws a whole blasting charge over a wall, into a trench or a bunker | Mortars, which reach twice as far |
+| Hauler | Quick, and fires from the ore bed | Tanks, many packs |
+| Roadheader | Drives right up and cuts, and fires its short gun on the way | Engineers with launchers, breakers |
+
+**A machine can have a second weapon now.** A unit had one weapon for each of its members, and a vehicle has one member. `side_weapon` is a gun that fires by itself at whatever it reaches, also while the machine drives to where its first weapon is of use. Which targets it goes for, how close it gets and whom its card calls it good against all come from the first weapon. Any unit with a turret can have one. *Not taken:* a gunner as a second member. He could have been killed on his own, and everything that counts heads would have counted him.
+
+**`fright_percent` says how much heavy fire frightens somebody.** Hands take a fifth of what a rifleman takes, so a machine gun slows them down but does not pin them. They could have been made immune like creatures, but then machine guns would be of no use against the guild at all.
+
+**A bolt kills a soldier, and is wasted on a carver.** It used to do 55, which is just what a carver has, so every hit killed one, and a soldier needed two. The stand-in then won all matches against the swarm and hardly any against the Regulars. Now it does 100, and there are 2.1 seconds between two shots. That is worth more than before against soldiers, and much less against many small creatures.
+
+**Hands have armour, and most of it is in front.** Bullets from rifles do hardly anything to them from there (16, against a penetration of 8), a third of their damage from the sides, and all of it from behind. Machine guns only lose a quarter from the front, and scout cars nothing. So the answer to them is to come from two sides or to stay out of their reach. Blades go through all of it, so these numbers only change the matches against the Regulars, and the bolt could be set for the matches against the swarm. *Not taken:* the same armour all around. The guild did better with it, but then riflemen could do nothing at all.
+
+**The walls are opened by people and machines that go there.** The drill and the cutter are weapons for close quarters like blades, but go through bunkers. So the guild needs no rule of its own for walls: `raze` sends them, and what is in their way is shot at from the side. The charge thrower is a mortar whose shell counts cover for only a third.
+
+**The guild has no trenches, bunkers or launchers.** Its riggers put up sandbags, wire and mines, and that is all. Digging would be one word in the data, but whoever digs in is like the Regulars again.
+
+**Units and buildings say themselves that they belong to matches only** (`only_in_matches`). The sandbox and the cards used to leave out whoever is used up by building, which was right for the brood carrier and for nobody else.
+
+**What counts as quick is measured by one's own side.** A card says that somebody is good against something if they need at most twice as long as the quickest who shoots at it. With hands in the list, everybody else would have looked slow, on the cards of a match without any guild as well. The swarm has nobody who shoots, so it only has to keep up with the slowest of the other sides. All 90 entries that were there before are the same.
+
+**The placeholders are blocks on bodies that exist.** Hands, drillers and riggers are the soldier with a frame, a shield or a crane of blocks on his bones, so they walk, aim and fall as he does. The machines are blocks altogether, with an arm and a cutter that turns. They are ochre and worn yellow, which no other side is, and the colour of the player is on top, where the camera looks. Their pictures on the cards were taken of the same bodies. `render/unit-blocks.ts` and `render/mining-bodies.ts` go once there are models.
+
+**One field, and the sides are chosen when the match starts.** A name such as `match-swarm:guild,regulars` is the scenario file with other sides in it. The simulation gets the finished text, as from any file, so a replay needs nothing else. *Not taken:* a file for each pairing. There are six by now, and all but two lines would be the same.
+
+**Nobody fights their own side.** Two swarms may have 460 heads together, and the page is made for 400. Two guilds would be possible, but then only the colour would tell the two apart, and the start screen would have to say why the swarm cannot do it. Whoever chooses the side of the other gives them their own.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
