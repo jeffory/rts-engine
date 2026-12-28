@@ -104,10 +104,11 @@ mod tests {
     use crate::terrain::Terrain;
     use crate::testing::battle::*;
     use crate::testing::matches::{
-        THEM, begun, build_at, count, data_with, seconds, structure, supplies, train, unit,
+        THEM, begun, build_at, count, data_with, scenario, seconds, structure, supplies, train,
+        unit,
     };
     use crate::world::Event;
-    use alloc::vec;
+    use alloc::{format, vec};
 
     const PLACE: [i32; 2] = [9_800, 2_800];
 
@@ -166,6 +167,23 @@ mod tests {
         assert!(train(&mut w, THEM, burrow, "beasts"));
         seconds(&mut w, 7);
         assert_eq!(count(&w, THEM, "beasts"), 3);
+    }
+
+    #[test]
+    fn nobody_is_in_the_way_of_what_they_build_however_wide_they_are() {
+        for radius_cm in [60, 110, 180, 250] {
+            let wide = format!(r#""radius_cm": {radius_cm}, "spacing_cm": 700, "health": 300"#);
+            let data = data_with("");
+            let narrow = r#""radius_cm": 60, "spacing_cm": 200, "health": 300"#;
+            assert!(data.contains(narrow));
+            let data = GameData::from_json(&data.replace(narrow, &wide)).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            w.declare_truce();
+            let mother = unit(&w, THEM, "mother");
+            assert!(build_at(&mut w, THEM, mother, "burrow", PLACE));
+            until(&mut w, 900, |w| alive(w, mother) == 0);
+            assert!(structure(&w, THEM, "burrow").unwrap().health > Fx::ZERO);
+        }
     }
 
     #[test]

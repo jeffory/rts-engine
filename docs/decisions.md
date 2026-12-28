@@ -2728,6 +2728,25 @@ So 9 metres is a trade: the tank wins one battle in seven, and half as many crea
 
 A cell says how often the swarm wins, and how much of it is lost. The bunker is lost only with everybody in it.
 
+### Large creatures take up as much room as their bodies
+
+The breaker and the brood carrier were half as wide for the simulation as they look. So others walked through them. Beside the hive somebody was inside a standing breaker 71% of the time, and inside a carrier 49%.
+
+**The radii are measured on the models:** 190 cm for the breaker instead of 120, and 180 cm for the brood carrier instead of 110. The models are 214 and 202 cm to their widest points, but those are the tips of legs. The distances that they keep in a group grew with them, from 350 to 500 and from 300 to 460 cm.
+
+**They still get everywhere.** On `three_ways` both reach the same 148 of 150 places as before (the other two are inside the main buildings), and on `broken_ridge` all 79. That has to be so, because the ground that is open to creatures does not depend on how wide they are. The narrowest way there has 1.0 m to each side of the middle, so they brush against rock there. A breaker reaches all 22 kinds of buildings, from two sides each, and hits as early as before. It takes somewhat longer for the people in a trench: 35 seconds instead of 27 against riflemen who do not shoot.
+
+**Whoever builds stands clear of the walls with the whole body.** Builders stood 1.1 m from the walls. The wider brood carrier was on its own site there, so it was in its own way and waited for itself for ever. No nest after the first was built, and the swarm won 6 of 48 matches instead of 22. Now the place depends on the width, and somebody 5 m wide can build as well.
+
+| Wins of the stand-in against the computer, 48 matches each | Before | Now |
+| --- | --- | --- |
+| It plays the swarm | 46% | 52% |
+| It plays the Regulars | 58% | 54% |
+
+Both are within chance. Of the same matches it won 10 more and 7 fewer with the swarm, and 13 more and 15 fewer with the Regulars. Attacks on trenches end as before.
+
+On the page the ring below a large creature is wider as well, and so is the place where a click selects it.
+
 **A tank is still worth its price.** With riflemen or engineers beside it, it stops a breaker that comes alone, and a breaker with two packs loses most of its creatures against them.
 
 **The plan of a side can answer what it has seen.** In `data/sides.json` it has `answers`: a unit, how many of it, and what they are an answer to. Once the computer has seen such a unit or building, it trains them for the rest of the match. With `after_s` it does so from some time on in any case. The swarm answers tanks and bunkers with breakers, one for eight packs, and after four minutes always, so that a person meets them. The Regulars answer breakers with engineers, and those whom they do not need for building fight.

@@ -654,7 +654,7 @@ mod tests {
     use crate::data::GameData;
     use crate::fx::{Fx, Vec2};
     use crate::terrain::{Surface, Terrain};
-    use crate::testing::DATA;
+    use crate::testing::{DATA, SHIPPED};
     use crate::world::World;
     use alloc::vec;
     use alloc::vec::Vec;
@@ -989,6 +989,32 @@ mod tests {
             for i in below {
                 assert_eq!(w.entities()[i].pos, before[i], "pushed");
             }
+        }
+    }
+
+    /// Everybody waits at one point, as in front of a hive. How far the bodies reach
+    /// to the side, and ahead and back, is measured on the models.
+    #[test]
+    fn nobody_stands_in_the_body_of_a_large_creature() {
+        for (large, wide, long) in [("breaker", 210, 110), ("brood_carrier", 200, 170)] {
+            let data = GameData::from_json(SHIPPED).unwrap();
+            let mut w = World::new(data, Terrain::flat(128), 1);
+            let it = spawn(&mut w, 0, large, [6_400, 3_000]);
+            go(&mut w, 0, &[it], [6_400, 6_400]);
+            for n in 0..4 {
+                let pack = spawn(&mut w, 0, "carver_pack", [5_000 + 900 * n, 2_000]);
+                go(&mut w, 0, &[pack], [6_400, 6_400]);
+            }
+            for _ in 0..800 {
+                w.step();
+            }
+            let me = w.entities.iter().find(|e| e.unit == it).unwrap();
+            let inside = w.entities.iter().filter(|e| {
+                let offset = e.pos - me.pos;
+                let [ahead, aside] = [me.facing, me.facing.right()].map(|way| offset.dot(way));
+                e.unit != it && ahead.to_cm().abs() < long && aside.to_cm().abs() < wide
+            });
+            assert_eq!(inside.count(), 0, "{large}");
         }
     }
 

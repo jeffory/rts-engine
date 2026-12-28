@@ -9,11 +9,14 @@ use crate::hash::Added;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use alloc::vec::Vec;
 
-/// Close enough to the walls to work on them.
-const REACH_CM: i32 = 250;
-/// Builders stand this far away from them, and this far apart.
+/// Builders stand this far away from the walls, and this far apart.
 const OUTSIDE_CM: i32 = 110;
 const APART_CM: i32 = 140;
+/// So much further out they can still work on them.
+const REACH_CM: i32 = 140;
+/// Between the walls and the body of somebody wide, who would be in the way of
+/// the work otherwise.
+const CLEAR_CM: i32 = 50;
 /// The least room between two structures.
 const GAP_CM: i32 = 200;
 /// For each player.
@@ -183,6 +186,12 @@ impl World {
             .is_some_and(|s| s.health < self.data.structure(s.kind).health)
     }
 
+    /// How far from the walls this kind of unit stands to work on them.
+    fn outside(&self, kind: UnitKindId) -> Fx {
+        let clear = self.data.unit(kind).radius + Fx::from_cm(CLEAR_CM);
+        clear.max(Fx::from_cm(OUTSIDE_CM))
+    }
+
     /// Where this kind of unit can stand to work on a structure.
     pub(super) fn places_around(
         &self,
@@ -190,7 +199,7 @@ impl World {
         kind: UnitKindId,
     ) -> impl Iterator<Item = Vec2> {
         let def = self.data.structure(s.kind);
-        let (out, apart) = (Fx::from_cm(OUTSIDE_CM), Fx::from_cm(APART_CM));
+        let (out, apart) = (self.outside(kind), Fx::from_cm(APART_CM));
         let grid = self.plain_grid(kind);
         let places = s.site.around(def, out, apart).into_iter();
         places.filter(|&p| grid.fits(grid.cell_at(p)))
@@ -252,6 +261,7 @@ impl World {
                 let s = &self.structures[s];
                 !s.finished && (s.unseen.0.is_some() || self.obstacle_at(s).is_some())
             };
+            let out = self.outside(self.units[i].kind);
             let mut working = 0;
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
@@ -261,12 +271,12 @@ impl World {
                 if me.goal.is_some() || me.berth.is_some() || me.is_dodging() {
                     continue;
                 }
-                if site.distance(def, me.pos) <= Fx::from_cm(REACH_CM) {
+                if site.distance(def, me.pos) <= out + Fx::from_cm(REACH_CM) {
                     me.building = !self.units[i].pinned && !blocked;
                     working += i32::from(me.building);
                 } else if !me.is_left_behind() && (self.tick + me.id.0).is_multiple_of(AGAIN_TICKS)
                 {
-                    let edge = site.edge(def, me.pos, Fx::from_cm(OUTSIDE_CM));
+                    let edge = site.edge(def, me.pos, out);
                     me.head_for(Some(edge));
                 }
             }
