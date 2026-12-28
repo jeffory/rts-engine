@@ -63,12 +63,19 @@ export function pointsOf({ match, ledger }: Stand, player: number): PointView[] 
   });
 }
 
-/** What there is to say about a point besides its name. */
-export function describePoint({ owner, taker, left, foughtOver, income }: PointView): string {
+/** What goes on at a point. Empty while nothing does. */
+export function happensAt({ taker, left, foughtOver }: PointView): string {
   if (foughtOver) return "Fought over";
-  if (taker) return `${taker === "ours" ? "Ours" : "Theirs"} in ${left} s`;
-  if (owner === "theirs") return "Theirs";
-  return owner ? `+${income} a minute` : `Nobody’s, +${income} a minute`;
+  return taker ? `${taker === "ours" ? "Ours" : "Theirs"} in ${left} s` : "";
+}
+
+/** What there is to say about a point besides its name. */
+export function describePoint(point: PointView): string {
+  const { owner, income } = point;
+  const happens = happensAt(point);
+  if (happens) return happens;
+  const whose = owner ? (owner === "ours" ? "Ours" : "Theirs") : "Nobody’s";
+  return `${whose}, +${income} a minute`;
 }
 
 /** For how many seconds something is still too expensive. Infinity if that never ends. */

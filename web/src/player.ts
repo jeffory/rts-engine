@@ -446,6 +446,11 @@ export class Player {
     this.#bench.element.append(element);
   }
 
+  /** Where the mouse is on the page, if it is over the field. */
+  get pointer(): { x: number; y: number } | undefined {
+    return this.#input.pointer;
+  }
+
   /** What is said beside the mouse about the next click. */
   get sign(): Sign | undefined {
     return this.#signs.shown;

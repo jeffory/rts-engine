@@ -1,26 +1,34 @@
-/** The points of a match on the ground, and where the chosen buildings send new units. */
+/** The rings round the points of a match, and where the chosen buildings send new units. */
 
 import * as THREE from "three";
-import type { PointView, Whose } from "../match/stand.ts";
+import type { PointView } from "../match/stand.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { dashesAlong } from "./dashes.ts";
 import { dashShape, GroundMarks, ringShape } from "./ground-marks.ts";
-import { flag } from "./structure-view.ts";
-import { TEAM_COLOURS } from "./unit-view.ts";
+import { GroundPaint, paintMaterial } from "./ground-paint.ts";
+import { ringOf, type Stretch } from "./point-ring.ts";
 
-const OURS = 0xf2ead2;
-const THEIRS = 0xe2583a;
-const NOBODYS = 0xa9a493;
-const colourOf = (whose: Whose | undefined): number =>
-  whose === undefined ? NOBODYS : whose === "ours" ? OURS : THEIRS;
+const COLOURS: Readonly<Record<Stretch["colour"], number>> = {
+  pale: 0xf6f1e2,
+  amber: 0xffb52e,
+  red: 0xff7146,
+};
+/** Below the ring, so that it can be read on light sand too. */
+const EDGE = { hex: 0x130f09, light: 0.34 };
+const [WIDE_M, EDGE_M] = [0.34, 0.16];
+/** Of a ring with teeth, and of one that is only dashes. */
+const [TEETH, TOOTH_M, DASHES, DASH] = [30, 1, 30, 0.4];
+/** Across the ring, where the part that is taken already ends. */
+const FRONT = { inside: 1.1, outside: 0.5, half: 0.006 };
+/** Enough for an edge, a ring and its teeth. */
+const MOST_CORNERS = 1200;
+const BLINK_S = 0.4;
+/** Steps in which it fills up. */
+const STEPS = 90;
+/** Craters change the ground, so one ring after the other is made again. */
+const RENEW_S = 0.4;
 
-/** The cloth of a flag that nobody has put up. */
-const BARE = 0x6f6a5c;
-const FLAG_SCALE = 2.2;
-const [DASH_M, GAP_M] = [2.6, 1.7];
-/** How wide the line is, and the part of it that somebody has already taken. */
-const [THIN_M, THICK_M] = [0.18, 0.5];
-const BLINK_S = 0.5;
+const [GAP_M, OURS] = [1.7, 0xf2ead2];
 
 interface Spot {
   x: number;
@@ -35,47 +43,30 @@ interface Rally {
 export class PointMarks {
   readonly object = new THREE.Group();
   readonly #ground: TerrainField;
-  readonly #rings: GroundMarks;
+  readonly #paint = paintMaterial();
+  readonly #rings: { figure: GroundPaint; drawn: string }[] = [];
   readonly #way: GroundMarks;
   readonly #end: GroundMarks;
-  /** Made once, because nothing may be made in the middle of a battle. */
-  readonly #cloths: Readonly<Record<Whose | "nobody", THREE.BufferGeometry>>;
-  readonly #solid: THREE.Material;
-  readonly #flags: THREE.Mesh[] = [];
   #points: readonly PointView[] = [];
   #rallies: readonly Rally[] = [];
   #seconds = 0;
+  #renewed = 0;
 
-  /** `solid` is the material of things with coloured corners. */
-  constructor(ground: TerrainField, solid: THREE.Material) {
-    [this.#ground, this.#solid] = [ground, solid];
-    const [ours = 0, theirs = 0] = TEAM_COLOURS;
-    this.#cloths = {
-      ours: flag([0, 0, 0], ours),
-      theirs: flag([0, 0, 0], theirs),
-      nobody: flag([0, 0, 0], BARE),
-    };
-    this.#rings = new GroundMarks(dashShape(), ground, 1024, 0.85);
+  constructor(ground: TerrainField) {
+    this.#ground = ground;
     this.#way = new GroundMarks(dashShape(), ground, 1024, 0.85);
     this.#end = new GroundMarks(ringShape(0.78, 1), ground, 16, 0.95);
-    this.object.add(this.#rings.object, this.#way.object, this.#end.object);
+    this.object.add(this.#way.object, this.#end.object);
+    this.#add();
   }
 
   /** What there is now. Without points it is no match. */
   show(points: readonly PointView[], rallies: readonly Rally[]): void {
     this.#points = points;
     this.#rallies = rallies;
-    while (this.#flags.length < points.length) {
-      const flag = new THREE.Mesh(this.#cloths.nobody, this.#solid);
-      flag.scale.setScalar(FLAG_SCALE);
-      flag.castShadow = true;
-      this.#flags.push(flag);
-      this.object.add(flag);
-    }
-    this.#flags.forEach((flag, i) => {
-      const point = points[i];
-      flag.visible = point !== undefined;
-      if (point) flag.geometry = this.#cloths[point.owner ?? "nobody"];
+    while (this.#rings.length < points.length) this.#add();
+    this.#rings.forEach(({ figure }, i) => {
+      figure.mesh.visible = i < points.length;
     });
   }
 
@@ -83,12 +74,53 @@ export class PointMarks {
   frame(seconds: number): void {
     this.#seconds += seconds;
     const bright = this.#seconds % (2 * BLINK_S) < BLINK_S;
-    this.#rings.start();
+    const turn = Math.floor(this.#seconds / RENEW_S);
+    const old = turn === this.#renewed ? -1 : turn % Math.max(1, this.#points.length);
+    this.#renewed = turn;
     this.#points.forEach((point, i) => {
-      this.#flags[i]?.position.set(point.x, this.#ground.heightAt(point.x, point.z), point.z);
-      this.#ring(point, bright);
+      const ring = this.#rings[i];
+      if (!ring) return;
+      const { name, owner, taker, share, foughtOver } = point;
+      const filled = Math.round(share * STEPS);
+      const drawn = `${name} ${owner} ${taker} ${taker && filled} ${foughtOver && bright}`;
+      if (drawn === ring.drawn && i !== old) return;
+      ring.drawn = drawn;
+      this.#draw(ring.figure, point, bright);
     });
-    this.#rings.finish();
+    this.#showRallies();
+  }
+
+  #add(): void {
+    const figure = new GroundPaint(this.#ground, this.#paint, MOST_CORNERS);
+    this.#rings.push({ figure, drawn: "" });
+    this.object.add(figure.mesh);
+  }
+
+  #draw(figure: GroundPaint, point: PointView, bright: boolean): void {
+    const { x, z, radius: outer, taker, share, foughtOver } = point;
+    const [middle, inner] = [[x, z] as const, outer - WIDE_M];
+    figure.start();
+    figure.arc(middle, inner - EDGE_M, outer + EDGE_M, 0, 1, EDGE);
+    for (const { whose, from, to, colour, light } of ringOf(point, bright)) {
+      const paint = { hex: COLOURS[colour], light };
+      if (whose) figure.arc(middle, inner, outer, from, to, paint);
+      const [parts, wide] = whose ? [TEETH, 0.72 / TEETH] : [DASHES, DASH / DASHES];
+      for (let i = 0; i < parts; i++) {
+        const at = (i + 0.5) / parts;
+        if (at < from || at > to) continue;
+        if (whose === "theirs") figure.tooth(middle, inner, inner - TOOTH_M, at, wide, paint);
+        if (!whose) figure.arc(middle, inner, outer, at - wide / 2, at + wide / 2, paint);
+      }
+    }
+    if (taker && !foughtOver) {
+      const paint = { hex: COLOURS[taker === "ours" ? "amber" : "red"], light: 1 };
+      const { inside, outside, half } = FRONT;
+      figure.arc(middle, inner - inside, outer + outside, share - half, share + half, paint);
+    }
+    figure.finish(middle, outer);
+  }
+
+  #showRallies(): void {
     this.#way.start();
     this.#end.start();
     const ends = new Set<string>();
@@ -107,20 +139,5 @@ export class PointMarks {
     }
     this.#way.finish();
     this.#end.finish();
-  }
-
-  /** It fills up clockwise from the north while somebody takes it. */
-  #ring(point: PointView, bright: boolean): void {
-    const { x, z, radius, owner, taker, share, foughtOver } = point;
-    const count = Math.round((2 * Math.PI * radius) / DASH_M);
-    for (let i = 0; i < count; i++) {
-      const turn = (i / count) * 2 * Math.PI;
-      const taken = taker !== undefined && i / count < share;
-      const theirs = foughtOver && (i % 2 === 0) === bright;
-      const hex = taken ? colourOf(taker) : theirs ? THEIRS : colourOf(owner);
-      const wide = taken || foughtOver ? THICK_M : THIN_M;
-      const [dx, dz] = [Math.sin(turn) * radius, -Math.cos(turn) * radius];
-      this.#rings.add(x + dx, z + dz, turn + Math.PI / 2, wide, DASH_M * 0.7, hex);
-    }
   }
 }

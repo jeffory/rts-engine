@@ -3,6 +3,7 @@ import type { Obstacle } from "./sim/obstacle.ts";
 import {
   amount,
   another,
+  areOrIs,
   clock,
   count,
   counted,
@@ -12,6 +13,7 @@ import {
   one,
   short,
   waitsFor,
+  within,
 } from "./words.ts";
 
 test("kinds of units have names that can be read", () => {
@@ -73,6 +75,12 @@ test("single units are counted by their kind", () => {
     { kind: 1, count: 2 },
     { kind: 0, count: 1 },
   ]);
+});
+
+test("places have names of their own, with or without an article", () => {
+  expect(["The crossing", "East quarry"].map(within)).toEqual(["the crossing", "the East quarry"]);
+  const names = ["Old pumps", "The crossing", "Mountain pass", "Main campus"];
+  expect(names.map(areOrIs)).toEqual(["are", "is", "is", "is"]);
 });
 
 test("times are written as minutes and seconds", () => {

@@ -23,7 +23,7 @@ test("points that change hands are told once, and nothing at the first look", ()
   news.clear();
   news.look(0, [quiet], []);
   const [taken] = news.look(1, [{ ...quiet, owner: "ours" }], []);
-  expect(taken).toMatchObject({ kind: "point-ours", x: 30, z: 40, place: "Quarry" });
+  expect(taken).toMatchObject({ kind: "point-ours", x: 30, z: 40, place: "Quarry", income: 40 });
   expect(news.look(2, [{ ...quiet, owner: "ours" }], [])).toEqual([]);
   const losing = { ...quiet, owner: "ours", taker: "theirs" } as const;
   expect(kinds(news.look(3, [losing], []))).toEqual(["point-losing"]);

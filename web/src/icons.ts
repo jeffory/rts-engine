@@ -5,6 +5,8 @@ const SHAPES = {
   crate:
     '<path d="M12 1.2 20.7 6.2 12 11.2 3.3 6.2Z"/>' +
     '<path d="M2.3 7.9 11 12.9V22.9L2.3 17.9Z"/><path d="M21.7 7.9 13 12.9V22.9L21.7 17.9Z"/>',
+  /** The same of the enemy. The head of an arrow is cut out of it, with its point down. */
+  fang: '<path fill-rule="evenodd" d="M12 .8 21.800 6.400V17.600L12 23.200 2.200 17.600V6.400ZM6.300 7.800 12 18.600 17.700 7.800 12 10.400Z"/>',
   hammer:
     '<path d="M13.6 9.2 4 18.8a1.7 1.7 0 0 0 2.4 2.4L16 11.6Z"/>' +
     '<path d="M9.2 5.6 12 2.8c2.6-.6 5.4.2 7.4 2.2l.8 1.9 1.6.6 1.2 1.2-4.2 4.2-1.2-1.2-.6-1.6L14 7.1c-1.3-1.3-3-1.8-4.8-1.5Z"/>',
@@ -112,12 +114,20 @@ export function outline(name: IconName): string {
   return [...SHAPES[name].matchAll(/ d="([^"]+)"/g)].map(([, line]) => line).join(" ");
 }
 
-export function icon(name: IconName): SVGSVGElement {
+/** The edge of such a crate: a place where there are supplies. As large as an icon. */
+export const HEXAGON = "M12 1.2 21.3 6.6V17.4L12 22.8 2.7 17.4V6.6Z";
+
+export function drawing(inside: string, box: string, className: string): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("class", className);
+  svg.setAttribute("viewBox", box);
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = SHAPES[name];
+  svg.innerHTML = inside;
+  return svg;
+}
+
+export function icon(name: IconName): SVGSVGElement {
+  const svg = drawing(SHAPES[name], "0 0 24 24", "icon");
+  svg.setAttribute("fill", "currentColor");
   return svg;
 }

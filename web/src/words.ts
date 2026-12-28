@@ -56,6 +56,13 @@ export function one(kind: Named | undefined): string {
   return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
 }
 
+/** How the name of a place reads in the middle of a sentence. */
+export const within = (place: string): string =>
+  place.startsWith("The ") ? `the ${place.slice(4)}` : `the ${place}`;
+
+/** "Old pumps are", but "The crossing is" and "Mountain pass is" */
+export const areOrIs = (place: string): string => (/[^su]s$/.test(place) ? "are" : "is");
+
 /** "another tank" */
 export function another(kind: Named): string {
   return `${SEVERAL.has(kind.name) ? "more" : "another"} ${label(kind.name, 1).toLowerCase()}`;

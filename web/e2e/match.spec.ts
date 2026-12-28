@@ -1,13 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectApart, select } from "./apart.ts";
 import { cameraStill, openAt } from "./battle.ts";
-import { click, purse, quarters, step, supplies, units, withMore } from "./match.ts";
+import { click, placeOf, purse, quarters, step, supplies, units, withMore } from "./match.ts";
 
 /** What comes in every minute, as that part of the page says. */
 const rate = async (part: Locator) =>
   Number(/\+(\d+) a minute/.exec((await part.textContent()) ?? "")?.[1]);
 const waiting = (page: Page) => quarters(page).getByRole("button", { name: /: cancel$/ });
-const points = (page: Page) => page.locator(".point-name:visible");
+const signs = (page: Page) => page.locator(".point-sign:visible");
 
 test("what is spent shows above the map, and what is missing in the same place", async ({
   page,
@@ -218,9 +218,27 @@ test("buildings show their price, and one that is too expensive cannot be chosen
 test("points say whose they are, and whoever takes one earns more", async ({ page }, info) => {
   const problems = await openAt(page, "match-swarm", 1);
   await page.evaluate(() => window.rts?.camera({ x: 74, z: 206, distance: 70, heading: 0 }));
-  const [main, more] = [await rate(purse(page)), await rate(points(page))];
+  const main = await rate(purse(page));
+  const sign = signs(page);
+  await expect(sign).toHaveCount(1);
+  await expect(sign).toHaveAccessibleName(/^Fuel dump: Nobody’s, \+\d+ a minute$/);
+  const more = Number(/\+(\d+)/.exec((await sign.getAttribute("aria-label")) ?? "")?.[1]);
   expect(more).toBeGreaterThan(0);
-  await expect(points(page)).toHaveText([`Fuel dumpNobody’s, +${more} a minute`]);
+
+  // Its name is there for whoever points at it, and with H for all of them.
+  const words = sign.getByText("Fuel dump");
+  await expect(words).toBeHidden();
+  const at = await placeOf(page, 74, 206);
+  await page.mouse.move(at.x, at.y);
+  await expect(words).toBeVisible();
+  await expect(sign.getByText(`+${more} a minute`)).toBeVisible();
+  await page.mouse.move(at.x, 40);
+  await expect(words).toBeHidden();
+  await page.keyboard.down("h");
+  await expect(words).toBeVisible();
+  await page.keyboard.up("h");
+  await expect(words).toBeHidden();
+
   const [rifles = -1] = await units(page, "rifle_squad");
   await page.evaluate((unit) => {
     return window.rts?.command(0, { move: { units: [unit], to_cm: [7400, 20600] } });
@@ -228,13 +246,49 @@ test("points say whose they are, and whoever takes one earns more", async ({ pag
   await expect
     .poll(async () => {
       await step(page, 1);
-      return points(page).textContent();
+      return sign.getAttribute("aria-label");
     })
-    .toMatch(/Ours in \d+ s/);
+    .toMatch(/^Fuel dump: Ours in \d+ s$/);
+  await expect(sign.getByText(/^Ours in \d+ s$/)).toBeVisible();
+  await expect(sign).toHaveAttribute("data-taker", "ours");
   await page.screenshot({ path: info.outputPath("taking.png") });
   await step(page, 11);
-  await expect(points(page)).toHaveText([`Fuel dump+${more} a minute`]);
+  await expect(sign).toHaveAccessibleName(`Fuel dump: Ours, +${more} a minute`);
+  await expect(sign).toHaveAttribute("data-owner", "ours");
   await expect(purse(page)).toContainText(`+${main + more} a minute`);
+  expect(problems).toEqual([]);
+});
+
+test("whoever is about to lose a point hears of it, and C goes there", async ({ page }, info) => {
+  await withMore(page, "match-swarm", [
+    { player: 0, kind: "rifle_squad", at: [74, 206] },
+    { player: 1, kind: "carver_pack", at: [74, 120] },
+  ]);
+  const problems = await openAt(page, "match-swarm", 1);
+  await page.evaluate(() => window.rts?.camera({ x: 200, z: 230, distance: 60, heading: 0 }));
+  const alerts = page.getByRole("region", { name: "Alerts" });
+  await step(page, 11);
+  await expect(alerts).toContainText(/Fuel dump is ours\+\d+ a minute/);
+  const near = await page.evaluate(() => {
+    const all = window.rts?.state().entities ?? [];
+    const of = (owner: number) =>
+      all.find((e) => e.owner === owner && Math.hypot((e.x ?? 0) - 74, (e.z ?? 0) - 163) < 60);
+    return [of(0)?.unit ?? -1, of(1)?.unit ?? -1] as const;
+  });
+  await page.evaluate(async ([ours, theirs]) => {
+    await window.rts?.command(0, { move: { units: [ours], to_cm: [12000, 24000] } });
+    await window.rts?.command(1, { move: { units: [theirs], to_cm: [7400, 20600] } });
+  }, near);
+  await expect
+    .poll(async () => {
+      await step(page, 1);
+      return alerts.textContent();
+    })
+    .toMatch(/Losing the Fuel dumpSend somebody/);
+  await page.screenshot({ path: info.outputPath("losing.png") });
+  await page.keyboard.press("c");
+  await cameraStill(page);
+  await expect(signs(page)).toHaveAttribute("data-taker", "theirs");
   expect(problems).toEqual([]);
 });
 

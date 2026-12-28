@@ -133,7 +133,7 @@ export class View {
     this.danger = new DangerMarks(this.ground, player);
     this.refuge = new RefugeMarks(this.ground);
     this.commands = new CommandView(this.ground, kinds, this.terrain.wood);
-    this.points = new PointMarks(this.ground, this.terrain.wood);
+    this.points = new PointMarks(this.ground);
     this.firing = new FireMarks(this.ground);
     this.aiming = new FireMarks(this.ground);
     this.trenches = new TrenchMarks(this.ground);

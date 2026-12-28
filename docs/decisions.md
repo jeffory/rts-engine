@@ -2427,7 +2427,7 @@ Everything that shows a match is in `web/src/match`, `render/point-marks.ts` and
 
 **What cannot be paid yet says when it can be,** "300 in 0:40" and not only in red. Nobody has to do sums with the income. It can still be pointed at for its card, and a click on it makes the sound for a refusal.
 
-**A point is a ring on the ground, a flag and a name.** The ring has the size in which people count, and fills up in the colour of whoever takes it. The flag can be seen from further away. The minimap shows the same in small, and both bases from the beginning, because the simulation tells everybody where they are.
+**A point is a ring on the ground and a sign over it.** The ring has the size in which people count. The minimap shows the same signs in small, and both bases from the beginning, because the simulation tells everybody where they are.
 
 **The sign for tearing down only comes for those who can do it.** The page gets a list from the simulation of who can hurt which building. Riflemen at the hive first had the sign as well, and then stood still because their order was refused. Now they go there and fight.
 
@@ -2446,6 +2446,18 @@ The project owner chose it from a mock-up in the browser, which had three versio
 **Whoever wants too much reads there what is missing,** "135 short, in 0:45", on the plate of whatever is in danger. It comes for units, for buildings in the row and for a place that is clicked, with the sound for a refusal. The buttons say when it can be paid as well, but whoever uses the keys does not look at them.
 
 **The army is full once nobody fits in any more.** Then its bar and its number are red. With 229 of 230 people there is no room for two packs, and a bar that is not quite full would have hidden that.
+
+**A sign over a point is a hexagon, and nothing else on the page is one.** It is a crate seen from its corner, because points bring supplies. A pale crate is ours, a red one with a fang is theirs, and an empty hexagon is nobody's. While a point is taken, the rim fills clockwise and the new sign rises in the old one. If both sides have people there, it is half of each, with shots between them. So whoever cannot tell the colours apart still sees the difference. The flags on their poles are gone, as they said the same less clearly.
+
+**The ring says it as well,** for whoever looks at the ground: unbroken if it is ours, with teeth if it is theirs, and dashes if it is nobody's. While somebody takes it, that much of it has their pattern. While two fight over it, six parts change between them.
+
+**The name comes when somebody asks for it.** It is there with the mouse in the ring, and for all points while H is held, as for units. Seven names and incomes all the time covered a good part of the field. What happens there is always written, "Ours in 6 s".
+
+**Alerts about points say what to do.** "Losing the East quarry / Send somebody" and "Old pumps are lost / −90 a minute". They stand above the supplies like all the others, and C leads there. The names come from the scenario and may be in the singular or the plural, so the words are put together by a small function that has tests for all seven.
+
+**Nothing is hidden about points.** The mock-up also had a point that was last seen a while ago. The simulation tells everybody who has which one, so there is no such state.
+
+**Whatever has to be drawn is drawn once.** The ring of each point has a buffer of its own, which only changes when the point or the ground does. All of them are there from the beginning, so no shader has to be compiled in the middle of a battle. A sign only moves with the camera, and its size is never asked for.
 
 ### The swarm for a player
 

@@ -306,33 +306,123 @@
   color: inherit;
 }
 
-/* Names of the points over the field */
-#point-names {
+/* The signs of the points over the field. Below everything else, as enemies who were seen are. */
+#point-signs {
   position: absolute;
   z-index: -1;
   inset: 0;
   overflow: hidden;
 }
-.point-name {
+.point-sign {
+  --size: 3.4rem;
+  --done: 0;
   position: absolute;
   left: 0;
   top: 0;
-  white-space: nowrap;
-}
-.point-name > span {
   display: grid;
   justify-items: center;
-  padding: 0.15rem 0.6rem 0.2rem;
-  translate: -50% -100%;
-  background: rgb(var(--glass) / 0.62);
-  line-height: 1.15;
+  width: 0;
 }
-.point-name[data-owner="theirs"] b {
+.point-sign .shape {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  margin-top: calc(-1 * var(--size));
+  filter: drop-shadow(0 0 5px #000a);
+}
+.point-sign .shape > :is(.rim, .was, .will) {
+  position: absolute;
+  inset: 0;
+}
+.point-sign .rim {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+.point-sign .glass {
+  fill: rgb(var(--glass) / 0.72);
+}
+.point-sign .track {
+  stroke: var(--line);
+  stroke-width: 0.8;
+}
+.point-sign[data-owner="nobody"] .track {
+  stroke-width: 1.1;
+}
+.point-sign[data-owner="theirs"] .track {
+  stroke: var(--red);
+}
+.point-sign .done {
+  stroke-width: 2.6;
+  stroke-dasharray: var(--done) 100;
+}
+.point-sign[data-taker="ours"] .done {
+  stroke: var(--amber);
+}
+.point-sign[data-taker="theirs"] .done {
+  stroke: var(--red);
+}
+.point-sign :is(.was, .will) .icon {
+  position: absolute;
+  inset: 17%;
+  width: 66%;
+  height: 66%;
+}
+.point-sign [data-whose="theirs"] {
   color: var(--red);
 }
-.point-name.restless > span {
-  background: rgb(var(--glass) / 0.85);
+.point-sign .shape > .icon {
+  display: none;
+}
+/* Whoever takes it rises in it, and the rim fills clockwise. */
+.point-sign:is([data-taker="ours"], [data-taker="theirs"]) .was {
+  opacity: 0.3;
+}
+.point-sign:is([data-taker="ours"], [data-taker="theirs"]) .will {
+  clip-path: inset(calc(17% + 0.66% * (100 - var(--done))) 0 0);
+}
+.point-sign[data-taker="ours"] .will {
   color: var(--amber);
+}
+/* Two fight over it: half of each, and shots between them. */
+.point-sign[data-taker="both"] .was {
+  clip-path: inset(0 50% 0 0);
+}
+.point-sign[data-taker="both"] .will {
+  clip-path: inset(0 0 0 50%);
+}
+.point-sign[data-taker="both"] .shape > .icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  height: 46%;
+  translate: -50% -50%;
+  stroke: rgb(var(--glass));
+  stroke-width: 3;
+  paint-order: stroke;
+  animation: blink 0.8s steps(2, jump-none) infinite;
+}
+.point-sign p {
+  display: grid;
+  justify-items: center;
+  margin-top: 0.15rem;
+  padding: 0.08rem 0.55rem 0.14rem;
+  background: rgb(var(--glass) / 0.72);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.point-sign:not(.full) :is(.name, .brings),
+.point-sign:not(.full) p:has(.happens:empty),
+.point-sign .happens:empty {
+  display: none;
+}
+.point-sign .happens {
+  font-weight: 700;
+}
+.point-sign[data-taker="theirs"] .happens {
+  color: var(--red);
 }
 
 /* How many points each had, on the card at the end */

@@ -13,6 +13,7 @@ export interface Alert extends Place {
   built: number | undefined;
   percent: number | undefined;
   place: string | undefined;
+  income: number | undefined;
   /** Seconds since it was told, and for how many more its line is there. */
   age: number;
   left: number;
@@ -84,7 +85,7 @@ export class AlertLog {
   }
 
   /** Returns false if it only adds to a line that is there. */
-  add({ kind, x, z, units, joins, structure, built, percent, place }: News): boolean {
+  add({ kind, x, z, units, joins, structure, built, percent, place, income }: News): boolean {
     const left = GRAVE.has(kind) ? SHOWN_GRAVE : SHOWN;
     const same = this.#all.find(
       (alert) =>
@@ -108,7 +109,7 @@ export class AlertLog {
     if (before) before.left = 0;
     const id = ++this.#id;
     const all = [...(before?.units ?? []), ...units];
-    const about = { kind, x, z, units: all, structure, built, percent, place };
+    const about = { kind, x, z, units: all, structure, built, percent, place, income };
     this.#all.unshift({ id, ...about, age: 0, left, seen: 0 });
     // The oldest one without a line.
     if (this.#all.length > MOST_KEPT) {

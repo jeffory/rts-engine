@@ -6,6 +6,7 @@ import { hint } from "../sight/key-hint.ts";
 import { mark } from "../sight/pictures.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { counted, label, listed } from "../words.ts";
+import { aboutPoint } from "./about-point.ts";
 import { type Alert, isGrave } from "./log.ts";
 import type { AlertKind } from "./lookout.ts";
 
@@ -21,9 +22,10 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   better: { picture: "stripes2", words: "Better now" },
   raid: { picture: "bunker", words: "under attack" },
   grown: { picture: "grow", words: "is ready" },
-  "point-ours": { picture: "flag", words: "is ours" },
-  "point-losing": { picture: "flag", words: "is being taken" },
-  "point-lost": { picture: "flag", words: "is theirs" },
+  // What is said about points, their names decide. See `aboutPoint`.
+  "point-ours": { picture: "crate", words: "" },
+  "point-losing": { picture: "crate", words: "" },
+  "point-lost": { picture: "fang", words: "" },
 };
 /** For how many seconds an answer of the page can be read. */
 const SAID = 4;
@@ -36,11 +38,13 @@ class Line {
   readonly #key = hint("alert");
   readonly element: HTMLButtonElement;
 
-  constructor({ kind, built, place }: Alert, { structures }: Known, go: () => void) {
+  constructor(alert: Alert, { structures }: Known, go: () => void) {
+    const { kind, built } = alert;
     const { picture, words } = LOOKS[kind];
     const building = structures[built ?? -1];
-    const about = place ?? (building && label(building.name, 1));
-    write(this.#words, about ? `${about} ${words}` : words);
+    const point = aboutPoint(alert);
+    const own = building ? `${label(building.name, 1)} ${words}` : words;
+    write(this.#words, point?.words ?? own);
     const says = make("span", "says-what", this.#words, this.#about);
     this.element = makeButton(
       isGrave(kind) ? "alert grave" : "alert",
@@ -52,11 +56,13 @@ class Line {
     this.element.addEventListener("click", go);
   }
 
-  update({ kind, units, percent }: Alert, { unit_kinds, levels }: Known, next: boolean): void {
+  update(alert: Alert, { unit_kinds, levels }: Known, next: boolean): void {
+    const { kind, units, percent } = alert;
     const top = levels.at(-1);
     if (kind === "better" && top) write(this.#words, `${label(top.name, 2)} now`);
     const who = listed(counted(units), unit_kinds);
-    write(this.#about, percent === undefined ? who : `${percent}% left`);
+    const more = aboutPoint(alert)?.more ?? who;
+    write(this.#about, percent === undefined ? more : `${percent}% left`);
     show(this.#key, next);
   }
 }

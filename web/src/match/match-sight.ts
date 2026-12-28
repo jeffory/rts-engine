@@ -12,13 +12,15 @@ import { TICKS_PER_SECOND } from "../sim/interpolator.ts";
 import { ownKinds, which } from "../sim/kinds.ts";
 import type { Structure } from "../sim/structures.ts";
 import { MatchNews } from "./news.ts";
-import { PointNames } from "./point-names.ts";
+import { PointSigns } from "./point-signs.ts";
 import { Purse } from "./purse.ts";
 import { Quarters } from "./quarters.ts";
 import { type PointView, pointsOf, type Stand, schoolOf, standOf, tasksOf } from "./stand.ts";
 
 /** An enemy building this close to their base is the base, and needs no sign. */
 const NEAR_M = 12;
+/** How often it is found out which point the mouse is on. */
+const POINT_MS = 100;
 
 export interface MatchParts {
   view: View;
@@ -30,12 +32,14 @@ export interface MatchParts {
 
 export class MatchSight {
   readonly #parts: MatchParts;
-  readonly #names = new PointNames();
+  readonly #signs = new PointSigns();
   readonly #purse = new Purse();
   readonly quarters: Quarters;
   readonly #news = new MatchNews(PLAYER);
   /** What it was last brought up to date with. */
   #seen: readonly unknown[] = [];
+  #pointed: string | undefined;
+  #nextPoint = 0;
   points: readonly PointView[] = [];
   stand: Stand | undefined;
 
@@ -53,7 +57,7 @@ export class MatchSight {
     });
     player.quarters = this.quarters;
     player.tooDear = (price) => this.#purse.tooDear(price);
-    page.prepend(this.#names.element);
+    page.prepend(this.#signs.element);
     page.append(this.#purse.element);
   }
 
@@ -79,7 +83,20 @@ export class MatchSight {
       this.#update(newest, all);
     }
     view.points.frame(seconds);
-    this.#names.frame(view);
+    if (this.points.length === 0) return;
+    const time = performance.now();
+    if (time >= this.#nextPoint) {
+      this.#nextPoint = time + POINT_MS;
+      this.#pointed = this.#pointAt(player.pointer);
+    }
+    this.#signs.frame(view, this.#pointed, view.showsAll);
+  }
+
+  /** The name of the point whose ring the mouse is in. */
+  #pointAt(pointer: { x: number; y: number } | undefined): string | undefined {
+    const at = pointer && this.#parts.view.groundAt(pointer.x, pointer.y);
+    if (!at) return undefined;
+    return this.points.find(({ x, z, radius }) => Math.hypot(x - at.x, z - at.z) <= radius)?.name;
   }
 
   #update(newest: SimClient["playback"]["newest"], all: readonly Structure[]): void {
@@ -91,7 +108,7 @@ export class MatchSight {
     view.moving.tasks = stand ? tasksOf(stand, all) : new Map();
     const { info } = sim;
     this.#purse.update(stand, info?.unit_kinds ?? [], info ? ownKinds(info) : []);
-    this.#names.show(this.points);
+    this.#signs.show(this.points);
     this.quarters.update(stand, sim.info, all);
     // Other battles have nothing to choose.
     if (!stand) this.quarters.element.remove();

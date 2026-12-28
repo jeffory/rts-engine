@@ -5,6 +5,7 @@ import {
   armyIsFull,
   coursesOf,
   describePoint,
+  happensAt,
   headsOf,
   pointsOf,
   priceOf,
@@ -89,10 +90,14 @@ describe("points", () => {
     if (!quarry || !pumps) throw new Error("there are two");
     expect(describePoint(quarry)).toBe("Ours in 6 s");
     expect(describePoint({ ...quarry, taker: "theirs" })).toBe("Theirs in 6 s");
-    expect(describePoint({ ...quarry, taker: undefined })).toBe("Theirs");
-    expect(describePoint({ ...quarry, taker: undefined, owner: "ours" })).toBe("+40 a minute");
+    expect(describePoint({ ...quarry, taker: undefined })).toBe("Theirs, +40 a minute");
+    expect(describePoint({ ...quarry, taker: undefined, owner: "ours" })).toBe(
+      "Ours, +40 a minute",
+    );
     expect(describePoint(pumps)).toBe("Fought over");
     expect(describePoint({ ...pumps, foughtOver: false })).toBe("Nobody’s, +60 a minute");
+    const quiet = { ...pumps, foughtOver: false };
+    expect([quarry, pumps, quiet].map(happensAt)).toEqual(["Ours in 6 s", "Fought over", ""]);
   });
 });
 

@@ -47,7 +47,7 @@ export class MatchNews {
     points.forEach((point, i) => {
       const last = before?.[i];
       if (!last) return;
-      const place = { place: point.name };
+      const place = { place: point.name, income: point.income };
       if (point.owner === "ours" && last.owner !== "ours") say("point-ours", point, place);
       else if (last.owner !== "ours") return;
       else if (point.owner !== "ours") say("point-lost", point, place);

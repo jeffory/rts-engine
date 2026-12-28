@@ -40,6 +40,8 @@ export interface News extends Place {
   percent?: number;
   /** The name of the place that it is about. */
   place?: string;
+  /** What that place brings in a minute. */
+  income?: number;
 }
 
 /** What has to be known about a unit. */
