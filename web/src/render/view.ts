@@ -147,9 +147,9 @@ export class View {
     );
     this.indoors = new Indoors(this.structures, structures, player);
     this.units.indoors = this.indoors;
-    this.units.emergesAt = (x, z) => {
+    this.units.emergesAt = (x, z, tall) => {
       if (!this.brood.trainsAt(x, z, player)) return false;
-      this.effects.dig(x, z);
+      this.effects.dig(x, z, tall);
       return true;
     };
     this.units.walls = () => this.structures.walls;

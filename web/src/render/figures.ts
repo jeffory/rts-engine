@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { Gun, Role } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { tallness } from "./emerging.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
 import type { Rest } from "./tracks.ts";
@@ -128,6 +129,8 @@ type Under = (right: number, ahead: number) => number;
 
 export abstract class Figures<P> {
   readonly mesh: THREE.InstancedMesh;
+  /** How high one of them is, in metres. */
+  readonly tall: number;
   /** Seconds after which the dead no longer move. */
   abstract readonly stillAfter: number;
   readonly #skeletons: Skeletons;
@@ -141,6 +144,7 @@ export abstract class Figures<P> {
     bones: number,
     most: number,
   ) {
+    this.tall = tallness(geometry);
     this.#skeletons = new Skeletons(most, bones);
     this.mesh = new THREE.InstancedMesh(geometry, unitMaterial(map, paint, this.#skeletons), most);
     this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);

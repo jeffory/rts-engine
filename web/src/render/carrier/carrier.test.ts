@@ -225,6 +225,19 @@ describe("a brood carrier that sits down", () => {
   });
 });
 
+describe("a brood carrier that has sat down", () => {
+  test("empties its sac into the nest, slowly", () => {
+    const carrier = new Carrier(0);
+    live(carrier, 1);
+    const sits = carrier.sit(CALM);
+    const full = highest(points(sits(SITS_SECONDS)));
+    expect(highest(points(sits(SITS_SECONDS + 5)))).toBeLessThan(0.65 * full);
+    for (let t = SITS_SECONDS; t < SITS_SECONDS + 6; t += FRAME) {
+      expect(moved(sits(t), sits(t + FRAME)), `at ${t.toFixed(2)}`).toBeLessThan(0.03);
+    }
+  });
+});
+
 describe("a brood carrier that dies", () => {
   test("lies on the ground with an empty sac, and moves no more", () => {
     for (const id of [0, 1, 2, 3]) {

@@ -2587,7 +2587,7 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 **The colour of the player is on the tips of the ribs and the caps of the open pods.** That is what one sees from above. The rest keeps the colours of the pictures.
 
-**New creatures push up out of the ground beside their building.** The simulation puts them down at its edge, and there they used to appear from nothing. Letting them walk out of the pit would show them in a place where they are not. Only the player's own do this. Nobody can tell whether an enemy is new or has just come into sight.
+**New creatures push up out of the ground beside their building.** The simulation puts them down at its edge, and there they used to appear from nothing. Letting them walk out of the pit would show them in a place where they are not. Only the player's own do this. Nobody can tell whether an enemy is new or has just come into sight. How deep they begin goes by the height of their model. With the same depth for all, a breaker stood there more than half out of the ground at once.
 
 **The preview while placing a nest has the shape of a grown one.** Only its front is drawn, or all twelve pods would shine through each other. The box that was there before said nothing about what one gets.
 
@@ -2620,7 +2620,7 @@ The list of units is part of the hash, so with the new data every scenario has a
 
 **It puts one foot after the other, about one and a half steps a second for each.** With 3.3 metres per second it is not that slow in the rules. Long steps make it look slow all the same. The haunches swing to the side, and only then do the pillars bend at the knee.
 
-**It walks to the middle of the nest and sits down there.** For the simulation it is gone as soon as it stands at the edge, more than four metres from the middle, and the nest begins. So the page takes it over from there (`web/src/render/settler.ts`): it goes on to the middle, sits down between its legs, and sinks into what grows around it. Nobody can select it or shoot at it any more, as there is only the nest. The rules are not touched. The other choice was that the simulation lets it walk all the way, but then every match would go differently.
+**It walks to the middle of the nest and sits down there.** For the simulation it is gone as soon as it stands at the edge, more than four metres from the middle, and the nest begins. So the page takes it over from there (`web/src/render/settler.ts`): it goes on to the middle, where the bed of the nest is already spreading, and sits down in it. Then its sac empties and gets flat, just before the first pods come up in the same place. Nobody can select it or shoot at it any more, as there is only the nest. The rules are not touched. The other choice was that the simulation lets it walk all the way, but then every match would go differently.
 
 - The page knows it by the plan of the same side that it stands next to. A carrier of the enemy that goes out of sight beside a nest that is already there only fades, as before.
 - If the nest is beaten down meanwhile, it sinks within two seconds.

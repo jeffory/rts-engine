@@ -74,6 +74,14 @@ describe("whoever turns into a building", () => {
     expect(seconds).toBeLessThan(17);
   });
 
+  test("has given way when the first pods come up, about nine seconds after the beginning", () => {
+    const settler = new Settler(new Player(), EDGE, SITE);
+    until(settler, () => false, 6);
+    expect(settler.standing.above).toBeGreaterThan(-0.7);
+    until(settler, () => false, 3.5);
+    expect(settler.standing.above).toBeLessThan(-1.8);
+  });
+
   test("goes at once if the building is beaten down again", () => {
     const settler = new Settler(new Player(), EDGE, SITE);
     until(settler, () => false, 4);

@@ -446,9 +446,10 @@ export class Effects {
     });
   }
 
-  /** Someone comes up out of the earth. */
-  dig(x: number, z: number): void {
-    this.#puffs([x, this.#ground.heightAt(x, z) + 0.2, z], 3, 1.1, DIRT, 1.3);
+  /** Someone so high comes up out of the earth. */
+  dig(x: number, z: number, tall: number): void {
+    const [count, size] = [Math.round(2 * tall), 0.5 + 0.4 * tall];
+    this.#puffs([x, this.#ground.heightAt(x, z) + 0.2, z], count, size, DIRT, 1 + 0.2 * tall);
   }
 
   #puffs(at: Point, count: number, size: number, dust: THREE.Color, seconds: number, delay = 0) {

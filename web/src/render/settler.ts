@@ -27,8 +27,8 @@ const BESIDE_M = 9.5;
 const [PACE, SLOWS, THERE_M] = [3.2, 2.5, 0.12];
 /** How fast it turns: at most, and for each radian left. */
 const [TURN_RATE, TURN_SHARE] = [2.4, 4];
-/** It sits there for so long, and then sinks. The building takes longer than both. */
-const [STAYS_SECONDS, SINKS_SECONDS, SINKS_M] = [5, 7, 3];
+/** It sits there for so long, and then sinks. Most of it is gone when the first pods come up. */
+const [STAYS_SECONDS, SINKS_SECONDS, SINKS_M] = [3, 5.5, 3];
 /** The same if there is no building any more. */
 const LEAVES_SECONDS = 2;
 

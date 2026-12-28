@@ -26,6 +26,9 @@ const SEATED: Pose = {
 const [DOWN_SECONDS, RESTS_SECONDS] = [1.2, 1];
 export const SITS_SECONDS = DOWN_SECONDS + RESTS_SECONDS;
 
+/** From then on the sac empties into the nest, down to this, and gets wide by it. */
+const [EMPTIES_AFTER, EMPTY_AFTER, EMPTY] = [SITS_SECONDS, SITS_SECONDS + 5, -0.6];
+
 /** Slow at first, and with all of its weight at the end. */
 const sinks = (t: number): number => Math.min(1, Math.max(0, t)) ** 1.7;
 
@@ -36,7 +39,8 @@ export function seated(from: Pose, slope: Slope): (age: number) => Pose {
     const pose = mix(from, seat, sinks(age / DOWN_SECONDS));
     const t = Math.min(1, Math.max(0, (age - DOWN_SECONDS) / RESTS_SECONDS));
     const wobble = -0.13 * Math.sin(3 * Math.PI * t) * (1 - t) ** 2;
-    return { ...pose, sac: { ...pose.sac, high: pose.sac.high + wobble } };
+    const emptied = (EMPTY - seat.sac.high) * step(EMPTIES_AFTER, EMPTY_AFTER, age);
+    return { ...pose, sac: { ...pose.sac, high: pose.sac.high + wobble + emptied } };
   };
 }
 
