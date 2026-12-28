@@ -56,7 +56,7 @@ impl World {
         e.berth.is_none() && self.is_dug(cell_at(e.pos))
     }
 
-    fn middle_of_people(&self, unit: usize) -> Vec2 {
+    pub(super) fn middle_of_people(&self, unit: usize) -> Vec2 {
         let people = self.people(&self.units[unit]).iter();
         let people: Vec<usize> = people.map(|&m| self.index_of(m)).collect();
         self.middle_of(&people, |e| self.entities[e].pos)

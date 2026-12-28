@@ -7,6 +7,7 @@ mod beside;
 mod building;
 mod charge;
 mod clearing;
+mod closing;
 mod combat;
 mod companion;
 mod digging;
@@ -362,6 +363,9 @@ pub struct Unit {
     /// How many enemies it has killed. Nothing depends on it, so it is no part of
     /// the state.
     pub killed: Unhashed<u32>,
+    /// Where it was when the first of it had somebody to shoot at, while it goes
+    /// closer to them.
+    met: Added<Vec2>,
 }
 
 impl Unit {
@@ -577,6 +581,7 @@ impl World {
             refill: Added(None),
             assault: Added(None),
             killed: Unhashed(0),
+            met: Added(None),
         });
         self.hand_out_weapons(usize::from(id.0));
         id

@@ -1,6 +1,7 @@
 //! The way a unit is about to go, for showing to the player.
 
-use super::{Entity, EntityId, Order, World};
+use super::{Entity, EntityId, Order, SUPPRESSED, World};
+use crate::closing::ClosingKind;
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
 use crate::nav::NavGrid;
@@ -38,13 +39,59 @@ pub struct Target {
 struct Hunt {
     target: UnitId,
     enemies: Vec<usize>,
-    /// One member for each kind of weapon it has.
-    guns: Vec<Entity>,
+    guns: Vec<Gun>,
     range: Fx,
     /// Whom others see for its mortar. That is the same wherever it is itself.
     spotted: RefCell<Vec<(Sight, bool)>>,
-    /// How much further it goes at least before it opens fire.
-    quiet: Fx,
+    /// The way is searched bit by bit. How far along it the next one begins, and
+    /// the next look. That is counted from its first member, and begins with the
+    /// last one.
+    here: Fx,
+    next: Fx,
+    /// Where the last one is.
+    last: Vec2,
+    closing: Option<Closing>,
+}
+
+/// For a unit that goes on until most of it can shoot.
+struct Closing {
+    kind: ClosingKind,
+    /// How far it goes at most, if the first of it can shoot already.
+    furthest: Option<Fx>,
+}
+
+/// One member for each kind of weapon that a unit has.
+struct Gun {
+    who: Entity,
+    /// How far behind its first member each of those is who have one.
+    behind: Vec<Fx>,
+    /// How far along the way somebody with it opens fire.
+    fires: Option<Fx>,
+}
+
+impl Hunt {
+    /// How far along the way the unit stops, as far as that is known.
+    fn stops(&self) -> Option<Fx> {
+        let fires = |g: &Gun| {
+            g.fires
+                .map(|at| g.behind.iter().map(move |&b| at + b).collect())
+        };
+        let each = self.guns.iter().filter_map(fires);
+        let mut fire: Vec<Fx> = each.flat_map(|at: Vec<Fx>| at).collect();
+        fire.sort_unstable();
+        let first = *fire.first()?;
+        let Some(Closing { kind, furthest }) = &self.closing else {
+            return Some(first);
+        };
+        let furthest = furthest.unwrap_or(first + kind.most);
+        let enough = (0..fire.len()).find(|&n| kind.is_enough(n + 1, self.count()));
+        Some(enough.map_or(furthest, |n| fire[n].min(furthest)))
+    }
+
+    /// How many have a weapon that is good for anything there.
+    fn count(&self) -> usize {
+        self.guns.iter().map(|g| g.behind.len()).sum()
+    }
 }
 
 /// A weapon, an enemy, and the point of them to be seen with its height.
@@ -145,17 +192,27 @@ impl World {
     fn follow_route(&self, unit: usize, mut hunt: Option<Hunt>, way: &mut Vec<Vec2>) -> bool {
         const LONGEST: usize = 600;
         let leader = self.leader(unit);
-        let unit = &self.units[unit];
-        if let Some(hunt) = &hunt {
-            let fires = |&m| self.opens_fire(hunt, &self.entities[self.index_of(m)]);
-            if unit.halted || unit.members.iter().any(fires) {
-                return true;
-            }
+        if hunt
+            .as_ref()
+            .is_some_and(|hunt| self.has_come_to_fire(unit, hunt))
+        {
+            return true;
         }
         let Some((leader, goal)) = leader.and_then(|e| Some((e, e.goal?))) else {
             return false;
         };
+        let unit = &self.units[unit];
         let grid = self.grid(unit);
+        if let Some(hunt) = &mut hunt {
+            hunt.here = -(leader.pos - hunt.last).length();
+            hunt.next = hunt.here;
+            if self
+                .stop_between(hunt, grid, hunt.last, leader.pos)
+                .is_some()
+            {
+                return true;
+            }
+        }
         let mut stop = |from, to| self.stop_between(hunt.as_mut()?, grid, from, to);
         let mut pos = leader.pos;
         if let Some(view) = unit.route.and_then(|key| self.flows.view(key)) {
@@ -191,32 +248,106 @@ impl World {
         if self.truce || charges || self.storms(unit, target) {
             return None;
         }
-        let mut guns: Vec<Entity> = Vec::new();
-        for &m in &self.units[unit].members {
-            let e = &self.entities[self.index_of(m)];
-            if guns.iter().all(|g| g.weapon != e.weapon) {
-                let mut gun = e.clone();
-                (gun.berth, gun.target) = (None, None);
-                (gun.set_up, gun.aim) = (0, Vec2::ZERO);
-                guns.push(gun);
-            }
-        }
-        let ranges = guns.iter().filter_map(|g| Some(self.weapon_of(g)?.range));
+        let owner = self.units[unit].owner;
         // Nobody opens fire at those who are out of sight, so the way leads on
         // to where they were last.
-        let owner = self.units[unit].owner;
         let enemies = self.units[usize::from(target.0)].members.iter();
         let enemies = enemies.map(|&m| self.index_of(m));
+        let enemies: Vec<usize> = enemies
+            .filter(|&e| self.is_seen(owner, &self.entities[e]))
+            .collect();
+        let leader = self.leader(unit)?;
+        let places = enemies.iter().map(|&e| self.entities[e].pos);
+        let nearest = places.min_by_key(|&at| (at - leader.pos).length());
+        let closing = nearest.and_then(|at| self.closing(unit, at));
+        let mut last = (Fx::ZERO, leader.pos);
+        let mut guns: Vec<Gun> = Vec::new();
+        for &m in &self.units[unit].members {
+            let e = &self.entities[self.index_of(m)];
+            let mut behind = Fx::ZERO;
+            if closing.is_some() {
+                let useful = |w| {
+                    enemies
+                        .iter()
+                        .any(|&t| self.harm_from(w, &self.entities[t], e.pos).0 > 0)
+                };
+                if !self.weapon_of(e).is_some_and(useful) {
+                    continue;
+                }
+                behind = self.behind(unit, leader, e);
+                if behind > last.0 {
+                    last = (behind, e.pos);
+                }
+            }
+            if let Some(gun) = guns.iter_mut().find(|g| g.who.weapon == e.weapon) {
+                gun.behind.push(behind);
+                continue;
+            }
+            let mut who = e.clone();
+            (who.berth, who.target) = (None, None);
+            (who.set_up, who.aim) = (0, Vec2::ZERO);
+            guns.push(Gun {
+                who,
+                behind: alloc::vec![behind],
+                fires: None,
+            });
+        }
+        let ranges = guns
+            .iter()
+            .filter_map(|g| Some(self.weapon_of(&g.who)?.range));
         Some(Hunt {
             target,
-            enemies: enemies
-                .filter(|&e| self.is_seen(owner, &self.entities[e]))
-                .collect(),
             range: ranges.max()?,
+            enemies,
             guns,
             spotted: RefCell::default(),
-            quiet: Fx::ZERO,
+            here: Fx::ZERO,
+            next: Fx::ZERO,
+            last: last.1,
+            closing,
         })
+    }
+
+    /// Nothing if it stops as soon as the first of it can shoot at those there.
+    fn closing(&self, unit: usize, at: Vec2) -> Option<Closing> {
+        let kind = self.data.unit(self.units[unit].kind).closes_in.0?;
+        if !self.is_match_for(unit, kind, at) {
+            return None;
+        }
+        let gone = |met: Vec2| (self.middle_of_people(unit) - met).length();
+        let furthest = self.units[unit].met.0.map(|met| kind.most - gone(met));
+        Some(Closing { kind, furthest })
+    }
+
+    /// How much further somebody has to go than the first of their unit.
+    fn behind(&self, unit: usize, first: &Entity, e: &Entity) -> Fx {
+        let Some(goal) = first.goal else {
+            return Fx::ZERO;
+        };
+        let left = |from: Vec2| {
+            let way = self.way_from(&self.units[unit], from, goal);
+            way.unwrap_or((goal - from).length())
+        };
+        (left(e.pos) - left(first.pos)).max(Fx::ZERO)
+    }
+
+    /// Whether a unit stops where it is now.
+    fn has_come_to_fire(&self, unit: usize, hunt: &Hunt) -> bool {
+        let u = &self.units[unit];
+        if u.halted {
+            return true;
+        }
+        let members = u.members.iter().map(|&m| &self.entities[self.index_of(m)]);
+        let mut fire = members.filter(|e| self.opens_fire(hunt, e));
+        let Some(Closing { kind, .. }) = hunt.closing else {
+            return fire.next().is_some();
+        };
+        let fire = fire.count();
+        let covered = || {
+            let foe = &self.entities[hunt.enemies[0]];
+            self.stands_well(unit, kind, self.eyes(foe))
+        };
+        fire > 0 && (kind.is_enough(fire, hunt.count()) || u.suppression >= SUPPRESSED || covered())
     }
 
     /// Whether someone would shoot at the target from where they are. This is
@@ -245,27 +376,30 @@ impl World {
     /// where it left off, so a way can be searched bit by bit.
     fn stop_between(&self, hunt: &mut Hunt, grid: &NavGrid, from: Vec2, to: Vec2) -> Option<Vec2> {
         let way = to - from;
-        let length = way.length();
+        let end = hunt.here + way.length();
         let look = Fx::from_cm(LOOK_CM);
-        while hunt.quiet <= length {
-            let at = from + way.with_length(hunt.quiet);
+        while hunt.next <= end && hunt.stops().is_none_or(|stop| stop > hunt.next) {
+            let at = from + way.with_length(hunt.next - hunt.here);
             let distance = |&t: &usize| (self.entities[t].pos - at).length();
             let nearest = hunt.enemies.iter().map(distance).min()?;
             if nearest > hunt.range {
                 // It has at least that far to go, whichever way it takes.
-                hunt.quiet += (nearest - hunt.range).max(look);
+                hunt.next += (nearest - hunt.range).max(look);
                 continue;
             }
-            for gun in &mut hunt.guns {
-                gun.pos = at;
+            for k in 0..hunt.guns.len() {
+                hunt.guns[k].who.pos = at;
+                let quiet = hunt.guns[k].fires.is_none() && grid.fits(grid.cell_at(at));
+                if quiet && self.opens_fire(hunt, &hunt.guns[k].who) {
+                    hunt.guns[k].fires = Some(hunt.next);
+                }
             }
-            if grid.fits(grid.cell_at(at)) && hunt.guns.iter().any(|g| self.opens_fire(hunt, g)) {
-                return Some(at);
-            }
-            hunt.quiet += look;
+            hunt.next += look;
         }
-        hunt.quiet -= length;
-        None
+        let stop = hunt.stops().filter(|&stop| stop <= end);
+        let at = stop.map(|stop| from + way.with_length((stop - hunt.here).max(Fx::ZERO)));
+        hunt.here = end;
+        at
     }
 }
 
@@ -276,7 +410,7 @@ mod tests {
     use crate::data::GameData;
     use crate::terrain::{Surface, Terrain};
     use crate::testing::DATA;
-    use crate::testing::battle::{enter, field, go, hut, run, spawn, until};
+    use crate::testing::battle::{closers_on, enter, field, go, hut, run, spawn, until};
     use alloc::vec;
 
     const MIDDLE: i32 = 12_800;
@@ -340,8 +474,7 @@ mod tests {
 
     /// Sends a unit to attack another, and compares where the hint ends with
     /// where it stops. Returns how far from the enemy that is, in metres.
-    fn compare(terrain: Terrain, kind: &str, from: [i32; 2], enemy: [i32; 2]) -> i32 {
-        let mut w = world(terrain);
+    fn compare(mut w: World, kind: &str, from: [i32; 2], enemy: [i32; 2]) -> i32 {
         let unit = spawn(&mut w, 0, kind, from);
         let target = harmless(&mut w, "squad", enemy);
         attack(&mut w, unit, target, false);
@@ -389,7 +522,7 @@ mod tests {
         ];
         for (kind, range) in cases {
             for from in [[MIDDLE, 24_000], [4_000, 23_000]] {
-                let stop = compare(Terrain::flat(256), kind, from, [MIDDLE, 4_000]);
+                let stop = compare(world(Terrain::flat(256)), kind, from, [MIDDLE, 4_000]);
                 assert!((range - 8..=range + 4).contains(&stop), "{kind}: {stop} m");
             }
         }
@@ -399,7 +532,7 @@ mod tests {
     fn behind_a_ridge_it_leads_on_until_the_enemy_can_be_seen() {
         for kind in ["squad", "gunners", "tank", "mortars"] {
             let enemy = [MIDDLE, 9_500];
-            let stop = compare(ridge(256, 120), kind, [MIDDLE, 20_000], enemy);
+            let stop = compare(world(ridge(256, 120)), kind, [MIDDLE, 20_000], enemy);
             assert!((18..34).contains(&stop), "{kind}: {stop} m");
         }
     }
@@ -411,9 +544,25 @@ mod tests {
             t.build_wall(x, 120, 400);
         }
         for kind in ["squad", "tank"] {
-            let stop = compare(t.clone(), kind, [MIDDLE, 15_000], [9_000, 10_500]);
+            let stop = compare(world(t.clone()), kind, [MIDDLE, 15_000], [9_000, 10_500]);
             assert!(stop < 45, "{kind}: {stop} m");
         }
+    }
+
+    #[test]
+    fn for_those_who_close_in_it_leads_to_where_most_can_fire() {
+        for from in [[MIDDLE, 24_000], [4_000, 23_000]] {
+            let gap = |w: World| compare(w, "squad", from, [MIDDLE, 4_000]);
+            let closer = gap(closers_on(Terrain::flat(256), 1_500));
+            assert!((40..50).contains(&closer), "{closer} m");
+            // No further than they may go.
+            let little = gap(closers_on(Terrain::flat(256), 100));
+            assert!(little > closer, "{little} m, {closer} m");
+        }
+        let enemy = [MIDDLE, 9_500];
+        let w = closers_on(ridge(256, 120), 1_500);
+        let stop = compare(w, "squad", [MIDDLE, 20_000], enemy);
+        assert!((15..34).contains(&stop), "{stop} m");
     }
 
     #[test]

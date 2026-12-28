@@ -200,6 +200,8 @@ pub mod battle {
     use crate::structure::{Site, StructureId};
     use crate::terrain::Terrain;
     use crate::world::World;
+    use alloc::format;
+    use alloc::string::String;
     use alloc::vec;
 
     pub fn field() -> World {
@@ -215,6 +217,26 @@ pub mod battle {
         ]},"#;
         let data = DATA.replacen('{', lessons, 1);
         World::new(GameData::from_json(&data).unwrap(), Terrain::flat(128), 1)
+    }
+
+    /// Squads of eight and sappers here go on with an attack until most of them can
+    /// shoot, but no further than so many centimetres. All others in the test data
+    /// stop with the first who can.
+    pub fn closers_on(ground: Terrain, most_cm: i32) -> World {
+        let closes = format!(
+            r#"{{"closes_in": {{ "percent": 75, "most_cm": {most_cm}, "cover_percent": 40,
+                "gun_counts": 12 }},"#
+        );
+        let data = ["squad", "sappers"]
+            .iter()
+            .fold(DATA.into(), |data: String, kind| {
+                let kind = format!(r#""{kind}": "#);
+                data.replacen(&format!("{kind}{{"), &format!("{kind}{closes}"), 1)
+            });
+        // The squad comes first.
+        let data = data.replacen(r#""members": 4"#, r#""members": 8"#, 1);
+        let data = data.replacen(r#"["rifle", 4]"#, r#"["rifle", 8]"#, 1);
+        World::new(GameData::from_json(&data).unwrap(), ground, 1)
     }
 
     /// The same field for those who throw grenades. Of the units in the test data

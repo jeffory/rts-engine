@@ -340,26 +340,22 @@ impl World {
             self.units[i].halted = false;
             return;
         }
-        let members = &self.units[i].members;
-        let engaged = members.iter().any(|&m| {
-            let target = self.entities[self.index_of(m)].target;
-            target.is_some_and(|t| match wanted {
-                Some(unit) => self.entities[self.index_of(t)].unit == unit,
-                None => true,
-            })
-        });
-        let engaged = engaged || self.has_come_to_raze(i);
+        let mut members = self.units[i].members.iter();
+        let engaged = members.any(|&m| self.is_at_it(&self.entities[self.index_of(m)]));
+        let razes = self.has_come_to_raze(i);
         let charges = self.data.unit(self.units[i].kind).charge > Fx::ZERO;
         let patience = if charges { RESTLESS_TICKS } else { QUIET_TICKS };
         let unit = &mut self.units[i];
-        unit.quiet = if engaged {
+        unit.quiet = if engaged || razes {
             0
         } else {
             unit.quiet.saturating_add(1)
         };
-        if engaged && !unit.halted {
-            unit.halted = true;
-            self.halt(i);
+        if (engaged || razes) && !unit.halted {
+            if razes || !self.goes_closer(i) {
+                self.units[i].halted = true;
+                self.halt(i);
+            }
         } else if unit.halted && unit.quiet > patience {
             unit.halted = false;
             self.begin_orders(&[i]);

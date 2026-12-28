@@ -5,6 +5,7 @@ use crate::answers::{AnswersDef, AnswersKind};
 use crate::armour::Armour;
 use crate::assault::{AssaultDef, AssaultKind};
 use crate::clears::{ClearsDef, ClearsKind};
+use crate::closing::{ClosingDef, ClosingKind};
 use crate::experience::{Lessons, LessonsDef};
 use crate::fall_back::{FallBack, FallBackDef};
 use crate::fx::{Fx, Turn};
@@ -232,6 +233,10 @@ struct UnitDef {
     /// outside and shoot.
     #[serde(default)]
     assaults: Option<AssaultDef>,
+    /// Goes on with an attack until most of it can shoot. The others stop as soon
+    /// as the first of them can.
+    #[serde(default)]
+    closes_in: Option<ClosingDef>,
     /// Notices the mines of others this close. Units without this never do.
     #[serde(default)]
     finds_mines_cm: i32,
@@ -324,6 +329,7 @@ pub struct UnitKind {
     pub clears: Unhashed<Option<ClearsKind>>,
     pub grenades: Unhashed<Option<GrenadesKind>>,
     pub assaults: Unhashed<Option<AssaultKind>>,
+    pub closes_in: Unhashed<Option<ClosingKind>>,
     /// Zero if it does not notice any.
     pub finds_mines: Unhashed<Fx>,
     pub sets_off_mines: Unhashed<bool>,
@@ -550,6 +556,8 @@ impl GameData {
                 .map_err(|e| format!("unit data: {name}: {e}"))?;
             let assaults = def.assaults.map(AssaultKind::new).transpose();
             let assaults = assaults.map_err(|e| format!("unit data: {name}: {e}"))?;
+            let closes_in = def.closes_in.map(ClosingKind::new).transpose();
+            let closes_in = closes_in.map_err(|e| format!("unit data: {name}: {e}"))?;
             let charge = Fx::from_cm(def.charges_cm);
             let answers = def.answers_fire.map(|a| AnswersKind::new(a, charge));
             let answers = answers
@@ -593,6 +601,7 @@ impl GameData {
                 clears: Unhashed(clears),
                 grenades: Unhashed(grenades),
                 assaults: Unhashed(assaults),
+                closes_in: Unhashed(closes_in),
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
                 sets_off_mines: Unhashed(def.sets_off_mines),
                 repairs: Unhashed(def.repairs_s),

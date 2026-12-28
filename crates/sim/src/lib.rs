@@ -14,6 +14,7 @@ pub mod assault;
 pub mod attacker;
 pub mod chronicle;
 pub mod clears;
+pub mod closing;
 pub mod command;
 pub mod commander;
 pub mod cover;

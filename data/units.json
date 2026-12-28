@@ -19,6 +19,7 @@
         8
       ]
     ],
+    "closes_in": { "percent": 60, "most_cm": 1500, "cover_percent": 40, "gun_counts": 12 },
     "can_garrison": true,
     "clears": {
       "least_inside": 4,
@@ -135,6 +136,7 @@
         3
       ]
     ],
+    "closes_in": { "percent": 60, "most_cm": 1500, "cover_percent": 40, "gun_counts": 12 },
     "can_garrison": true,
     "can_build": true,
     "goes_on_cm": 4000

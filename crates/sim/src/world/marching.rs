@@ -178,7 +178,7 @@ impl World {
 
     /// How far it is from some point to a place at the end of a unit's route.
     /// Nothing if that is not known there yet.
-    fn way_from(&self, unit: &Unit, from: Vec2, to: Vec2) -> Option<Fx> {
+    pub(super) fn way_from(&self, unit: &Unit, from: Vec2, to: Vec2) -> Option<Fx> {
         let (key, hub) = unit.route.map(|key| (key, key.1))?;
         let grid = self.grid(unit);
         let time = self.flows.view(key)?.time(grid.cell_at(from))?;

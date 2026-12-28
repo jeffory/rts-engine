@@ -274,7 +274,7 @@ impl World {
             let unit = &mut self.units[i];
             (unit.route, unit.diverted) = (None, false);
             (unit.halted, unit.quiet) = (false, 0);
-            unit.assault = Added(None);
+            (unit.assault, unit.met) = (Added(None), Added(None));
             unit.waiting = false;
             // Without another order they go on looking the way they were told.
             if let Some(order) = unit.orders.front() {
