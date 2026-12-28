@@ -18,6 +18,8 @@ pub struct PlanDef {
     builds: Vec<String>,
     /// How many of each kind of unit it wants, compared to the others.
     wants: BTreeMap<String, u32>,
+    /// What it wants besides, once it has met somebody whom that is good against.
+    answers: Vec<AnswerDef>,
     /// It builds near the points that it has, and not at its base.
     pub outposts: bool,
     /// How many units that can build it keeps while there is something to build.
@@ -53,11 +55,25 @@ pub struct PlanDef {
     pub calls_m: i32,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerDef {
+    unit: String,
+    /// How many of them, compared to the others in `wants`.
+    share: u32,
+    /// The units and structures of an enemy that call for it when it sees one.
+    #[serde(default)]
+    to: Vec<String>,
+    /// From here on it wants them in any case.
+    after_s: Option<u32>,
+}
+
 impl Default for PlanDef {
     fn default() -> PlanDef {
         PlanDef {
             builds: Vec::new(),
             wants: BTreeMap::new(),
+            answers: Vec::new(),
             outposts: false,
             builders: 1,
             saves_with: 20,
@@ -81,7 +97,17 @@ impl Default for PlanDef {
 pub struct Plan {
     pub builds: Vec<StructureKindId>,
     pub wants: Vec<(UnitKindId, u32)>,
+    pub answers: Vec<Answer>,
     pub numbers: PlanDef,
+}
+
+/// See `PlanDef::answers`.
+#[derive(Clone, Debug)]
+pub struct Answer {
+    pub wants: (UnitKindId, u32),
+    pub to_units: Vec<UnitKindId>,
+    pub to_structures: Vec<StructureKindId>,
+    pub after_s: Option<u32>,
 }
 
 impl PlanDef {
@@ -92,14 +118,34 @@ impl PlanDef {
             at.ok_or_else(|| format!("no structure called {name}"))
         };
         let builds = self.builds.iter().map(find_structure);
-        let wants = self.wants.iter().map(|(name, &share)| {
+        let find_wanted = |name: &String, share: u32| {
             let at = units.iter().position(|u| u.name == *name && share > 0);
             let at = at.map(|at| (at as UnitKindId, share));
             at.ok_or_else(|| format!("no unit called {name}, or it is not wanted"))
+        };
+        let wants = self
+            .wants
+            .iter()
+            .map(|(name, &share)| find_wanted(name, share));
+        let answers = self.answers.iter().map(|answer| {
+            let (mut to_units, mut to_structures) = (Vec::new(), Vec::new());
+            for name in &answer.to {
+                match units.iter().position(|u| u.name == *name) {
+                    Some(at) => to_units.push(at as UnitKindId),
+                    None => to_structures.push(find_structure(name)?),
+                }
+            }
+            Ok::<_, String>(Answer {
+                wants: find_wanted(&answer.unit, answer.share)?,
+                to_units,
+                to_structures,
+                after_s: answer.after_s,
+            })
         });
         Ok(Plan {
             builds: builds.collect::<Result<_, _>>()?,
             wants: wants.collect::<Result<_, _>>()?,
+            answers: answers.collect::<Result<_, _>>()?,
             numbers: self,
         })
     }

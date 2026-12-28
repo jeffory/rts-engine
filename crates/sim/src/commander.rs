@@ -10,7 +10,7 @@ use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::plan::Plan;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
-use crate::world::{Order, Point, World};
+use crate::world::{Entity, Order, Point, World};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
@@ -66,6 +66,8 @@ pub struct Commander {
     player: PlayerId,
     /// The enemy's buildings that it has seen, and not seen gone.
     found: Vec<Target>,
+    /// Which of the answers in its plan it has had a reason for.
+    needed: Vec<bool>,
     errands: BTreeMap<UnitId, Errand>,
     parties: Vec<Party>,
     struck: u32,
@@ -121,6 +123,8 @@ struct Now<'a> {
     target: Target,
     own: Vec<Own>,
     enemies: Vec<Vec2>,
+    /// How many of each kind it wants, compared to the others.
+    wants: Vec<(UnitKindId, u32)>,
     /// What it can still spend.
     purse: i32,
     /// Somebody is at its buildings.
@@ -164,6 +168,7 @@ impl<'a> Now<'a> {
             },
             own: muster(world, me),
             enemies: world.whereabouts(me),
+            wants: side.plan.0.wants.clone(),
             purse: camp.supplies(),
             alarmed: false,
             out: Vec::new(),
@@ -264,26 +269,33 @@ const FIGHTING: How = How {
     together: false,
 };
 
-/// All units of a player, in the order of their numbers.
+/// All units of a player, in the order of their numbers. The first of those who
+/// can build do that, and any more of them fight if they can.
 fn muster(world: &World, me: PlayerId) -> Vec<Own> {
+    let side = world.side_of(me);
+    let mut builders = side.map_or(0, |side| side.plan.0.numbers.builders);
     let mut leaders: BTreeMap<UnitId, Vec2> = BTreeMap::new();
     for e in world.entities() {
         leaders.entry(e.unit).or_insert(e.pos);
     }
     let mine = world.units().iter().filter(|u| u.owner == me);
     let mine = mine.filter_map(|unit| {
+        let at = *leaders.get(&unit.id)?;
         let kind = world.data().unit(unit.kind);
         let ranges = kind.weapons.iter().map(|&w| world.data().weapon(w).range);
+        let armed = !kind.weapons.is_empty();
+        let builds = kind.can_build && (builders > 0 || !armed);
+        builders -= usize::from(builds && armed);
         Some(Own {
             id: unit.id,
             kind: unit.kind,
-            at: *leaders.get(&unit.id)?,
+            at,
             heads: unit.members.len(),
             range: ranges.max().unwrap_or(Fx::ZERO),
             idle: unit.orders.is_empty() && !world.acts_alone(unit.id),
             alone: world.acts_alone(unit.id),
-            fights: !kind.weapons.is_empty() && !kind.can_build,
-            builds: kind.can_build,
+            fights: armed && !builds,
+            builds,
             takes: kind.takes_points.0,
         })
     });
@@ -295,6 +307,7 @@ impl Commander {
         Commander {
             player,
             found: Vec::new(),
+            needed: Vec::new(),
             errands: BTreeMap::new(),
             parties: Vec::new(),
             struck: 0,
@@ -314,6 +327,7 @@ impl Commander {
             return Vec::new();
         };
         self.look(&now);
+        self.learn(&mut now);
         self.count_losses(&now);
         self.defend(&mut now);
         self.take_points(&mut now);
@@ -354,6 +368,29 @@ impl Commander {
         });
         if self.found.len() < before {
             self.beaten = self.beaten.saturating_sub(2);
+        }
+    }
+
+    /// Whom it wants besides, because of the enemies that it has seen by now.
+    fn learn(&mut self, now: &mut Now) {
+        let (world, answers) = (now.world, &now.plan.answers);
+        self.needed.resize(answers.len(), false);
+        for (answer, needed) in answers.iter().zip(&mut self.needed) {
+            let late = |s: u32| world.tick() >= s * crate::TICK_RATE as u32;
+            let sees = |e: &Entity| {
+                let unit = &world.units()[usize::from(e.unit.0)];
+                unit.owner != now.me
+                    && answer.to_units.contains(&unit.kind)
+                    && world.is_seen(now.me, e)
+            };
+            let knows = |s: &Target| answer.to_structures.contains(&s.kind);
+            *needed = *needed
+                || answer.after_s.is_some_and(late)
+                || self.found.iter().any(knows)
+                || !answer.to_units.is_empty() && world.entities().iter().any(sees);
+            if *needed {
+                now.wants.push(answer.wants);
+            }
         }
     }
 
@@ -776,7 +813,7 @@ fn train(now: &mut Now) {
     }
     let next = next_building(now);
     let builds = |kind: UnitKindId| data.unit(kind).can_build;
-    let builders = now.count(builds);
+    let lacks_builders = next.is_some() && now.count(builds) < now.plan.numbers.builders;
     let has_builder = now.own.iter().any(|u| u.builds);
     let price = next.and_then(|kind| side.price_of(kind)).unwrap_or(0);
     let saves = has_builder && !now.alarmed && fighting(now) >= now.plan.numbers.saves_with;
@@ -790,17 +827,15 @@ fn train(now: &mut Now) {
             continue;
         }
         for course in side.trained_in(s.kind) {
-            let share = now.plan.wants.iter().find(|(kind, _)| *kind == course.unit);
-            let lack = match share {
+            let shares = now.wants.iter().filter(|(kind, _)| *kind == course.unit);
+            let share: u32 = shares.map(|(_, share)| share).sum();
+            let lack = if builds(course.unit) && lacks_builders {
                 // Without a builder nothing else is worth waiting for.
-                _ if builds(course.unit) => {
-                    let wanted = next.is_some() && builders < now.plan.numbers.builders;
-                    wanted.then_some(0)
-                }
-                Some(&(kind, share)) => {
-                    Some(1 + now.count(|k| k == kind) as i32 * 1_000 / share as i32)
-                }
-                None => None,
+                Some(0)
+            } else if share > 0 {
+                Some(1 + now.count(|k| k == course.unit) as i32 * 1_000 / share as i32)
+            } else {
+                None
             };
             choices.extend(lack.map(|lack| (lack, s.id, course)));
         }
@@ -1342,12 +1377,102 @@ mod tests {
         }
     }
 
+    /// A world in which the diggers have enough supplies and a shed, and have
+    /// seen nobody yet. Their plan has an answer to somebody.
+    fn with_answer(answer: &str) -> World {
+        let (side, plan) = PLANS[0];
+        let wants = r#""wants": { "squad": 2, "tank": 1 }"#;
+        assert!(plan.contains(wants));
+        let plan = plan.replace(
+            wants,
+            &format!(r#""wants": {{ "squad": 1 }}, "answers": [{answer}]"#),
+        );
+        let rich = side.replace("100", "5000");
+        let data = data_with("").replacen(side, &format!("{rich} {plan}"), 1);
+        let mut scenario = scenario_of("pack", "diggers");
+        scenario.fog = true;
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = scenario.build(&data, 1).unwrap();
+        place(&mut w, THEM, "shed", [9_000, 1_500]);
+        w.declare_truce();
+        w.step();
+        w
+    }
+
+    fn trains(them: &mut Commander, w: &World, kind: &str) -> bool {
+        let orders = them.orders(w);
+        let mut orders = orders.iter();
+        orders.any(|a| matches!(a, Action::Train { kind: trained, .. } if trained == kind))
+    }
+
+    #[test]
+    fn what_it_has_seen_changes_whom_it_trains_from_then_on() {
+        let answer = r#"{ "unit": "tank", "share": 9, "to": ["burrow", "beasts"] }"#;
+        let mut w = with_answer(answer);
+        let mut them = commander(THEM);
+        assert!(!trains(&mut them, &w, "tank"));
+        let beasts = crate::testing::battle::spawn(&mut w, 0, "beasts", [6_400, 4_500]);
+        seconds(&mut w, 1);
+        assert!(trains(&mut them, &w, "tank"));
+        w.kill(beasts);
+        seconds(&mut w, 1);
+        assert!(trains(&mut them, &w, "tank"), "it remembers them");
+
+        let mut w = with_answer(answer);
+        let mut them = commander(THEM);
+        place(&mut w, ME, "burrow", [6_400, 4_500]);
+        seconds(&mut w, 1);
+        assert!(trains(&mut them, &w, "tank"));
+    }
+
+    #[test]
+    fn some_answers_come_at_a_time_even_if_it_has_seen_nobody() {
+        let mut w = with_answer(r#"{ "unit": "tank", "share": 9, "after_s": 20 }"#);
+        let mut them = commander(THEM);
+        assert!(!trains(&mut them, &w, "tank"));
+        seconds(&mut w, 18);
+        assert!(!trains(&mut them, &w, "tank"));
+        seconds(&mut w, 2);
+        assert!(trains(&mut them, &w, "tank"));
+    }
+
+    /// Those who can build carry weapons on some sides, and are an answer too.
+    #[test]
+    fn builders_that_it_wants_besides_fight_and_do_not_build() {
+        let answer = r#"{ "unit": "sappers", "share": 9, "to": ["beasts"] }"#;
+        let mut w = with_answer(answer);
+        let mut them = commander(THEM);
+        crate::testing::battle::spawn(&mut w, 0, "beasts", [6_400, 4_500]);
+        seconds(&mut w, 1);
+        assert!(trains(&mut them, &w, "sappers"));
+        for x in [5_000, 7_000] {
+            crate::testing::battle::spawn(&mut w, 1, "sappers", [x, 2_000]);
+        }
+        w.step();
+        let own = muster(&w, THEM);
+        let sappers = w.data().find_unit("sappers").unwrap();
+        let does: Vec<(bool, bool)> = own
+            .iter()
+            .filter(|u| u.kind == sappers)
+            .map(|u| (u.builds, u.fights))
+            .collect();
+        assert_eq!(does, [(true, false), (false, true), (false, true)]);
+    }
+
     #[test]
     fn a_plan_can_only_have_what_exists() {
         let (side, plan) = PLANS[0];
         for (right, wrong) in [
             (r#"["shed"]"#, r#"["castle"]"#),
             (r#""squad": 2"#, r#""elf": 2"#),
+            (
+                r#""takers": 1"#,
+                r#""answers": [{ "unit": "elf", "share": 1 }]"#,
+            ),
+            (
+                r#""takers": 1"#,
+                r#""answers": [{ "unit": "tank", "share": 1, "to": ["elf"] }]"#,
+            ),
         ] {
             let bad =
                 data_with("").replacen(side, &format!("{side} {}", plan.replace(right, wrong)), 1);
