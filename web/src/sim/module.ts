@@ -180,7 +180,7 @@ export interface UnitKind {
   can_garrison: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;
-  /** "foot", "wheels", "tracks" or "scuttle", as in `data/movement.json`. */
+  /** The name of a class in `data/movement.json`, like "foot", "tracks" or "hover". */
   movement: string;
   /** Whether anybody in it has a weapon that can be fired at a place. */
   fires_at_places: boolean;

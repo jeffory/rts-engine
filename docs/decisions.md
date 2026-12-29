@@ -2659,6 +2659,28 @@ The first line is outside, so that pairing was played on 96 more. Together it is
 
 **Open: whether riggers should lay sandbags, wire and mines** (see "The guild has no trenches"). The owner decides that.
 
+### The model of the gun drone
+
+**It is a ring with a rotor in it: one model from Tripo that was taken apart, with 2,579 triangles and one picture of 1024 by 512.** The project owner chose it from three concept pictures. In the model that came out of it, the ring was oval and hung askew, and the hub was not in its middle. So the ring is made anew, exactly round, with the picture of Tripo's ring around it. The better half of the body and the better gun are there twice, as in a mirror. Its hub, blades and rear struts are plain shapes.
+
+**It is 1.5 metres across.** With 1.35 it was a dot with a hole at the usual height of the camera, and next to a soldier the larger one still looks right.
+
+**Its shadow is that of a flatter drone.** The sun is low, and hardly any light came through the ring. On the ground there was a dark patch, and not a ring. For the shadow everything has 30% of its height (`shadowTall` in `web/src/render/unit-material.ts`).
+
+**The blades are a blur, with two streaks that go round 2.3 times a second.** Real ones are so fast that at 60 pictures a second they flicker, seem to stand still or run backwards. The streaks can be followed with the eye, and the faint disc between them says that it is fast. That is one more draw call for all drones together. Once a drone is shot down, one sees its two real blades, and they come to a stop.
+
+**It leans the way it is pushed.** The lean follows from how fast it flies and how much that changes, on the map and not as seen from the drone. So it leans forward to set off, back to brake, and into every turn, and nothing has to know which of them it is.
+
+**Those of one flight hang 24 centimetres above each other, and none moves like the next.** When many are sent to one place, some stand closer than their rings are wide. In the rules a drone is one metre across, and that stays so. With the steps, no ring cuts into another.
+
+**It looks at whom it shoots at, while it flies anywhere.** In the rules a drone on the move shoots to all sides without a turret. In the picture it turns there and flies sideways. The guns point up and down at the target as well, however much the ring leans, and fire by turns. Shots at a drone end at the drone, and not a metre above the ground like those at everybody else.
+
+**It flies level.** It keeps three metres to the height of the edges around it, so over a trench or a crater it hardly sinks (`web/src/render/aloft.ts`). Over the roof of a bunker it rises a little. Its health bar is above it, and the mouse finds it where it is seen. The ring that says it is selected lies on the ground, as with everybody.
+
+**When it is shot down, it turns over, falls and lies there like all other dead.** Some lie on their backs. The page looks at the ground below once and tries out how the wreck gets as low as it can without a part of it in the earth (`web/src/render/gun-drone/landing.ts`). Off a wall it slides down. Between the two ledges of a trench there is less than a metre, so there it leans, with its lower edge on the floor. *Not taken:* wrecks that stay for as long as those of tanks. Those are cover in the rules, and this one is not.
+
+**The outer half of the ring has the colour of the player,** on top and at the side. In the picture that was a narrow band at the side, and from above nobody would see it.
+
 ### The computer in a match
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.

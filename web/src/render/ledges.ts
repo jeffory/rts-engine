@@ -1,6 +1,6 @@
 /** Where the ledges in trenches are, as the terrain on the screen has them. */
 
-import { LEDGE_NUMBERS } from "../terrain/timber.ts";
+import { LEDGE_DEEP_M, LEDGE_M, LEDGE_NUMBERS } from "../terrain/timber.ts";
 
 /** The place at the foot of a wall that is closest to someone. */
 export interface Foot {
@@ -101,6 +101,15 @@ export class Ledges {
       found.push(foot);
     }
     return found;
+  }
+
+  /** How high the ledge is that a point is above, if there is one. */
+  topAt(x: number, z: number): number | undefined {
+    const foot = this.near(x, z).find(
+      ({ away, x: atX, z: atZ, outX, outZ }) =>
+        away < LEDGE_DEEP_M && (x - atX) * outX + (z - atZ) * outZ >= 0,
+    );
+    return foot && foot.y + LEDGE_M;
   }
 
   #within(x: number, z: number): readonly Stretch[] {

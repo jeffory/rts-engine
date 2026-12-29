@@ -43,6 +43,8 @@ export interface Situation {
   prey?: number | undefined;
   /** How it lay last over the banks of trenches, and how high over the ground at its middle. */
   lies?: (Slope & { over: number }) | undefined;
+  /** How high over the ground the level is that it keeps to, for those who fly. */
+  over?: number;
 }
 
 /** What is struck by hand: metres to it, and from the ground to its top. */
@@ -98,20 +100,30 @@ export interface Around {
   high: number;
 }
 
+/** Where somebody hits the ground who was high over it, and how many seconds after death. */
+export interface Crash {
+  after: number;
+  at: Around;
+}
+
 /** What somebody with joints does, in poses of some kind. */
 export interface Actor<P> {
   readonly doing: string;
   /** How far they have turned from the way that the simulation says. */
   readonly turned?: number;
   readonly step?: Step | undefined;
-  /** It has just fired in some direction, or struck what is there. */
-  fire(bearing: number, struck?: Struck): void;
+  /** It has just fired in some direction, or struck what is there. `away` is in metres. */
+  fire(bearing: number, struck?: Struck, away?: number): void;
+  /** Which of its guns that was, for those who have more than one. */
+  readonly barrel?: number;
   /** Where its last blow landed or will, once for each hammer, for those who go by what they strike. */
   readonly landing?: readonly Around[];
   /** Where feet came down since the last frame that are heavy enough to raise dust. */
   readonly treads?: readonly Around[];
   /** Where what it has just thrown leaves it, for those whose gun is an arm or a tail. */
   readonly throws?: Around;
+  /** For those who fall out of the air. Known once it has died. */
+  readonly crash?: Crash | undefined;
   /** It begins to throw something by hand, for those who can. */
   throw?(bearing: number, way?: "over" | "under"): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
@@ -147,7 +159,7 @@ export abstract class Figures<P> {
   readonly tall: number;
   /** Seconds after which the dead no longer move. */
   abstract readonly stillAfter: number;
-  readonly #skeletons: Skeletons;
+  protected readonly skeletons: Skeletons;
   /** How much of each copy is there, from 0 to 1. */
   readonly #there: THREE.InstancedBufferAttribute;
 
@@ -159,10 +171,10 @@ export abstract class Figures<P> {
     most: number,
   ) {
     this.tall = tallness(geometry);
-    this.#skeletons = new Skeletons(most, bones);
-    const material = unitMaterial(map, paint, this.#skeletons);
+    this.skeletons = new Skeletons(most, bones);
+    const material = unitMaterial(map, paint, this.skeletons);
     this.mesh = new THREE.InstancedMesh(geometry, material, most);
-    this.mesh.customDepthMaterial = shadowMaterial(this.#skeletons);
+    this.mesh.customDepthMaterial = shadowMaterial(this.skeletons, paint.shadowTall);
     prepareInstances(this.mesh);
     this.#there = new THREE.InstancedBufferAttribute(new Float32Array(most).fill(1), 1);
     this.#there.setUsage(THREE.DynamicDrawUsage);
@@ -204,8 +216,8 @@ export abstract class Figures<P> {
     this.mesh.setMatrixAt(copy, placed);
     this.mesh.setColorAt(copy, colour);
     this.#there.setX(copy, part);
-    if (ready) this.#skeletons.numbers.set(ready, this.#skeletons.at(copy));
-    else this.bend(this.#skeletons.numbers, this.#skeletons.at(copy), pose, under);
+    if (ready) this.skeletons.numbers.set(ready, this.skeletons.at(copy));
+    else this.bend(this.skeletons.numbers, this.skeletons.at(copy), pose, under);
     this.mesh.count++;
     return copy;
   }
@@ -213,16 +225,21 @@ export abstract class Figures<P> {
   upload(): void {
     uploadInstances(this.mesh);
     if (this.mesh.count > 0) this.#there.needsUpdate = true;
-    this.#skeletons.upload(this.mesh.count);
+    this.skeletons.upload(this.mesh.count);
   }
 
   /** The bones of a copy, to use again. */
   bonesOf(copy: number): Float32Array {
-    return this.#skeletons.numbers.slice(this.#skeletons.at(copy), this.#skeletons.at(copy + 1));
+    return this.skeletons.numbers.slice(this.skeletons.at(copy), this.skeletons.at(copy + 1));
+  }
+
+  /** How high over the ground somebody is in a pose, for those who fly. */
+  height(_pose: P): number {
+    return 0;
   }
 
   /** Where the muzzle of a copy is in the world. Nothing for those without a gun. */
-  muzzle(_copy: number): THREE.Vector3 | undefined {
+  muzzle(_copy: number, _barrel?: number): THREE.Vector3 | undefined {
     return undefined;
   }
 
@@ -240,8 +257,8 @@ export abstract class Figures<P> {
   /** Where a bone of a copy takes a point of the model, in the world. */
   protected carried(copy: number, bone: number, [x, y, z]: readonly number[]): THREE.Vector3 {
     const row = (axis: number) => {
-      const at = this.#skeletons.at(copy) + bone * NUMBERS_PER_BONE + axis * 4;
-      const [a = 0, b = 0, c = 0, d = 0] = this.#skeletons.numbers.subarray(at, at + 4);
+      const at = this.skeletons.at(copy) + bone * NUMBERS_PER_BONE + axis * 4;
+      const [a = 0, b = 0, c = 0, d = 0] = this.skeletons.numbers.subarray(at, at + 4);
       return a * (x ?? 0) + b * (y ?? 0) + c * (z ?? 0) + d;
     };
     this.mesh.getMatrixAt(copy, placed);

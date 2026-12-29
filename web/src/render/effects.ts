@@ -6,6 +6,7 @@ import type { StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { FLIES_M, isAloft } from "./aloft.ts";
 import { IMPACT_SECONDS } from "./breaker/blow.ts";
 import { speedOf } from "./flights.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
@@ -168,6 +169,8 @@ export class Effects {
   /** Where something heavy comes down. */
   readonly #landingOf: (entity: number) => readonly THREE.Vector3[] | undefined;
   readonly #gunHeight: (structure: number) => number | undefined;
+  /** How high somebody is who flies there. */
+  readonly #aloftAt: (x: number, z: number) => number | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
@@ -186,12 +189,14 @@ export class Effects {
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
     landingOf: (entity: number) => readonly THREE.Vector3[] | undefined,
     gunHeight: (structure: number) => number | undefined,
+    aloftAt: (x: number, z: number) => number | undefined,
   ) {
     this.#landingOf = landingOf;
     this.#slitAt = slitAt;
     this.#floorAt = floorAt;
     this.#muzzleOf = muzzleOf;
     this.#gunHeight = gunHeight;
+    this.#aloftAt = aloftAt;
     this.#ground = ground;
     this.#kinds = kinds;
     this.#weapons = weapons;
@@ -240,6 +245,7 @@ export class Effects {
       } else if (event.type === "collapse") {
         this.#fall(event.x, event.z, (this.#structures()[event.kind]?.width_cm ?? 0) / 100);
       } else if (event.type !== "death") continue;
+      else if (isAloft(this.#kinds()[event.kind])) this.#shotDown(event.x, event.z);
       else if (this.#kinds()[event.kind]?.steers) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
@@ -317,7 +323,8 @@ export class Effects {
     // Inside a structure the ground is as high as its roof.
     const ground = this.#floorAt(toX, toZ) ?? this.#ground.heightAt(toX, toZ);
     const slit = this.#slitAt(toX, toZ);
-    const body = slit ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
+    const aloft = hit ? this.#aloftAt(toX, toZ) : undefined;
+    const body = slit ?? aloft ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
     const to: Point = [toX, hit || slit !== undefined ? body : ground, toZ];
     this.#tracers.add(from, to, tracer.speed, tracer.width, tracer.colour, delay);
     if (seen) this.#flash(from, flash, delay);
@@ -348,7 +355,7 @@ export class Effects {
     const height = structure === undefined ? undefined : this.#gunHeight(structure);
     const size = 1 + varies * (2 * Math.random() - 1);
     const ground = this.#ground.heightAt(toX, toZ);
-    const to: Point = [toX, ground + (hit ? 1 : 0), toZ];
+    const to: Point = [toX, hit ? (this.#aloftAt(toX, toZ) ?? ground + 1) : ground, toZ];
     const fork = after > 0 ? this.#muzzleOf(event.entity) : undefined;
     // What is seen in a fork leaves it on time, and with its tip that far ahead.
     const delay = after || spread;
@@ -656,6 +663,14 @@ export class Effects {
       glows: true,
       delay,
     });
+  }
+
+  /** Something breaks on a machine in the air, and it begins to fall. */
+  #shotDown(x: number, z: number): void {
+    const at: Point = [x, this.#aloftAt(x, z) ?? this.#ground.bridged(x, z) + FLIES_M, z];
+    this.#flash(at, 1.1, 0);
+    this.#puffs(at, 5, 1.1, SMOKE, 1.1);
+    this.#puffs(at, 3, 0.7, SOOT, 0.8, 0.08);
   }
 
   /** Someone so high comes up out of the earth. */

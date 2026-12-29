@@ -39,6 +39,12 @@ describe("the ledges around someone", () => {
     }
   });
 
+  test("are a metre high along both walls, and nowhere else", () => {
+    const ledges = whole();
+    for (const z of [47.3, 48.7]) expect(ledges.topAt(40.4, z), `${z}`).toBeCloseTo(-0.6, 0);
+    for (const z of [46.5, 48, 49.6, 60]) expect(ledges.topAt(40.4, z), `${z}`).toBeUndefined();
+  });
+
   test("are none far from any trench", () => {
     expect(whole().near(40, 60)).toHaveLength(0);
     expect(new Ledges().near(40, 48)).toHaveLength(0);

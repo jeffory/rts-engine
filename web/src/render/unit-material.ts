@@ -16,6 +16,8 @@ export interface Paint {
   snout?: Snout;
   /** Fields that are painted in the colour of its side. */
   plates?: readonly Plate[];
+  /** Its shadow is that of something so many times as high, or as high as it is. */
+  shadowTall?: number;
 }
 
 /** In metres, in the model. It is on both sides, unless it begins in the middle. */
@@ -28,6 +30,8 @@ export interface Plate {
   below?: number;
   /** Whether its sides are painted as well, and not only what faces up. */
   sides?: true;
+  /** For a ring: so far from the middle, whichever way. */
+  out?: readonly [from: number, to: number];
 }
 
 /** In metres, in the model. */
@@ -164,9 +168,10 @@ function painted(plates: readonly Plate[]): string {
   const within = (at: string, [from, to]: Plate["along"]) =>
     `step(${from.toFixed(2)}, ${at}) * step(${at}, ${to.toFixed(2)})`;
   const all = plates.map(
-    ({ across, along, above, below = 9, sides }) =>
+    ({ across, along, above, below = 9, sides, out }) =>
       `plate = max(plate, ${within("vPlace.y", [above, below])}
         * ${within("abs(vPlace.x)", across)} * ${within("vPlace.z", along)}
+        * ${out ? within("length(vPlace.xz)", out) : "1.0"}
         * ${sides ? "1.0" : "smoothstep(0.25, 0.6, vPlace.w)"});`,
   );
   return `float plate = 0.0;
@@ -194,12 +199,17 @@ function darken(shader: Shader, { above, from, to }: Snout): void {
 }
 
 /** Shadows are drawn by a shader of their own, which has to bend the same way. */
-export function shadowMaterial(skeletons: Skeletons): THREE.Material {
+export function shadowMaterial(skeletons: Skeletons, tall = 1): THREE.Material {
   const material = new THREE.MeshDepthMaterial();
   material.onBeforeCompile = (shader) => {
     bendByBones(shader, skeletons, false);
+    shader.uniforms.shadowTall = { value: tall };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float shown;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float shown;\nuniform float shadowTall;",
+      )
+      .replace("vec4(position, 1.0)", "vec4(position * vec3(1.0, shadowTall, 1.0), 1.0)")
       .replace(
         "#include <project_vertex>",
         // A shadow is there or not.
