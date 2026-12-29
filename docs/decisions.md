@@ -2679,6 +2679,8 @@ The first line is outside, so that pairing was played on 96 more. Together it is
 
 **When it is shot down, it turns over, falls and lies there like all other dead.** Some lie on their backs. The page looks at the ground below once and tries out how the wreck gets as low as it can without a part of it in the earth (`web/src/render/gun-drone/landing.ts`). Off a wall it slides down. Between the two ledges of a trench there is less than a metre, so there it leans, with its lower edge on the floor. *Not taken:* wrecks that stay for as long as those of tanks. Those are cover in the rules, and this one is not.
 
+**Only one of them begins to fall in each frame.** Between the ledges of a trench hardly anything fits, and to try out all of it took 3 to 8 ms for each wreck. Four that were hit at once made a frame of 32 to 43 ms. Now fewer ways are tried, whatever is no better than the best one is given up early, and the others fly on for a frame or two. That is 12 to 14 ms in the same battle, with 120 drones over seven trenches and 168 riflemen, and there is a speed test for it. *Tried without use:* to look up the ledges faster, and to do it once while the page loads.
+
 **The outer half of the ring has the colour of the player,** on top and at the side. In the picture that was a narrow band at the side, and from above nobody would see it.
 
 ### The computer in a match

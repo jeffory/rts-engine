@@ -16,11 +16,13 @@ const ROW = 2 * REACH + 1;
 /** To slide so much further, it has to get that much lower. */
 const COST = 0.5;
 /** How far it leans at most, and what it tries: all ways roughly, and then better around the best. */
-const [LEANS, TRIES] = [1.2, 4];
+const [LEANS, TRIES] = [1.2, 3];
 const FINER = [0.15, 0.075, 0.04];
+/** By leaning only a little more or less it does not get lower than by this. */
+const FINER_M = 0.12;
 /** Higher over the ground than this it has got stuck, and is turned and moved until it fits. */
 const STUCK_M = 0.72;
-const TURNS = [0, 0.5, -0.5, 1, -1, 1.5].map((turn) => (turn * Math.PI) / 3);
+const TURNS = [0, 1, -1].map((turn) => (turn * Math.PI) / 3);
 const MOVES = [
   [0, 0],
   [0.125, 0],
@@ -40,6 +42,9 @@ function within(metres: number): readonly (readonly [right: number, ahead: numbe
 /** Where it can slide to, and the places in the table that the ring covers there. */
 const SLIDES = within(SLIDES_M);
 const COVERED = Int32Array.from(within(RING), ([right, ahead]) => ahead * ROW + right);
+
+/** What is furthest out comes first. That is in the way most often, and then the others do not matter. */
+const POINTS = [...TOUCHES].sort((a, b) => Math.hypot(...b) - Math.hypot(...a));
 
 const matrix = new THREE.Matrix4();
 const point = new THREE.Vector3();
@@ -70,7 +75,7 @@ export class Landing {
   clears(held: Held, enough = Number.POSITIVE_INFINITY): number {
     turnedBy(matrix, held);
     let most = Number.NEGATIVE_INFINITY;
-    for (const [x, y, z] of TOUCHES) {
+    for (const [x, y, z] of POINTS) {
       point.set(x, y, z).applyMatrix4(matrix);
       const high = this.#at(held.side + point.x, held.ahead - point.z);
       if (high <= this.#most) most = Math.max(most, high - point.y);
@@ -104,19 +109,19 @@ export class Landing {
       for (const turn of TURNS) {
         if (best.up - floor < STUCK_M) return best;
         const held = { side: start.side + right, ahead: start.ahead + ahead };
-        const now = this.#lean({ ...start, ...held, spin: start.spin + turn });
+        const now = this.#lean({ ...start, ...held, spin: start.spin + turn }, best.up);
         if (now.up < best.up - 1e-6) best = now;
       }
     }
     return best;
   }
 
-  /** Leans it so that its middle gets as low as it can where it is. */
-  #lean(start: Pose): Pose {
+  /** Leans it so that its middle gets as low as it can where it is, or gives up if that is not below `least`. */
+  #lean(start: Pose, least = Number.POSITIVE_INFINITY): Pose {
     let best = { ...start, up: this.clears(start) };
     const look = (pitch: number, roll: number) => {
       const held = { ...start, pitch, roll };
-      const up = this.clears(held, best.up);
+      const up = this.clears(held, Math.min(best.up, least + FINER_M));
       if (up < best.up - 1e-6) best = { ...held, up };
     };
     for (let i = -TRIES; i <= TRIES; i++) {
@@ -125,6 +130,7 @@ export class Landing {
         if (Math.hypot(pitch, roll) <= LEANS) look(start.pitch + pitch, start.roll + roll);
       }
     }
+    if (best.up > least + FINER_M) return best;
     for (const finer of FINER) {
       const { pitch, roll } = best;
       for (const [a, b] of WAYS) look(pitch + finer * a, roll + finer * b);

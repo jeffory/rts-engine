@@ -899,16 +899,36 @@ export class UnitView {
   }
 
   #drawFallen(ground: TerrainField, seconds: number): void {
+    let found = false;
     for (const body of this.#fallen) {
       const { look, x, z, heading } = body;
+      const high = ground.heightAt(x, z);
+      const seen = this.#inView(x, high, z);
+      // It can take some milliseconds to find out how one of these comes to lie,
+      // so that is done for one in each frame, and the others wait.
+      const asks = look.body === "gunDrone" && !body.death && seen;
+      const waits = asks && found;
+      found ||= asks;
       if (body.age === 0 && look.body === "gunDrone") {
-        this.#flying.push({ x, y: flownOver(ground, x, z) + FLIES_M, z });
+        const flown = flownOver(ground, x, z);
+        this.#flying.push({ x, y: flown + FLIES_M, z });
+        if (waits && body.actor) {
+          // It flies on until then.
+          const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
+          body.figures?.show(
+            { x, z, above: flown - high, heading },
+            body.actor.pose(),
+            ground,
+            colour,
+          );
+          continue;
+        }
       }
       body.age += seconds;
       const { age } = body;
       if (WRECKS.has(look.body) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
-      if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
+      if (!seen || waits) continue;
       if (body.figures) {
         this.#drawBody(ground, body, -SINKS_M[look.body] * sunk);
         const { after = -1, at } = body.actor?.crash ?? {};

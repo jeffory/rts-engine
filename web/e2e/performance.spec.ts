@@ -548,8 +548,8 @@ test("the last wave of the playable battle drops no frames", async ({ page }) =>
 });
 
 /** Of a kind for a player, in a row across the map. */
-const row = (player: number, kind: string, count: number, z: number, x = 3000) =>
-  Array.from({ length: count }, (_, i) => ({ player, kind, at_cm: [x + 2300 * i, z] }));
+const row = (player: number, kind: string, count: number, z: number, x = 3000, apart = 2300) =>
+  Array.from({ length: count }, (_, i) => ({ player, kind, at_cm: [x + apart * i, z] }));
 /** As many people as each side may have. */
 const CROWD = [
   row(0, "rifle_squad", 8, 19_000),
@@ -598,6 +598,47 @@ test("a late battle of a match drops no frames, with more than a hundred dead on
   expect(before.alive + before.dead).toBeGreaterThan(320);
   expect(fighting.late).toBe(0);
   expect(fighting.frames).toBeGreaterThan(870);
+});
+
+/** Seven trenches next to each other, in the middle of the map. */
+const DITCHES = Array.from({ length: 7 }, (_, i) =>
+  [8800, 16_800].map((x) => [x, 10_900 + 600 * i]),
+);
+/** Drones over them, and so many who shoot at those that several fall at once. */
+const FLIGHTS = [
+  ...[0, 1, 2, 3, 4].flatMap((k) => row(0, "gun_drone", 8, 11_100 + 700 * k, 9400, 950)),
+  ...[0, 1].flatMap((k) => row(1, "rifle_squad", 9, 7900 - 600 * k, 9000, 950)),
+];
+
+test("gun drones that are shot down over trenches drop no frames", async ({ page }) => {
+  await expectQuietMachine(page);
+  await page.route("**/scenarios/match-swarm.json*", async (route) => {
+    const response = await route.fetch();
+    // It comes as a line of code that holds the text.
+    const text = (all: string) => JSON.stringify(all).slice(1, -1);
+    const body = (await response.text())
+      .replace('\\"units\\": []', text(`"units": ${JSON.stringify(FLIGHTS)}`))
+      .replace(
+        '\\"base\\": \\"three_ways\\"',
+        text(`"base": "three_ways", "trenches": ${JSON.stringify(DITCHES)}`),
+      );
+    await route.fulfill({ response, body });
+  });
+  await openAt(page, "match-swarm", 5, { fog: false });
+  await page.evaluate(() => window.rts?.camera({ x: 128, z: 122, distance: 70 }));
+  await page.waitForTimeout(1000);
+  const down = () =>
+    page.evaluate(
+      () => window.rts?.fallen().filter(({ model }) => model === "gun_drone").length ?? 0,
+    );
+  expect(await down()).toBe(0);
+  await page.evaluate(() => window.rts?.resume());
+  const falling = await frameGaps(page, 8000);
+  const wrecks = await down();
+  console.log("drones", JSON.stringify({ falling, wrecks }));
+  expect(wrecks).toBeGreaterThan(5);
+  expect(falling.late).toBe(0);
+  expect(falling.frames).toBeGreaterThan(460);
 });
 
 test("the simulation keeps to its budget with 400 in battle", async ({ page }) => {
