@@ -90,6 +90,8 @@ struct ChangesDef {
     /// Against a side, instead of the usual level of that name.
     #[serde(default)]
     levels: BTreeMap<String, ChangesDef>,
+    /// All that it wants then, and not only what is different.
+    wants: Option<BTreeMap<String, u32>>,
     calls_m: Option<i32>,
     settles_s: Option<u32>,
     hurries_at: Option<usize>,
@@ -160,29 +162,28 @@ impl Default for PlanDef {
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
     pub builds: Vec<StructureKindId>,
-    pub wants: Vec<(UnitKindId, u32)>,
     pub answers: Vec<Answer>,
     pub numbers: PlanDef,
     variants: Vec<Variant>,
 }
 
-/// The numbers on one level, against one side or against all others.
+/// What holds on one level, against one side or against all others.
 #[derive(Clone, Debug)]
-struct Variant {
+pub struct Variant {
     against: Option<String>,
     level: Option<String>,
-    numbers: PlanDef,
+    pub numbers: PlanDef,
+    pub wants: Vec<(UnitKindId, u32)>,
 }
 
 impl Plan {
     /// Nothing if it has no such level.
-    pub fn numbers_against(&self, side: &str, level: Option<&str>) -> Option<&PlanDef> {
+    pub fn against(&self, side: &str, level: Option<&str>) -> Option<&Variant> {
         let find = |against: Option<&str>| {
             let mut all = self.variants.iter();
             all.find(|v| v.against.as_deref() == against && v.level.as_deref() == level)
         };
-        let found = find(Some(side)).or_else(|| find(None));
-        found.map(|variant| &variant.numbers)
+        find(Some(side)).or_else(|| find(None))
     }
 
     pub fn has_level(&self, level: Option<&str>) -> bool {
@@ -204,9 +205,16 @@ pub struct Answer {
     pub after_s: Option<u32>,
 }
 
+fn find_wanted(units: &[UnitKind], name: &str, share: u32) -> Result<(UnitKindId, u32), String> {
+    let at = units.iter().position(|u| u.name == name && share > 0);
+    let at = at.map(|at| (at as UnitKindId, share));
+    at.ok_or_else(|| format!("no unit called {name}, or it is not wanted"))
+}
+
 impl PlanDef {
     fn with(&self, changes: &ChangesDef) -> PlanDef {
         PlanDef {
+            wants: changes.wants.clone().unwrap_or_else(|| self.wants.clone()),
             calls_m: changes.calls_m.unwrap_or(self.calls_m),
             settles_s: changes.settles_s.unwrap_or(self.settles_s),
             hurries_at: changes.hurries_at.unwrap_or(self.hurries_at),
@@ -226,7 +234,7 @@ impl PlanDef {
         }
     }
 
-    fn variants(&self) -> Result<Vec<Variant>, String> {
+    fn variants(&self, units: &[UnitKind]) -> Result<Vec<Variant>, String> {
         let rivals = self
             .against
             .iter()
@@ -244,11 +252,16 @@ impl PlanDef {
                 (Some(name.clone()), usual.with(level))
             });
             let levels = core::iter::once((None, usual.clone())).chain(levels);
-            all.extend(levels.map(|(level, numbers)| Variant {
-                against: side.cloned(),
-                level,
-                numbers,
-            }));
+            for (level, numbers) in levels {
+                let wants = numbers.wants.iter();
+                let wants = wants.map(|(name, &share)| find_wanted(units, name, share));
+                all.push(Variant {
+                    against: side.cloned(),
+                    level,
+                    wants: wants.collect::<Result<_, _>>()?,
+                    numbers,
+                });
+            }
         }
         Ok(all)
     }
@@ -260,15 +273,6 @@ impl PlanDef {
             at.ok_or_else(|| format!("no structure called {name}"))
         };
         let builds = self.builds.iter().map(find_structure);
-        let find_wanted = |name: &String, share: u32| {
-            let at = units.iter().position(|u| u.name == *name && share > 0);
-            let at = at.map(|at| (at as UnitKindId, share));
-            at.ok_or_else(|| format!("no unit called {name}, or it is not wanted"))
-        };
-        let wants = self
-            .wants
-            .iter()
-            .map(|(name, &share)| find_wanted(name, share));
         let answers = self.answers.iter().map(|answer| {
             let (mut to_units, mut to_structures) = (Vec::new(), Vec::new());
             for name in &answer.to {
@@ -278,7 +282,7 @@ impl PlanDef {
                 }
             }
             Ok::<_, String>(Answer {
-                wants: find_wanted(&answer.unit, answer.share)?,
+                wants: find_wanted(units, &answer.unit, answer.share)?,
                 to_units,
                 to_structures,
                 after_s: answer.after_s,
@@ -286,9 +290,8 @@ impl PlanDef {
         });
         Ok(Plan {
             builds: builds.collect::<Result<_, _>>()?,
-            wants: wants.collect::<Result<_, _>>()?,
             answers: answers.collect::<Result<_, _>>()?,
-            variants: self.variants()?,
+            variants: self.variants(units)?,
             numbers: self,
         })
     }

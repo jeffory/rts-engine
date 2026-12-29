@@ -170,10 +170,11 @@ impl<'a> Now<'a> {
         let other = others.min_by_key(|c| (c.base - camp.base).length())?;
         let main = world.structures().iter().find(|s| s.id == other.main)?;
         let enemy = &world.side_of(other.player)?.name;
+        let played = side.plan.0.against(enemy, level)?;
         Some(Now {
             world,
             plan: &side.plan.0,
-            numbers: side.plan.0.numbers_against(enemy, level)?,
+            numbers: &played.numbers,
             me,
             base: camp.base,
             target: Target {
@@ -183,7 +184,7 @@ impl<'a> Now<'a> {
             },
             own: muster(world, me),
             enemies: world.whereabouts(me),
-            wants: side.plan.0.wants.clone(),
+            wants: played.wants.clone(),
             purse: camp.supplies(),
             alarmed: false,
             out: Vec::new(),
@@ -2101,5 +2102,50 @@ mod tests {
         });
         let sent = them.orders(&w);
         assert!(sent.iter().any(|a| is_told(a, beasts)), "{sent:?}");
+    }
+
+    #[test]
+    fn a_level_can_want_other_units() {
+        let planned = planned(&data_with(""));
+        let wanting = |own: &str, usual: &str| {
+            let from = r#""takers": 1, "columns": 1 }"#;
+            let to = format!(
+                r#""takers": 0, "columns": 1,
+                "against": {{ "pack": {{ "levels": {{ "harder": {{ "wants": {own} }} }} }} }},
+                "levels": {{ "harder": {{ "wants": {usual} }}, "later": {{}} }} }}"#
+            );
+            assert!(planned.contains(from));
+            GameData::from_json(&planned.replacen(from, &to, 1))
+        };
+        let data = wanting(r#"{ "squad": 1 }"#, r#"{ "tank": 1 }"#).unwrap();
+        let trained = |enemy: &str, level: Option<&str>| {
+            let mut w = scenario_of(enemy, "diggers").build(&data, 1).unwrap();
+            place(&mut w, THEM, "shed", [9_000, 1_500]);
+            w.pay_back(THEM, 2_000);
+            w.step();
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            let mut kinds = BTreeSet::new();
+            for _ in 0..60 {
+                for action in them.orders(&w) {
+                    if let Action::Train { kind, .. } = &action {
+                        assert!(w.apply(THEM, &action), "{action:?}");
+                        kinds.insert(kind.clone());
+                    }
+                }
+                seconds(&mut w, 1);
+            }
+            kinds.retain(|kind| kind != "sappers");
+            kinds.into_iter().collect::<Vec<_>>()
+        };
+        assert_eq!(trained("pack", Some("harder")), ["squad"]);
+        assert_eq!(trained("diggers", Some("harder")), ["tank"]);
+        for level in [None, Some("later")] {
+            assert_eq!(trained("pack", level), ["squad", "tank"], "{level:?}");
+        }
+        let wrong = wanting(r#"{ "elf": 1 }"#, "{}").map(|_| ()).unwrap_err();
+        assert!(
+            wrong.contains("elf") && wrong.contains("diggers"),
+            "{wrong}"
+        );
     }
 }
