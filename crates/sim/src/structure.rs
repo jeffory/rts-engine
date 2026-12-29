@@ -213,7 +213,7 @@ impl StructureKind {
     ) -> Result<StructureKind, String> {
         let sound = (100..=2_000).contains(&def.width_cm)
             && (100..=2_000).contains(&def.depth_cm)
-            && (120..=600).contains(&def.height_cm)
+            && (120..=800).contains(&def.height_cm)
             && (1..=20_000).contains(&def.health)
             && (0..=1_000).contains(&def.armour)
             && (1..=3_600).contains(&def.build_s)

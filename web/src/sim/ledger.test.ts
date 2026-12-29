@@ -59,7 +59,7 @@ describe("a match", () => {
     expect(kinds.length).toBeGreaterThan(1);
     expect(kinds.every((kind) => kind && !kind.falls_back)).toBe(true);
     const grown = structures.filter(({ grows }) => grows).map(({ name }) => name);
-    expect(grown).toEqual(["hive", "nest"]);
+    expect(grown).toEqual(["hive", "larder", "nest"]);
   });
 
   test("says what a side has learned that learns together", async () => {

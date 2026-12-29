@@ -17,6 +17,7 @@ import {
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { AtHand, type Walls } from "./at-hand.ts";
+import { blockPaint, blocksFor } from "./block-units.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
@@ -96,6 +97,10 @@ const mining = (
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
   return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
+/** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
+const blocks = (model: string, paintFrom: number): Look => ({
+  ...{ model, body: "vehicle", footing: 1, paintFrom, paintWidth: 0.7, brightness: 1 },
+});
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
   machine_gun: soldier("minigunner"),
@@ -202,6 +207,9 @@ const LOOKS: Record<string, Look> = {
     2,
     { length: 4.8, apart: 2.4 },
   ),
+  gun_drone: blocks("gun_drone", 3),
+  slinger: blocks("slinger", 3.3),
+  walker: blocks("walker", 4),
 };
 /** Those who raise or lower something for an enemy that is close. */
 const STRIKES = new Set(["breaker", "roadheader"]);
@@ -230,6 +238,9 @@ export const FACES: Readonly<Record<string, Face>> = {
   charge_thrower: { portrait: "charge-thrower", mark: "charge-thrower", low: true },
   hauler: { portrait: "hauler", mark: "hauler", low: true },
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
+  gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
+  slinger: { portrait: "slinger", mark: "slinger" },
+  walker: { portrait: "walker", mark: "walker", low: true },
 };
 const UNKNOWN: Look = {
   model: "",
@@ -387,6 +398,8 @@ export class UnitView {
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
     const load = async (model: string, rig: Rig | undefined) => {
+      const plain = blocksFor(model);
+      if (plain) return { geometry: plain, map: blockPaint(0x8a7a5c) };
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
       const meshes: THREE.Mesh[] = [];
       file.scene.traverse((part) => {

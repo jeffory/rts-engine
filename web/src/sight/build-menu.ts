@@ -30,7 +30,7 @@ export class BuildMenu {
   readonly #buttons = new Map<string, HTMLButtonElement>();
   /** Only in a match. */
   readonly #prices = new Map<string, Price>();
-  /** From what one of them needs, which is right before it, to itself. */
+  /** From what one of them needs, which is further left, to itself. */
   readonly #arrows = new Map<string, HTMLElement>();
   #dear: ReadonlySet<string> = new Set();
   /** What needs something else first, with the words for it. */
@@ -95,7 +95,13 @@ export class BuildMenu {
       this.#groups = battle ? offered(battle, ours) : [];
       this.#shown = this.#groups[0];
       const following = followers(this.#groups, battle?.structures ?? [], ours);
-      for (const [kind, arrow] of this.#arrows) show(arrow, following.has(kind));
+      for (const [kind, arrow] of this.#arrows) {
+        const back = following.get(kind) ?? 0;
+        show(arrow, back > 0);
+        // It goes over whatever stands between the two.
+        arrow.classList.toggle("over", back > 1);
+        arrow.style.setProperty("--back", String(back));
+      }
     }
     this.#update();
   }

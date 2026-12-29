@@ -239,5 +239,28 @@
     "armour": 32,
     "build_s": 180,
     "sees_cm": 3000
+  },
+  "crusher": {
+    "about": "Breaks rock all day, and trains the machines that walk.",
+    "only_in_matches": true,
+    "width_cm": 1200,
+    "depth_cm": 1000,
+    "height_cm": 700,
+    "health": 1800,
+    "armour": 32,
+    "build_s": 140,
+    "sees_cm": 3000
+  },
+  "larder": {
+    "about": "Feeds the large ones that throw from far away.",
+    "only_in_matches": true,
+    "width_cm": 900,
+    "depth_cm": 900,
+    "height_cm": 580,
+    "health": 1600,
+    "armour": 14,
+    "build_s": 30,
+    "sees_cm": 3000,
+    "grows": true
   }
 }

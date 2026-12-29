@@ -94,6 +94,18 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 170, width: 0.15, colour: colour(0xffc890, 4) },
     splash: 0,
   },
+  drone_gun: {
+    muzzle: 2.8,
+    flash: 0.8,
+    tracer: { speed: 260, width: 0.05, colour: colour(0xffb255, 3) },
+    splash: 0.6,
+  },
+  deck_gun: {
+    muzzle: 3.6,
+    flash: 1,
+    tracer: { speed: 240, width: 0.06, colour: colour(0xffa040, 3.4) },
+    splash: 0.7,
+  },
   launcher: {
     muzzle: 1.6,
     flash: 1.8,
@@ -113,6 +125,9 @@ const GUNS: Record<string, GunLook> = {
     splash: 0,
   },
 };
+
+/** Weapons that shoot bones, which stay in the ground for a while. */
+const BONES: ReadonlySet<string> = new Set(["spikes", "bone_lance"]);
 
 /** How far above the edge in front of someone a shot goes when the gun is below it. */
 const LIP_M = 0.25;
@@ -181,8 +196,9 @@ export class Effects {
       const landing = event.type === "shot" ? this.#landingOf(event.entity) : undefined;
       if (landing) for (const at of landing) this.#pound(at);
       else if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
-      else if (event.type === "shot" && weapon?.name === "spikes") this.#spike(event, delay);
-      else if (event.type === "shot") this.#shot(event, look, delay);
+      else if (event.type === "shot" && BONES.has(weapon?.name ?? "")) {
+        this.#spike(event, delay);
+      } else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
       else if (event.type === "throw") {
         if (!isFired(event)) continue;
@@ -297,7 +313,7 @@ export class Effects {
     const from: Point = [x, height ?? this.#ground.heightAt(x, z) + 2.5, z];
     const ground = this.#ground.heightAt(toX, toZ);
     const to: Point = [toX, ground + (hit ? 1 : 0), toZ];
-    const speed = speedOf("spikes");
+    const speed = speedOf(this.#weapons()[event.weapon]?.name);
     this.#spikes.add(from, to, speed, hit, delay);
     this.#tracers.add(from, to, speed, 0.08, BONE, delay);
     if (height !== undefined) this.#puffs(from, 2, 0.8, WHITE, 0.6, delay);

@@ -39,9 +39,8 @@ impl StandIn {
         } = look;
         let data = world.data();
         let mut purse = camp.supplies();
-        let mut builds = side.builds().iter();
-        let Some(&(kind, price)) = builds.find(|(kind, _)| !side.trained_in(*kind).is_empty())
-        else {
+        // The everyday one is the cheapest.
+        let Some(&(kind, price)) = look.schools_by_price().first() else {
             return;
         };
         let own: Vec<&Structure> = (world.structures().iter())

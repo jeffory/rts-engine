@@ -31,5 +31,21 @@
     "trench_speed_percent": 100,
     "clearance_m": 0,
     "wire_speed_percent": 25
+  },
+  "legs": {
+    "max_step_cm": 130,
+    "climb_step_cm": 260,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 100,
+    "clearance_m": 1,
+    "wire_speed_percent": 100
+  },
+  "hover": {
+    "max_step_cm": 130,
+    "climb_step_cm": 260,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 100,
+    "clearance_m": 1,
+    "wire_speed_percent": 100
   }
 }

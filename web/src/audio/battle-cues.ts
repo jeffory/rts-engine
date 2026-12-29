@@ -41,9 +41,15 @@ const GUNS: Record<string, SoundName> = {
   bolt_gun: "machine-gun",
   twin_gun: "autocannon",
   short_gun: "launcher",
+  drone_gun: "machine-gun",
+  deck_gun: "machine-gun",
+  bone_lance: "stake",
 };
 /** Of those who strike, whoever does not cut. */
-const HEAVY: Record<string, SoundName> = { hammers: "bunker-blast" };
+const HEAVY: Record<string, SoundName> = {
+  hammers: "bunker-blast",
+  pile_driver: "bunker-blast",
+};
 /** Machines that cut. They do not scream. */
 const TOOLS: Record<string, readonly SoundName[]> = {
   drill: ["saw"],

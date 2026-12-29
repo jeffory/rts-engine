@@ -29,8 +29,13 @@ const group = (name: string, keys: readonly Key[], kinds: readonly string[]): Gr
 });
 
 export const GROUPS: readonly Group[] = [
-  // For a side that has nothing of the next two.
-  group("Mine", ["KeyT", "KeyY", "KeyU"], ["shift_house", "conversion_yard", "headquarters"]),
+  // These two are for sides that have nothing of the others.
+  group("Brood", ["KeyT", "KeyY"], ["nest", "larder"]),
+  group(
+    "Mine",
+    ["KeyT", "KeyY", "KeyU", "KeyI"],
+    ["shift_house", "conversion_yard", "crusher", "headquarters"],
+  ),
   group(
     "Base",
     ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"],
@@ -49,7 +54,7 @@ export const GROUPS: readonly Group[] = [
 ];
 
 type Offer = Pick<BattleInfo, "may_lay"> & {
-  structures: readonly Pick<StructureKind, "name" | "may_build" | "only_in_matches">[];
+  structures: readonly Pick<StructureKind, "name" | "may_build" | "only_in_matches" | "grows">[];
 };
 type Side = { builds: readonly { structure: number }[] };
 
@@ -57,8 +62,10 @@ type Side = { builds: readonly { structure: number }[] };
 export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
   // In a match it is the side that says what it can build.
   const built = structures
-    .filter(({ may_build, only_in_matches }, at) => {
-      const allows = side?.builds.some(({ structure }) => structure === at) ?? !only_in_matches;
+    .filter(({ may_build, only_in_matches, grows }, at) => {
+      // Without sides there is nobody who turns into what grows.
+      const usual = !only_in_matches && !grows;
+      const allows = side?.builds.some(({ structure }) => structure === at) ?? usual;
       return may_build && allows;
     })
     .map(({ name }) => name);
@@ -70,39 +77,52 @@ export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
 }
 
 /**
- * The kinds that need the one right before them in the row of their group, which
- * is where the row can show it. What needs something else than that has to be
- * moved there in `GROUPS`.
+ * The kinds that need one before them in the row of their group, which is where
+ * the row can show it, and by how many places that is further left. What needs
+ * something else than that has to be moved there in `GROUPS`.
  */
 export function followers(
   groups: readonly Group[],
   structures: readonly Pick<StructureKind, "name">[],
   side: { builds: readonly { structure: number; needs: readonly Need[] }[] } | undefined,
-): ReadonlySet<string> {
-  const needs = (kind: string, other: string | undefined) =>
+): ReadonlyMap<string, number> {
+  const needs = (kind: string, other: string) =>
     side?.builds
       .find(({ structure }) => structures[structure]?.name === kind)
       ?.needs.some(({ structure }) => structures[structure]?.name === other);
-  const pairs = groups.flatMap(({ choices }) =>
-    choices.map(({ kind }, i) => [kind, choices[i - 1]?.kind] as const),
+  const all = groups.flatMap(({ choices }) =>
+    choices.map(({ kind }, i) => {
+      const before = choices.slice(0, i).findLastIndex((other) => needs(kind, other.kind));
+      return [kind, before < 0 ? 0 : i - before] as const;
+    }),
   );
-  return new Set(
-    pairs.filter(([kind, before]) => before && needs(kind, before)).map(([kind]) => kind),
-  );
+  return new Map(all.filter(([, back]) => back > 0));
+}
+
+/** What a place is looked for at once, by its place in `structures`. */
+export interface AtOnce {
+  structure: number;
+  /** There is nothing else, so there is no row to choose from. */
+  alone: boolean;
 }
 
 /**
- * The only building that a side puts up, with its place in `structures`. There
- * is nothing to choose from then. `digs` is whether the builders can lay lines.
+ * The only building that a side puts up, or the first in the row if all of them
+ * grow: those come out all the time, and one key has to do for the usual one.
+ * The others can still be chosen then. `digs` is whether the builders can lay lines.
  */
-export function onlyOne(
-  { structures, may_lay }: Offer,
-  side: Side | undefined,
-  digs: boolean,
-): number | undefined {
+export function atOnce(battle: Offer, side: Side | undefined, digs: boolean): AtOnce | undefined {
+  const { structures, may_lay } = battle;
   if (!side || (digs && may_lay.length > 0)) return undefined;
-  const built = side.builds.filter(({ structure }) => structures[structure]?.may_build);
-  return built.length === 1 ? built[0]?.structure : undefined;
+  const built = side.builds
+    .map(({ structure }) => structure)
+    .filter((structure) => structures[structure]?.may_build);
+  const [only] = built;
+  if (only !== undefined && built.length === 1) return { structure: only, alone: true };
+  if (!built.every((structure) => structures[structure]?.grows)) return undefined;
+  const first = offered({ structures, may_lay: [] }, side)[0]?.choices[0]?.kind;
+  const structure = structures.findIndex(({ name }) => name === first);
+  return structure < 0 ? undefined : { structure, alone: false };
 }
 
 /** The one that a key chooses, whichever group is shown. */

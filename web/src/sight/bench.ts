@@ -14,7 +14,7 @@ import type { Load, Wait } from "../sim/throws.ts";
 import { label, short } from "../words.ts";
 import { make, makeButton, name as nameIt, show, write } from "./dom.ts";
 import { HealthScale } from "./health-scale.ts";
-import { type OnlyBuilding, type OrderName, Orders } from "./orders.ts";
+import { type FirstBuilding, type OrderName, Orders } from "./orders.ts";
 import { portrait } from "./pictures.ts";
 import { gainsOf, RankLine, RankMark } from "./rank.ts";
 import {
@@ -330,9 +330,9 @@ export class Bench {
     this.#orders.using = tool;
   }
 
-  /** What there is to build, if it is only one thing. */
-  set building(only: OnlyBuilding | undefined) {
-    this.#orders.building = only;
+  /** What a place is looked for at once, if there is such a thing. */
+  set building(first: FirstBuilding | undefined) {
+    this.#orders.building = first;
   }
 
   /** Call when there may be another battle. Only what somebody there can do is offered. */

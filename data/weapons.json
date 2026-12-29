@@ -253,5 +253,51 @@
     "suppression_radius_cm": 400,
     "moving_percent": 60,
     "blast": { "radius_cm": 280, "crater_radius_cm": 120, "crater_depth_cm": 30, "cover_percent": 80 }
+  },
+  "drone_gun": {
+    "range_cm": 4500,
+    "near_percent": 45,
+    "far_percent": 18,
+    "burst": 12,
+    "burst_gap_ms": 50,
+    "reload_ms": 900,
+    "damage": 14,
+    "penetration": 10,
+    "suppression": 14,
+    "moving_percent": 80
+  },
+  "bone_lance": {
+    "range_cm": 6000,
+    "near_percent": 80,
+    "far_percent": 50,
+    "reload_ms": 4000,
+    "damage": 140,
+    "penetration": 22,
+    "suppression": 180,
+    "suppression_radius_cm": 300
+  },
+  "pile_driver": {
+    "range_cm": 300,
+    "near_percent": 95,
+    "far_percent": 95,
+    "reload_ms": 2800,
+    "damage": 130,
+    "penetration": 40,
+    "suppression": 220,
+    "suppression_radius_cm": 500,
+    "moving_percent": 100,
+    "melee": true
+  },
+  "deck_gun": {
+    "range_cm": 3500,
+    "near_percent": 45,
+    "far_percent": 18,
+    "burst": 8,
+    "burst_gap_ms": 50,
+    "reload_ms": 900,
+    "damage": 15,
+    "penetration": 10,
+    "suppression": 16,
+    "moving_percent": 60
   }
 }

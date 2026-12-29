@@ -1,6 +1,6 @@
 /** What an order does and how it is given, for whoever points at its button. */
 
-import { onlyOne } from "../buildings.ts";
+import { atOnce } from "../buildings.ts";
 import { icon } from "../icons.ts";
 import { keys } from "../keys.ts";
 import { make } from "../sight/dom.ts";
@@ -40,12 +40,12 @@ const HOLDS =
   "Until their next order they no longer go for whoever shoots from afar, only for those who come close.";
 
 export function orderCard(name: OrderName, able: boolean, known: Known): HTMLElement {
-  // With nothing to choose from, the order is about that one building.
+  // Where a place is looked for at once, the order is about that one building.
   const kinds = ownKinds(known);
   const digs = kinds.some(({ can_build, digs }) => can_build && digs);
   const ours = known.skirmish?.sides.find(({ computer }) => !computer);
-  const only = name === "structure" ? onlyOne(known, ours, digs) : undefined;
-  const built = known.structures[only ?? -1]?.name;
+  const first = name === "structure" ? atOnce(known, ours, digs) : undefined;
+  const built = known.structures[first?.structure ?? -1]?.name;
   if (built) return buildingCard(built, known);
   const order = ORDERS.find((one) => one.name === name);
   const sketch = make("div", "sketch");

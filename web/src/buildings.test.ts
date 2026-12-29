@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import {
+  atOnce,
   choiceAt,
   followers,
   GROUPS,
@@ -8,7 +9,6 @@ import {
   groupOf,
   nextGroup,
   offered,
-  onlyOne,
 } from "./buildings.ts";
 import { WISHES } from "./keys.ts";
 import { LAID } from "./line-works.ts";
@@ -18,18 +18,22 @@ const file = new URL("../../data/structures.json", import.meta.url);
 const data: Record<string, { grows?: boolean; only_in_matches?: boolean }> = JSON.parse(
   await readFile(file, "utf8"),
 );
-/** What grows by itself is nothing for engineers. */
-const built = Object.keys(data).filter((name) => !data[name]?.grows);
 /** What the sides build, and what they need for that. */
 const sides: Record<
   string,
   { builds: Record<string, number>; needs?: Record<string, Record<string, number>> }
 > = JSON.parse(await readFile(new URL("../../data/sides.json", import.meta.url), "utf8"));
+/** What grows by itself is nothing for engineers, and only there if a side has it. */
+const grown = (name: string) => data[name]?.grows === true;
+const built = Object.keys(data).filter(
+  (name) => !grown(name) || Object.values(sides).some(({ builds }) => name in builds),
+);
 const laid = LAID.map(({ name }) => name);
 const kinds = [...built, ...laid];
 const all = GROUPS.flatMap(({ choices }) => choices);
 const structure = (name: string, may_build = true) => {
-  return { name, may_build, only_in_matches: data[name]?.only_in_matches ?? false };
+  const { only_in_matches = false } = data[name] ?? {};
+  return { name, may_build, only_in_matches, grows: grown(name) };
 };
 
 describe("what engineers can put up", () => {
@@ -53,14 +57,15 @@ describe("what engineers can put up", () => {
     expect(all.map(({ key }) => key)).not.toContain("");
     // No side has the buildings of another one.
     const structures = built.map((name) => structure(name));
-    const mine = built.filter((name) => data[name]?.only_in_matches);
-    const side = { builds: mine.map((name) => ({ structure: built.indexOf(name) })) };
-    for (const groups of [
-      offered({ structures, may_lay: laid }),
-      offered({ structures, may_lay: [] }, side),
-    ]) {
+    const matches = Object.values(sides).map(({ builds }) =>
+      offered(
+        { structures, may_lay: [] },
+        { builds: Object.keys(builds).map((name) => ({ structure: built.indexOf(name) })) },
+      ),
+    );
+    for (const groups of [offered({ structures, may_lay: laid }), ...matches]) {
       const used = groups.flatMap(({ choices }) => choices.map(({ key }) => key));
-      expect(used.length).toBeGreaterThan(2);
+      expect(used.length).toBeGreaterThan(1);
       expect(new Set([...used, ...taken]).size).toBe(used.length + taken.length);
     }
   });
@@ -77,7 +82,8 @@ describe("what engineers can put up", () => {
       { name: "Defence", choices: [bunker, { kind: "low_wall", key: "KeyM" }] },
     ]);
     // What only a match has is in none of these.
-    expect(offered(only(kinds))).toEqual(GROUPS.filter(({ name }) => name !== "Mine"));
+    const matches = ["Mine", "Brood"];
+    expect(offered(only(kinds))).toEqual(GROUPS.filter(({ name }) => !matches.includes(name)));
     expect(offered(only([]))).toEqual([]);
   });
 
@@ -91,12 +97,25 @@ describe("what engineers can put up", () => {
     const structures = ["barracks", "nest", "hive"].map((name) => structure(name));
     const battle = { structures, may_lay: ["wire"] };
     const side = { builds: [{ structure: 1 }] };
-    expect(onlyOne(battle, side, false)).toBe(1);
-    expect(onlyOne(battle, side, true)).toBeUndefined();
-    expect(onlyOne({ ...battle, may_lay: [] }, side, true)).toBe(1);
-    expect(onlyOne(battle, undefined, false)).toBeUndefined();
+    const only = { structure: 1, alone: true };
+    expect(atOnce(battle, side, false)).toEqual(only);
+    expect(atOnce(battle, side, true)).toBeUndefined();
+    expect(atOnce({ ...battle, may_lay: [] }, side, true)).toEqual(only);
+    expect(atOnce(battle, undefined, false)).toBeUndefined();
     const more = { builds: [{ structure: 1 }, { structure: 0 }] };
-    expect(onlyOne(battle, more, false)).toBeUndefined();
+    expect(atOnce(battle, more, false)).toBeUndefined();
+    expect(atOnce(battle, { builds: [] }, false)).toBeUndefined();
+  });
+
+  test("begins with the first in the row if all of it grows, and the row is there for the others", () => {
+    // The data have them in the order of their names, and the nest comes first all the same.
+    const structures = ["larder", "nest"].map((name) => structure(name));
+    const side = { builds: [{ structure: 0 }, { structure: 1 }] };
+    const battle = { structures, may_lay: ["wire"] };
+    expect(atOnce(battle, side, false)).toEqual({ structure: 1, alone: false });
+    const [row, ...others] = offered({ ...battle, may_lay: [] }, side);
+    expect(row?.choices.map(({ kind }) => kind)).toEqual(["nest", "larder"]);
+    expect(others).toEqual([]);
   });
 
   test("leaves out what the page cannot lay yet", () => {
@@ -122,22 +141,33 @@ describe("a building that needs another one", () => {
     [...followers(offered({ structures, may_lay: [] }, side), structures, side)].toSorted();
 
   test("follows it in the row, and those without needs follow nobody", () => {
-    expect(follow(chain)).toEqual(["motor_pool", "tank_works"]);
+    expect(follow(chain)).toEqual([
+      ["motor_pool", 1],
+      ["tank_works", 1],
+    ]);
     expect(follow({ builds: chain.builds.map((one) => ({ ...one, needs: [] })) })).toEqual([]);
   });
 
-  test("follows only what is right before it", () => {
+  test("follows the one that it needs, whatever stands between them", () => {
     const [first, , , last] = chain.builds;
     if (!first || !last) throw new Error("there are four");
-    expect(follow({ builds: [first, { ...last, needs: needs(barracks) }] })).toEqual([
-      "tank_works",
+    const works = { ...last, needs: needs(barracks) };
+    expect(follow({ builds: [first, works] })).toEqual([["tank_works", 1]]);
+    // One building can open two others.
+    const middle = { structure: pool, needs: needs(barracks) };
+    expect(follow({ builds: [first, middle, works] })).toEqual([
+      ["motor_pool", 1],
+      ["tank_works", 2],
     ]);
-    const skips = { ...last, needs: needs(barracks) };
-    const middle = { structure: pool, needs: [] };
-    expect(follow({ builds: [first, middle, skips] })).toEqual([]);
+    // Never what is further right.
+    const turned = [
+      { structure: barracks, needs: needs(pool) },
+      { structure: pool, needs: [] },
+    ];
+    expect(follow({ builds: turned })).toEqual([]);
   });
 
-  test("is right behind that one, for every side that chooses from a row", () => {
+  test("stands behind that one, for every side that chooses from a row", () => {
     const all = Object.keys(data).map((name) => ({ ...structure(name), name }));
     const at = (name: string) => all.findIndex((one) => one.name === name);
     for (const [name, { builds, needs = {} }] of Object.entries(sides)) {
@@ -158,8 +188,8 @@ describe("a building that needs another one", () => {
 });
 
 describe("choosing", () => {
-  /** What is never offered together with "Mine", which has keys of the same row. */
-  const together = GROUPS.filter(({ name }) => name !== "Mine");
+  /** What is never offered together with these two, which have keys of the same row. */
+  const together = GROUPS.filter(({ name }) => name !== "Mine" && name !== "Brood");
   const [base, army, defence] = together;
 
   test("goes by the key, whichever group is shown", () => {

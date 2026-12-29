@@ -100,8 +100,8 @@ export const neverUsed = (kinds: readonly UnitKind[]): OrderName[] =>
     ? []
     : ORDERS.map(({ name }) => name).filter((order) => !kinds.some((kind) => canDo(order, kind)));
 
-/** The only building that somebody can put up, and what it costs. */
-export interface OnlyBuilding {
+/** The building whose place is looked for at once, and what it costs. */
+export interface FirstBuilding {
   kind: string;
   price: number;
   /** For how long that is too much, in words. */
@@ -198,9 +198,9 @@ export class Orders {
     }
   }
 
-  /** What there is to build, if it is only one thing. Otherwise there is a row for it. */
-  set building(only: OnlyBuilding | undefined) {
-    const { kind, price = 0, wait = "" } = only ?? {};
+  /** What a place is looked for at once, if there is such a thing. Otherwise there is a row first. */
+  set building(first: FirstBuilding | undefined) {
+    const { kind, price = 0, wait = "" } = first ?? {};
     const button = this.#buttons.get("structure");
     if (!button) return;
     // As in that row. The card says more.

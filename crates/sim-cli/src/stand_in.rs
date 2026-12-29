@@ -661,7 +661,7 @@ mod tests {
     }
 
     /// Whom it trains for as long as it has seen nobody but two of these: in the shift
-    /// houses, and in the yard.
+    /// houses, and anywhere else.
     fn answers_to(kind: &str, scenario: &str) -> (Vec<String>, Vec<String>) {
         let mut s = alone_as(scenario, &two_of(kind), Some("guild"));
         let mut reader = StandIn::reader(ME, s.world().data());
@@ -682,13 +682,13 @@ mod tests {
         }
         assert!(all.len() > 4, "{all:?}");
         let data = s.world().data();
-        let yard = data.find_structure("conversion_yard").unwrap();
-        let courses = data.side("guild").unwrap().trained_in(yard);
-        let is_machine = |unit: &String| {
+        let house = data.find_structure("shift_house").unwrap();
+        let courses = data.side("guild").unwrap().trained_in(house);
+        let is_person = |unit: &String| {
             let mut kinds = courses.iter().map(|c| &data.unit(c.unit).name);
             kinds.any(|name| name == unit)
         };
-        all.into_iter().partition(|unit| !is_machine(unit))
+        all.into_iter().partition(is_person)
     }
 
     #[test]

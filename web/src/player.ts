@@ -1,6 +1,6 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
-import { onlyOne } from "./buildings.ts";
+import { atOnce } from "./buildings.ts";
 import { Clouds } from "./clouds.ts";
 import { CoverPreview, centimetres } from "./cover-preview.ts";
 import {
@@ -34,7 +34,7 @@ import type { View } from "./render/view.ts";
 import { Bench } from "./sight/bench.ts";
 import { BuildMenu } from "./sight/build-menu.ts";
 import { Ladder } from "./sight/ladder.ts";
-import { canDo, type OnlyBuilding, type OrderName } from "./sight/orders.ts";
+import { canDo, type FirstBuilding, type OrderName } from "./sight/orders.ts";
 import {
   aboutHolding,
   aboutWaiting,
@@ -204,10 +204,10 @@ export class Player {
       this.#putAway();
       const work = laidAs(kind);
       if (work) this.trenches.tool.start(work);
-      else this.structures.place(kind);
+      else this.#lookForPlace(kind);
     },
     // Without a choice there is no row to choose from.
-    () => (this.#only ? undefined : (this.structures.placed ?? this.trenches.placed)),
+    () => (this.#first?.alone ? undefined : (this.structures.placed ?? this.trenches.placed)),
     (kind) => this.#refuse(kind),
   );
   readonly #bench = new Bench(
@@ -513,7 +513,7 @@ export class Player {
       this.#refresh(now);
     }
     this.#bench.limit(this.#sim.info);
-    this.#bench.building = this.#only;
+    this.#bench.building = this.#first;
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
@@ -678,31 +678,34 @@ export class Player {
   /** Shows what there is to build, or closes that again. */
   #planStructure(): void {
     const { active } = this.#menu;
-    const only = this.#only;
-    const placing = only !== undefined && this.structures.placed === only.kind;
+    const first = this.#first;
+    const placing = first !== undefined && this.structures.placed === first.kind;
     this.#putAway();
     if (!this.#canBuild()) this.refused();
-    else if (!only) {
+    else if (!first) {
       if (!active) this.#menu.start();
-    } else if (!this.#canHave(only.kind)) this.#refuse(only.kind);
-    else if (!placing) {
-      const others = this.#acting(({ can_build, used_up }) => can_build && !used_up).size;
-      const units = [...this.#acting(({ used_up }) => used_up)];
-      const free = units.filter((unit) => this.roster.units.get(unit)?.order !== Order.Build);
-      this.#settlers = others > 0 ? Number.POSITIVE_INFINITY : Math.max(1, free.length);
-      this.structures.place(only.kind);
-    }
+    } else if (!this.#canHave(first.kind)) this.#refuse(first.kind);
+    else if (!placing) this.#lookForPlace(first.kind);
   }
 
-  /** What the player's builders put up without a choice, if it is only one thing. */
-  get #only(): OnlyBuilding | undefined {
+  /** Looks for a place for a building, or for as many as there are units to turn into them. */
+  #lookForPlace(kind: string): void {
+    const others = this.#acting(({ can_build, used_up }) => can_build && !used_up).size;
+    const units = [...this.#acting(({ used_up }) => used_up)];
+    const free = units.filter((unit) => this.roster.units.get(unit)?.order !== Order.Build);
+    this.#settlers = others > 0 ? Number.POSITIVE_INFINITY : Math.max(1, free.length);
+    this.structures.place(kind);
+  }
+
+  /** What the player's builders look for a place for without a choice, if there is such a thing. */
+  get #first(): (FirstBuilding & { alone: boolean }) | undefined {
     const { info } = this.#sim;
     if (!info || !this.stand) return undefined;
     const digs = ownKinds(info).some((kind) => kind.can_build && kind.digs);
-    const at = onlyOne(info, this.stand.ours, digs);
-    const kind = info.structures[at ?? -1]?.name;
-    if (at === undefined || kind === undefined) return undefined;
-    return { kind, price: priceOf(this.stand, at) ?? 0, wait: this.#wait(kind) };
+    const { structure: at = -1, alone = false } = atOnce(info, this.stand.ours, digs) ?? {};
+    const kind = info.structures[at]?.name;
+    if (kind === undefined) return undefined;
+    return { kind, price: priceOf(this.stand, at) ?? 0, wait: this.#wait(kind), alone };
   }
 
   /** What a building costs in this match. */

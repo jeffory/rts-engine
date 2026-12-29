@@ -468,6 +468,23 @@
   border-right: 0;
   border-left-color: currentColor;
 }
+/* Past a building in between: up, over that and down onto this one */
+.arrow.over {
+  right: 50%;
+  top: 0.1rem;
+  width: calc((var(--back) - 0.5) * 100%);
+  height: calc(0.3rem + 0.5 * var(--sign));
+  border: solid currentColor;
+  border-width: 2px 0 0 2px;
+  background: none;
+}
+.arrow.over::after {
+  right: -0.36rem;
+  top: -2px;
+  border: 0.36rem solid transparent;
+  border-bottom: 0;
+  border-top-color: currentColor;
+}
 .locked .arrow {
   color: var(--line);
   opacity: 0.45;
