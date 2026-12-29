@@ -2487,6 +2487,56 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **An order's place in the list is part of the hash.** The new order first stood in the middle of `Order`, and a guard's hashes changed with it. New orders go to the end.
 
+### Buildings in order
+
+**Some buildings need another one first, and one creature needs two nests.** The project owner decided this for all three sides. The motor pool needs barracks, and the tank works a motor pool. The conversion yard needs a shift house. The hive trains breakers once two nests are grown. Bunkers, watchtowers and tank traps need nothing. This only holds in a match, so the defence, the sandbox and all scenarios without one are as they were.
+
+**It is data.** Each side has `needs` in `data/sides.json`, for example `"tank_works": { "motor_pool": 1 }`. The key is a building or a unit, and behind it stands how many of which building it needs. One form does for both, and no side or building is named in the code. A name that does not exist, something that the side cannot have, a building that it cannot build, a number that nobody can reach and a ring of needs are refused when the data is read. Without that, a slip of the pen would lock something for good, and nobody would notice before a player did.
+
+**What counts is finished, stands now and is one's own.** A site or a nest that still grows opens nothing.
+
+**It is checked when the order is given, like the price.** What has been begun, stands or waits in a queue goes on if the other building falls. Only new ones are refused. The other way would have been to stop a queue as well, but then somebody who lost a nest would lose the breakers that they have paid for.
+
+**It is not part of the hash of a match.** `needs` is left out of the stamp of the sides. A match in which nobody asks for something too early goes as it did before, and it can be shown for each match that this is so. A replay in which somebody did ends with another hash all the same, because nothing was built there.
+
+**The computer goes the way step by step.** Its plans already name everything in this order. If it has lost its barracks, the next thing in the plan may be something that it cannot build now. It then asks what is missing on the way there, builds that first, and waits for as long as it is only not finished yet (`next_towards`). It keeps saving for it meanwhile. It does not think of what it cannot train, or it would save for a breaker for ever. The stand-ins in `sim-cli` ask the same question, and put whatever they have lost in a place where nothing else goes. No order of the computer or of a stand-in was refused for this in any of the matches below, and tests hold on to that.
+
+**The build menu shows it as a chain.** An arrow leads from each building to the one that needs it, grey while that is locked and amber once it is open. A locked building is pale and keeps its price. Red is only for money, so something that is locked is never red, even if it is too expensive as well. The owner chose this from three looks. The other two were words in the place of the price, "needs barracks", and a small sign of the missing building on the picture. The arrow is part of the button that it leads to, so it needs no measuring and fits at every width. For that the two have to stand side by side in the row, and a test compares the row with the data.
+
+**Whoever chooses a locked building is told why,** by click or key, in the same place where missing supplies are told: "Needs barracks first". Its card says it as well. In the panel of the hive, a locked breaker says "Needs 2 nests" in the place of its price, as a full queue does. The words are made from the data. If the barracks fall while a place for a motor pool is being looked for, the sign at the mouse says it too.
+
+**Nothing here tells anybody what an enemy has.** The page only counts the player's own buildings, and the simulation only those of whoever gives the order.
+
+**Open: barracks and then a motor pool, in one go with Shift.** Whoever wants to order a row of buildings that need each other is refused for now, because the first one does not stand yet when the second is ordered. To allow it, an order would have to wait for a building, and the price would be due at a time that nobody sees coming.
+
+**The balance hardly moves, and no number of it was changed.** The plans already came in this order. The same seeds (101 to 196) were played before and after. Where every decision was the same as without the needs, the match ended with the same hash.
+
+| Wins of the first one, 96 matches each | Before | Now | Same hash |
+| --- | --- | --- | --- |
+| Stand-in with the Regulars against the swarm | 54%, 9.7 min | 54%, 9.7 min | 84 |
+| Stand-in with the Regulars against the guild | 65%, 11.5 min | 65%, 11.5 min | 96 |
+| Stand-in with the swarm against the Regulars | 55%, 11.0 min | 55%, 11.0 min | 96 |
+| Stand-in with the guild against the swarm | 22%, 6.8 min | 22%, 6.8 min | 95 |
+| Careless with the Regulars against the swarm | 43%, 5.3 min | 43%, 5.3 min | 82 |
+| Careless with the Regulars against the guild | 43%, 8.3 min | 43%, 8.3 min | 96 |
+| Careless with the swarm against the Regulars | 6%, 15.6 min | 6%, 15.6 min | 92 |
+| Careless with the guild against the swarm | 5%, 5.4 min | 5%, 5.4 min | 96 |
+| Whoever read the cards, with the Regulars against the swarm | 89%, 8.2 min | 96%, 8.5 min | 0 |
+| Whoever read the cards, with the Regulars against the guild | 84%, 12.6 min | 91%, 11.4 min | 16 |
+| Whoever read the cards, with the swarm against the Regulars | 55%, 11.0 min | 55%, 11.0 min | 96 |
+| Whoever read the cards, with the guild against the swarm | 49%, 7.5 min | 48%, 7.5 min | 84 |
+| Easier: careless with the Regulars against the swarm | 80%, 7.5 min | 78%, 7.5 min | 53 |
+| Easier: careless with the Regulars against the guild | 57%, 8.9 min | 57%, 8.9 min | 96 |
+| Easier: careless with the swarm against the Regulars | 59%, 25.7 min | 59%, 25.7 min | 95 |
+| Easier: careless with the guild against the swarm | 70%, 7.7 min | 70%, 7.8 min | 64 |
+| Easier: stand-in with the Regulars against the swarm | 100%, 5.0 min | 100%, 5.0 min | 81 |
+| The computer's Regulars against its swarm | 53%, 12.0 min | 53%, 11.9 min | 71 |
+| The computer's Regulars against its guild | 80%, 10.3 min | 80%, 10.3 min | 96 |
+
+- **Only whoever read the cards plays the Regulars another way from the start.** That stand-in used to begin the motor pool after 24 seconds, while its barracks were still going up. Now it waits until they stand. That alone makes it win 6 or 7 matches more in 96: with the computer free to build as before, it won just as many. Nobody has looked into why waiting is better for it.
+- **The computer's swarm decides otherwise once it has lost nests.** With fewer than two it orders no more breakers. In all five matches that were looked at more closely it was after such a loss.
+- **Open: two pairings are outside their limits, and were before this.** The stand-in with the guild wins 22% against the computer's swarm, where 45 to 70% is the aim. Careless Regulars win 78% against the easier swarm, and 45 to 70% is the aim there as well.
+
 ### The computer in a match
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
@@ -2524,12 +2574,13 @@ The main game is a match between two sides that each have a base (see "Many buil
 | --- | --- | --- | --- |
 | The swarm, careless | 60% | 29.8 min | 15% of 48 |
 | The swarm, the stand-in | 92% | 5.1 min | 43% of 240 |
-| The Regulars, careless | 58% | 8.8 min | 29% of 24 |
+| The Regulars, careless | 58%, and 78% of 96 today | 8.8 min, and 7.5 today | 29% of 24, and 43% of 96 today |
 | The Regulars, the stand-in | 100% | 5.3 min | 41% of 240 |
 | The swarm, and does nothing (24 matches) | the hive falls after 6:48 at the earliest | 7.9 min | |
 | The Regulars, and do nothing (24 matches) | the command post falls after 9:36 at the earliest | 15.9 min | |
 
 - **How large the army may be decides almost everything.** With at most 80 Regulars the careless player won 21%, with 65 about every other match, and with 55 nearly all (24 matches each). The swarm wants at most 60 creatures and sends three packs at a time. With eight at a time the careless player won 17%.
+- **Open: careless Regulars win too often against the easier swarm.** The 58% belong to an older version. Before buildings had an order it was 77 of 96 matches (80%, seeds 101 to 196), and with it 75 (78%). The aim is every other match. No number was changed for it yet.
 - **A careless swarm wins slowly.** It holds most of the points, and sends its packs one by one into a base that defends itself. Three of the 48 matches were not over after an hour.
 - **The easier guild is easier in other ways.** With the numbers of the Regulars the careless player won 47 of 48 matches against it, and with 80 people instead of 55 still 46. It is slow and has little, so it cannot make up for five minutes at home, and small attacks with pauses between them are wasted. So it settles as long as on "Normal", comes a minute later, sends at most eight units and wants at most 90 people. The careless player wins 59% then (96 matches), and the first attack is at their base after five minutes.
 - **The careless player used to send the engineers as well,** and so never had any barracks with the Regulars. In `sim-cli` those who build stay at home now.
@@ -2668,7 +2719,6 @@ The project owner chose it from a mock-up in the browser, which had three versio
 **What the mock-up had and the game does not.** It was there to choose a look, and some of its rules and numbers were made up. Besides what is said above, these were left out:
 
 - Whoever is taken out of the queue during the training brings back only a part of the price there. In the game it is always the whole price.
-- Some buildings need another one first, "Needs barracks first, for 100". A match has no such rule, so there is nothing to say.
 - Sandbags, wire and mines have prices for each metre. They still cost nothing.
 - "First tank" is a moment on the line of time. The report knows when a point was taken, but not when somebody was trained.
 - "Creatures killed" and "People lost" only fit one side. It says "Enemies killed" and "Your losses", which fits all of them.
