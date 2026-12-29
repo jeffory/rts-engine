@@ -5,6 +5,11 @@
  *
  * usage: prepare-things.ts <out.glb> [--texture PIXELS] [--columns N] [--seams N]
  *        NAME=<in.glb>,HEIGHT_M,TRIANGLES,DEGREES[,PIXELS]...
+ *        [NAME=<in.png>,PIXELS]...
+ *
+ * A picture by itself only gets a place, which is printed. Shapes that are made
+ * in code take their surface from there. New ones belong at the end, or all the
+ * places after them change.
  *
  * `--texture` is the side of the picture of each of them that does not have its
  * own. Such a side has to fit into the largest one a whole number of times.
@@ -12,6 +17,7 @@
  * `--seams`, smooth things of one colour do not get stripes of another one.
  */
 
+import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { Document } from "@gltf-transform/core";
 import { atlas } from "./atlas.ts";
@@ -28,9 +34,13 @@ const { values, positionals } = parseArgs({
 const [target, ...rest] = positionals;
 const things = rest.map((all) => {
   const [name = "", more = ""] = all.split("=");
-  const [file = "", height, triangles, turn = "0", side = values.texture] = more.split(",");
+  const flat = /\.png,/.test(more);
+  const [file = "", ...numbers] = more.split(",");
+  const [height, triangles, turn = "0", side = values.texture] = flat
+    ? ["1", "1", "0", numbers[0]]
+    : numbers;
   const [most, pixels] = [Number(triangles), Number(side)];
-  return { name, file, height: Number(height), most, turn: Number(turn), side: pixels };
+  return { name, file, flat, height: Number(height), most, turn: Number(turn), side: pixels };
 });
 if (!target || things.length === 0) throw new Error("see the usage in this file");
 if (things.some(({ name, height, most, side }) => !name || !(height > 0 && most > 0 && side > 0))) {
@@ -38,31 +48,42 @@ if (things.some(({ name, height, most, side }) => !name || !(height > 0 && most 
 }
 
 const parts = await Promise.all(
-  things.map(({ file, height, most, turn }) =>
-    part(
-      file,
-      turn,
-      most,
-      ([low, high]) => ({
-        scale: height / (high[1] - low[1]),
-        broad: 1,
-        origin: [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2],
-        to: [0, 0, 0],
-      }),
-      Number(values.seams),
-    ),
+  things.map(({ file, flat, height, most, turn }) =>
+    flat
+      ? undefined
+      : part(
+          file,
+          turn,
+          most,
+          ([low, high]) => ({
+            scale: height / (high[1] - low[1]),
+            broad: 1,
+            origin: [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2],
+            to: [0, 0, 0],
+          }),
+          Number(values.seams),
+        ),
   ),
 );
-const { image, spots } = await atlas(
-  parts.map(({ picture }, i) => ({ picture, side: things[i]?.side ?? 1 })),
+const { image, spots, width, height } = await atlas(
+  await Promise.all(
+    things.map(async ({ file, side }, i) => {
+      return { picture: parts[i]?.picture ?? (await readFile(file)), side };
+    }),
+  ),
   Number(values.columns),
 );
 const document = new Document();
 const material = pictured(document, image);
 parts.forEach((part, i) => {
-  const corners = new Corners();
-  corners.add(part, spots[i] ?? { left: 0, top: 0, across: 1, down: 1 });
   const name = things[i]?.name ?? "";
+  const spot = spots[i] ?? { left: 0, top: 0, across: 1, down: 1 };
+  if (!part) {
+    console.log(`${name}: at ${spot.left * width}, ${spot.top * height} of ${width} x ${height}`);
+    return;
+  }
+  const corners = new Corners();
+  corners.add(part, spot);
   corners.write(document, material, name);
   const size = [0, 1, 2].map((axis) => {
     const all = part.position.filter((_, k) => k % 3 === axis);

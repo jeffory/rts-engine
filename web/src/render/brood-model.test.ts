@@ -9,8 +9,14 @@ import { bent, loadShapes } from "./testing.ts";
 
 /** What may stand out over the ground that it blocks, in metres. */
 const EAVES = 0.6;
-const MOST_TRIANGLES: Record<BroodKind, number> = { hive: 6000, nest: 3000 };
-const names: BroodKind[] = ["hive", "nest"];
+const MOST_TRIANGLES: Record<BroodKind, number> = { hive: 6000, nest: 3000, larder: 5000 };
+/** What is left of each of them, and how high something that broke off may lie, in metres. */
+const LEFT: Record<BroodKind, [number, number]> = {
+  hive: [3.4, 5],
+  nest: [1.9, 1.9],
+  larder: [2.4, 3.4],
+};
+const names = Object.keys(MOST_TRIANGLES) as BroodKind[];
 
 const models = new Map<BroodKind, BroodModel>();
 const kinds = new Map<string, StructureKind>();
@@ -85,18 +91,20 @@ describe.each(names)("the %s", (name) => {
   });
 
   test("lies as it was put together once it is grown", () => {
-    const rest = modelOf(name).geometry.getAttribute("position");
-    points(modelOf(name), whole(20)).forEach(({ x, y, z }, i) => {
+    const model = modelOf(name);
+    const rest = model.geometry.getAttribute("position");
+    // The bubbles of the larder come after all of its parts, and are never still.
+    const last = model.parts.at(-1)?.bones.at(-1) ?? 0;
+    points(model, whole(20)).forEach(({ x, y, z, bone }, i) => {
+      if (bone > last) return;
       expect(Math.hypot(x - rest.getX(i), y - rest.getY(i), z - rest.getZ(i))).toBeLessThan(0.12);
     });
   });
 
   test("breaks part by part, and what falls lies on it and beside nothing", () => {
     const model = modelOf(name);
-    const [w, d] = [8.5, 8.5].map((half) => (name === "nest" ? half - 4 : half) + EAVES) as [
-      number,
-      number,
-    ];
+    const kind = kinds.get(name) as StructureKind;
+    const [w, d] = [kind.width_cm / 200 + EAVES, kind.depth_cm / 200 + EAVES];
     let before = volume(points(model, whole(20)));
     for (let broken = 1; broken <= model.parts.length; broken++) {
       const stage = whole(20);
@@ -112,7 +120,7 @@ describe.each(names)("the %s", (name) => {
         expect(Math.abs(x)).toBeLessThan(w);
         expect(Math.abs(z)).toBeLessThan(d);
       }
-      expect(top(fallen)).toBeLessThan(name === "hive" ? 5 : 1.9);
+      expect(top(fallen)).toBeLessThan(LEFT[name][1]);
       expect(fallen.reduce((least, { y }) => Math.min(least, y), 99)).toBeLessThan(2.6);
     }
   });
@@ -121,7 +129,7 @@ describe.each(names)("the %s", (name) => {
     const model = modelOf(name);
     const stage = { ...whole(20), ruined: 1 };
     stage.down.fill(1);
-    expect(top(points(model, stage))).toBeLessThan(name === "hive" ? 3.4 : 1.9);
+    expect(top(points(model, stage))).toBeLessThan(LEFT[name][0]);
     // The rubble that the simulation puts there reaches this high.
     expect(top(points(model, stage))).toBeGreaterThan(1.15);
   });

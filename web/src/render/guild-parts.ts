@@ -4,17 +4,25 @@
  * front towards -z.
  */
 
-import * as THREE from "three";
-import type { Turn } from "./building-life.ts";
-import type { Ends } from "./building-mesh.ts";
+import { crusher } from "./crusher-parts.ts";
+import {
+  type Arrival,
+  lamp,
+  type Member,
+  type Painted,
+  placed,
+  plate,
+  SLAB_TOP,
+  shapeFrom,
+  slab,
+  slices,
+  type Turned,
+} from "./guild-kit.ts";
 import {
   block,
   CONCRETE,
   disc,
-  FLOOR,
-  floor,
   IRON,
-  LAMP,
   OCHRE,
   type Point,
   RUST,
@@ -23,101 +31,10 @@ import {
   wheel,
   YELLOW,
 } from "./guild-shapes.ts";
-import { type Axis, type Corner, cornersOf, cutAt } from "./mesh-cut.ts";
+import { type Axis, type Corner, cutAt } from "./mesh-cut.ts";
 import type { Shapes } from "./moving-model.ts";
 
-export type GuildKind = "headquarters" | "shift_house" | "conversion_yard";
-
-/** An axis that is as long as the angle in degrees. */
-export type Turned = Point;
-
-/** How it is before it is in its place. */
-interface Arrival {
-  about: Point;
-  turn?: Turned;
-  from?: Point;
-  grows?: Point;
-}
-
-/** How it lies in the end. */
-export interface Fall extends Omit<Turn, "starts" | "falls"> {
-  about: Point;
-  turn: Turned;
-  drop: Point;
-  flat?: Point;
-  /** It takes so many seconds. */
-  seconds?: number;
-  /** The more, the slower it begins to tip over, and to drop. */
-  slow?: number;
-  late?: number;
-}
-
-/** How it moves while it stands. */
-export interface Run {
-  /** Seconds of work, seconds in which it was not broken, or how far the cage is down. */
-  by: "worked" | "turned" | "lift";
-  /** Around a point, for each of those. */
-  spins?: Turned;
-  about?: Point;
-  /** There and back. */
-  goes?: Point;
-  pace?: number;
-}
-
-/** Paint in the colour of its owner, and where that ends. */
-export interface Painted {
-  corners: Corner[];
-  ends: Ends;
-}
-
-export interface Member {
-  name: string;
-  /** What carries it. */
-  on?: string;
-  starts: number;
-  /** Its surface, and what of it has the colour of its owner. */
-  plain?: Corner[];
-  painted?: Painted[];
-  /** What stays when the rest of it breaks off, and how that leans in the end. */
-  stump?: Corner[];
-  leans?: Turned;
-  arrives: Arrival;
-  falls?: Fall;
-  runs?: Run;
-}
-
-/** Another size and another place. */
-function placed(corners: readonly Corner[], size: Point, by: Point): Corner[] {
-  const scale = new THREE.Vector3(...size);
-  const move = new THREE.Vector3(...by);
-  return corners.map(({ at, normal, uv, shade }) => {
-    const [there, facing] = [at.clone(), normal.clone()];
-    return {
-      at: there.multiply(scale).add(move),
-      normal: facing.divide(scale).normalize(),
-      uv,
-      shade,
-    };
-  });
-}
-
-function shapeFrom(shapes: Shapes, name: string): Corner[] {
-  const shape = shapes(name);
-  if (!shape) throw new Error(`there is no ${name}`);
-  return cornersOf(shape);
-}
-
-/** In as many pieces as there are places to cut, and one more. */
-function slices(corners: Corner[], axis: Axis, places: readonly number[]): Corner[][] {
-  const pieces: Corner[][] = [];
-  let rest = corners;
-  for (const place of places) {
-    const { below, above } = cutAt(rest, axis, place);
-    pieces.push(below);
-    rest = above;
-  }
-  return [...pieces, rest];
-}
+export type GuildKind = "headquarters" | "shift_house" | "conversion_yard" | "crusher";
 
 const middle = (three: readonly Corner[], axis: Axis) =>
   three.reduce((sum, { at }) => sum + at[axis], 0) / three.length;
@@ -241,12 +158,6 @@ function takeApart(
   ];
 }
 
-/** A painted plate. Where the paint has come off it is like the roof below it. */
-const plate = (size: Point, at: Point, surface = OCHRE): Painted => ({
-  corners: block(size, at, surface),
-  ends: [at[0], at[2], size[0] / 2, size[2] / 2],
-});
-
 /** Bolts such plates on top of these. */
 function paint(members: Member[], plates: Readonly<Record<string, Painted[]>>): void {
   for (const [name, painted] of Object.entries(plates)) {
@@ -285,42 +196,6 @@ function band(
     plain,
   };
 }
-
-const SLAB_TOP = 0.3;
-const SLAB_DEEP = 1.9;
-function slab(wide: number, deep: number): Member {
-  const across: [number, number] = [Math.round(wide / 3), Math.round(deep / 3)];
-  return {
-    ...{ name: "slab", starts: 0.006 },
-    plain: [
-      ...block([wide, SLAB_TOP + SLAB_DEEP, deep], [0, -SLAB_DEEP, 0], CONCRETE, {
-        ...{ narrows: 0.12, open: true },
-      }),
-      ...floor([wide - 0.24, deep - 0.24], SLAB_TOP, across, FLOOR),
-    ],
-    arrives: { about: [0, 0, 0], from: [0, -0.6, 0], grows: [0.5, 1, 0.5] },
-  };
-}
-
-/** A lamp on a pole. They come last. */
-const lamp = (name: string, x: number, z: number, high: number, starts: number): Member => ({
-  ...{ name, starts },
-  plain: [
-    ...rod([x, SLAB_TOP, z], [x, SLAB_TOP + high, z], [0.12, 0.12], IRON, { sides: 3 }),
-    ...[-0.24, 0.24].flatMap((side) => [
-      ...block([0.36, 0.3, 0.26], [x + side, SLAB_TOP + high, z], IRON),
-      ...block([0.28, 0.2, 0.06], [x + side, SLAB_TOP + high + 0.05, z - 0.15], LAMP, {
-        shade: 1.6,
-      }),
-    ]),
-  ],
-  arrives: { about: [x, SLAB_TOP, z], turn: [z < 0 ? 88 : -88, 0, 0] },
-  falls: {
-    about: [x, SLAB_TOP, z],
-    turn: [z < 0 ? 97 : -97, 0, 0],
-    ...{ drop: [0, 0.1, 0], seconds: 0.9 },
-  },
-});
 
 const TOWER_FOOT = 5.95;
 const TOWER_HIGH = 8.4;
@@ -666,4 +541,5 @@ export const BUILDINGS: Readonly<Record<GuildKind, (shapes: Shapes) => Member[]>
   headquarters,
   shift_house: shiftHouse,
   conversion_yard: conversionYard,
+  crusher,
 };

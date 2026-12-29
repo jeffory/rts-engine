@@ -8,7 +8,8 @@ import * as THREE from "three";
 import type { Plan, Stage } from "./building-life.ts";
 import { about, Joined, write } from "./building-mesh.ts";
 import type { Work } from "./building-work.ts";
-import { BUILDINGS, type Fall, type GuildKind, type Member, type Run } from "./guild-parts.ts";
+import type { Fall, Member, Ride, Run } from "./guild-kit.ts";
+import { BUILDINGS, type GuildKind } from "./guild-parts.ts";
 import type { Point } from "./guild-shapes.ts";
 import { NUMBERS_PER_BONE, step } from "./joints.ts";
 import { shapeOf } from "./mesh-cut.ts";
@@ -21,6 +22,7 @@ export const FOOTPRINTS: Readonly<Record<GuildKind, readonly [number, number]>> 
   headquarters: [15, 13],
   shift_house: [11, 9],
   conversion_yard: [18, 15],
+  crusher: [12, 10],
 };
 export const isGuild = (name: string): name is GuildKind => name in FOOTPRINTS;
 
@@ -38,6 +40,10 @@ const LANDS: Readonly<Record<GuildKind, readonly Landing[]>> = {
   ],
   shift_house: [{ ruined: 0.55, x: 0, z: -3, wide: 5 }],
   conversion_yard: [{ ruined: 0.66, x: 0, z: 6.5, wide: 11 }],
+  crusher: [
+    { ruined: 0.34, x: 1.6, z: 0, wide: 5 },
+    { ruined: 0.48, x: -2.4, z: 0, wide: 9 },
+  ],
 };
 const ORIGIN: Spot = { x: 0, z: 0, heading: 0 };
 
@@ -162,6 +168,7 @@ const COOL: Readonly<Record<GuildKind, number>> = {
   headquarters: 0.2,
   shift_house: 0.6,
   conversion_yard: 0.35,
+  crusher: 0.2,
 };
 const dusty = (y: number): number => 0.76 + 0.12 * step(0.3, 2.6, y);
 
@@ -211,6 +218,10 @@ function running(
   scale.set(1, 1, 1);
   move.set(0, 0, 0);
   turn.identity();
+  if (runs.rides) {
+    riding(move, runs.rides, clock);
+    return out.makeTranslation(move);
+  }
   if (runs.spins) {
     turnBy(runs.spins, clock);
     return about(out, point(pivot, runs.about ?? [0, 0, 0]), turn, scale, move);
@@ -218,3 +229,17 @@ function running(
   const much = by === "lift" ? clock : Math.sin(clock * (runs.pace ?? 1)) * (clock > 0 ? 1 : 0);
   return out.copy(matrix.makeTranslation(scaled(move, runs.goes, much)));
 }
+
+/** How far it is from the first stop. */
+function riding(out: THREE.Vector3, { stops, lasts, ahead }: Ride, clock: number): void {
+  const when = (clock / lasts + ahead) % 1;
+  const next = Math.max(
+    1,
+    stops.findIndex(([at]) => at > when),
+  );
+  const [[from, a], [to, b]] = [stops[next - 1] ?? NOWHERE, stops[next] ?? NOWHERE];
+  const [first] = [stops[0] ?? NOWHERE];
+  point(out, a).lerp(point(axis, b), (when - from) / (to - from));
+  out.sub(point(axis, first[1]));
+}
+const NOWHERE = [0, [0, 0, 0]] as const;

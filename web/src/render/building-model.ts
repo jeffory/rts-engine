@@ -465,44 +465,6 @@ const LOOKS: Readonly<Record<string, Look>> = {
     );
     b.stripe(1.4, 1.2, [0, 10.02, 0.2]).tube([0.9, 10, -0.8], [0.9, 10.5, -1.4], 0.32, PAINT.pale);
   },
-  crusher(b) {
-    b.footing(12, 10);
-    b.hull([
-      [11.4, 9.2, 1, 0],
-      [11.4, 9.2, 1, 3.4],
-    ]).step();
-    b.hull(
-      [
-        [5, 5, 0.6, 3.4],
-        [8, 7.4, 0.6, 7],
-      ],
-      [-1, 0, 0],
-      PAINT.sand,
-    ).step();
-    b.box([6.4, 0.1, 5.8], [-1, 6.95, 0], PAINT.black).step();
-    b.door(3.6, -4.6, 2.4, 2.8).step();
-    b.stripe(1.6, 3, [4.6, 3.42, 1]);
-  },
-  larder(b) {
-    b.hull(
-      [
-        [8.8, 8.8, 2.6, -1.2],
-        [8.8, 8.8, 2.6, 0],
-        [7, 7, 2.2, 1.2],
-      ],
-      [0, 0, 0],
-      PAINT.deep,
-    ).step();
-    for (const [x, z, high] of [
-      [-1.8, -1.6, 4.4],
-      [1.9, -1, 5.8],
-      [0, 2, 5],
-    ] as const) {
-      b.tube([x, 1, z], [x, high - 1.2, z], 1.1, PAINT.sand, 9, 1.4).step();
-      b.tube([x, high - 1.2, z], [x, high, z], 1.4, PAINT.pale, 9, 0.3).step();
-    }
-    b.stripe(1.2, 1.2, [0, 1.22, -2.6]);
-  },
   tank_traps(b) {
     for (const [i, x] of [-3, 0, 3].entries()) {
       const wedge = new THREE.CylinderGeometry(0.35, 1.7, 2.1, 4).rotateY(Math.PI / 4);

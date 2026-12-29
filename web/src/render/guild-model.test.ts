@@ -10,12 +10,14 @@ const MOST_TRIANGLES: Record<GuildKind, number> = {
   headquarters: 6300,
   shift_house: 3200,
   conversion_yard: 4600,
+  crusher: 4600,
 };
 /** How high each of them is when it stands, and what may be left of it, in metres. */
 const TALL: Record<GuildKind, [number, number]> = {
   headquarters: [15.5, 18.5],
   shift_house: [6, 8.5],
   conversion_yard: [9, 11.5],
+  crusher: [6.8, 7.6],
 };
 const names = Object.keys(MOST_TRIANGLES) as GuildKind[];
 
@@ -252,7 +254,8 @@ describe.each(names)("the %s", (name) => {
     const stage = settled(model, 1);
     const later = { seconds: 90, worked: 0, turned: 0, lift: 1 };
     expect(pose(model, stage, later)).toEqual(pose(model, stage));
-    const busy = name === "headquarters" ? { turned: 1.3 } : { worked: 2.1, lift: 0.5 };
+    const always = name === "headquarters" || name === "crusher";
+    const busy = always ? { turned: 1.3 } : { worked: 2.1, lift: 0.5 };
     expect(pose(model, stage, { ...later, ...busy })).not.toEqual(pose(model, stage));
   });
 

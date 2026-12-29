@@ -52,6 +52,11 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
     make: (shapeOf) => new BroodModel("nest", shapeOf),
     ...{ most: 128, reach_m: 14, turned: true },
   },
+  larder: {
+    ...BROOD,
+    make: (shapeOf) => new BroodModel("larder", shapeOf),
+    ...{ most: 48, reach_m: 14, turned: true },
+  },
   headquarters: {
     ...GUILD,
     make: (shapeOf) => new GuildModel("headquarters", shapeOf),
@@ -66,6 +71,11 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
     ...GUILD,
     make: (shapeOf) => new GuildModel("conversion_yard", shapeOf),
     ...{ most: 48, reach_m: 18 },
+  },
+  crusher: {
+    ...GUILD,
+    make: (shapeOf) => new GuildModel("crusher", shapeOf),
+    ...{ most: 48, reach_m: 16 },
   },
 };
 const MOST_WRECKS = 24;

@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { type Corner, cornersOf, cutAt, shapeOf } from "./mesh-cut.ts";
 
-/** Metres that the edge goes up and down. */
-const JAGGED = 0.42;
-/** How far the marrow lies below the edge, and how dark it is there. */
-const [HOLLOW, MARROW] = [1.5, 0.02];
+/** Metres that the edge goes up and down, and how far the marrow lies below it. */
+const RIB = { jagged: 0.42, hollow: 1.5 };
+/** How dark the marrow is. */
+const MARROW = 0.02;
 const RAW = 0.26;
 
 /**
@@ -16,9 +16,10 @@ const RAW = 0.26;
 export function broken(
   shape: THREE.BufferGeometry,
   high: number,
+  { jagged, hollow } = RIB,
 ): [stump: THREE.BufferGeometry, piece: THREE.BufferGeometry] {
   const all = cornersOf(shape);
-  const { below, above, edge } = cutAt(all, "y", high, JAGGED);
+  const { below, above, edge } = cutAt(all, "y", high, jagged);
   const middle = edge
     .reduce((sum, [{ at }]) => sum.add(at), new THREE.Vector3())
     .divideScalar(Math.max(1, edge.length));
@@ -31,7 +32,7 @@ export function broken(
     [below, 1],
     [above, -1],
   ] as const) {
-    const deep = middle.clone().setY(middle.y - up * HOLLOW);
+    const deep = middle.clone().setY(middle.y - up * hollow);
     const centre = { at: deep, normal: new THREE.Vector3(0, up, 0), uv: front.uv, shade: MARROW };
     for (const [from, to] of edge) {
       const [a, b] = [from, to].map(({ at }) => {

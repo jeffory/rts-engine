@@ -3109,7 +3109,7 @@ If the swarm is still too hard for a person, a price of 29 is the first thing to
 
 ### The mining guild
 
-The third side. Its people wear work frames and its machines used to dig. It has six kinds of units, of which the three kinds of people still have placeholder bodies, and three buildings (see "The buildings of the mining guild"). The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
+The third side. Its people wear work frames and its machines used to dig. It has six kinds of units, of which the three kinds of people still have placeholder bodies, and four buildings (see "The buildings of the mining guild" and "The larder and the crusher"). The project owner has confirmed their looks and jobs, and one rule: **each big machine has one gun, but the digging end is the weapon that counts.**
 
 | | What it does | What stops it |
 | --- | --- | --- |
@@ -3345,6 +3345,24 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **The code for the hive and the nest now serves both.** What was about pods and ribs stayed in `brood-model.ts`. When a part comes, what breaks off, how bones are written and how all of it is painted are in files of their own, and a building only says what its parts are (`moving-model.ts`). The buildings of the Regulars can use it as well. *Not taken:* a copy for the guild, which would have been quicker, and wrong in two places with every mistake.
 
+### The larder and the crusher
+
+**The looks are the owner's, chosen from concept pictures.** The larder is a cage of ribs over a heap of scrap in slime, with a rim of ochre earth. The crusher is a hopper full of ore on a frame. Below it is a drum with a flywheel, and a belt takes the ore to a cart.
+
+**Only two parts are models by Tripo: the heap of scrap and the drum on its base.** All the rest is made in code: basin, ribs, bubbles (`web/src/render/larder-shapes.ts`), hopper, frame, belt, cart, wheels and ore (`crusher-parts.ts`, `guild-shapes.ts`). It takes its surface from flat pictures of an empty basin, bones, a hopper wall, a cart wall and ore, which lie beside the pictures of the models in `brood.glb` and `guild.glb`. The larder has 4,782 triangles and the crusher 4,211, so both are between the nest and the headquarters, and each kind is one draw call. The picture of the swarm's buildings grew from 2048 x 2048 to 2048 x 3072, and the guild's from 2048 x 2560 to 2048 x 3584. *Not taken:* a third model for the ore. Lumps made in code look right from the usual height.
+
+**The heap of scrap has a dark core.** The model consists of loose plates, and one could see through between them.
+
+**The ore is a steep mound and not a full hopper.** At first it was a flat square up to the rim. When walls broke off, it hung there in the air. Now it stands on what is left of the walls.
+
+**When the larder falls, its ribs find a second place to lie.** Broken ribs come to rest on the heap. When all of it is destroyed, the heap becomes half as high, and the ribs would have stayed where it was. So the page also calculates how they lie on the low heap, and they sink from one to the other.
+
+**The walls of the hopper come up folded and open.** Swinging up from outside, they swept through whatever stood beside the crusher.
+
+**The wheel and the belt of the crusher always run while it stands and is not badly damaged.** So one sees that it is finished. The clods on the belt are seven parts of the same model, and each goes round from the chute to the cart by its own clock. *Not taken:* running only while something is trained. The page does not know that about buildings of the enemy.
+
+**The colour of the player lies on the deck of the crusher and on the sides of its hopper.** On the narrow rims nothing was left of it, because paint wears off near its edges. On the larder it is on the upper half of the ribs. Only the tips, as on the hive, were too faint, since these ribs are thin.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -3358,7 +3376,7 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
-- The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places.
+- The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts` and `crusher-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places, so new ones go to the end. The same is true for `larder-shapes.ts` and `brood.glb`.
 - A new kind of structure is empty inside until it has an entry in `THINGS` (`web/src/render/things.ts`). Another floor plan has other free corners. The test there says what is in the way.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The people of the guild were made by `prepare-machine.sh` instead, with everything in one part that is called `body`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
@@ -3367,7 +3385,7 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 - The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
 - The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
-- The parts of the hive and the nest are placed by the numbers in `LAYOUTS` (`web/src/render/brood-model.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
+- The parts of the hive, the nest and the larder are placed by the numbers in `LAYOUTS` (`web/src/render/brood-parts.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
 - The `explode` command of the sandbox only changes the ground. It gives no event, so it makes no sound. For a test of an explosion use a battle with mortars.
 - `check.sh` does not run the browser tests, because they need a GPU. Run `qa.sh` as well before finishing a milestone. `soak.sh` takes 20 minutes and is worth it after changes to buffers, workers or meshes.
