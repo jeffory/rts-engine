@@ -1066,6 +1066,25 @@ mod tests {
         }
     }
 
+    /// What stands against one side replaces the usual level, with all that it builds.
+    #[test]
+    fn on_the_easier_level_the_computer_goes_without_the_newest_buildings() {
+        let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
+        let all = ["regulars", "swarm", "guild"];
+        for (side, building) in all.into_iter().zip(["drone_hangar", "larder", "crusher"]) {
+            let building = data.find_structure(building).unwrap();
+            let plan = &data.side(side).unwrap().plan.0;
+            for other in all {
+                let builds = |level| {
+                    let played = plan.against(other, level).unwrap();
+                    played.builds.contains(&building)
+                };
+                assert!(builds(None) && builds(Some("harder")), "{side}, {other}");
+                assert!(!builds(Some("easier")), "{side} against {other}");
+            }
+        }
+    }
+
     /// Nobody can learn from a base that falls before they have looked round.
     #[test]
     fn whoever_does_nothing_has_a_base_for_three_minutes_even_on_the_harder_level() {
