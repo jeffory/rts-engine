@@ -517,7 +517,7 @@ export class Player {
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
-    this.#menu.frame(this.#sim.info, this.stand);
+    this.#menu.frame(this.#sim.info, this.#canDig(), this.stand);
     this.#seen = {};
     this.fire.frame(now);
     this.clouds.frame();
@@ -701,8 +701,8 @@ export class Player {
   get #first(): (FirstBuilding & { alone: boolean }) | undefined {
     const { info } = this.#sim;
     if (!info || !this.stand) return undefined;
-    const digs = ownKinds(info).some((kind) => kind.can_build && kind.digs);
-    const { structure: at = -1, alone = false } = atOnce(info, this.stand.ours, digs) ?? {};
+    const { ours } = this.stand;
+    const { structure: at = -1, alone = false } = atOnce(info, ours, this.#canDig()) ?? {};
     const kind = info.structures[at]?.name;
     if (kind === undefined) return undefined;
     return { kind, price: priceOf(this.stand, at) ?? 0, wait: this.#wait(kind), alone };

@@ -1,6 +1,7 @@
 //! Armour that need not be as thick at the sides and at the back as in front.
 
 use crate::fx::Vec2;
+use crate::hash::Unhashed;
 use crate::weapon::Weapon;
 
 /// Where something is hit. Each of the four sides is a quarter of the circle.
@@ -32,6 +33,9 @@ pub struct Armour {
     front: i32,
     flank: i32,
     back: i32,
+    /// So high above the ground that no blade gets there, and shells that come down
+    /// burst below.
+    aloft: Unhashed<bool>,
 }
 
 impl Armour {
@@ -44,13 +48,28 @@ impl Armour {
             front,
             flank,
             back,
+            aloft: Unhashed(false),
         })
+    }
+
+    /// The same on somebody who hovers.
+    pub fn aloft(self) -> Armour {
+        Armour {
+            aloft: Unhashed(true),
+            ..self
+        }
     }
 
     /// The same on all sides.
     pub fn even(armour: i32) -> Armour {
         let [front, flank, back] = [armour; 3];
-        Armour { front, flank, back }
+        let aloft = Unhashed(false);
+        Armour {
+            front,
+            flank,
+            back,
+            aloft,
+        }
     }
 
     pub fn at(self, side: Side) -> i32 {
@@ -65,13 +84,20 @@ impl Armour {
     /// through a thinner side does more harm behind it, in proportion. Without
     /// that, a gun that breaks the front would gain nothing by going round it.
     pub fn harm(self, weapon: &Weapon, side: Side) -> i32 {
+        if self.is_out_of_reach(weapon) {
+            return 0;
+        }
         let there = self.at(side);
         weapon.effect_on(there) * self.front.max(1) / there.max(1)
     }
 
     /// Whether a weapon does any harm, at least from behind.
     pub fn yields_to(self, weapon: &Weapon) -> bool {
-        weapon.effect_on(self.flank.min(self.back)) > 0
+        !self.is_out_of_reach(weapon) && weapon.effect_on(self.flank.min(self.back)) > 0
+    }
+
+    fn is_out_of_reach(self, weapon: &Weapon) -> bool {
+        self.aloft.0 && (weapon.melee || weapon.lob.is_some())
     }
 }
 

@@ -60,25 +60,28 @@ test("of every kind that trains somebody it is known how many wait, with the mai
     ...[one(31, YARD), one(5, SHED), one(8, KEEP), one(32, YARD), one(33, YARD)],
     one(40, YARD, { owner: 1 }),
   ];
-  const kinds = schoolsOf(stand, all, 0);
+  const kinds = schoolsOf(stand, all, 0, { structures: [] });
   expect(kinds.map(({ kind, waiting }) => [kind, waiting])).toEqual([
     [KEEP, 0],
     [YARD, 4],
   ]);
   expect(kinds[1]?.ids).toEqual([31, 32, 33]);
   expect(kinds[1]?.share, "of whoever is ready first").toBe(0.75);
-  expect(schoolsOf(stand, [one(5, SHED)], 0)).toEqual([]);
+  expect(schoolsOf(stand, [one(5, SHED)], 0, { structures: [] })).toEqual([]);
 });
 
-test("the others come from the cheapest to the dearest, as in the row of buildings to put up", () => {
+test("the others come as in the row of buildings to put up, whatever they cost", () => {
   const [HUT, trains] = [9, stand.ours.trains];
   const builds = [
     { structure: YARD, supplies: 160, needs: [] },
-    { structure: HUT, supplies: 90, needs: [] },
+    { structure: HUT, supplies: 190, needs: [] },
   ];
   const more = [...trains, { structure: HUT, units: [course(3, 5)] }];
   const ours = { ...stand.ours, builds, trains: more };
   const all = [one(31, YARD), one(50, HUT), one(8, KEEP)];
-  const kinds = schoolsOf({ ...stand, ours }, all, 0).map(({ kind }) => kind);
+  const structures = Array.from({ length: 10 }, (_, kind) => ({ name: `${kind}` }));
+  structures[YARD] = { name: "drone_hangar" };
+  structures[HUT] = { name: "barracks" };
+  const kinds = schoolsOf({ ...stand, ours }, all, 0, { structures }).map(({ kind }) => kind);
   expect(kinds).toEqual([KEEP, HUT, YARD]);
 });

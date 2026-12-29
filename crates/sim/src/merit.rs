@@ -13,7 +13,8 @@ use alloc::vec::Vec;
 /// A unit does well only if it needs at most this long, in percent of what the
 /// quickest one that shoots needs. That is one of its own side: what a side can do
 /// about something does not change with who else there is. A side on which nobody
-/// shoots only has to keep up with the slowest of the others. The limit lies in the
+/// shoots only has to keep up with the slowest of the others, and so does whoever
+/// runs beside somebody who shoots more slowly than that. The limit lies in the
 /// widest gap near two. See `docs/decisions.md`.
 const QUICK_ENOUGH: i64 = 200;
 
@@ -124,12 +125,18 @@ fn rank(data: &GameData, body: &Body) -> Vec<Merit> {
         let those = shooting.iter().filter(|(kind, _)| is_one(*kind));
         those.map(|&(_, ticks)| ticks).min()
     };
-    let of_sides = data.sides().all.iter();
-    let of_sides = of_sides.filter_map(|side| quickest_of(&|kind| side.has(kind)));
-    let of_others = of_sides.max().or_else(|| quickest_of(&|_| true));
+    let of_others = |kind: UnitKindId| {
+        let sides = data.sides().all.iter().filter(|side| !side.has(kind));
+        let slowest = sides.filter_map(|side| quickest_of(&|kind| side.has(kind)));
+        slowest.max().or_else(|| quickest_of(&|_| true))
+    };
     for merit in &mut all {
         let beside = quickest_of(&|kind| data.sides().are_together(merit.kind, kind));
-        let quickest = beside.or(of_others);
+        let quickest = match beside {
+            Some(beside) if merit.is_shooting(data) => Some(beside),
+            Some(beside) => of_others(merit.kind).map(|others| others.min(beside)),
+            None => of_others(merit.kind),
+        };
         let too_long = |quickest| {
             let ticks = merit.ticks;
             ticks.is_none_or(|ticks| ticks * 100 > quickest * QUICK_ENOUGH)
@@ -312,6 +319,14 @@ mod tests {
     }
 
     #[test]
+    fn blades_are_nothing_against_those_who_hover() {
+        let data = GameData::from_json(&crate::testing::battle::with_drones()).unwrap();
+        assert_eq!(told(&data, "beasts", "drones"), (Nothing, None));
+        assert_eq!(told(&data, "stomper", "drones"), (Nothing, None));
+        assert_eq!(told(&data, "squad", "drones"), (Well, None));
+    }
+
+    #[test]
     fn guns_are_measured_by_those_of_their_own_side() {
         // Half as many, who are far better shots.
         let team = r#""heavy_gun", 1], ["rifle", 1]]"#;
@@ -351,6 +366,48 @@ mod tests {
         // Nobody beside them shoots, so it is enough to be as quick as the slower side.
         assert_eq!(told(&apart, "mortars", "sappers"), (Well, None));
         assert_eq!(told(&all, "mortars", "sappers"), (Little, None));
+    }
+
+    #[test]
+    fn whoever_runs_does_not_look_quick_beside_somebody_who_shoots_slowly() {
+        let mut slow = String::from(DATA);
+        for (weapon, reload_ms) in [("claws", "16000"), ("mortar", "40000")] {
+            let at = slow.find(&format!(r#""{weapon}": {{"#)).unwrap();
+            let from = at + slow[at..].find(r#""reload_ms": "#).unwrap() + 13;
+            let to = from + slow[from..].find(',').unwrap();
+            slow.replace_range(from..to, reload_ms);
+        }
+        let side = |name: &str, units: [&str; 2]| {
+            let trains =
+                units.map(|unit| format!(r#"{{ "unit": "{unit}", "supplies": 1, "seconds": 1 }}"#));
+            format!(
+                r#""{name}": {{
+                    "main": "shed", "supplies": 1, "income": 1, "most_heads": 9,
+                    "starts_with": [], "builds": {{}},
+                    "trains": {{ "shed": [{}] }}
+                }}"#,
+                trains.join(",")
+            )
+        };
+        let sides = [
+            side("one", ["squad", "sappers"]),
+            side("other", ["beasts", "mortars"]),
+        ];
+        let sides = format!(r#"{{ "sides": {{ {} }}, "units": {{"#, sides.join(","));
+        let apart = slow.replacen("{\n    \"units\": {", &sides, 1);
+        let apart = GameData::from_json(&apart).unwrap();
+        let ticks = |kind| merit(&apart, kind, "squad").ticks.unwrap();
+        let [squad, beasts, mortars] = ["squad", "beasts", "mortars"].map(ticks);
+        assert!(
+            squad * 2 < beasts && beasts < mortars * 2,
+            "{squad} {beasts} {mortars}"
+        );
+        assert_eq!(
+            told(&apart, "mortars", "squad").0,
+            Well,
+            "nobody else there shoots"
+        );
+        assert_eq!(told(&apart, "beasts", "squad").0, Little);
     }
 
     #[test]
@@ -506,155 +563,136 @@ mod tests {
         let known = "\
 engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   carver_pack: Well, 39
+  walker: Well, 60
   hand_squad: Well, 100
-  gun_drone: Well, 153
   driller_team: Well, 158
   roadheader: Well, 168
   charge_thrower: Little, 202
   hauler: Little, 237
+  gun_drone: Well, 248
   heavy_vehicle: Well, 252
-  walker: Little, 265
   rifle_squad: Well, 275
   mortar_squad: Well, 292
-  machine_gun_squad: Little, 352
+  machine_gun_squad: Well, 352
   engineer_squad: Little, 532
-  breaker: Well, 610
+  breaker: Little, 610
   rigger_team: Little, 656
   light_vehicle: Little, 801
-  slinger: Well, 1058
+  slinger: Well, 1322
   brood_carrier: Nothing
 rigger_team:
   carver_pack: Well, 38
   hand_squad: Well, 100
+  walker: Well, 110
   roadheader: Well, 148
-  gun_drone: Well, 153
   driller_team: Well, 157
-  walker: Little, 228
   hauler: Little, 236
+  gun_drone: Well, 246
   rifle_squad: Well, 273
   charge_thrower: Little, 379
-  machine_gun_squad: Little, 410
+  machine_gun_squad: Well, 410
   breaker: Well, 434
-  heavy_vehicle: Little, 436
-  mortar_squad: Little, 473
-  engineer_squad: Little, 477
+  heavy_vehicle: Well, 436
+  mortar_squad: Well, 473
+  engineer_squad: Well, 477
   rigger_team: Little, 653
-  slinger: Well, 753
   light_vehicle: Little, 797
+  slinger: Well, 940
   brood_carrier: Nothing
 hand_squad:
   carver_pack: Well, 39
+  walker: Well, 82
   hand_squad: Well, 100
   roadheader: Well, 126
   driller_team: Well, 158
   charge_thrower: Well, 171
   hauler: Little, 237
-  gun_drone: Well, 239
   breaker: Well, 243
-  walker: Little, 273
   heavy_vehicle: Well, 311
   mortar_squad: Well, 326
   machine_gun_squad: Well, 347
-  engineer_squad: Little, 621
-  slinger: Well, 753
+  slinger: Well, 470
+  engineer_squad: Well, 621
   light_vehicle: Little, 798
   rifle_squad: Little, Better(Back), 915
   rigger_team: Little, 1047
+  gun_drone: Little, Better(Back), 1115
   brood_carrier: Nothing
 carver_pack:
-  carver_pack: Well, 25
-  gun_drone: Well, 100
-  hand_squad: Well, 118
-  hauler: Well, 154
-  roadheader: Well, 161
-  rifle_squad: Well, 178
-  driller_team: Well, 187
-  walker: Well, 226
-  heavy_vehicle: Little, 230
-  machine_gun_squad: Little, 238
-  engineer_squad: Little, 394
-  rigger_team: Little, 427
-  light_vehicle: Little, 521
-  breaker: Well, 722
-  mortar_squad: Little, 784
-  slinger: Well, 1250
+  carver_pack: Well, 21
+  walker: Well, 38
+  hand_squad: Well, 100
+  hauler: Well, 130
+  gun_drone: Well, 135
+  roadheader: Well, 136
+  rifle_squad: Well, 150
+  driller_team: Well, 157
+  heavy_vehicle: Well, 194
+  machine_gun_squad: Well, 200
+  engineer_squad: Little, 332
+  rigger_team: Little, 360
+  light_vehicle: Little, 439
+  breaker: Little, 609
+  mortar_squad: Little, 661
+  slinger: Well, 1318
   brood_carrier: Nothing
   charge_thrower: Little
 gun_drone:
-  carver_pack: Well, 25
   hand_squad: Well, 100
-  gun_drone: Well, 105
-  driller_team: Well, 157
-  hauler: Well, 165
-  rifle_squad: Well, 191
-  roadheader: Well, 194
-  walker: Little, 220
-  machine_gun_squad: Little, 371
-  engineer_squad: Little, 402
-  rigger_team: Little, 457
-  mortar_squad: Little, 505
-  charge_thrower: Little, 514
-  light_vehicle: Little, 557
-  heavy_vehicle: Little, 568
-  breaker: Well, 608
-  slinger: Well, 1054
+  hauler: Little, 237
+  gun_drone: Well, 245
+  rifle_squad: Well, 274
+  machine_gun_squad: Well, 457
+  engineer_squad: Little, 528
+  walker: Little, 557
+  rigger_team: Little, 654
+  light_vehicle: Little, 797
+  heavy_vehicle: Little, 1134
+  slinger: Well, 1317
+  mortar_squad: Little, 1325
+  roadheader: Little, 1605
+  breaker: Nothing
   brood_carrier: Nothing
+  carver_pack: Nothing
+  charge_thrower: Nothing
+  driller_team: Nothing
 brood_carrier:
   carver_pack: Well, 39
   hand_squad: Well, 100
   roadheader: Well, 145
-  gun_drone: Well, 154
   driller_team: Well, 158
-  walker: Little, 230
+  walker: Well, 200
   hauler: Little, 239
   breaker: Well, 245
+  gun_drone: Well, 250
   rifle_squad: Well, 278
-  engineer_squad: Little, 395
-  machine_gun_squad: Little, 421
+  engineer_squad: Well, 395
+  machine_gun_squad: Well, 421
+  slinger: Well, 476
   mortar_squad: Little, 658
   rigger_team: Little, 663
   charge_thrower: Little, 686
-  slinger: Well, 763
   light_vehicle: Little, 808
   heavy_vehicle: Little, 884
-  brood_carrier: Nothing
-slinger:
-  carver_pack: Well, 38
-  hand_squad: Well, 100
-  roadheader: Well, 142
-  gun_drone: Well, 153
-  driller_team: Well, 157
-  walker: Little, 228
-  hauler: Little, 236
-  breaker: Well, 242
-  rifle_squad: Well, 273
-  engineer_squad: Little, 389
-  machine_gun_squad: Little, 410
-  mortar_squad: Little, 640
-  rigger_team: Little, 653
-  charge_thrower: Little, 673
-  slinger: Well, 753
-  light_vehicle: Little, 797
-  heavy_vehicle: Little, 871
   brood_carrier: Nothing
 light_vehicle:
   carver_pack: Well, 37
   hand_squad: Well, 100
   roadheader: Well, 143
   driller_team: Well, 159
+  walker: Little, 229
   hauler: Little, 237
-  gun_drone: Well, 240
   breaker: Well, 245
-  walker: Little, 275
+  slinger: Well, 472
   machine_gun_squad: Well, 481
-  engineer_squad: Little, 627
+  engineer_squad: Well, 627
   charge_thrower: Little, 710
-  slinger: Well, 759
-  light_vehicle: Little, 805
-  heavy_vehicle: Little, 878
-  mortar_squad: Little, 908
+  light_vehicle: Well, 805
+  heavy_vehicle: Well, 878
+  mortar_squad: Well, 908
   rifle_squad: Little, Better(Back), 921
   rigger_team: Little, 1056
+  gun_drone: Little, Better(Back), 1124
   brood_carrier: Nothing
 charge_thrower:
   carver_pack: Well, 38
@@ -663,17 +701,17 @@ charge_thrower:
   driller_team: Well, 158
   hauler: Little, 241
   breaker: Well, 246
-  walker: Little, 307
-  gun_drone: Little, Better(Flank), 438
+  walker: Little, 253
+  slinger: Well, 476
   machine_gun_squad: Well, 482
   charge_thrower: Little, 707
   engineer_squad: Well, 735
-  slinger: Well, 764
   light_vehicle: Well, 810
-  heavy_vehicle: Little, 887
+  heavy_vehicle: Well, 887
   mortar_squad: Little, 984
   rigger_team: Little, Better(Flank), 1597
   rifle_squad: Little, Better(Flank), 2094
+  gun_drone: Little, Better(Flank), 2269
   brood_carrier: Nothing
 hauler:
   carver_pack: Well, 40
@@ -682,32 +720,32 @@ hauler:
   driller_team: Well, 160
   hauler: Little, 238
   breaker: Well, 245
-  walker: Little, 306
+  walker: Little, 251
   machine_gun_squad: Well, 428
-  gun_drone: Little, Better(Flank), 435
+  slinger: Well, 475
   charge_thrower: Little, 660
   engineer_squad: Well, 731
-  slinger: Well, 761
   light_vehicle: Well, 806
   heavy_vehicle: Little, 881
   mortar_squad: Little, 908
   rigger_team: Little, Better(Flank), 1588
   rifle_squad: Little, Better(Back), 2083
+  gun_drone: Little, Better(Back), 2256
   brood_carrier: Nothing
 driller_team:
   carver_pack: Well, 17
   roadheader: Well, 36
+  walker: Well, 38
   driller_team: Well, 42
   breaker: Well, 68
   hand_squad: Little, Better(Flank), 100
-  walker: Well, 104
   heavy_vehicle: Well, 124
   hauler: Little, Better(Flank), 146
-  slinger: Well, 203
   light_vehicle: Well, 215
   engineer_squad: Well, 225
   machine_gun_squad: Little, Better(Flank), 354
   charge_thrower: Little, 439
+  slinger: Little, Better(Flank), 474
   brood_carrier: Nothing
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
@@ -718,47 +756,66 @@ breaker:
   roadheader: Well, 22
   driller_team: Well, 25
   breaker: Well, 38
-  walker: Well, 62
+  walker: Well, 48
   hand_squad: Little, Better(Flank), 100
   hauler: Little, Better(Flank), 121
   light_vehicle: Well, 127
   engineer_squad: Well, 133
   heavy_vehicle: Well, 139
-  slinger: Well, 145
   machine_gun_squad: Little, Better(Flank), 411
+  slinger: Little, Better(Flank), 479
   brood_carrier: Nothing
   charge_thrower: Little
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
   rifle_squad: Little, Only(Flank)
   rigger_team: Little, Only(Flank)
+slinger:
+  carver_pack: Well, 12
+  roadheader: Well, 22
+  driller_team: Well, 25
+  walker: Well, 48
+  breaker: Well, 57
+  hand_squad: Little, Better(Flank), 100
+  hauler: Little, Better(Flank), 121
+  light_vehicle: Well, 128
+  heavy_vehicle: Well, 140
+  charge_thrower: Well, 146
+  engineer_squad: Well, 182
+  mortar_squad: Well, 200
+  machine_gun_squad: Little, Better(Flank), 448
+  slinger: Little, Better(Flank), 482
+  brood_carrier: Nothing
+  gun_drone: Little, Only(Flank)
+  rifle_squad: Little, Only(Flank)
+  rigger_team: Little, Only(Flank)
 walker:
   roadheader: Well, 17
-  carver_pack: Little, Better(Flank), 19
-  driller_team: Well, 19
-  breaker: Well, 30
-  walker: Well, 48
-  light_vehicle: Well, 100
-  engineer_squad: Well, 104
-  heavy_vehicle: Well, 109
-  slinger: Well, 167
-  charge_thrower: Well, 203
-  hauler: Little, Better(Flank), 237
+  driller_team: Well, 18
+  breaker: Well, 29
+  engineer_squad: Well, 100
+  heavy_vehicle: Well, 104
+  walker: Little, Better(Flank), 113
+  charge_thrower: Well, 194
+  light_vehicle: Little, Better(Flank), 235
   brood_carrier: Nothing
-  gun_drone: Little, Only(Back)
-  hand_squad: Little, Only(Flank)
-  machine_gun_squad: Little, Only(Flank)
-  mortar_squad: Little
-  rifle_squad: Little, Only(Back)
-  rigger_team: Little, Only(Back)
+  carver_pack: Little, Only(Flank)
+  gun_drone: Nothing
+  hand_squad: Little, Only(Back)
+  hauler: Little, Only(Back)
+  machine_gun_squad: Little, Only(Back)
+  mortar_squad: Little, Better(Flank)
+  rifle_squad: Nothing
+  rigger_team: Nothing
+  slinger: Little, Only(Back)
 heavy_vehicle:
   roadheader: Well, 24
   driller_team: Well, 25
   breaker: Well, 39
-  walker: Well, 81
   charge_thrower: Well, 100
   engineer_squad: Well, 134
   heavy_vehicle: Well, 140
+  walker: Little, Better(Flank), 206
   light_vehicle: Little, Better(Flank), 412
   mortar_squad: Little, Better(Back), 1396
   brood_carrier: Nothing
@@ -769,14 +826,14 @@ heavy_vehicle:
   machine_gun_squad: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
-  slinger: Little, Only(Flank)
+  slinger: Nothing
 roadheader:
   roadheader: Well, 17
   driller_team: Well, 18
   breaker: Well, 29
-  walker: Well, 60
   engineer_squad: Well, 100
   heavy_vehicle: Well, 104
+  walker: Little, Better(Flank), 153
   light_vehicle: Little, Better(Flank), 306
   brood_carrier: Nothing
   carver_pack: Little, Only(Flank)
@@ -788,7 +845,7 @@ roadheader:
   mortar_squad: Little, Better(Flank)
   rifle_squad: Nothing
   rigger_team: Nothing
-  slinger: Little, Only(Flank)
+  slinger: Little, Only(Back)
 bunker:
   roadheader: Well, 29
   driller_team: Well, 42
@@ -796,8 +853,8 @@ bunker:
   engineer_squad: Well, 100
   charge_thrower: Well, 105
   heavy_vehicle: Well, 122
-  walker: Well, 127
   light_vehicle: Little, 334
+  walker: Little, 1298
   brood_carrier: Nothing
   carver_pack: Little, UpClose
   gun_drone: Little, UpClose
@@ -812,14 +869,13 @@ command_post:
   roadheader: Well, 32
   driller_team: Well, 50
   breaker: Well, 54
-  walker: Well, 91
   light_vehicle: Well, 100
   engineer_squad: Well, 119
   charge_thrower: Well, 122
   heavy_vehicle: Well, 146
   carver_pack: Little, 282
+  walker: Little, 282
   mortar_squad: Little, 336
-  slinger: Little, 423
   brood_carrier: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
@@ -827,18 +883,18 @@ command_post:
   machine_gun_squad: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  slinger: Nothing
 headquarters:
   roadheader: Well, 32
   driller_team: Well, 50
   breaker: Well, 54
-  walker: Well, 91
   light_vehicle: Well, 100
   engineer_squad: Well, 119
   charge_thrower: Well, 122
   heavy_vehicle: Well, 146
   carver_pack: Little, 282
+  walker: Little, 282
   mortar_squad: Little, 335
-  slinger: Little, 423
   brood_carrier: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
@@ -846,19 +902,20 @@ headquarters:
   machine_gun_squad: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  slinger: Nothing
 hive:
   carver_pack: Little, 26
   roadheader: Well, 42
   driller_team: Well, 67
   breaker: Well, 72
   light_vehicle: Well, 100
-  walker: Well, 121
   hauler: Little, 145
   engineer_squad: Well, 159
   charge_thrower: Well, 162
   heavy_vehicle: Well, 195
   mortar_squad: Little, 228
-  slinger: Well, 235
+  walker: Little, 238
+  slinger: Little, 1486
   brood_carrier: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
@@ -869,19 +926,19 @@ nest:
   carver_pack: Well, 36
   hauler: Well, 100
   roadheader: Well, 156
-  gun_drone: Little, 165
-  walker: Little, 243
   driller_team: Little, 247
   breaker: Well, 263
-  light_vehicle: Little, 365
+  walker: Little, 332
+  light_vehicle: Well, 365
+  slinger: Well, 368
   machine_gun_squad: Little, 471
-  engineer_squad: Little, 475
-  slinger: Well, 589
+  engineer_squad: Well, 475
   charge_thrower: Little, 615
-  mortar_squad: Little, 680
-  heavy_vehicle: Little, 714
+  mortar_squad: Well, 680
+  heavy_vehicle: Well, 714
   hand_squad: Little, 722
   rigger_team: Little, 756
+  gun_drone: Little, 860
   rifle_squad: Little, 967
   brood_carrier: Nothing
 ";

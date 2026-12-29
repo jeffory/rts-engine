@@ -8,7 +8,7 @@
 use crate::command::{Action, PlayerId, UnitId};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
-use crate::plan::{Plan, PlanDef};
+use crate::plan::{PlanDef, Variant};
 use crate::sides::{Course, Goal};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::world::{Entity, Order, Point, World};
@@ -128,7 +128,7 @@ struct Own {
 /// Where it is now, for all of the questions below.
 struct Now<'a> {
     world: &'a World,
-    plan: &'a Plan,
+    plan: &'a Variant,
     numbers: &'a PlanDef,
     me: PlayerId,
     base: Vec2,
@@ -173,7 +173,7 @@ impl<'a> Now<'a> {
         let played = side.plan.0.against(enemy, level)?;
         Some(Now {
             world,
-            plan: &side.plan.0,
+            plan: played,
             numbers: &played.numbers,
             me,
             base: camp.base,
@@ -1933,13 +1933,15 @@ mod tests {
     /// A world in which the diggers have enough supplies and a shed, and have
     /// seen nobody yet. Their plan has an answer to somebody.
     fn with_answer(answer: &str) -> World {
+        with_plan(&format!(r#""answers": [{answer}]"#))
+    }
+
+    /// The same with this in their plan.
+    fn with_plan(more: &str) -> World {
         let (side, plan) = PLANS[0];
         let wants = r#""wants": { "squad": 2, "tank": 1 }"#;
         assert!(plan.contains(wants));
-        let plan = plan.replace(
-            wants,
-            &format!(r#""wants": {{ "squad": 1 }}, "answers": [{answer}]"#),
-        );
+        let plan = plan.replace(wants, &format!(r#""wants": {{ "squad": 1 }}, {more}"#));
         let rich = side.replace("100", "5000");
         let data = data_with("").replacen(side, &format!("{rich} {plan}"), 1);
         let mut scenario = scenario_of("pack", "diggers");
@@ -1976,6 +1978,19 @@ mod tests {
         place(&mut w, ME, "burrow", [6_400, 4_500]);
         seconds(&mut w, 1);
         assert!(trains(&mut them, &w, "tank"));
+    }
+
+    #[test]
+    fn a_level_can_build_other_things() {
+        let w = with_plan(r#""levels": { "same": {}, "more": { "builds": ["shed", "shed"] } }"#);
+        let builds = |level: Option<&str>| {
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            let orders = them.orders(&w);
+            orders.iter().any(|a| matches!(a, Action::Build { .. }))
+        };
+        // They have one shed.
+        assert!(!builds(None) && !builds(Some("same")));
+        assert!(builds(Some("more")));
     }
 
     #[test]

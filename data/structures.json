@@ -130,7 +130,7 @@
     "height_cm": 500,
     "health": 1500,
     "armour": 32,
-    "build_s": 160,
+    "build_s": 100,
     "sees_cm": 3000
   },
   "laboratory": {
@@ -248,7 +248,7 @@
     "height_cm": 700,
     "health": 1800,
     "armour": 32,
-    "build_s": 140,
+    "build_s": 100,
     "sees_cm": 3000
   },
   "larder": {

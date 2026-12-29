@@ -467,9 +467,9 @@ for (const scenario of ["hold-the-gap", "sandbox"]) {
 
 /** Whoever plays, and what stands besides the main building. */
 const BASES = [
-  ["match-swarm", "match-swarm", ["barracks", "motor_pool", "tank_works"]],
-  ["match-regulars", "match-regulars", ["nest"]],
-  ["match-swarm:guild,swarm", "match-swarm", ["shift_house", "conversion_yard"]],
+  ["match-swarm", "match-swarm", ["barracks", "motor_pool", "tank_works", "drone_hangar"]],
+  ["match-regulars", "match-regulars", ["nest", "larder"]],
+  ["match-swarm:guild,swarm", "match-swarm", ["shift_house", "conversion_yard", "crusher"]],
 ] as const;
 
 for (const [match, file, built] of BASES) {
@@ -482,6 +482,7 @@ for (const [match, file, built] of BASES) {
       [96, 230],
       [160, 230],
       [192, 230],
+      [64, 230],
     ] as const;
     const base = built.map((kind, i) => ({ player: 0, kind, at: places[i] ?? places[0] }));
     await withMore(page, file, [], base);

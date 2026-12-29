@@ -204,6 +204,58 @@ pub mod battle {
     use alloc::string::String;
     use alloc::vec;
 
+    /// The same units, and two more: some that hover, and one with a hammer whose blows
+    /// go round it.
+    pub fn with_drones() -> String {
+        DATA.replacen(
+            r#""movement": {
+"#,
+            r#""movement": {
+        "hover": {
+            "max_step_cm": 130, "climb_step_cm": 260, "climb_cost_cm": 0,
+            "trench_speed_percent": 100, "clearance_m": 1, "wire_speed_percent": 100,
+            "hovers": true
+        },
+"#,
+            1,
+        )
+        .replacen(
+            r#""tank": {"#,
+            r#""drones": {
+                "members": 3, "movement": "hover", "speed_cm_s": 900, "accel_cm_s2": 1600,
+                "turn_deg_s": 540, "radius_cm": 50, "spacing_cm": 250, "health": 60,
+                "eyes_cm": 300, "weapons": [["rifle", 3]]
+            },
+            "stomper": {
+                "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 400,
+                "accel_cm_s2": 300, "turn_deg_s": 90, "radius_cm": 200, "spacing_cm": 600,
+                "health": 900, "armour": 45, "eyes_cm": 220, "charges_cm": 2000,
+                "weapons": [["mallet", 1]]
+            },
+            "tank": {"#,
+            1,
+        )
+        .replacen(
+            r#""claws": {"#,
+            r#""mallet": {
+                "range_cm": 300, "near_percent": 100, "far_percent": 100, "reload_ms": 3000,
+                "damage": 150, "penetration": 40, "suppression": 200, "moving_percent": 100,
+                "melee": true,
+                "blast": {
+                    "radius_cm": 350, "crater_radius_cm": 0, "crater_depth_cm": 0,
+                    "cover_percent": 0
+                }
+            },
+            "claws": {"#,
+            1,
+        )
+    }
+
+    pub fn aloft() -> World {
+        let data = GameData::from_json(&with_drones()).unwrap();
+        World::new(data, crate::terrain::Terrain::flat(128), 1)
+    }
+
     pub fn field() -> World {
         World::new(GameData::from_json(DATA).unwrap(), Terrain::flat(128), 1)
     }

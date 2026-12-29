@@ -520,6 +520,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn whoever_stays_behind_lets_the_others_go_ahead() {
+        let ram = r#""ram": {
+            "members": 1, "movement": "foot", "speed_cm_s": 500, "accel_cm_s2": 1600,
+            "turn_deg_s": 540, "radius_cm": 60, "spacing_cm": 200, "health": 300,
+            "leads_cm": -900, "weapons": [["rifle", 1]]
+        }, "mother": {"#;
+        let data = data_with("").replacen(r#""mother": {"#, ram, 1);
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = scenario().build(&data, 1).unwrap();
+        w.declare_truce();
+        let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+        // It sets off in front of them.
+        let last = spawn(&mut w, 1, "ram", [2_400, 10_500]);
+        let packs = [1_600, 3_200].map(|x| spawn(&mut w, 1, "beasts", [x, 11_500]));
+        let units = vec![last, packs[0], packs[1]];
+        let action = Action::Move {
+            units,
+            to_cm: [2_400, 4_000],
+            queue: false,
+            attack: true,
+            towards_cm: None,
+            together: true,
+        };
+        assert!(w.apply(THEM, &action));
+        until(&mut w, 1_000, |w| {
+            let mut packs = packs.iter();
+            packs.any(|&unit| away(w, unit, keep) < Fx::from_int(35))
+        });
+        for pack in packs {
+            let behind = away(&w, last, keep) - away(&w, pack, keep);
+            assert!(behind > Fx::from_int(3), "{behind:?}");
+        }
+        // And there it has a place in the last row.
+        until(&mut w, 1_000, |w| {
+            units_are_idle(w, &[last, packs[0], packs[1]])
+        });
+        for pack in packs {
+            assert!(away(&w, last, keep) > away(&w, pack, keep));
+        }
+    }
+
+    fn units_are_idle(w: &World, units: &[UnitId]) -> bool {
+        units.iter().all(|&unit| w.unit_is_idle(unit))
+    }
+
     /// Two packs that are to tear something down, one 45 m behind the other.
     fn one_after_the_other() -> (World, [UnitId; 2], StructureId) {
         let mut w = with_a_ram();

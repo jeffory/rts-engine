@@ -98,6 +98,12 @@ impl CoverMap {
         terrain.height_cm(x, z)
     }
 
+    /// The same before anybody dug there, or a shell came down.
+    pub fn undug_cm(&self, terrain: &Terrain, pos: Vec2) -> i32 {
+        let (x, z) = self.cell(pos);
+        terrain.original_cm(x, z)
+    }
+
     /// How high above its feet a soldier has its eyes, and its rifle. Behind
     /// cover it climbs up just far enough to look over.
     pub fn lookout_cm(&self, pos: Vec2, standing_cm: i32) -> i32 {

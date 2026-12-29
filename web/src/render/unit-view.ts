@@ -61,6 +61,8 @@ interface Look extends Paint {
   tracks?: Tracks;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
+  /** Stays as high over trenches and sandbags as beside them. */
+  hovers?: boolean;
 }
 
 const JOINTED = {
@@ -249,7 +251,7 @@ const LOOKS: Record<string, Look> = {
     2,
     { length: 4.8, apart: 2.4 },
   ),
-  gun_drone: blocks("gun_drone", 3),
+  gun_drone: { ...blocks("gun_drone", 3), hovers: true },
 };
 /** Those who get ready for an enemy, and from how many metres on. */
 const READIES: Readonly<Record<string, number>> = {
@@ -600,7 +602,7 @@ export class UnitView {
       const aim = frame.aim[i] ?? heading;
       const look = this.#lookOf(ownKindIn(packed), weaponIn(state));
       const over = ground.heightAt(x, z);
-      const height = indoor?.y ?? over;
+      const height = indoor?.y ?? (look.hovers ? ground.bridged(x, z) : over);
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const stay = WRECKS.has(look.body)

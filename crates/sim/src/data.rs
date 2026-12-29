@@ -177,7 +177,7 @@ struct UnitDef {
     #[serde(default)]
     answers_fire: Option<AnswersDef>,
     /// How far ahead of the others it walks when they are sent somewhere
-    /// together.
+    /// together. Less than nothing for whoever stays behind them.
     #[serde(default)]
     leads_cm: i32,
     /// Of one member.
@@ -462,8 +462,8 @@ impl GameData {
             if !(0..=10_000).contains(&def.goes_on_cm) {
                 return Err(format!("unit data: {name}: goes_on_cm must be 0 to 10000"));
             }
-            if !(0..=3_000).contains(&def.leads_cm) {
-                return Err(format!("unit data: {name}: leads_cm must be 0 to 3000"));
+            if !(-3_000..=3_000).contains(&def.leads_cm) {
+                return Err(format!("unit data: {name}: leads_cm must be -3000 to 3000"));
             }
             if positive.iter().any(|&v| v <= 0) || def.speed_cm_s > fastest * 6 / 5 {
                 return Err(format!(
@@ -519,6 +519,8 @@ impl GameData {
                     "unit data: {name}: armour must be 0 to 1000, and side_armour and back_armour between a quarter of it and all of it"
                 )
             })?;
+            let hovers = classes[movement].def.hovers.0;
+            let armour = if hovers { armour.aloft() } else { armour };
             if !(0..=def.speed_cm_s).contains(&def.reverse_cm_s)
                 || def.reverse_cm_s > 0 && !def.steers
             {
@@ -603,7 +605,7 @@ impl GameData {
                 assaults: Unhashed(assaults),
                 closes_in: Unhashed(closes_in),
                 finds_mines: Unhashed(Fx::from_cm(def.finds_mines_cm)),
-                sets_off_mines: Unhashed(def.sets_off_mines),
+                sets_off_mines: Unhashed(def.sets_off_mines && !hovers),
                 repairs: Unhashed(def.repairs_s),
                 takes_points: Unhashed(def.takes_points),
                 falls_back: Unhashed(def.falls_back),
@@ -882,7 +884,8 @@ mod tests {
         let data = leads(900).unwrap();
         assert_eq!(data.unit(0).leads.0, Fx::from_int(9));
         assert_eq!(state_hash(without.unit(0)), state_hash(data.unit(0)));
-        for bad in [-1, 3_001] {
+        assert_eq!(leads(-900).unwrap().unit(0).leads.0, Fx::from_int(-9));
+        for bad in [-3_001, 3_001] {
             assert!(leads(bad).unwrap_err().contains("leads_cm"), "{bad}");
         }
     }
@@ -978,6 +981,13 @@ mod tests {
         assert_eq!(of(""), (Fx::ZERO, true));
         let other = of(r#","finds_mines_cm":900,"sets_off_mines":false"#);
         assert_eq!(other, (Fx::from_int(9), false));
+    }
+
+    #[test]
+    fn whoever_hovers_sets_off_no_mines() {
+        let data = GameData::from_json(&crate::testing::battle::with_drones()).unwrap();
+        let of = |name: &str| data.unit(data.find_unit(name).unwrap());
+        assert!(!of("drones").sets_off_mines.0 && of("tank").sets_off_mines.0);
     }
 
     #[test]

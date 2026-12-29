@@ -449,6 +449,14 @@
   --off: 0.7rem;
   position: relative;
 }
+/* With nothing to choose from it is a heading. */
+.build-menu .build-groups:has(> .next[hidden]) {
+  justify-content: center;
+}
+/* A short row has room for its arrows too. */
+.build-menu .build-row:has(.to-build:not([hidden]) > .arrow:not([hidden])) .to-build {
+  min-width: calc(2.2 * var(--sign));
+}
 .arrow {
   position: absolute;
   right: calc(50% + 0.5 * var(--sign) + var(--off));
@@ -471,9 +479,9 @@
 /* Past a building in between: up, over that and down onto this one */
 .arrow.over {
   right: 50%;
-  top: 0.1rem;
+  top: -0.35rem;
   width: calc((var(--back) - 0.5) * 100%);
-  height: calc(0.3rem + 0.5 * var(--sign));
+  height: calc(0.75rem + 0.5 * var(--sign));
   border: solid currentColor;
   border-width: 2px 0 0 2px;
   background: none;
@@ -539,6 +547,12 @@
     gap: 1.1rem;
   }
 }
+/* Beside five of them there is no room for the word. */
+@media (max-width: 1500px) {
+  #quarters .build-group:nth-child(5) ~ .next {
+    display: none;
+  }
+}
 /* The picture gives way, so that no tab is below the map. */
 @media (max-width: 1150px) {
   #quarters .stand {
@@ -563,6 +577,10 @@
     gap: 0.8rem;
   }
   #quarters .next {
+    display: none;
+  }
+  /* Five of them need the room of the picture too. */
+  #quarters:has(.build-group:nth-child(5)) .stand {
     display: none;
   }
 }

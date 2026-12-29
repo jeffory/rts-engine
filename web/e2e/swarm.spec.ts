@@ -67,8 +67,9 @@ test("a brood carrier turns into a nest where the player clicks", async ({ page 
   await select(page, [carrier]);
   const before = await supplies(page);
   await page.keyboard.press("b");
-  // There is only one thing to build, so there is no row to choose from.
-  await expect(page.getByRole("region", { name: "What to build" })).toBeHidden();
+  // The place for a nest is looked for at once. The row is there for the larder.
+  const row = page.getByRole("region", { name: "What to build" });
+  await expect(row.locator('.to-build[aria-pressed="true"] .name')).toHaveText("Nest");
   const hive = await placeOf(page, 128, 226);
   await page.mouse.move(hive.x, hive.y);
   await expect(page.locator("#work")).toHaveText("It does not fit here");

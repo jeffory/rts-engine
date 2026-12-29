@@ -110,10 +110,12 @@ impl World {
     }
 
     /// How much of a blow is more than somebody can take even if they are well,
-    /// in percent. Walls that it breaks take all of it.
+    /// in percent. Walls that it breaks take all of it, and so do those around if it is
+    /// for them as well.
     fn wasted_on(&self, me: &Entity, weapon: &Weapon, them: &Entity) -> i32 {
         let health = self.data.unit(self.kind_of(them)).health;
-        if weapon.damage <= health || self.breaks_in(weapon, me, them).is_some() {
+        let is_shared = weapon.blast.is_some() || self.breaks_in(weapon, me, them).is_some();
+        if weapon.damage <= health || is_shared {
             return 0;
         }
         (weapon.damage - health) * 100 / weapon.damage
@@ -333,6 +335,189 @@ mod tests {
         });
         until(&mut w, 400, |w| w.structures().is_empty());
         assert!(alive(&w, inside) > 0, "the walls went before the people");
+    }
+
+    #[test]
+    fn blades_do_not_reach_those_who_hover_and_nobody_runs_at_them() {
+        let mut w = aloft();
+        let beasts = spawn(&mut w, 1, "beasts", [6_000, 6_000]);
+        let drones = spawn(&mut w, 0, "drones", [6_000, 6_400]);
+        // They have to turn first, and somebody falls before they are off.
+        let stay = |e: &Entity| (e.pos - Vec2::from_cm([6_000, 6_000])).length();
+        for _ in 0..100 {
+            w.step();
+            let mut pack = w.entities().iter().filter(|e| e.unit == beasts);
+            assert!(pack.all(|e| e.target.is_none() && stay(e) < Fx::from_int(6)));
+        }
+        assert_eq!(alive(&w, drones), 3);
+        // On their way they leave them alone as well, and get where they were sent.
+        let mut w = aloft();
+        let beasts = spawn(&mut w, 1, "beasts", [6_000, 2_000]);
+        spawn(&mut w, 0, "drones", [6_300, 5_000]);
+        go(&mut w, 1, beasts, [6_000, 10_000], true);
+        until(&mut w, 260, |w| w.unit_is_idle(beasts));
+    }
+
+    #[test]
+    fn shells_burst_below_those_who_hover_and_nobody_lobs_any_at_them() {
+        let mut w = aloft();
+        spawn(&mut w, 0, "mortars", [6_000, 2_000]);
+        let drones = spawn(&mut w, 1, "drones", [6_000, 8_000]);
+        let launched = |w: &World| {
+            let mut events = w.events().iter();
+            events.any(|e| matches!(e, crate::world::Event::Launch { .. }))
+        };
+        for _ in 0..200 {
+            w.step();
+            assert!(!launched(&w));
+        }
+        // Some fall on people right below them.
+        let squad = spawn(&mut w, 1, "moles", [6_000, 8_000]);
+        until(&mut w, 600, |w| alive(w, squad) == 0);
+        let whole = w.data.unit(w.data.find_unit("drones").unwrap()).health;
+        let mut left = w.entities().iter().filter(|e| e.unit == drones);
+        assert!(left.all(|e| e.health == whole));
+        assert_eq!(alive(&w, drones), 3);
+    }
+
+    /// How many of four people in front of a hammer are left after the first blow, and
+    /// after some more. A truck of its own side stands right beside them.
+    fn hammered(ground: Terrain) -> [usize; 2] {
+        let data = GameData::from_json(&with_drones()).unwrap();
+        let mut w = World::new(data, ground, 1);
+        spawn(&mut w, 0, "stomper", [6_000, 5_300]);
+        let truck = spawn(&mut w, 0, "truck", [6_000, 6_250]);
+        let people = [5_900, 6_100].map(|x| spawn(&mut w, 1, "moles", [x, 6_000]));
+        let health = |w: &World| {
+            w.entities()
+                .iter()
+                .find(|e| e.unit == truck)
+                .unwrap()
+                .health
+        };
+        let whole = health(&w);
+        let left = |w: &World| people.iter().map(|&unit| alive(w, unit)).sum();
+        let struck = |w: &World| {
+            let mut events = w.events().iter();
+            events.any(|e| matches!(e, crate::world::Event::Blast { .. }))
+        };
+        until(&mut w, 150, struck);
+        let first = left(&w);
+        run(&mut w, 150);
+        assert_eq!(health(&w), whole, "it spares its own side");
+        [first, left(&w)]
+    }
+
+    #[test]
+    fn whoever_hovers_is_as_high_above_a_trench_as_beside_it() {
+        let mut w = aloft();
+        spawn(&mut w, 0, "drones", [6_000, 6_000]);
+        let [_, z] = w.entities[0].pos.to_cm();
+        w.terrain.dig_trench(&[[4_000, z], [8_000, z]]);
+        w.step();
+        let below = |e: &&Entity| w.cover.ground_cm(&w.terrain, e.pos) < -100;
+        let over: Vec<&Entity> = w.entities.iter().filter(below).collect();
+        assert!(!over.is_empty());
+        assert!(over.iter().all(|e| w.eyes(e).1 == 300));
+    }
+
+    #[test]
+    fn a_hammer_hits_everybody_around_the_spot() {
+        let [first, later] = hammered(Terrain::flat(128));
+        assert!(first < 3 && later == 0, "{first} {later}");
+    }
+
+    #[test]
+    fn a_hammer_reaches_into_a_trench_from_its_edge() {
+        let mut ground = Terrain::flat(128);
+        ground.dig_trench(&[[4_000, 6_000], [8_000, 6_000]]);
+        let [first, later] = hammered(ground);
+        assert!(first < 3 && later == 0, "{first} {later}");
+    }
+
+    #[test]
+    fn nobody_in_a_trench_ducks_from_a_hammer_that_hits_its_rim() {
+        let mut w = World::new(
+            GameData::from_json(&with_drones()).unwrap(),
+            Terrain::flat(128),
+            1,
+        );
+        w.terrain.dig_trench(&[[4_000, 6_000], [8_000, 6_000]]);
+        spawn(&mut w, 1, "squad", [6_000, 6_000]);
+        let stomper = usize::from(spawn(&mut w, 0, "stomper", [6_000, 5_300]).0);
+        run(&mut w, 60);
+        let below = |e: &&Entity| w.cover.ground_cm(&w.terrain, e.pos) < -100;
+        let someone = w.entities.iter().find(below).unwrap().pos;
+        let rim = someone + Vec2::from_cm([0, -250]);
+        assert!(w.cover.ground_cm(&w.terrain, rim) >= 0);
+        let weapon = w.data.weapons().iter().position(|one| one.name == "mallet");
+        let weapon = weapon.unwrap() as crate::weapon::WeaponId;
+        let shipped = w.data.weapon(weapon).blast.unwrap();
+        let hurt = |w: &mut World, cover_percent: i32| {
+            let blast = crate::weapon::Blast {
+                cover_percent,
+                ..shipped
+            };
+            let mut harm = crate::world::combat::Harm::default();
+            w.go_off(weapon, blast, Some(stomper), rim, rim, &mut harm);
+            harm.wounds
+                .iter()
+                .map(|&(_, health, _)| health)
+                .sum::<i32>()
+        };
+        let [bare, ducked] = [shipped.cover_percent, 100].map(|percent| hurt(&mut w, percent));
+        assert!(bare > 0 && ducked < bare / 2, "{bare} {ducked}");
+    }
+
+    #[test]
+    fn a_hammer_breaks_the_walls_before_it_hits_those_inside() {
+        let strong = with_drones().replacen(
+            r#""damage": 150, "penetration": 40"#,
+            r#""damage": 150, "penetration": 60"#,
+            1,
+        );
+        let mut w = World::new(GameData::from_json(&strong).unwrap(), Terrain::flat(128), 1);
+        let id = hut(&mut w, [6_000, 6_000]);
+        let inside = spawn(&mut w, 0, "squad", [6_000, 6_500]);
+        assert!(enter(&mut w, 0, inside, id));
+        until(&mut w, 100, |w| w.is_all_inside(0, id));
+        let stomper = spawn(&mut w, 1, "stomper", [6_000, 8_000]);
+        attack(&mut w, 1, stomper, inside);
+        until(&mut w, 600, |w| {
+            w.structures()[0].health < Fx::from_int(200)
+        });
+        assert_eq!(alive(&w, inside), 4);
+        until(&mut w, 600, |w| w.structures().is_empty());
+    }
+
+    #[test]
+    fn a_slinger_throws_over_its_own_and_over_sandbags_and_does_not_run_at_anybody() {
+        let data = GameData::from_json(crate::testing::SHIPPED).unwrap();
+        let mut w = World::new(data, Terrain::flat(128), 1);
+        // As high as sandbags, a few metres in front of the soldiers.
+        for x in 50..70 {
+            w.terrain.build_wall(x, 73, 100);
+        }
+        let slinger = spawn(&mut w, 1, "slinger", [6_000, 3_000]);
+        let from = w.entities[0].pos;
+        spawn(&mut w, 1, "carver_pack", [6_000, 3_800]);
+        let squad = spawn(&mut w, 0, "machine_gun_squad", [6_000, 8_000]);
+        let threw = |w: &World| {
+            let mut events = w.events().iter();
+            events.any(|e| match e {
+                crate::world::Event::Shot { by, .. } => {
+                    let by = w.entities.iter().find(|e| e.id == *by);
+                    by.is_some_and(|e| e.unit == slinger)
+                }
+                _ => false,
+            })
+        };
+        w.step();
+        assert_eq!(alive(&w, squad), 3);
+        until(&mut w, 100, threw);
+        run(&mut w, 200);
+        let at = w.entities.iter().find(|e| e.unit == slinger).unwrap().pos;
+        assert!((at - from).length() < Fx::from_int(3), "{at:?}");
     }
 
     #[test]

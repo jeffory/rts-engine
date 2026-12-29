@@ -83,15 +83,17 @@ pub struct PlanDef {
     levels: BTreeMap<String, ChangesDef>,
 }
 
-/// The numbers of a plan that are others against a side or on a level.
+/// What of a plan is different against a side or on a level.
 #[derive(Clone, Default, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChangesDef {
     /// Against a side, instead of the usual level of that name.
     #[serde(default)]
     levels: BTreeMap<String, ChangesDef>,
-    /// All that it wants then, and not only what is different.
+    /// All that it wants then, and not only what is different. So it is with what it
+    /// builds.
     wants: Option<BTreeMap<String, u32>>,
+    builds: Option<Vec<String>>,
     calls_m: Option<i32>,
     settles_s: Option<u32>,
     hurries_at: Option<usize>,
@@ -161,8 +163,6 @@ impl Default for PlanDef {
 
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
-    pub builds: Vec<StructureKindId>,
-    pub answers: Vec<Answer>,
     pub numbers: PlanDef,
     variants: Vec<Variant>,
 }
@@ -174,6 +174,8 @@ pub struct Variant {
     level: Option<String>,
     pub numbers: PlanDef,
     pub wants: Vec<(UnitKindId, u32)>,
+    pub builds: Vec<StructureKindId>,
+    pub answers: Vec<Answer>,
 }
 
 impl Plan {
@@ -211,10 +213,17 @@ fn find_wanted(units: &[UnitKind], name: &str, share: u32) -> Result<(UnitKindId
     at.ok_or_else(|| format!("no unit called {name}, or it is not wanted"))
 }
 
+fn find_structure(structures: &[StructureKind], name: &str) -> Result<StructureKindId, String> {
+    let at = structures.iter().position(|s| s.name == name);
+    let at = at.map(|at| at as StructureKindId);
+    at.ok_or_else(|| format!("no structure called {name}"))
+}
+
 impl PlanDef {
     fn with(&self, changes: &ChangesDef) -> PlanDef {
         PlanDef {
             wants: changes.wants.clone().unwrap_or_else(|| self.wants.clone()),
+            builds: (changes.builds.clone()).unwrap_or_else(|| self.builds.clone()),
             calls_m: changes.calls_m.unwrap_or(self.calls_m),
             settles_s: changes.settles_s.unwrap_or(self.settles_s),
             hurries_at: changes.hurries_at.unwrap_or(self.hurries_at),
@@ -234,7 +243,11 @@ impl PlanDef {
         }
     }
 
-    fn variants(&self, units: &[UnitKind]) -> Result<Vec<Variant>, String> {
+    fn variants(
+        &self,
+        units: &[UnitKind],
+        structures: &[StructureKind],
+    ) -> Result<Vec<Variant>, String> {
         let rivals = self
             .against
             .iter()
@@ -259,6 +272,8 @@ impl PlanDef {
                     against: side.cloned(),
                     level,
                     wants: wants.collect::<Result<_, _>>()?,
+                    builds: numbers.find_builds(structures)?,
+                    answers: numbers.find_answers(units, structures)?,
                     numbers,
                 });
             }
@@ -266,19 +281,24 @@ impl PlanDef {
         Ok(all)
     }
 
-    pub fn find(self, units: &[UnitKind], structures: &[StructureKind]) -> Result<Plan, String> {
-        let find_structure = |name: &String| {
-            let at = structures.iter().position(|s| s.name == *name);
-            let at = at.map(|at| at as StructureKindId);
-            at.ok_or_else(|| format!("no structure called {name}"))
-        };
-        let builds = self.builds.iter().map(find_structure);
+    fn find_builds(&self, structures: &[StructureKind]) -> Result<Vec<StructureKindId>, String> {
+        let builds = self.builds.iter();
+        builds
+            .map(|name| find_structure(structures, name))
+            .collect()
+    }
+
+    fn find_answers(
+        &self,
+        units: &[UnitKind],
+        structures: &[StructureKind],
+    ) -> Result<Vec<Answer>, String> {
         let answers = self.answers.iter().map(|answer| {
             let (mut to_units, mut to_structures) = (Vec::new(), Vec::new());
             for name in &answer.to {
                 match units.iter().position(|u| u.name == *name) {
                     Some(at) => to_units.push(at as UnitKindId),
-                    None => to_structures.push(find_structure(name)?),
+                    None => to_structures.push(find_structure(structures, name)?),
                 }
             }
             Ok::<_, String>(Answer {
@@ -288,10 +308,12 @@ impl PlanDef {
                 after_s: answer.after_s,
             })
         });
+        answers.collect()
+    }
+
+    pub fn find(self, units: &[UnitKind], structures: &[StructureKind]) -> Result<Plan, String> {
         Ok(Plan {
-            builds: builds.collect::<Result<_, _>>()?,
-            answers: answers.collect::<Result<_, _>>()?,
-            variants: self.variants(units)?,
+            variants: self.variants(units, structures)?,
             numbers: self,
         })
     }

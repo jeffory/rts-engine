@@ -39,6 +39,7 @@ export class BuildMenu {
   readonly #next = make("span", "next", hint("kind"), " the next");
   #battle: BattleInfo | undefined;
   #groups: readonly Group[] = [];
+  #digs = false;
   #shown: Group | undefined;
   #active = false;
   /** The kind that a place is being looked for, now and when it was last drawn. */
@@ -85,15 +86,20 @@ export class BuildMenu {
     this.#update();
   }
 
-  /** Call once per frame, with what there is in this battle, and how it stands in a match. */
-  frame(battle: BattleInfo | undefined, stand?: Stand): void {
+  /**
+   * Call once per frame, with what there is in this battle, whether somebody selected
+   * digs, and how it stands in a match.
+   */
+  frame(battle: BattleInfo | undefined, digs: boolean, stand?: Stand): void {
     if (stand !== this.#stand || battle !== this.#battle) this.#showPrices(battle, stand);
-    if (battle === this.#battle && this.#placed() === this.#drawn) return;
-    if (battle !== this.#battle) {
-      this.#battle = battle;
+    const changed = battle !== this.#battle || digs !== this.#digs;
+    if (!changed && this.#placed() === this.#drawn) return;
+    if (changed) {
+      [this.#battle, this.#digs] = [battle, digs];
       const ours = battle?.skirmish?.sides.find(({ computer }) => !computer);
-      this.#groups = battle ? offered(battle, ours) : [];
-      this.#shown = this.#groups[0];
+      const before = this.#shown?.name;
+      this.#groups = battle ? offered(battle, digs, ours) : [];
+      this.#shown = this.#groups.find(({ name }) => name === before) ?? this.#groups[0];
       const following = followers(this.#groups, battle?.structures ?? [], ours);
       for (const [kind, arrow] of this.#arrows) {
         const back = following.get(kind) ?? 0;

@@ -206,7 +206,7 @@ impl Weapon {
                     && (0..=1_500).contains(&b.crater_radius_cm)
                     && (0..=250).contains(&b.crater_depth_cm)
             })
-            && !(def.melee && (def.blast.is_some() || def.lob.is_some()))
+            && !(def.melee && def.lob.is_some())
             && !(def.at_places && def.blast.is_none())
             && def.lob.as_ref().is_none_or(|l| {
                 (100..=20_000).contains(&l.shell_cm_s) && (0..=2_000).contains(&l.scatter_cm)

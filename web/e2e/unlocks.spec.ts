@@ -80,6 +80,13 @@ for (const { match, file, before, building, unit, prey } of SIDES) {
   });
 }
 
+/** What there is for each of them. Only engineers lay sandbags, wire and mines. */
+const GROUPS = {
+  engineer_squad: ["Army", "Defence"],
+  brood_carrier: ["Brood"],
+  rigger_team: ["Mine"],
+};
+
 for (const { match, file, before, builder } of SIDES) {
   test(`the row for a ${builder} shows what opens what, at any size`, async ({ page }, info) => {
     await withMore(page, file, [], [{ player: 0, kind: before[0], at: [96, 232] }], { led: false });
@@ -88,6 +95,10 @@ for (const { match, file, before, builder } of SIDES) {
     await select(page, await units(page, builder));
     await page.keyboard.press("b");
     await expect(row(page)).toBeVisible();
+    await expect(row(page).locator(".build-group:visible")).toHaveText(GROUPS[builder]);
+    await expect(row(page).getByText("the next")).toBeVisible({
+      visible: GROUPS[builder].length > 1,
+    });
     for (const [width, height] of [
       [1600, 900],
       [1366, 768],

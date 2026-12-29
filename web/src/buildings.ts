@@ -53,13 +53,23 @@ export const GROUPS: readonly Group[] = [
   ),
 ];
 
+/** Where a kind stands among all of them, so that other lists can have the same order. */
+export function placeInRow(kind: string | undefined): number {
+  const all = GROUPS.flatMap(({ choices }) => choices);
+  const at = all.findIndex((choice) => choice.kind === kind);
+  return at < 0 ? all.length : at;
+}
+
 type Offer = Pick<BattleInfo, "may_lay"> & {
   structures: readonly Pick<StructureKind, "name" | "may_build" | "only_in_matches" | "grows">[];
 };
 type Side = { builds: readonly { structure: number }[] };
 
-/** The groups with what can be built in this battle, without those that have nothing. */
-export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
+/**
+ * The groups with what can be built in this battle, without those that have nothing.
+ * `digs` is whether some of the builders do: nobody else lays anything along a line.
+ */
+export function offered({ structures, may_lay }: Offer, digs: boolean, side?: Side): Group[] {
   // In a match it is the side that says what it can build.
   const built = structures
     .filter(({ may_build, only_in_matches, grows }, at) => {
@@ -69,7 +79,7 @@ export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
       return may_build && allows;
     })
     .map(({ name }) => name);
-  const allowed = new Set([...built, ...may_lay]);
+  const allowed = new Set([...built, ...(digs ? may_lay : [])]);
   return GROUPS.map(({ name, choices }) => ({
     name,
     choices: choices.filter(({ kind }) => allowed.has(kind)),
@@ -109,7 +119,7 @@ export interface AtOnce {
 /**
  * The only building that a side puts up, or the first in the row if all of them
  * grow: those come out all the time, and one key has to do for the usual one.
- * The others can still be chosen then. `digs` is whether the builders can lay lines.
+ * The others can still be chosen then. `digs` is as for `offered`.
  */
 export function atOnce(battle: Offer, side: Side | undefined, digs: boolean): AtOnce | undefined {
   const { structures, may_lay } = battle;
@@ -120,7 +130,7 @@ export function atOnce(battle: Offer, side: Side | undefined, digs: boolean): At
   const [only] = built;
   if (only !== undefined && built.length === 1) return { structure: only, alone: true };
   if (!built.every((structure) => structures[structure]?.grows)) return undefined;
-  const first = offered({ structures, may_lay: [] }, side)[0]?.choices[0]?.kind;
+  const first = offered(battle, false, side)[0]?.choices[0]?.kind;
   const structure = structures.findIndex(({ name }) => name === first);
   return structure < 0 ? undefined : { structure, alone: false };
 }

@@ -46,6 +46,7 @@
     "climb_cost_cm": 0,
     "trench_speed_percent": 100,
     "clearance_m": 1,
-    "wire_speed_percent": 100
+    "wire_speed_percent": 100,
+    "hovers": true
   }
 }

@@ -1,7 +1,9 @@
 /** What the buildings of the player train, one by one and by their kind. */
 
+import { placeInRow } from "../buildings.ts";
+import type { StructureKind } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
-import { coursesOf, priceOf, type Stand, schoolOf } from "./stand.ts";
+import { coursesOf, type Stand, schoolOf } from "./stand.ts";
 
 /** How it stands with the queue of one building. Times are in seconds. */
 export interface Yard {
@@ -42,19 +44,20 @@ export interface School {
 
 /**
  * Of the kinds that train somebody, as far as the player has any. The main one is first,
- * and the others come from the cheapest to the dearest, as in the row of buildings to put up.
+ * and the others come as in the row of buildings to put up.
  */
 export function schoolsOf(
   stand: Stand,
   all: readonly Building[],
   player: number,
+  { structures }: { structures: readonly Pick<StructureKind, "name">[] },
 ): readonly School[] {
   const { trains, main } = stand.ours;
   const kinds = trains.map(({ structure }) => structure);
-  // Nobody pays for the main one.
-  const price = (kind: number) => (kind === main ? -1 : (priceOf(stand, kind) ?? 0));
+  // Nobody puts up the main one.
+  const place = (kind: number) => (kind === main ? -1 : placeInRow(structures[kind]?.name));
   return kinds
-    .toSorted((a, b) => price(a) - price(b))
+    .toSorted((a, b) => place(a) - place(b))
     .flatMap((kind) => {
       const ours = all.filter((one) => one.owner === player && one.kind === kind);
       if (ours.length === 0) return [];

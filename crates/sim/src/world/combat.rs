@@ -280,7 +280,11 @@ impl World {
         } else {
             kind.eyes_cm
         };
-        (e.pos, land.cover.ground_cm(land.terrain, e.pos) + up)
+        let mut ground = land.cover.ground_cm(land.terrain, e.pos);
+        if self.data.classes()[usize::from(kind.movement)].def.hovers.0 {
+            ground = ground.max(land.cover.undug_cm(land.terrain, e.pos));
+        }
+        (e.pos, ground + up)
     }
 
     /// How much of the fire from a point is kept off someone, in percent.
@@ -939,6 +943,8 @@ impl World {
         harm: &mut Harm,
     ) {
         let weapon = self.data.weapon(id);
+        // Whoever swings a hammer sees who stands around the spot, unlike with a shell.
+        let spared = by.filter(|_| weapon.melee).map(|by| self.units[by].owner);
         let reach = blast.radius.max(weapon.suppression_radius);
         let mut rattled: Vec<(usize, i32)> = Vec::new();
         for (i, e) in self.entities.iter().enumerate() {
@@ -946,7 +952,7 @@ impl World {
             // A mine is under the edge of a vehicle and not under its middle.
             let edge = if by.is_none() { kind.radius } else { Fx::ZERO };
             let distance = ((e.pos - at).length() - edge).max(Fx::ZERO);
-            if distance > reach {
+            if distance > reach || spared.map(|owner| owner.0) == Some(self.owner(e)) {
                 continue;
             }
             let unit = usize::from(e.unit.0);
@@ -974,7 +980,7 @@ impl World {
         for s in &self.structures {
             let kind = self.data.structure(s.kind);
             let distance = s.site.distance(kind, at);
-            if distance <= blast.radius {
+            if distance <= blast.radius && spared != Some(s.owner) {
                 let left = left_of_blast(distance, blast.radius);
                 let damage = weapon.harm_to_walls(kind.armour);
                 harm.strike(s.id, damage * left / 100, by);

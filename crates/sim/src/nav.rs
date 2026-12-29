@@ -38,6 +38,10 @@ pub struct ClassDef {
     pub flattens_walls: Unhashed<bool>,
     /// How fast it still is in wire. 0 if it has to go round.
     pub wire_speed_percent: Unhashed<i32>,
+    /// It never touches the ground: no blade and no shell that is lobbed reaches it,
+    /// and no mine goes off below it.
+    #[serde(default)]
+    pub hovers: Unhashed<bool>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -179,7 +183,7 @@ impl NavGrid {
     pub fn fear(&mut self, reach: Fx, points: impl Iterator<Item = Vec2>) {
         let mut cells = BTreeSet::new();
         let reach = reach + Fx::from_cm(RESPECT_CM + 100 * self.def.clearance_m);
-        points.for_each(|at| {
+        points.filter(|_| !self.def.hovers.0).for_each(|at| {
             self.each_within(at, reach, |cell| {
                 cells.insert(cell);
             });
@@ -980,6 +984,7 @@ pub(crate) mod tests {
             clearance_m: 0,
             flattens_walls: Unhashed(false),
             wire_speed_percent: Unhashed(25),
+            hovers: Unhashed(false),
         }
     }
 
@@ -992,6 +997,7 @@ pub(crate) mod tests {
             clearance_m: 1,
             flattens_walls: Unhashed(false),
             wire_speed_percent: Unhashed(0),
+            hovers: Unhashed(false),
         }
     }
 
@@ -1004,6 +1010,7 @@ pub(crate) mod tests {
             clearance_m: 1,
             flattens_walls: Unhashed(true),
             wire_speed_percent: Unhashed(100),
+            hovers: Unhashed(false),
         }
     }
 

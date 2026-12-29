@@ -2543,6 +2543,44 @@ The main game is a match between two sides that each have a base (see "Many buil
 - **The computer's swarm decides otherwise once it has lost nests.** With fewer than two it orders no more breakers. In all five matches that were looked at more closely it was after such a loss.
 - **Open: two pairings are outside their limits, and were before this.** The stand-in with the guild wins 22% against the computer's swarm, where 45 to 70% is the aim. Careless Regulars win 78% against the easier swarm, and 45 to 70% is the aim there as well.
 
+### Buildings that open one more unit
+
+**Each side has one more building, and each of these trains one new unit.** The project owner chose what they are and what they are good for. The new building needs one that is there already, it trains nothing but its own unit, and whoever loses it keeps those units and gets no new ones.
+
+| Side | Building, and what it needs | Unit | Good against | Stopped by |
+| --- | --- | --- | --- | --- |
+| Regulars | Drone hangar, one motor pool | Gun drones, three to a flight | Mortars, packs, engineers | Rifles, machine guns, nests |
+| Swarm | Larder, two nests | Slinger, one large creature | Hands, machine guns, drones | Mortars, scout cars, tanks |
+| Guild | Crusher, one conversion yard | Walker, one large machine | Packs, squads in trenches | Launchers, tanks, breakers |
+
+**All of it is data and general rules.** No side, building or unit is named in the simulation. What is new there are two kinds of movement, two rules about who can be hit, and that a plan can build other things on a level. It is only part of a match. The defence, the lists of the sandbox and all scenarios without a match are as they were.
+
+**Whoever hovers cannot be reached from the ground** (`hovers` in `data/movement.json`). A drone flies over trenches, wire and mines, and none of these does anything to it. It takes no cover and never stands in a trench, but it sees into one. Buildings and rocks still stop it. Two kinds of weapons do nothing to it:
+
+- *Blades, drills and hammers.* Packs do not run at it, and go on to wherever they were sent. The swarm is not helpless, since slingers, nests and the hive shoot.
+- *Shells that come down,* from mortars and charge throwers, and grenades. They burst on the ground, three metres below. At first they did hit, and three squads of mortars beat three flights of drones for the same price, whom they are meant to fear. Nobody lobs anything at a drone any more, so a mortar squad has only its two rifles.
+
+**A hammer strikes a spot and harms everybody around it.** The game used to refuse a weapon for close quarters with a blast. The spot is where the one stands whom it strikes.
+
+- *Its own side is spared,* people and buildings. That goes by the player and not by the side. There are no alliances in the game, and two players who both have the guild are enemies.
+- *Nobody ducks from it.* In a trench it hits everybody around the spot, also from the rim, and sandbags do not help. That is what the walker is for.
+- *A bunker does protect,* until its walls have fallen. The blow harms the walls first.
+- *It does not reach a drone.*
+
+**The slinger stays behind the packs** (`leads_cm` in `data/units.json`, which makes the breaker walk ahead, can now be less than nothing). It throws straight, so cover helps against it, but it is tall enough to throw over sandbags and over its own packs. Without orders it does not run at whoever shoots, as packs do.
+
+**The new building stands instead of another one, and not beside it.** Nobody can pay for more than three buildings that train somebody at the same time. Whatever comes fourth is hardly ever built. So the hangar competes with the tank works, and the crusher with a second conversion yard. That is the choice that a player has.
+
+**The build menu forks where one building opens two.** The tank works and the drone hangar both need a motor pool. The hangar stands behind the tank works, and its arrow goes over them. The look that the owner chose stays as it is.
+
+**For a carrier the nest is chosen at once, as before,** so that B and a click still put one up. The key below the larder chooses that instead, and Tab is not needed. *Not taken:* to ask first, since nearly everything that a carrier turns into is a nest.
+
+**The menu only offers what those who are selected can lay.** Sandbags, wire and mines need somebody who digs. For riggers and carriers the whole group is left out, and with only one group there is no Tab either.
+
+**In small windows five buildings that train somebody need more room.** Below 1500 pixels the words "Tab the next" are left out beside five of them, and up to 1000 pixels the picture of the building as well. The sentence on the card of the breaker is shorter, because the line about gun drones had pushed the card over the word "Paused".
+
+**On "Easier" the computer builds none of them,** so that this level stays what it was. `builds` in a plan can be different on each level now. On the other two levels each side trains its own new unit, and answers those of the others: engineers and scout cars, breakers, drillers, haulers and hands.
+
 ### The computer in a match
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
@@ -2779,7 +2817,7 @@ The project owner chose it from a mock-up in the browser, which had three versio
 
 **The queue of a building is five places in its panel.** So it is always seen how many more fit in. The first one fills up while somebody is trained, and says when they are ready. With the mouse on a place there is a cross and the price that comes back, and a click takes out whoever stands there. It is the whole price, as before. The other versions in the mock-up were a row of portraits and a scale of time.
 
-**All kinds of buildings that train somebody stand in a row above,** with how many wait in all buildings of that kind, and a thin line for whoever is ready first. The main building is the first, and the others go from the cheapest to the dearest, as in the row for putting them up. A click or Tab goes there. So nobody has to go round the base to see where nobody is trained. It is the same row as the one for groups of buildings.
+**All kinds of buildings that train somebody stand in a row above,** with how many wait in all buildings of that kind, and a thin line for whoever is ready first. The main building is the first, and the others have the same order as in the row for putting them up. They used to go by price, which was the same until the drone hangar cost less than the motor pool that it needs. A click or Tab goes there. So nobody has to go round the base to see where nobody is trained. It is the same row as the one for groups of buildings.
 
 **Several buildings have one place each instead of a queue.** It shows whom that one trains and how many wait there, and a click chooses only this one. Six nests fit in one line.
 
@@ -3177,11 +3215,11 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **The card of the hauler is too modest, and that is left open.** It calls the hauler weak against all soldiers and scout cars, but two of them beat three squads of riflemen for the same price without a loss. Guns that hit more often (70% close by instead of 50%, and 30% far away instead of 20%) would make the card say "Strong", and no other word on any card would change. *Not taken:* whoever reads the cards then brings haulers against the Regulars. While those attacked with eleven units, that won 31 of 96 matches instead of 49 of the same 96. While they attacked with eight, it was 18 instead of 20 of 48, so this can be looked at again. *Not taken either,* as they gave nobody a reason to bring them: a drill that strikes half as often and twice as hard, and more armour at the back of the roadheader.
 
-**The guild has no trenches, bunkers or launchers.** Its riggers put up sandbags, wire and mines, and that is all. Digging would be one word in the data, but whoever digs in is like the Regulars again.
+**The guild has no trenches, bunkers or launchers, and lays nothing on the ground either.** This used to say that its riggers put up sandbags, wire and mines. They never could: whoever lays those has to be able to dig, and riggers cannot. The build menu offered them all the same, and now only does so if somebody who is selected can dig. Digging would be one word in the data, but whoever digs in is like the Regulars again. *Open:* whether riggers should get sandbags, wire and mines without trenches. That needs a rule of its own, and the project owner decides it.
 
 **Units and buildings say themselves that they belong to matches only** (`only_in_matches`). The sandbox and the cards used to leave out whoever is used up by building, which was right for the brood carrier and for nobody else.
 
-**What counts as quick is measured by one's own side.** A card says that somebody is good against something if they need at most twice as long as the quickest who shoots at it. With hands in the list, everybody else would have looked slow, on the cards of a match without any guild as well. The swarm has nobody who shoots, so it only has to keep up with the slowest of the other sides. All 90 entries that were there before are the same.
+**What counts as quick is measured by one's own side.** A card says that somebody is good against something if they need at most twice as long as the quickest who shoots at it. With hands in the list, everybody else would have looked slow, on the cards of a match without any guild as well. Whoever does not shoot only has to keep up with the slowest of the other sides' quickest. That was the rule for the swarm, which had nobody who shoots. Since the slinger, packs would have been measured by one large creature that throws every five seconds, and would have looked quick at everything. So whoever runs up has to keep up with the quicker one of two: the quickest who shoots on its own side, and the slowest of the other sides' quickest. No entry that was there before has changed.
 
 **The machines are put together from two sources** (`scripts/prepare-machine.sh`). The hulls come from Tripo, made after the pictures that the project owner chose. Whatever is round or straight is an exact shape: the drum with its picks, the tyres, the barrels, the tube, the boom and the tracks. The surfaces of those are cut from pictures of the same Tripo models, so both look alike. With 4,000 triangles, Tripo's own wheels were oval, its drum was a lump with shards, and both would have wobbled as soon as they turned. *Not taken:* more triangles, which made the rest better and the round parts hardly.
 

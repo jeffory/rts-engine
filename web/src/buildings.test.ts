@@ -58,12 +58,11 @@ describe("what engineers can put up", () => {
     // No side has the buildings of another one.
     const structures = built.map((name) => structure(name));
     const matches = Object.values(sides).map(({ builds }) =>
-      offered(
-        { structures, may_lay: [] },
-        { builds: Object.keys(builds).map((name) => ({ structure: built.indexOf(name) })) },
-      ),
+      offered({ structures, may_lay: [] }, false, {
+        builds: Object.keys(builds).map((name) => ({ structure: built.indexOf(name) })),
+      }),
     );
-    for (const groups of [offered({ structures, may_lay: laid }), ...matches]) {
+    for (const groups of [offered({ structures, may_lay: laid }, true), ...matches]) {
       const used = groups.flatMap(({ choices }) => choices.map(({ key }) => key));
       expect(used.length).toBeGreaterThan(1);
       expect(new Set([...used, ...taken]).size).toBe(used.length + taken.length);
@@ -76,20 +75,21 @@ describe("what engineers can put up", () => {
       may_lay: laid.filter((name) => names.includes(name)),
     });
     const bunker = { kind: "bunker", key: "KeyZ" };
-    expect(offered(only(["bunker"]))).toEqual([{ name: "Defence", choices: [bunker] }]);
-    const both = offered(only(["low_wall", "bunker"]));
+    expect(offered(only(["bunker"]), true)).toEqual([{ name: "Defence", choices: [bunker] }]);
+    const both = offered(only(["low_wall", "bunker"]), true);
     expect(both).toEqual([
       { name: "Defence", choices: [bunker, { kind: "low_wall", key: "KeyM" }] },
     ]);
     // What only a match has is in none of these.
     const matches = ["Mine", "Brood"];
-    expect(offered(only(kinds))).toEqual(GROUPS.filter(({ name }) => !matches.includes(name)));
-    expect(offered(only([]))).toEqual([]);
+    const usual = GROUPS.filter(({ name }) => !matches.includes(name));
+    expect(offered(only(kinds), true)).toEqual(usual);
+    expect(offered(only([]), true)).toEqual([]);
   });
 
   test("is only what the side builds in a match", () => {
     const structures = ["barracks", "shift_house"].map((name) => structure(name));
-    const only = offered({ structures, may_lay: [] }, { builds: [{ structure: 1 }] });
+    const only = offered({ structures, may_lay: [] }, false, { builds: [{ structure: 1 }] });
     expect(only.map(({ name }) => name)).toEqual(["Mine"]);
   });
 
@@ -113,13 +113,22 @@ describe("what engineers can put up", () => {
     const side = { builds: [{ structure: 0 }, { structure: 1 }] };
     const battle = { structures, may_lay: ["wire"] };
     expect(atOnce(battle, side, false)).toEqual({ structure: 1, alone: false });
-    const [row, ...others] = offered({ ...battle, may_lay: [] }, side);
+    const [row, ...others] = offered({ ...battle, may_lay: [] }, false, side);
     expect(row?.choices.map(({ kind }) => kind)).toEqual(["nest", "larder"]);
     expect(others).toEqual([]);
   });
 
   test("leaves out what the page cannot lay yet", () => {
-    expect(offered({ structures: [], may_lay: ["moat"] })).toEqual([]);
+    expect(offered({ structures: [], may_lay: ["moat"] }, true)).toEqual([]);
+  });
+
+  test("has no lines for builders who do not dig", () => {
+    const structures = ["nest", "larder"].map((name) => structure(name));
+    const side = { builds: [{ structure: 0 }, { structure: 1 }] };
+    const names = (digs: boolean) =>
+      offered({ structures, may_lay: laid }, digs, side).map(({ name }) => name);
+    expect(names(true)).toEqual(["Brood", "Defence"]);
+    expect(names(false)).toEqual(["Brood"]);
   });
 });
 
@@ -138,7 +147,7 @@ describe("a building that needs another one", () => {
     ],
   };
   const follow = (side: Parameters<typeof followers>[2]) =>
-    [...followers(offered({ structures, may_lay: [] }, side), structures, side)].toSorted();
+    [...followers(offered({ structures, may_lay: [] }, false, side), structures, side)].toSorted();
 
   test("follows it in the row, and those without needs follow nobody", () => {
     expect(follow(chain)).toEqual([
@@ -181,7 +190,7 @@ describe("a building that needs another one", () => {
         })),
       };
       const waits = side.builds.filter(({ needs }) => needs.length > 0);
-      const found = followers(offered({ structures: all, may_lay: [] }, side), all, side);
+      const found = followers(offered({ structures: all, may_lay: [] }, false, side), all, side);
       expect(found.size, name).toBe(waits.length);
     }
   });

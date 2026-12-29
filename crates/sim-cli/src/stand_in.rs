@@ -20,15 +20,14 @@ use sim::structure::{Site, StructureId, StructureKindId};
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What it builds, as places in the list of kinds that train somebody, the
-/// cheapest first. The next one comes once all the others are busy and there is
-/// still enough left for it.
-const BUILDS: [usize; 5] = [0, 1, 0, 2, 0];
-/// The same for a side with no more than two such kinds. The dear one can wait, as
-/// all that is dear comes from it.
-const BUILDS_OF_TWO: [usize; 5] = [0, 0, 1, 0, 1];
+/// What it builds, as places in `Look::schools`. The next one comes once all the
+/// others are busy and there is still enough left for it.
+const BUILDS: [usize; 6] = [0, 1, 0, 2, 0, 3];
+/// The same for a side with no more than three such kinds. The dear ones can wait, as
+/// all that is dear comes from them.
+const BUILDS_OF_THREE: [usize; 6] = [0, 0, 1, 2, 0, 1];
 /// To the right of the base and in front of it, in metres.
-const SITES: [[i32; 2]; 5] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8]];
+const SITES: [[i32; 2]; 6] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8], [0, 44]];
 /// The same for whatever has to be put up again before the next one can be.
 const SPARE: [[i32; 2]; 5] = [[48, 8], [-48, 28], [48, 28], [-66, 14], [66, 14]];
 /// So many go for the enemy's base together.
@@ -127,14 +126,24 @@ impl Look<'_> {
         them.iter().filter(|id| self.at.contains_key(id))
     }
 
-    /// What it can build to train somebody in, the cheapest first.
-    fn schools_by_price(&self) -> Vec<(StructureKindId, i32)> {
+    /// What it can build to train somebody in: first what needs nothing else, then what
+    /// needs only that, and so on, the cheapest first each time.
+    fn schools(&self) -> Vec<(StructureKindId, i32)> {
         let kinds = self.side.builds().iter().copied();
         let mut kinds: Vec<(StructureKindId, i32)> = kinds
             .filter(|&(kind, _)| !self.side.trained_in(kind).is_empty())
             .collect();
-        kinds.sort_by_key(|&(_, price)| price);
+        kinds.sort_by_key(|&(kind, price)| (self.needs_before(kind), price));
         kinds
+    }
+
+    /// How many others have to stand before this one, one after the other.
+    fn needs_before(&self, kind: StructureKindId) -> usize {
+        let needs = self.side.needs_of(Goal::Structure(kind)).iter();
+        needs
+            .map(|need| 1 + self.needs_before(need.kind))
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether everything stands that it needs to train these.
@@ -278,7 +287,7 @@ impl StandIn {
         } = look;
         let data = world.data();
         let mut purse = camp.supplies();
-        let kinds = look.schools_by_price();
+        let kinds = look.schools();
         self.resume(look, out);
 
         // Training, one kind after the other.
@@ -322,10 +331,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 2 {
+        let builds = if kinds.len() > 3 {
             BUILDS
         } else {
-            BUILDS_OF_TWO
+            BUILDS_OF_THREE
         };
         let listed = builds.get(self.built).and_then(|&n| kinds.get(n));
         let next = listed.and_then(|&(kind, _)| look.towards(kind, SITES[self.built]));
@@ -502,6 +511,10 @@ mod tests {
     /// The same, but I have another side than the scenario says.
     fn alone_as(scenario: &str, units: &str, mine: Option<&str>) -> Session {
         let data = crate::data_in("../../data").unwrap();
+        session(&data, scenario, units, mine)
+    }
+
+    fn session(data: &str, scenario: &str, units: &str, mine: Option<&str>) -> Session {
         let scenario = crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap();
         assert!(scenario.contains(NOBODY));
         let scenario = scenario.replacen(NOBODY, units, 1);
@@ -512,7 +525,7 @@ mod tests {
                 name.clone_into(&mut side.side);
             }
         }
-        Session::new(&GameData::from_json(&data).unwrap(), scenario, None).unwrap()
+        Session::new(&GameData::from_json(data).unwrap(), scenario, None).unwrap()
     }
 
     /// Nobody may order what still needs something else.
@@ -591,6 +604,31 @@ mod tests {
                 assert_eq!(built[0], lost, "{who} {side}");
                 assert!(built.contains(&next), "{who} {side}: {built:?}");
             }
+        }
+    }
+
+    #[test]
+    fn it_puts_up_each_kind_of_building_and_trains_there() {
+        for (scenario, side, building, unit) in [
+            ("match-swarm", "regulars", "drone_hangar", "gun_drone"),
+            ("match-swarm", "guild", "crusher", "walker"),
+            ("match-regulars", "swarm", "larder", "slinger"),
+        ] {
+            // With the usual income the fourth one hardly ever comes.
+            let data = crate::data_in("../../data").unwrap();
+            let rich = data.replace(r#""income": 80"#, r#""income": 400"#);
+            assert_ne!(rich, data);
+            let mut s = session(&rich, scenario, NOBODY, Some(side));
+            let mut person = StandIn::new(ME);
+            let trained = trained(&mut s, &mut person, 540);
+            let count = trained.iter().filter(|kind| *kind == unit).count();
+            assert!(
+                count > 0 && (count - 1) * COMPANY <= trained.len(),
+                "{trained:?}"
+            );
+            let built = built(s.world());
+            let new = built.iter().filter(|&&kind| kind == building).count();
+            assert_eq!(new, 1, "{built:?}");
         }
     }
 
@@ -885,8 +923,14 @@ mod tests {
         for (kind, builds) in [
             ("hand_squad", &["shift_house"][..]),
             ("roadheader", &["shift_house", "conversion_yard"]),
+            ("walker", &["shift_house", "conversion_yard", "crusher"]),
+            ("slinger", &["nest", "larder"]),
         ] {
-            let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
+            let mut s = if kind == "slinger" {
+                alone_with("match-regulars", &two_of("rifle_squad"))
+            } else {
+                alone_as("match-swarm", &two_of("carver_pack"), Some("guild"))
+            };
             let only = s.world().data().find_unit(kind).unwrap();
             let mut person = StandIn::only(ME, only);
             let trained = trained(&mut s, &mut person, 400);
@@ -905,7 +949,7 @@ mod tests {
         play(&mut s, &mut person, 240);
         let built = built(s.world());
         assert!(built.len() > 2, "{built:?}");
-        assert!(built.iter().all(|&kind| kind == "nest"), "{built:?}");
+        assert!(built[..2].iter().all(|&kind| kind == "nest"), "{built:?}");
         // They stand apart, near what it holds.
         let sites: Vec<Vec2> = (s.world().structures().iter())
             .filter(|b| b.owner == ME)

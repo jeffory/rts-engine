@@ -631,6 +631,27 @@ mod tests {
     }
 
     #[test]
+    fn whoever_hovers_goes_straight_over_mines_that_everybody_knows_of() {
+        let mut w = aloft();
+        w.lay_mines(THEM, &LINE);
+        w.find_all_mines(ME);
+        let drones = spawn(&mut w, 0, "drones", [6_250, 4_000]);
+        go(&mut w, 0, drones, [6_250, 8_000], false);
+        let (mut aside, mut ticks) = (Fx::ZERO, 0);
+        while !w.unit_is_idle(drones) || ticks == 0 {
+            w.step();
+            ticks += 1;
+            assert!(ticks < 200, "it takes too long");
+            for at in places(&w, drones) {
+                let way = at.x - Fx::from_cm(6_250);
+                aside = aside.max(way).max(-way);
+            }
+        }
+        assert!(aside < Fx::from_int(5), "{aside:?}");
+        assert_eq!((count(&w), members(&w, drones)), (10, 3));
+    }
+
+    #[test]
     fn nobody_is_locked_in_by_mines() {
         // From one edge of the map to the other, so that there is no way round.
         let (blasts, ticks) = cross("squad", true, [400, 12_400]);

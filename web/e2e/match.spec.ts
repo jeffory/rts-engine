@@ -235,6 +235,7 @@ test("buildings show their price, and one that is too expensive cannot be chosen
     "Barracks",
     "Motor pool",
     "Tank works",
+    "Drone hangar",
   ]);
   await expect(row.getByRole("button", { name: /Barracks/ })).toContainText("100");
   // It costs all that there is, and a little had to be paid already.
@@ -361,14 +362,14 @@ test("whoever goes on right after the click still gets the building", async ({ p
 
 /** The two sides with the most kinds of buildings, and one of each for the player. */
 const TOWNS = [
-  ["match-swarm", ["barracks", "motor_pool", "tank_works"]],
-  ["match-swarm:guild,swarm", ["shift_house", "conversion_yard"]],
+  ["match-swarm", ["barracks", "motor_pool", "tank_works", "drone_hangar"]],
+  ["match-swarm:guild,swarm", ["shift_house", "conversion_yard", "crusher"]],
 ] as const;
 for (const [match, kinds] of TOWNS) {
   test(`in a small window nothing of ${match} is cut off or below the minimap`, async ({
     page,
   }, info) => {
-    const places = [[96, 230] as const, [160, 230] as const, [192, 230] as const];
+    const places = [96, 160, 192, 64].map((x) => [x, 230] as const);
     const town = kinds.map((kind, i) => ({ player: 0, kind, at: places[i] ?? places[0] }));
     await withMore(page, "match-swarm", [], town as Parameters<typeof withMore>[3]);
     const problems = await openAt(page, match, 1);

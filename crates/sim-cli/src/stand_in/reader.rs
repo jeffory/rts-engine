@@ -4,7 +4,7 @@
 //! kind, which shows whether that alone is enough. The one that is called person has a
 //! fixed list instead, whoever it is up against.
 
-use super::{BUILDS, BUILDS_OF_TWO, COMPANY, Look, SITES, StandIn};
+use super::{BUILDS, BUILDS_OF_THREE, COMPANY, Look, SITES, StandIn};
 use sim::command::{Action, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::effect::Effect;
@@ -171,7 +171,7 @@ impl StandIn {
             side.trained_in(kind).iter().any(|c| c.unit == unit)
         };
         let builds_things = |unit: UnitKindId| data.unit(unit).can_build;
-        let kinds = look.schools_by_price();
+        let kinds = look.schools();
         let mut have = Counts::new();
         let queued = own.iter().flat_map(|&s| queue(s).iter().copied());
         for unit in mine.iter().map(|u| u.kind).chain(queued) {
@@ -252,10 +252,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 2 {
+        let builds = if kinds.len() > 3 {
             &BUILDS
         } else {
-            &BUILDS_OF_TWO
+            &BUILDS_OF_THREE
         };
         let useful = |kind| match self.taste {
             Taste::Only(unit) => trains(kind, unit),

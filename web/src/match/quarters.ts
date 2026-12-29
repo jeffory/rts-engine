@@ -181,7 +181,7 @@ export class Quarters {
       this.#rally,
       rally ? `New units go to ${whereTo(stand, rally)}` : "Right-click: where new units go",
     );
-    this.#tabs.update(schoolsOf(stand, this.#ours, this.#use.player), first.kind, info);
+    this.#tabs.update(schoolsOf(stand, this.#ours, this.#use.player, info), first.kind, info);
     const waiting = Math.min(...queues.map((one) => yardOf(stand, one).queue.length));
     this.#offers.update(
       stand.ledger.supplies,
@@ -300,8 +300,8 @@ export class Quarters {
    * The first kind if none is chosen. Returns false if there are none.
    */
   #next(by: 1 | -1): boolean {
-    const { stand } = this.#now ?? {};
-    const all = stand ? schoolsOf(stand, this.#ours, this.#use.player) : [];
+    const { stand, info } = this.#now ?? {};
+    const all = stand && info ? schoolsOf(stand, this.#ours, this.#use.player, info) : [];
     const kind = this.chosen[0]?.kind;
     const at = all.findIndex((school) => school.kind === kind);
     const next = all[at < 0 ? 0 : (at + by + all.length) % all.length];
