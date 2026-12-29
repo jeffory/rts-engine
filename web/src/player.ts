@@ -286,12 +286,13 @@ export class Player {
       sim,
       surface,
       PLAYER,
+      () => [...this.#acting(({ can_build }) => can_build)],
       (action) => {
-        this.#order(action([...this.#acting(({ can_build }) => can_build)]));
+        this.#order(action);
         // With Shift there may be another one, but only as long as somebody is left for it.
         if (--this.#settlers <= 0) this.structures.tool.stop();
       },
-      () => this.#refuse(this.structures.placed ?? ""),
+      (kind) => this.#refuse(kind),
       (kind) => this.#canHave(kind),
     );
     this.fire = new FireTool(surface, {

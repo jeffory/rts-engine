@@ -64,8 +64,15 @@ export function structureUnder<T extends Structure>(
   });
 }
 
+/** What was chosen when a place for it was clicked. */
+interface Building {
+  kind: string;
+  units: number[];
+  battle: number;
+}
+
 export class Structures {
-  readonly tool: BuildTool;
+  readonly tool: BuildTool<Building>;
   readonly #view: View;
   readonly #sim: SimClient;
   /** The name of the kind that the tool is about. */
@@ -82,8 +89,10 @@ export class Structures {
     sim: SimClient,
     surface: HTMLElement,
     player: number,
-    order: (action: (units: number[]) => Action) => void,
-    refused: () => void,
+    /** Those who would build now. */
+    builders: () => number[],
+    order: (action: Action) => void,
+    refused: (kind: string) => void,
     /** Whether one of these can be paid now. */
     affords: (kind: string) => boolean,
   ) {
@@ -96,18 +105,21 @@ export class Structures {
     this.tool = new BuildTool(surface, {
       groundAt: (x, y) => view.groundAt(x, y),
       ahead: () => (-view.rig.pose.heading * Math.PI) / 180,
-      preview: async ({ x, z, towards }) => {
+      chosen: () => ({ kind: this.#kind, units: builders(), battle: this.#battle }),
+      preview: async ({ kind }, { x, z, towards }) => {
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
-        const question = { site_preview: { player, kind: this.#kind, ...site } };
+        const question = { site_preview: { player, kind, ...site } };
         const answer = decodeSite(await sim.call("query", question));
-        return { ...answer, fits: answer.fits && affords(this.#kind) };
+        return { ...answer, fits: answer.fits && affords(kind) };
       },
-      build: ({ x, z, towards }, queue) => {
+      build: ({ kind, units, battle }, { x, z, towards }, queue) => {
+        if (battle !== this.#battle) return;
         const site = { at_cm: centimetres(x, z), towards_cm: centimetres(...towards) };
-        const kind = this.#kind;
-        order((units) => ({ build: { units, kind, ...site, queue } }));
+        order({ build: { units, kind, ...site, queue } });
       },
-      refused,
+      refused: ({ kind, battle }) => {
+        if (battle === this.#battle) refused(kind);
+      },
     });
   }
 

@@ -325,6 +325,40 @@ test("a building that needs another one opens once that is finished", async ({ p
   expect(problems).toEqual([]);
 });
 
+test("whoever goes on right after the click still gets the building", async ({ page }) => {
+  const problems = await openAt(page, "match-swarm", 1);
+  const [engineers = -1] = await units(page, "engineer_squad");
+  await page.evaluate((unit) => window.rts?.select([unit]), engineers);
+  await page.keyboard.press("b");
+  await page.keyboard.press("t");
+  const at = await placeOf(page, 104, 226);
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
+  await page.mouse.down();
+  // Faster than the simulation can say whether it fits: B again, and a bunker.
+  await page.evaluate(({ x, y }) => {
+    const where = { button: 0, pointerId: 1, clientX: x, clientY: y, bubbles: true };
+    document.elementFromPoint(x, y)?.dispatchEvent(new PointerEvent("pointerup", where));
+    for (const code of ["KeyB", "KeyZ"]) {
+      const key = { code, key: code.slice(3).toLowerCase(), bubbles: true };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", key));
+    }
+  }, at);
+  await page.mouse.up();
+  const given = async () => {
+    await step(page, 0.05);
+    const { commands } = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "{}") as {
+      commands: { player: number; action: object }[];
+    };
+    return commands.filter(({ player }) => player === 0).map(({ action }) => action);
+  };
+  await expect.poll(given).toMatchObject([{ build: { units: [engineers], kind: "barracks" } }]);
+  // And the bunker waits for its place.
+  const row = page.getByRole("region", { name: "What to build" });
+  await expect(row.getByRole("button", { name: /Bunker/ })).toHaveAttribute("aria-pressed", "true");
+  expect(problems).toEqual([]);
+});
+
 test("points say whose they are, and whoever takes one earns more", async ({ page }, info) => {
   const problems = await openAt(page, "match-swarm", 1);
   await page.evaluate(() => window.rts?.camera({ x: 74, z: 206, distance: 70, heading: 0 }));

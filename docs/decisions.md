@@ -2005,6 +2005,8 @@ Decided by the project owner on 27 December 2026. For the menu there was a mocku
 
 **The keys are rows of the keyboard:** 1 to 6 for Base, T to P for Army and Z to the full stop for Defence, as long as the row is shown. Comma and full stop have a small frame, because the words are too long beside each other on a small screen and the signs alone look like dust. They go by where a key is, so that nothing moves when a building is missing. W, A, S, D, Q and E still move the camera. Escape goes one step back at a time, from the place to the row and from there to the orders, because another building may fit where the first does not.
 
+**What was chosen when the place was clicked is what gets built there, and by whom.** The simulation is asked once more whether it fits, and meanwhile the player can go on: put the tool away, take the next building or select somebody else. Before, whoever clicked for barracks and at once pressed B and Z got a bunker in that place, and with B alone they got nothing. Firing at a place and throwing always worked like this. Until the answer is there, a second click in the same place does nothing.
+
 **The row looks at what is being placed whenever a key is pressed,** and not once per frame. Otherwise Escape, Escape and T in quick succession chose the barracks, and not the trench.
 
 **The battles are the same as before.** All data is part of the hash of a battle, so each new entry changes every hash. A comparison that left the data out gave the same battles in all 57 scenarios with 6 seeds each, except where `may_build` was added, and there it was the same without that line.

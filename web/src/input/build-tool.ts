@@ -20,24 +20,31 @@ export interface SiteAnswer {
   obstacle: Obstacle | undefined;
 }
 
-export interface BuildTarget {
+/** `Chosen` is what is built there, and whoever does it. */
+export interface BuildTarget<Chosen> {
   groundAt(x: number, y: number): { x: number; z: number } | undefined;
   /** The way the camera looks, in radians clockwise from north. */
   ahead(): number;
-  preview(site: SitePlan): Promise<SiteAnswer>;
-  build(site: SitePlan, queue: boolean): void;
+  /** What the player has chosen now. */
+  chosen(): Chosen;
+  preview(chosen: Chosen, site: SitePlan): Promise<SiteAnswer>;
+  build(chosen: Chosen, site: SitePlan, queue: boolean): void;
   /** It does not fit there. */
-  refused(): void;
+  refused(chosen: Chosen): void;
 }
 
 /** Closer to the middle than this, the mouse says nothing about a direction. */
 const TURNS_M = 1.5;
 
-export class BuildTool {
-  readonly #target: BuildTarget;
+export class BuildTool<Chosen> {
+  readonly #target: BuildTarget<Chosen>;
   readonly #view: HTMLElement;
   #active = false;
   #pressed = false;
+  /** Goes up whenever the tool is taken up or put away. */
+  #uses = 0;
+  /** The last place was clicked, and there is no answer about it yet. */
+  #placed = false;
   #site: SitePlan | undefined;
   #answer: SiteAnswer = { fits: false, floor: 0, obstacle: undefined };
   /** Whether the answer is about this site or an earlier one. */
@@ -45,13 +52,14 @@ export class BuildTool {
   #asking = false;
   #stale = false;
 
-  constructor(view: HTMLElement, target: BuildTarget) {
+  constructor(view: HTMLElement, target: BuildTarget<Chosen>) {
     this.#target = target;
     this.#view = view;
     // While in use, the tool has the left button to itself.
     const press = (event: PointerEvent) => {
       if (!this.#active || event.button !== 0) return;
       event.stopImmediatePropagation();
+      if (this.#placed) return;
       this.#hover(event);
       if (!this.#site) return;
       view.setPointerCapture(event.pointerId);
@@ -88,11 +96,14 @@ export class BuildTool {
 
   start(): void {
     this.#active = true;
+    this.#placed = false;
+    this.#uses++;
     this.#view.classList.add("planning");
   }
 
   stop(): void {
-    this.#active = this.#pressed = this.#answered = false;
+    this.#active = this.#pressed = this.#answered = this.#placed = false;
+    this.#uses++;
     this.#site = undefined;
     this.#view.classList.remove("planning");
   }
@@ -122,7 +133,7 @@ export class BuildTool {
     this.#asking = true;
     while (this.#stale && this.#site) {
       this.#stale = false;
-      this.#answer = await this.#target.preview(this.#site);
+      this.#answer = await this.#target.preview(this.#target.chosen(), this.#site);
       this.#answered = this.#active;
     }
     this.#asking = false;
@@ -133,14 +144,19 @@ export class BuildTool {
     this.#pressed = false;
     const site = this.#site;
     if (!site) return;
-    const { fits } = await this.#target.preview(site);
-    if (!this.#active) return;
+    // Before the answer is there, the player may have put the tool away, taken up
+    // another building or selected somebody else.
+    const [chosen, use] = [this.#target.chosen(), this.#uses];
+    this.#placed = !queue;
+    const { fits } = await this.#target.preview(chosen, site);
+    const still = use === this.#uses;
+    if (still) this.#placed = false;
     if (!fits) {
-      this.#target.refused();
+      this.#target.refused(chosen);
       return;
     }
-    this.#target.build(site, queue);
     // With Shift held, the next one can be placed right away.
-    if (!queue) this.stop();
+    if (still && !queue) this.stop();
+    this.#target.build(chosen, site, queue);
   }
 }
