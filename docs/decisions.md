@@ -2581,6 +2581,84 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 **On "Easier" the computer builds none of them,** so that this level stays what it was. `builds` in a plan can be different on each level now. On the other two levels each side trains its own new unit, and answers those of the others: engineers and scout cars, breakers, drillers, haulers and hands.
 
+**What the cards say about them,** worked out from the data as for all others:
+
+| | Strong against | Weak against | Useless against |
+| --- | --- | --- | --- |
+| Gun drones | carvers, brood carriers, riggers | hands, charge throwers, haulers, nests, and from the side breakers, slingers and drillers | walkers, roadheaders, hive, headquarters |
+| Slinger | soldiers, gun drones, scout cars, riggers, hands, charge throwers, haulers | drillers, walkers, roadheaders, bunkers (up close) | tanks, command post, headquarters |
+| Walker | soldiers, carvers, brood carriers, breakers, slingers | gun drones, scout cars, tanks (better from the side), bunkers, command post, hive, nests | |
+
+**In the open, for about the same price, most of that comes true.** 24 fights each, in which both sides attack. The numbers are the percentages of people that are left:
+
+| | Wins against | Loses against |
+| --- | --- | --- |
+| Gun drones | packs 100 to 0, mortars 99 to 0, charge throwers 100 to 0, machine guns 42 to 13, slingers 38 to 14 | riflemen 0 to 81, engineers 0 to 69, hands 0 to 100 |
+| Slinger | machine guns that are set up 90 to 4, scout cars 64 to 3 | mortars 0 to 41, hands 0 to 76, tanks 0 to 100 |
+| Walker | 5 packs 63 to 20, three against 16 packs 89 to 3, riflemen in a trench 100 to 0, slingers 100 to 0 | engineers 0 to 97, breakers 0 to 98 |
+
+- For the same price, hands take that trench as well, but only half of them are left.
+- A slinger does not clear a trench. The riflemen in it never reach it, but after two minutes 79% of them are still there, and 46% behind sandbags.
+- **Open: three things that the owner chose are not so.** Engineers stop drones instead of fearing them. Scout cars do not stop slingers. And slingers lose to hands who walk up to them, though the card calls them strong against hands. It only asks how long somebody needs to shoot them, and not who gets to whom.
+
+**Most pairings go as before, and three of `reader` do not.** 96 matches each on "Normal", with the same seeds (101 to 196) before and after:
+
+| The player, and the computer | Who plays | Before | Now |
+| --- | --- | --- | --- |
+| The Regulars, against the swarm | `person` | 54%, 9.7 min | 58%, 10.4 min |
+| The Regulars, against the swarm | `reader` | 96%, 8.5 min | 83%, 10.0 min |
+| The Regulars, against the swarm | `careless` | 43%, 5.3 min | 51%, 5.8 min |
+| The Regulars, against the guild | `person` | 65%, 11.5 min | 66%, 11.5 min |
+| The Regulars, against the guild | `reader` | 91%, 11.4 min | 78%, 12.0 min |
+| The Regulars, against the guild | `careless` | 43%, 8.3 min | 34%, 7.8 min |
+| The swarm, against the Regulars | `person` and `reader` | 55%, 11.0 min | 59%, 11.2 min |
+| The swarm, against the Regulars | `careless` | 6%, 15.6 min | 5%, 16.0 min |
+| The guild, against the swarm | `person` | 22%, 6.8 min | 18%, 6.7 min |
+| The guild, against the swarm | `reader` | 48%, 7.5 min | 63%, 6.4 min |
+| The guild, against the swarm | `careless` | 5%, 5.4 min | 0%, 5.7 min |
+
+- **With the swarm nobody is worse off.** At first it won 41% instead of 55%. To find out why, the same matches were played without the hangar of the computer (31%), without the larder of the stand-in (60%), and without both (55%, and each match had the same winner as before). So the stand-in only bought badly: it put up a larder as soon as it had three nests, and more packs would have been worth more. Now it waits until it has seen somebody whom packs cannot get at, because they hover or stand in a trench, and trains one slinger for each of them. On 96 seeds on which nothing was chosen (4001 to 4096) it wins 51%, and before it was 51% as well.
+- **Whoever reads the cards wins 13 points less with the Regulars, and 15 more with the guild against the swarm.** The aim was no more than 10. With the Regulars it had won nearly always, so that is closer to the middle now. Nothing was done about either.
+- **No match is much shorter.** The median is above five minutes everywhere.
+- **Nobody wins with the new unit alone.** Whoever trains nothing but drones, slingers or walkers won none of 48 matches, in each of the four pairings.
+
+On those new seeds the others came out like this:
+
+| The player, and the computer | `person` | `reader` |
+| --- | --- | --- |
+| The Regulars, against the swarm | 63%, 10.8 min | 82%, 10.0 min |
+| The Regulars, against the guild | 66%, 10.6 min | 83%, 11.8 min |
+| The swarm, against the Regulars | 51%, 11.3 min | the same |
+| The guild, against the swarm | 21%, 7.3 min | 61%, 6.4 min |
+
+**On "Harder" `reader` still wins between 30 and 60%.** 96 matches each on seeds 4001 to 4096:
+
+| The computer, and the player | Before | Now |
+| --- | --- | --- |
+| The swarm, against the Regulars | 35%, 8.3 min | 26%, 8.9 min |
+| The same on seeds 3001 to 3096 | 33%, 9.4 min | 40%, 9.6 min |
+| The swarm, against the guild | 39%, 7.6 min | 53%, 7.0 min |
+| The Regulars, against the swarm | 32%, 11.9 min | 39%, 12.2 min |
+| The Regulars, against the guild | 42%, 9.3 min | 41%, 8.7 min |
+| The guild, against the Regulars | 44%, 11.5 min | 51%, 11.9 min |
+
+The first line is outside, so that pairing was played on 96 more. Together it is 34% before and 33% now. The guild against the swarm moved most, as on "Normal".
+
+**On "Easier" the computer plays exactly as before.** 48 matches of each of five pairings end with the same winner. For three of them that takes a stand-in that buys what it bought before. A plan against one side replaces the usual level, and because of that the easier swarm grew a larder against the guild at first. A test holds on to it for all pairings now. The player has more to choose from, though, and that shows: careless Regulars win 48 of 48 against the easier swarm instead of 38, and a careless guild 21 instead of 35. The Regulars do not win by their drones. Without them it is 48 as well. They no longer save up for tank works, and have more squads instead. The guild puts up a crusher before its third shift house, and misses the hands.
+
+**What was tried and not taken** (48 matches each, unless it says otherwise):
+
+- *A stand-in that puts up the new building early.* The one with the Regulars then won 21 to 27% against the swarm, and the one with the guild 4 to 21%.
+- *A cheaper walker* (120 and 130 instead of 160): 13 to 23% with the guild against the swarm.
+- *A swarm that attacks the guild later, with fewer, or has a smaller army:* 15, 6 and 10%.
+- *Stronger drones* (120 health and 12 damage): 21% with the Regulars, so it was not that.
+- *A dearer and weaker slinger* (85 supplies, 150 health): the stand-in with the swarm won 33% of 96.
+- *Mortars as the computer's answer to slingers:* the stand-in with the swarm won 28%. So it only answers with scout cars.
+
+**Open: the stand-in with the guild still loses too often against the swarm.** It wins 18%, and 40 to 60% was the aim. Before, it was 22%, which is no difference with 96 matches. The matches are over after less than seven minutes. By then it can pay for three buildings, and the crusher would be the third or fourth, so hardly any walkers are trained. Whoever reads the cards wins 63%, so the guild itself can do it. But their crusher comes too late as well. What helps them is probably that the swarm now pays for slingers. So the walker has shown what it can do in the fights above, and hardly in a match.
+
+**Open: whether riggers should lay sandbags, wire and mines** (see "The guild has no trenches"). The owner decides that.
+
 ### The computer in a match
 
 **The computer is one more player.** Once a second, `commander.rs` looks at the battle and gives commands, the same ones that the page sends. It pays the same prices, gets no supplies as a present, and knows enemies and their buildings only from what its people see or have seen. Main buildings and points are on everybody's map. Its commands go into the replay like all others, so a replay needs no computer player.
@@ -2643,7 +2721,7 @@ The main game is a match between two sides that each have a base (see "Many buil
 | The Regulars, by its swarm | It looks (2 to 1), leaves its side after 60 s instead of 110, attacks from 3:00 instead of 2:30 on, with 12 instead of 8, and waits up to five minutes for them |
 | The Regulars, by its guild | It looks (1 to 1), leaves its side after 20 s instead of 125, attacks with 9 instead of 6, and waits up to eight minutes for them |
 | The guild, by its Regulars | It wants 8 machine guns for 2 squads of riflemen, instead of 3 for 5 |
-| The guild, by its swarm | Packs run to help from 55 m instead of 65 |
+| The guild, by its swarm | Packs run to help from 55 m instead of 60 (65 when this was measured) |
 
 **These are the numbers that count.** 96 matches each on seeds that nothing was chosen on: 2001 to 2096 for the swarm and the guild, and 3001 to 3096 for the Regulars. `reader`, `person` and `careless` are the stand-ins of `sim-cli`. With the swarm, `reader` and `person` play the same.
 
@@ -3062,7 +3140,7 @@ On the page the ring below a large creature is wider as well, and so is the plac
 
 **It draws back as soon as an enemy is within its reach.** The simulation tells of a throw at the moment of the harm, as with the hammers of the breaker. The tail whips forward then, and the lance leaves the fork 0.18 seconds later. It is a thing of its own, as long as the one in the fork, and flies at 95 metres per second. So the harm is done up to 0.8 seconds before the lance arrives. The spikes of the nests have always done the same.
 
-**A new lance grows out of the fork.** It begins about a second after the throw and is whole after 2.7, and the pause is 4 seconds. So one can see who has just thrown. If it pulled one up from somewhere, it would need a store of them, and the picture has none.
+**A new lance grows out of the fork.** It begins about a second after the throw and is whole after 2.7, and the pause is 5 seconds. So one can see who has just thrown. If it pulled one up from somewhere, it would need a store of them, and the picture has none.
 
 **It falls onto a side or onto its belly, and the tail comes down after it,** in a hook, so that it does not lie there like a stick. Each piece of the tail ends on the ground that is there. What kills a slinger is often a shell, and in its crater a tail that only lay level was under the edge. Like the other creatures it is not painted, and the team is on the ring below it.
 
@@ -3379,7 +3457,7 @@ If it goes out early, it has five points before the stand-in comes, and wins. Th
 | **65 m** | **48% of 192** | **7.3 min** |
 | 70 m | 64% of 192 | 6.6 min, and one in 14 is over before 4:30 |
 
-With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it was measured on 192 from then on.
+With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it was measured on 192 from then on. *Since there are slingers it is 60 metres,* as whoever reads the cards won too often with 65 (see "Buildings that open one more unit").
 
 | Who plays the guild against the computer's swarm | Wins before, 48 matches | Wins now, 96 seeds that no plan had seen |
 | --- | --- | --- |
