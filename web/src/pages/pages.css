@@ -150,6 +150,7 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
 }
 .start .sides > .how-about {
   width: auto;
+  white-space: nowrap;
   color: var(--faint);
   font-size: 1.06rem;
 }

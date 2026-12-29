@@ -962,4 +962,28 @@ mod tests {
         assert_eq!(most_against("light_vehicle"), 0, "packs tear those up");
         assert!((1..=2).contains(&most_against("heavy_vehicle")));
     }
+
+    /// Nobody can learn from a base that falls before they have looked round.
+    #[test]
+    fn whoever_does_nothing_has_a_base_for_three_minutes_even_on_the_harder_level() {
+        let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
+        let scenario = crate::scenario("../../scenarios/match-swarm.json").unwrap();
+        for offer in [
+            "regulars,swarm",
+            "guild,swarm",
+            "swarm,regulars",
+            "guild,regulars",
+            "regulars,guild",
+        ] {
+            let mut scenario = Scenario::from_json(&scenario).unwrap();
+            let sides = &mut scenario.skirmish.as_mut().unwrap().sides;
+            for (side, name) in sides.iter_mut().zip(offer.split(',')) {
+                name.clone_into(&mut side.side);
+                side.plays = side.computer.then(|| "harder".into());
+            }
+            let mut s = Session::new(&data, scenario, None).unwrap();
+            s.run(180 * TICK_RATE as u32);
+            assert!(!s.world().skirmish().unwrap().is_over(), "{offer}");
+        }
+    }
 }

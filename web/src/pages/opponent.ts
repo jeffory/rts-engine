@@ -8,6 +8,7 @@ const KEPT = "opponent";
 export const LEVELS: readonly { name: string; level?: string; about: string }[] = [
   { name: "Easier", level: "easier", about: "Comes later, and with fewer" },
   { name: "Normal", about: "" },
+  { name: "Harder", level: "harder", about: "Earns no more, but plays better" },
 ];
 
 /** What the player wants, which the browser remembers. */
@@ -64,6 +65,8 @@ export class OpponentRow {
       return button;
     });
     this.element.append(...this.#buttons, this.#about);
+    this.element.setAttribute("role", "group");
+    this.element.setAttribute("aria-label", "Level");
     this.#show();
   }
 

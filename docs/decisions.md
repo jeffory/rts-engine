@@ -2566,7 +2566,7 @@ The main game is a match between two sides that each have a base (see "Many buil
 
 ### An easier computer
 
-**There are two levels, "Easier" and "Normal".** The owner found the game hard, and whoever plays for the first time has nobody else to practise with. The row stands on the start screen below the two sides, and the browser remembers the choice. "Normal" is what it was.
+**Beside "Normal" there is "Easier".** The owner found the game hard, and whoever plays for the first time has nobody else to practise with. A third level, "Harder", came later and has its own section below. The row stands on the start screen below the two sides, and the browser remembers the choice. "Normal" is what it was.
 
 **The easier computer plays the same game, only less well.** It takes longer before its first attack, sends a limited number at once, leaves time between two attacks, goes for fewer points at a time, gives its orders every four seconds, and wants no more than a certain number of people. It pays the same prices and earns the same. What it does not spend stays with it, as with a beginner. Handing it less would have been the simplest way, but then a player would learn to beat somebody who cannot exist. Its units fight as well as ever, so a mistake still costs something.
 
@@ -2591,11 +2591,82 @@ The main game is a match between two sides that each have a base (see "Many buil
 - **The easier guild is easier in other ways.** With the numbers of the Regulars the careless player won 47 of 48 matches against it, and with 80 people instead of 55 still 46. It is slow and has little, so it cannot make up for five minutes at home, and small attacks with pauses between them are wasted. So it settles as long as on "Normal", comes a minute later, sends at most eight units and wants at most 90 people. The careless player wins 59% then (96 matches), and the first attack is at their base after five minutes.
 - **The careless player used to send the engineers as well,** and so never had any barracks with the Regulars. In `sim-cli` those who build stay at home now.
 
+### A harder computer
+
+**It has nothing that a player has not.** It pays the same prices, earns the same, sees only what its units see and gives the orders that a player gives. A level can only change numbers of the plan and what the plan wants to train, so there is no place in the data where a present could stand. The start screen says so: "Earns no more, but plays better". Words about how it plays would have been nicer, such as "Looks first, and comes in force", but they are not true for every pairing.
+
+**First came the question why "Normal" loses.** Twelve matches of each pairing were traced (before buildings had an order), and most of the computer's dead fell one after the other. Against the Regulars its swarm lost half of them on the way to points where the player already stood in force. The Regulars lost 33 of 100 at the middle against the swarm, and the guild 28. Against the guild the Regulars lost most at home, 38 of 100.
+
+**No new rule was needed for that.** The words were there already. `outnumbers` lets it go for a point only with so many units for each enemy that it knows of there, and somewhere else otherwise. Only the swarm used it, against the guild. `strikes_with` and `strikes_after_s` make it wait until more are together. `settles_s` says how long it keeps to its own side. New is only that a level can want other units (`wants`), in the same way as a plan does.
+
+| Against | What is different on "Harder" |
+| --- | --- |
+| The swarm, played by the computer's Regulars | It looks before it goes for a point (2 to 1), attacks with 12 instead of 8, and wants 6 squads of riflemen for 1 scout car instead of 5 for 2 |
+| The Regulars, by its swarm | It looks (2 to 1), leaves its side after 60 s instead of 110, attacks from 3:00 instead of 2:30 on, with 12 instead of 8, and waits up to five minutes for them |
+| The Regulars, by its guild | It looks (1 to 1), leaves its side after 20 s instead of 125, attacks with 9 instead of 6, and waits up to eight minutes for them |
+| The guild, by its Regulars | It wants 8 machine guns for 2 squads of riflemen, instead of 3 for 5 |
+| The guild, by its swarm | Packs run to help from 55 m instead of 65 |
+
+**These are the numbers that count.** 96 matches each on seeds that nothing was chosen on: 2001 to 2096 for the swarm and the guild, and 3001 to 3096 for the Regulars. `reader`, `person` and `careless` are the stand-ins of `sim-cli`. With the swarm, `reader` and `person` play the same.
+
+| The computer, and the player | Who plays | Wins against "Normal" | Wins against "Harder" |
+| --- | --- | --- | --- |
+| The swarm, against the Regulars | `reader` | 91%, 8:01 | 48%, 8:20 |
+| The swarm, against the Regulars | `person` | 58%, 9:28 | 5%, 5:56 |
+| The swarm, against the Regulars | `careless` | 33%, 5:19 | 31%, 5:13 |
+| The swarm, against the guild | `reader` | 53%, 6:50 | 35%, 7:56 |
+| The swarm, against the guild | `person` | 24%, 6:52 | 14%, 6:57 |
+| The swarm, against the guild | `careless` | 8%, 5:27 | 2%, 5:28 |
+| The Regulars, against the swarm | `reader` | 52%, 11:34 | 43%, 11:35 |
+| The Regulars, against the swarm | `careless` | 8% of 48, 14:51 | 0% of 48, 16:35 |
+| The Regulars, against the guild | `reader` | 49%, 8:55 | 35%, 10:34 |
+| The Regulars, against the guild | `person` | 27%, 10:13 | 18%, 10:38 |
+| The Regulars, against the guild | `careless` | 74%, 11:28 | 42%, 12:55 |
+| The guild, against the Regulars | `reader` | 86%, 12:10 | 47%, 11:03 |
+| The guild, against the Regulars | `person` | 57%, 10:46 | 10%, 8:01 |
+| The guild, against the Regulars | `careless` | 48%, 8:17 | 43%, 7:10 |
+
+And how the matches of `reader` go. The computer must not seem asleep while it waits for more units:
+
+| The computer, and the player | Level | Points it holds after 3 and 5 min | First attack sent | Three of its units at the base | Not over after 25 min |
+| --- | --- | --- | --- | --- | --- |
+| The swarm, against the Regulars | Normal | 5.0 and 4.7 | 2:31 | 3:02 | 0 |
+| The swarm, against the Regulars | Harder | 5.1 and 5.2 | 5:01 | 3:02 | 0 |
+| The swarm, against the guild | Normal | 5.4 and 5.9 | 4:01 | 4:12 | 0 |
+| The swarm, against the guild | Harder | 5.6 and 6.2 | 4:01 | 4:15 | 0 |
+| The Regulars, against the swarm | Normal | 4.0 and 3.3 | 3:03 | 12:43 | 2 |
+| The Regulars, against the swarm | Harder | 3.8 and 3.3 | 4:01 | 11:26 | 0 |
+| The Regulars, against the guild | Normal | 2.1 and 3.3 | 2:18 | 8:22 | 0 |
+| The Regulars, against the guild | Harder | 2.0 and 3.1 | 2:18 | 9:18 | 0 |
+| The guild, against the Regulars | Normal | 3.1 and 5.0 | 3:01 | 4:19 | 1 |
+| The guild, against the Regulars | Harder | 5.5 and 5.0 | 5:14 | 5:14 | 2 |
+
+- **The aim was that `reader` wins 35 to 60%,** and with the swarm 30 to 45% and at least ten points less often than on "Normal". With the guild `reader` stands at the lower end twice, at 35%. What was missed stands below as open.
+- **Chosen and confirmed are two things.** On the seeds on which it was chosen, a first plan of the Regulars brought `reader` from 51% to 38% with the swarm. On new seeds it was 45% and 51%, so "Harder" was not harder at all. Another plan against the guild fell from 39% to 24%. Both were thrown away, their seeds were added to those for choosing, and the next choice was made on 192 matches and confirmed on new seeds again.
+- **Whoever does nothing still has a base after three minutes,** in all five pairings. A test in `stand_in.rs` holds on to that.
+- **"Easier" and "Normal" are as they were.** 24 matches of each pairing on both levels end with the same hash as before.
+
+What was tried and not taken:
+
+- **How early the guild goes out decides nearly everything.** When it left its side at once, `reader` won 21% of 48, after 20 s 44%, after 40 s 54% and after 60 s 75%.
+- **Two minutes at home make the Regulars too strong for the guild.** `reader` won 0 to 2% with four such plans, whatever they trained. Going for one point at a time instead of two did nearly the same (4 to 15% with three plans).
+- **Against the Regulars the swarm still runs to help from 70 m.** With 40 m `reader` won as rarely as wanted (39%), but `careless` won 50%, and 27% with 70 m on the same 48 seeds. His squads come to the hive one by one, and too few packs came to help. The numbers of one kind of player hide such a thing.
+- **Looking first does not help the Regulars against the guild.** With that and larger attacks `careless` won 85% instead of 73%, and the computer held even fewer points after five minutes.
+- **Three units for each enemy are too many.** With that against the guild, `reader` won 75%, a quarter of the matches before 4:30.
+
+**Open: against the swarm the computer's Regulars are nine points harder, and not ten.** `reader` wins 43% there, which is inside the aim, but "Normal" has 52% on the same seeds.
+
+**Open: a careless guild beats the computer's Regulars too often, on "Normal" and on "Harder".** Somebody who sends his hands off one by one wins more often there than `reader` does. On "Normal" it is 74%, and nothing was changed there. After three minutes he holds about five of the seven points. In the match that was traced, single squads of riflemen met single squads of hands at the points in the first minute, and died there. On "Harder" the machine guns bring it down to 42%, and the aim was 35. Every plan that made `careless` weaker made `reader` weaker too, so more machine guns are no way out.
+
+**Open: against the guild that army is mostly machine guns,** 64 of 100 units after five minutes and 58 after ten. On "Normal" they are 45 and 37. The card of the hands warns of them, so a player can see why. Roadheaders do not mind them.
+
+**Open: for careless Regulars "Harder" is hardly harder.** They win 31% against the swarm instead of 33%, and 43% against the guild instead of 48%. The aim was nearly never. Most of what changed is about not running into somebody who stands in force, and a careless player never stands in force. Half of the matches against the swarm are over after about five minutes. `person` and `reader`, who keep their units together, notice the level clearly.
+
 ### The balance of a match
 
 **Nothing about the balance is decided with fewer than 48 matches, and the same seeds are played before and after.** 24 matches said twice that a change does nothing, and 48 showed that it did. Even 48 can mislead: with one plan of the guild the stand-in won 23 of 48, and 14 of the next 48. Whoever takes the best of several plans on the same matches flatters it, so the one that is taken is played once more, on 96 seeds that none of them has seen, and those are the numbers that count. Every pairing that a changed number can touch is played: two for the plan of the Regulars, three for that of the guild.
 
-**A plan can have other numbers against one side** (`against` in the plan, beside `levels`). With three sides, a number that helped the swarm against the guild kept upsetting its matches against the Regulars. Now each pairing can be put right by itself. The plan comes first, then what it says about the opponent, then the level, which has the last word. A level can be another one against that side, and is then used instead of the usual one. The name of the opponent stands in the data only, and one that does not exist is refused. In `sim-cli play` each match prints the hash of its end, so nobody has to measure whether the other pairings have moved. With other numbers for the swarm against the guild, 144 matches of the Regulars against the swarm and the guild ended with the same hash as before, on both levels.
+**A plan can have other numbers against one side** (`against` in the plan, beside `levels`). With three sides, a number that helped the swarm against the guild kept upsetting its matches against the Regulars. Now each pairing can be put right by itself. The plan comes first, then what it says about the opponent, then the level, which has the last word. A level can be another one against that side, and is then used instead of the usual one. What a side wants to train (`wants`) can be different in the same way. The name of the opponent stands in the data only, and one that does not exist is refused. In `sim-cli play` each match prints the hash of its end, so nobody has to measure whether the other pairings have moved. With other numbers for the swarm against the guild, 144 matches of the Regulars against the swarm and the guild ended with the same hash as before, on both levels.
 
 This is a first version. The numbers were found by letting the computer play, and the matches of real people will say more.
 

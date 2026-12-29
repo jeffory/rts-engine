@@ -130,6 +130,56 @@ test("a match can be played against an easier computer, and the page remembers i
   expect(problems).toEqual([]);
 });
 
+test("a match can be played against a harder computer, and the page remembers it", async ({
+  page,
+}, info) => {
+  const problems = await openStart(page);
+  await page.getByRole("button", { name: "Skirmish" }).click();
+  const level = page.getByRole("group", { name: "Level" });
+  const chosen = level.locator('[aria-pressed="true"]');
+  await expect(level.getByRole("button")).toHaveText(["Easier", "Normal", "Harder"]);
+  await level.getByRole("button", { name: "Harder" }).click();
+  await expect(chosen).toHaveText("Harder");
+  await waiting(page);
+  await expect(level).toContainText("Earns no more, but plays better");
+  const plays = async () => {
+    const replay = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "null");
+    return replay.scenario.skirmish.sides.map((side: { plays?: string }) => side.plays);
+  };
+  expect(await plays()).toEqual([undefined, "harder"]);
+  await page.reload();
+  await waiting(page);
+  await page.getByRole("button", { name: "Skirmish" }).click();
+  await expect(chosen).toHaveText("Harder");
+  await waiting(page);
+  expect(await plays()).toEqual([undefined, "harder"]);
+  // The whole row stays on one line, and leaves the names of the places alone.
+  for (const [width, height] of [
+    [1366, 768],
+    [911, 512],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    const found = await level.evaluate((row) => {
+      const words = document.createRange();
+      words.selectNodeContents(row.querySelector(".how-about") ?? row);
+      const [box] = words.getClientRects();
+      const tags = [...document.querySelectorAll<HTMLElement>(".tag")];
+      const near = tags.filter((tag) => {
+        const its = tag.getBoundingClientRect();
+        const apart =
+          its.left >= (box?.right ?? 0) || its.right <= row.getBoundingClientRect().left;
+        const level = its.top < (box?.bottom ?? 0) && its.bottom > (box?.top ?? 0);
+        return tag.checkVisibility({ visibilityProperty: true }) && level && !apart;
+      });
+      return { lines: words.getClientRects().length, near: near.map((tag) => tag.textContent) };
+    });
+    expect(found, `${width}x${height}`).toEqual({ lines: 1, near: [] });
+    await page.screenshot({ path: info.outputPath(`harder ${width}x${height}.png`) });
+  }
+  expect(problems).toEqual([]);
+});
+
 test("another battle can be chosen with the arrow keys or the mouse", async ({ page }, info) => {
   const problems = await openStart(page);
   await page.keyboard.press("ArrowDown");

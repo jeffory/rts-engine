@@ -23,6 +23,15 @@ describe("the computer as an opponent", () => {
     expect(new Opponent(strange).level).toBeUndefined();
   });
 
+  test("can be harder as well, by the name that the plans have for it", async () => {
+    const shelf = shelfOf();
+    new Opponent(shelf).level = "harder";
+    const { level } = new Opponent(shelf);
+    expect(level).toBe("harder");
+    const { sides } = JSON.parse(playedOn(await scenarioText("match-regulars"), level)).skirmish;
+    expect(sides.map(({ plays }: { plays?: string }) => plays)).toEqual([undefined, "harder"]);
+  });
+
   test("gets its level in the scenario, and nobody else does", async () => {
     const text = await scenarioText("match-swarm");
     expect(playedOn(text, undefined)).toBe(text);
