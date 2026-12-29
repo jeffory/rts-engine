@@ -51,6 +51,8 @@ for (const { match, file, before, building, unit, prey } of SIDES) {
     const enemies = [{ player: 1, kind: prey, at: [128, 150] as const }];
     await withMore(page, file, enemies, base, { led: false });
     const problems = await openAt(page, match, 1, { fog: false });
+    const programs = () => page.evaluate(() => window.rts?.cost().programs);
+    const compiled = await programs();
     await page.evaluate(() => window.rts?.camera({ x: 128, z: 200, distance: 60 }));
     await click(page, 128, 204);
     await expect(quarters(page).locator(".to-build:visible")).toHaveCount(1);
@@ -76,6 +78,8 @@ for (const { match, file, before, building, unit, prey } of SIDES) {
     for (let i = 0; i < 80 && (await left()) === all; i++) await step(page, 0.5);
     await page.screenshot({ path: info.outputPath("fights.png") });
     expect(await left()).toBeLessThan(all);
+    // None of them was there when the page was loaded.
+    expect(await programs(), "a shader was compiled in the match").toBe(compiled);
     expect(problems).toEqual([]);
   });
 }

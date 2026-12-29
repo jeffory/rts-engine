@@ -29,6 +29,18 @@ const MOVES = [
   [0, -0.125],
 ] as const;
 
+/** All steps to the right and ahead that lead no further than this, and how far they do. */
+function within(metres: number): readonly (readonly [right: number, ahead: number, far: number])[] {
+  const most = Math.ceil(metres / STEP_M);
+  const steps = Array.from({ length: 2 * most + 1 }, (_, i) => i - most);
+  return steps
+    .flatMap((i) => steps.map((k) => [i, k, STEP_M * Math.hypot(i, k)] as const))
+    .filter(([, , far]) => far <= metres);
+}
+/** Where it can slide to, and the places in the table that the ring covers there. */
+const SLIDES = within(SLIDES_M);
+const COVERED = Int32Array.from(within(RING), ([right, ahead]) => ahead * ROW + right);
+
 const matrix = new THREE.Matrix4();
 const point = new THREE.Vector3();
 
@@ -70,24 +82,14 @@ export class Landing {
   /** The nearest place where nothing is in its way, or where that is as low as it gets. */
   #place(): { side: number; ahead: number } {
     let [least, best] = [Number.POSITIVE_INFINITY, { side: this.#right, ahead: this.#ahead }];
-    const steps = Math.round(SLIDES_M / STEP_M);
-    const ring = Math.ceil(RING / STEP_M);
-    for (let i = -steps; i <= steps; i++) {
-      for (let k = -steps; k <= steps; k++) {
-        const far = STEP_M * Math.hypot(i, k);
-        if (far > SLIDES_M) continue;
-        let high = Number.NEGATIVE_INFINITY;
-        for (let a = -ring; a <= ring; a++) {
-          for (let b = -ring; b <= ring; b++) {
-            if (STEP_M * Math.hypot(a, b) > RING) continue;
-            high = Math.max(high, this.#heights[(REACH + k + b) * ROW + REACH + i + a] ?? 0);
-          }
-        }
-        const cost = high + COST * far;
-        if (cost >= least - 1e-6) continue;
-        least = cost;
-        best = { side: this.#right + STEP_M * i, ahead: this.#ahead + STEP_M * k };
-      }
+    for (const [i, k, far] of SLIDES) {
+      const middle = (REACH + k) * ROW + REACH + i;
+      let high = Number.NEGATIVE_INFINITY;
+      for (const beside of COVERED) high = Math.max(high, this.#heights[middle + beside] ?? 0);
+      const cost = high + COST * far;
+      if (cost >= least - 1e-6) continue;
+      least = cost;
+      best = { side: this.#right + STEP_M * i, ahead: this.#ahead + STEP_M * k };
     }
     return best;
   }
