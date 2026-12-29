@@ -56,6 +56,12 @@ export function one(kind: Named | undefined): string {
   return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
 }
 
+/** "barracks", "a motor pool" or "2 nests", for what has to stand before something else. */
+export function needed(number: number, name: string): string {
+  if (number > 1) return count(number, name);
+  return label(name, 1).endsWith("s") ? label(name, 1).toLowerCase() : one({ name });
+}
+
 /** How the name of a place reads in the middle of a sentence. */
 export const within = (place: string): string =>
   place.startsWith("The ") ? `the ${place.slice(4)}` : `the ${place}`;

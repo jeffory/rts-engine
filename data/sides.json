@@ -21,6 +21,7 @@
       "watchtower": 30,
       "tank_traps": 15
     },
+    "needs": { "motor_pool": { "barracks": 1 }, "tank_works": { "motor_pool": 1 } },
     "trains": {
       "command_post": [{ "unit": "engineer_squad", "supplies": 40, "seconds": 20 }],
       "barracks": [
@@ -73,6 +74,7 @@
     "most_heads": 230,
     "starts_with": ["carver_pack", "brood_carrier", "carver_pack"],
     "builds": { "nest": 50 },
+    "needs": { "breaker": { "nest": 2 } },
     "trains": {
       "hive": [
         { "unit": "carver_pack", "supplies": 60, "seconds": 14, "count": 2 },
@@ -140,6 +142,7 @@
     "most_heads": 130,
     "starts_with": ["hand_squad", "rigger_team", "hand_squad", "hand_squad"],
     "builds": { "shift_house": 90, "conversion_yard": 160 },
+    "needs": { "conversion_yard": { "shift_house": 1 } },
     "trains": {
       "headquarters": [{ "unit": "rigger_team", "supplies": 40, "seconds": 20 }],
       "shift_house": [

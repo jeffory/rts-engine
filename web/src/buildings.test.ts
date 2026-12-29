@@ -1,6 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
-import { choiceAt, GROUPS, type Group, groupOf, nextGroup, offered, onlyOne } from "./buildings.ts";
+import {
+  choiceAt,
+  followers,
+  GROUPS,
+  type Group,
+  groupOf,
+  nextGroup,
+  offered,
+  onlyOne,
+} from "./buildings.ts";
 import { WISHES } from "./keys.ts";
 import { LAID } from "./line-works.ts";
 import { BUILDINGS, MARKS } from "./sight/pictures.ts";
@@ -11,6 +20,11 @@ const data: Record<string, { grows?: boolean; only_in_matches?: boolean }> = JSO
 );
 /** What grows by itself is nothing for engineers. */
 const built = Object.keys(data).filter((name) => !data[name]?.grows);
+/** What the sides build, and what they need for that. */
+const sides: Record<
+  string,
+  { builds: Record<string, number>; needs?: Record<string, Record<string, number>> }
+> = JSON.parse(await readFile(new URL("../../data/sides.json", import.meta.url), "utf8"));
 const laid = LAID.map(({ name }) => name);
 const kinds = [...built, ...laid];
 const all = GROUPS.flatMap(({ choices }) => choices);
@@ -87,6 +101,59 @@ describe("what engineers can put up", () => {
 
   test("leaves out what the page cannot lay yet", () => {
     expect(offered({ structures: [], may_lay: ["moat"] })).toEqual([]);
+  });
+});
+
+describe("a building that needs another one", () => {
+  const structures = ["barracks", "bunker", "motor_pool", "tank_works", "shift_house"].map((name) =>
+    structure(name),
+  );
+  const [barracks, bunker, pool, works] = [0, 1, 2, 3];
+  const needs = (structure: number) => [{ structure, count: 1 }];
+  const chain = {
+    builds: [
+      { structure: barracks, needs: [] },
+      { structure: bunker, needs: [] },
+      { structure: pool, needs: needs(barracks) },
+      { structure: works, needs: needs(pool) },
+    ],
+  };
+  const follow = (side: Parameters<typeof followers>[2]) =>
+    [...followers(offered({ structures, may_lay: [] }, side), structures, side)].toSorted();
+
+  test("follows it in the row, and those without needs follow nobody", () => {
+    expect(follow(chain)).toEqual(["motor_pool", "tank_works"]);
+    expect(follow({ builds: chain.builds.map((one) => ({ ...one, needs: [] })) })).toEqual([]);
+  });
+
+  test("follows only what is right before it", () => {
+    const [first, , , last] = chain.builds;
+    if (!first || !last) throw new Error("there are four");
+    expect(follow({ builds: [first, { ...last, needs: needs(barracks) }] })).toEqual([
+      "tank_works",
+    ]);
+    const skips = { ...last, needs: needs(barracks) };
+    const middle = { structure: pool, needs: [] };
+    expect(follow({ builds: [first, middle, skips] })).toEqual([]);
+  });
+
+  test("is right behind that one, for every side that chooses from a row", () => {
+    const all = Object.keys(data).map((name) => ({ ...structure(name), name }));
+    const at = (name: string) => all.findIndex((one) => one.name === name);
+    for (const [name, { builds, needs = {} }] of Object.entries(sides)) {
+      const side = {
+        builds: Object.keys(builds).map((kind) => ({
+          structure: at(kind),
+          needs: Object.entries(needs[kind] ?? {}).map(([first, count]) => ({
+            structure: at(first),
+            count,
+          })),
+        })),
+      };
+      const waits = side.builds.filter(({ needs }) => needs.length > 0);
+      const found = followers(offered({ structures: all, may_lay: [] }, side), all, side);
+      expect(found.size, name).toBe(waits.length);
+    }
   });
 });
 

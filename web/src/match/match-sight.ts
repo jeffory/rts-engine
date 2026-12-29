@@ -53,10 +53,12 @@ export class MatchSight {
       refused: () => player.refused(),
       tooDear: (price) => this.#purse.tooDear(price),
       noRoom: () => this.#purse.noRoom(),
+      tooEarly: (lacks) => this.#purse.tooEarly(lacks),
       centre: ({ x, z }) => view.rig.glide(x, z),
     });
     player.quarters = this.quarters;
     player.tooDear = (price) => this.#purse.tooDear(price);
+    player.tooEarly = (lacks) => this.#purse.tooEarly(lacks);
     page.prepend(this.#signs.element);
     page.append(this.#purse.element);
   }
@@ -101,7 +103,7 @@ export class MatchSight {
 
   #update(newest: SimClient["playback"]["newest"], all: readonly Structure[]): void {
     const { view, sim, player, alerts, minimap } = this.#parts;
-    const stand = standOf(sim.info, newest, PLAYER);
+    const stand = standOf(sim.info, newest, PLAYER, all);
     this.stand = stand;
     this.points = stand ? pointsOf(stand, PLAYER) : [];
     player.stand = stand;

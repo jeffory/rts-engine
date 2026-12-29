@@ -18,6 +18,7 @@ use sim::known::KnownGround;
 use sim::merit::{self, Catch, Target, What};
 use sim::query::{Query, answer};
 use sim::session::Session;
+use sim::sides::Goal;
 use sim::snapshot::{Sight, read_eyes, read_terrain, write_eyes, write_snapshot, write_terrain};
 use sim::structure::{Gun, Site};
 use sim::terrain::Terrain;
@@ -489,6 +490,12 @@ fn about_match(session: &Session) -> Option<Value> {
         .zip(&def.sides)
         .filter_map(|(camp, def)| {
             let side = session.world().side_of(camp.player)?;
+            let needs = |goal: Goal| {
+                let needs = side.needs_of(goal).iter();
+                needs
+                    .map(|need| json!({ "structure": need.kind, "count": need.count }))
+                    .collect::<Vec<_>>()
+            };
             let trains = side.trains().iter().map(|(kind, courses)| {
                 let courses = courses.iter().map(|course| {
                     json!({
@@ -496,13 +503,19 @@ fn about_match(session: &Session) -> Option<Value> {
                         "supplies": course.supplies,
                         "seconds": course.ticks / TICK_RATE as u32,
                         "count": course.count,
+                        "needs": needs(Goal::Unit(course.unit)),
                     })
                 });
                 json!({ "structure": kind, "units": courses.collect::<Vec<_>>() })
             });
             let builds = side.builds().iter();
-            let builds =
-                builds.map(|(kind, price)| json!({ "structure": kind, "supplies": price }));
+            let builds = builds.map(|&(kind, price)| {
+                json!({
+                    "structure": kind,
+                    "supplies": price,
+                    "needs": needs(Goal::Structure(kind)),
+                })
+            });
             Some(json!({
                 "player": camp.player,
                 "side": side.name,

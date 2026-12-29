@@ -13,7 +13,7 @@ import type { Structure } from "../sim/structures.ts";
 import { clock, label } from "../words.ts";
 import { schoolsOf, type Yard, yardOf } from "./schools.ts";
 import { shareOut } from "./share-out.ts";
-import { coursesOf, headsOf, type Stand, waitFor, whereTo, whyNoTraining } from "./stand.ts";
+import { coursesOf, headsOf, lacks, type Stand, waitFor, whereTo, whyNoTraining } from "./stand.ts";
 import { Cells, Offers, Places, Tabs } from "./training.ts";
 
 /** By where they are, as in the row of buildings. */
@@ -28,9 +28,10 @@ export interface QuartersUse {
   order(action: Action): void;
   /** What was asked for cannot be done now. */
   refused(): void;
-  /** That is because it costs this much, or because the army is full. */
+  /** That is because it costs this much, because the army is full, or for what it needs first. */
   tooDear(price: number): void;
   noRoom(): void;
+  tooEarly(lacks: string): void;
   centre(at: { x: number; z: number }): void;
 }
 
@@ -48,7 +49,11 @@ export class Quarters {
   readonly #walls = make("p", "count");
   readonly #rally = make("p", "rally");
   readonly #tabs = new Tabs((kind) => this.#chooseKind(kind));
-  readonly #offers = new Offers(KEYS, (course, many) => this.#train(course, many));
+  readonly #offers = new Offers(
+    KEYS,
+    (course, many) => this.#train(course, many),
+    (course) => this.#lacks(course),
+  );
   #courses: readonly Course[] = [];
   #chosen: readonly number[] = [];
   /** When each was told last to train somebody, as a number that goes up. */
@@ -231,11 +236,23 @@ export class Quarters {
     this.#offers.furnish(this.#courses, info, MANY);
   }
 
+  /** What has to stand before somebody can be trained, if it does not. */
+  #lacks({ needs }: Course): string {
+    const { stand, info } = this.#now ?? {};
+    return stand && info ? lacks(stand, needs, info.structures) : "";
+  }
+
   /** Each of them begins where it is ready soonest. With `many`, as many as can be paid for. */
   #train(course: Course, many: boolean): void {
     const { stand, info } = this.#now ?? {};
     const kind = info?.unit_kinds[course.unit];
     if (!stand || !kind) return;
+    const missing = this.#lacks(course);
+    if (missing) {
+      this.#use.refused();
+      this.#use.tooEarly(missing);
+      return;
+    }
     const { ledger, match } = stand;
     const waiting = this.chosen
       .filter(({ finished }) => finished)

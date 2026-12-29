@@ -52,7 +52,7 @@ function widthOf(text: HTMLElement): number {
 
 function cardOf(subject: Subject, info: BattleInfo, mine: ReadonlySet<number>): HTMLElement {
   if (subject.about === "order") return orderCard(subject.order, subject.able, info);
-  if (subject.about === "building") return buildingCard(subject.kind, info);
+  if (subject.about === "building") return buildingCard(subject.kind, info, subject.lacks);
   return unitCard(subject, info, mine);
 }
 

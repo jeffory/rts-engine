@@ -5,7 +5,7 @@ use super::{MOST_ENTITIES, World};
 use crate::command::PlayerId;
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
-use crate::sides::Course;
+use crate::sides::{Course, Goal};
 use crate::structure::{StructureId, StructureKindId};
 use alloc::vec::Vec;
 
@@ -76,6 +76,7 @@ impl World {
         let there = self.structure(id).map(|s| s.kind);
         let course = there.zip(self.data.find_unit(kind));
         let course = course.and_then(|(there, unit)| self.course(player, there, unit));
+        let course = course.filter(|c| self.is_open_to(player, Goal::Unit(c.unit)));
         let Some(Course { unit, supplies, .. }) = course else {
             return false;
         };
@@ -235,9 +236,11 @@ impl World {
 mod tests {
     use super::*;
     use crate::command::{Action, UnitId};
+    use crate::data::GameData;
     use crate::testing::battle::*;
     use crate::testing::matches::{
-        ME, THEM, begun, build_at, count, main_of, place, seconds, structure, supplies, train, unit,
+        ME, THEM, begun, build_at, count, main_of, needy, place, scenario, seconds, structure,
+        supplies, train, unit,
     };
 
     fn cancel(w: &mut World, structure: StructureId, place: usize) -> bool {
@@ -352,6 +355,48 @@ mod tests {
         assert!(build_at(&mut w, ME, sappers, "shed", [3_000, 9_500]));
         let unfinished = structure(&w, ME, "shed").unwrap().id;
         assert!(!train(&mut w, ME, unfinished, "squad"));
+    }
+
+    /// The same with one shed, but a tank needs two.
+    fn with_too_few() -> (World, StructureId) {
+        let data = needy(r#"{ "tank": { "shed": 2 } }"#);
+        let mut w = (scenario().build(&GameData::from_json(&data).unwrap(), 1)).unwrap();
+        w.declare_truce();
+        give(&mut w, 300);
+        let shed = place(&mut w, ME, "shed", [9_000, 9_500]);
+        (w, shed)
+    }
+
+    #[test]
+    fn a_unit_can_need_several_structures_that_are_finished() {
+        let (mut w, shed) = with_too_few();
+        assert!(!train(&mut w, ME, shed, "tank"));
+        assert_eq!(supplies(&w, ME), 400, "and nothing was paid for it");
+        assert!(train(&mut w, ME, shed, "squad"), "that needs nothing");
+        let sappers = unit(&w, ME, "sappers");
+        assert!(build_at(&mut w, ME, sappers, "shed", [3_000, 9_500]));
+        until(&mut w, 1_000, |w| {
+            structure(w, ME, "shed").unwrap().health > Fx::ZERO
+        });
+        assert!(!train(&mut w, ME, shed, "tank"), "one is not finished");
+        until(&mut w, 2_000, |w| {
+            structure(w, ME, "shed").unwrap().finished
+        });
+        assert!(train(&mut w, ME, shed, "tank"));
+    }
+
+    #[test]
+    fn whoever_waits_is_still_trained_when_too_few_are_left() {
+        let (mut w, shed) = with_too_few();
+        let other = place(&mut w, ME, "shed", [3_000, 9_500]);
+        assert!(train(&mut w, ME, shed, "tank"));
+        assert!(train(&mut w, ME, shed, "tank"));
+        run(&mut w, 20);
+        w.strike_structures(&[(other, 10_000)]);
+        assert!(!train(&mut w, ME, shed, "tank"), "that would be a new one");
+        assert_eq!(queue(&w, shed), 2);
+        seconds(&mut w, 41);
+        assert_eq!((count(&w, ME, "tank"), queue(&w, shed)), (2, 0));
     }
 
     #[test]

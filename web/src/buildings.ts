@@ -6,7 +6,7 @@
  */
 
 import type { Key } from "./keys/key.ts";
-import type { BattleInfo, StructureKind } from "./sim/module.ts";
+import type { BattleInfo, Need, StructureKind } from "./sim/module.ts";
 
 export interface Choice {
   kind: string;
@@ -67,6 +67,28 @@ export function offered({ structures, may_lay }: Offer, side?: Side): Group[] {
     name,
     choices: choices.filter(({ kind }) => allowed.has(kind)),
   })).filter(({ choices }) => choices.length > 0);
+}
+
+/**
+ * The kinds that need the one right before them in the row of their group, which
+ * is where the row can show it. What needs something else than that has to be
+ * moved there in `GROUPS`.
+ */
+export function followers(
+  groups: readonly Group[],
+  structures: readonly Pick<StructureKind, "name">[],
+  side: { builds: readonly { structure: number; needs: readonly Need[] }[] } | undefined,
+): ReadonlySet<string> {
+  const needs = (kind: string, other: string | undefined) =>
+    side?.builds
+      .find(({ structure }) => structures[structure]?.name === kind)
+      ?.needs.some(({ structure }) => structures[structure]?.name === other);
+  const pairs = groups.flatMap(({ choices }) =>
+    choices.map(({ kind }, i) => [kind, choices[i - 1]?.kind] as const),
+  );
+  return new Set(
+    pairs.filter(([kind, before]) => before && needs(kind, before)).map(([kind]) => kind),
+  );
 }
 
 /**

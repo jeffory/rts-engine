@@ -96,6 +96,11 @@ export class Purse {
     this.#refuse("The army is full");
   }
 
+  /** Somebody wants what needs something else first. `lacks` says what. */
+  tooEarly(lacks: string): void {
+    this.#refuse(`${lacks} first`);
+  }
+
   /** A new part each time, because that begins its movement again. */
   #refuse(words: string): void {
     if (!words) return;

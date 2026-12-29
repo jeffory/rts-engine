@@ -7,6 +7,8 @@ import {
   describePoint,
   happensAt,
   headsOf,
+  lacks,
+  needsOf,
   pointsOf,
   priceOf,
   type Stand,
@@ -21,7 +23,7 @@ import {
   whyNoTraining,
 } from "./stand.ts";
 
-const rifles = { unit: 0, supplies: 50, seconds: 20, count: 1 };
+const rifles = { unit: 0, supplies: 50, seconds: 20, count: 1, needs: [] };
 const match: Match = {
   sides: [
     {
@@ -32,7 +34,7 @@ const match: Match = {
       base_cm: [100, 900],
       main: 4,
       most_heads: 100,
-      builds: [{ structure: 7, supplies: 120 }],
+      builds: [{ structure: 7, supplies: 120, needs: [{ structure: 4, count: 1 }] }],
       trains: [{ structure: 7, units: [rifles] }],
     },
   ],
@@ -59,7 +61,8 @@ const ledger: Ledger = {
   ],
   schools: [{ structure: 31, queue: [0], done: 5, rally: undefined }],
 };
-const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger };
+const standing = new Map([[7, 2]]);
+const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger, standing };
 
 test("a building is busy while somebody is trained there", () => {
   const all = [
@@ -74,10 +77,54 @@ test("a building is busy while somebody is trained there", () => {
 });
 
 test("only a match that somebody plays has something to show", () => {
-  expect(standOf({ skirmish: null }, { ledger }, 0)).toBeUndefined();
-  expect(standOf({ skirmish: match }, {}, 0)).toBeUndefined();
-  expect(standOf({ skirmish: match }, { ledger }, 3)).toBeUndefined();
-  expect(standOf({ skirmish: match }, { ledger }, 0)).toEqual(stand);
+  const all = [7, 7].map((kind) => ({ kind, owner: 0, finished: true }));
+  expect(standOf({ skirmish: null }, { ledger }, 0, all)).toBeUndefined();
+  expect(standOf({ skirmish: match }, {}, 0, all)).toBeUndefined();
+  expect(standOf({ skirmish: match }, { ledger }, 3, all)).toBeUndefined();
+  expect(standOf({ skirmish: match }, { ledger }, 0, all)).toEqual(stand);
+});
+
+describe("what needs something else first", () => {
+  const structures = ["bunker", "nest", "barracks", "motor_pool"].map((name) => ({ name }));
+  const [nest, barracks, pool] = [1, 2, 3];
+  const all = (...some: [kind: number, owner: number, finished: boolean][]) =>
+    standOf(
+      { skirmish: match },
+      { ledger },
+      0,
+      some.map(([kind, owner, finished]) => ({ kind, owner, finished })),
+    ) as Stand;
+  const needs = (structure: number, count = 1) => ({ structure, count });
+
+  test("says what is missing, and nothing once it stands", () => {
+    const one = [needs(barracks)];
+    expect(lacks(all(), one, structures)).toBe("Needs barracks");
+    expect(lacks(all(), [needs(pool)], structures)).toBe("Needs a motor pool");
+    expect(lacks(all([barracks, 0, true]), one, structures)).toBe("");
+    expect(lacks(all(), [], structures)).toBe("");
+    expect(lacks(all([pool, 0, true]), [...one, needs(pool)], structures)).toBe("Needs barracks");
+    expect(lacks(all(), [...one, needs(nest, 2)], structures)).toBe("Needs barracks and 2 nests");
+  });
+
+  test("goes by what is finished, and is our own", () => {
+    const two = [needs(nest, 2)];
+    const mine = [nest, 0, true] as const;
+    expect(lacks(all([...mine]), two, structures)).toBe("Needs 2 nests");
+    expect(lacks(all([...mine], [nest, 0, false]), two, structures)).toBe("Needs 2 nests");
+    expect(lacks(all([...mine], [nest, 1, true]), two, structures)).toBe("Needs 2 nests");
+    expect(lacks(all([...mine], [...mine]), two, structures)).toBe("");
+  });
+
+  test("keeps somebody from being trained, before anything else does", () => {
+    const course = { ...rifles, supplies: 1000, needs: [needs(nest, 2)] };
+    expect(whyNoTraining(all([nest, 0, true]), course, 8, 5)).toBe("needs");
+    expect(whyNoTraining(all([nest, 0, true], [nest, 0, true]), course, 8, 0)).toBe("price");
+  });
+
+  test("is what the data says of a building", () => {
+    expect(needsOf(stand, 7)).toEqual([needs(4)]);
+    expect(needsOf(stand, 4)).toEqual([]);
+  });
 });
 
 describe("points", () => {

@@ -214,11 +214,15 @@ describe("in a match", () => {
       builds: builds.map((name) => ({
         structure: info.structures.findIndex((one) => one.name === name),
         supplies: 1,
+        needs: [],
       })),
       trains: [
         {
           structure: 0,
-          units: units.map((name) => ({ unit: kind(name), supplies: 1, seconds: 1, count: 1 })),
+          units: units.map((name) => ({
+            ...{ unit: kind(name), supplies: 1, seconds: 1, count: 1 },
+            needs: [],
+          })),
         },
       ],
     });

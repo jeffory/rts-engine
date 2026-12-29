@@ -57,10 +57,12 @@ export function shotsOf(
   return `Shoots ${what} up to ${weapon.range_cm / 100} m by itself, once it is ${ready}.`;
 }
 
-export function buildingCard(name: string, known: Known): HTMLElement {
+/** `lacks` says what has to stand before it can be built, if it does not. */
+export function buildingCard(name: string, known: Known, lacks = ""): HTMLElement {
   const at = known.structures.findIndex((some) => some.name === name);
   const kind = known.structures[at];
   const card = make("div", "card building-card", building(name), make("h3", "", label(name, 1)));
+  if (lacks) card.append(make("p", "lacks", `${lacks} first.`));
   const laid = laidAs(name)?.card;
   if (laid) card.append(make("p", "about", laid.about), make("p", "", laid.pace));
   if (!kind) return card;

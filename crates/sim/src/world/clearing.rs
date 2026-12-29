@@ -587,6 +587,12 @@ impl World {
         (floor, obstacle)
     }
 
+    /// Whether a player can have something built there, with nobody in the way.
+    pub fn has_room(&self, player: PlayerId, kind: StructureKindId, site: Site) -> bool {
+        let (floor, obstacle) = self.look_at_site(&self.landscape(), player, kind, site);
+        floor.is_some() && obstacle.is_none()
+    }
+
     /// The same for each section of a trench.
     pub fn look_at_line(&self, player: PlayerId, sections: &[Section]) -> Vec<Option<Obstacle>> {
         self.obstacles_along(Some(player), sections, |e| {

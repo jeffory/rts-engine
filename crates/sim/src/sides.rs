@@ -9,6 +9,7 @@ use crate::experience::{Together, TogetherDef};
 use crate::hash::{Added, Unhashed, state_hash};
 use crate::plan::{Plan, PlanDef};
 use crate::structure::{StructureKind, StructureKindId};
+use crate::world::MOST_OF_A_KIND;
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
@@ -44,6 +45,10 @@ pub struct SideDef {
     /// What can be trained in which structure.
     #[serde(default)]
     trains: BTreeMap<String, Vec<CourseDef>>,
+    /// What has to stand before it can begin a structure or train a unit: finished
+    /// structures of its own, and how many of each.
+    #[serde(default)]
+    needs: BTreeMap<String, BTreeMap<String, usize>>,
     /// Without this only its units learn, those that do.
     learns_together: Option<TogetherDef>,
     /// How the computer plays it.
@@ -102,9 +107,25 @@ pub struct Side {
     pub starts_with: Vec<UnitKindId>,
     builds: Vec<(StructureKindId, i32)>,
     trains: Vec<(StructureKindId, Vec<Course>)>,
+    /// A match in which nobody was refused anything for this is the same without it.
+    needs: Unhashed<Vec<(Goal, Vec<Need>)>>,
     pub learns: Added<Together>,
     /// Its orders are what counts, and not why it gives them.
     pub plan: Unhashed<Plan>,
+}
+
+/// Something that a side can build or train.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Goal {
+    Structure(StructureKindId),
+    Unit(UnitKindId),
+}
+
+/// So many finished structures of a kind.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Need {
+    pub kind: StructureKindId,
+    pub count: usize,
 }
 
 /// Something that can be trained somewhere.
@@ -135,6 +156,12 @@ impl Side {
 
     pub fn trains(&self) -> &[(StructureKindId, Vec<Course>)] {
         &self.trains
+    }
+
+    /// What has to stand before it can begin this.
+    pub fn needs_of(&self, goal: Goal) -> &[Need] {
+        let found = self.needs.0.iter().find(|(wanted, _)| *wanted == goal);
+        found.map_or(&[], |(_, needs)| needs)
     }
 
     /// Whether it can train this anywhere.
@@ -248,6 +275,43 @@ impl Side {
         }
         let starts_with = def.starts_with.iter().map(|unit| find_unit(unit));
         let learns = def.learns_together.map(Together::new).transpose();
+        let mut needs = Vec::new();
+        for (wanted, first) in &def.needs {
+            let goal = match find_unit(wanted) {
+                Ok(unit) => Goal::Unit(unit),
+                Err(_) => Goal::Structure(
+                    find_structure(wanted)
+                        .map_err(|_| problem(format!("no unit or structure called {wanted}")))?,
+                ),
+            };
+            let has = match goal {
+                Goal::Structure(_) => def.builds.contains_key(wanted),
+                Goal::Unit(_) => def.trains.values().flatten().any(|c| c.unit == *wanted),
+            };
+            if !has {
+                return Err(problem(format!(
+                    "it cannot have {wanted}, which needs others"
+                )));
+            }
+            let mut all = Vec::new();
+            for (name, &count) in first {
+                let kind = find_structure(name)?;
+                if !def.builds.contains_key(name) {
+                    return Err(problem(format!(
+                        "{wanted} needs {name}, which it cannot build"
+                    )));
+                }
+                if !(1..=MOST_OF_A_KIND).contains(&count) {
+                    return Err(problem(format!("{wanted} needs {count} of {name}")));
+                }
+                all.push(Need { kind, count });
+            }
+            needs.push((goal, all));
+        }
+        if let Some(kind) = never_met(&needs) {
+            let name = &structures[usize::from(kind)].name;
+            return Err(problem(format!("{name} can only be had once it is there")));
+        }
         Ok(Side {
             main: find_structure(&def.main)?,
             supplies: def.supplies,
@@ -256,6 +320,7 @@ impl Side {
             starts_with: starts_with.collect::<Result<_, _>>()?,
             builds,
             trains,
+            needs: Unhashed(needs),
             learns: Added(learns.map_err(problem)?),
             about: Unhashed(def.about),
             grows: Unhashed(def.grows),
@@ -265,14 +330,36 @@ impl Side {
     }
 }
 
+/// A structure that needs itself, or something that does.
+fn never_met(needs: &[(Goal, Vec<Need>)]) -> Option<StructureKindId> {
+    let structures = needs.iter().filter_map(|(goal, needs)| match goal {
+        Goal::Structure(kind) => Some((*kind, needs)),
+        Goal::Unit(_) => None,
+    });
+    let mut left: Vec<(StructureKindId, &Vec<Need>)> = structures.collect();
+    // Whatever needs none of those that are left can be had.
+    loop {
+        let waits = |needs: &[Need]| {
+            let mut needs = needs.iter();
+            needs.any(|need| left.iter().any(|(kind, _)| *kind == need.kind))
+        };
+        let still: Vec<_> = left.iter().copied().filter(|(_, n)| waits(n)).collect();
+        if still.len() == left.len() {
+            return left.first().map(|&(kind, _)| kind);
+        }
+        left = still;
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::Goal;
     use crate::TICK_RATE;
     use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::scenario::Scenario;
     use crate::testing::SHIPPED;
-    use crate::testing::matches::{DATA, data_with};
+    use crate::testing::matches::{DATA, data_with, needy};
     use alloc::vec::Vec;
 
     #[test]
@@ -317,6 +404,73 @@ mod tests {
             assert!(
                 error.contains("castle") || error.contains("dragon"),
                 "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_side_says_what_has_to_stand_before_it_can_have_something() {
+        let data = needy(r#"{ "hut": { "shed": 1 }, "tank": { "shed": 2, "hut": 1 } }"#);
+        let data = GameData::from_json(&data).unwrap();
+        let side = data.side("diggers").unwrap();
+        let [hut, shed] = ["hut", "shed"].map(|name| data.find_structure(name).unwrap());
+        let [squad, tank] = ["squad", "tank"].map(|name| data.find_unit(name).unwrap());
+        let needs = |goal| {
+            let needs = side.needs_of(goal).iter();
+            needs
+                .map(|need| (need.kind, need.count))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(needs(Goal::Structure(hut)), [(shed, 1)]);
+        let mut both = [(hut, 1), (shed, 2)];
+        both.sort_unstable();
+        assert_eq!(needs(Goal::Unit(tank)), both);
+        assert!(needs(Goal::Structure(shed)).is_empty() && needs(Goal::Unit(squad)).is_empty());
+    }
+
+    #[test]
+    fn needs_that_nobody_can_ever_meet_are_refused() {
+        for (needs, says) in [
+            (r#"{ "castle": { "shed": 1 } }"#, "castle"),
+            (r#"{ "hut": { "castle": 1 } }"#, "castle"),
+            // They exist, but this side cannot have them.
+            (r#"{ "burrow": { "shed": 1 } }"#, "burrow"),
+            (r#"{ "beasts": { "shed": 1 } }"#, "beasts"),
+            (r#"{ "hut": { "burrow": 1 } }"#, "burrow"),
+            (r#"{ "hut": { "keep": 1 } }"#, "keep"),
+            (r#"{ "hut": { "squad": 1 } }"#, "squad"),
+            (r#"{ "hut": { "shed": 0 } }"#, "0"),
+            (r#"{ "tank": { "shed": 13 } }"#, "13"),
+            (r#"{ "shed": { "shed": 1 } }"#, "shed"),
+            (r#"{ "shed": { "hut": 1 }, "hut": { "shed": 1 } }"#, "hut"),
+        ] {
+            let error = GameData::from_json(&needy(needs)).map(|_| ());
+            let error = error.expect_err(needs);
+            assert!(
+                error.contains("diggers") && error.contains(says),
+                "{needs}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_a_side_needs_changes_no_match_by_itself() {
+        let [without, with] = ["{}", r#"{ "hut": { "shed": 1 } }"#]
+            .map(|needs| GameData::from_json(&needy(needs)).unwrap());
+        assert_eq!(without.match_stamp(), with.match_stamp());
+    }
+
+    /// Or it would be out of the match once it has lost all of them.
+    #[test]
+    fn whoever_builds_for_a_shipped_side_needs_nothing_first() {
+        let data = GameData::from_json(SHIPPED).unwrap();
+        for side in &data.sides().all {
+            let at_home = side.trained_in(side.main).iter().map(|course| course.unit);
+            let mut builders = at_home.filter(|&unit| data.unit(unit).can_build);
+            assert!(
+                builders.any(|unit| side.needs_of(Goal::Unit(unit)).is_empty()),
+                "{}",
+                side.name
             );
         }
     }

@@ -10,6 +10,7 @@ import {
   inTheWay,
   label,
   listed,
+  needed,
   one,
   short,
   waitsFor,
@@ -35,6 +36,14 @@ test("tank traps are always several", () => {
   expect([label("tank_traps", 1), label("tank_traps", 2)]).toEqual(["Tank traps", "Tank traps"]);
   expect([one(traps), one(station)]).toEqual(["tank traps", "an aid station"]);
   expect([another(traps), another(station)]).toEqual(["more tank traps", "another aid station"]);
+});
+
+test("what has to stand first is counted, or has an article where that sounds right", () => {
+  expect(needed(1, "barracks")).toBe("barracks");
+  expect(needed(1, "tank_works")).toBe("tank works");
+  expect(needed(1, "motor_pool")).toBe("a motor pool");
+  expect(needed(1, "armoury")).toBe("an armoury");
+  expect(needed(2, "nest")).toBe("2 nests");
 });
 
 test("short names leave out what the picture says", () => {

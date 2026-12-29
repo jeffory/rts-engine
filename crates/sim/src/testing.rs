@@ -546,6 +546,13 @@ pub mod matches {
         data_with(lull).replace(r#""main": "keep", "supplies": 60"#, learns)
     }
 
+    /// The same data, but the diggers need this first for some of what they have.
+    pub fn needy(needs: &str) -> String {
+        let diggers = r#""main": "keep", "supplies": 100,"#;
+        let with = format!(r#"{diggers} "needs": {needs},"#);
+        data_with("").replacen(diggers, &with, 1)
+    }
+
     /// The diggers in the south against the pack in the north, with two points on
     /// the line between them.
     pub fn scenario() -> Scenario {

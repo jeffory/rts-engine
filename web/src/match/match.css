@@ -437,6 +437,39 @@
 .dear .filling .bright {
   clip-path: inset(calc(100% - var(--h)) 0 0);
 }
+/* What needs another building first is pale. Red is only for money, so its price stays as it is. */
+.locked :is(.filling, kbd, .name) {
+  opacity: 0.38;
+}
+/* From the building that has to stand, which is right before it, and lit once it stands */
+.build-menu .to-build {
+  --sign: 2.5rem;
+  --off: 0.7rem;
+  position: relative;
+}
+.arrow {
+  position: absolute;
+  right: calc(50% + 0.5 * var(--sign) + var(--off));
+  top: calc(0.4rem + 0.5 * var(--sign) - 1px);
+  width: calc(100% - var(--sign) - 2 * var(--off));
+  height: 2px;
+  background: currentColor;
+  color: var(--amber);
+  pointer-events: none;
+}
+.arrow::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: calc(1px - 0.36rem);
+  border: 0.36rem solid transparent;
+  border-right: 0;
+  border-left-color: currentColor;
+}
+.locked .arrow {
+  color: var(--line);
+  opacity: 0.45;
+}
 .why {
   display: none;
 }
@@ -473,6 +506,13 @@
   /* The price is right below the name, however many lines that has. */
   .to-build:has(.costs:not([hidden])) .name {
     min-height: 0;
+  }
+}
+/* The signs are smaller there, and have no names below them. */
+@media (max-width: 1150px) {
+  .build-menu .to-build {
+    --sign: 2rem;
+    --off: 0.35rem;
   }
 }
 @media (max-width: 1400px) {

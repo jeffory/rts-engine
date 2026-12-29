@@ -2,14 +2,24 @@
 
 import type { Task } from "../render/building-work.ts";
 import type { Ledger, PointState, School } from "../sim/ledger.ts";
-import type { BattleInfo, Course, Match, MatchSide, UnitKind } from "../sim/module.ts";
+import type {
+  BattleInfo,
+  Course,
+  Match,
+  MatchSide,
+  Need,
+  StructureKind,
+  UnitKind,
+} from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
-import { amount, clock, within } from "../words.ts";
+import { amount, clock, needed, together, within } from "../words.ts";
 
 export interface Stand {
   match: Match;
   ours: MatchSide;
   ledger: Ledger;
+  /** How many of each kind of our own structures are finished. */
+  standing: ReadonlyMap<number, number>;
 }
 
 /** Undefined if this battle is no match, or if nothing is known of it yet. */
@@ -17,11 +27,17 @@ export function standOf(
   info: Pick<BattleInfo, "skirmish"> | undefined,
   newest: { ledger?: Ledger | undefined } | undefined,
   player: number,
+  all: readonly Pick<Structure, "kind" | "owner" | "finished">[],
 ): Stand | undefined {
   const match = info?.skirmish;
   const ours = match?.sides.find((side) => side.player === player);
   const ledger = newest?.ledger;
-  return match && ours && ledger ? { match, ours, ledger } : undefined;
+  if (!match || !ours || !ledger) return undefined;
+  const standing = new Map<number, number>();
+  for (const { kind, owner, finished } of all) {
+    if (owner === player && finished) standing.set(kind, (standing.get(kind) ?? 0) + 1);
+  }
+  return { match, ours, ledger, standing };
 }
 
 export type Whose = "ours" | "theirs";
@@ -109,6 +125,25 @@ export const toldTogether = (shown: number, change: number): number =>
 export const priceOf = ({ ours }: Stand, structure: number): number | undefined =>
   ours.builds.find((offer) => offer.structure === structure)?.supplies;
 
+/** What has to stand before a building can be begun. */
+export const needsOf = ({ ours }: Stand, structure: number): readonly Need[] =>
+  ours.builds.find((offer) => offer.structure === structure)?.needs ?? [];
+
+const missingOf = ({ standing }: Stand, needs: readonly Need[]): readonly Need[] =>
+  needs.filter(({ structure, count }) => (standing.get(structure) ?? 0) < count);
+
+/** "Needs 2 nests", or nothing if everything stands that is needed. */
+export function lacks(
+  stand: Stand,
+  needs: readonly Need[],
+  structures: readonly Pick<StructureKind, "name">[],
+): string {
+  const missing = missingOf(stand, needs).map(({ structure, count }) =>
+    needed(count, structures[structure]?.name ?? "?"),
+  );
+  return missing.length > 0 ? `Needs ${together(missing)}` : "";
+}
+
 /** What a kind of building trains. */
 export const coursesOf = ({ ours }: Stand, structure: number): readonly Course[] =>
   ours.trains.find((school) => school.structure === structure)?.units ?? [];
@@ -158,15 +193,17 @@ export function armyIsFull(
 }
 
 /** Why somebody cannot be trained at the moment. */
-export type Refusal = "unfinished" | "queue" | "army" | "price";
+export type Refusal = "unfinished" | "needs" | "queue" | "army" | "price";
 
 /** Undefined if they can. */
 export function whyNoTraining(
-  { ledger, match }: Stand,
-  { supplies, count }: Course,
+  stand: Stand,
+  { supplies, count, needs }: Course,
   members: number,
   waiting: number,
 ): Refusal | undefined {
+  const { ledger, match } = stand;
+  if (missingOf(stand, needs).length > 0) return "needs";
   if (waiting >= match.most_queued) return "queue";
   if (ledger.heads + ledger.coming + members * count > ledger.mostHeads) return "army";
   return ledger.supplies < supplies ? "price" : undefined;

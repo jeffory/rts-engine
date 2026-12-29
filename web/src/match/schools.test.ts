@@ -7,6 +7,7 @@ import type { Stand } from "./stand.ts";
 const course = (unit: number, seconds: number, supplies = 50) => ({
   ...{ unit, supplies, seconds },
   count: 1,
+  needs: [],
 });
 const [KEEP, YARD, SHED] = [4, 7, 9];
 const match: Match = {
@@ -38,7 +39,8 @@ const school = (structure: number, queue: number[], done = 0) => ({
 const ledger = {
   schools: [school(31, [2, 1, 1], 6), school(32, [1], 15), school(33, [])],
 } as unknown as Ledger;
-const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger };
+const ours = match.sides[0] as Stand["ours"];
+const stand: Stand = { match, ours, ledger, standing: new Map() };
 const one = (id: number, kind: number, more = {}) => ({
   ...{ id, kind, owner: 0, finished: true, health: 100 },
   ...more,
@@ -71,8 +73,8 @@ test("of every kind that trains somebody it is known how many wait, with the mai
 test("the others come from the cheapest to the dearest, as in the row of buildings to put up", () => {
   const [HUT, trains] = [9, stand.ours.trains];
   const builds = [
-    { structure: YARD, supplies: 160 },
-    { structure: HUT, supplies: 90 },
+    { structure: YARD, supplies: 160, needs: [] },
+    { structure: HUT, supplies: 90, needs: [] },
   ];
   const more = [...trains, { structure: HUT, units: [course(3, 5)] }];
   const ours = { ...stand.ours, builds, trains: more };

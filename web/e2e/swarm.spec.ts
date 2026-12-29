@@ -24,14 +24,16 @@ async function changed(page: Page, changes: readonly [from: string, to: string][
   });
 }
 
-/** It begins with these nests as well, in front of the hive. */
-async function withNests(page: Page, places: readonly [x: number, z: number][]): Promise<void> {
+/** What changes if it begins with these nests as well, in front of the hive. */
+function nestsAt(...places: readonly [x: number, z: number][]): [string, string] {
   const nests = places.map(([x, z]) => ({
     ...{ player: 0, kind: "nest" },
     ...{ at_cm: [x * 100, z * 100], towards_cm: [x * 100, 0] },
   }));
-  await changed(page, [['"units": []', `"structures": ${JSON.stringify(nests)}, "units": []`]]);
+  return ['"units": []', `"structures": ${JSON.stringify(nests)}, "units": []`];
 }
+const withNests = (page: Page, places: readonly [x: number, z: number][]): Promise<void> =>
+  changed(page, [nestsAt(...places)]);
 
 test("the swarm is offered only what it can do", async ({ page }) => {
   const problems = await openAt(page, "match-regulars", 1);
@@ -349,7 +351,7 @@ test("losses in many places are one line, and a nest that is attacked keeps its 
 test("the hive trains a breaker, whose card says what it is for and what stops it", async ({
   page,
 }, info) => {
-  await changed(page, [[', "computer": true', ""]]);
+  await changed(page, [[', "computer": true', ""], nestsAt([104, 204], [152, 204])]);
   const problems = await openAt(page, "match-regulars", 1);
   // There is not enough for one at the beginning.
   await step(page, 60);
@@ -372,6 +374,51 @@ test("the hive trains a breaker, whose card says what it is for and what stops i
   await select(page, [breaker]);
   await expect(page.locator("#selection")).toContainText("Breaker");
   await page.screenshot({ path: info.outputPath("breaker.png") });
+  expect(problems).toEqual([]);
+});
+
+test("the hive has no breakers before two nests are grown", async ({ page }, info) => {
+  await changed(page, [[', "computer": true', ""], nestsAt([104, 204])]);
+  const problems = await openAt(page, "match-regulars", 1);
+  await click(page, 128, 226);
+  const offer = quarters(page).getByRole("button", { name: /Breaker/ });
+  const why = offer.locator(".why");
+  await expect(why).toHaveText("Needs 2 nests");
+  await expect(why).toBeVisible();
+  await offer.hover();
+  await expect(page.locator("#card")).toContainText("Needs 2 nests first.");
+  await page.screenshot({ path: info.outputPath("locked.png") });
+  const said = purse(page).getByRole("status");
+  const before = await supplies(page);
+  await page.keyboard.press("y");
+  await expect(said).toHaveText("Needs 2 nests first");
+  await step(page, 0.05);
+  expect(await supplies(page)).toBe(before);
+
+  await page.evaluate(
+    (units) =>
+      window.rts?.command(0, {
+        build: { units, kind: "nest", at_cm: [15_200, 20_400], towards_cm: [15_200, 0] },
+      }),
+    await units(page, "brood_carrier"),
+  );
+  const nests = async () => (await ours(page)).filter(({ finished }) => finished).length - 1;
+  await step(page, 15);
+  expect(await nests()).toBe(1);
+  await expect(why).toBeVisible();
+  for (let i = 0; i < 40 && (await nests()) < 2; i++) await step(page, 2);
+  expect(await nests()).toBe(2);
+  await expect(why).toBeHidden();
+  await page.mouse.move(800, 300);
+  await offer.hover();
+  await expect(page.locator("#card h3")).toHaveText("Breaker");
+  await expect(page.locator("#card")).not.toContainText("Needs");
+  await page.screenshot({ path: info.outputPath("open.png") });
+  const dear = () => offer.evaluate((button) => button.classList.contains("dear"));
+  for (let i = 0; i < 60 && (await dear()); i++) await step(page, 2);
+  await page.keyboard.press("y");
+  await step(page, 0.05);
+  await expect(quarters(page).getByRole("button", { name: "Breaker: cancel" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

@@ -20,7 +20,7 @@ const CLEAR_CM: i32 = 50;
 /// The least room between two structures.
 const GAP_CM: i32 = 200;
 /// For each player.
-const MOST_OF_A_KIND: usize = 12;
+pub(crate) const MOST_OF_A_KIND: usize = 12;
 /// How often someone who is not where they should be sets off again.
 const AGAIN_TICKS: u32 = 20;
 /// What a falling structure does to those inside, and how much more by chance.

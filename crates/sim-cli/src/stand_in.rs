@@ -15,8 +15,8 @@ use sim::TICK_RATE;
 use sim::command::{Action, PlayerId, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::fx::{Fx, Vec2};
-use sim::sides::Side;
-use sim::structure::{StructureId, StructureKindId};
+use sim::sides::{Goal, Side};
+use sim::structure::{Site, StructureId, StructureKindId};
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +29,8 @@ const BUILDS: [usize; 5] = [0, 1, 0, 2, 0];
 const BUILDS_OF_TWO: [usize; 5] = [0, 0, 1, 0, 1];
 /// To the right of the base and in front of it, in metres.
 const SITES: [[i32; 2]; 5] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8]];
+/// The same for whatever has to be put up again before the next one can be.
+const SPARE: [[i32; 2]; 5] = [[48, 8], [-48, 28], [48, 28], [-66, 14], [66, 14]];
 /// So many go for the enemy's base together.
 const ARMY: usize = 12;
 /// With less of them than this left, those who are there come back.
@@ -133,6 +135,28 @@ impl Look<'_> {
             .collect();
         kinds.sort_by_key(|&(_, price)| price);
         kinds
+    }
+
+    /// Whether everything stands that it needs to train these.
+    fn may_train(&self, unit: UnitKindId) -> bool {
+        self.world.is_open_to(self.camp.player, Goal::Unit(unit))
+    }
+
+    /// What it builds to have this one, with the price and the place for it: usually
+    /// that itself at `at`, or what it needs first in a place where nothing else goes.
+    /// Nothing if that only has to be finished, or if there is no room.
+    fn towards(&self, kind: StructureKindId, at: [i32; 2]) -> Option<(StructureKindId, i32, Vec2)> {
+        let first = self.world.next_towards(self.camp.player, kind)?;
+        let price = self.side.price_of(first)?;
+        if first == kind {
+            return Some((kind, price, self.place(at)));
+        }
+        let fits = |at: &Vec2| {
+            let site = Site::new(*at, self.enemy.base);
+            self.world.has_room(self.camp.player, first, site)
+        };
+        let mut places = SPARE.iter().map(|&at| self.place(at));
+        Some((first, price, places.find(fits)?))
     }
 
     /// Whether its builders turn into what they build.
@@ -274,6 +298,7 @@ impl StandIn {
             let mut courses = side.trained_in(s.kind).to_vec();
             // Of those who build it wants one at a time.
             courses.retain(|c| !data.unit(c.unit).can_build || !has_builder && queued == 0);
+            courses.retain(|c| look.may_train(c.unit));
             let done = self.trained.entry(s.id).or_default();
             if courses.is_empty() || queued > 1 {
                 continue;
@@ -302,21 +327,22 @@ impl StandIn {
         } else {
             BUILDS_OF_TWO
         };
-        let next = builds.get(self.built).and_then(|&n| kinds.get(n));
+        let listed = builds.get(self.built).and_then(|&n| kinds.get(n));
+        let next = listed.and_then(|&(kind, _)| look.towards(kind, SITES[self.built]));
         let builder = mine
             .iter()
             .find(|u| data.unit(u.kind).can_build && u.orders.is_empty());
-        if let (Some(&(kind, _)), Some(builder)) =
-            (next.filter(|(_, price)| purse >= *price), builder)
+        if let (Some((kind, _, at)), Some(builder)) =
+            (next.filter(|(_, price, _)| purse >= *price), builder)
         {
             out.push(Action::Build {
                 units: vec![builder.id],
                 kind: data.structure(kind).name.clone(),
-                at_cm: look.place(SITES[self.built]).to_cm(),
+                at_cm: at.to_cm(),
                 towards_cm: enemy.base.to_cm(),
                 queue: false,
             });
-            self.built += 1;
+            self.built += usize::from(listed.is_some_and(|&(wanted, _)| wanted == kind));
         }
     }
 
@@ -458,6 +484,7 @@ mod tests {
     use sim::data::GameData;
     use sim::scenario::Scenario;
     use sim::session::Session;
+    use sim::sides::Goal;
 
     const ME: PlayerId = PlayerId(0);
     const NOBODY: &str = r#""units": []"#;
@@ -488,9 +515,21 @@ mod tests {
         Session::new(&GameData::from_json(&data).unwrap(), scenario, None).unwrap()
     }
 
+    /// Nobody may order what still needs something else.
+    fn expect_open(world: &World, action: &Action) {
+        let data = world.data();
+        let goal = match action {
+            Action::Build { kind, .. } => Goal::Structure(data.find_structure(kind).unwrap()),
+            Action::Train { kind, .. } => Goal::Unit(data.find_unit(kind).unwrap()),
+            _ => return,
+        };
+        assert!(world.is_open_to(ME, goal), "{action:?}");
+    }
+
     fn play(session: &mut Session, person: &mut StandIn, seconds: u32) {
         for _ in 0..seconds * TICK_RATE as u32 {
             for action in person.orders(session.world()) {
+                expect_open(session.world(), &action);
                 let command = Command {
                     tick: session.world().tick(),
                     player: ME,
@@ -528,6 +567,31 @@ mod tests {
         play(&mut s, &mut StandIn::careless(ME), 180);
         let built = built(s.world());
         assert!(built.contains(&"barracks"), "{built:?}");
+    }
+
+    #[test]
+    fn whoever_has_lost_what_the_next_building_needs_puts_that_up_again() {
+        for (side, lost, next) in [
+            ("regulars", "barracks", "motor_pool"),
+            ("guild", "shift_house", "conversion_yard"),
+        ] {
+            for who in ["person", "careless", "reader"] {
+                let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some(side));
+                let data = s.world().data();
+                let mut person = match who {
+                    "person" => StandIn::new(ME),
+                    "careless" => StandIn::careless(ME),
+                    _ => StandIn::reader(ME, data),
+                };
+                // The first ones have been there, and have fallen.
+                let first = if side == "guild" { 2 } else { 1 };
+                person.built = first;
+                play(&mut s, &mut person, 240);
+                let built = built(s.world());
+                assert_eq!(built[0], lost, "{who} {side}");
+                assert!(built.contains(&next), "{who} {side}: {built:?}");
+            }
+        }
     }
 
     #[test]
@@ -581,6 +645,7 @@ mod tests {
                 if let Action::Train { kind, .. } = &action {
                     all.push(kind.clone());
                 }
+                expect_open(session.world(), &action);
                 let command = Command {
                     tick: session.world().tick(),
                     player: ME,
@@ -816,10 +881,10 @@ mod tests {
     }
 
     #[test]
-    fn somebody_who_trains_one_kind_builds_only_what_trains_it() {
+    fn somebody_who_trains_one_kind_builds_only_what_trains_it_and_what_that_needs() {
         for (kind, builds) in [
-            ("hand_squad", "shift_house"),
-            ("roadheader", "conversion_yard"),
+            ("hand_squad", &["shift_house"][..]),
+            ("roadheader", &["shift_house", "conversion_yard"]),
         ] {
             let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
             let only = s.world().data().find_unit(kind).unwrap();
@@ -827,11 +892,9 @@ mod tests {
             let trained = trained(&mut s, &mut person, 400);
             assert!(!trained.is_empty());
             assert!(trained.iter().all(|one| one == kind), "{trained:?}");
-            let built = built(s.world());
-            assert!(
-                !built.is_empty() && built.iter().all(|&one| one == builds),
-                "{built:?}"
-            );
+            let mut built = built(s.world());
+            built.dedup();
+            assert_eq!(built, builds);
         }
     }
 
@@ -855,6 +918,24 @@ mod tests {
         }
         play(&mut s, &mut person, 360);
         assert_eq!(s.world().skirmish().unwrap().winner(), Some(ME));
+    }
+
+    #[test]
+    fn whoever_may_not_train_a_breaker_yet_goes_on_with_packs() {
+        // Two tanks are there from the beginning, and nobody can settle without a carrier.
+        let tanks = two_of("heavy_vehicle");
+        let mut s = alone_with("match-regulars", &tanks);
+        let mut person = StandIn::new(ME);
+        let nests = |world: &World| built(world).iter().filter(|&&kind| kind == "nest").count();
+        let (mut packs, mut breakers) = (0, 0);
+        for _ in 0..60 {
+            let few = nests(s.world()) < 2;
+            for kind in trained(&mut s, &mut person, LOOKS_EVERY_S) {
+                breakers += usize::from(kind == "breaker");
+                packs += usize::from(few && kind == "carver_pack");
+            }
+        }
+        assert!(packs > 3 && breakers > 0, "{packs} {breakers}");
     }
 
     #[test]

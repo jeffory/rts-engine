@@ -9,6 +9,7 @@ use crate::command::{Action, PlayerId, UnitId};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::plan::{Plan, PlanDef};
+use crate::sides::{Course, Goal};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::world::{Entity, Order, Point, World};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -807,7 +808,9 @@ fn build(now: &mut Now) {
         }
     }
     now.out.append(&mut resumed);
-    let (Some(kind), Some(&(builder, at, _))) = (next_building(now), idle.first()) else {
+    // What that needs may only have to be finished. Then it waits.
+    let next = next_building(now).and_then(|kind| now.world.next_towards(now.me, kind));
+    let (Some(kind), Some(&(builder, at, _))) = (next, idle.first()) else {
         return;
     };
     let price = now
@@ -929,7 +932,7 @@ fn train(now: &mut Now) {
             });
         }
     }
-    let next = next_building(now);
+    let next = next_building(now).map(|kind| now.world.next_towards(now.me, kind).unwrap_or(kind));
     let builds = |kind: UnitKindId| data.unit(kind).can_build;
     let lacks_builders = next.is_some() && now.count(builds) < now.numbers.builders;
     let has_builder = now.own.iter().any(|u| u.builds);
@@ -944,7 +947,8 @@ fn train(now: &mut Now) {
         if school(s).is_some_and(|school| school.queue.len() >= QUEUED) {
             continue;
         }
-        for course in side.trained_in(s.kind) {
+        let open = |c: &&Course| now.world.is_open_to(now.me, Goal::Unit(c.unit));
+        for course in side.trained_in(s.kind).iter().filter(open) {
             let shares = now.wants.iter().filter(|(kind, _)| *kind == course.unit);
             let share: u32 = shares.map(|(_, share)| share).sum();
             let lack = if builds(course.unit) && lacks_builders {
@@ -1518,6 +1522,92 @@ mod tests {
         assert!(sent > 0);
         assert_eq!(missing, Some(Fx::ZERO));
         assert_eq!(missing_after(always, Some([6_400, 9_500])).0, 0);
+    }
+
+    /// The diggers with enough to pay for everything, who need something first.
+    fn in_order(needs: &str, builds: &str, wants: &str) -> World {
+        let data = planned(&needy(needs));
+        let from = r#""builds": ["shed"], "wants": { "squad": 2, "tank": 1 }"#;
+        assert!(data.contains(from));
+        let to = format!(r#""builds": {builds}, "wants": {wants}"#);
+        let data = data.replacen(from, &to, 1);
+        // Nobody has to die to make room.
+        let data = data.replacen(r#""most_heads": 30"#, r#""most_heads": 200"#, 1);
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = scenario().build(&data, 1).unwrap();
+        w.declare_truce();
+        w.pay_back(ME, 1_000);
+        let at = [7_000, 10_500];
+        crate::testing::battle::spawn(&mut w, 0, "sappers", at);
+        w
+    }
+
+    /// What it orders to build and to train for so long. All of it has to be accepted.
+    fn asked(w: &mut World, me: &mut Commander, s: u32) -> Vec<String> {
+        let mut asked = Vec::new();
+        for _ in 0..s {
+            for action in me.orders(w) {
+                // Nobody leaves, so that nobody dies.
+                let kind = match &action {
+                    Action::Build { kind, .. } | Action::Train { kind, .. } => kind.clone(),
+                    Action::ResumeBuilding { .. } => String::new(),
+                    _ => continue,
+                };
+                assert!(w.apply(ME, &action), "{action:?} at {}", w.tick());
+                asked.extend(Some(kind).filter(|kind| !kind.is_empty()));
+            }
+            seconds(w, 1);
+        }
+        asked
+    }
+
+    fn fall(w: &mut World, kinds: &[&str]) {
+        let kinds = kinds
+            .iter()
+            .map(|kind| w.data().find_structure(kind).unwrap());
+        let kinds: Vec<StructureKindId> = kinds.collect();
+        let mine = w.structures().iter().filter(|s| s.owner == ME);
+        let gone = mine.filter(|s| kinds.contains(&s.kind));
+        let harm: Vec<_> = gone.map(|s| (s.id, 10_000)).collect();
+        assert!(!harm.is_empty());
+        w.strike_structures(&harm);
+    }
+
+    #[test]
+    fn it_builds_in_order_and_again_after_a_loss() {
+        let needs = r#"{ "hut": { "shed": 1 } }"#;
+        // Also if its plan does not say it, or in the wrong order.
+        for builds in [r#"["shed", "hut"]"#, r#"["hut"]"#, r#"["hut", "shed"]"#] {
+            let mut w = in_order(needs, builds, "{}");
+            let mut me = commander(ME);
+            assert_eq!(asked(&mut w, &mut me, 60), ["shed", "hut"], "{builds}");
+            fall(&mut w, &["shed", "hut"]);
+            assert_eq!(asked(&mut w, &mut me, 60), ["shed", "hut"], "{builds}");
+        }
+    }
+
+    #[test]
+    fn whom_it_may_not_train_is_not_in_the_way_of_the_others() {
+        // It wants far more tanks than squads, and always lacks them most.
+        let needs = r#"{ "tank": { "shed": 2 } }"#;
+        let wants = r#"{ "squad": 1, "tank": 9 }"#;
+        let mut w = in_order(needs, r#"["shed", "shed"]"#, wants);
+        let mut me = commander(ME);
+        place(&mut w, ME, "shed", [9_000, 9_500]);
+        let first = asked(&mut w, &mut me, 2);
+        assert!(first.contains(&"shed".into()), "{first:?}");
+        assert!(first.contains(&"squad".into()), "{first:?}");
+        assert!(!first.contains(&"tank".into()), "{first:?}");
+        assert!(asked(&mut w, &mut me, 60).contains(&"tank".into()));
+        // With one of them it goes on with whoever needs only that.
+        let mut sheds = w.structures().iter().filter(|s| s.owner == ME).skip(1);
+        let lost = sheds.next().unwrap().id;
+        w.strike_structures(&[(lost, 10_000)]);
+        w.take_supplies(ME);
+        w.pay_back(ME, 200);
+        let then = asked(&mut w, &mut me, 2);
+        assert!(!then.contains(&"tank".into()), "{then:?}");
+        assert!(asked(&mut w, &mut me, 90).contains(&"tank".into()));
     }
 
     #[test]

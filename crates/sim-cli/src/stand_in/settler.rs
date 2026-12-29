@@ -9,6 +9,7 @@ use sim::armour::Side;
 use sim::command::{Action, UnitId};
 use sim::data::UnitKindId;
 use sim::fx::{Fx, Vec2};
+use sim::sides::Course;
 use sim::structure::Structure;
 use sim::world::{Order, Unit};
 
@@ -123,8 +124,10 @@ impl StandIn {
         let main = own.iter().find(|s| s.id == camp.main);
         let main = main.filter(|s| queued(s) < QUEUED);
         let courses = main.map_or(&[][..], |s| side.trained_in(s.kind));
+        let may_be = |course: &&Course| look.may_train(course.unit);
         let mut saved: i32 = courses
             .iter()
+            .filter(may_be)
             .filter(|course| is_special(course.unit) && is_due(course.unit))
             .map(|course| course.supplies)
             .sum();
@@ -132,7 +135,7 @@ impl StandIn {
         let mut trains: Vec<_> = own.iter().filter(|s| s.finished).collect();
         trains.sort_by_key(|s| (queued(s), self.trained.get(&s.id).copied(), s.id));
         for s in trains {
-            for course in side.trained_in(s.kind) {
+            for course in side.trained_in(s.kind).iter().filter(may_be) {
                 let builder = data.unit(course.unit).can_build;
                 let special = is_special(course.unit);
                 let wanted = if builder {

@@ -8,7 +8,7 @@ use crate::command::{PlayerId, no};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
-use crate::sides::Side;
+use crate::sides::{Goal, Need, Side};
 use crate::sight::Eyes;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use alloc::format;
@@ -266,7 +266,7 @@ impl World {
         self.camp(player).map_or(0, |camp| camp.used_up)
     }
 
-    pub(super) fn pay_back(&mut self, player: PlayerId, supplies: i32) {
+    pub(crate) fn pay_back(&mut self, player: PlayerId, supplies: i32) {
         if let Some(camp) = self.camp_mut(player) {
             camp.spent -= supplies;
             camp.parts += i64::from(supplies) * PARTS;
@@ -288,14 +288,53 @@ impl World {
         paid.is_some()
     }
 
+    /// What a player still needs before they can begin something. Without a match
+    /// nothing needs anything.
+    fn missing_for(&self, player: PlayerId, goal: Goal) -> impl Iterator<Item = &Need> {
+        let needs = self.side_of(player).map_or(&[][..], |s| s.needs_of(goal));
+        let stands = |s: &Structure| s.finished;
+        let missing = move |need: &&Need| self.count_of(player, need.kind, stands) < need.count;
+        needs.iter().filter(missing)
+    }
+
+    fn count_of(
+        &self,
+        player: PlayerId,
+        kind: StructureKindId,
+        so: impl Fn(&Structure) -> bool,
+    ) -> usize {
+        let mine = |s: &&Structure| s.owner == player && s.kind == kind && so(s);
+        self.structures.iter().filter(mine).count()
+    }
+
+    /// Whether everything stands that a player needs before they can begin this.
+    /// What they have begun goes on in any case.
+    pub fn is_open_to(&self, player: PlayerId, goal: Goal) -> bool {
+        self.missing_for(player, goal).next().is_none()
+    }
+
+    /// What a player has to put up next to have a structure: that itself, or the
+    /// first of those that it needs. Nothing if those only have to be finished.
+    pub fn next_towards(&self, player: PlayerId, kind: StructureKindId) -> Option<StructureKindId> {
+        let mut missing = self.missing_for(player, Goal::Structure(kind)).peekable();
+        if missing.peek().is_none() {
+            return Some(kind);
+        }
+        let too_few = |need: &&Need| self.count_of(player, need.kind, |_| true) < need.count;
+        missing
+            .filter(too_few)
+            .find_map(|need| self.next_towards(player, need.kind))
+    }
+
     /// What a structure costs a player who has enough for it. Nothing if they
-    /// cannot have it.
+    /// cannot have it now.
     pub(super) fn price_to_build(&self, player: PlayerId, kind: StructureKindId) -> Option<i32> {
         if self.skirmish.0.is_none() {
             return Some(0);
         }
         let price = self.side_of(player)?.price_of(kind)?;
-        (self.camp(player)?.supplies() >= price).then_some(price)
+        let open = self.is_open_to(player, Goal::Structure(kind));
+        (open && self.camp(player)?.supplies() >= price).then_some(price)
     }
 
     /// Brings back what has been paid for a structure and is not in it yet.
@@ -431,7 +470,7 @@ mod tests {
     use crate::data::GameData;
     use crate::testing::battle::*;
     use crate::testing::matches::{
-        ME, THEM, begun, build_at, count, main_of, place, scenario, scenario_of, seconds,
+        ME, THEM, begun, build_at, count, main_of, needy, place, scenario, scenario_of, seconds,
         structure, supplies, train, unit,
     };
     use crate::testing::matches::{build, data_with};
@@ -575,6 +614,121 @@ mod tests {
             "too dear"
         );
         assert_eq!(supplies(&w, ME), 20);
+    }
+
+    /// Nobody shoots, and the diggers need a shed before they can build a hut.
+    fn in_order() -> World {
+        let data = needy(r#"{ "hut": { "shed": 1 } }"#);
+        let mut w = (scenario().build(&GameData::from_json(&data).unwrap(), 1)).unwrap();
+        w.declare_truce();
+        w.pay_back(ME, 200);
+        w
+    }
+
+    const HUT_AT: [i32; 2] = [3_000, 9_500];
+
+    #[test]
+    fn a_structure_can_need_another_one_that_is_finished() {
+        let mut w = in_order();
+        let sappers = unit(&w, ME, "sappers");
+        let hut = |w: &mut World| build_at(w, ME, sappers, "hut", HUT_AT);
+        assert!(!hut(&mut w));
+        assert_eq!(supplies(&w, ME), 300, "and nothing was paid for it");
+        // What an enemy has is of no use.
+        place(&mut w, THEM, "shed", [3_000, 3_000]);
+        assert!(!hut(&mut w));
+
+        assert!(build_at(&mut w, ME, sappers, "shed", [6_400, 9_000]));
+        assert!(!hut(&mut w), "it is only planned");
+        let begun = |w: &World| structure(w, ME, "shed").unwrap().health > Fx::ZERO;
+        until(&mut w, 1_000, begun);
+        assert!(!hut(&mut w), "it is not finished");
+        until(&mut w, 2_000, |w| {
+            structure(w, ME, "shed").unwrap().finished
+        });
+        assert!(hut(&mut w));
+        assert!(structure(&w, ME, "hut").is_some());
+    }
+
+    #[test]
+    fn nobody_can_order_a_row_of_structures_that_need_each_other() {
+        let mut w = in_order();
+        let units = vec![unit(&w, ME, "sappers")];
+        assert!(build_at(&mut w, ME, units[0], "shed", [6_400, 9_000]));
+        let next = Action::Build {
+            units,
+            kind: "hut".into(),
+            at_cm: HUT_AT,
+            towards_cm: [3_000, 6_400],
+            queue: true,
+        };
+        assert!(!w.apply(ME, &next));
+    }
+
+    #[test]
+    fn what_has_been_begun_goes_on_when_the_other_one_falls() {
+        let mut w = in_order();
+        let shed = place(&mut w, ME, "shed", [6_400, 9_000]);
+        let sappers = unit(&w, ME, "sappers");
+        assert!(build_at(&mut w, ME, sappers, "hut", HUT_AT));
+        fell(&mut w, &[shed]);
+        assert!(
+            !build_at(&mut w, ME, sappers, "hut", [9_800, 9_500]),
+            "that would be a new one"
+        );
+        // Somebody can leave it and come back.
+        go(&mut w, 0, sappers, [6_400, 9_800], false);
+        seconds(&mut w, 1);
+        let hut = structure(&w, ME, "hut").unwrap().id;
+        assert!(w.apply(
+            ME,
+            &Action::ResumeBuilding {
+                units: vec![sappers],
+                structure: hut,
+                queue: false,
+            }
+        ));
+        until(&mut w, 3_000, |w| structure(w, ME, "hut").unwrap().finished);
+    }
+
+    #[test]
+    fn without_a_match_nothing_has_to_stand_first() {
+        let data = needy(r#"{ "hut": { "shed": 1 } }"#);
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = World::new(data, crate::terrain::Terrain::flat(128), 1);
+        let sappers = spawn(&mut w, 0, "sappers", [6_400, 8_000]);
+        assert!(build_at(&mut w, ME, sappers, "hut", [6_400, 9_500]));
+    }
+
+    #[test]
+    fn the_way_to_a_structure_begins_with_what_is_missing() {
+        let needs = r#"{ "hut": { "shed": 2 }, "keep": { "hut": 1 } }"#;
+        let data = needy(needs).replacen(
+            r#""builds": { "shed": 40"#,
+            r#""builds": { "keep": 90, "shed": 40"#,
+            1,
+        );
+        let mut w = (scenario().build(&GameData::from_json(&data).unwrap(), 1)).unwrap();
+        w.pay_back(ME, 200);
+        let kind = |w: &World, name: &str| w.data().find_structure(name).unwrap();
+        let next = |w: &World| {
+            let next = w.next_towards(ME, kind(w, "keep"));
+            next.map(|kind| w.data().structure(kind).name.clone())
+        };
+        assert_eq!(next(&w).as_deref(), Some("shed"));
+        let first = place(&mut w, ME, "shed", [9_000, 9_500]);
+        assert_eq!(next(&w).as_deref(), Some("shed"), "it takes two");
+        let sappers = unit(&w, ME, "sappers");
+        assert!(build_at(&mut w, ME, sappers, "shed", [6_400, 9_000]));
+        assert_eq!(next(&w), None, "that one only has to be finished");
+        place(&mut w, ME, "shed", HUT_AT);
+        assert_eq!(next(&w).as_deref(), Some("hut"));
+        place(&mut w, ME, "hut", [1_500, 9_500]);
+        assert_eq!(next(&w).as_deref(), Some("keep"));
+        // Whatever stands already needs nothing any more.
+        let second = structure(&w, ME, "shed").unwrap().id;
+        fell(&mut w, &[first, second]);
+        assert_eq!(next(&w).as_deref(), Some("keep"));
     }
 
     #[test]

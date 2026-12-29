@@ -6,6 +6,7 @@
 import {
   type Choice,
   choiceAt,
+  followers,
   GROUPS,
   type Group,
   groupOf,
@@ -15,7 +16,7 @@ import {
 import { cardFor } from "../cards/subjects.ts";
 import { keys } from "../keys.ts";
 import { Price } from "../match/price.ts";
-import { priceOf, type Stand, waitFor } from "../match/stand.ts";
+import { lacks, needsOf, priceOf, type Stand, waitFor } from "../match/stand.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { label } from "../words.ts";
 import { make, makeButton, measure, press, show } from "./dom.ts";
@@ -29,8 +30,12 @@ export class BuildMenu {
   readonly #buttons = new Map<string, HTMLButtonElement>();
   /** Only in a match. */
   readonly #prices = new Map<string, Price>();
+  /** From what one of them needs, which is right before it, to itself. */
+  readonly #arrows = new Map<string, HTMLElement>();
   #dear: ReadonlySet<string> = new Set();
-  #supplies: number | undefined;
+  /** What needs something else first, with the words for it. */
+  #locked: ReadonlyMap<string, string> = new Map();
+  #stand: Stand | undefined;
   readonly #next = make("span", "next", hint("kind"), " the next");
   #battle: BattleInfo | undefined;
   #groups: readonly Group[] = [];
@@ -43,10 +48,11 @@ export class BuildMenu {
   constructor(
     choose: (kind: string) => void,
     placed: () => string | undefined,
-    /** For one that costs too much. */
+    /** For one that needs something else first, or costs too much. */
     refused: (kind: string) => void,
   ) {
-    this.#choose = (kind) => (this.#dear.has(kind) ? refused(kind) : choose(kind));
+    this.#choose = (kind) =>
+      this.#locked.has(kind) || this.#dear.has(kind) ? refused(kind) : choose(kind);
     this.#placed = placed;
     this.element.setAttribute("aria-label", "What to build");
     this.element.hidden = true;
@@ -81,15 +87,15 @@ export class BuildMenu {
 
   /** Call once per frame, with what there is in this battle, and how it stands in a match. */
   frame(battle: BattleInfo | undefined, stand?: Stand): void {
-    if (stand?.ledger.supplies !== this.#supplies || battle !== this.#battle) {
-      this.#showPrices(battle, stand);
-    }
+    if (stand !== this.#stand || battle !== this.#battle) this.#showPrices(battle, stand);
     if (battle === this.#battle && this.#placed() === this.#drawn) return;
     if (battle !== this.#battle) {
       this.#battle = battle;
       const ours = battle?.skirmish?.sides.find(({ computer }) => !computer);
       this.#groups = battle ? offered(battle, ours) : [];
       this.#shown = this.#groups[0];
+      const following = followers(this.#groups, battle?.structures ?? [], ours);
+      for (const [kind, arrow] of this.#arrows) show(arrow, following.has(kind));
     }
     this.#update();
   }
@@ -101,8 +107,10 @@ export class BuildMenu {
 
   #button({ kind, key }: Choice): HTMLButtonElement {
     const words = make("span", "name", label(kind, 1));
-    const price = new Price();
+    const [price, arrow] = [new Price(), make("i", "arrow")];
     price.element.hidden = true;
+    arrow.hidden = true;
+    this.#arrows.set(kind, arrow);
     this.#prices.set(kind, price);
     const button = makeButton(
       "to-build",
@@ -111,29 +119,35 @@ export class BuildMenu {
       hintAt(key, "small"),
       words,
       price.element,
+      arrow,
     );
     button.addEventListener("click", () => this.#choose(kind));
-    cardFor(button, () => ({ about: "building", kind }));
+    cardFor(button, () => ({ about: "building", kind, lacks: this.#locked.get(kind) ?? "" }));
     this.#buttons.set(kind, button);
     return button;
   }
 
   #showPrices(battle: BattleInfo | undefined, stand: Stand | undefined): void {
-    this.#supplies = stand?.ledger.supplies;
-    const dear = new Set<string>();
+    this.#stand = stand;
+    const [dear, locked] = [new Set<string>(), new Map<string, string>()];
     for (const [kind, tag] of this.#prices) {
       const at = battle?.structures.findIndex(({ name }) => name === kind) ?? -1;
       const price = stand && priceOf(stand, at);
       show(tag.element, price !== undefined);
-      const wait = price === undefined || !stand ? "" : waitFor(price, stand.ledger);
+      const missing = stand && battle ? lacks(stand, needsOf(stand, at), battle.structures) : "";
+      if (missing) locked.set(kind, missing);
+      // Whoever cannot have it yet has no use for when they could pay for it.
+      const wait = price === undefined || !stand || missing ? "" : waitFor(price, stand.ledger);
       if (wait) dear.add(kind);
       const button = this.#buttons.get(kind);
+      button?.classList.toggle("locked", missing !== "");
       button?.classList.toggle("dear", wait !== "");
       if (price === undefined || !stand) continue;
       tag.update(price, wait);
       if (button) measure(button, Math.min(100, Math.floor((100 * stand.ledger.supplies) / price)));
     }
     this.#dear = dear;
+    this.#locked = locked;
   }
 
   #turnTo(group: Group | undefined): void {

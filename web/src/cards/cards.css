@@ -87,6 +87,9 @@
 .card .about {
   text-wrap: balance;
 }
+.card .lacks {
+  font-weight: 700;
+}
 .card :is(dl, dt, dd) {
   margin: 0;
 }

@@ -25,7 +25,7 @@ import type { RightButton } from "./input/right-button.ts";
 import { Selection } from "./input/selection.ts";
 import { laidAs, TRENCH, workOf } from "./line-works.ts";
 import type { Quarters } from "./match/quarters.ts";
-import { priceOf, type Stand, waitFor } from "./match/stand.ts";
+import { lacks, needsOf, priceOf, type Stand, waitFor } from "./match/stand.ts";
 import { Outlook } from "./outlook.ts";
 import { Overlays } from "./overlays.ts";
 import { type Plans, Ranges } from "./ranges/ranges.ts";
@@ -177,8 +177,9 @@ export class Player {
   ordered: (action: Action) => void = () => {};
   /** Told when the player asks for something that cannot be done. */
   refused: () => void = () => {};
-  /** Told as well if that is because of the price. */
+  /** Told as well if that is because of the price, or because it needs something else first. */
   tooDear: (price: number) => void = () => {};
+  tooEarly: (lacks: string) => void = () => {};
   /** Told when Escape is pressed and there is nothing to put away. */
   nothingLeft: () => void = () => {};
   readonly trenches: Trenches;
@@ -291,7 +292,7 @@ export class Player {
         if (--this.#settlers <= 0) this.structures.tool.stop();
       },
       () => this.#refuse(this.structures.placed ?? ""),
-      (kind) => this.#wait(kind) === "",
+      (kind) => this.#canHave(kind),
     );
     this.fire = new FireTool(surface, {
       placeAt: (x, y) => {
@@ -682,7 +683,7 @@ export class Player {
     if (!this.#canBuild()) this.refused();
     else if (!only) {
       if (!active) this.#menu.start();
-    } else if (only.wait) this.#refuse(only.kind);
+    } else if (!this.#canHave(only.kind)) this.#refuse(only.kind);
     else if (!placing) {
       const others = this.#acting(({ can_build, used_up }) => can_build && !used_up).size;
       const units = [...this.#acting(({ used_up }) => used_up)];
@@ -705,14 +706,32 @@ export class Player {
 
   /** What a building costs in this match. */
   #priceOf(kind: string): number | undefined {
-    const at = this.#sim.info?.structures.findIndex(({ name }) => name === kind) ?? -1;
-    return this.stand && priceOf(this.stand, at);
+    return this.stand && priceOf(this.stand, this.#indexOf(kind));
+  }
+
+  #indexOf(kind: string): number {
+    return this.#sim.info?.structures.findIndex(({ name }) => name === kind) ?? -1;
   }
 
   /** For a building that nobody can put up now. */
   #refuse(kind: string): void {
     this.refused();
-    if (this.#wait(kind)) this.tooDear(this.#priceOf(kind) ?? 0);
+    const missing = this.#lacks(kind);
+    if (missing) this.tooEarly(missing);
+    else if (this.#wait(kind)) this.tooDear(this.#priceOf(kind) ?? 0);
+  }
+
+  /** Whether everything stands that a building needs, and it can be paid. */
+  #canHave(kind: string): boolean {
+    return this.#lacks(kind) === "" && this.#wait(kind) === "";
+  }
+
+  /** What has to stand before a building can be begun, in words. Empty if it does. */
+  #lacks(kind: string): string {
+    const { structures = NOTHING } = this.#sim.info ?? {};
+    return this.stand
+      ? lacks(this.stand, needsOf(this.stand, this.#indexOf(kind)), structures)
+      : "";
   }
 
   /** For how long a building is too expensive, in words. Empty if it is not. */
@@ -927,6 +946,8 @@ export class Player {
     const say = (obstacle: Obstacle) => inTheWay(obstacle, this.#sim.info?.unit_kinds ?? []);
     if (active) {
       const { placed = "" } = this.structures;
+      const missing = this.#lacks(placed);
+      if (missing) return { picture: "closed", words: `${missing} first` };
       const wait = this.#wait(placed);
       if (wait) return { picture: "crate", words: `Not enough supplies, ${wait}` };
       const { structures = NOTHING } = this.#sim.info ?? {};
@@ -1087,7 +1108,7 @@ export class Player {
     const { ghost } = this.structures.tool;
     const kinds = this.#sim.info?.structures ?? NOTHING;
     const kind = kinds.findIndex(({ name }) => name === this.structures.placed);
-    const fits = ghost?.fits === true && this.#wait(this.structures.placed ?? "") === "";
+    const fits = ghost?.fits === true && this.#canHave(this.structures.placed ?? "");
     return ghost && { kind, ...ghost, fits };
   }
 

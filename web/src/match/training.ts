@@ -190,7 +190,7 @@ export class Tabs {
   }
 }
 
-const REFUSALS: Readonly<Record<Exclude<Refusal, "price">, string>> = {
+const REFUSALS: Readonly<Record<Exclude<Refusal, "price" | "needs">, string>> = {
   unfinished: "Not yet",
   queue: "Queue full",
   army: "Army full",
@@ -208,10 +208,16 @@ export class Offers {
   readonly element = make("div", "build-row");
   readonly #train: (course: Course, many: boolean) => void;
   readonly #keys: readonly Key[];
+  readonly #lacks: (course: Course) => string;
   #row: readonly Offer[] = [];
 
-  constructor(keys: readonly Key[], train: (course: Course, many: boolean) => void) {
-    [this.#keys, this.#train] = [keys, train];
+  /** `lacks` says what has to stand before somebody can be trained, if it does not. */
+  constructor(
+    keys: readonly Key[],
+    train: (course: Course, many: boolean) => void,
+    lacks: (course: Course) => string,
+  ) {
+    [this.#keys, this.#train, this.#lacks] = [keys, train, lacks];
   }
 
   /** For another kind of building. `many` is how many it is with Shift. */
@@ -234,7 +240,10 @@ export class Offers {
       );
       button.addEventListener("click", ({ shiftKey }) => this.#train(course, shiftKey));
       const clicks = { click: "trains one", shift: `trains ${many}` };
-      cardFor(button, () => ({ about: "unit", kind: course.unit, alone: false, clicks }));
+      cardFor(button, () => {
+        const lacks = this.#lacks(course);
+        return { about: "unit", kind: course.unit, alone: false, clicks, lacks };
+      });
       return { course, button, price, why };
     });
     const nobody = make("p", "nobody", "Trains nobody");
@@ -251,7 +260,12 @@ export class Offers {
   ): void {
     for (const { course, button, price, why } of this.#row) {
       const refusal = refusalOf(course);
-      const other = refusal === "price" || !refusal ? "" : REFUSALS[refusal];
+      const other =
+        refusal === "needs"
+          ? this.#lacks(course)
+          : refusal && refusal !== "price"
+            ? REFUSALS[refusal]
+            : "";
       button.classList.toggle("dear", refusal === "price");
       button.classList.toggle("waits", other !== "");
       measure(button, refusal === "price" ? percent(supplies / course.supplies) : 100);

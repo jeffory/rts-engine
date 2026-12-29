@@ -54,6 +54,7 @@ mod wrecks;
 
 pub use battle::{Arrival, Battle, HoldDef, MOST_ENTITIES, Outcome};
 pub use beside::SideArm;
+pub(crate) use building::MOST_OF_A_KIND;
 pub use clearing::Obstacle;
 pub use combat::{Event, PINNED, SUPPRESSED};
 pub use fall_back::Refuge;

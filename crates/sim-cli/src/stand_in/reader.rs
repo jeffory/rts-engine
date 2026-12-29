@@ -207,7 +207,8 @@ impl StandIn {
         let all = mine.len();
         let choose = |kind: StructureKindId, have: &Counts| -> Option<&Course> {
             let courses = side.trained_in(kind).iter();
-            let courses: Vec<&Course> = courses.filter(|c| !builds_things(c.unit)).collect();
+            let courses = courses.filter(|c| !builds_things(c.unit) && look.may_train(c.unit));
+            let courses: Vec<&Course> = courses.collect();
             let such = |unit: UnitKindId| courses.iter().any(|c| c.unit == unit);
             let have_such: usize = (have.iter().filter(|&(&unit, _)| such(unit)))
                 .map(|(_, count)| count)
@@ -264,7 +265,10 @@ impl StandIn {
         let next = (listed.into_iter().chain(&kinds))
             .find(|&&(kind, _)| useful(kind))
             .or(kinds.first());
-        let Some((&(kind, price), at)) = next.zip(SITES.get(self.built)) else {
+        let Some((&(wanted, _), &at)) = next.zip(SITES.get(self.built)) else {
+            return;
+        };
+        let Some((kind, price, at)) = look.towards(wanted, at) else {
             return;
         };
         let idle = |u: &&&Unit| builds_things(u.kind) && u.orders.is_empty();
@@ -272,11 +276,11 @@ impl StandIn {
             return;
         }
         if let Some(unit) = mine.iter().find(idle) {
-            self.built += 1;
+            self.built += usize::from(kind == wanted);
             out.push(Action::Build {
                 units: vec![unit.id],
                 kind: data.structure(kind).name.clone(),
-                at_cm: look.place(*at).to_cm(),
+                at_cm: at.to_cm(),
                 towards_cm: enemy.base.to_cm(),
                 queue: false,
             });

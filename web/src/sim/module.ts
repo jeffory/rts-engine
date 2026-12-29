@@ -324,10 +324,16 @@ export interface MatchSide {
   /** The kind of structure that it stands and falls with. */
   main: number;
   most_heads: number;
-  builds: { structure: number; supplies: number }[];
+  builds: { structure: number; supplies: number; needs: Need[] }[];
   trains: { structure: number; units: Course[] }[];
   /** Its levels, if all of it learns from what each of its units lives through. */
   learns?: Level[] | null;
+}
+
+/** So many finished structures of a kind, which have to stand before something can be begun. */
+export interface Need {
+  structure: number;
+  count: number;
 }
 
 /** Something that can be trained in a structure, `count` units at once for that price. */
@@ -336,6 +342,7 @@ export interface Course {
   supplies: number;
   seconds: number;
   count: number;
+  needs: Need[];
 }
 
 /** What does not change while a match goes on. The rest is in `Snapshot.ledger`. */

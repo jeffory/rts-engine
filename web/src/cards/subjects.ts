@@ -16,11 +16,18 @@ export type Subject =
       alone: boolean;
       /** What it does, and how it is. */
       now?: string;
+      /** What has to stand before it can be trained, in words. Empty if all of it does. */
+      lacks?: string;
       clicks?: Clicks;
     }
   | { about: "wave"; kind: number; count: number }
   | { about: "order"; order: OrderName; able: boolean }
-  | { about: "building"; kind: string };
+  | {
+      about: "building";
+      kind: string;
+      /** The same for before it can be built. */
+      lacks: string;
+    };
 
 const SUBJECTS = new WeakMap<Element, () => Subject>();
 /** Parts that the mouse goes through, to the battlefield behind them. */

@@ -7,12 +7,15 @@ import { click, placeOf, purse, quarters, step, supplies, units, withMore } from
 const rate = async (part: Locator) =>
   Number(/\+(\d+) a minute/.exec((await part.textContent()) ?? "")?.[1]);
 const waiting = (page: Page) => quarters(page).getByRole("button", { name: /: cancel$/ });
+/** Without it there are no tank works, whatever they cost. */
+const POOL = [{ player: 0, kind: "motor_pool", at: [160, 226] }] as const;
 /** Its box has no width, so that whatever is in it stands in the middle. */
 const signs = (page: Page) => page.locator(".point-sign:not([hidden])");
 
 test("what is spent shows above the map, and what is missing in the same place", async ({
   page,
 }, info) => {
+  await withMore(page, "match-swarm", [], POOL);
   const problems = await openAt(page, "match-swarm", 1);
   const said = purse(page).getByRole("status");
   const [panel, map] = [
@@ -222,6 +225,7 @@ test("Tab chooses a building that trains somebody, if no units are selected", as
 test("buildings show their price, and one that is too expensive cannot be chosen", async ({
   page,
 }, info) => {
+  await withMore(page, "match-swarm", [], POOL);
   const problems = await openAt(page, "match-swarm", 1);
   const [engineers = -1] = await units(page, "engineer_squad");
   await page.evaluate((unit) => window.rts?.select([unit]), engineers);
@@ -235,7 +239,7 @@ test("buildings show their price, and one that is too expensive cannot be chosen
   await expect(row.getByRole("button", { name: /Barracks/ })).toContainText("100");
   // It costs all that there is, and a little had to be paid already.
   await page.evaluate(() => {
-    const main = window.rts?.structures().find((s) => s.owner === 0)?.id ?? -1;
+    const main = window.rts?.structures().find(({ x, z }) => x === 128 && z === 230)?.id ?? -1;
     return window.rts?.command(0, { train: { structure: main, kind: "engineer_squad" } });
   });
   await step(page, 0.05);
@@ -254,6 +258,70 @@ test("buildings show their price, and one that is too expensive cannot be chosen
   await step(page, 0.05);
   // On a slow computer the page shows it a little later.
   await expect.poll(async () => before - (await supplies(page))).toBeGreaterThan(90);
+  expect(problems).toEqual([]);
+});
+
+test("a building that needs another one opens once that is finished", async ({ page }, info) => {
+  await withMore(page, "match-swarm", [], [], { led: false });
+  const problems = await openAt(page, "match-swarm", 1);
+  await select(page, await units(page, "engineer_squad"));
+  await page.keyboard.press("b");
+  const row = page.getByRole("region", { name: "What to build" });
+  const offer = (name: RegExp) => row.getByRole("button", { name });
+  const [barracks, pool, works] = [/Barracks/, /Motor pool/, /Tank works/].map(offer) as [
+    Locator,
+    Locator,
+    Locator,
+  ];
+  const said = purse(page).getByRole("status");
+  const card = page.locator("#card");
+  await expect(barracks).not.toHaveClass(/locked/);
+  await expect(barracks.locator(".arrow")).toBeHidden();
+  // The price stays, and is not red, as money is not what is missing.
+  for (const [locked, price] of [
+    [pool, "180"],
+    [works, "300"],
+  ] as const) {
+    await expect(locked).toHaveClass(/locked/);
+    await expect(locked).not.toHaveClass(/dear/);
+    await expect(locked.locator(".costs")).toHaveText(price);
+    await expect(locked.locator(".arrow")).toBeVisible();
+  }
+  await page.keyboard.press("u");
+  await expect(said).toHaveText("Needs barracks first");
+  expect(await page.evaluate(() => window.rts?.site())).toBeUndefined();
+  await works.hover();
+  await expect(card).toContainText("Needs a motor pool first.");
+  await page.screenshot({ path: info.outputPath("locked.png") });
+  await works.click();
+  await expect(said).toHaveText("Needs a motor pool first");
+  expect(await page.evaluate(() => window.rts?.site())).toBeUndefined();
+
+  await page.keyboard.press("t");
+  const at = await placeOf(page, 104, 226);
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => window.rts?.site()?.fits)).toBe(true);
+  await page.mouse.click(at.x, at.y);
+  const built = () =>
+    page.evaluate(() => window.rts?.structures().find(({ x }) => Math.abs(x - 104) < 1)?.finished);
+  await expect
+    .poll(async () => {
+      await step(page, 0.05);
+      return built();
+    })
+    .toBe(false);
+  await page.keyboard.press("b");
+  await step(page, 5);
+  expect(await built()).toBe(false);
+  await expect(pool).toHaveClass(/locked/);
+  for (let i = 0; i < 60 && !(await built()); i++) await step(page, 2);
+  expect(await built()).toBe(true);
+  await expect(pool).not.toHaveClass(/locked/);
+  await expect(works).toHaveClass(/locked/);
+  await page.screenshot({ path: info.outputPath("open.png") });
+  await page.keyboard.press("u");
+  await page.mouse.move(at.x, at.y - 60);
+  await expect.poll(() => page.evaluate(() => window.rts?.site() !== undefined)).toBe(true);
   expect(problems).toEqual([]);
 });
 
