@@ -228,9 +228,10 @@ test("the outline goes round what the camera sees", async ({ page }) => {
 test("a click jumps there and a drag takes the camera along", async ({ page }) => {
   const problems = await openAt(page, "sandbox", 1);
   await page.evaluate(() => window.rts?.select([0, 4]));
-  await page.keyboard.press("f");
-  const attack = page.getByRole("button", { name: "Attack-move" });
-  await expect(attack).toHaveAttribute("aria-pressed", "true");
+  // Two marks are often only a pixel apart, so a click there cannot say whom to guard.
+  await page.keyboard.press("n");
+  const guard = page.getByRole("button", { name: "Guard" });
+  await expect(guard).toHaveAttribute("aria-pressed", "true");
 
   const [first, second] = [await onMinimap(page, [60, 200]), await onMinimap(page, [190, 70])];
   await page.mouse.move(first.x, first.y);
@@ -255,7 +256,7 @@ test("a click jumps there and a drag takes the camera along", async ({ page }) =
 
   // Nothing on the field below has noticed.
   expect(await selected(page)).toEqual([0, 4]);
-  await expect(attack).toHaveAttribute("aria-pressed", "true");
+  await expect(guard).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#box")).toBeHidden();
   await step(page, 3);
   const routes = await page.evaluate(() => window.rts?.routes([0, 4]));
@@ -301,6 +302,84 @@ test("a second right-click on the same place lets each go as fast as it can", as
   expect(first).toMatchObject({ units: [0, 4], together: true });
   expect(second).toMatchObject({ units: [0, 4], to_cm: first?.to_cm });
   expect(second).not.toHaveProperty("together");
+  expect(problems).toEqual([]);
+});
+
+/** The orders given so far, by their names. */
+const orders = async (page: Page) => {
+  const { commands } = JSON.parse((await page.evaluate(() => window.rts?.replay())) ?? "{}") as {
+    commands: { action: Record<string, Record<string, unknown>> }[];
+  };
+  return commands.map(({ action }) => action);
+};
+
+test("a click gives the order that waits for a place, and the camera stays", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.select([0, 4]));
+  const before = await camera(page);
+  const [first, second] = [await onMinimap(page, [60, 200]), await onMinimap(page, [128, 215])];
+  const attack = page.getByRole("button", { name: "Attack-move" });
+  const cursor = () => page.locator("#minimap").evaluate((map) => getComputedStyle(map).cursor);
+  const usual = await cursor();
+
+  await page.keyboard.press("f");
+  await expect.poll(cursor).toBe("crosshair");
+  // With Shift the next click is for the same.
+  await page.keyboard.down("Shift");
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.up("Shift");
+  await expect(attack).toHaveAttribute("aria-pressed", "true");
+  // A drag is no more than a click here.
+  await page.mouse.move(second.x, second.y);
+  await page.mouse.down();
+  await page.mouse.move(first.x, first.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(attack).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(cursor).toBe(usual);
+  expect(await page.evaluate(() => window.rts?.pings())).toBeGreaterThan(0);
+  expect(await camera(page)).toEqual(before);
+  await step(page, 1);
+  const given = await orders(page);
+  expect(given).toHaveLength(2);
+  expect(given[0]).toMatchObject({ move: { units: [0, 4], attack: true, queue: true } });
+  expect(given[1]).toMatchObject({ move: { units: [0, 4], attack: true } });
+  const [x = 0, z = 0] = (given[1]?.move?.to_cm ?? []) as number[];
+  expect(Math.hypot(x / 100 - 128, z / 100 - 215)).toBeLessThan(2);
+
+  // Nothing waits any longer, so a click moves the camera again.
+  await page.waitForTimeout(400);
+  await page.mouse.click(second.x, second.y);
+  await page.waitForTimeout(50);
+  const pose = await camera(page);
+  expect(Math.hypot(pose.x - 128, pose.z - 215)).toBeLessThan(1.5);
+  expect(await selected(page)).toEqual([0, 4]);
+  await step(page, 1);
+  expect(await orders(page)).toHaveLength(2);
+  expect(problems).toEqual([]);
+});
+
+test("a second click of an order that waited lets each go as fast as it can", async ({ page }) => {
+  const problems = await openAt(page, "sandbox", 1);
+  await page.evaluate(() => window.rts?.select([0, 4]));
+  const before = await camera(page);
+  const at = await onMinimap(page, [60, 200]);
+  await page.keyboard.press("f");
+  await page.mouse.dblclick(at.x, at.y);
+  await step(page, 1);
+  const [first, second] = (await orders(page)).map(({ move }) => move);
+  expect(first).toMatchObject({ units: [0, 4], attack: true, together: true });
+  expect(second).toMatchObject({ units: [0, 4], attack: true, to_cm: first?.to_cm });
+  expect(second).not.toHaveProperty("together");
+  expect(await camera(page)).toEqual(before);
+
+  await page.waitForTimeout(400);
+  await page.keyboard.press("j");
+  await page.mouse.click(at.x, at.y);
+  await step(page, 1);
+  expect((await orders(page)).slice(2)).toEqual([
+    { patrol: expect.objectContaining({ units: [0, 4] }) },
+  ]);
+  expect(await camera(page)).toEqual(before);
   expect(problems).toEqual([]);
 });
 

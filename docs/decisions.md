@@ -410,7 +410,9 @@ Known limits:
 
 **A red ring blinks around own units while they are shot at, and around a bunker that holds them.** Soldiers count as under fire while they are suppressed at all. Nothing frightens a tank, so losing health counts too, for two seconds. Enemies do not blink, as that would only distract.
 
-**A left click never does anything but move the camera.** With attack-move in use, other games send the units to that place. Here a tool that is in use stays in use, and its click still belongs to the field. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag. Here it cannot.
+**A left click moves the camera, or gives the order that waits for a place** (owner). After F, or after a click on Move or Patrol, it sends the units there, as in other games, and the camera stays. The mouse is a cross then. With Shift the next click is for the same order, and a second click on the same place lets each go as fast as it can, both as on the field. The order is given as soon as the button is pressed, so a drag is no more than a click. At first a left click only ever moved the camera, and whoever pressed F and clicked there lost sight of their units and had given no order.
+
+**All other tools stay in use, and their clicks belong to the field.** To dig, build, throw or fire somebody has to see the place. Whom to guard cannot be said there either, as two marks are often only a pixel or two apart. A right-click there always sends the selected units, also with a tool in use, and gives its order as soon as the button is pressed. On the field it waits, because it could become a drag. Here it cannot.
 
 **It sends units to a place and not after an enemy.** Two marks are often only a pixel or two apart, so a click could not say who is meant.
 

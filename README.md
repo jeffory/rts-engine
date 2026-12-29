@@ -96,7 +96,7 @@ The swarm takes the points on its side first, and its first attack comes after a
 | Drag with the right button, with nobody selected | Move the camera, as if pulling the ground along |
 | Q and E, or drag with the middle button | Turn the camera |
 | Wheel | Zoom |
-| Click on the minimap, or drag over it | Move the camera there |
+| Click on the minimap, or drag over it | Move the camera there. After F, or after a click on Move or Patrol, a click gives that order there |
 | Right-click on the minimap | Send the selected units there. With Shift, after the orders already given |
 | C, or a click on the line of an alert | Move the camera to where the last alert came from. C again goes to the one before |
 | P | Move the camera to the post |
@@ -147,7 +147,7 @@ The swarm takes the points on its side first, and its first attack comes after a
 
 These are the keys at the beginning. Nearly all of them can be changed in the settings, with a click on the key there. If the new one is taken, the page says by what and offers to swap the two. The mouse, 1 to 9, Shift, Ctrl, the arrow keys and Escape stay as they are. The buttons and hints always show the key that is in use. The browser remembers all settings.
 
-The minimap at the bottom right shows the ground, everybody on it, buildings and the post. The pale frame is what the camera sees. Ground that you see is lighter. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads, and hollow ones are where enemies were lost out of sight. A red ring blinks around your units while they are being shot at. A tool that you are using stays in use when you click there.
+The minimap at the bottom right shows the ground, everybody on it, buildings and the post. The pale frame is what the camera sees. Ground that you see is lighter. Your units are pale, squads round and vehicles square, and amber while they are selected. Enemies are red arrowheads, and hollow ones are where enemies were lost out of sight. A red ring blinks around your units while they are being shot at. After F, or after a click on Move or Patrol, a click there sends the selected units to that place. All other tools stay in use, and the click moves the camera.
 
 While V is held or an order is aimed, a pale outline on the ground goes round everything that the selected units can shoot at. An order is aimed after F or a click on Move, or while the right button is held. Then an amber outline shows how far they could shoot from where the mouse is. Below the sign beside the mouse is how far away that is from the nearest of them, and whether they can shoot that far. Units in a bunker shoot only where it has openings, and a machine gun only in its arc. A fainter ring round a mortar is where the enemy is too close for it. The minimap has the same outlines for as long as units are selected.
 

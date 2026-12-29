@@ -1,12 +1,14 @@
 /**
  * The map in the corner: the ground, who is where, and what the camera sees. A
- * click moves the camera, and a right-click the selected units. Its place on the
- * page and its frame are in `sight.css`, and it fills whatever size it has there.
+ * click moves the camera or gives the order that waits for a place, and a
+ * right-click sends the selected units. Its place on the page and its frame are in
+ * `sight.css`, and it fills whatever size it has there.
  */
 
 import { type AlertLog, isGrave } from "./alerts/log.ts";
 import { Again } from "./input/again.ts";
 import type { CameraPlaces } from "./input/camera-places.ts";
+import type { Aim } from "./input/command-input.ts";
 import { keys } from "./keys.ts";
 import type { PointView } from "./match/stand.ts";
 import { Contours, paintGround } from "./minimap/ground.ts";
@@ -68,6 +70,15 @@ function layer(): CanvasRenderingContext2D {
   return context;
 }
 
+/** An order that was given here. */
+interface Sent {
+  at: { x: number; z: number };
+  aim: Aim;
+  button: number;
+  /** Who was selected. */
+  version: number;
+}
+
 export class Minimap {
   readonly element = document.createElement("div");
   /** Only in a match: its points, and bases of the enemy that nobody has seen. */
@@ -101,8 +112,9 @@ export class Minimap {
   readonly #outlined = new Float32Array(8);
   #pinged = false;
   #pointed = false;
-  /** The place of the last order, and who was selected. */
-  readonly #sent = new Again<{ at: { x: number; z: number }; version: number }>();
+  readonly #sent = new Again<Sent>();
+  /** Whether a click would give an order, as the mouse shows it. */
+  #aiming = false;
 
   constructor(
     view: View,
@@ -120,8 +132,14 @@ export class Minimap {
     element.append(this.#field.canvas, this.#glass.canvas);
 
     element.addEventListener("pointerdown", (event) => {
-      if (event.button === 2) this.#send(event);
+      const sent = this.#sentWith(event);
+      if (event.button === 2) this.#send(event, "move", sent);
       if (event.button !== 0) return;
+      const aim = sent?.aim ?? player.awaitsPlace;
+      if (aim) {
+        this.#send(event, aim, sent);
+        return;
+      }
       element.setPointerCapture(event.pointerId);
       this.#look(event);
     });
@@ -163,6 +181,11 @@ export class Minimap {
   /** Call once per drawn frame, when the camera has moved. */
   frame(now: number): void {
     if (this.#view.ground.size === 0 || this.#field.canvas.width === 0) return;
+    const aiming = this.#player.awaitsPlace !== undefined;
+    if (aiming !== this.#aiming) {
+      this.#aiming = aiming;
+      this.element.classList.toggle("aiming", aiming);
+    }
     if (now >= this.#next) {
       this.#next = now + REDRAW_MS;
       // In a pause nothing blinks, as nothing of the battle moves.
@@ -177,15 +200,20 @@ export class Minimap {
     return spotOn(box, clientX, clientY, this.#view.ground.size);
   }
 
+  /** The order that was just given on the same place, to the same units and with this button. */
+  #sentWith({ clientX, clientY, timeStamp, button }: PointerEvent): Sent | undefined {
+    const sent = this.#sent.of({ x: clientX, y: clientY }, timeStamp);
+    const same = sent?.button === button && sent.version === this.#player.selection.version;
+    return same ? sent : undefined;
+  }
+
   /** A second click on the same place lets each go as fast as it can. */
-  #send(event: PointerEvent): void {
-    const [spot, now] = [{ x: event.clientX, y: event.clientY }, event.timeStamp];
+  #send(event: PointerEvent, aim: Aim, sent: Sent | undefined): void {
+    const { clientX: x, clientY: y, button, shiftKey: queue, timeStamp } = event;
+    const at = sent?.at ?? this.#spot(event);
+    this.#player.send(at, { aim, queue, together: !sent });
     const { version } = this.#player.selection;
-    const first = this.#sent.of(spot, now);
-    const again = first?.version === version;
-    const at = again ? first.at : this.#spot(event);
-    this.#player.send(at, event.shiftKey, !again);
-    this.#sent.note(spot, now, { at, version });
+    this.#sent.note({ x, y }, timeStamp, { at, aim, button, version });
   }
 
   #look(event: PointerEvent): void {

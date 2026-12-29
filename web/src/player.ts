@@ -436,14 +436,21 @@ export class Player {
   }
 
   /**
-   * Sends whoever is selected to a point on the map, as a right-click on the
-   * ground there would, or a second one. A tool that is in use stays in use.
+   * Sends whoever is selected to a point on the map, as a click on the ground there
+   * would, or a second one. If this order was waiting for a place, it waits no
+   * longer. Any other tool stays in use.
    */
-  send(at: Ground, queue: boolean, together: boolean): void {
+  send(at: Ground, how: Omit<How, "towards">): void {
     const ground = { at, enemy: undefined, structure: undefined };
     const under = { ...ground, trench: this.trenches.workAt(at.x, at.z) };
-    const how = { towards: undefined, aim: "move", queue, together } as const;
-    this.#give(this.selection.units, under, how);
+    this.#give(this.selection.units, under, { ...how, towards: undefined });
+    if (!how.queue && how.aim === this.#input.awaiting) this.#input.aim(undefined);
+  }
+
+  /** The order that waits for a place. Whom to guard is not one. */
+  get awaitsPlace(): Aim | undefined {
+    const { awaiting } = this.#input;
+    return awaiting === "guard" ? undefined : awaiting;
   }
 
   /** Gives an order that is not about the selected units. */
