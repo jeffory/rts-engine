@@ -2657,7 +2657,7 @@ The first line is outside, so that pairing was played on 96 more. Together it is
 
 **Open: the stand-in with the guild still loses too often against the swarm.** It wins 18%, and 40 to 60% was the aim. Before, it was 22%, which is no difference with 96 matches. The matches are over after less than seven minutes. By then it can pay for three buildings, and the crusher would be the third or fourth, so hardly any walkers are trained. Whoever reads the cards wins 63%, so the guild itself can do it. But their crusher comes too late as well. What helps them is probably that the swarm now pays for slingers. So the walker has shown what it can do in the fights above, and hardly in a match.
 
-**Open: whether riggers should lay sandbags, wire and mines** (see "The guild has no trenches"). The owner decides that.
+**Riggers lay no sandbags, wire or mines.** The project owner decided to leave it so (see "The guild has no trenches").
 
 ### The model of the gun drone
 
@@ -3317,7 +3317,7 @@ The third side. Its people wear work frames and its machines used to dig. It has
 
 **The card of the hauler is too modest, and that is left open.** It calls the hauler weak against all soldiers and scout cars, but two of them beat three squads of riflemen for the same price without a loss. Guns that hit more often (70% close by instead of 50%, and 30% far away instead of 20%) would make the card say "Strong", and no other word on any card would change. *Not taken:* whoever reads the cards then brings haulers against the Regulars. While those attacked with eleven units, that won 31 of 96 matches instead of 49 of the same 96. While they attacked with eight, it was 18 instead of 20 of 48, so this can be looked at again. *Not taken either,* as they gave nobody a reason to bring them: a drill that strikes half as often and twice as hard, and more armour at the back of the roadheader.
 
-**The guild has no trenches, bunkers or launchers, and lays nothing on the ground either.** This used to say that its riggers put up sandbags, wire and mines. They never could: whoever lays those has to be able to dig, and riggers cannot. The build menu offered them all the same, and now only does so if somebody who is selected can dig. Digging would be one word in the data, but whoever digs in is like the Regulars again. *Open:* whether riggers should get sandbags, wire and mines without trenches. That needs a rule of its own, and the project owner decides it.
+**The guild has no trenches, bunkers or launchers, and lays nothing on the ground either.** This used to say that its riggers put up sandbags, wire and mines. They never could: whoever lays those has to be able to dig, and riggers cannot. The build menu offered them all the same, and now only does so if somebody who is selected can dig. Digging would be one word in the data, but whoever digs in is like the Regulars again. *Not taken:* sandbags, wire and mines for riggers without trenches. That would need a rule of its own, and the project owner decided to leave riggers as they are.
 
 **Units and buildings say themselves that they belong to matches only** (`only_in_matches`). The sandbox and the cards used to leave out whoever is used up by building, which was right for the brood carrier and for nobody else.
 
