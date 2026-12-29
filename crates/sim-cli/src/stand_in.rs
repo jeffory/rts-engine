@@ -17,6 +17,7 @@ use sim::data::{GameData, UnitKindId};
 use sim::fx::{Fx, Vec2};
 use sim::sides::{Goal, Side};
 use sim::structure::{Site, StructureId, StructureKindId};
+use sim::terrain::Surface;
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,6 +57,8 @@ pub struct StandIn {
     heads_for: Option<Vec2>,
     /// The enemies that it has ever seen.
     seen: BTreeSet<UnitId>,
+    /// Those of them whom it has seen in a trench.
+    dug_in: BTreeSet<UnitId>,
     built: usize,
     /// How many it has trained in each building.
     trained: BTreeMap<StructureId, usize>,
@@ -121,6 +124,20 @@ impl Look<'_> {
         world.entities().iter().filter(seen).map(|e| e.unit)
     }
 
+    /// Those of them who stand in a trench.
+    fn dug_in(&self) -> impl Iterator<Item = UnitId> {
+        let ground = self.world.terrain();
+        let last = ground.size() as i32 - 1;
+        let digs = move |id: &UnitId| {
+            let mut places = self.world.entities().iter().filter(|e| e.unit == *id);
+            places.any(|e| {
+                let [x, z] = e.pos.to_cm().map(|cm| (cm / 100).clamp(0, last) as usize);
+                ground.surface(x, z) == Surface::Trench
+            })
+        };
+        self.enemies().filter(digs)
+    }
+
     /// Those of them who are still alive.
     fn about<'a>(&'a self, them: &'a BTreeSet<UnitId>) -> impl Iterator<Item = &'a UnitId> {
         them.iter().filter(|id| self.at.contains_key(id))
@@ -184,6 +201,7 @@ impl StandIn {
             striking: false,
             heads_for: None,
             seen: BTreeSet::new(),
+            dug_in: BTreeSet::new(),
             built: 0,
             trained: BTreeMap::new(),
             careless: false,
@@ -231,6 +249,7 @@ impl StandIn {
         if let Some(look) = Look::new(world, self.player) {
             self.seen.extend(look.enemies());
             if look.settles() {
+                self.dug_in.extend(look.dug_in());
                 self.settle(&look, &mut out);
             } else if matches!(self.taste, Taste::Turns) {
                 self.build_up(&look, &mut out);
@@ -511,11 +530,14 @@ mod tests {
     /// The same, but I have another side than the scenario says.
     fn alone_as(scenario: &str, units: &str, mine: Option<&str>) -> Session {
         let data = crate::data_in("../../data").unwrap();
-        session(&data, scenario, units, mine)
+        session(&data, &text_of(scenario), units, mine)
+    }
+
+    fn text_of(scenario: &str) -> String {
+        crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap()
     }
 
     fn session(data: &str, scenario: &str, units: &str, mine: Option<&str>) -> Session {
-        let scenario = crate::scenario(&format!("../../scenarios/{scenario}.json")).unwrap();
         assert!(scenario.contains(NOBODY));
         let scenario = scenario.replacen(NOBODY, units, 1);
         let mut scenario = Scenario::from_json(&scenario).unwrap();
@@ -618,7 +640,12 @@ mod tests {
             let data = crate::data_in("../../data").unwrap();
             let rich = data.replace(r#""income": 80"#, r#""income": 400"#);
             assert_ne!(rich, data);
-            let mut s = session(&rich, scenario, NOBODY, Some(side));
+            let units = if side == "swarm" {
+                two_of("gun_drone")
+            } else {
+                NOBODY.into()
+            };
+            let mut s = session(&rich, &text_of(scenario), &units, Some(side));
             let mut person = StandIn::new(ME);
             let trained = trained(&mut s, &mut person, 540);
             let count = trained.iter().filter(|kind| *kind == unit).count();
@@ -1005,6 +1032,38 @@ mod tests {
         };
         assert_eq!(most_against("light_vehicle"), 0, "packs tear those up");
         assert!((1..=2).contains(&most_against("heavy_vehicle")));
+    }
+
+    #[test]
+    fn a_larder_is_for_whom_packs_cannot_get_at() {
+        let most_against = |kind: &str, dug: bool| {
+            let two = [12_800, 13_800]
+                .map(|x| format!(r#"{{ "player": 1, "kind": "{kind}", "at_cm": [{x}, 15000] }}"#));
+            let units = format!(r#""units": [{}]"#, two.join(","));
+            let map = r#""base": "three_ways""#;
+            let trench = format!(r#"{map}, "trenches": [[[11600, 15000], [15000, 15000]]]"#);
+            let mut scenario = text_of("match-regulars");
+            assert!(scenario.contains(map));
+            if dug {
+                scenario = scenario.replacen(map, &trench, 1);
+            }
+            let data = crate::data_in("../../data").unwrap();
+            let mut s = session(&data, &scenario, &units, None);
+            let mut person = StandIn::new(ME);
+            let mut most = 0;
+            for _ in 0..480 {
+                play(&mut s, &mut person, 1);
+                let mine = s.world().units().iter().filter(|u| u.owner == ME);
+                let throws = |u: &&Unit| s.world().data().unit(u.kind).name == "slinger";
+                most = most.max(mine.filter(throws).count());
+            }
+            (built(s.world()).contains(&"larder"), most)
+        };
+        assert_eq!(most_against("rifle_squad", false), (false, 0));
+        for (kind, dug) in [("rifle_squad", true), ("gun_drone", false)] {
+            let (larder, most) = most_against(kind, dug);
+            assert!(larder && (1..=2).contains(&most), "{kind}: {larder} {most}");
+        }
     }
 
     /// Nobody can learn from a base that falls before they have looked round.

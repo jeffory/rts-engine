@@ -10,15 +10,16 @@ use sim::command::{Action, UnitId};
 use sim::data::UnitKindId;
 use sim::fx::{Fx, Vec2};
 use sim::sides::{Course, Goal};
-use sim::structure::Structure;
+use sim::structure::{Site, Structure};
 use sim::world::{Order, Unit};
 
 /// To the right of the base and in front of it, in metres. This one comes first.
 const AT_HOME: [i32; 2] = [-24, 12];
-/// So many everyday ones at most, with the one at home.
+/// Where the other kinds go, which are only there for whom they train.
+const BESIDE: [[i32; 2]; 4] = [[24, 12], [40, 4], [-40, 4], [0, 34]];
+/// So many everyday ones at most, with the one at home. One of each other kind comes
+/// once it has seen somebody for whom it is needed.
 const MOST: usize = 6;
-/// One of each other kind comes once there are more everyday ones than this.
-const FIRST: usize = 2;
 /// So far behind a point, seen from the enemy, in metres.
 const BEHIND_M: i32 = 15;
 /// If it cannot be there, it tries the places round the point, one after the other.
@@ -64,25 +65,42 @@ impl StandIn {
         let homes: Vec<&Structure> = own.iter().filter(begun).copied().collect();
         let count = |kind| homes.iter().filter(|s| s.kind == kind).count();
         let trains = |kind, unit| side.trained_in(kind).iter().any(|c| c.unit == unit);
+        // What the everyday one trains cannot harm those who hover, and loses too many
+        // on the way to those who are dug in.
+        let common = side.trained_in(everyday);
+        let far = |id: &&UnitId| {
+            let armour = data.unit(world.units()[usize::from(id.0)].kind).armour;
+            let mut weapons = (common.iter()).flat_map(|course| &data.unit(course.unit).weapons);
+            self.dug_in.contains(id) || !weapons.any(|&w| armour.yields_to(data.weapon(w)))
+        };
+        let far = look.about(&self.seen).filter(far).count();
         let other = others.iter().find(|&&(kind, _)| {
             let most = match self.taste {
                 Taste::Only(unit) if trains(kind, unit) => MOST,
                 Taste::Only(_) => 0,
-                _ => 1,
+                _ => far.min(1),
             };
             let open = world.is_open_to(self.player, Goal::Structure(kind));
-            open && count(kind) < most && (most > 1 || count(everyday) > FIRST)
+            open && count(kind) < most
         });
         let (kind, price) = other.copied().unwrap_or((everyday, price));
-        let mut wanted = self.sites(look, &homes);
-        if other.is_none() {
-            wanted.truncate(MOST.saturating_sub(count(everyday)));
-        }
+        let wanted: Vec<Vec2> = if other.is_some() {
+            let fits =
+                |at: &Vec2| world.has_room(self.player, kind, Site::new(*at, look.enemy.base));
+            let mut places = BESIDE.iter().map(|&at| look.place(at));
+            places.find(fits).into_iter().collect()
+        } else {
+            let mut free = self.sites(look, &homes);
+            free.truncate(MOST.saturating_sub(count(everyday)));
+            free
+        };
 
         // A plan that lost its builder comes first, as it has been paid for.
         let is_school = |s: &Structure| schools.iter().any(|&(kind, _)| kind == s.kind);
         let mut plans = own.iter().filter(|s| is_school(s) && !begun(s));
         let mut sites = wanted.iter();
+        // The everyday one is built from what is left. For the others it saves.
+        let mut kept_for_it = if other.is_some() { price } else { 0 };
         for unit in &idle {
             if let Some(plan) = plans.next() {
                 out.push(Action::ResumeBuilding {
@@ -92,6 +110,7 @@ impl StandIn {
                 });
             } else if let Some(at) = sites.next().filter(|_| purse >= price) {
                 purse -= price;
+                kept_for_it = 0;
                 self.built += 1;
                 out.push(Action::Build {
                     units: vec![unit.id],
@@ -113,11 +132,10 @@ impl StandIn {
             ours && school.queue.iter().any(|&unit| data.unit(unit).can_build)
         });
         // What only the main building trains is for vehicles that the others can do
-        // nothing to from the front. That and what the other kinds train comes after so
-        // many others.
+        // nothing to from the front. What the other kinds train is for those whom they
+        // cannot get at. Both come after so many others.
         let open = now.schools().iter().filter(|s| s.owner == self.player);
         let queues: Vec<UnitKindId> = open.flat_map(|s| s.queue.iter().copied()).collect();
-        let common = side.trained_in(everyday);
         let is_special = |unit: UnitKindId| {
             !data.unit(unit).can_build && common.iter().all(|course| course.unit != unit)
         };
@@ -141,7 +159,8 @@ impl StandIn {
                 .trained_in(side.main)
                 .iter()
                 .any(|course| course.unit == unit);
-            (next <= hard || !from_main) && next * COMPANY <= look.mine.len() - same
+            let needed = if from_main { hard } else { far };
+            next <= needed && next * COMPANY <= look.mine.len() - same
         };
         let may_be = |course: &&Course| look.may_train(course.unit);
         let ready = own.iter().filter(|s| s.finished && queued(s) < QUEUED);
@@ -152,6 +171,7 @@ impl StandIn {
             .collect();
         dear.dedup_by_key(|course| course.unit);
         let mut saved: i32 = dear.iter().map(|course| course.supplies).sum();
+        saved += kept_for_it;
         let mut wants_builder = idle.is_empty() && coming.count() == 0 && !wanted.is_empty();
         let mut trains: Vec<_> = own.iter().filter(|s| s.finished).collect();
         trains.sort_by_key(|s| (queued(s), self.trained.get(&s.id).copied(), s.id));
