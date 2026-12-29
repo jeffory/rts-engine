@@ -54,6 +54,9 @@ pub struct PlanDef {
     pub columns: usize,
     /// No group has fewer units than this, so a small attack goes one way.
     pub column_units: usize,
+    /// Nor fewer units than this who can take a point and do not walk ahead of the
+    /// others. So no machine goes without people.
+    pub column_people: usize,
     /// They gather on the way and attack at once, but none of them waits longer
     /// than this for the others. With 0 each goes straight on.
     pub gathers_s: u32,
@@ -138,6 +141,7 @@ impl Default for PlanDef {
             grows_percent: 0,
             columns: 1,
             column_units: 2,
+            column_people: 0,
             gathers_s: 0,
             keeps_home: 0,
             turns_back_percent: 0,

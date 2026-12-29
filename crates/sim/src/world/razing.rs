@@ -627,6 +627,30 @@ mod tests {
     }
 
     #[test]
+    fn whoever_leads_to_the_walls_is_as_far_ahead_as_its_lead_says() {
+        // Beasts lead nobody. They get ahead by what the squads stay away from the walls.
+        for (kind, ahead) in [("ram", 900), ("beasts", CLEAR_CM)] {
+            let mut w = with_a_ram();
+            let keep = place(&mut w, ME, "keep", [2_400, 1_500]);
+            let first = spawn(&mut w, 1, kind, [2_400, 11_000]);
+            let squads = [1_200, 3_600].map(|x| spawn(&mut w, 1, "squad", [x, 11_000]));
+            let units = [&[first], &squads[..]].concat();
+            assert!(raze_with(&mut w, &units, keep, true));
+            while away(&w, first, keep) > Fx::from_int(35) {
+                // Under fire, so nobody stops on the way until all are there.
+                w.units[usize::from(first.0)].fired_on = w.tick;
+                run(&mut w, 1);
+                assert!(w.tick < 1_000);
+            }
+            for squad in squads {
+                let behind = (away(&w, squad, keep) - away(&w, first, keep)).to_cm();
+                let far = ahead - 500..ahead + 200;
+                assert!(far.contains(&behind), "{kind}: {behind}");
+            }
+        }
+    }
+
+    #[test]
     fn those_who_go_along_do_not_push_the_leader_aside() {
         let pushed = |together| {
             let mut w = with_a_ram();

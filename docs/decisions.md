@@ -1244,6 +1244,10 @@ Known limits:
 
 The numbers are medians. With both rules nine of ten were there within 5 seconds in 143 of 144 starts. The first one comes one to eight seconds later for it.
 
+**Whoever goes along with a leader measures the way to the same walls.** Those who can do nothing to a building go along and stop 15 metres away from it. A group compares how far each still has to go. As each counted the way to a place of their own, these people were 15 metres behind all the way, and the lead of the leader came on top of that. A driller team was 17 metres ahead of its hands in the middle of 96 cases, and not five or six. The stop at 65 metres could not make up for it, as nobody waits once somebody is shot at. Now it is 7 metres.
+
+**This holds only where somebody leads** (`leads_cm`, and that unit tears down). A tank with riflemen has no lead in the data and goes as before, up to 17 metres ahead. That was an accident, but a good one: a hive shoots at everybody within 60 metres, and the tank does not notice its spikes. With the rule for all groups, two squads of riflemen were up to 9 metres ahead of their tank at that line, in eight starts. *Open:* whether a tank should lead by a few metres on purpose. That would also hold wherever a group goes, so it is a question of its own.
+
 **Nobody waits under fire.** Once one of them was shot at within the last three seconds, all go on. Nor do they wait for whoever is stuck, or more than 60 metres behind the line. Whoever is already closer than 45 metres goes on as well: somebody who stands beside the walls does not go back or stop there.
 
 **Those who wait say so.** A front that stops in the open looks like an order that was refused. So a unit says "Waiting for the others" where it says what it does. If several are selected, the line above the orders says it, such as "2 of them wait for the others". There is no new sign for it. On the way a unit says "Tearing down a building" now. Before, it said "Waiting for orders", although it had one.
@@ -3092,6 +3096,8 @@ These were played before large creatures had their full width and before groups 
 
 **How long it settles decides how strong it is.** With groups that wait for each other, the plan in bold was too hard for the stand-in, and no harder for the careless player. If it settles for longer, the stand-in wins much more often. The careless one does not. A third of them hold five points after two minutes and three quarters after three, and then the guild comes for them anyway. The stand-in never held five in any of 96 matches.
 
+This was before the machines came with their people, see below:
+
 | Who wins against the computer's guild with the Regulars, 96 matches each | Stand-in | Careless |
 | --- | --- | --- |
 | It settles for 110 s | 39% | 40% |
@@ -3102,7 +3108,45 @@ These were played before large creatures had their full width and before groups 
 | Easier, chosen on the same seeds as the first four | | 53% |
 | **Easier, on the new seeds** | 92%, 8.6 min | **59%, 8.6 min** |
 
-**Open: machines arrive without their people.** In a match that was watched on the page, a roadheader stood beside the barracks before any hands were near it. In twelve matches of the stand-in the guild came to the base 14 times. Eight times a driller or a roadheader was there 12 to 56 metres before the first hands, and three times no hands were within 130 metres of the base. So they are shot at alone. Nothing is changed for now, as it would move all of the numbers above. It is to be looked at when the guild has its other machines.
+**Machines arrive with their people.** Drillers and roadheaders came to the base of the Regulars before their hands, and were shot at alone. A machine counts as alone here if it is within 60 metres of the command post and no hands are within 30 metres of it, or only some that are more than 12 metres further back. Two causes could be cured without telling anybody to stand still:
+
+- **The hands were kept behind** by how a group measures its way. See "Together against a building".
+- **Some groups had no hands.** The guild attacks in two groups, and an attack is often four or five units. With `column_people` in the plan each group has at least that many units who can take a point and do not walk ahead of others. If there are too few of them, all go in one group. Only the guild has it, with 1.
+
+| Machines that were alone for 5 seconds or more, in 48 matches of the stand-in with the Regulars | Before | Now |
+| --- | --- | --- |
+| All | 70 of 172 | 44 of 152 |
+| Their hands were kept behind | 25 | 6 |
+| Their group had no hands | 7 | 2 |
+| They were sent to a point, or to help | 21 | 18 |
+| Their hands stopped to shoot | 8 | 12 |
+| Their hands died on the way | 5 | 2 |
+| Anything else | 4 | 4 |
+
+At the first attack, 21 of 42 machines were alone for that long before, and 12 of 33 are now.
+
+- *Not taken:* **adding 15 metres to the way of those who stop short.** It looked better in this count, with 7 of 42 at the first attack. But it counts too much on many ways, so whoever leads is held back too far. In six starts on the real map a driller team was up to 10 metres behind the nearest hands with it, 60 metres from the walls. As it is now, it was up to 6 metres behind them in four of eight starts, and 7 to 11 ahead in the others.
+- *Not taken:* **larger groups** (`column_units` of 4 or 6) for the guild. Then the usual attack goes one way instead of two. In the two plans that were played with both, the careless player won more often than the stand-in.
+- *Open:* a machine that is sent to a point close to the base goes there by itself. One of these points is 59 metres from the command post.
+- *Open:* hands stop as soon as they have somebody to shoot at, and the machine goes on.
+
+**It still settles for 125 seconds.** With 118 the two players came too close together: 61% for the stand-in and 52% for the careless one, against 65% and 46% with 125. These four were played while the rule for the way still held for tanks as well. The final rules were played on seeds that nothing was chosen on:
+
+| Who wins against the computer's guild with the Regulars, 96 matches each | Stand-in | Careless |
+| --- | --- | --- |
+| Normal | 64%, 11.2 min | 45%, 8.0 min |
+| Easier | 92%, 8.2 min | 53%, 8.4 min |
+
+Nothing changed for whoever has nobody that leads. Of the matches between the Regulars and the swarm all have the same hash as before. The other two pairings only changed because the player's own drillers go with their hands now. The word in the plan changes neither of them.
+
+| 96 matches each on Normal, the same seeds | Before | Now | Same hash |
+| --- | --- | --- | --- |
+| Stand-in with the swarm against the Regulars | 55% | 55% | 96 |
+| Careless with the swarm against the Regulars | 6% | 6% | 96 |
+| Stand-in with the Regulars against the swarm | 54% | 54% | 96 |
+| Whoever read the cards, with the Regulars against the swarm | 89% | 89% | 96 |
+| Whoever read the cards, with the guild against the swarm | 49% | 49% | 1 |
+| Stand-in with the guild against the swarm | 22% | 22% | 11 |
 
 **The computer's guild is not offered to the swarm.** No plan held against both players there. For the same price packs beat each unit of the guild and each mix that was tried. Two squads of hands beat two packs without a loss, but one squad alone dies. So the guild loses its first squad at a point after about a minute, and has two thirds of the money of the swarm after two. If nobody goes alone, it is too slow, and the stand-in wins nearly always. What is missing is somebody who stops many small creatures. The guild may get that with its other machines. *Not taken:* offering it all the same, as an opponent that somebody careless beats three times in four teaches nobody anything.
 

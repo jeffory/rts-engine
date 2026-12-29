@@ -167,6 +167,7 @@
       "strikes_with": 6,
       "strikes_after_s": 240,
       "columns": 2,
+      "column_people": 1,
       "keeps_home": 2,
       "turns_back_percent": 30,
       "together": true,

@@ -120,6 +120,8 @@ struct Own {
     fights: bool,
     builds: bool,
     takes: bool,
+    /// It walks ahead of the others in a group.
+    leads: bool,
 }
 
 /// Where it is now, for all of the questions below.
@@ -337,6 +339,7 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
             fights: armed && !builds,
             builds,
             takes: kind.takes_points.0,
+            leads: kind.leads.0 > Fx::ZERO,
         })
     });
     mine.collect()
@@ -698,10 +701,16 @@ impl Commander {
         if free.is_empty() {
             return;
         }
-        let most = free.len() / numbers.column_units.max(1);
+        let mut most = free.len() / numbers.column_units.max(1);
+        let is_people = |u: &Own| u.takes && !u.leads;
+        let people = free.iter().filter(|u| is_people(u)).count();
+        if let Some(groups) = people.checked_div(numbers.column_people) {
+            most = most.min(groups);
+        }
         let columns = numbers.columns.min(most).max(1);
-        // All columns get some of each kind.
-        free.sort_by_key(|u| (u.kind, u.id));
+        // All columns get some of each kind, and of people if they need any.
+        let last = |u: &Own| numbers.column_people > 0 && !is_people(u);
+        free.sort_by_key(|u| (last(u), u.kind, u.id));
         let column = |k: usize| free.iter().skip(k).step_by(columns);
         let columns: Vec<(Vec<UnitId>, usize)> = (0..columns)
             .map(|k| {
@@ -1593,6 +1602,42 @@ mod tests {
                 assert!(count == 0 || count == columns, "{units}: {count}");
                 count > 0
             });
+        }
+    }
+
+    #[test]
+    fn no_group_is_without_people_if_the_plan_says_so() {
+        let to = r#""strikes_after_s": 20, "takers": 0, "column_people": 1"#;
+        let planned = planned(&data_with(""))
+            .replace(r#""strikes_after_s": 20, "takers": 2"#, to)
+            .replace(r#""squad": {"#, r#""squad": { "leads_cm": 500,"#);
+        for (more, columns) in [
+            (["tank", "tank", "tank"], 1),
+            (["squad", "squad", "squad"], 1),
+            (["tank", "tank", "beasts"], 2),
+            (["beasts", "beasts", "beasts"], 2),
+        ] {
+            let data = GameData::from_json(&planned).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            // Beasts are there from the beginning.
+            for (kind, x) in more.iter().zip([2_000, 4_000, 9_000]) {
+                crate::testing::battle::spawn(&mut w, 1, kind, [x, 3_500]);
+            }
+            w.step();
+            let mut them = commander(THEM);
+            play(&mut w, &mut them, 60, |orders| charges(orders) > 0);
+            assert_eq!(them.parties.len(), columns, "{more:?}");
+            for party in &them.parties {
+                let kinds = party
+                    .units
+                    .iter()
+                    .map(|id| w.units()[usize::from(id.0)].kind);
+                let beasts = w.data().find_unit("beasts");
+                assert!(
+                    kinds.into_iter().any(|kind| Some(kind) == beasts),
+                    "{more:?}"
+                );
+            }
         }
     }
 

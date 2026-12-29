@@ -13,6 +13,7 @@ use super::{Entity, Order, Unit, World};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
 use crate::structure::StructureId;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// Someone this much further from the end than the middle of the group goes
@@ -121,17 +122,20 @@ impl World {
         if self.groups.0.is_none() {
             return marchers;
         }
+        let razed = self.razed_behind_a_leader();
         for (i, unit) in self.units.iter().enumerate() {
             if let Some(Added(Some(group))) = unit.orders.front().and_then(Order::march)
                 && !self.falls_out(unit)
             {
+                let razes = unit.orders.front().and_then(Order::razes);
+                let goes_along = razed.get(&group).filter(|_| razes.is_none());
                 marchers.push(Marcher {
                     group,
-                    left: self.left_to_go(unit),
+                    left: self.left_to_go(unit, goes_along.copied()),
                     unit: i,
                     speed: self.top_speed(unit),
                     later: false,
-                    razes: unit.orders.front().and_then(Order::razes),
+                    razes,
                 });
             }
         }
@@ -141,7 +145,7 @@ impl World {
             if unit.orders.len() < 2 || self.falls_out(unit) {
                 continue;
             }
-            let mut left = self.left_to_go(unit);
+            let mut left = self.left_to_go(unit, None);
             for (last, order) in unit.orders.iter().zip(unit.orders.iter().skip(1)) {
                 let Some(group) = order.march() else {
                     break;
@@ -152,6 +156,11 @@ impl World {
                 ) else {
                     break;
                 };
+                let razed = group.0.and_then(|group| razed.get(&group));
+                let goes_along = razed.filter(|_| order.razes().is_none());
+                let to = goes_along
+                    .and_then(|&id| self.nearest_wall(id, from))
+                    .unwrap_or(to);
                 let ahead = group
                     .0
                     .and_then(|group| marchers[..going].iter().find(|m| m.group == group));
@@ -174,6 +183,23 @@ impl World {
             }
         }
         marchers
+    }
+
+    /// What the groups are to tear down in which somebody walks ahead to do it.
+    fn razed_behind_a_leader(&self) -> BTreeMap<u32, StructureId> {
+        let leads = |unit: &&Unit| self.data.unit(unit.kind).leads.0 > Fx::ZERO;
+        let orders = self
+            .units
+            .iter()
+            .filter(leads)
+            .flat_map(|unit| &unit.orders);
+        let razed = orders.filter_map(|order| Some((order.march()?.0?, order.razes()?)));
+        razed.collect()
+    }
+
+    fn nearest_wall(&self, id: StructureId, from: Vec2) -> Option<Vec2> {
+        let s = self.structure_or_ruin(id)?;
+        Some(s.site.edge(self.data.structure(s.kind), from, Fx::ZERO))
     }
 
     /// Whether those in front should wait for somebody before they go up to what
@@ -259,8 +285,11 @@ impl World {
     }
 
     /// How far a unit still has to go to its places, on average. Whoever leads
-    /// counts as further back, so that the others let it get ahead.
-    fn left_to_go(&self, unit: &Unit) -> Fx {
+    /// counts as further back, so that the others let it get ahead. Those who only
+    /// go along with a leader count how far it is to the walls that it tears down,
+    /// and not to where they stop themselves. They would be so much further behind
+    /// all the way.
+    fn left_to_go(&self, unit: &Unit, goes_along: Option<StructureId>) -> Fx {
         let count = Fx::from_int(unit.members.len() as i32);
         let leads = self.data.unit(unit.kind).leads.0;
         let members = unit
@@ -269,6 +298,8 @@ impl World {
             .map(|&m| &self.entities[self.index_of(m)]);
         let left = members.filter_map(|e| {
             let goal = e.goal?;
+            let walls = goes_along.and_then(|id| self.nearest_wall(id, e.pos));
+            let goal = walls.unwrap_or(goal);
             let way = self.way_from(unit, e.pos, goal);
             Some(way.unwrap_or((goal - e.pos).length()) / count)
         });
