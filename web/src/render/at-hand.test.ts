@@ -46,6 +46,12 @@ describe("what is at hand for those who strike", () => {
     expect(atHand().nearest(frameOf([MAN, 0, 0, 0], [MAN, 1, 0, 30]), 0)).toBeUndefined();
   });
 
+  test("can be asked for further away, by those who throw", () => {
+    const frame = frameOf([MAN, 0, 0, 0], [MAN, 1, 0, 30], [TANK, 1, 0, -50]);
+    expect(atHand().nearest(frame, 0, 60)).toBeCloseTo(29.7);
+    expect(atHand().nearest(frame, 0, 29)).toBeUndefined();
+  });
+
   test("is struck on the deck if it is a vehicle, not far in from its edge", () => {
     const struck = atHand().struck(frameOf([MAN, 0, 0, 0], [TANK, 1, 0, -4]), 0, 0, 0, -4);
     expect(struck.high).toBeGreaterThan(1.3);

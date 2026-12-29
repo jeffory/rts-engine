@@ -78,23 +78,29 @@ export async function part(
     points.getElement(i, [0, 0, 0]),
   );
   const wanted = keeps ? chosen(node.getWorldMatrix(), points, faces, keeps) : faces;
-  const kept = withoutSpecks(position, wanted);
+  const index = withoutSpecks(position, wanted);
+  const made = simpler({ position, uvs, index, picture }, most, seams);
+  console.log(`${name ?? file}: ${made.index.length / 3} triangles from ${index.length / 3}`);
+  return made;
+}
+
+/** With at most so many triangles, if that can be done. Points only ever go where another one was. */
+export function simpler(shape: Part, most: number, seams = 0.5): Part {
   const [index] = MeshoptSimplifier.simplifyWithAttributes(
-    kept,
-    position,
+    shape.index,
+    shape.position,
     3,
-    uvs,
+    shape.uvs,
     2,
     [seams, seams],
     null,
-    Math.min(most * 3, kept.length),
+    Math.min(most * 3, shape.index.length),
     1,
     // Generated models are cut into many texture islands. Without this their
     // borders cannot be simplified and the count stops several times too high.
     ["Permissive", "Prune"],
   );
-  console.log(`${name ?? file}: ${index.length / 3} triangles from ${kept.length / 3}`);
-  return { position, uvs, index, picture };
+  return { ...shape, index };
 }
 
 function chosen(matrix: mat4, points: Accessor, faces: ArrayLike<number>, keeps: Keeps): number[] {

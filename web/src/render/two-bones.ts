@@ -1,7 +1,9 @@
 /** Limbs of two bones with a knee or an elbow in between: those of the large creatures. */
 
 import * as THREE from "three";
+import type { Foot } from "./gait.ts";
 import { along, type Spot } from "./joints.ts";
+import { tilt } from "./place.ts";
 
 export interface TwoBones {
   /** In the model, in metres. */
@@ -67,4 +69,41 @@ export function reach(
   along(upper, from, knee, axis).multiply(homes[0]);
   along(lower, knee, tip, axis).multiply(homes[1]);
   return Math.abs(wanted - far);
+}
+
+type Ground = (right: number, ahead: number) => number;
+const [slide, short] = [new THREE.Matrix4(), v()];
+/** A foot is tilted no further than this, whatever it stands on. */
+const MOST_TILT = 0.8;
+const limit = (most: number, x: number): number => Math.min(most, Math.max(-most, x));
+
+/** Puts a foot flat on the ground that reaches so far to each side, and in the model is at `home`. */
+export function plant(
+  out: THREE.Matrix4,
+  { right, ahead, lift, turn }: Foot,
+  home: { readonly right: number; readonly ahead: number },
+  ground: Ground,
+  sole: number,
+): void {
+  const over = (r: number, a: number) =>
+    limit(MOST_TILT, (ground(right + r, ahead + a) - ground(right - r, ahead - a)) / (2 * sole));
+  const slope = { climb: over(0, sole), bank: over(sole, 0) };
+  tilt(out, slope, turn, right, ground(right, ahead) + lift, -ahead);
+  out.multiply(slide.makeTranslation(-home.right, 0, home.ahead));
+}
+
+/** Has a leg reach for a foot. If it is not that long, it takes the foot along. */
+export function stand(
+  limb: TwoBones,
+  parent: THREE.Matrix4,
+  foot: THREE.Matrix4,
+  bow: THREE.Vector3,
+  upper: THREE.Matrix4,
+  lower: THREE.Matrix4,
+): void {
+  const to = short.copy(limb.end).applyMatrix4(foot);
+  if (reach(limb, parent, to, bow, upper, lower) < 1e-3) return;
+  const { x, y, z } = to;
+  to.copy(limb.end).applyMatrix4(lower);
+  foot.premultiply(slide.makeTranslation(to.x - x, to.y - y, to.z - z));
 }

@@ -6,7 +6,7 @@
 import type * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Carriers, type Spot } from "../joints.ts";
-import { boneNamed, type Rig } from "./rig.ts";
+import type { Rig } from "./rig.ts";
 
 const HAULER_WHEELS = [-1.67, 0.86, 2.42].flatMap((z, i) =>
   [-1.02, 1.02].map((x) => ({ middle: [x, 0.6, z] as Spot, radius: 0.6, steers: i === 0 })),
@@ -41,12 +41,12 @@ export const MACHINES = {
 
 /** Makes one surface of all meshes of a machine, each with the bone that it is named after. */
 export function joined(
-  rig: Rig,
+  boneOf: (name: string) => number | undefined,
   parts: ReadonlyMap<string, THREE.BufferGeometry>,
 ): THREE.BufferGeometry {
   const shapes = [...parts].map(([name, shape]) => {
     const { count } = shape.getAttribute("position");
-    const bone = boneNamed(rig, name);
+    const bone = boneOf(name);
     if (bone === undefined) throw new Error(`nothing of a machine is called ${name}`);
     const carriers = new Carriers(count);
     for (let i = 0; i < count; i++) {

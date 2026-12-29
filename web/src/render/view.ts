@@ -349,6 +349,7 @@ export class View {
     // New smoke starts now, however long the last frame took.
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
+    this.effects.tread(this.units.trodden);
     this.weakHits.update(frame, events, elapsed);
     this.alarms.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
@@ -406,10 +407,11 @@ export class View {
     const { x, z, distance, heading, pitch } = this.rig.pose;
     const [h, p] = [THREE.MathUtils.degToRad(heading), THREE.MathUtils.degToRad(pitch)];
     const flat = Math.cos(p) * distance;
-    this.#target.set(x, this.rig.groundHeight, z);
+    const ground = this.rig.groundHeight + this.effects.tremors.at(x, z);
+    this.#target.set(x, ground, z);
     this.#lens.position.set(
       x + Math.sin(h) * flat,
-      this.rig.groundHeight + Math.sin(p) * distance,
+      ground + Math.sin(p) * distance,
       z + Math.cos(h) * flat,
     );
     const floor = this.ground.heightAt(this.#lens.position.x, this.#lens.position.z);

@@ -3014,6 +3014,20 @@ On the page the ring below a large creature is wider as well, and so is the plac
 
 **When it dies, the sac goes slack.** The legs give way first, then the body comes down between them, and the sac gets flat and wide over it.
 
+### The model of the slinger
+
+**It is one model from Tripo, about 4 metres high with its tail, with 4,024 triangles and one texture of 1024.** It was made like the breaker: the large model from the picture that the project owner chose, then Tripo's own reduction. Its limbs and its tail are thicker than in the picture, because they were thinner than a pixel at the usual height of the camera.
+
+**It stands lower than in the model.** There its legs are almost straight, and a leg like that cannot take a step. So the body hangs a third of a metre lower and the knees stick out. The feet stay where they are on the ground, with the gait of the breaker.
+
+**The tail has ten joints and a few shapes:** held, drawn back, thrown, flung out and limp. What is between them is mixed joint by joint, and the tip comes later than the root. That makes it a whip. The other way was a simulated rope, but then nobody knows where the fork is at the moment of the throw.
+
+**It draws back as soon as an enemy is within its reach.** The simulation tells of a throw at the moment of the harm, as with the hammers of the breaker. The tail whips forward then, and the lance leaves the fork 0.18 seconds later. It is a thing of its own, as long as the one in the fork, and flies at 95 metres per second. So the harm is done up to 0.8 seconds before the lance arrives. The spikes of the nests have always done the same.
+
+**A new lance grows out of the fork.** It begins about a second after the throw and is whole after 2.7, and the pause is 4 seconds. So one can see who has just thrown. If it pulled one up from somewhere, it would need a store of them, and the picture has none.
+
+**It falls onto a side or onto its belly, and the tail comes down after it,** in a hook, so that it does not lie there like a stick. Each piece of the tail ends on the ground that is there. What kills a slinger is often a shell, and in its crater a tail that only lay level was under the edge. Like the other creatures it is not painted, and the team is on the ring below it.
+
 ### Nests that shoot
 
 **The nest and the hive shoot spikes of bone (owner).** The owner played the swarm and found it really hard: packs die too fast, and nothing is safe where they are not. So both buildings now shoot by themselves at enemies that their side sees, up to 60 metres away and with a free line of fire. They do it only once they are fully grown, and they need no orders.
@@ -3202,6 +3216,26 @@ The third side. Its people wear work frames and its machines used to dig. It has
 **One field, and the sides are chosen when the match starts.** A name such as `match-swarm:guild,regulars` is the scenario file with other sides in it. The simulation gets the finished text, as from any file, so a replay needs nothing else. *Not taken:* a file for each pairing. There are six by now, and all but two lines would be the same.
 
 **Nobody fights their own side.** Two swarms may have 460 heads together, and the page is made for 400. Two guilds would be possible, but then only the colour would tell the two apart, and the start screen would have to say why the swarm cannot do it. Whoever chooses the side of the other gives them their own.
+
+### The model of the walker
+
+**It is one model from Tripo that was taken apart, with 4,661 triangles and one picture of 1024 by 1536.** The model came in one piece. Bent like a skin, its steel would look like rubber. So the tool for the machines can now cut a part off along planes, and use it several times (`web/tools/cuts.ts`). The best leg is there four times, twice of them as in a mirror, and each has four times the pixels. The other machines come out of the tool as before. Two of them were made again to see that, and not one byte was different.
+
+**Every foot has a place on the ground, and steps high.** It is lifted by up to a metre. When it is slow, one foot goes after the other. When it is in a hurry, it is always two across from each other. Every foot that comes down raises dust and shakes the machine a little.
+
+**No foot comes down in a trench or on sandbags.** It looks for firm ground beside them, and stays there until its next step. The hull stays level above that. Tanks tilt over a trench, but whoever has legs has them for that.
+
+**The gun on the roof turns by itself.** So it can shoot at somebody at the side while the hammer waits for whoever is in front. The cab with the arm turns after it, and at once when there is a blow to strike.
+
+**The hammer goes up when an enemy is near, and lands a tenth of a second after the harm,** for the same reasons as those of the breaker. It lands between 2.7 and 4.7 metres in front of the middle. The arm reaches no further, and closer in are its own feet.
+
+**The blow shakes the ground.** A ring of dust runs out as far as the harm reaches, and dirt jumps up inside of it. The view moves up and down by up to 9 centimetres for less than half a second (`web/src/render/tremors.ts`). Half of that is left 18 metres away, and many blows at once come to 16 centimetres at most. More looked good once, but there may be ten of them on the field, and whoever gives orders needs a view that stands still. This is for every weapon that strikes and has a blast. The breaker has none, and no such weapon has the explosion of a shell.
+
+**It is painted in the colour of the player on the roof of the cab and on its four thighs.** From above, those are what one sees.
+
+**It becomes a wreck.** The legs give way, the hull comes down between them, and the hammer falls in front of it. It is burnt, it smokes, and it stays as long as the wrecks of the tanks.
+
+**One hears its feet, and the engine of the scout car.** That of the tanks belongs to something on tracks. All of its sounds are from those that were there.
 
 ### The computer plays the mining guild
 

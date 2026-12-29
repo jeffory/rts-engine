@@ -16,14 +16,14 @@ import {
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { AtHand, type Walls } from "./at-hand.ts";
+import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
 import { blockPaint, blocksFor } from "./block-units.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
 import { emerging } from "./emerging.ts";
-import type { Actor, Figures, Ledge, Standing } from "./figures.ts";
+import type { Actor, Around, Figures, Ledge, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
@@ -32,6 +32,8 @@ import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
 import { level, situation } from "./situation.ts";
+import { SlingerFigures } from "./slinger/figures.ts";
+import { REACH_M } from "./slinger/slinger.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
@@ -39,16 +41,20 @@ import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
 import type { Paint, Plate } from "./unit-material.ts";
 import { SETTLED_M, VehicleFigures } from "./vehicle/figures.ts";
 import { joined, MACHINES } from "./vehicle/machines.ts";
-import type { Rig } from "./vehicle/rig.ts";
+import { boneNamed, type Rig } from "./vehicle/rig.ts";
+import { WalkerFigures } from "./walker/figures.ts";
+import { boneOf } from "./walker/rig.ts";
 
 const MAX_PER_MODEL = 1024;
 export const TEAM_COLOURS = [0x3f8ba6, 0xb8402a] as const;
+
+type Body = keyof typeof JOINTED;
 
 interface Look extends Paint {
   /** File name in `src/models`. */
   model: string;
   /** The joints it has. */
-  body: "soldier" | "creature" | "breaker" | "carrier" | "vehicle" | "drone";
+  body: Body;
   /** For vehicles, half the distance between the points it rests on. */
   footing: number;
   /** What it lies on instead, if it has any. */
@@ -62,8 +68,10 @@ const JOINTED = {
   creature: CreatureFigures,
   breaker: BreakerFigures,
   carrier: CarrierFigures,
+  slinger: SlingerFigures,
   vehicle: VehicleFigures,
   drone: DroneFigures,
+  walker: WalkerFigures,
 };
 /** How deep each has to sink into the ground until nothing of it is left, in metres. */
 const SINKS_M = {
@@ -71,11 +79,22 @@ const SINKS_M = {
   creature: 0.6,
   breaker: 2.8,
   carrier: 2.6,
+  slinger: 1.6,
   vehicle: 2.6,
   drone: 1.3,
+  walker: 3,
 };
+/** Machines whose wrecks stay for as long as the simulation has them. */
+const WRECKS = new Set<Body>(["vehicle", "walker"]);
 /** What is this heavy or stands on so many feet falls where it is, and does not turn. */
-const FALLS_STRAIGHT = new Set<Look["body"]>(["breaker", "carrier", "vehicle", "drone"]);
+const FALLS_STRAIGHT = new Set<Body>([
+  "breaker",
+  "carrier",
+  "slinger",
+  "vehicle",
+  "drone",
+  "walker",
+]);
 
 const soldier = (model: string, paintBack?: number): Look => {
   // The helmet, and the shoulders down to the elbows of the spread arms.
@@ -140,6 +159,14 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1,
   },
+  slinger: {
+    model: "slinger",
+    body: "slinger",
+    footing: 0,
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 1.15,
+  },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -196,6 +223,21 @@ const LOOKS: Record<string, Look> = {
     ],
     1.9,
   ),
+  walker: {
+    model: "walker",
+    body: "walker",
+    footing: 0,
+    tracks: { length: 4.4, apart: 3.8 },
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 1.15,
+    plates: [
+      // The roof of the cab without the gun, and the upper sides of all four thighs.
+      { across: [0, 0.85], along: [-0.75, 1.2], above: 3.3, below: 3.74 },
+      { across: [1, 1.55], along: [-1.6, -0.95], above: 1.6, below: 2.45 },
+      { across: [1, 1.55], along: [0.95, 1.6], above: 1.6, below: 2.45 },
+    ],
+  },
   roadheader: mining(
     "roadheader",
     [
@@ -208,11 +250,14 @@ const LOOKS: Record<string, Look> = {
     { length: 4.8, apart: 2.4 },
   ),
   gun_drone: blocks("gun_drone", 3),
-  slinger: blocks("slinger", 3.3),
-  walker: blocks("walker", 4),
 };
-/** Those who raise or lower something for an enemy that is close. */
-const STRIKES = new Set(["breaker", "roadheader"]);
+/** Those who get ready for an enemy, and from how many metres on. */
+const READIES: Readonly<Record<string, number>> = {
+  breaker: CLOSE_M,
+  roadheader: CLOSE_M,
+  walker: CLOSE_M,
+  slinger: REACH_M,
+};
 interface Face {
   portrait?: string;
   mark: string;
@@ -230,6 +275,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   breaker: { portrait: "breaker", mark: "breaker" },
+  slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },
   heavy_vehicle: { portrait: "tank", mark: "tank", low: true },
   hand_squad: { portrait: "hand", mark: "hand" },
@@ -239,9 +285,10 @@ export const FACES: Readonly<Record<string, Face>> = {
   hauler: { portrait: "hauler", mark: "hauler", low: true },
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
   gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
-  slinger: { portrait: "slinger", mark: "slinger" },
   walker: { portrait: "walker", mark: "walker", low: true },
 };
+/** Which bone a mesh is for, of what comes in parts and is not a vehicle. */
+const NAMED: Readonly<Record<string, (name: string) => number | undefined>> = { walker: boneOf };
 const UNKNOWN: Look = {
   model: "",
   body: "vehicle",
@@ -339,6 +386,21 @@ interface Fallen {
   shutDown: boolean;
 }
 
+/** Places over the ground, as seen from somebody who stands there. */
+function around(
+  { x, z, heading }: { x: number; z: number; heading: number },
+  places: readonly Around[],
+  ground: TerrainField,
+): THREE.Vector3[] {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return places.map(({ right, ahead, high }) => {
+    const [atX, atZ] = [x + right * cos + ahead * sin, z + right * sin - ahead * cos];
+    return new THREE.Vector3(atX, ground.heightAt(atX, atZ) + high, atZ);
+  });
+}
+
+const lying = ({ climb, bank, y }: Rest, ground: number) => ({ climb, bank, over: y - ground });
+
 /** Where those are drawn who are inside structures or at their doors. */
 type Doors = Pick<Indoors, "place" | "within" | "floorAt">;
 
@@ -347,6 +409,8 @@ export class UnitView {
   indoors: Doors | undefined;
   /** Says whether the player's new ones come up out of the ground at a place. */
   emergesAt: ((x: number, z: number, tall: number) => boolean) | undefined;
+  /** Where heavy feet have come down in this frame. */
+  readonly trodden: THREE.Vector3[] = [];
   /** What can be struck, besides people and vehicles. */
   walls: () => readonly Walls[] = () => [];
   /** Where buildings have just begun that somebody turned into. */
@@ -397,7 +461,10 @@ export class UnitView {
     const marker = new THREE.CapsuleGeometry(0.45, 0.9, 3, 8).translate(0, 0.9, 0);
     this.#add("", marker, new THREE.MeshStandardMaterial());
     const loader = new GLTFLoader();
-    const load = async (model: string, rig: Rig | undefined) => {
+    const load = async (
+      model: string,
+      boneOf: ((name: string) => number | undefined) | undefined,
+    ) => {
       const plain = blocksFor(model);
       if (plain) return { geometry: plain, map: blockPaint(0x8a7a5c) };
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
@@ -409,13 +476,14 @@ export class UnitView {
       const { map } = material as THREE.MeshStandardMaterial;
       // Three.js changes a name that something in the file had already.
       const parts = meshes.map((mesh) => [mesh.userData.name as string, mesh.geometry] as const);
-      return { geometry: rig ? joined(rig, new Map(parts)) : geometry, map };
+      return { geometry: boneOf ? joined(boneOf, new Map(parts)) : geometry, map };
     };
     this.ready = Promise.all(
       [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
         const machines: Partial<Record<string, Rig>> = MACHINES;
         const rig = machines[look.model];
-        const { geometry, map } = await load(look.model, rig);
+        const bones = rig ? (name: string) => boneNamed(rig, name) : NAMED[look.model];
+        const { geometry, map } = await load(look.model, bones);
         const all = { ...look, rig };
         const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
@@ -479,7 +547,7 @@ export class UnitView {
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
-        const oldest = this.#fallen.findIndex(({ look }) => look.body !== "vehicle");
+        const oldest = this.#fallen.findIndex(({ look }) => !WRECKS.has(look.body));
         this.#fallen.splice(Math.max(0, oldest), 1);
       }
     }
@@ -516,6 +584,7 @@ export class UnitView {
     this.#places.start();
     this.#findVehicles(frame);
     this.#steps.start();
+    this.trodden.length = 0;
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
@@ -534,22 +603,21 @@ export class UnitView {
       const height = indoor?.y ?? over;
       const known = this.#walkers.get(id);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
-      const stay =
-        look.body === "vehicle"
-          ? undefined
-          : this.#places.advance(
-              id,
-              {
-                x,
-                z,
-                ground: height,
-                // Nobody changes sides with a gun that is set up.
-                heading: gunIn(state) === Gun.packed ? heading : aim,
-                inTrench: ground.isTrench(x, z),
-                climbs: look.body === "soldier" && !look.staysDown && !isWorking(packed),
-              },
-              seconds,
-            );
+      const stay = WRECKS.has(look.body)
+        ? undefined
+        : this.#places.advance(
+            id,
+            {
+              x,
+              z,
+              ground: height,
+              // Nobody changes sides with a gun that is set up.
+              heading: gunIn(state) === Gun.packed ? heading : aim,
+              inTrench: ground.isTrench(x, z),
+              climbs: look.body === "soldier" && !look.staysDown && !isWorking(packed),
+            },
+            seconds,
+          );
       const fresh = !known && this.#frame !== this.#first && owner === this.#player;
       const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
       const { actor, figures } = this.#cast(id, walker, look);
@@ -575,7 +643,9 @@ export class UnitView {
           now.dugIn ||= !indoor.door;
         }
         now.went = went;
-        if (STRIKES.has(look.model)) now.prey = this.#atHand.nearest(frame, i);
+        if (walker.rest) now.lies = lying(walker.rest, over);
+        const readies = READIES[look.model];
+        if (readies) now.prey = this.#atHand.nearest(frame, i, readies);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
       if (!this.#inView(x, walker.y, z)) {
@@ -597,6 +667,7 @@ export class UnitView {
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
         walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
         walker.last = { standing: at, colour };
+        if (actor.treads?.length) this.trodden.push(...around(at, actor.treads, ground));
         continue;
       }
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);
@@ -715,22 +786,17 @@ export class UnitView {
     return this.#walkers.get(entity)?.rest;
   }
 
-  /** Where the muzzle of someone's gun is, if it is in the picture. */
+  /** Where the muzzle of someone's gun is, if it is in the picture, or where they throw from. */
   muzzle(entity: number): THREE.Vector3 | undefined {
-    const { figures, copy } = this.#walkers.get(entity) ?? {};
-    return copy === undefined ? undefined : figures?.muzzle(copy);
+    const { actor, figures, copy } = this.#walkers.get(entity) ?? {};
+    if (copy === undefined) return undefined;
+    return actor?.throws ? figures?.beside(copy, actor.throws) : figures?.muzzle(copy);
   }
 
   /** Where a blow lands that someone has just struck, if they are in the picture. */
   landing(entity: number, ground: TerrainField): THREE.Vector3[] | undefined {
     const { actor, last } = this.#walkers.get(entity) ?? {};
-    if (!last || !actor?.landing) return undefined;
-    const { x, z, heading } = last.standing;
-    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-    return actor.landing.map(({ right, ahead, high }) => {
-      const [atX, atZ] = [x + right * cos + ahead * sin, z + right * sin - ahead * cos];
-      return new THREE.Vector3(atX, ground.heightAt(atX, atZ) + high, atZ);
-    });
+    return last && actor?.landing && around(last.standing, actor.landing, ground);
   }
 
   /** Has someone begin to throw. It leaves their hand `RELEASE_SECONDS` later. */
@@ -791,7 +857,7 @@ export class UnitView {
     for (const body of this.#fallen) {
       body.age += seconds;
       const { look, x, z, age, heading } = body;
-      if (look.body === "vehicle" && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
+      if (WRECKS.has(look.body) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!this.#inView(x, ground.heightAt(x, z), z)) continue;
       if (body.figures) {
@@ -811,7 +877,11 @@ export class UnitView {
     if (!figures || !actor) return;
     if (look.tracks) body.rest ??= lie(ground, look.tracks, body.heading, body.x, body.z);
     const lies = body.heading + turn;
-    body.death ??= actor.die({ ...situation(ground, body.x, body.z, lies, lies), ledge }, shutDown);
+    if (!body.death) {
+      const now = situation(ground, body.x, body.z, lies, lies);
+      const rests = body.rest && lying(body.rest, ground.heightAt(body.x, body.z));
+      body.death = actor.die({ ...now, ledge, lies: rests }, shutDown);
+    }
     const pose = still?.pose ?? body.death(age);
     const down = fall && during(fall, age);
     const { x, z } = down ?? body;
@@ -819,7 +889,7 @@ export class UnitView {
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
     const colour = shutDown
       ? this.#faded.copy(own).multiplyScalar(1 - (1 - FADED) * Math.min(1, age))
-      : look.body === "vehicle" || look.body === "drone"
+      : WRECKS.has(look.body) || look.body === "drone"
         ? BURNT
         : own;
     const { rest } = body;

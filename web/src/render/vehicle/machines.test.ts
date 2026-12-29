@@ -38,13 +38,16 @@ test("each mesh of a machine moves with the bone it is named after", () => {
   };
   const parts = ["hull", "turret", "gun", "arm", "drum", "wheel 0", "wheel 3"];
   const rig = MACHINES.hauler;
-  const all = joined(rig, new Map(parts.map((name, i) => [name, dot(i)])));
+  const all = joined(
+    (name) => boneNamed(rig, name),
+    new Map(parts.map((name, i) => [name, dot(i)])),
+  );
   const bones = all.getAttribute("boneIds");
   const of = (point: number) => [all.getAttribute("position").getX(point), bones.getX(point)];
   expect(parts.map((_, i) => of(i))).toEqual(
     [HULL, TURRET, GUN, ARM, DRUM, WHEELS, WHEELS + 3].map((bone, i) => [i, bone]),
   );
-  expect(() => joined(rig, new Map([["hul", dot(0)]]))).toThrow("hul");
+  expect(() => joined((name) => boneNamed(rig, name), new Map([["hul", dot(0)]]))).toThrow("hul");
 });
 
 test.each(names)("the %s has the size of its hull, and few triangles", async (name) => {
@@ -95,7 +98,7 @@ test.each(["roadheader", "hauler"] as const)(
   async (name) => {
     const shapes = await loadShapes(name);
     const rig = MACHINES[name];
-    const geometry = joined(rig, shapes);
+    const geometry = joined((name) => boneNamed(rig, name), shapes);
     const hull = shapes.get("hull")?.getAttribute("position") as THREE.BufferAttribute;
     for (let turn = 0; turn < 12; turn++) {
       const bones = new Float32Array(bonesIn(rig) * NUMBERS_PER_BONE);

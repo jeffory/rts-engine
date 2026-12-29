@@ -8,7 +8,7 @@ import * as THREE from "three";
 import type { Foot } from "../gait.ts";
 import { hinge, writeBones } from "../joints.ts";
 import { tilt } from "../place.ts";
-import { reach } from "../two-bones.ts";
+import { plant, reach, stand } from "../two-bones.ts";
 import {
   ARM_BONES,
   ARMS,
@@ -69,9 +69,8 @@ const boneAt = (index: number) => bones[index] as THREE.Matrix4;
 const [hips, chest, hood] = [boneAt(HIPS), boneAt(CHEST), boneAt(HOOD)];
 const slide = new THREE.Matrix4();
 const [to, bulge, corner] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-/** It stands on so much of a foot to each side, and tilts it no further than this. */
-const [SOLE_M, MOST_TILT] = [0.1, 0.8];
-const limit = (most: number, x: number): number => Math.min(most, Math.max(-most, x));
+/** It stands on so much of a foot to each side. */
+const SOLE_M = 0.1;
 
 /** Writes the bones into an array, from some index on. `ground` is its height around the middle. */
 export function bend(out: Float32Array, offset: number, p: Pose, ground: Ground): void {
@@ -90,23 +89,14 @@ export function bend(out: Float32Array, offset: number, p: Pose, ground: Ground)
 }
 
 /** A foot is flat on the ground, and the leg reaches for it. */
-function bendLeg(leg: number, { right, ahead, lift, turn }: Foot, ground: Ground): void {
+function bendLeg(leg: number, at: Foot, ground: Ground): void {
   const [home, limb] = [HOMES[leg], LEG_BONES[leg]];
   if (!home || !limb) return;
   const first = LEGS + 3 * leg;
-  const over = (r: number, a: number) =>
-    limit(MOST_TILT, (ground(right + r, ahead + a) - ground(right - r, ahead - a)) / (2 * SOLE_M));
-  const slope = { climb: over(0, SOLE_M), bank: over(SOLE_M, 0) };
   const foot = boneAt(first + FOOT);
-  tilt(foot, slope, turn, right, ground(right, ahead) + lift, -ahead);
-  foot.multiply(slide.makeTranslation(-home.right, 0, home.ahead));
-  to.copy(limb.end).applyMatrix4(foot);
+  plant(foot, at, home, ground, SOLE_M);
   bulge.copy(limb.bow).transformDirection(hips);
-  const shin = boneAt(first + SHIN);
-  if (reach(limb, hips, to, bulge, boneAt(first + THIGH), shin) < 1e-3) return;
-  // The leg is not that long, and takes the foot along.
-  corner.copy(limb.end).applyMatrix4(shin).sub(to);
-  foot.premultiply(slide.makeTranslation(corner));
+  stand(limb, hips, foot, bulge, boneAt(first + THIGH), boneAt(first + SHIN));
 }
 
 /** An arm swings its hammer about, which has no joint of its own, onto whichever corner is lowest. */

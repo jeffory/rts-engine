@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
+import { RELEASE_SECONDS as WHIP_SECONDS } from "../render/slinger/throw.ts";
 import { RELEASE_SECONDS, UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import { type BattleEvent, Order, Role, Thrown } from "../sim/snapshot.ts";
@@ -25,6 +26,8 @@ const WEAPONS = [
   { name: "mine", blast_cm: 300, melee: false },
   { name: "hammers", blast_cm: 0, melee: true },
   { name: "drill", blast_cm: 0, melee: true },
+  { name: "bone_lance", blast_cm: 0, melee: false },
+  { name: "pile_driver", blast_cm: 300, melee: true },
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
@@ -131,6 +134,32 @@ describe("BattleCues", () => {
     expect(sounds()).toEqual(["shriek"]);
     pass(cues, 0.05);
     expect(sounds()).toEqual(["shriek", "bunker-blast"]);
+  });
+
+  test("the hammer of a machine is heard once, where it lands, and nobody screams", () => {
+    const { cues, said, sounds } = listener();
+    const blow = { ...shot(10, true), toX: 13, toZ: 20 } as BattleEvent;
+    cues.take([blow, { ...COMMON, type: "blast", weapon: 10 }]);
+    expect(sounds()).toEqual([]);
+    pass(cues, IMPACT_SECONDS + 0.05);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({ sound: "bunker-blast", x: 13, z: 20 });
+  });
+
+  test("a lance is heard as it leaves, and again where it comes down", () => {
+    for (const hit of [true, false]) {
+      const { cues, said, sounds } = listener();
+      const thrown = { ...shot(9, hit), toX: 10, toZ: 70 } as BattleEvent;
+      cues.take([thrown]);
+      expect(sounds()).toEqual(["shriek"]);
+      pass(cues, WHIP_SECONDS + 0.03);
+      expect(sounds()).toEqual(["shriek", "throw"]);
+      pass(cues, 0.4);
+      expect(sounds()).toEqual(["shriek", "throw"]);
+      pass(cues, 0.3);
+      expect(said.at(-1)).toMatchObject({ sound: "stake", x: 10, z: 70 });
+      expect(said.length).toBe(3);
+    }
   });
 
   test("a mortar is heard, then its shell coming down, then the explosion", () => {

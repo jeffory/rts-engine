@@ -10,9 +10,12 @@ import { IMPACT_SECONDS } from "./breaker/blow.ts";
 import { speedOf } from "./flights.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
 import { Particles } from "./particles.ts";
+import { LANCE_M } from "./slinger/rig.ts";
+import { RELEASE_SECONDS } from "./slinger/throw.ts";
 import type { SmokeField } from "./smoke/field.ts";
 import { Spikes } from "./spikes.ts";
 import { Tracers } from "./tracers.ts";
+import { Tremors } from "./tremors.ts";
 
 type Point = readonly [x: number, y: number, z: number];
 
@@ -21,6 +24,10 @@ const FLASH = colour(0xffc46b, 6);
 const FIRE = colour(0xff9a3c, 5);
 const EMBER = colour(0xffb25a, 3);
 const DUST = colour(0xa58c68);
+/** Under a foot, and so mostly in the shade. */
+const TRODDEN = colour(0x8a7354);
+/** Of a heavy blow, which has to show on bright ground as well. */
+const SHAKEN = colour(0xc9ad84);
 const DIRT = colour(0x5c4630);
 const SMOKE = colour(0x4d463d);
 const SOOT = colour(0x1d1a17);
@@ -126,14 +133,28 @@ const GUNS: Record<string, GunLook> = {
   },
 };
 
-/** Weapons that shoot bones, which stay in the ground for a while. */
-const BONES: ReadonlySet<string> = new Set(["spikes", "bone_lance"]);
+interface BoneLook {
+  /** In metres, and no two of some kinds are equal. */
+  long: number;
+  varies: number;
+  thick: number;
+  /** Where it comes from if nobody sees that: metres over the ground. */
+  high: number;
+  /** So long after the simulation says so. */
+  after: number;
+}
+/** What the swarm throws. */
+const BONES: Record<string, BoneLook> = {
+  spikes: { long: 2.1, varies: 0.2, thick: 0.095, high: 2.5, after: 0 },
+  bone_lance: { long: LANCE_M, varies: 0, thick: 0.11, high: 3, after: RELEASE_SECONDS },
+};
 
 /** How far above the edge in front of someone a shot goes when the gun is below it. */
 const LIP_M = 0.25;
 
 export class Effects {
   readonly object = new THREE.Group();
+  readonly tremors = new Tremors();
   readonly #particles: Particles;
   readonly #tracers = new Tracers();
   readonly #spikes: Spikes;
@@ -184,6 +205,7 @@ export class Effects {
     this.#particles.clear();
     this.#tracers.clear();
     this.#spikes.clear();
+    this.tremors.clear();
     this.#wrecks.length = 0;
     this.#tracks.clear();
   }
@@ -192,19 +214,27 @@ export class Effects {
     for (const event of events) {
       const weapon = this.#weapons()[event.weapon];
       const look = GUNS[weapon?.name ?? ""] ?? RIFLE;
+      const bone = BONES[weapon?.name ?? ""];
       const delay = Math.random() * TICK_SECONDS;
-      const landing = event.type === "shot" ? this.#landingOf(event.entity) : undefined;
-      if (landing) for (const at of landing) this.#pound(at);
-      else if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
-      else if (event.type === "shot" && BONES.has(weapon?.name ?? "")) {
-        this.#spike(event, delay);
-      } else if (event.type === "shot") this.#shot(event, look, delay);
+      const wide = (weapon?.blast_cm ?? 0) / 100;
+      const strikes = event.type === "shot" && weapon?.melee;
+      const landing = strikes ? this.#landings(event, wide > 0) : undefined;
+      if (landing) {
+        for (const at of landing) {
+          this.#pound(at);
+          if (wide > 0) this.#quake(at, wide);
+        }
+      } else if (event.type === "shot" && weapon?.melee) this.#slash(event, delay);
+      else if (event.type === "shot" && bone) this.#spike(event, weapon?.name, bone, delay);
+      else if (event.type === "shot") this.#shot(event, look, delay);
       else if (event.type === "launch") this.#launch(event, look, delay);
       else if (event.type === "throw") {
         if (!isFired(event)) continue;
         this.#launch(event, look, delay);
         this.pop(event.toX, event.toZ, event.seconds);
       } else if (event.type === "blast") {
+        // Nothing explodes where somebody strikes. The blow has shown that already.
+        if (weapon?.melee) continue;
         const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;
         this.#blast(event.x, event.z, radius);
       } else if (event.type === "collapse") {
@@ -221,6 +251,7 @@ export class Effects {
     this.#particles.advance(seconds, lens);
     this.#tracers.advance(seconds);
     this.#spikes.advance(seconds);
+    this.tremors.advance(seconds);
     this.#smokeWrecks(seconds);
     this.#smokeStructures(damaged, seconds);
     if (seconds > 0) this.#raiseDust(frame, seconds);
@@ -307,17 +338,37 @@ export class Effects {
   }
 
   /** Nothing burns, so there is only dust where it leaves, and bits of bone where it hits. */
-  #spike(event: BattleEvent & { type: "shot" }, delay: number): void {
+  #spike(
+    event: BattleEvent & { type: "shot" },
+    weapon: string | undefined,
+    { long, varies, thick, high, after }: BoneLook,
+    spread: number,
+  ): void {
     const { x, z, toX, toZ, hit, structure } = event;
     const height = structure === undefined ? undefined : this.#gunHeight(structure);
-    const from: Point = [x, height ?? this.#ground.heightAt(x, z) + 2.5, z];
+    const size = 1 + varies * (2 * Math.random() - 1);
     const ground = this.#ground.heightAt(toX, toZ);
     const to: Point = [toX, ground + (hit ? 1 : 0), toZ];
-    const speed = speedOf(this.#weapons()[event.weapon]?.name);
-    this.#spikes.add(from, to, speed, hit, delay);
-    this.#tracers.add(from, to, speed, 0.08, BONE, delay);
+    const fork = after > 0 ? this.#muzzleOf(event.entity) : undefined;
+    // What is seen in a fork leaves it on time, and with its tip that far ahead.
+    const delay = after || spread;
+    const from: Point = fork
+      ? fork
+          .addScaledVector(
+            way
+              .set(...to)
+              .sub(fork)
+              .normalize(),
+            long,
+          )
+          .toArray()
+      : [x, height ?? this.#ground.heightAt(x, z) + high, z];
+    const speed = speedOf(weapon);
+    this.#spikes.add(from, to, { long: long * size, thick: thick * size }, speed, hit, delay);
+    this.#tracers.add(from, to, speed, 0.8 * thick, BONE, delay);
     if (height !== undefined) this.#puffs(from, 2, 0.8, WHITE, 0.6, delay);
-    const lands = delay + Math.hypot(toX - x, toZ - z) / speed;
+    const lands = delay + Math.hypot(toX - from[0], toZ - from[2]) / speed;
+    if (after > 0 && !hit) this.#puffs([toX, ground + 0.2, toZ], 5, 1.3, DUST, 1.2, lands);
     const [dx, dz] = [(toX - x) / 12, (toZ - z) / 12];
     for (let i = 0; i < 5; i++) {
       this.#particles.add({
@@ -385,6 +436,82 @@ export class Effects {
         gravity: 11,
         glows: metal,
         delay,
+      });
+    }
+  }
+
+  /** What shakes the ground is seen even if whoever strikes is not in the picture. */
+  #landings(
+    { entity, toX, toZ }: BattleEvent & { type: "shot" },
+    shakes: boolean,
+  ): readonly THREE.Vector3[] | undefined {
+    const there = () => [new THREE.Vector3(toX, this.#ground.heightAt(toX, toZ), toZ)];
+    return this.#landingOf(entity) ?? (shakes ? there() : undefined);
+  }
+
+  /** Heavy feet have come down here. The puffs lie anyhow, as a ring would look like a mark. */
+  tread(places: readonly THREE.Vector3[]): void {
+    for (const { x, y, z } of places) {
+      for (let i = 0; i < 4; i++) {
+        this.#particles.add({
+          at: [x + around(0.45), y + 0.1, z + around(0.45)],
+          speed: [around(0.7), 0.3 + 0.4 * Math.random(), around(0.7)],
+          seconds: 0.7 + 0.8 * Math.random(),
+          colour: TRODDEN,
+          opacity: 0.22,
+          size: 0.4 + 0.4 * Math.random(),
+          grows: 0.9,
+          drag: 1.8,
+        });
+      }
+    }
+  }
+
+  /** The ground shakes as far as that blow reaches: dust runs out, and what lies there jumps. */
+  #quake({ x, z }: THREE.Vector3, wide: number): void {
+    this.tremors.add(x, z, IMPACT_SECONDS);
+    const y = this.#ground.heightAt(x, z);
+    for (let i = 0; i < 34; i++) {
+      const [angle, out] = [((i + Math.random()) / 34) * 2 * Math.PI, wide * (2.2 + Math.random())];
+      const [aside, along] = [Math.cos(angle), Math.sin(angle)];
+      this.#particles.add({
+        at: [x + 0.7 * aside, y + 0.25, z + 0.7 * along],
+        speed: [aside * out, 0.5 + 0.9 * Math.random(), along * out],
+        seconds: 1.4 + Math.random(),
+        colour: SHAKEN,
+        opacity: 1,
+        size: 0.9 + 0.5 * Math.random(),
+        grows: 1.5,
+        drag: 2.7,
+        delay: IMPACT_SECONDS,
+      });
+    }
+    // Where it hit, some goes up.
+    for (let i = 0; i < 9; i++) {
+      this.#particles.add({
+        at: [x + around(0.5), y + 0.2, z + around(0.5)],
+        speed: [around(1.2), 1.6 + 2.2 * Math.random(), around(1.2)],
+        seconds: 1.2 + Math.random(),
+        colour: SHAKEN,
+        opacity: 0.9,
+        size: 0.8 + 0.5 * Math.random(),
+        grows: 1.2,
+        drag: 2,
+        delay: IMPACT_SECONDS,
+      });
+    }
+    for (let i = 0; i < 40; i++) {
+      const [angle, away] = [Math.random() * 2 * Math.PI, wide * Math.sqrt(Math.random())];
+      const [atX, atZ] = [x + Math.cos(angle) * away, z + Math.sin(angle) * away];
+      this.#particles.add({
+        at: [atX, this.#ground.heightAt(atX, atZ) + 0.05, atZ],
+        speed: [around(0.5), 2 + 2.2 * Math.random(), around(0.5)],
+        seconds: 0.5 + 0.35 * Math.random(),
+        colour: DIRT,
+        opacity: 1,
+        size: 0.12 + 0.18 * Math.random(),
+        gravity: 10,
+        delay: IMPACT_SECONDS + away / 22,
       });
     }
   }
@@ -592,7 +719,9 @@ export class Effects {
     this.#frame++;
     const kinds = this.#kinds();
     for (let i = 0; i < frame.count; i++) {
-      if (!kinds[kindIn(frame.packed[i] ?? 0)]?.steers) continue;
+      const kind = kinds[kindIn(frame.packed[i] ?? 0)];
+      // What goes on legs raises dust with its feet.
+      if (!kind?.steers || kind.movement === "legs") continue;
       const [id, x, z] = [frame.ids[i] ?? 0, frame.x[i] ?? 0, frame.z[i] ?? 0];
       const track = this.#tracks.get(id) ?? { x, z, gone: 0, seen: 0 };
       const [dx, dz] = [x - track.x, z - track.z];
@@ -644,6 +773,8 @@ export class Effects {
     return this.#ground.heightAt(x + (dx / length) * 1.3, z + (dz / length) * 1.3) + LIP_M;
   }
 }
+
+const way = new THREE.Vector3();
 
 /** A random number between minus and plus `most`. */
 function around(most: number): number {

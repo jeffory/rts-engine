@@ -2,6 +2,7 @@
 
 import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
 import { speedOf } from "../render/flights.ts";
+import { RELEASE_SECONDS } from "../render/slinger/throw.ts";
 import { releaseOf } from "../render/thrown.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { UnitKind, WeaponKind } from "../sim/module.ts";
@@ -43,20 +44,24 @@ const GUNS: Record<string, SoundName> = {
   short_gun: "launcher",
   drone_gun: "machine-gun",
   deck_gun: "machine-gun",
-  bone_lance: "stake",
 };
+/** Thrown and not fired: it is heard as it leaves, and again where it comes down. */
+const LANCE = "bone_lance";
 /** Of those who strike, whoever does not cut. */
 const HEAVY: Record<string, SoundName> = {
   hammers: "bunker-blast",
   pile_driver: "bunker-blast",
 };
-/** Machines that cut. They do not scream. */
+/** Machines do not scream. Those that cut are heard at once. */
 const TOOLS: Record<string, readonly SoundName[]> = {
   drill: ["saw"],
   cutter: ["wire-crush", "saw"],
+  pile_driver: [],
 };
 /** The way of moving of creatures. */
 const CRAWLS = "scuttle";
+/** That of machines on legs. Two of their feet come down in this time, at any speed. */
+const [STEPS, TREAD_SECONDS] = ["legs", 0.45];
 /** Events of one tick are spread over it. */
 const TICK_SECONDS = 0.05;
 /** How long before it lands a shell is heard. */
@@ -151,6 +156,11 @@ export class BattleCues {
         if (heavy) this.#wait(heavy, event.toX, event.toZ, IMPACT_SECONDS);
         for (const sound of tool ?? (heavy ? ["shriek"] : ["slash", "shriek"]))
           this.#say(sound, x, z, delay, 1);
+      } else if (type === "shot" && weapon?.name === LANCE) {
+        this.#say("shriek", x, z, delay, 1);
+        this.#wait("throw", x, z, RELEASE_SECONDS);
+        const flight = Math.hypot(event.toX - x, event.toZ - z) / speedOf(LANCE);
+        this.#wait("stake", event.toX, event.toZ, RELEASE_SECONDS + flight);
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);
         const flight = Math.hypot(event.toX - x, event.toZ - z) / speedOf(weapon?.name);
@@ -161,6 +171,8 @@ export class BattleCues {
         if (entity >= 0) this.#say("mortar", x, z, delay, 1);
         this.#wait("incoming", event.toX, event.toZ, event.seconds - WHISTLE_SECONDS);
       } else if (type === "blast") {
+        // The blow has been heard already.
+        if (weapon?.melee) continue;
         const size = (weapon?.blast_cm || 500) / 500;
         if (weapon?.name === "mine") this.#say("mine-blast", x, z, 0, 1);
         else this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));
@@ -204,7 +216,11 @@ export class BattleCues {
         const rattles = last !== below || this.#beat(id, RATTLE_SECONDS, before) >= 0;
         if (rattles) this.#say("wire-rattle", x, z, 0, 1);
       }
-      if (kind.steers) {
+      if (kind.movement === STEPS) {
+        this.#move("engine-light", x, z, speed);
+        const treads = speed > CLIMBS_SPEED && this.#beat(id, TREAD_SECONDS, before) >= 0;
+        if (treads) this.#say("sandbag", x, z, 0, 0.7);
+      } else if (kind.steers) {
         const crushed = last !== below && below !== undefined ? CRUSHED[below] : undefined;
         if (crushed) this.#say(crushed, x, z, 0, 1);
         this.#move(kind.movement === "wheels" ? "engine-light" : "engine-heavy", x, z, speed);

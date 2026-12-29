@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { BurstBuffer } from "./burst-buffer.ts";
 
 const CAPACITY = 256;
-const LENGTH_M = 2.1;
 /** For how long they stand in the ground. */
 const STAYS_SECONDS = 7;
 const BONE = new THREE.Color(0xcfc19c);
@@ -96,13 +95,19 @@ export class Spikes {
     this.object.frustumCulled = false;
   }
 
-  /** Whoever is hit takes it along. */
-  add(from: Point, to: Point, speed: number, hit: boolean, delay: number): void {
-    const size = LENGTH_M * (0.8 + 0.4 * Math.random());
+  /** Its tip goes from one place to the other. Whoever is hit takes it along. */
+  add(
+    from: Point,
+    to: Point,
+    { long, thick }: { long: number; thick: number },
+    speed: number,
+    hit: boolean,
+    delay: number,
+  ): void {
     this.#buffer.add(
       [...from, this.#time.value + delay],
       [...to, speed],
-      [hit ? 0 : STAYS_SECONDS + 2 * Math.random(), size, size * 0.045, 0],
+      [hit ? 0 : STAYS_SECONDS + 2 * Math.random(), long, thick, 0],
     );
   }
 

@@ -6,6 +6,7 @@ import type { TerrainField } from "../terrain/field.ts";
 import { tallness } from "./emerging.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
+import type { Slope } from "./place.ts";
 import type { Rest } from "./tracks.ts";
 import { type Paint, Skeletons, shadowMaterial, unitMaterial } from "./unit-material.ts";
 
@@ -40,6 +41,8 @@ export interface Situation {
   went?: { x: number; z: number };
   /** Metres from its middle to the edge of the nearest enemy, for those who raise something. */
   prey?: number | undefined;
+  /** How it lay last over the banks of trenches, and how high over the ground at its middle. */
+  lies?: (Slope & { over: number }) | undefined;
 }
 
 /** What is struck by hand: metres to it, and from the ground to its top. */
@@ -88,6 +91,13 @@ export interface Step {
   high: number;
 }
 
+/** A place as seen from somebody, in metres. */
+export interface Around {
+  right: number;
+  ahead: number;
+  high: number;
+}
+
 /** What somebody with joints does, in poses of some kind. */
 export interface Actor<P> {
   readonly doing: string;
@@ -97,7 +107,11 @@ export interface Actor<P> {
   /** It has just fired in some direction, or struck what is there. */
   fire(bearing: number, struck?: Struck): void;
   /** Where its last blow landed or will, once for each hammer, for those who go by what they strike. */
-  readonly landing?: readonly { right: number; ahead: number; high: number }[];
+  readonly landing?: readonly Around[];
+  /** Where feet came down since the last frame that are heavy enough to raise dust. */
+  readonly treads?: readonly Around[];
+  /** Where what it has just thrown leaves it, for those whose gun is an arm or a tail. */
+  readonly throws?: Around;
   /** It begins to throw something by hand, for those who can. */
   throw?(bearing: number, way?: "over" | "under"): void;
   /** `moved` is in metres over the ground, and negative if it went backwards. */
@@ -215,6 +229,12 @@ export abstract class Figures<P> {
   /** The same for the hand that throws. */
   hand(_copy: number): THREE.Vector3 | undefined {
     return undefined;
+  }
+
+  /** A place around a copy, in the world. */
+  beside(copy: number, { right, ahead, high }: Around): THREE.Vector3 {
+    this.mesh.getMatrixAt(copy, placed);
+    return new THREE.Vector3(right, high, -ahead).applyMatrix4(placed);
   }
 
   /** Where a bone of a copy takes a point of the model, in the world. */

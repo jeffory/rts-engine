@@ -10,7 +10,8 @@ import { dirname, resolve } from "node:path";
 import { Document, type vec3 } from "@gltf-transform/core";
 import { atlas } from "./atlas.ts";
 import { type Coat, coated } from "./coat.ts";
-import { Corners, inWorld, io, type Part, part, pictured } from "./model-parts.ts";
+import { type Copy, copied, cut, type Plane } from "./cuts.ts";
+import { Corners, inWorld, io, type Part, part, pictured, simpler } from "./model-parts.ts";
 import { type Finer, repainted } from "./repaint.ts";
 import {
   type Beam,
@@ -94,6 +95,10 @@ interface Piece {
   size?: vec3;
   /** Then it is moved by so many metres. */
   moved?: vec3;
+  /** Then it is cut off exactly at these planes. */
+  cuts?: readonly Plane[];
+  /** It is there so many times, and `part` is not used. */
+  copies?: readonly Copy[];
   /** What of it gets another colour. */
   coat?: Coat;
 }
@@ -131,7 +136,12 @@ for (const piece of pieces) {
   arrange(shape, model.broad ?? 1, piece);
   const own = pictures[picture];
   if (own && piece.coat) own.picture = await coated(shape, piece.coat, model.lighter);
-  made.push({ part: piece.part, shape, picture });
+  const { cuts, copies } = piece;
+  const rest = cuts ? simpler(cut(shape, cuts), piece.triangles, seams) : shape;
+  if (!copies) made.push({ part: piece.part, shape: rest, picture });
+  for (const copy of copies ?? []) {
+    made.push({ part: copy.part, shape: copied(rest, copy), picture });
+  }
 }
 if (shapes) {
   const sheet = new Uint8Array(readFileSync(beside(shapes.sheet)));
@@ -189,7 +199,7 @@ async function taken(piece: Piece, model: Model, file: string, belongs: Owner): 
   };
   const place = () => ({ scale, broad: 1, origin, to: [0, 0, 0] as vec3 });
   // Of so many, the colours are still where they were.
-  const most = model.detailed ? 150_000 : piece.triangles;
+  const most = model.detailed ? 150_000 : piece.cuts ? Infinity : piece.triangles;
   const found = await part(file, turn, most, place, seams, undefined, wanted);
   return model.detailed ? repainted(found, piece.triangles, piece.pixels, piece.finer) : found;
 }
