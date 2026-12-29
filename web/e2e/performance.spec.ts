@@ -582,12 +582,14 @@ test("a late battle of a match drops no frames, with more than a hundred dead on
       alive: window.rts?.state().entities.length ?? 0,
       dead: window.rts?.fallen().length ?? 0,
     }));
-  const goesOn = async () => {
+  /** Until the battle is as large as it has to be for this. */
+  const isLarge = async () => {
     await page.evaluate(() => window.rts?.step(100));
     await page.evaluate(() => window.rts?.rendered());
-    return (await seen()).dead;
+    const { alive, dead } = await seen();
+    return dead > 130 && alive + dead > 320;
   };
-  await expect.poll(goesOn, { timeout: 40_000, intervals: [10] }).toBeGreaterThan(130);
+  await expect.poll(isLarge, { timeout: 40_000, intervals: [10] }).toBe(true);
   const before = await seen();
   await page.evaluate(() => window.rts?.resume());
   const fighting = await frameGaps(page, 15_000);
