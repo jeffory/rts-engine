@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openAt } from "./battle.ts";
+import { quarters, withMore } from "./match.ts";
 
 const card = (page: Page) => page.locator("#card");
 const portraits = (page: Page) => page.locator("#selection .line button");
@@ -386,7 +387,7 @@ const covered = (page: Page) =>
       });
     const own = shown("h3, p, dt, dd > *, .metres, .sketch", card);
     const others = shown(
-      "#alerts, #minimap, .corner button, .sandbox label, .rung, .post, .time .wave b, .time .soon p, .time .soon b, .paused, #selection .bust, #selection .facts > *, #selection .order, #selection .says:not(:empty), #selection .above > :not(:empty)",
+      "#alerts, #minimap, #purse, .corner button, .sandbox label, .rung, .post, .time .wave b, .time .soon p, .time .soon b, .paused, #selection .bust, #selection .facts > *, #selection .order, #selection .says:not(:empty), #selection .above > :not(:empty), #quarters .stand, #quarters .to-build, #quarters .build-group",
       document,
     );
     for (const part of own) {
@@ -461,6 +462,55 @@ for (const scenario of ["hold-the-gap", "sandbox"]) {
       }
       if (width === 911) await page.screenshot({ path: info.outputPath("small.png") });
     }
+  });
+}
+
+/** Whoever plays, and what stands besides the main building. */
+const BASES = [
+  ["match-swarm", "match-swarm", ["barracks", "motor_pool", "tank_works"]],
+  ["match-regulars", "match-regulars", ["nest"]],
+  ["match-swarm:guild,swarm", "match-swarm", ["shift_house", "conversion_yard"]],
+] as const;
+
+for (const [match, file, built] of BASES) {
+  test(`the card of somebody who is trained in ${match} covers nothing that is needed`, async ({
+    page,
+  }, info) => {
+    test.slow();
+    // To both sides of the main building, and behind one of those.
+    const places = [
+      [96, 230],
+      [160, 230],
+      [192, 230],
+    ] as const;
+    const base = built.map((kind, i) => ({ player: 0, kind, at: places[i] ?? places[0] }));
+    await withMore(page, file, [], base);
+    await openAt(page, match, 1);
+    await page.addStyleTag({ content: "#dev { display: none }" });
+    await page.evaluate(() => window.rts?.select([]));
+    await page.keyboard.press("Tab");
+    await expect(quarters(page)).toBeVisible();
+    await page.keyboard.down("KeyV");
+    const groups = quarters(page).locator(".build-group");
+    await expect(groups).toHaveCount(1 + built.length);
+    const seen = new Set<string>();
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      for (let group = 0; group < 1 + built.length; group++) {
+        await groups.nth(group).click();
+        const offers = quarters(page).locator(".to-build");
+        for (let i = 0; i < (await offers.count()); i++) {
+          await page.mouse.move(width / 2, height / 3);
+          await expect(card(page)).toHaveCount(0);
+          await pointAt(page, offers.nth(i));
+          const what = `${width}x${height}, ${group}, ${i}`;
+          await expect.poll(() => covered(page), what).toEqual([]);
+          seen.add((await card(page).locator("h3").textContent()) ?? "");
+        }
+      }
+      if (width === 911) await page.screenshot({ path: info.outputPath("trained.png") });
+    }
+    expect(seen.size).toBeGreaterThan(2);
   });
 }
 

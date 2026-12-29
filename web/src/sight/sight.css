@@ -317,6 +317,13 @@ kbd {
 .paused span {
   margin-left: 0.6rem;
 }
+/* In a low window a card needs the room below it. In a match nothing is above it, but
+   otherwise the scale of the waves or the choice in the sandbox is. */
+@media (max-height: 560px) {
+  :has(> #purse:not([hidden])) > .paused {
+    top: 0.8rem;
+  }
+}
 
 /* Marks for the page itself, at the upper right */
 .corner {

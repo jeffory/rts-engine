@@ -8,7 +8,7 @@ import { make } from "../sight/dom.ts";
 import type { BattleInfo } from "../sim/module.ts";
 import { buildingCard } from "./building-card.ts";
 import { orderCard } from "./order-card.ts";
-import { type Block, beside, roomAt } from "./placing.ts";
+import { aside, type Block, beside, roomAt } from "./placing.ts";
 import { type Point, Pointing } from "./pointing.ts";
 import { partAt, partOf, type Subject, subjectOf } from "./subjects.ts";
 import { unitCard } from "./unit-card.ts";
@@ -16,7 +16,7 @@ import { unitCard } from "./unit-card.ts";
 /** How often an open card, and what is below a mouse that rests, is looked at again. */
 const REFRESH_MS = 150;
 /** What makes a card move aside. It comes from above or below what is not named here. */
-const KEPT_CLEAR = "#alerts, #minimap, .corner, .ladder, .post, .sandbox";
+const KEPT_CLEAR = "#alerts, #minimap, #purse, .corner, .ladder, .post, .sandbox";
 /** Keys that are only held for something else. */
 const HELD_WITH = ["Shift", "Control", "Alt", "Meta"];
 /** Whoever pauses may do so to read in peace. */
@@ -187,14 +187,15 @@ export class Cards {
       return;
     }
 
-    // The scale stands on the heads or hangs from the wave.
+    // The scale stands on the heads or on the whole panel, or hangs from the wave.
     const comes = subject.about === "wave";
+    const inRow = part.closest(".line") !== null;
     const alone = !comes && subject.alone;
     const picture = (part.firstElementChild ?? part).getBoundingClientRect();
     const x = alone ? picture.right + 0.4 * rem : middle;
     const y = comes
       ? this.#below(box) + 0.9 * rem
-      : this.#topOf(alone ? [0, innerWidth] : undefined) - (alone ? 1.2 : 0.3) * rem;
+      : this.#topOf(inRow ? undefined : [0, innerWidth]) - (inRow ? 0.3 : 1.2) * rem;
     const [scale, text] = [...card.children] as [HTMLElement, HTMLElement];
     const labels = [...scale.querySelectorAll("p")].map((label) => label.offsetWidth);
     const gap = 1.3 * rem;
@@ -209,7 +210,9 @@ export class Cards {
     // Narrower words are higher, which can bring them beside something else.
     for (let i = 0; i < 2; i++) {
       const [top, bottom] = comes ? [y, y + card.offsetHeight] : [y - card.offsetHeight, y];
-      where = beside(x, size, roomAt(x, top, bottom, clear, within));
+      const room = roomAt(x, top, bottom, clear, within);
+      // Above a whole panel it need not be right above what it is about.
+      where = beside(comes || alone || inRow ? x : aside(x, size, room), size, room);
       text.style.maxWidth = `${Math.floor(where.words)}px`;
     }
     text.style.maxWidth = `${Math.ceil(widthOf(text)) + 1}px`;
@@ -227,9 +230,11 @@ export class Cards {
   /** How high the panel is: the heads in the row, or everything between two places. */
   #topOf(between?: [left: number, right: number]): number {
     const parts = between
-      ? ".line .bust, .stand .bust, .facts, .orders, .says:not(:empty), .build-menu"
+      ? ".line .bust, .stand .bust, .facts, .orders, .says:not(:empty), .build-menu, .side"
       : ".line .bust, .line .above > :not([hidden], :empty)";
-    const blocks: Block[] = [...document.querySelectorAll(`#selection :is(${parts})`)]
+    const blocks: Block[] = [
+      ...document.querySelectorAll(`:is(#selection, #quarters) :is(${parts})`),
+    ]
       .filter((part) => part.checkVisibility())
       .map((part) => part.getBoundingClientRect());
     const [left, right] = between ?? [0, innerWidth];

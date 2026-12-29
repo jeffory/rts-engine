@@ -359,6 +359,63 @@ test("whoever goes on right after the click still gets the building", async ({ p
   expect(problems).toEqual([]);
 });
 
+/** The two sides with the most kinds of buildings, and one of each for the player. */
+const TOWNS = [
+  ["match-swarm", ["barracks", "motor_pool", "tank_works"]],
+  ["match-swarm:guild,swarm", ["shift_house", "conversion_yard"]],
+] as const;
+for (const [match, kinds] of TOWNS) {
+  test(`in a small window nothing of ${match} is cut off or below the minimap`, async ({
+    page,
+  }, info) => {
+    const places = [[96, 230] as const, [160, 230] as const, [192, 230] as const];
+    const town = kinds.map((kind, i) => ({ player: 0, kind, at: places[i] ?? places[0] }));
+    await withMore(page, "match-swarm", [], town as Parameters<typeof withMore>[3]);
+    const problems = await openAt(page, match, 1);
+    await page.evaluate(() => window.rts?.select([]));
+    await page.keyboard.press("Tab");
+    const groups = quarters(page).locator(".build-group");
+    await expect(groups).toHaveCount(1 + kinds.length);
+    /** What goes beyond the window, below the minimap or into the price beside it. */
+    const lost = () =>
+      page.evaluate(() => {
+        const map = document.querySelector("#minimap")?.getBoundingClientRect().left ?? 0;
+        const seen = (parts: string) =>
+          [...document.querySelectorAll<HTMLElement>(parts)].filter((one) => {
+            return one.checkVisibility() && one.getBoundingClientRect().width > 0;
+          });
+        const ends = (one: Element) => one.getBoundingClientRect().right;
+        const prices = seen("#quarters .to-build .costs > *");
+        const later = (one: Element) =>
+          prices.filter(
+            (other) =>
+              other.parentElement !== one.parentElement &&
+              !!(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
+          );
+        return [
+          ...seen("#purse, #purse *").filter((one) => ends(one) > innerWidth),
+          ...seen("#quarters :is(h2, p, button, .next)").filter((one) => ends(one) > map),
+          ...prices.filter((one) =>
+            later(one).some((other) => other.getBoundingClientRect().left < ends(one)),
+          ),
+        ].map((one) => one.textContent || one.className);
+      });
+    for (const [width, height] of [
+      [1280, 720],
+      [1093, 614],
+      [911, 512],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (let i = 0; i <= kinds.length; i++) {
+        await expect.poll(lost, `${width}x${height}, ${i}`).toEqual([]);
+        await groups.nth(i).click();
+      }
+      await page.screenshot({ path: info.outputPath(`small-${width}.png`) });
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
 test("points say whose they are, and whoever takes one earns more", async ({ page }, info) => {
   const problems = await openAt(page, "match-swarm", 1);
   await page.evaluate(() => window.rts?.camera({ x: 74, z: 206, distance: 70, heading: 0 }));

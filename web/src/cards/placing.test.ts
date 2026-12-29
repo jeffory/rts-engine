@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Block, beside, roomAt } from "./placing.ts";
+import { aside, type Block, beside, roomAt } from "./placing.ts";
 
 const block = (left: number, top: number, right: number, bottom: number): Block => ({
   left,
@@ -26,6 +26,25 @@ describe("the room at a place", () => {
     for (const x of [810, 900, 990]) {
       expect(roomAt(x, 500, 700, [minimap, groups], WINDOW)).toEqual([0, 800]);
     }
+  });
+});
+
+describe("a scale that may move so that its words fit", () => {
+  const card = { words: 300, least: 200, labels: 80, gap: 20 };
+
+  test("stays where it is if they do", () => {
+    expect(aside(400, card, [0, 1000])).toBe(400);
+    expect(aside(680, card, [0, 1000])).toBe(680);
+  });
+
+  test("goes only as far to the left as it has to", () => {
+    expect(aside(750, card, [0, 1000])).toBe(680);
+    expect(aside(400, card, [0, 600])).toBe(280);
+  });
+
+  test("always keeps room for its labels", () => {
+    expect(aside(400, card, [100, 480])).toBe(180);
+    expect(aside(20, card, [0, 1000])).toBe(80);
   });
 });
 

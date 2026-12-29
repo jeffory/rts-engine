@@ -457,6 +457,13 @@
   .scale-card .standings {
     gap: 0.1rem;
   }
+  .scale-card .standings > div {
+    grid-template-columns: 6rem 1fr;
+    gap: 0.6rem;
+  }
+  .scale-card .standings dd {
+    column-gap: 0.8rem;
+  }
   .scale-card .standings .seen .icon {
     height: 1.35rem;
   }

@@ -12,7 +12,9 @@
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
-  width: var(--map);
+  /* As wide as the map, or wider where that is too small for the numbers. */
+  width: max-content;
+  min-width: var(--map);
   padding: 0.55rem 0.6rem 0.5rem;
   background: rgb(var(--glass) / 0.8);
   box-shadow: 0 -0.9rem 2.2rem -0.3rem rgb(var(--glass) / 0.55);
@@ -518,6 +520,33 @@
 @media (max-width: 1400px) {
   #quarters .build-groups {
     gap: 1.1rem;
+  }
+}
+/* The picture gives way, so that no tab is below the map. */
+@media (max-width: 1150px) {
+  #quarters .stand {
+    width: 8rem;
+  }
+  #quarters .facts {
+    width: 14rem;
+  }
+  #quarters .side {
+    width: auto;
+  }
+  /* Wide enough for a price and the time beside it */
+  #quarters .to-build {
+    flex-basis: 5.4rem;
+  }
+  .places:not(.among) li {
+    width: 2.5rem;
+  }
+}
+@media (max-width: 1000px) {
+  #quarters .build-groups {
+    gap: 0.8rem;
+  }
+  #quarters .next {
+    display: none;
   }
 }
 

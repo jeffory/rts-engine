@@ -48,9 +48,9 @@ export function unitCard(
   if (comes) text.append(make("div", "title", make("h3", "", label(name, subject.count))));
   else if (!subject.alone) {
     const now = subject.now ? make("p", "now", subject.now) : "";
-    text.append(make("div", "title", make("h3", "", label(name, 1)), now));
+    const lacks = subject.lacks ? make("p", "lacks", `${subject.lacks} first.`) : "";
+    text.append(make("div", "title", make("h3", "", label(name, 1)), now, lacks));
   }
-  if (!comes && subject.lacks) text.append(make("p", "lacks", `${subject.lacks} first.`));
   const rows = comes ? answersTo(kind, mine, known) : rowsOf(kind, known);
   text.append(make("p", "about", facts.about), make("dl", "standings", ...rows.map(rowOf)));
   const together = learnsTogether(known);

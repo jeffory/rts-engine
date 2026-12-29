@@ -1504,6 +1504,10 @@ Whoever rests the mouse on a portrait, on a kind in the coming wave or on a butt
 
 **A card stands where there is room, and the words give way before the scale moves.** They become narrower, and then change sides, if the minimap, the alerts, the whole list of groups, the choice in the sandbox or the edge of the window are in the way. A browser test opens every card at six sizes of the window and looks whether it covers any of those or the panel.
 
+**The card of somebody who can be trained stands on the whole panel.** It used to look only for the heads of selected units, of which there are none beside a building. So it stood on the lower edge of the window and covered the buttons, also the one that it was about. In a small window its scale moves to the left until all words fit, because above a panel it need not stand right above its button. What still has to be built is beside the name, where the card of a portrait says what a unit is doing. A browser test opens the card of everybody whom the three sides train, at six sizes of the window.
+
+**In a small window the panel of a building is narrower,** from 1150 pixels down. The picture gives way, so that no tab is below the map, and the supplies grow to the left where the map is narrower than their numbers. If a window is lower than 560 pixels, the sign for a pause moves up in a match, and the highest cards fit below it. Elsewhere the scale of the waves or the choice in the sandbox is in that place.
+
 **A card and the list of groups never open over each other.** A card keeps clear of the place of the whole list, also while only its numbers are left. Otherwise it would have to jump aside when a tap of Ctrl opens the list. The glass of a card is behind the list and behind the line that says that the battle is paused, so it dims neither.
 
 **In the short form of the interface, a card is lower, and the coming wave has only pictures and numbers.** At 911 by 512 pixels there are 260 between that line and the heads of the portraits, and the longest card had 265. The names of four kinds ended outside of the screen. They are on the cards, as those of the orders are.

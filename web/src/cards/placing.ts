@@ -30,6 +30,18 @@ export interface Beside {
   words: number;
 }
 
+interface Size {
+  words: number;
+  least: number;
+  labels: number;
+  gap: number;
+}
+
+/** Where the scale has to stand for all words to fit on its right, or as near to that as it can. */
+export function aside(x: number, { words, labels, gap }: Size, [left, right]: Room): number {
+  return Math.max(left + labels, Math.min(x, right - gap - words));
+}
+
 /**
  * A scale should stand at `x`, with words on one side of it and labels on the
  * other. The words get narrower, down to `least`, before they change sides, and
@@ -37,7 +49,7 @@ export interface Beside {
  */
 export function beside(
   x: number,
-  { words, least, labels, gap }: { words: number; least: number; labels: number; gap: number },
+  { words, least, labels, gap }: Size,
   [left, right]: Room,
 ): Beside {
   const [onLeft, onRight] = [x - gap - left, right - x - gap];
