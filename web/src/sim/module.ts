@@ -178,6 +178,10 @@ export interface UnitKind {
   steers: boolean;
   /** Whether it can go inside structures. */
   can_garrison: boolean;
+  /** Whether it goes through the tunnels of its side. */
+  uses_tunnels?: boolean;
+  /** What it builds are tunnel mouths, and nothing else. */
+  digs_tunnels?: boolean;
   /** Whether its members look for cover where they are sent. */
   uses_cover: boolean;
   /** The name of a class in `data/movement.json`, like "foot", "tracks" or "hover". */
@@ -264,6 +268,8 @@ export interface StructureKind {
   build_s: number;
   /** Once begun it is finished without anybody. */
   grows?: boolean;
+  /** Whoever goes in at one comes out at another of the same side. */
+  tunnel?: boolean;
   width_cm: number;
   /** From the front to the back. */
   depth_cm: number;

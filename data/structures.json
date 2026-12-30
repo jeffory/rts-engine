@@ -262,5 +262,18 @@
     "build_s": 30,
     "sees_cm": 3000,
     "grows": true
+  },
+  "tunnel_mouth": {
+    "about": "Whoever goes in at one mouth comes out at another, unseen on the way.",
+    "only_in_matches": true,
+    "width_cm": 700,
+    "depth_cm": 600,
+    "height_cm": 180,
+    "health": 900,
+    "armour": 14,
+    "build_s": 12,
+    "sees_cm": 3000,
+    "tunnel": true,
+    "door": { "side": "front" }
   }
 }

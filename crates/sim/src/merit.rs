@@ -580,6 +580,7 @@ engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   light_vehicle: Little, 801
   slinger: Well, 1322
   brood_carrier: Nothing
+  delver: Nothing
 rigger_team:
   carver_pack: Well, 38
   hand_squad: Well, 100
@@ -599,6 +600,7 @@ rigger_team:
   light_vehicle: Little, 797
   slinger: Well, 940
   brood_carrier: Nothing
+  delver: Nothing
 hand_squad:
   carver_pack: Well, 39
   walker: Well, 82
@@ -618,6 +620,7 @@ hand_squad:
   rigger_team: Little, 1047
   gun_drone: Little, Better(Back), 1115
   brood_carrier: Nothing
+  delver: Nothing
 carver_pack:
   carver_pack: Well, 21
   walker: Well, 38
@@ -637,6 +640,7 @@ carver_pack:
   slinger: Well, 1318
   brood_carrier: Nothing
   charge_thrower: Little
+  delver: Nothing
 gun_drone:
   hand_squad: Well, 100
   hauler: Little, 237
@@ -655,6 +659,7 @@ gun_drone:
   brood_carrier: Nothing
   carver_pack: Nothing
   charge_thrower: Nothing
+  delver: Nothing
   driller_team: Nothing
 brood_carrier:
   carver_pack: Well, 39
@@ -675,6 +680,27 @@ brood_carrier:
   light_vehicle: Little, 808
   heavy_vehicle: Little, 884
   brood_carrier: Nothing
+  delver: Nothing
+delver:
+  carver_pack: Well, 40
+  hand_squad: Well, 100
+  roadheader: Well, 145
+  driller_team: Well, 160
+  walker: Well, 200
+  hauler: Little, 240
+  breaker: Well, 247
+  gun_drone: Well, 455
+  machine_gun_squad: Well, 460
+  rifle_squad: Well, 465
+  slinger: Well, 480
+  engineer_squad: Well, 505
+  rigger_team: Little, 667
+  charge_thrower: Little, 707
+  mortar_squad: Well, 790
+  light_vehicle: Well, 815
+  heavy_vehicle: Well, 890
+  brood_carrier: Nothing
+  delver: Nothing
 light_vehicle:
   carver_pack: Well, 37
   hand_squad: Well, 100
@@ -694,6 +720,7 @@ light_vehicle:
   rigger_team: Little, 1056
   gun_drone: Little, Better(Back), 1124
   brood_carrier: Nothing
+  delver: Nothing
 charge_thrower:
   carver_pack: Well, 38
   hand_squad: Well, 100
@@ -713,6 +740,7 @@ charge_thrower:
   rifle_squad: Little, Better(Flank), 2094
   gun_drone: Little, Better(Flank), 2269
   brood_carrier: Nothing
+  delver: Nothing
 hauler:
   carver_pack: Well, 40
   hand_squad: Well, 100
@@ -732,6 +760,7 @@ hauler:
   rifle_squad: Little, Better(Back), 2083
   gun_drone: Little, Better(Back), 2256
   brood_carrier: Nothing
+  delver: Nothing
 driller_team:
   carver_pack: Well, 17
   roadheader: Well, 36
@@ -747,6 +776,7 @@ driller_team:
   charge_thrower: Little, 439
   slinger: Little, Better(Flank), 474
   brood_carrier: Nothing
+  delver: Nothing
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
   rifle_squad: Little, Only(Flank)
@@ -766,6 +796,7 @@ breaker:
   slinger: Little, Better(Flank), 479
   brood_carrier: Nothing
   charge_thrower: Little
+  delver: Nothing
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
   rifle_squad: Little, Only(Flank)
@@ -786,6 +817,7 @@ slinger:
   machine_gun_squad: Little, Better(Flank), 448
   slinger: Little, Better(Flank), 482
   brood_carrier: Nothing
+  delver: Nothing
   gun_drone: Little, Only(Flank)
   rifle_squad: Little, Only(Flank)
   rigger_team: Little, Only(Flank)
@@ -800,6 +832,7 @@ walker:
   light_vehicle: Little, Better(Flank), 235
   brood_carrier: Nothing
   carver_pack: Little, Only(Flank)
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Little, Only(Back)
   hauler: Little, Only(Back)
@@ -820,6 +853,7 @@ heavy_vehicle:
   mortar_squad: Little, Better(Back), 1396
   brood_carrier: Nothing
   carver_pack: Little, Only(Back)
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Little, Only(Back)
@@ -838,6 +872,7 @@ roadheader:
   brood_carrier: Nothing
   carver_pack: Little, Only(Flank)
   charge_thrower: Little
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Little, Only(Back)
   hauler: Little, Only(Back)
@@ -857,6 +892,7 @@ bunker:
   walker: Little, 1298
   brood_carrier: Nothing
   carver_pack: Little, UpClose
+  delver: Nothing
   gun_drone: Little, UpClose
   hand_squad: Little, UpClose
   hauler: Little, UpClose
@@ -877,6 +913,7 @@ command_post:
   walker: Little, 282
   mortar_squad: Little, 336
   brood_carrier: Nothing
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Nothing
@@ -896,6 +933,7 @@ headquarters:
   walker: Little, 282
   mortar_squad: Little, 335
   brood_carrier: Nothing
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Nothing
@@ -917,6 +955,7 @@ hive:
   walker: Little, 238
   slinger: Little, 1486
   brood_carrier: Nothing
+  delver: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   machine_gun_squad: Nothing
@@ -941,6 +980,7 @@ nest:
   gun_drone: Little, 860
   rifle_squad: Little, 967
   brood_carrier: Nothing
+  delver: Nothing
 ";
         assert_eq!(list, known, "The list is now:\n{list}");
     }

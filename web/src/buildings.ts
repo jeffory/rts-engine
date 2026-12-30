@@ -30,7 +30,7 @@ const group = (name: string, keys: readonly Key[], kinds: readonly string[]): Gr
 
 export const GROUPS: readonly Group[] = [
   // These two are for sides that have nothing of the others.
-  group("Brood", ["KeyT", "KeyY"], ["nest", "larder"]),
+  group("Brood", ["KeyT", "KeyY", "KeyU"], ["nest", "larder", "tunnel_mouth"]),
   group(
     "Mine",
     ["KeyT", "KeyY", "KeyU", "KeyI"],

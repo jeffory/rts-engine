@@ -123,13 +123,14 @@
     "income": 80,
     "most_heads": 230,
     "starts_with": ["carver_pack", "brood_carrier", "carver_pack"],
-    "builds": { "nest": 50, "larder": 60 },
-    "needs": { "breaker": { "nest": 2 }, "larder": { "nest": 2 } },
+    "builds": { "nest": 50, "larder": 60, "tunnel_mouth": 40 },
+    "needs": { "breaker": { "nest": 2 }, "larder": { "nest": 2 }, "delver": { "nest": 1 } },
     "trains": {
       "hive": [
         { "unit": "carver_pack", "supplies": 60, "seconds": 14, "count": 2 },
         { "unit": "brood_carrier", "supplies": 30, "seconds": 14 },
-        { "unit": "breaker", "supplies": 75, "seconds": 20 }
+        { "unit": "breaker", "supplies": 75, "seconds": 20 },
+        { "unit": "delver", "supplies": 40, "seconds": 16 }
       ],
       "nest": [{ "unit": "carver_pack", "supplies": 30, "seconds": 9 }],
       "larder": [{ "unit": "slinger", "supplies": 75, "seconds": 18 }]

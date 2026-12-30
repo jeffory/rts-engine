@@ -165,6 +165,12 @@ struct UnitDef {
     /// Can go into structures.
     #[serde(default)]
     can_garrison: bool,
+    /// Goes through the tunnels of its side.
+    #[serde(default)]
+    uses_tunnels: bool,
+    /// What it builds are tunnel mouths, and nothing else. See `world::tunnels`.
+    #[serde(default)]
+    digs_tunnels: bool,
     /// How long and wide its hull is, if that stays behind and gives cover.
     #[serde(default)]
     wreck_cm: Option<[i32; 2]>,
@@ -305,6 +311,8 @@ pub struct UnitKind {
     /// Zero if it does not go on to more work by itself.
     pub goes_on: Unhashed<Fx>,
     pub can_garrison: bool,
+    pub uses_tunnels: Unhashed<bool>,
+    pub digs_tunnels: Unhashed<bool>,
     /// Length and width of what it leaves behind.
     pub wreck: Option<[Fx; 2]>,
     /// Zero if it does not charge.
@@ -585,6 +593,8 @@ impl GameData {
                 only_in_matches: Unhashed(def.only_in_matches || def.used_up),
                 goes_on: Unhashed(Fx::from_cm(def.goes_on_cm)),
                 can_garrison: def.can_garrison,
+                uses_tunnels: Unhashed(def.uses_tunnels),
+                digs_tunnels: Unhashed(def.digs_tunnels),
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
                 charge,
                 answers: Unhashed(answers),

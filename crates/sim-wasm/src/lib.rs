@@ -400,6 +400,8 @@ fn about_unit(data: &GameData, unit: &UnitKind) -> Value {
         "falls_back": unit.falls_back.0,
         "answers_fire": unit.answers.0.is_some(),
         "can_garrison": unit.can_garrison,
+        "uses_tunnels": unit.uses_tunnels.0,
+        "digs_tunnels": unit.digs_tunnels.0,
         "fires_at_places": unit.weapons.iter().any(|&w| data.weapon(w).at_places.0),
         "smoke": unit.smoke.0.is_some(),
         "grenades": unit.grenades.0.map(|grenades| {
@@ -599,6 +601,7 @@ pub extern "C" fn info() {
                     "only_in_matches": s.only_in_matches.0,
                     "build_s": s.build_s.0,
                     "grows": s.grows(),
+                    "tunnel": s.tunnel.0,
                     "width_cm": half_width * 2,
                     "depth_cm": half_depth * 2,
                     "height_cm": s.height_cm,

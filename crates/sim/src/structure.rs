@@ -78,6 +78,9 @@ pub struct StructureDef {
     /// Once begun, it is finished without anybody.
     #[serde(default)]
     grows: bool,
+    /// Whoever goes in at one comes out at another. It needs a door for that.
+    #[serde(default)]
+    tunnel: bool,
     /// What it shoots with by itself, once it is finished.
     #[serde(default)]
     gun: Option<GunDef>,
@@ -170,6 +173,8 @@ pub struct StructureKind {
     pub sees: Unhashed<i32>,
     /// Only there if it is so.
     grows: Added<bool>,
+    /// Leads to the others of its side.
+    pub tunnel: Unhashed<bool>,
     pub gun: Added<Gun>,
 }
 
@@ -240,6 +245,11 @@ impl StructureKind {
         if !door.as_ref().is_none_or(fits) {
             return Err(format!("structure data: {name}: no room for the door"));
         }
+        if def.tunnel && (door.is_none() || !def.ports.is_empty() || def.grows) {
+            return Err(format!(
+                "structure data: {name}: a tunnel has a door, no ports, and does not grow"
+            ));
+        }
         let half = Vec2::from_cm([def.width_cm / 2, def.depth_cm / 2]);
         let ports = def.ports.iter().map(|port| port.place(half, PORT_CM));
         let health = Fx::from_int(def.health);
@@ -263,6 +273,7 @@ impl StructureKind {
             door: Unhashed(door.map(|door| door.place(half, DOORSTEP_CM))),
             sees: Unhashed(def.sees_cm / 100),
             grows: Added(def.grows.then_some(true)),
+            tunnel: Unhashed(def.tunnel),
             gun: Added(gun),
         })
     }

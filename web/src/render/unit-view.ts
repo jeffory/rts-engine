@@ -157,6 +157,15 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1,
   },
+  // Until it has a model of its own.
+  delver: {
+    model: "brood_carrier",
+    body: "carrier",
+    footing: 0,
+    paintFrom: 9,
+    paintWidth: 0,
+    brightness: 0.8,
+  },
   breaker: {
     model: "breaker",
     body: "breaker",
@@ -295,6 +304,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
+  delver: { portrait: "delver", mark: "delver" },
   breaker: { portrait: "breaker", mark: "breaker" },
   slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },

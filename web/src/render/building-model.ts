@@ -208,6 +208,15 @@ const LOOKS: Readonly<Record<string, Look>> = {
       .tube([3.2, 0.2, -1.4], [3, 1.6, -1.6], 0.14, PAINT.sand)
       .tube([3, 1.6, -1.6], [2, 2, -2.4], 0.1, PAINT.sand);
   },
+  // Until it has a model of its own. The hole is in front.
+  tunnel_mouth(b) {
+    b.box([6.6, 0.9, 5], [0, 0, 0.4], PAINT.sand).step();
+    b.box([3.4, 2.2, 0.6], [0, 0, -2.2], PAINT.pale).box(
+      [2.6, 1.7, 0.64],
+      [0, 0, -2.24],
+      PAINT.black,
+    );
+  },
   barracks(b) {
     b.footing(17, 7.5);
     for (const [x, w] of [
