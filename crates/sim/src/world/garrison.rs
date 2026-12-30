@@ -48,7 +48,7 @@ impl World {
     }
 
     /// Whether a unit can go into a structure now.
-    pub(super) fn can_enter(&self, unit: usize, id: StructureId) -> bool {
+    pub(crate) fn can_enter(&self, unit: usize, id: StructureId) -> bool {
         let own = self.units[unit].id;
         self.structure(id).is_some_and(|s| {
             s.finished

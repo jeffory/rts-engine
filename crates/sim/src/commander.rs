@@ -11,6 +11,7 @@ use crate::fx::{Fx, Vec2};
 use crate::plan::{PlanDef, Variant};
 use crate::sides::{Course, Goal};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
+use crate::trench::{Section, TrenchId, lay_out};
 use crate::world::{Entity, Order, Point, World};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
@@ -34,6 +35,8 @@ const NEAR_BASE_M: i32 = 70;
 /// How far from the base it builds, and how far from a point.
 const AROUND_BASE_M: [i32; 6] = [22, 28, 34, 41, 48, 56];
 const AROUND_POINT_M: [i32; 3] = [11, 15, 20];
+/// What people go into is this far from where they wait, beside their trench.
+const AROUND_WAITING_M: [i32; 3] = [12, 15, 18];
 /// One outpost is enough for a point.
 const SERVED_M: i32 = 26;
 /// To the right and ahead, seen from the base. Straight ahead is where new people
@@ -50,6 +53,16 @@ const WAYS: [[i32; 2]; 10] = [
     [1, 1],
     [-1, 1],
 ];
+/// A trench is this far ahead of where people stand, or as near to that as there is
+/// earth. They look for cover no further away than six metres.
+const TRENCH_AHEAD_M: [i32; 3] = [4, 5, 3];
+/// One that is this close to a place already will do, however short it is.
+const NEAR_TRENCH_M: i32 = 8;
+/// So much of it has to be earth, in percent.
+const EARTH_PERCENT: usize = 75;
+/// It sends somebody to the same trench only so often before it is done. Somebody or
+/// something keeps them from it then.
+const MOST_DIGS: usize = 5;
 /// So many are in training or wait for it in one building. The price is taken at
 /// once, so more would only lie there.
 const QUEUED: usize = 2;
@@ -86,6 +99,9 @@ pub struct Commander {
     beaten: usize,
     /// How many have died on their way to each point since it had that last.
     setbacks: Vec<usize>,
+    /// How often it sent somebody to dig at each point since the trench there was
+    /// whole, or where people wait if there is no number.
+    digs: BTreeMap<Option<usize>, usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -94,6 +110,8 @@ enum Errand {
     Take(usize),
     Defend(Vec2),
     Strike,
+    /// Into this building, to stay there.
+    Man(StructureId),
 }
 
 /// Those who were sent to strike together, by one way.
@@ -202,6 +220,38 @@ impl<'a> Now<'a> {
         let theirs = |p: &&Point| p.owner.is_some_and(|owner| owner != self.me);
         let most = self.numbers.hurries_at;
         most > 0 && self.points().iter().filter(theirs).count() >= most
+    }
+
+    fn is_on_its_side(&self, at: Vec2) -> bool {
+        (at - self.base).length() + metres(MIDDLE_M) <= (at - self.target.at).length()
+    }
+
+    /// Whether it tells somebody to build this time.
+    fn sends(&self, id: UnitId) -> bool {
+        self.out.iter().any(|action| match action {
+            Action::Build { units, .. } | Action::ResumeBuilding { units, .. } => {
+                units.contains(&id)
+            }
+            _ => false,
+        })
+    }
+
+    /// The line of a trench across the way from a place to the enemy. Nothing if
+    /// there is too little earth.
+    fn trench_ahead_of(&self, at: Vec2, length: Fx) -> Option<Vec<[i32; 2]>> {
+        let ahead = (self.target.at - at).with_length(Fx::from_int(1));
+        let aside = ahead.right() * (length / Fx::from_int(2));
+        let lines = TRENCH_AHEAD_M.iter().map(|&out| {
+            let middle = at + ahead * metres(out);
+            Vec::from([(middle - aside).to_cm(), (middle + aside).to_cm()])
+        });
+        let land = self.world.landscape();
+        let is_good = |line: &Vec<[i32; 2]>| {
+            let sections = lay_out(land.terrain, line);
+            let open = sections.iter().filter(|s| s.is_open(land.terrain)).count();
+            open * 100 >= sections.len() * EARTH_PERCENT
+        };
+        lines.into_iter().find(is_good)
     }
 
     /// How many enemy units are at a place, as far as it knows.
@@ -365,6 +415,7 @@ impl Commander {
             strikes: 0,
             beaten: 0,
             setbacks: Vec::new(),
+            digs: BTreeMap::new(),
         }
     }
 
@@ -389,6 +440,7 @@ impl Commander {
         self.learn(&mut now);
         self.count_losses(&now);
         self.defend(&mut now);
+        self.man(&mut now);
         self.take_points(&mut now);
         self.go_on(&mut now);
         self.strike(&mut now);
@@ -401,6 +453,7 @@ impl Commander {
             train(&mut now);
         }
         repair(&mut now);
+        self.dig(&mut now);
         now.out
     }
 
@@ -494,6 +547,9 @@ impl Commander {
         for unit in now.own.iter().filter(|u| u.fights) {
             let reach = metres(now.numbers.calls_m);
             let before = self.errands.get(&unit.id);
+            if matches!(before, Some(Errand::Man(_))) {
+                continue;
+            }
             // An attack is not called off for an outpost. If everybody is there who can
             // be, it is not called off at all: they would be sent out again at once.
             let strikes = before == Some(&Errand::Strike);
@@ -527,6 +583,35 @@ impl Commander {
         unit.fights && !self.errands.contains_key(&unit.id)
     }
 
+    /// Whoever shoots furthest goes into each building that has room for people, and
+    /// stays there.
+    fn man(&mut self, now: &mut Now) {
+        let world = now.world;
+        self.errands.retain(|&id, errand| {
+            let Errand::Man(building) = *errand else {
+                return true;
+            };
+            let there = |s: &Structure| s.id == building && s.garrison == Some(id);
+            now.mine().any(there) || now.own(id).is_some_and(|u| !u.idle)
+        });
+        for s in now.mine().filter(|s| s.finished && s.garrison.is_none()) {
+            if self.errands.values().any(|e| *e == Errand::Man(s.id)) {
+                continue;
+            }
+            let free = now.own.iter().filter(|u| self.is_free(u));
+            let fit = free.filter(|u| world.can_enter(usize::from(u.id.0), s.id));
+            let best = fit.min_by_key(|u| (-u.range, (u.at - s.site.at).length(), u.id));
+            if let Some(id) = best.map(|u| u.id) {
+                self.errands.insert(id, Errand::Man(s.id));
+                now.out.push(Action::Enter {
+                    units: Vec::from([id]),
+                    structure: s.id,
+                    queue: false,
+                });
+            }
+        }
+    }
+
     /// Sends somebody to the nearest points that it does not have.
     fn take_points(&mut self, now: &mut Now) {
         let radius = Fx::from_cm(now.world.data().sides().rules.radius_cm);
@@ -544,10 +629,8 @@ impl Commander {
         let points = now.points();
         let going = |p: usize| self.errands.values().any(|e| *e == Errand::Take(p));
         let mut wanted: Vec<usize> = (0..points.len()).collect();
-        let near =
-            |at: Vec2| (at - now.base).length() + metres(MIDDLE_M) <= (at - now.target.at).length();
         wanted.retain(|&p| points[p].owner != Some(now.me));
-        wanted.retain(|&p| now.is_settled() || near(points[p].at));
+        wanted.retain(|&p| now.is_settled() || now.is_on_its_side(points[p].at));
         let mut under_way = wanted.iter().filter(|&&p| going(p)).count();
         wanted.retain(|&p| !going(p));
         wanted.sort_by_key(|&p| ((points[p].at - now.base).length(), p));
@@ -581,6 +664,88 @@ impl Commander {
             now.go(party, at, FIGHTING);
             under_way += 1;
         }
+    }
+
+    /// Whoever has nothing to build digs in: where people wait, and then ahead of the
+    /// points on its own side, the nearest first.
+    fn dig(&mut self, now: &mut Now) {
+        if now.alarmed {
+            return;
+        }
+        let (world, data) = (now.world, now.world.data());
+        let works_on = |id: UnitId| {
+            let orders = &world.units()[usize::from(id.0)].orders;
+            orders.iter().find_map(|order| match order {
+                Order::Dig { trench } => Some(*trench),
+                _ => None,
+            })
+        };
+        let builders = || now.own.iter().filter(|u| u.builds);
+        let busy: Vec<TrenchId> = builders().filter_map(|u| works_on(u.id)).collect();
+        // Somebody has to be there for the next building.
+        let most = (builders().count()).saturating_sub(usize::from(next_building(now).is_some()));
+        let digs = |u: &&Own| data.unit(u.kind).digs_per_tick > Fx::ZERO;
+        let free = builders()
+            .filter(digs)
+            .filter(|u| u.idle && !now.sends(u.id));
+        let mut free: Vec<(UnitId, Vec2)> = free.map(|u| (u.id, u.at)).collect();
+        free.truncate(most.saturating_sub(busy.len()));
+
+        let points = now.points().iter().enumerate();
+        let own = points.filter(|(_, p)| p.owner == Some(now.me) && now.is_on_its_side(p.at));
+        let long = metres(now.numbers.digs_at_points_m);
+        let mut places: Vec<_> = own.map(|(k, p)| (Some(k), p.at, long)).collect();
+        places.sort_by_key(|&(k, at, _)| ((at - now.base).length(), k));
+        let long = metres(now.numbers.digs_at_home_m);
+        places.insert(0, (None, now.gathering(), long));
+        places.retain(|&(.., long)| long > Fx::ZERO);
+        let mut orders = Vec::new();
+        for (place, at, long) in places {
+            if free.is_empty() {
+                break;
+            }
+            let mut known = world.all_trenches().iter().filter(|trench| {
+                let is_there =
+                    |s: &Section| (s.at - at).length() <= long.max(metres(NEAR_TRENCH_M));
+                let is_known = trench.finished || trench.owner == Some(now.me);
+                is_known && trench.laid().is_none() && trench.sections.iter().any(is_there)
+            });
+            let there = known.next();
+            let sent = self.digs.entry(place).or_default();
+            if there.is_some_and(|trench| !trench.needs_work(world.landscape().terrain)) {
+                *sent = 0;
+                continue;
+            }
+            let is_at_it = there.is_some_and(|trench| busy.contains(&trench.id));
+            if is_at_it || *sent >= MOST_DIGS || now.enemies_at(at) > 0 {
+                continue;
+            }
+            let line = || now.trench_ahead_of(at, long);
+            let near = (0..free.len()).min_by_key(|&k| ((free[k].1 - at).length(), free[k].0));
+            let units = |k: usize| Vec::from([free[k].0]);
+            let order = near.and_then(|k| {
+                let (units, queue) = (units(k), false);
+                let order = match there.map(|trench| trench.id) {
+                    Some(trench) => Action::ResumeDigging {
+                        units,
+                        trench,
+                        queue,
+                    },
+                    None => Action::Dig {
+                        units,
+                        line_cm: line()?,
+                        queue,
+                    },
+                };
+                Some((k, order))
+            });
+            if let Some((k, order)) = order {
+                *sent += 1;
+                free.swap_remove(k);
+                orders.push(order);
+            }
+        }
+        now.out.append(&mut orders);
     }
 
     /// Whether an enemy building that it knows of shoots at whoever is there.
@@ -676,7 +841,11 @@ impl Commander {
     fn strike(&mut self, now: &mut Now) {
         let numbers = now.numbers;
         let striking = |u: &&Own| self.errands.get(&u.id) == Some(&Errand::Strike);
-        let others = now.own.iter().filter(|u| u.fights && !striking(u));
+        let mans = |u: &&Own| matches!(self.errands.get(&u.id), Some(Errand::Man(_)));
+        let others = now
+            .own
+            .iter()
+            .filter(|u| u.fights && !striking(u) && !mans(u));
         // Nobody else can come, so waiting makes no attack any larger.
         let all_in = now.is_full() && others.clone().count() >= numbers.strikes_with;
         let mut free: Vec<&Own> = others.filter(|u| all_in || self.is_free(u)).collect();
@@ -693,9 +862,14 @@ impl Commander {
         if !now.is_settled() || early || too_soon || !(enough || restless || all_in) {
             return;
         }
-        // Whoever is nearest to the base stays there.
+        // Whoever is nearest to the base stays there, besides those inside something.
         free.sort_by_key(|u| ((u.at - now.base).length(), u.id));
-        let stay = if all_in { 0 } else { numbers.keeps_home };
+        let inside = now.own.iter().filter(mans).count();
+        let stay = if all_in {
+            0
+        } else {
+            numbers.keeps_home.saturating_sub(inside)
+        };
         let mut free: Vec<&Own> = free.split_off(stay.min(free.len()));
         if numbers.strikes_most > 0 {
             free.truncate(numbers.strikes_most);
@@ -842,17 +1016,9 @@ fn repair(now: &mut Now) {
     let data = now.world.data();
     let hurt = |s: &&Structure| s.finished && s.health < data.structure(s.kind).health;
     let mut hurt: Vec<&Structure> = now.mine().filter(hurt).collect();
-    let sent = |id: UnitId| {
-        now.out.iter().any(|action| match action {
-            Action::Build { units, .. } | Action::ResumeBuilding { units, .. } => {
-                units.contains(&id)
-            }
-            _ => false,
-        })
-    };
     let can = |u: &&Own| u.builds && u.idle && !data.unit(u.kind).is_used_up();
     let mut orders = Vec::new();
-    for unit in now.own.iter().filter(can).filter(|u| !sent(u.id)) {
+    for unit in now.own.iter().filter(can).filter(|u| !now.sends(u.id)) {
         let far = |s: &Structure| ((s.site.at - unit.at).length(), s.id);
         let Some(k) = (0..hurt.len()).min_by_key(|&k| far(hurt[k])) else {
             break;
@@ -876,7 +1042,8 @@ fn next_building(now: &Now) -> Option<StructureKindId> {
     (0..list.len()).find(missing).map(|k| list[k])
 }
 
-/// Somewhere around the base, or around a point that has no building yet.
+/// Somewhere around the base, or around a point that has no building yet. What
+/// people go into comes to where they wait.
 fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
     let land = now.world.landscape();
     let fits = |at: &Vec2| {
@@ -891,6 +1058,13 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
             middle + way.with_length(metres(out))
         })
     };
+    if now.world.data().structure(kind).room() > 0 {
+        let waiting = now.gathering();
+        let mut places = AROUND_WAITING_M
+            .iter()
+            .flat_map(|&out| around(waiting, out));
+        return places.find(fits);
+    }
     if !now.numbers.outposts {
         let places = AROUND_BASE_M.iter().flat_map(|&out| around(now.base, out));
         return places.into_iter().find(fits);
@@ -1994,6 +2168,20 @@ mod tests {
     }
 
     #[test]
+    fn a_level_can_have_other_answers() {
+        let answer = r#"{ "unit": "tank", "share": 9, "after_s": 0 }"#;
+        let w = with_plan(&format!(
+            r#""levels": {{ "same": {{}}, "other": {{ "answers": [{answer}] }} }}"#
+        ));
+        let tanks = |level: Option<&str>| {
+            let mut them = Commander::on_level(THEM, level.map(String::from));
+            trains(&mut them, &w, "tank")
+        };
+        assert!(!tanks(None) && !tanks(Some("same")));
+        assert!(tanks(Some("other")));
+    }
+
+    #[test]
     fn some_answers_come_at_a_time_even_if_it_has_seen_nobody() {
         let mut w = with_answer(r#"{ "unit": "tank", "share": 9, "after_s": 20 }"#);
         let mut them = commander(THEM);
@@ -2162,5 +2350,259 @@ mod tests {
             wrong.contains("elf") && wrong.contains("diggers"),
             "{wrong}"
         );
+    }
+
+    /// The diggers with this in their plan. Nobody fights in there.
+    fn digging(more: &str) -> World {
+        let from = r#""builds": ["shed"], "wants": { "squad": 2, "tank": 1 }"#;
+        let to = format!(r#"{more}, "wants": {{ "squad": 1 }}"#);
+        // The first of the points is on their side, and the other is in the middle.
+        let mut scenario = scenario();
+        scenario.skirmish.as_mut().unwrap().points[0].at_cm = [3_000, 8_000];
+        let mut w = scenario.build(&data_where(from, &to), 1).unwrap();
+        w.declare_truce();
+        w
+    }
+
+    /// Only lets them dig and build, and says what they were told about trenches.
+    /// All of it has to be accepted.
+    fn digs(w: &mut World, me: &mut Commander, s: u32) -> Vec<Action> {
+        let mut told = Vec::new();
+        for _ in 0..s {
+            for action in me.orders(w) {
+                let digs = matches!(action, Action::Dig { .. } | Action::ResumeDigging { .. });
+                if digs || matches!(action, Action::Build { .. }) {
+                    assert!(w.apply(ME, &action), "{action:?} at {}", w.tick());
+                    told.extend(digs.then_some(action));
+                }
+            }
+            seconds(w, 1);
+        }
+        told
+    }
+
+    /// The finished trenches: the two ends of each, in metres.
+    fn trenches(w: &World) -> Vec<[[i32; 2]; 2]> {
+        let done = w.all_trenches().iter().filter(|t| t.finished);
+        let metres = |at: Vec2| at.to_cm().map(|cm| cm / 100);
+        let ends = done.filter_map(|t| Some([t.sections.first()?.at, t.sections.last()?.at]));
+        ends.map(|ends| ends.map(metres)).collect()
+    }
+
+    #[test]
+    fn whoever_has_nothing_to_build_digs_in_where_people_wait() {
+        let mut w = digging(r#""builds": []"#);
+        assert_eq!(digs(&mut w, &mut commander(ME), 60), []);
+
+        let mut w = digging(r#""builds": [], "digs_at_home_m": 8"#);
+        let told = digs(&mut w, &mut commander(ME), 90);
+        assert!(matches!(told[..], [Action::Dig { .. }]), "{told:?}");
+        // They wait 26 m ahead of the base, which is at 64, 115.
+        let [[left, right]] = trenches(&w)[..] else {
+            panic!("{:?}", trenches(&w));
+        };
+        assert_eq!((left[1], right[1]), (85, 85), "across the way to the enemy");
+        assert_eq!((left[0].min(right[0]), left[0].max(right[0])), (60, 67));
+    }
+
+    #[test]
+    fn a_level_can_leave_the_digging_out() {
+        let plan =
+            r#""builds": [], "digs_at_home_m": 8, "levels": { "easier": { "digs_at_home_m": 0 } }"#;
+        for (level, trenches) in [(None, 1), (Some("easier"), 0)] {
+            let mut me = Commander::on_level(ME, level.map(String::from));
+            assert_eq!(digs(&mut digging(plan), &mut me, 2).len(), trenches);
+        }
+    }
+
+    #[test]
+    fn somebody_stays_free_as_long_as_there_is_something_to_build() {
+        let plan =
+            r#""builds": ["shed", "shed", "shed", "shed"], "digs_at_home_m": 8, "builders": 2"#;
+        // There is only one of them.
+        let mut w = digging(plan);
+        assert_eq!(digs(&mut w, &mut commander(ME), 40), []);
+        let mut w = digging(plan);
+        crate::testing::battle::spawn(&mut w, 0, "sappers", [7_000, 10_500]);
+        let mut me = commander(ME);
+        for _ in 0..40 {
+            digs(&mut w, &mut me, 1);
+            let dig = |o: &Order| matches!(o, Order::Dig { .. });
+            let at_it = w.units().iter().filter(|u| u.orders.iter().any(dig));
+            assert!(at_it.count() <= 1);
+        }
+        assert_eq!(trenches(&w).len(), 1);
+    }
+
+    #[test]
+    fn it_plays_on_when_nobody_is_left_who_digs() {
+        let mut w = digging(r#""builds": ["shed"], "digs_at_home_m": 8"#);
+        w.kill(unit(&w, ME, "sappers"));
+        w.step();
+        let orders = commander(ME).orders(&w);
+        assert!(!orders.iter().any(|a| matches!(a, Action::Dig { .. })));
+        let trains = |a: &Action| matches!(a, Action::Train { kind, .. } if kind == "sappers");
+        assert!(orders.iter().any(trains), "{orders:?}");
+    }
+
+    /// Lets a side have a point, with somebody who stays there.
+    fn takes(w: &mut World, player: u8, kind: &str, at: [i32; 2]) {
+        crate::testing::battle::spawn(w, player, kind, at);
+        seconds(w, 12);
+        let points = w.skirmish().unwrap().points().iter();
+        let mut there = points.filter(|p| p.at == Vec2::from_cm(at));
+        assert_eq!(there.next().unwrap().owner, Some(PlayerId(player)));
+    }
+
+    #[test]
+    fn it_digs_in_ahead_of_the_points_on_its_side_but_not_where_it_sees_enemies() {
+        let ahead = |point: [i32; 2], enemy: bool| {
+            let mut w = digging(r#""builds": [], "digs_at_points_m": 8"#);
+            takes(&mut w, 0, "squad", point);
+            if enemy {
+                let there = [point[0], point[1] - 2_000];
+                crate::testing::battle::spawn(&mut w, 1, "beasts", there);
+            }
+            digs(&mut w, &mut commander(ME), 240);
+            let at = point.map(|cm| cm / 100);
+            let close = |&[x, z]: &[i32; 2]| (x - at[0]).abs() < 10 && (z - at[1]).abs() < 10;
+            let all = trenches(&w);
+            assert!(
+                all.iter().flatten().all(close),
+                "none where people wait: {all:?}"
+            );
+            all.len()
+        };
+        assert_eq!(ahead([3_000, 8_000], false), 1);
+        assert_eq!(ahead([3_000, 8_000], true), 0);
+        assert_eq!(ahead([9_800, 6_400], false), 0, "that one is in the middle");
+    }
+
+    #[test]
+    fn it_goes_on_with_a_trench_and_mends_it_but_not_for_ever() {
+        let mut w = digging(r#""builds": [], "digs_at_home_m": 8"#);
+        let mut me = commander(ME);
+        assert_eq!(digs(&mut w, &mut me, 5).len(), 1);
+        let sappers = unit(&w, ME, "sappers");
+        let stop = Action::Stop {
+            units: vec![sappers],
+        };
+        w.apply(ME, &stop);
+        let told = digs(&mut w, &mut me, 60);
+        assert!(
+            matches!(told[..], [Action::ResumeDigging { .. }]),
+            "{told:?}"
+        );
+        assert_eq!(trenches(&w).len(), 1);
+
+        // Somebody always calls them away.
+        let mut w = digging(r#""builds": [], "digs_at_home_m": 8"#);
+        let mut me = commander(ME);
+        let mut told = 0;
+        for _ in 0..60 {
+            told += digs(&mut w, &mut me, 1).len();
+            w.apply(ME, &stop);
+        }
+        assert_eq!(told, MOST_DIGS);
+    }
+    /// Has all its orders carried out for so long, and says which they were.
+    fn obeyed(w: &mut World, me: &mut Commander, s: u32) -> Vec<Action> {
+        let mut told = Vec::new();
+        for _ in 0..s {
+            for action in me.orders(w) {
+                let enters = matches!(action, Action::Enter { .. });
+                assert!(w.apply(ME, &action) || !enters, "{action:?}");
+                told.push(action);
+            }
+            seconds(w, 1);
+        }
+        told
+    }
+
+    /// Those who were told to go somewhere, or to tear something down.
+    fn sent(told: &[Action]) -> BTreeSet<UnitId> {
+        let units = told.iter().filter_map(|action| match action {
+            Action::Move { units, .. } | Action::Raze { units, .. } => Some(units),
+            _ => None,
+        });
+        units.flatten().copied().collect()
+    }
+
+    /// Where new people wait, with a hut beside it and gunners who can go in.
+    fn with_a_hut(more: &str) -> (World, UnitId) {
+        let mut w = digging(&format!(r#""builds": []{more}"#));
+        place(&mut w, ME, "hut", [7_600, 8_900]);
+        let gunners = crate::testing::battle::spawn(&mut w, 0, "gunners", [6_000, 9_600]);
+        for x in [7_400, 7_800, 8_200] {
+            crate::testing::battle::spawn(&mut w, 0, "squad", [x, 9_300]);
+        }
+        (w, gunners)
+    }
+
+    #[test]
+    fn what_people_go_into_is_built_where_they_wait_and_looks_at_the_enemy() {
+        let mut w = digging(r#""builds": ["hut"]"#);
+        digs(&mut w, &mut commander(ME), 1);
+        let site = structure(&w, ME, "hut").unwrap().site;
+        let away = (site.at - Vec2::from_cm([6_400, 8_900])).length();
+        assert!(away <= metres(18), "{:?}", site.at.to_cm());
+        assert!(site.facing.z < Fx::ZERO);
+    }
+
+    #[test]
+    fn whoever_shoots_furthest_goes_in_and_stays_while_the_others_attack() {
+        let (mut w, gunners) = with_a_hut("");
+        let told = obeyed(&mut w, &mut commander(ME), 60);
+        assert_eq!(structure(&w, ME, "hut").unwrap().garrison, Some(gunners));
+        let enters = told.iter().filter(|a| matches!(a, Action::Enter { .. }));
+        assert_eq!(enters.count(), 1);
+        let sent = sent(&told);
+        assert!(sent.len() >= 3 && !sent.contains(&gunners), "{sent:?}");
+    }
+
+    #[test]
+    fn whoever_is_inside_does_not_come_out_for_an_attack_elsewhere() {
+        let (mut w, gunners) = with_a_hut("");
+        let mut me = commander(ME);
+        obeyed(&mut w, &mut me, 30);
+        // Behind the base, too far away for them.
+        crate::testing::battle::spawn(&mut w, 1, "beasts", [2_900, 12_400]);
+        let told = obeyed(&mut w, &mut me, 5);
+        assert!(!sent(&told).is_empty(), "somebody comes");
+        assert!(!sent(&told).contains(&gunners));
+        assert_eq!(structure(&w, ME, "hut").unwrap().garrison, Some(gunners));
+    }
+
+    #[test]
+    fn whoever_did_not_get_in_is_sent_again() {
+        let (w, gunners) = with_a_hut("");
+        let mut me = commander(ME);
+        for _ in 0..2 {
+            // Nobody carries it out.
+            let orders = me.orders(&w);
+            let enters =
+                |a: &Action| matches!(a, Action::Enter { units, .. } if units[..] == [gunners]);
+            assert!(orders.iter().any(enters), "{orders:?}");
+        }
+    }
+
+    #[test]
+    fn whoever_is_inside_counts_as_somebody_who_stays_at_home() {
+        let strikers = |keeps: usize, hut: bool| {
+            let more = format!(r#", "keeps_home": {keeps}"#);
+            let mut w = with_a_hut(&more).0;
+            if !hut {
+                w = digging(&format!(r#""builds": []{more}"#));
+                for x in [7_400, 7_800, 8_200] {
+                    crate::testing::battle::spawn(&mut w, 0, "squad", [x, 9_300]);
+                }
+            }
+            let mut me = commander(ME);
+            obeyed(&mut w, &mut me, 2);
+            let all = me.errands.values().filter(|e| **e == Errand::Strike);
+            all.count()
+        };
+        assert_eq!(strikers(0, false), strikers(1, false) + 1);
+        assert_eq!(strikers(0, true), strikers(1, true));
     }
 }

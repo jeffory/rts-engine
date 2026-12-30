@@ -26,6 +26,11 @@ pub struct PlanDef {
     pub builders: usize,
     /// Those who can build repair its buildings while no enemy is at one of them.
     pub repairs: bool,
+    /// Whoever has nothing to build digs a trench of this length where its new
+    /// people wait. With 0 there is none.
+    pub digs_at_home_m: i32,
+    /// The same ahead of each of its points on its own side of the map.
+    pub digs_at_points_m: i32,
     /// From so many fighting heads on it puts the next building first. Before
     /// that it trains whom it can, and builds with what is left.
     pub saves_with: usize,
@@ -91,10 +96,13 @@ struct ChangesDef {
     #[serde(default)]
     levels: BTreeMap<String, ChangesDef>,
     /// All that it wants then, and not only what is different. So it is with what it
-    /// builds.
+    /// builds and with its answers.
     wants: Option<BTreeMap<String, u32>>,
+    answers: Option<Vec<AnswerDef>>,
     builds: Option<Vec<String>>,
     calls_m: Option<i32>,
+    digs_at_home_m: Option<i32>,
+    digs_at_points_m: Option<i32>,
     settles_s: Option<u32>,
     hurries_at: Option<usize>,
     hurries_with: Option<usize>,
@@ -133,6 +141,8 @@ impl Default for PlanDef {
             outposts: false,
             builders: 1,
             repairs: false,
+            digs_at_home_m: 0,
+            digs_at_points_m: 0,
             saves_with: 20,
             settles_s: 0,
             takers: 2,
@@ -223,8 +233,11 @@ impl PlanDef {
     fn with(&self, changes: &ChangesDef) -> PlanDef {
         PlanDef {
             wants: changes.wants.clone().unwrap_or_else(|| self.wants.clone()),
+            answers: (changes.answers.clone()).unwrap_or_else(|| self.answers.clone()),
             builds: (changes.builds.clone()).unwrap_or_else(|| self.builds.clone()),
             calls_m: changes.calls_m.unwrap_or(self.calls_m),
+            digs_at_home_m: changes.digs_at_home_m.unwrap_or(self.digs_at_home_m),
+            digs_at_points_m: (changes.digs_at_points_m).unwrap_or(self.digs_at_points_m),
             settles_s: changes.settles_s.unwrap_or(self.settles_s),
             hurries_at: changes.hurries_at.unwrap_or(self.hurries_at),
             hurries_with: changes.hurries_with.unwrap_or(self.hurries_with),

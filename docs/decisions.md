@@ -3517,6 +3517,29 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **Still open:** with the Regulars, the one that reads the cards won 16 of 16 against the computer's swarm.
 
+### The computer's Regulars dig in
+
+**The computer digs trenches and mans a bunker when it plays the Regulars.** The project owner asked for both. All of it is in the plan of a side, and no code names a bunker or a machine gun, so that other sides can use it.
+
+**Whoever has nothing to build digs** (`digs_at_points_m` and `digs_at_home_m`, the length of a trench). It lies across the way to the enemy, ahead of each point that it holds on its own half of the map, or ahead of where new people wait. One builder stays free as long as there is something to build. Nobody digs while a base is attacked or where enemies are seen. Trenches that were shelled are mended, but nobody is sent to the same one more than five times before it is done.
+
+**A building that people go into stands where new people wait, and faces the enemy.** It is an entry in `builds` like any other. Whichever free unit shoots furthest goes in, which is a machine gun team most of the time. The crew stays when the others attack or are called to defend something, and counts as one of those who stay at home (`keeps_home`). So attacks do not get smaller. *Not taken:* that the crew comes out when everybody attacks, or before the bunker falls.
+
+**The bunker comes after the tank works.** Before them it was there after 3 to 5 minutes, and the computer's swarm, which attacks from 2:30 on, lost its first attacks to it and never recovered: the Regulars won 134 of 192 matches between the two computers instead of 85. Those who play the swarm by a script attack later and hardly noticed it.
+
+**On the normal level it digs only against the guild.** Creatures have to come close, so trenches are worth more against them than anything that was tried could make up for: attacks that come later or sooner, one or three points at a time, a smaller army and slower decisions. Against the guild, two things make up for them. The computer decides every 3 seconds, and hands bring it half as many more machine guns as before.
+
+| Who wins against the computer's Regulars, the same 192 seeds | The stand-in with the swarm | The guild that reads the cards |
+|---|---|---|
+| Before | 52% | 37% |
+| Trenches against both, no bunker, nothing to make up for them | 40% | 30% |
+| Trenches against both, the bunker last, slower, fewer machine guns | 39% | 42% |
+| **Trenches only against the guild, the bunker after the tank works** | **61%** | **38%** |
+
+**On the harder level it digs against everybody.** The stand-in with the swarm wins 35% of 192 matches there instead of 40%, and the guild that reads the cards 29% instead of 28%. **On the easier level there is neither a trench nor a bunker,** and its matches end as before, seed by seed. A level can have `answers` of its own for that.
+
+**Still open:** packs that look for something to tear down go to the nearest building, even to a bunker that they can do nothing to, and stay there. Putting that right changes the easier level as well, which the project owner wants to look at first.
+
 ### The buildings of the mining guild
 
 **The looks are the owner's.** The headquarters is a winding tower on an armoured house, because the guild sits on its own mine. The shift house has a shaft with a cage in it, and in the conversion yard a crane stands over a digging machine. All three were chosen from concept pictures.
