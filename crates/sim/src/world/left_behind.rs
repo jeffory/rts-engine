@@ -33,7 +33,7 @@ impl World {
         let first = &self.entities[self.index_of(*unit.members.first()?)];
         let grid = self.grid(unit);
         let place = |e: &Entity| {
-            let cell = grid.cell_at(e.pos);
+            let cell = grid.cell_at(e.surfaces_at());
             (!grid.trapped(cell)).then(|| grid.region(cell))
         };
         let people = self.people(unit).iter();
@@ -67,7 +67,7 @@ impl World {
         members: &'a [EntityId],
     ) -> impl Iterator<Item = usize> + Clone + 'a {
         let all = members.iter().map(|&m| self.index_of(m));
-        let behind = |e: usize| self.entities[e].is_left_behind();
+        let behind = |e: usize| self.entities[e].is_left_behind() || self.entities[e].is_below();
         let everybody = all.clone().all(behind);
         all.filter(move |&e| everybody || !behind(e))
     }
@@ -76,8 +76,9 @@ impl World {
     /// in where they stand.
     fn part_of(&self, e: &Entity) -> Option<u32> {
         let grid = self.grid_of(e);
-        grid.way_out(grid.cell_at(e.pos))?;
-        grid.region_near(e.pos)
+        let at = e.surfaces_at();
+        grid.way_out(grid.cell_at(at))?;
+        grid.region_near(at)
     }
 
     /// After that the parts of the map are those of the ground as it is now.

@@ -44,7 +44,7 @@ impl World {
         let members = self.units[unit].members.iter();
         let mut members = members.map(|&m| &self.entities[self.index_of(m)]);
         // Those who clear it are only passing through.
-        members.find_map(|e| self.host_of(e).filter(|_| !e.is_raider()))
+        members.find_map(|e| self.host_of(e).filter(|_| !e.is_raider() && !e.is_below()))
     }
 
     /// Whether a unit can go into a structure now.
@@ -130,7 +130,8 @@ impl World {
                         | Order::Guard { .. }
                         | Order::FallBack { .. }
                         | Order::Mend { .. }
-                        | Order::Raze { .. },
+                        | Order::Raze { .. }
+                        | Order::Pass { .. },
                     ) => true,
                     Some(&Order::Enter { structure, .. }) => structure != id,
                     Some(Order::Attack { .. } | Order::FireAt { .. } | Order::Throw { .. })

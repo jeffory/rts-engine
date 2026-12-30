@@ -601,7 +601,7 @@ pub extern "C" fn info() {
                     "only_in_matches": s.only_in_matches.0,
                     "build_s": s.build_s.0,
                     "grows": s.grows(),
-                    "tunnel": s.tunnel.0,
+                    "tunnel": s.tunnel.0.is_some(),
                     "width_cm": half_width * 2,
                     "depth_cm": half_depth * 2,
                     "height_cm": s.height_cm,

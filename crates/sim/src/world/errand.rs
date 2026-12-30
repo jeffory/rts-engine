@@ -267,7 +267,7 @@ impl World {
         let mends = errand.mends;
         let structures = self.structures.iter().filter(|s| {
             let holder = s.garrison.map(|g| self.units[usize::from(g.0)].owner);
-            kind.can_build
+            self.puts_up(i, s.kind)
                 && holder.unwrap_or(s.owner) == unit.owner
                 && s.finished == mends
                 && s.health < self.data.structure(s.kind).health

@@ -227,6 +227,8 @@ fn order_number(order: Option<&Order>) -> i32 {
         Some(Order::FireAt { held: 0, .. }) => 6,
         Some(Order::FireAt { .. }) => 7,
         Some(Order::Raze { .. }) => 19,
+        // 20 is for those who wait for the others of their group.
+        Some(Order::Pass { .. }) => 21,
     }
 }
 

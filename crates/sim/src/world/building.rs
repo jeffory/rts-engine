@@ -262,13 +262,20 @@ impl World {
                 !s.finished && (s.unseen.0.is_some() || self.obstacle_at(s).is_some())
             };
             let out = self.outside(self.units[i].kind);
+            let goes_down = self.goes_down_at(i).is_some();
             let mut working = 0;
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
                 let def = self.data.structure(self.structures[s].kind);
                 let site = self.structures[s].site;
+                let opens = self.opens(&self.entities[e], structure);
                 let me = &mut self.entities[e];
-                if me.goal.is_some() || me.berth.is_some() || me.is_dodging() {
+                if opens {
+                    me.building = !blocked;
+                    working += i32::from(me.building);
+                    continue;
+                }
+                if goes_down || me.goal.is_some() || me.berth.is_some() || me.is_dodging() {
                     continue;
                 }
                 if site.distance(def, me.pos) <= out + Fx::from_cm(REACH_CM) {
@@ -360,7 +367,7 @@ impl World {
             self.terrain.ruin(x, z, s.floor_cm + left);
         }
         for e in &mut self.entities {
-            if e.berth.is_some_and(|b| b.structure == s.id) {
+            if e.berth.is_some_and(|b| b.structure == s.id) && !e.is_below() {
                 let door = s.site.door(self.data.structure(s.kind));
                 if let Some((door, _)) = door.filter(|_| e.is_stowed()) {
                     e.pos = door;

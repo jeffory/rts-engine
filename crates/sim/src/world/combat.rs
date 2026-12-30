@@ -345,7 +345,7 @@ impl World {
 
     pub(super) fn look_for_target(&mut self, i: usize) {
         let me = &self.entities[i];
-        let busy = me.is_working() || self.only_runs(me);
+        let busy = me.is_working() || me.is_below() || self.only_runs(me);
         let Some(weapon) = self.weapon_of(me).filter(|_| !busy) else {
             self.entities[i].target = None;
             return;
