@@ -10,6 +10,7 @@ import type { TerrainField } from "../terrain/field.ts";
 import { type BroodKind, BroodModel } from "./brood-model.ts";
 import { type Goal, Life } from "./building-life.ts";
 import { BROKEN, IDLE, type Task, Work } from "./building-work.ts";
+import type { Clearing } from "./clearings.ts";
 import { type GuildKind, GuildModel } from "./guild-model.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { step } from "./joints.ts";
@@ -42,8 +43,8 @@ interface Look {
   backs: readonly [number, number];
   /** Many of them side by side should not all look the same. */
   turned?: boolean;
-  /** Nobody hatches there. */
-  empty?: boolean;
+  /** A hole in the ground. Nobody hatches there, and nothing grows in it. */
+  hole?: boolean;
 }
 
 /** The teeth of a bed are so thin that one sees their backs. */
@@ -64,7 +65,7 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
   tunnel_mouth: {
     ...BROOD,
     make: (shapeOf) => new BroodModel("tunnel_mouth", shapeOf),
-    ...{ most: 64, reach_m: 14, empty: true },
+    ...{ most: 64, reach_m: 14, hole: true },
   },
   headquarters: {
     ...GUILD,
@@ -313,7 +314,7 @@ export class MovingBuildings {
   /** Someone new is here. Says which kind of building of that player they come out of, if any. */
   arrived(x: number, z: number, player: number): MovingKind | undefined {
     const from = [...this.#standing.values()].find((one) => {
-      if (one.owner !== player || !one.finished || KINDS[one.kind].empty) return false;
+      if (one.owner !== player || !one.finished || KINDS[one.kind].hole) return false;
       const rim = this.#kinds.get(one.kind)?.model.rim ?? 0;
       return Math.hypot(one.x - x, one.z - z) < rim + BESIDE_M;
     });
@@ -324,6 +325,15 @@ export class MovingBuildings {
   /** What has been destroyed and has not come to rest yet. */
   get falling(): readonly { kind: MovingKind; x: number; z: number }[] {
     return this.#wrecks.filter(({ life }) => !life.still);
+  }
+
+  /** Holes that somebody is still digging. */
+  get holes(): Clearing[] {
+    return [...this.#standing.values()].flatMap(({ kind, finished, life, x, z }) => {
+      if (!KINDS[kind].hole || finished) return [];
+      const rim = this.#kinds.get(kind)?.model.rim ?? 0;
+      return [{ x, z, radius: rim * Math.min(1, 0.2 + 4 * life.stage.grown) }];
+    });
   }
 
   /** For tests: what is drawn of each, and how it is. */

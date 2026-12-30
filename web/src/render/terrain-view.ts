@@ -7,6 +7,7 @@ import type { MeshBatch } from "../terrain/mesh.worker.ts";
 import type { ChunkMesh } from "../terrain/mesher.ts";
 import { hash } from "../terrain/noise.ts";
 import { WIRE_LOOKS } from "../terrain/wire.ts";
+import { type Clearing, clearAway, sameClearings } from "./clearings.ts";
 import { coilGeometry } from "./coil.ts";
 import { Ledges } from "./ledges.ts";
 import { OpenRooms } from "./open-rooms.ts";
@@ -17,6 +18,14 @@ import { SmokeField } from "./smoke/field.ts";
 import { detailTexture, soilMaterial } from "./soil.ts";
 
 const REBUILT_SECONDS = 1.2;
+
+interface Chunk {
+  group: THREE.Group;
+  outline: THREE.LineSegments;
+  age: number;
+  /** Its grass and its stones. */
+  loose: readonly THREE.InstancedMesh[];
+}
 
 export class TerrainView {
   readonly object = new THREE.Group();
@@ -39,7 +48,8 @@ export class TerrainView {
   readonly #worker = new Worker(new URL("../terrain/mesh.worker.ts", import.meta.url), {
     type: "module",
   });
-  readonly #chunks: { group: THREE.Group; outline: THREE.LineSegments; age: number }[] = [];
+  readonly #chunks: Chunk[] = [];
+  #clearings: readonly Clearing[] = [];
   readonly #straw = new THREE.MeshStandardMaterial({ color: 0x93845a, roughness: 1 });
   readonly #stone = new THREE.MeshStandardMaterial({
     color: 0x7a7264,
@@ -135,6 +145,27 @@ export class TerrainView {
     for (const mesh of chunks) this.#replace(mesh);
   }
 
+  /** Nothing grows or lies there from now on. Call it as often as you like. */
+  makeWay(clearings: readonly Clearing[]): void {
+    if (sameClearings(this.#clearings, clearings)) return;
+    this.#clearings = clearings;
+    this.#chunks.forEach((chunk, i) => {
+      this.#clear(i, chunk);
+    });
+  }
+
+  #clear(index: number, { loose }: Chunk): void {
+    const { x0, z0 } = chunkArea(index, this.#size);
+    const here = this.#clearings.filter(({ x, z, radius }) => {
+      const [dx, dz] = [x - x0 - CHUNK / 2, z - z0 - CHUNK / 2];
+      return Math.max(Math.abs(dx), Math.abs(dz)) < CHUNK / 2 + radius;
+    });
+    if (here.length === 0) return;
+    for (const { instanceMatrix } of loose) {
+      if (clearAway(instanceMatrix.array as Float32Array, here)) instanceMatrix.needsUpdate = true;
+    }
+  }
+
   #layOut(size: number): void {
     this.#size = size;
     for (const { group, outline } of this.#chunks) {
@@ -151,7 +182,7 @@ export class TerrainView {
       const material = new THREE.LineBasicMaterial({ depthTest: false, transparent: true });
       const outline = new THREE.LineSegments(box, material);
       const group = new THREE.Group();
-      this.#chunks.push({ group, outline, age: REBUILT_SECONDS });
+      this.#chunks.push({ group, outline, age: REBUILT_SECONDS, loose: [] });
       this.#chunkRoot.add(group);
       this.rebuilt.add(outline);
     }
@@ -185,7 +216,9 @@ export class TerrainView {
 
     const grass = instances(this.#tuft, this.#straw, mesh.grass);
     grass.receiveShadow = true;
-    chunk.group.add(grass, this.#stones(mesh.stones));
+    chunk.loose = [grass, this.#stones(mesh.stones)];
+    chunk.group.add(...chunk.loose);
+    this.#clear(mesh.chunk, chunk);
     const { place, tone } = mesh.sacks;
     if (place.length > 0) {
       chunk.group.add(shadowed(instances(this.#sack, this.wood, place, tone)));

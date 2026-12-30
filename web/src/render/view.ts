@@ -367,6 +367,7 @@ export class View {
     this.structures.collapse(events);
     this.openings.advance(this.structures.digs, this.#diggers(frame), elapsed);
     this.moving.advance(elapsed, this.#lens);
+    this.terrain.makeWay(this.moving.holes);
     this.indoors.update(frame, events, elapsed);
     this.#beginThrows(events, frame);
     this.units.show(events, (x, z) => this.structures.slitAt(x, z) !== undefined);
