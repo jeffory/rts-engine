@@ -2,7 +2,7 @@
 //! one mouth where its people gather, and one near the enemy's base, where nobody
 //! is that it knows of. And what it does about those of others.
 
-use super::{AROUND_BASE_M, Commander, Errand, Now, Own, around, metres};
+use super::{AROUND_BASE_M, Commander, Errand, Now, Own, Target, around, metres};
 use crate::command::{Action, UnitId};
 use crate::fx::{Fx, Vec2};
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
@@ -80,11 +80,27 @@ impl Now<'_> {
         all.find(|s| (s.site.at - self.target.at).length() <= reach)
     }
 
-    fn has_room(&self, kind: StructureKindId, at: Vec2) -> bool {
-        let land = self.world.landscape();
+    /// Whether there is room, as far as it knows. These are the enemy's buildings
+    /// that it has seen. Whoever digs finds out about the others.
+    fn has_room(&self, found: &[Target], kind: StructureKindId, at: Vec2) -> bool {
         let site = Site::new(at, self.target.at);
+        let is_unknown = |s: &&Structure| {
+            let stands = s.finished || s.health > Fx::ZERO;
+            stands && s.owner != self.me && found.iter().all(|known| known.id != s.id)
+        };
+        let mut unknown = self.world.structures().iter().filter(is_unknown);
+        if unknown.any(|s| self.world.is_crowded(kind, site, s)) {
+            return true;
+        }
+        let land = self.world.landscape();
         let (floor, obstacle) = self.world.look_at_site(&land, self.me, kind, site);
         floor.is_some() && !obstacle.is_some_and(|o| o.stays())
+    }
+
+    /// Whether somebody or something is where a mouth is to be, and stays there.
+    fn is_taken(&self, site: StructureId) -> bool {
+        let obstacle = self.world.obstacle_to_building(site);
+        obstacle.is_some_and(|o| o.stays())
     }
 }
 
@@ -101,6 +117,11 @@ impl Commander {
             }
             return;
         };
+        if let Some(structure) = begun.filter(|&site| now.is_taken(site)) {
+            // It would wait there for ever. The next one will be somewhere else.
+            now.out.push(Action::AbandonStructure { structure });
+            return;
+        }
         if !digger.idle {
             return;
         }
@@ -122,7 +143,7 @@ impl Commander {
             let mut places = AROUND_BASE_M
                 .iter()
                 .flat_map(|&out| around(now, gathering, out));
-            places.find(|&at| now.has_room(kind, at))
+            places.find(|&at| now.has_room(&self.found, kind, at))
         } else if now.mouth_out_there().is_none() {
             self.way_in(now, kind)
         } else {
@@ -144,7 +165,7 @@ impl Commander {
     fn way_in(&self, now: &Now, kind: StructureKindId) -> Option<Vec2> {
         let ahead = (now.target.at - now.base).with_length(Fx::from_int(1));
         let is_quiet = |at: Vec2| {
-            let near = |s: &super::Target| (s.at - at).length() <= metres(FROM_WALLS_M);
+            let near = |s: &Target| (s.at - at).length() <= metres(FROM_WALLS_M);
             now.enemies_at(at) == 0 && !self.is_guarded(now, at) && !self.found.iter().any(near)
         };
         let places = ROUND.iter().filter_map(|&[right, back]| {
@@ -153,7 +174,7 @@ impl Commander {
             let mut places = OR_M
                 .iter()
                 .map(|or| now.target.at + way.with_length(metres(now.numbers.tunnels_out_m + or)));
-            places.find(|&at| now.has_room(kind, at) && is_quiet(at))
+            places.find(|&at| now.has_room(&self.found, kind, at) && is_quiet(at))
         });
         let places: Vec<Vec2> = places.take(PLACES).collect();
         (!places.is_empty()).then(|| places[self.mouths % places.len()])
@@ -316,6 +337,47 @@ mod tests {
         assert_eq!(holes(&w).len(), 1);
         assert!(play(&mut w, THEM, &mut them, 150, two));
         assert_ne!(holes(&w)[1].site.at, at);
+    }
+
+    /// All of them, and those that are not finished.
+    fn planned(w: &World) -> Vec<&Structure> {
+        let kind = w.data().find_structure("hole").unwrap();
+        w.structures().iter().filter(|s| s.kind == kind).collect()
+    }
+
+    #[test]
+    fn if_somebody_stands_where_it_digs_it_tries_another_place() {
+        let mut w = quiet_with(DIGS);
+        let mut them = Commander::new(THEM);
+        assert!(play(&mut w, THEM, &mut them, 150, |w, _| planned(w).len() == 2));
+        let at = planned(&w)[1].site.at;
+        spawn(&mut w, 0, "squad", at.to_cm());
+        let two = |w: &World, _: &[Action]| holes(w).len() == 2;
+        assert!(play(&mut w, THEM, &mut them, 150, two));
+        assert_ne!(holes(&w)[1].site.at, at);
+    }
+
+    #[test]
+    fn it_does_not_know_of_buildings_that_it_has_not_seen() {
+        let chosen = |hut: Option<[i32; 2]>| {
+            let mut w = quiet_with(DIGS);
+            w.raise_fog();
+            if let Some(at) = hut {
+                place(&mut w, ME, "hut", at);
+            }
+            let mut them = Commander::new(THEM);
+            assert!(play(&mut w, THEM, &mut them, 150, |w, _| planned(w).len() == 2));
+            let at = planned(&w)[1].site.at.to_cm();
+            let two = |w: &World, _: &[Action]| holes(w).len() == 2;
+            assert!(play(&mut w, THEM, &mut them, 250, two));
+            (at, holes(&w)[1].site.at.to_cm())
+        };
+        let (at, open) = chosen(None);
+        assert_eq!(at, open);
+        // Its digger finds out when it is there, and goes somewhere else.
+        let (again, open) = chosen(Some(at));
+        assert_eq!(again, at);
+        assert_ne!(open, at);
     }
 
     #[test]

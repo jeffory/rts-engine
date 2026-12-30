@@ -416,7 +416,8 @@ impl World {
             for e in &self.entities {
                 let far = |way: Fx| way > radius || -way > radius;
                 let way = e.pos - point.at;
-                if e.is_companion() || far(way.x) || far(way.z) || way.length() > radius {
+                let elsewhere = e.is_companion() || e.is_below();
+                if elsewhere || far(way.x) || far(way.z) || way.length() > radius {
                     continue;
                 }
                 let unit = &self.units[usize::from(e.unit.0)];

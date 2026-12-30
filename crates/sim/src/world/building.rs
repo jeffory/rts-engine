@@ -75,7 +75,7 @@ impl World {
     }
 
     /// Whether a structure would be too close to another one.
-    fn is_crowded(&self, kind: StructureKindId, site: Site, other: &Structure) -> bool {
+    pub(crate) fn is_crowded(&self, kind: StructureKindId, site: Site, other: &Structure) -> bool {
         let ring = site.around(self.data.structure(kind), Fx::ZERO, Fx::from_int(1));
         let def = self.data.structure(other.kind);
         let close = |p: Vec2| other.site.distance(def, p) < Fx::from_cm(GAP_CM);

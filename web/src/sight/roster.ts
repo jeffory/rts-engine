@@ -49,6 +49,8 @@ export interface UnitState {
   inside: boolean;
   /** It is on its way through a tunnel. */
   below: boolean;
+  /** How many of it are above the ground, and the middle of those. */
+  above: { x: number; z: number; people: number };
   /** It clears a structure, from inside or at the door. */
   clears: boolean;
   /** What is done about the gun of its team, or packed for those without one. */
@@ -126,11 +128,18 @@ export class Roster {
       if (this.fire.has(snapshot.ids[i] ?? 0)) state.struck = true;
       const role = roleIn(packed);
       if (role !== Role.None) state.clears = true;
+      // Nothing else has room for those who hold no buildings.
+      const below =
+        isInside(packed) && role !== Role.Inside && kinds[state.kind]?.can_garrison === false;
+      if (!below && !isCompanion(packed)) {
+        state.above.x += x;
+        state.above.z += z;
+        state.above.people++;
+      }
       // Those who clear one do not hold it.
       if (isInside(packed) && role !== Role.Inside) {
         state.inside = true;
-        // Nothing else has room for those who hold no buildings.
-        state.below ||= kinds[state.kind]?.can_garrison === false;
+        state.below ||= below;
       }
       if (hasTarget(packed)) state.firedAt = tick;
       if (isWorking(packed)) state.busyAt = tick;
@@ -143,6 +152,8 @@ export class Roster {
       const people = Math.max(1, state.health.length);
       state.x /= people;
       state.z /= people;
+      state.above.x /= Math.max(1, state.above.people);
+      state.above.z /= Math.max(1, state.above.people);
       state.health.sort((a, b) => b - a);
       state.learned = snapshot.learned.get(unit);
       state.tended = this.#tended.find((one) => one.unit === unit);
@@ -231,6 +242,7 @@ export class Roster {
       struck: false,
       inside: false,
       below: false,
+      above: { x: 0, z: 0, people: 0 },
       clears: false,
       gun: Gun.packed,
       resting: false,
@@ -251,6 +263,7 @@ export class Roster {
 function begin(state: UnitState, packed: number, look: number): void {
   state.seenAt = look;
   state.health.length = state.x = state.z = 0;
+  state.above.x = state.above.z = state.above.people = 0;
   state.companion = undefined;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);

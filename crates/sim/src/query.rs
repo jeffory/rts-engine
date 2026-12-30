@@ -556,7 +556,8 @@ pub fn write_structure(world: &World, structure: &Structure) -> [i32; STRUCTURE_
     let kind = world.data().structure(structure.kind);
     let Site { at, facing } = structure.site;
     let inside = |e: &&Entity| {
-        !e.is_companion() && !e.is_raider() && e.berth.is_some_and(|b| b.structure == structure.id)
+        let guest = e.is_companion() || e.is_raider() || e.is_below();
+        !guest && e.berth.is_some_and(|b| b.structure == structure.id)
     };
     let owner_of = |unit: UnitId| world.units()[usize::from(unit.0)].owner;
     let [x, z] = at.to_cm();
