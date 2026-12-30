@@ -205,6 +205,7 @@ export class Roster {
   /** For a new battle. */
   clear(): void {
     this.units.clear();
+    this.fire.clear();
     this.tend([], undefined);
   }
 

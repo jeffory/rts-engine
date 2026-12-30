@@ -207,6 +207,21 @@ describe("the roster", () => {
     expect(struck).toEqual([true, true, false]);
   });
 
+  test("nobody is under fire because of the battle before, as ids and time begin again", () => {
+    const roster = new Roster();
+    const [whole, hurt] = [100, 60].map((health) => snapshot([{ id: 0, unit: 0, health }]));
+    roster.update(whole as Snapshot, KINDS, 600_000);
+    roster.update(hurt as Snapshot, KINDS, 600_100);
+    expect(roster.units.get(0)?.struck).toBe(true);
+    roster.clear();
+    // Here somebody begins with less health than the one before had.
+    const wounded = snapshot([{ id: 0, unit: 0, health: 50 }]);
+    for (const now of [0, 60_000, 599_000]) {
+      roster.update(wounded, KINDS, now);
+      expect(roster.units.get(0)?.struck).toBe(false);
+    }
+  });
+
   test("knows who has a gun set up, and what to say about them", () => {
     const guns = [Gun.packed, Gun.settingUp, Gun.ready, Gun.packingUp];
     const roster = seen(snapshot(guns.map((gun, i) => ({ id: i, unit: i, gun }))));

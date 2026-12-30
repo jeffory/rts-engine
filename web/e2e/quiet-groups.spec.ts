@@ -191,6 +191,45 @@ test("a group under fire stands out among the numbers", async ({ page }, info) =
   expect(problems).toEqual([]);
 });
 
+test("a new battle begins with nobody under fire", async ({ page }) => {
+  const { problems, squads } = await twoGroups(page);
+  // Late in one battle is far ahead of the beginning of the next.
+  await step(page, 600);
+  await page.evaluate(async (unit) => {
+    const { x = 0, z = 0 } = window.rts?.state().entities.find((e) => e.unit === unit) ?? {};
+    const at_cm: [number, number] = [Math.round(x * 100) + 500, Math.round(z * 100)];
+    await window.rts?.command(1, { spawn: { kind: "carver_pack", at_cm } });
+  }, squads[0] ?? -1);
+  const hurt = () =>
+    page.evaluate(
+      (squads) =>
+        window.rts
+          ?.state()
+          .entities.some((e) => squads.includes(e.unit ?? -1) && (e.health ?? 100) < 100),
+      squads,
+    );
+  await expect
+    .poll(async () => {
+      await step(page, 5);
+      return hurt();
+    })
+    .toBe(true);
+  await expect(rung(page, 2)).toHaveClass(/\bhit\b/);
+
+  await page.evaluate(async () => {
+    await window.rts?.load("sandbox");
+    await window.rts?.step(1);
+    await window.rts?.rendered();
+  });
+  await save(page, 2, await own(page, "engineer_squad"));
+  await step(page, 20);
+  await expect(rung(page, 2).locator(".size")).toHaveText(/\d/);
+  await expect(rung(page, 2)).not.toHaveClass(/\bhit\b/);
+  // Whoever is under fire does not count as idle.
+  await expect.poll(() => seen(page)).toEqual(["2 b", "idle kind", "idle kbd"]);
+  expect(problems).toEqual([]);
+});
+
 test("a group that is saved shows for a moment", async ({ page }) => {
   const problems = await openAt(page, "sandbox", 1);
   await expect.poll(() => seen(page)).toEqual(["idle kind", "idle kbd"]);

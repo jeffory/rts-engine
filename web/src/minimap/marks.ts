@@ -49,6 +49,11 @@ export class UnderFire {
     return this.#struck[id] === 1;
   }
 
+  /** For a new battle, in which the ids and the time begin again. */
+  clear(): void {
+    for (const known of [this.#health, this.#hurtUntil, this.#struck]) known.fill(0);
+  }
+
   #makeRoom(id: number): void {
     if (id < this.#health.length) return;
     const [health, hurtUntil] = [this.#health, this.#hurtUntil];
