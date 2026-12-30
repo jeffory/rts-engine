@@ -37,6 +37,10 @@ const ARMY: usize = 12;
 const TOO_FEW: usize = 3;
 /// An enemy this close to the base calls everybody who is not at a point.
 const ALARM_M: i32 = 50;
+/// So close to the base nobody lets a tunnel of the enemy stay open, and so many
+/// units go there who are not further away from it than this.
+const TUNNEL_M: i32 = 75;
+const CLOSERS: usize = 4;
 /// The first kind of each list is wanted twice as often as the others.
 const TURNS: [usize; 4] = [0, 1, 0, 2];
 /// Of what the later kinds of building train, there is one for so many others,
@@ -262,6 +266,9 @@ impl StandIn {
                 self.send_crew(&look, &mut out);
             } else {
                 self.send(&look, &mut out);
+            }
+            if !self.careless {
+                close_tunnels(&look, &mut out);
             }
         }
         out
@@ -494,6 +501,47 @@ fn send_each(look: &Look, out: &mut Vec<Action>) {
     }
 }
 
+/// Whoever is near tears down the tunnel mouths of the enemy that it sees at its base.
+fn close_tunnels(look: &Look, out: &mut Vec<Action>) {
+    let (world, data) = (look.world, look.world.data());
+    let near = |a: Vec2, b: Vec2| (a - b).length() <= Fx::from_int(TUNNEL_M);
+    let is_mouth = |s: &&sim::structure::Structure| {
+        s.owner != look.camp.player
+            && data.structure(s.kind).tunnel.0.is_some()
+            && near(s.site.at, look.camp.base)
+    };
+    for mouth in world.structures().iter().filter(is_mouth) {
+        if world.sees_places(look.camp.player, &[mouth.site.at]) != [true] {
+            continue;
+        }
+        let is_at_it = |u: &&&Unit| {
+            matches!(u.orders.front(), Some(sim::world::Order::Raze { structure, .. })
+                if *structure == mouth.id)
+        };
+        let able = |u: &&&Unit| {
+            let builds = data.unit(u.kind).can_build;
+            !builds
+                && world.kind_can_raze(u.kind, mouth.kind)
+                && near(look.at[&u.id], mouth.site.at)
+        };
+        let sent = look.mine.iter().filter(is_at_it).count();
+        let mut units: Vec<UnitId> = (look.mine.iter().filter(able))
+            .filter(|u| !is_at_it(u))
+            .map(|u| u.id)
+            .collect();
+        units.sort_by_key(|id| ((look.at[id] - mouth.site.at).length(), *id));
+        units.truncate(CLOSERS.saturating_sub(sent));
+        if !units.is_empty() {
+            out.push(Action::Raze {
+                units,
+                structure: mouth.id,
+                queue: false,
+                together: false,
+            });
+        }
+    }
+}
+
 fn go(units: Vec<UnitId>, to: Vec2, attack: bool) -> Action {
     Action::Move {
         units,
@@ -693,6 +741,33 @@ mod tests {
         };
         assert!(places.len() > 6, "{places:?}");
         assert!(places.iter().any(|a| near(&a)), "{places:?}");
+    }
+
+    #[test]
+    fn somebody_who_looks_closes_a_tunnel_at_the_base() {
+        let mouth = r#""structures": [{
+            "player": 1, "kind": "tunnel_mouth", "at_cm": [16500, 21500], "towards_cm": [12800, 23000]
+        }], "units": []"#;
+        let sends = |mut person: StandIn| {
+            let mut s = alone_with("match-swarm", mouth);
+            let world = s.world();
+            let mut all = world.structures().iter();
+            let mouth = all.find(|s| world.data().structure(s.kind).tunnel.0.is_some());
+            let mouth = mouth.unwrap().id;
+            for _ in 0..60 {
+                play(&mut s, &mut person, 1);
+                let is_at_it = |u: &Unit| {
+                    matches!(u.orders.front(), Some(sim::world::Order::Raze { structure, .. })
+                        if *structure == mouth)
+                };
+                if s.world().units().iter().any(is_at_it) {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(sends(StandIn::new(ME)));
+        assert!(!sends(StandIn::careless(ME)));
     }
 
     /// Two enemies in front of the base, where whoever sets out sees them.

@@ -500,31 +500,7 @@ mod tests {
 
     /// The same data, but the beasts use tunnels, and a badger digs them.
     fn data() -> GameData {
-        with_tunnels(DATA)
-    }
-
-    fn with_tunnels(data: &str) -> GameData {
-        let data = data.replacen(
-            r#""beasts": {"#,
-            r#""badger": {
-                "members": 1, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
-                "turn_deg_s": 540, "radius_cm": 120, "spacing_cm": 300, "health": 200,
-                "can_build": true, "digs_tunnels": true, "uses_tunnels": true
-            },
-            "beasts": { "uses_tunnels": true,"#,
-            1,
-        );
-        let data = data.replacen(
-            r#""structures": {"#,
-            r#""structures": {
-            "hole": {
-                "width_cm": 600, "depth_cm": 400, "height_cm": 180, "health": 400, "armour": 0,
-                "build_s": 5, "door": { "side": "front" },
-                "tunnel": { "passes_cm_s": 1200, "digs_cm_s": 600 }
-            },"#,
-            1,
-        );
-        GameData::from_json(&data).unwrap()
+        GameData::from_json(&matches::with_tunnels(DATA)).unwrap()
     }
 
     fn ground() -> World {
@@ -876,7 +852,8 @@ mod tests {
 
     #[test]
     fn new_units_go_through_if_they_are_sent_to_a_mouth() {
-        let data = with_tunnels(&matches::data_with(""));
+        let data = matches::with_tunnels(&matches::data_with(""));
+        let data = GameData::from_json(&data).unwrap();
         let scenario = matches::scenario_of("pack", "diggers");
         let mut w = scenario.build(&data, 1).unwrap();
         w.declare_truce();

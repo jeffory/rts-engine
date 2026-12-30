@@ -81,6 +81,10 @@ pub struct PlanDef {
     pub heads_most: usize,
     /// It gives orders no more often than this. With 0 that is every time it can.
     pub thinks_every_s: u32,
+    /// From here on it digs tunnels, if its side can. With 0 it never does.
+    pub tunnels_from_s: u32,
+    /// How far from the enemy's base it opens one.
+    pub tunnels_out_m: i32,
     /// What is different against a side, by the name of that.
     against: BTreeMap<String, ChangesDef>,
     /// How else the player can choose to have it played, by name. It has the last
@@ -117,6 +121,7 @@ struct ChangesDef {
     keeps_home: Option<usize>,
     heads_most: Option<usize>,
     thinks_every_s: Option<u32>,
+    tunnels_from_s: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -165,6 +170,8 @@ impl Default for PlanDef {
             strikes_apart_s: 0,
             heads_most: 0,
             thinks_every_s: 0,
+            tunnels_from_s: 0,
+            tunnels_out_m: 48,
             against: BTreeMap::new(),
             levels: BTreeMap::new(),
         }
@@ -252,6 +259,7 @@ impl PlanDef {
             keeps_home: changes.keeps_home.unwrap_or(self.keeps_home),
             heads_most: changes.heads_most.unwrap_or(self.heads_most),
             thinks_every_s: changes.thinks_every_s.unwrap_or(self.thinks_every_s),
+            tunnels_from_s: changes.tunnels_from_s.unwrap_or(self.tunnels_from_s),
             ..self.clone()
         }
     }

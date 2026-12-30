@@ -575,6 +575,39 @@ pub mod matches {
         data.replacen(r#""structures": {"#, &structures, 1)
     }
 
+    /// These data, but the beasts use tunnels, and a badger digs them. The pack has one.
+    pub fn with_tunnels(data: &str) -> String {
+        let data = data.replace(
+            r#""builds": { "burrow": 30 },"#,
+            r#""builds": { "burrow": 30, "hole": 15 },"#,
+        );
+        let data = data.replace(
+            r#"{ "unit": "mother", "supplies": 25, "seconds": 5 }"#,
+            r#"{ "unit": "mother", "supplies": 25, "seconds": 5 },
+                    { "unit": "badger", "supplies": 15, "seconds": 5 }"#,
+        );
+        let data = data.replacen(
+            r#""beasts": {"#,
+            r#""badger": {
+                "members": 1, "movement": "foot", "speed_cm_s": 400, "accel_cm_s2": 1600,
+                "turn_deg_s": 540, "radius_cm": 120, "spacing_cm": 300, "health": 200,
+                "can_build": true, "digs_tunnels": true, "uses_tunnels": true
+            },
+            "beasts": { "uses_tunnels": true,"#,
+            1,
+        );
+        data.replacen(
+            r#""structures": {"#,
+            r#""structures": {
+            "hole": {
+                "width_cm": 600, "depth_cm": 400, "height_cm": 180, "health": 400, "armour": 0,
+                "build_s": 5, "door": { "side": "front" },
+                "tunnel": { "passes_cm_s": 1200, "digs_cm_s": 600 }
+            },"#,
+            1,
+        )
+    }
+
     const THORNS: &str = r#""thorns": {
         "range_cm": 4000, "near_percent": 80, "far_percent": 40, "reload_ms": 1000,
         "burst": 2, "burst_gap_ms": 200, "damage": 40, "penetration": 8, "suppression": 60
