@@ -309,7 +309,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
-  delver: { portrait: "delver", mark: "delver" },
+  delver: { portrait: "delver", mark: "delver", low: true },
   breaker: { portrait: "breaker", mark: "breaker" },
   slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },

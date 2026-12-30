@@ -67,6 +67,8 @@ export class View {
   /** Those of the swarm. */
   readonly moving: MovingBuildings;
   readonly openings = new Openings();
+  /** Hears when somebody digs out of the ground where there is no tunnel mouth. */
+  brokenOut: ((x: number, z: number) => void) | undefined;
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
   readonly things: ThingsView;
@@ -173,7 +175,10 @@ export class View {
       return true;
     };
     this.units.mouths = () => this.structures.mouths;
-    this.units.passages.onPass = (x, z, tall, how) => this.effects.pass(x, z, tall, how);
+    this.units.passages.onPass = (x, z, tall, how) => {
+      this.effects.pass(x, z, tall, how);
+      if (how === "up") this.brokenOut?.(x, z);
+    };
     this.moving.below = this.openings.below;
     this.units.walls = () => this.structures.walls;
     this.units.sites = () => this.structures.sites;
