@@ -163,7 +163,7 @@
       "together": true,
       "gathers_s": 20,
       "calls_m": 70,
-      "tunnels_from_s": 200,
+      "tunnels_from_s": 300,
       "tunnels_out_m": 52,
       "against": {
         "guild": {

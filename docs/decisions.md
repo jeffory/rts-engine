@@ -3540,6 +3540,46 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **Still open:** packs that look for something to tear down go to the nearest building, even to a bunker that they can do nothing to, and stay there. Putting that right changes the easier level as well, which the project owner wants to look at first.
 
+### Tunnels and the delver
+
+**The swarm goes below what it cannot get over.** Creatures have to come close, so trenches and bunkers are worth more against them than against anybody else, and all they could do was run at them. Now a delver digs a tunnel mouth at home and another one elsewhere, and whoever goes in at one comes out at the other. The project owner asked for it and chose the looks of both.
+
+**All mouths of a side belong together, and one clicks where they are to come out.** A right-click on a mouth sends the chosen creatures down at the nearest one and up at that one. If that one is the nearest itself, they come up at the newest of the others, so that a click on the mouth beside them does what one expects. *Not taken:* pairs of mouths, where nobody knows after the second pair which belongs to which. *Not taken either:* that creatures use tunnels by themselves whenever that is shorter. One could not tell any more where an attack will come from, and finding the way for 400 would have to know of it.
+
+**The second mouth is opened from below.** The delver goes down at the nearest mouth, digs its way at 5 metres a second and opens the new one from there. Nobody sees it until the ground breaks open. From then on it takes 12 seconds, everybody can see the mouth and it can be shot to pieces. So there is a surprise, and a moment to answer it. *Not taken:* a delver that walks there and digs behind the enemy, which is easy to stop and nothing new to look at.
+
+**Below the ground nobody sees, is seen or is hit.** They go straight and at 12 metres a second, whatever is above. They still count as people of their side, and as a unit one can give a new order to once they are up again. If the mouth falls where they were to come up, they turn to the nearest other one. If there is none left, they dig themselves out where it was, because nobody should lose an army to one shell on a mouth.
+
+**A mouth is a narrow place.** Units go in one after the other, the next one once the last has gone down, and nobody comes up before the whole unit is below. At first everybody went at once. Twelve packs then blocked each other at the way out, and those who came up were pushed back in.
+
+**Only a delver digs mouths, and it builds nothing else.** So B is enough to place one, and there is no menu with a single picture in it. It cannot fight. *Not taken:* the brood carrier as a digger, which is used up by whatever it builds.
+
+**Buildings can send their new creatures through.** A right-click on a mouth with a nest chosen does it, like any other place for new units.
+
+**None of this names the swarm.** `uses_tunnels` and `digs_tunnels` belong to a kind of unit, `tunnel` with its two speeds to a kind of building. Another side gets tunnels with a few lines in its files.
+
+**The computer digs one mouth where its people gather and one near the enemy's base** (`tunnels_from_s`, `tunnels_out_m`), behind it if there is room, and never where it knows of somebody. A part of each attack goes that way and comes from behind while the others come from the front. Four places take turns, or one could wait at the one from last time. If a mouth is lost, it digs another.
+
+**Everybody has an answer to a mouth at their base.** An alert says that one opens and shows where. The computer sends up to three units from nearby to tear it down, and so do the stand-ins that play carefully. A mouth of its own near the enemy does not count as a building under attack. At first it did, and the whole army stood there to defend it.
+
+### The looks of the delver and the tunnel mouth
+
+**The delver is one model from Tripo, made from the picture that the project owner chose,** with 5,000 triangles and one texture of 1024. It is about 4.6 metres long without its shovels, 3 metres wide across them, and as high as a man. It walks on four short legs and carries its shovels in front. *Not taken:* the arms as a third pair of legs. It then looked like any other crawling creature, and one did not see what the shovels are for. Dying, it falls flat on its belly, or on its side and curled up like a grub.
+
+**Earth flies when a shovel comes up, and from where it is.** One arm goes into the ground while the other throws, and a round takes 1.7 seconds. The animation itself says when (`scoops` in `web/src/render/delver/figures.ts`), and each shovel is heard with the recording of a spade.
+
+**The tunnel mouth is made in code: a steep heap of earth, open to the front, with five pairs of tusks over it** (`web/src/render/mouth-shapes.ts`). The project owner chose the look from a concept picture. Its surface comes from places in the picture of `brood.glb` that were there already, so no file has grown. It has 3,234 triangles, a little more than the nest, and all mouths together are one draw call. The player's colour is on the upper part of the tusks. When it is destroyed, the tusks fall in and rubble fills the hole, so that nothing black is left that looks like a way in.
+
+**The hole is black and not a hole in the ground.** Its floor lies just above the real ground, goes under a roof of earth at the back, and gets darker inwards. From above and from all sides it looks deep. *Not taken:* cutting the terrain. The simulation would have to know that hole, and shots and steps would find it. Grass and stones make way while it is dug (`web/src/render/clearings.ts`), because the ground only counts as built on once a building is finished. Under the others nobody noticed, but here grass stood in the dark.
+
+**For the simulation somebody is below as soon as they are at the mouth, and the page shows how they get there.** They run into the hole at the speed they had, tilt forward and sink into the dark. Whoever comes out climbs up there, and catches up within a few metres with where the simulation has them (`web/src/render/passing.ts`, `passages.ts`). This only moves the figure that is drawn and knows nothing about its legs, so it works for every creature that may use tunnels. Nobody is heard down there, and nobody can be pointed at.
+
+**An enemy who goes in just disappears from what the page is told.** If that happens in front of a mouth of theirs, the page lets it run in. If somebody new appears in front of one, they climb out. Whoever comes up where there is no mouth breaks through the ground with clods and a tremor, but only one's own creatures do. Of an enemy the page does not learn that it was below, so it fades in like anybody who comes into sight.
+
+**The page finds out by itself that a mouth is opened from below: it grows, and nobody digs at it** (`web/src/render/openings.ts`). Whoever opens it is at work too and in the same place, but has the flag for being inside. *Not taken:* another number in the snapshot, since all that is needed is there. The ground swells to a mound and shakes, breaks open at a third, and then the tusks come through. The mound is the rubble that also fills a destroyed mouth, so it needs no triangles of its own. Before anybody has begun, only the outline is there.
+
+**The rumble is the recording of an explosion far away, played quietly.** Almost all of it is below 150 hertz, and it lasts 2.6 seconds, so two or three become one. When the ground breaks open, one hears a building collapse. *Not taken:* a new sound.
+
 ### The buildings of the mining guild
 
 **The looks are the owner's.** The headquarters is a winding tower on an armoured house, because the guild sits on its own mine. The shift house has a shaft with a cage in it, and in the conversion yard a crane stands over a digging machine. All three were chosen from concept pictures.
@@ -3599,6 +3639,7 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 - A machine of the guild has its parts by name in its file, and its joints in `MACHINES` (`web/src/render/vehicle/machines.ts`). `prepare-machine.sh` makes the file from a recipe, which lies with the original models. The tests there notice a gun that sweeps through the hull, links that do not follow each other, and a drum that is not round.
 - The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
 - The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
+- The joints of the delver (`web/src/render/delver/rig.ts`) belong to the present model as well. Its hind legs begin close to its belly. If they take a strip of it along, the surface tears by half a metre when it dies.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
 - The parts of the hive, the nest and the larder are placed by the numbers in `LAYOUTS` (`web/src/render/brood-parts.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
