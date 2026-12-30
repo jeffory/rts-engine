@@ -38,8 +38,8 @@ interface Gaps {
    */
   cores: number;
   /**
-   * The slowest clock of a core that was busy, in MHz. A laptop that is too hot goes
-   * down to a few hundred for seconds, and everything takes several times as long then.
+   * The slowest that the busy cores were in any quarter of a second, in MHz. A laptop
+   * that is too hot goes down to a few hundred, and everything takes several times as long.
    */
   clock: number;
 }
@@ -117,7 +117,7 @@ async function frameGaps(page: Page, ms: number): Promise<Gaps> {
   return { ...gaps, ...watched() };
 }
 
-/** Looks at all cores four times a second, until it is asked for the most that were busy and the slowest of those. */
+/** Looks at all cores four times a second, until it is asked for the most that were busy, and how slow they were. */
 function watchCores(): () => Pick<Gaps, "cores" | "clock"> {
   const spent = () =>
     cpus().map(({ speed, times: { user, nice, sys, irq } }) => ({
@@ -128,18 +128,17 @@ function watchCores(): () => Pick<Gaps, "cores" | "clock"> {
   const look = () => {
     const [now, at] = [spent(), performance.now()];
     const parts = now.map(({ time }, i) => (time - (before[i]?.time ?? time)) / (at - then));
-    cores = Math.max(
-      cores,
-      parts.reduce((sum, part) => sum + part, 0),
-    );
-    const slowest = now.filter((_, i) => (parts[i] ?? 0) > 0.5).map(({ speed }) => speed);
-    clock = Math.min(clock, ...slowest);
+    const busy = parts.reduce((sum, part) => sum + part, 0);
+    cores = Math.max(cores, busy);
+    // What a core does that is hardly used does not matter, so each counts by its work.
+    const speeds = parts.reduce((sum, part, i) => sum + part * (now[i]?.speed ?? 0), 0);
+    if (busy > 0.5) clock = Math.min(clock, speeds / busy);
     [before, then] = [now, at];
   };
   const timer = setInterval(look, 250);
   return () => {
     clearInterval(timer);
-    return { cores: Math.round(cores), clock: Number.isFinite(clock) ? clock : 0 };
+    return { cores: Math.round(cores), clock: Number.isFinite(clock) ? Math.round(clock) : 0 };
   };
 }
 
