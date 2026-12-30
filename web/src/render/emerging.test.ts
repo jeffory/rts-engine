@@ -5,7 +5,7 @@ import { loadGeometry } from "./testing.ts";
 const MODELS = ["creature", "brood_carrier", "breaker"];
 
 describe("whoever comes up out of the ground", () => {
-  test.each(MODELS)("cannot be seen at first: %s", async (model) => {
+  test.each([...MODELS, "slinger", "delver"])("cannot be seen at first: %s", async (model) => {
     const geometry = await loadGeometry(model);
     const top = Math.max(...geometry.getAttribute("position").array.filter((_, i) => i % 3 === 1));
     const { deep } = emerging(tallness(geometry));

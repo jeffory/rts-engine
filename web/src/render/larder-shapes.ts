@@ -1,50 +1,16 @@
 /**
  * What of the larder is made in code: the basin, the ribs of its cage, the
- * bubbles in its slime and what fills the heap of scrap. They take their surface from two pictures that are in
- * `brood.glb` beside those of the models.
+ * bubbles in its slime and what fills the heap of scrap.
  */
 
 import * as THREE from "three";
 import { hash } from "../terrain/noise.ts";
+import { bone, Mesh, spot, vary } from "./code-shapes.ts";
 
-/** All in pixels. */
-const PICTURE = { width: 2048, height: 3072 };
-/** The empty basin from straight above. */
+/** All in pixels. The empty basin from straight above. */
 const FROM_ABOVE = { left: 1024, top: 2048, side: 1024 };
-/** Bones that lie straight from left to right, one above the other. */
-const BONES = { left: 1024, top: 1536, wide: 512, high: 64, count: 8 };
-
 /** Dark rust, from the back of the heap. */
 const RUST = { left: 264, top: 2696, side: 108 };
-
-const spot = (x: number, y: number) => [x / PICTURE.width, y / PICTURE.height] as const;
-/** From -1 to 1, always the same for the same two numbers. */
-const vary = (a: number, b: number) => 2 * hash(a, b) - 1;
-
-class Mesh {
-  readonly #position: number[] = [];
-  readonly #uv: number[] = [];
-  readonly #faces: number[] = [];
-
-  point(x: number, y: number, z: number, [u, v]: readonly [number, number]): number {
-    this.#uv.push(u, v);
-    return this.#position.push(x, y, z) / 3 - 1;
-  }
-
-  /** Seen from outside, against the clock. */
-  face(...three: readonly [number, number, number]): void {
-    this.#faces.push(...three);
-  }
-
-  finish(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.#position, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.#uv, 2));
-    geometry.setIndex(this.#faces);
-    geometry.computeVertexNormals();
-    return geometry;
-  }
-}
 
 /**
  * The basin from its middle outwards: how high it is so many metres away, and
@@ -114,65 +80,16 @@ const BOW = new THREE.CatmullRomCurve3(
     ] as const
   ).map(([out, high]) => new THREE.Vector3(0, high, out)),
 );
-const [LENGTHS, SIDES] = [11, 5];
-const THICK: readonly (readonly [at: number, radius: number])[] = [
+const BOW_PARTS = [11, 5] as const;
+const THICK = [
   [0, 0.21],
   [0.35, 0.2],
   [0.75, 0.15],
   [1, 0.07],
-];
+] as const;
 
 /** `like` says which bone of the picture it looks like. */
-export function bow(like: number): THREE.BufferGeometry {
-  const mesh = new Mesh();
-  const { left, top, wide, high, count } = BONES;
-  const [place, way, out] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  // Every other one is seen from its other end.
-  const turned = Math.floor(like / count) % 2 === 1;
-  const across = (share: number) => left + 3 + (wide - 6) * (turned ? 1 - share : share);
-  const down = (share: number) => top + (like % count) * high + 5 + (high - 10) * share;
-  const rings = Array.from({ length: LENGTHS + 1 }, (_, ring) => {
-    const t = ring / LENGTHS;
-    BOW.getPointAt(t, place);
-    BOW.getTangentAt(t, way);
-    out.set(0, -way.z, way.y);
-    // A little knotty, as no bone is even.
-    const radius = between(THICK, t) * (1 + 0.09 * vary(ring, 61 + like));
-    return Array.from({ length: SIDES }, (_, i) => {
-      const angle = (2 * Math.PI * i) / SIDES;
-      const [x, o] = [radius * Math.cos(angle), radius * Math.sin(angle)];
-      // Its back shows the same as its front.
-      const v = 1 - Math.abs(1 - (2 * i) / SIDES);
-      return mesh.point(
-        place.x + x,
-        place.y + o * out.y,
-        place.z + o * out.z,
-        spot(across(t), down(v)),
-      );
-    });
-  });
-  const end = BOW.getPointAt(1).add(BOW.getTangentAt(1).multiplyScalar(0.12));
-  const tip = mesh.point(end.x, end.y, end.z, spot(across(1), down(0.5)));
-  rings.forEach((ring, k) => {
-    ring.forEach((here, i) => {
-      const next = ring[(i + 1) % SIDES] ?? 0;
-      const [above, beside] = [rings[k + 1]?.[i], rings[k + 1]?.[(i + 1) % SIDES]];
-      if (above === undefined || beside === undefined) mesh.face(here, tip, next);
-      else {
-        mesh.face(here, above, beside);
-        mesh.face(here, beside, next);
-      }
-    });
-  });
-  return mesh.finish();
-}
-
-function between(all: readonly (readonly [at: number, value: number])[], t: number): number {
-  const next = all.findIndex(([at]) => at >= t);
-  const [to, value] = all[next] ?? [1, 0];
-  const [from, before] = all[next - 1] ?? [to - 1, value];
-  return before + ((value - before) * (t - from)) / (to - from);
-}
+export const bow = (like: number) => bone(BOW, THICK, BOW_PARTS, like);
 
 /** Half a ball of slime, one metre wide. */
 export function bubble(): THREE.BufferGeometry {
