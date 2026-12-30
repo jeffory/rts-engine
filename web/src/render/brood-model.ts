@@ -14,6 +14,7 @@ import {
   LAYOUTS,
   type Layout,
   type Piece,
+  rubble,
   shapeFor,
   vary,
 } from "./brood-parts.ts";
@@ -36,9 +37,14 @@ const PAINTED: Partial<Record<Piece["shape"], readonly [number, number]>> = {
   rib: [8, 9.8],
   open_pod: [2.36, 2.52],
   bow: [4.75, 4.95],
+  tusk: [4.05, 4.25],
 };
 /** How rough the edge is where it breaks, and how deep one looks into it, if not as in a rib. */
 const THIN = { jagged: 0.22, hollow: 0.35 };
+/** Earth from below is lighter than that of the mound, and not as red. */
+const DRY = 1.25;
+/** A rib that stands in the dark is as light as it gets from this height on. */
+const LIT_FROM_M = 2.6;
 /** The bed came out too dark. The teeth around it are of bone. */
 const BED = { light: 1.35, teeth: 2.1, from: 1.9, to: 2.02 };
 
@@ -96,6 +102,8 @@ export class BroodModel implements MovingModel {
   readonly #layout: Layout;
   /** The first of the bubbles, which come after everything else. */
   readonly #slime: number;
+  /** What fills the pit in the end, if there is one that has to be filled. */
+  readonly #rubble: number | undefined;
 
   constructor(kind: BroodKind, shapeOf: Shapes) {
     const layout = LAYOUTS[kind];
@@ -103,10 +111,23 @@ export class BroodModel implements MovingModel {
     const mesh = new Joined();
     const base = shapeFor(layout.base, 0, shapeOf);
     const sunk = new THREE.Matrix4().makeTranslation(0, -layout.sunk, 0);
-    mesh.add(BASES[layout.base](base), sunk, 0, { paint: () => 0, light: LIGHTS[layout.base] });
+    const cool = layout.base === "burrow" ? 1 : 0;
+    mesh.add(BASES[layout.base](base), sunk, 0, {
+      paint: () => 0,
+      light: LIGHTS[layout.base],
+      cool,
+    });
     let top = new Relief(mesh.points);
     let low: Relief | undefined;
     let bones = 1;
+    if (layout.base === "burrow") {
+      // What broke off lies on what is left of the earth then.
+      const rest = new Joined();
+      const flat = new THREE.Matrix4().makeScale(1, 1 - SQUASHED.burrow, 1);
+      for (const shape of [base, rubble().applyMatrix4(flat.clone().invert())])
+        rest.add(shape, flat, 0, { paint: () => 0, light: () => 1 });
+      low = new Relief(rest.points);
+    }
     this.parts = layout.pieces.map((piece, i) => {
       const heap = piece.shape === "heap";
       const before = heap ? mesh.points.length : 0;
@@ -131,6 +152,10 @@ export class BroodModel implements MovingModel {
       place.setPosition(x, layout.slime ?? 0, z);
       mesh.add(bubble(), place, bones++, { paint: () => 0, light: () => 1.25 });
     }
+    if (layout.base === "burrow") {
+      this.#rubble = bones;
+      mesh.add(rubble(), new THREE.Matrix4(), bones++, { paint: () => 0, light: () => DRY, cool });
+    }
     this.bones = bones;
     this.places = bones + Math.ceil(bones / NUMBERS_PER_BONE);
     this.geometry = mesh.finish();
@@ -149,7 +174,7 @@ export class BroodModel implements MovingModel {
     top: Relief,
     low?: Relief,
   ): Part & { starts: number } {
-    const { around, out, turn, leans, size, tall, breaks, side } = copy;
+    const { around, out, turn, leans, size, tall, breaks, side, lit } = copy;
     const angle = THREE.MathUtils.degToRad(around);
     const outwards = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
     const root = outwards.clone().multiplyScalar(out).setY(this.#layout.foot);
@@ -166,7 +191,7 @@ export class BroodModel implements MovingModel {
     const tip = copy.shape === "pod" ? undefined : PAINTED[copy.shape];
     const look: Look = {
       paint: (y) => (tip ? step(tip[0], tip[1], y) : 0),
-      light: () => 1,
+      light: (_x, y) => (lit ? lit[0] + (lit[1] - lit[0]) * step(0, LIT_FROM_M, y) : 1),
       cool: breaks === undefined ? 1 : 0,
     };
     const up = UP.clone().applyQuaternion(turned);
@@ -195,7 +220,7 @@ export class BroodModel implements MovingModel {
       return { ...part, bones: [bone], pivot: root, falls, drop: new THREE.Vector3(0, 0.14, 0) };
     }
     const pivot = root.clone().addScaledVector(up, breaks * size * tall);
-    const [stump, piece] = broken(shape, breaks, copy.shape === "bow" ? THIN : undefined);
+    const [stump, piece] = broken(shape, breaks, copy.shape === "rib" ? undefined : THIN);
     mesh.add(stump, place, bone, look);
     const points = mesh.add(piece, place, bone + 1, look);
     const lies = top.rest(points, pivot, up, way);
@@ -209,14 +234,14 @@ export class BroodModel implements MovingModel {
     { seconds }: Pick<Work, "seconds">,
     at = 0,
   ): void {
-    const { spreads, deep, lasts, settles, base } = this.#layout;
+    const { spreads, deep, low = 0.35, lasts, settles, base } = this.#layout;
     const light = (bone: number, much: number) => {
       out[at + this.bones * NUMBERS_PER_BONE + bone] = much;
     };
     const wide = spread(grown / spreads);
-    scale.set(0.15 + 0.85 * wide, 0.35 + 0.65 * wide, 0.15 + 0.85 * wide);
+    scale.set(0.15 + 0.85 * wide, low + (1 - low) * wide, 0.15 + 0.85 * wide);
     // A mound falls in, and the rubble fills its pit. Of a bed one still sees the teeth.
-    if (base === "mound") scale.y *= 1 - 0.45 * ruined;
+    scale.y *= 1 - SQUASHED[base] * ruined;
     move.set(0, (wide - 1) * deep + RUINED[base] * ruined, 0);
     write(out, at, matrix.compose(move, turn.identity(), scale));
     bedded.copy(matrix);
@@ -280,6 +305,11 @@ export class BroodModel implements MovingModel {
       write(out, at + stays * NUMBERS_PER_BONE, after);
       light(stays, 1 - 0.45 * ruined);
     });
+    if (this.#rubble !== undefined) {
+      move.set(0, BELOW_M * (1 - ruined), 0);
+      write(out, at + this.#rubble * NUMBERS_PER_BONE, matrix.makeTranslation(move));
+      light(this.#rubble, 1 - 0.45 * ruined);
+    }
     this.#layout.bubbles?.forEach(({ x, z, every }, i) => {
       const bone = this.#slime + i;
       const size = blown((seconds / every + 0.37 * i) % 1) * step(0.5, 0.8, grown) * (1 - ruined);
@@ -415,17 +445,23 @@ const filled = (bed: THREE.BufferGeometry) =>
 /** The pit ends above the ground. Nobody sees that, as it is black by then. */
 const dug = (mound: THREE.BufferGeometry) =>
   changed(mound, (x, y, z) => (Math.hypot(x, z) < PIT.within ? Math.max(y, PIT.black) : y));
-const RUINED: Readonly<Record<Layout["base"], number>> = { mound: -0.75, bed: 0.35, basin: 0 };
-const BASES: Readonly<
-  Record<Layout["base"], (shape: THREE.BufferGeometry) => THREE.BufferGeometry>
-> = { mound: dug, bed: filled, basin: (shape) => shape };
+type Bases<T> = Readonly<Record<Layout["base"], T>>;
+const RUINED: Bases<number> = { mound: -0.75, bed: 0.35, basin: 0, burrow: 0 };
+/** How much lower it is when it has fallen in, as a share. */
+const SQUASHED: Bases<number> = { mound: 0.45, bed: 0, basin: 0, burrow: 0.5 };
+/** Rubble that is not there yet is so far in the ground. */
+const BELOW_M = -1.7;
+const BASES: Bases<(shape: THREE.BufferGeometry) => THREE.BufferGeometry> = {
+  ...{ mound: dug, bed: filled, basin: (shape) => shape, burrow: (shape) => shape },
+};
 
 /** How light each point of them is. */
-const LIGHTS: Readonly<Record<Layout["base"], Look["light"]>> = {
+const LIGHTS: Bases<Look["light"]> = {
   mound: (x, y, z) => (Math.hypot(x, z) < PIT.within ? step(PIT.black, PIT.light, y) : 1),
   bed: (x, y, z) => {
     const teeth = Math.hypot(x, z) > 3.9 ? step(BED.from, BED.to, y) : 0;
     return BED.light + (BED.teeth - BED.light) * teeth;
   },
   basin: () => 1,
+  burrow: () => DRY,
 };

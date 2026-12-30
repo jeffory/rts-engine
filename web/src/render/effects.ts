@@ -474,6 +474,33 @@ export class Effects {
     }
   }
 
+  /** Earth leaves a shovel, or the ground where one goes in. */
+  scoop(thrown: readonly { at: THREE.Vector3; way: THREE.Vector3 }[]): void {
+    for (const { at, way } of thrown) {
+      const fast = way.length();
+      for (let i = 0; i < 6 + 6 * fast; i++) {
+        const share = 0.55 + 0.6 * Math.random();
+        const by = 0.22 * fast;
+        const clod = i % 4 !== 3;
+        this.#particles.add({
+          at: [at.x + around(0.35), at.y + 0.1 + around(0.1), at.z + around(0.35)],
+          speed: [
+            way.x * share + around(by),
+            way.y * share + around(by),
+            way.z * share + around(by),
+          ],
+          seconds: clod ? 0.7 + 0.5 * Math.random() : 1.2 + 0.8 * Math.random(),
+          colour: clod ? DIRT : DUST,
+          opacity: clod ? 1 : 0.5,
+          size: clod ? 0.13 + 0.3 * Math.random() ** 2 : 0.7,
+          grows: clod ? 0 : 1.1,
+          gravity: clod ? 9.5 : 1.5,
+          drag: clod ? 0 : 1.6,
+        });
+      }
+    }
+  }
+
   /** The ground shakes as far as that blow reaches: dust runs out, and what lies there jumps. */
   #quake({ x, z }: THREE.Vector3, wide: number): void {
     this.tremors.add(x, z, IMPACT_SECONDS);

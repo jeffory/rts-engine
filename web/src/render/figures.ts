@@ -100,6 +100,11 @@ export interface Around {
   high: number;
 }
 
+/** Earth that somebody throws: from where, and how fast that goes, in metres per second. */
+export interface Scoop extends Around {
+  way: Around;
+}
+
 /** Where somebody hits the ground who was high over it, and how many seconds after death. */
 export interface Crash {
   after: number;
@@ -120,6 +125,8 @@ export interface Actor<P> {
   readonly landing?: readonly Around[];
   /** Where feet came down since the last frame that are heavy enough to raise dust. */
   readonly treads?: readonly Around[];
+  /** What earth it has thrown since the last frame, for those who dig with their arms. */
+  readonly scoops?: readonly Scoop[];
   /** Where what it has just thrown leaves it, for those whose gun is an arm or a tail. */
   readonly throws?: Around;
   /** For those who fall out of the air. Known once it has died. */

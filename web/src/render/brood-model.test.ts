@@ -9,12 +9,18 @@ import { bent, loadShapes } from "./testing.ts";
 
 /** What may stand out over the ground that it blocks, in metres. */
 const EAVES = 0.6;
-const MOST_TRIANGLES: Record<BroodKind, number> = { hive: 6000, nest: 3000, larder: 5000 };
+const MOST_TRIANGLES: Record<BroodKind, number> = {
+  hive: 6000,
+  nest: 3000,
+  larder: 5000,
+  tunnel_mouth: 3500,
+};
 /** What is left of each of them, and how high something that broke off may lie, in metres. */
 const LEFT: Record<BroodKind, [number, number]> = {
   hive: [3.4, 5],
   nest: [1.9, 1.9],
   larder: [2.4, 3.4],
+  tunnel_mouth: [2.4, 3.6],
 };
 const names = Object.keys(MOST_TRIANGLES) as BroodKind[];
 
@@ -141,6 +147,90 @@ describe.each(names)("the %s", (name) => {
     const share = painted.filter((much) => much > 0.5).length / tint.count;
     expect(share).toBeGreaterThan(0.02);
     expect(share).toBeLessThan(0.3);
+  });
+});
+
+describe("the way into a tunnel mouth", () => {
+  const model = () => modelOf("tunnel_mouth");
+  const shut = () => {
+    const stage = { ...whole(20), ruined: 1 };
+    stage.down.fill(1);
+    return stage;
+  };
+  /** The highest point of its earth over some place, and how light it is there. */
+  function earthAt(stage: Stage, x: number, z: number): { y: number; light: number } {
+    const bones = new Float32Array(model().places * NUMBERS_PER_BONE);
+    model().pose(bones, stage, { seconds: 0 });
+    const all = bent(model().geometry, bones);
+    const [faces, tint] = [
+      model().geometry.getIndex()?.array ?? [],
+      model().geometry.getAttribute("tint"),
+    ];
+    const ribs = new Set(model().parts.flatMap((part) => part.bones));
+    let best = { y: -99, light: 1 };
+    for (let t = 0; t < faces.length; t += 3) {
+      const three = [0, 1, 2].map((k) => faces[t + k] ?? 0);
+      const [a, b, c] = three.map((i) => all[i]);
+      if (!a || !b || !c || ribs.has(a.bone)) continue;
+      const area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+      if (Math.abs(area) < 1e-9) continue;
+      const v = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area;
+      const w = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+      if (v < 0 || w < 0 || v + w > 1) continue;
+      const y = a.y + v * (b.y - a.y) + w * (c.y - a.y);
+      if (y <= best.y) continue;
+      const [la = 0, lb = 0, lc = 0] = three.map((i) => tint.getY(i));
+      const much = bones[model().bones * NUMBERS_PER_BONE + a.bone] ?? 0;
+      best = { y, light: much * (la + v * (lb - la) + w * (lc - la)) };
+    }
+    return best;
+  }
+
+  test("is open to the front, and black further in", () => {
+    for (const x of [-1, 0, 1]) {
+      for (const z of [-2.6, -2.2, -1.6, -1, -0.5]) {
+        expect(earthAt(whole(20), x, z).y, `${x} ${z}`).toBeLessThan(0.3);
+      }
+      expect(earthAt(whole(20), x, -2.4).light).toBeGreaterThan(0.6);
+      expect(earthAt(whole(20), x, -0.6).light).toBeLessThan(0.06);
+    }
+  });
+
+  test("goes below a roof of earth that one can walk under", () => {
+    const roof = earthAt(whole(20), 0, 1.4);
+    expect(roof.y).toBeGreaterThan(2);
+    expect(roof.y).toBeLessThan(3.4);
+    expect(roof.light).toBeGreaterThan(0.6);
+  });
+
+  test("has ribs over it that are highest in front, and meet over the middle", () => {
+    const all = points(model(), whole(20));
+    const ribs = model().parts.map(({ bones }) => {
+      const own = all.filter(({ bone }) => bones.includes(bone));
+      return {
+        high: top(own),
+        z: own[0]?.z ?? 0,
+        in: Math.min(...own.map(({ x }) => Math.abs(x))),
+      };
+    });
+    expect(ribs.length).toBeGreaterThanOrEqual(10);
+    const highest = ribs.toSorted((a, b) => a.z - b.z).map(({ high }) => high);
+    expect(highest[0]).toBeGreaterThan(4.2);
+    expect(Math.max(...highest)).toBeLessThan(4.8);
+    expect(highest.at(-1)).toBeLessThan(0.7 * (highest[0] ?? 0));
+    for (const rib of ribs) expect(rib.in).toBeLessThan(0.5);
+  });
+
+  test("is filled with earth once it is destroyed", () => {
+    for (const [x, z] of [
+      [0, -0.6],
+      [0.8, 0],
+      [-0.8, 0.4],
+    ] as const) {
+      const { y, light } = earthAt(shut(), x, z);
+      expect(y).toBeGreaterThan(0.4);
+      expect(light).toBeGreaterThan(0.3);
+    }
   });
 });
 

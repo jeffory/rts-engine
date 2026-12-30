@@ -354,6 +354,7 @@ export class View {
     this.effects.advance(frame, this.structures.damaged, elapsed, this.#lens);
     this.effects.show(events);
     this.effects.tread(this.units.trodden);
+    this.effects.scoop(this.units.scooped);
     this.weakHits.update(frame, events, elapsed);
     this.alarms.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);

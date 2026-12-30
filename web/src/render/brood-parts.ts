@@ -3,12 +3,13 @@
 import type * as THREE from "three";
 import { hash } from "../terrain/noise.ts";
 import { basin, bow, bubble, filling } from "./larder-shapes.ts";
+import { burrow, rubble, tusk } from "./mouth-shapes.ts";
 import type { Shapes } from "./moving-model.ts";
 
-export type BroodKind = "hive" | "nest" | "larder";
+export type BroodKind = "hive" | "nest" | "larder" | "tunnel_mouth";
 
-/** What a file has or `larder-shapes.ts` makes. `like` tells copies apart. */
-type Shape = "rib" | "pod" | "open_pod" | "heap" | "bow";
+/** What a file has or is made in code. `like` tells copies apart. */
+type Shape = "rib" | "pod" | "open_pod" | "heap" | "bow" | "tusk";
 
 /** One copy of a part in a building. */
 export interface Piece {
@@ -39,6 +40,8 @@ export interface Piece {
   opens?: number;
   /** How far on it is then, compared to the others: so that a wave goes around. */
   beat: number;
+  /** How light it is at its foot and from its middle up, where it stands in the dark. */
+  lit?: readonly [foot: number, rest: number];
 }
 
 /** Slime that swells up and bursts, again and again. */
@@ -51,7 +54,7 @@ export interface Bubble {
 }
 
 export interface Layout {
-  base: "mound" | "bed" | "basin";
+  base: "mound" | "bed" | "basin" | "burrow";
   /** How far the base is below its place in the file, in metres. */
   sunk: number;
   /** Where the feet of the pieces are. */
@@ -63,6 +66,8 @@ export interface Layout {
   /** When it is all there, while it grows from 0 to 1, and how deep it begins. */
   spreads: number;
   deep: number;
+  /** How high it is at first, compared to the end. */
+  low?: number;
   pieces: readonly Piece[];
   /** The place of each of them in the order in which they come. */
   order: (piece: number) => number;
@@ -139,6 +144,43 @@ const scrap: Piece = {
   ...{ breath: 0.006, beat: 0 },
 };
 
+/** Pairs of ribs from the front to the back: where they are, and how large. */
+const PAIRS: readonly (readonly [z: number, size: number, foot: number, rest: number])[] = [
+  [-2.3, 1, 1, 1],
+  [-1.55, 0.91, 0.6, 1],
+  [-0.85, 0.82, 0.2, 1],
+  [-0.2, 0.74, 0.08, 0.75],
+  // Below the edge of the roof.
+  [0.4, 0.64, 0.02, 0.34],
+];
+/** How far the first ones fall towards the middle, or away from it, in degrees. */
+const FALLS_IN = [38, -14, 25];
+/** From the middle to the foot of the largest. */
+const BESIDE_M = 2.32;
+const vault = PAIRS.flatMap(([z, size, foot, rest], pair) =>
+  ([-1, 1] as const).map((side, k): Piece => {
+    const i = 2 * pair + k;
+    const x = side * size * BESIDE_M;
+    const around = (Math.atan2(x, z) * 180) / Math.PI;
+    return {
+      ...{ shape: "tusk", around, out: Math.hypot(x, z) },
+      // It stands across the way in, and does not face the middle.
+      turn: 90 * side - around + 7 * vary(i, 41),
+      leans: 2.5 * vary(i, 42),
+      size: size * (1 + 0.03 * vary(i, 43)),
+      tall: 1 + 0.03 * vary(i, 44),
+      mirrored: false,
+      breaks: 2.1 + 0.6 * vary(i, 45),
+      // The first ones fall into the way, and those behind them onto the heap. Those next to the
+      // roof can only fall forwards.
+      side: (z < -1 ? -side : side) as 1 | -1,
+      inwards:
+        (z < -1 ? 1 : -1) * (Math.abs(around) - 90) + (FALLS_IN[pair] ?? 0) + 9 * vary(i, 46),
+      ...{ breath: 0, beat: 0, lit: [foot, rest] },
+    };
+  }),
+);
+
 export const LAYOUTS: Readonly<Record<BroodKind, Layout>> = {
   hive: {
     ...{ base: "mound", sunk: 1.9, foot: -0.15, rim: 7.5, heap: 0.35 },
@@ -164,6 +206,12 @@ export const LAYOUTS: Readonly<Record<BroodKind, Layout>> = {
       { x: 1.1, z: -2.0, wide: 0.55, every: 4.7 },
     ],
   },
+  tunnel_mouth: {
+    ...{ base: "burrow", sunk: 0, foot: 0.1, rim: 3.3, heap: 0.12 },
+    ...{ spreads: 0.25, deep: 0, low: 0, pieces: vault, lasts: 0.3, settles: 0 },
+    // The largest come last, and never both of a pair at once.
+    order: (i) => Math.max(0, vault.length - 1 - i),
+  },
 };
 
 /** Where to find a shape that a building consists of. */
@@ -174,8 +222,10 @@ export function shapeFor(
 ): THREE.BufferGeometry {
   if (name === "basin") return basin();
   if (name === "bow") return bow(like);
+  if (name === "burrow") return burrow();
+  if (name === "tusk") return tusk(like);
   const shape = file(name);
   if (!shape) throw new Error(`there is no ${name}`);
   return shape;
 }
-export { bubble, filling };
+export { bubble, filling, rubble };

@@ -21,9 +21,10 @@ import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
+import { DelverFigures } from "./delver/figures.ts";
 import { DroneFigures } from "./drone/figures.ts";
 import { emerging } from "./emerging.ts";
-import type { Actor, Around, Figures, Ledge, Situation, Standing } from "./figures.ts";
+import type { Actor, Around, Figures, Ledge, Scoop, Situation, Standing } from "./figures.ts";
 import { FiringSteps } from "./firing-steps.ts";
 import { GunDroneFigures } from "./gun-drone/figures.ts";
 import { SHOOTS_M } from "./gun-drone/gun-drone.ts";
@@ -71,6 +72,7 @@ const JOINTED = {
   creature: CreatureFigures,
   breaker: BreakerFigures,
   carrier: CarrierFigures,
+  delver: DelverFigures,
   slinger: SlingerFigures,
   vehicle: VehicleFigures,
   drone: DroneFigures,
@@ -83,6 +85,7 @@ const SINKS_M = {
   creature: 0.6,
   breaker: 2.8,
   carrier: 2.6,
+  delver: 1.6,
   slinger: 1.6,
   vehicle: 2.6,
   drone: 1.3,
@@ -97,6 +100,7 @@ const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone"]);
 const FALLS_STRAIGHT = new Set<Body>([
   "breaker",
   "carrier",
+  "delver",
   "slinger",
   "vehicle",
   "drone",
@@ -157,14 +161,13 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1,
   },
-  // Until it has a model of its own.
   delver: {
-    model: "brood_carrier",
-    body: "carrier",
+    model: "delver",
+    body: "delver",
     footing: 0,
     paintFrom: 9,
     paintWidth: 0,
-    brightness: 0.8,
+    brightness: 1,
   },
   breaker: {
     model: "breaker",
@@ -436,6 +439,21 @@ function around(
   });
 }
 
+function flung(
+  at: { x: number; z: number; heading: number },
+  scoops: readonly Scoop[],
+  ground: TerrainField,
+): { at: THREE.Vector3; way: THREE.Vector3 }[] {
+  const [sin, cos] = [Math.sin(at.heading), Math.cos(at.heading)];
+  return around(at, scoops, ground).flatMap((from, i) => {
+    const way = scoops[i]?.way;
+    if (!way) return [];
+    const { right, ahead, high } = way;
+    const to = new THREE.Vector3(right * cos + ahead * sin, high, right * sin - ahead * cos);
+    return [{ at: from, way: to }];
+  });
+}
+
 const lying = ({ climb, bank, y }: Rest, ground: number) => ({ climb, bank, over: y - ground });
 
 /** Where those are drawn who are inside structures or at their doors. */
@@ -448,6 +466,8 @@ export class UnitView {
   emergesAt: ((x: number, z: number, tall: number) => boolean) | undefined;
   /** Where heavy feet have come down in this frame, or somebody out of the air. */
   readonly trodden: THREE.Vector3[] = [];
+  /** Where earth has just been thrown, and how fast it goes. */
+  readonly scooped: { at: THREE.Vector3; way: THREE.Vector3 }[] = [];
   /** What can be struck, besides people and vehicles. */
   walls: () => readonly Walls[] = () => [];
   /** Where buildings have just begun that somebody turned into. */
@@ -623,7 +643,7 @@ export class UnitView {
     this.#places.start();
     this.#findVehicles(frame);
     this.#steps.start();
-    this.trodden.length = this.#flying.length = 0;
+    this.trodden.length = this.scooped.length = this.#flying.length = 0;
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
@@ -711,6 +731,7 @@ export class UnitView {
         walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
         walker.last = { standing: at, colour };
         if (actor.treads?.length) this.trodden.push(...around(at, actor.treads, ground));
+        if (actor.scoops?.length) this.scooped.push(...flung(at, actor.scoops, ground));
         continue;
       }
       place(this.#matrix, ground, look, heading, x, above - SETTLED_M, z);

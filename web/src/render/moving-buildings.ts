@@ -57,6 +57,11 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
     make: (shapeOf) => new BroodModel("larder", shapeOf),
     ...{ most: 48, reach_m: 14, turned: true },
   },
+  tunnel_mouth: {
+    ...BROOD,
+    make: (shapeOf) => new BroodModel("tunnel_mouth", shapeOf),
+    ...{ most: 64, reach_m: 14 },
+  },
   headquarters: {
     ...GUILD,
     make: (shapeOf) => new GuildModel("headquarters", shapeOf),
