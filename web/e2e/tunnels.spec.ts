@@ -96,6 +96,10 @@ test("a delver opens a second mouth from below, and a pack goes through", async 
     seen = (await page.locator("#selection").textContent()) ?? "";
   }
   expect(seen).toContain("In a tunnel");
+  // Whoever clicks there once more means the same.
+  await page.mouse.move(place.x + 3, place.y);
+  await expect(page.locator("#sign")).toHaveText("Through the tunnel to here");
+  await click(page, out.x, out.z, "right");
   await step(page, 9);
   const [there = 0, all = 0] = await near(page, pack, out.x, out.z, 24);
   expect(all).toBeGreaterThan(4);

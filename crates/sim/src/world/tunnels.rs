@@ -104,9 +104,44 @@ impl World {
         def.can_build && def.digs_tunnels.0 == self.tunnel(kind).is_some()
     }
 
+    /// The mouth that a unit is at, but for one, if it is told something now or
+    /// after its orders. Whoever is below is at none. Nothing if that is all of them.
+    fn mouth_near(
+        &self,
+        unit: usize,
+        after: bool,
+        but: Option<StructureId>,
+    ) -> Option<StructureId> {
+        let from = if after || !self.has_people_below(unit) {
+            self.position(unit, after)
+        } else {
+            let members = self.units[unit].members.iter();
+            let mut members = members.map(|&m| &self.entities[self.index_of(m)]);
+            members.find(|e| !e.is_below())?.pos
+        };
+        let mouth = self.nearest_mouth(self.units[unit].owner, from, but);
+        mouth.map(|s| s.id)
+    }
+
+    fn has_people_below(&self, unit: usize) -> bool {
+        let mut members = self.units[unit].members.iter();
+        members.any(|&m| self.entities[self.index_of(m)].is_below())
+    }
+
+    /// Lets those of a unit who are below go to this mouth from where they are.
+    fn turn_below(&mut self, unit: usize, exit: StructureId) {
+        for m in 0..self.units[unit].members.len() {
+            let e = self.index_of(self.units[unit].members[m]);
+            let me = &self.entities[e];
+            if me.is_below() && me.berth.is_some_and(|b| b.structure != exit) {
+                self.send_below(e, exit, |tunnel| tunnel.passes);
+            }
+        }
+    }
+
     /// Sends units through the tunnels, to the mouth that was named. If most of
     /// them are at that one already, they go in there and come out at the newest
-    /// of the others.
+    /// of the others. Those who are below turn to where they are to come out.
     pub(super) fn order_through(
         &mut self,
         units: &[usize],
@@ -119,10 +154,8 @@ impl World {
             return false;
         };
         let player = self.units[first].owner;
-        let entry_of = |w: &World, i: usize, but| {
-            let mouth = w.nearest_mouth(player, w.position(i, queue), but);
-            mouth.map(|s| s.id)
-        };
+        let later = |w: &World, i: usize| queue && !w.units[i].orders.is_empty();
+        let entry_of = |w: &World, i: usize, but| w.mouth_near(i, later(w, i), but);
         let is_there = |&&i: &&usize| entry_of(self, i, None) == Some(named);
         let there = units.iter().filter(is_there).count();
         let exit = if there * 2 > units.len() {
@@ -136,10 +169,15 @@ impl World {
         };
         let (id, to) = (exit.id, self.gathers_before(exit, units.len()));
         let offsets = self.formation(&units, to, None, |i| self.position(i, queue));
-        // Those who are there already only join the others.
+        for &i in &units {
+            if !later(self, i) {
+                self.turn_below(i, id);
+            }
+        }
+        // Those who are there already, or below, only join the others.
         let (walk, pass): (Vec<usize>, Vec<usize>) = units
             .iter()
-            .partition(|&&i| entry_of(self, i, None) == Some(id));
+            .partition(|&&i| entry_of(self, i, None).is_none_or(|entry| entry == id));
         let entries: Vec<Option<StructureId>> = (0..self.units.len())
             .map(|i| {
                 pass.contains(&i)
@@ -312,6 +350,10 @@ impl World {
         let at = mouth.and_then(|id| self.structures.iter().position(|s| s.id == id));
         let Some(at) = at else { return };
         let (door, _) = self.doorstep(&self.structures[at]);
+        if passes {
+            // Some may still be on their way to another one.
+            self.turn_below(unit, exit);
+        }
         let its_turn = !passes || self.has_its_turn(unit, door);
         let mut left = 0;
         for m in 0..self.units[unit].members.len() {
@@ -737,6 +779,137 @@ mod tests {
         go(&mut w, 0, pack, [11_000, 7_000], false);
         until(&mut w, 600, |w| w.unit_is_idle(pack));
         assert!(all_near(&w, pack, [11_000, 7_000], 6));
+    }
+
+    /// Two mouths far from each other, and packs at the first that are sent to the
+    /// second, until so many of the last pack are below.
+    fn on_their_way(packs: usize, gone: usize) -> (World, [StructureId; 2], Vec<UnitId>) {
+        let mut w = ground();
+        let near = hole(&mut w, [2_000, 10_000]);
+        let far = hole(&mut w, [11_000, 3_000]);
+        let at = [
+            [2_000, 9_000],
+            [3_500, 9_000],
+            [2_000, 7_800],
+            [3_500, 7_800],
+        ];
+        let packs: Vec<UnitId> = at[..packs]
+            .iter()
+            .map(|&at| spawn(&mut w, 0, "beasts", at))
+            .collect();
+        assert!(enter_all(&mut w, &packs, far, false));
+        until(&mut w, 500, |w| {
+            packs.iter().all(|&pack| below(w, pack) >= gone)
+        });
+        (w, [near, far], packs)
+    }
+
+    fn all_arrive(w: &mut World, packs: &[UnitId], at: [i32; 2]) {
+        until(w, 900, |w| packs.iter().all(|&pack| w.unit_is_idle(pack)));
+        for &pack in packs {
+            assert!(all_near(w, pack, at, 22), "{pack:?}");
+        }
+    }
+
+    #[test]
+    fn a_second_click_on_the_same_mouth_changes_nothing() {
+        for (count, gone) in [(1, 6), (1, 3), (4, 1)] {
+            let (mut w, [_, far], packs) = on_their_way(count, gone);
+            assert!(enter_all(&mut w, &packs, far, false));
+            all_arrive(&mut w, &packs, [11_000, 1_800]);
+        }
+    }
+
+    #[test]
+    fn a_second_click_on_the_mouth_where_they_go_in_changes_nothing() {
+        let (mut w, [near, _], packs) = on_their_way(1, 3);
+        assert!(enter_all(&mut w, &packs, near, false));
+        all_arrive(&mut w, &packs, [11_000, 1_800]);
+    }
+
+    #[test]
+    fn those_below_can_be_called_back() {
+        let (mut w, [near, _], packs) = on_their_way(1, 6);
+        run(&mut w, 40);
+        assert!(enter_all(&mut w, &packs, near, false));
+        let took = until(&mut w, 200, |w| below(w, packs[0]) < 6);
+        assert!(took < 100, "they turn round at once: {took}");
+        all_arrive(&mut w, &packs, [2_000, 8_800]);
+    }
+
+    #[test]
+    fn those_below_can_be_sent_to_a_third_mouth_where_no_way_leads() {
+        for queue in [false, true] {
+            let mut w = ground();
+            for x in 0..128 {
+                w.terrain.build_wall(x, 64, 500);
+            }
+            hole(&mut w, [2_000, 10_000]);
+            let second = hole(&mut w, [11_000, 10_000]);
+            let third = hole(&mut w, [6_000, 3_000]);
+            let pack = spawn(&mut w, 0, "beasts", [2_000, 9_000]);
+            assert!(enter(&mut w, 0, pack, second));
+            until(&mut w, 300, |w| below(w, pack) == 6);
+            assert!(enter_all(&mut w, &[pack], third, queue));
+            all_arrive(&mut w, &[pack], [6_000, 1_800]);
+        }
+    }
+
+    #[test]
+    fn those_below_are_at_no_point_above_them() {
+        let data = matches::with_tunnels(&matches::data_with(""));
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = matches::scenario().build(&data, 1).unwrap();
+        w.declare_truce();
+        hole(&mut w, [6_400, 6_400]);
+        let far = hole(&mut w, [12_000, 6_400]);
+        spawn(&mut w, 1, "squad", [9_800, 6_400]);
+        let pack = spawn(&mut w, 0, "beasts", [6_400, 5_500]);
+        assert!(enter(&mut w, 0, pack, far));
+        let (mut under, mut before) = (false, 0);
+        while below(&w, pack) > 0 || before == 0 {
+            w.step();
+            before = before.max(below(&w, pack));
+            let point = &w.skirmish().unwrap().points()[1];
+            under |= people(&w, pack)
+                .iter()
+                .any(|e| e.is_below() && (e.pos - point.at).length() < Fx::from_int(4));
+            assert!(!point.fought_over);
+            assert!(w.tick() < 500);
+        }
+        assert!(under);
+    }
+
+    #[test]
+    fn whoever_watches_a_mouth_does_not_learn_where_it_leads() {
+        let mut w = World::new(data(), Terrain::flat(128), 1);
+        w.declare_truce();
+        w.raise_fog();
+        hole(&mut w, [6_000, 10_000]);
+        let far = hole(&mut w, [6_000, 1_000]);
+        let pack = spawn(&mut w, 0, "beasts", [6_000, 9_000]);
+        spawn(&mut w, 1, "squad", [8_500, 9_500]);
+        assert!(enter(&mut w, 0, pack, far));
+        let mut seen = false;
+        while below(&w, pack) < 6 {
+            seen |= w.sees_unit(PlayerId(1), pack);
+            w.step();
+            for e in people(&w, pack).iter().filter(|e| e.is_below()) {
+                assert!(!w.is_seen(PlayerId(1), e));
+            }
+            assert!(w.tick() < 300);
+        }
+        assert!(seen);
+        for lost in w.lost(PlayerId(1)) {
+            assert!((lost.at - Vec2::from_cm([6_000, 9_800])).length() < Fx::from_int(4));
+        }
+    }
+
+    #[test]
+    fn a_mouth_does_not_say_how_many_are_coming() {
+        let (w, [_, far], _) = on_their_way(1, 6);
+        let mouth = w.structure(far).unwrap();
+        assert_eq!(crate::query::write_structure(&w, mouth)[10], 0);
     }
 
     #[test]

@@ -894,7 +894,8 @@ export class Player {
     const wall = this.#sim.info?.structures[under.structure?.kind ?? -1];
     const mouths = under.tunnel ? this.#mouths : [];
     const sent = units.map((unit): Sent => {
-      const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
+      const state = this.roster.units.get(unit);
+      const { x, z, kind } = state ?? { x: 0, z: 0, kind: -1 };
       const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
       const { repairs = false, used_up = false } = kinds[kind] ?? {};
       // Whoever turns into a building can only begin one.
@@ -903,7 +904,11 @@ export class Player {
       const mends = putsUp({ can_build, digs_tunnels }, wall);
       const builds = mends && (!used_up || begins);
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
-      const here = mouths.every((one) => Math.hypot(x - one.x, z - one.z) >= distance);
+      // Whoever is below is at none of them.
+      const { above = { x, z, people: 0 } } = state ?? {};
+      const away = (one: { x: number; z: number }) => Math.hypot(above.x - one.x, above.z - one.z);
+      const nearest = to ? away(to) : 0;
+      const here = above.people > 0 && mouths.every((one) => away(one) >= nearest);
       const razes = wall?.razed_by?.includes(kind) ?? false;
       const enters = can_garrison && room > 0;
       const unarmed = !isArmed(unit);
