@@ -1776,7 +1776,7 @@ In six runs each without a disturbance, by turns, the median frame went from 6.8
 
 *On some days it still had late frames, and then it was the graphics card.* The page worked for 7 ms on the slowest frames, and then waited 40 to 70 for the card. This card is inside the processor and shares its power. When the computer is warm it runs at 1,000 to 1,200 MHz instead of 1,800 and more, just when it has the most to do. A picture full of smoke took it 18 ms then, of 16.7, and 8.6 since the bank is worked out with a quarter of the points. Without smoke the same picture takes 5.3.
 
-*After hours of other work the processor slows down as well.* In the test with falling drones whole runs were slow, and in others of the same version nothing was. Nothing else was running then. At 90 to 100 degrees the cores of this laptop fell from 4,500 to 600 MHz for seconds, also the one that the page was on. So the timing tests also say the slowest clock of a busy core. If that is below 1,500, let the computer cool down and repeat them.
+*After hours of other work the processor slows down as well.* In the test with falling drones whole runs were slow, and in others of the same version nothing was. Nothing else was running then. At 90 to 100 degrees the cores of this laptop fell from 4,500 to 600 MHz for seconds, also the one that the page was on. So the timing tests also say how slow the busy cores were at worst. If that is below 1,500, let the computer cool down and repeat them.
 
 A test that allows more was not wanted, as it would have hidden all of this. To spread the throws over several frames was not needed: many throws are cheap, only the first one was not.
 
