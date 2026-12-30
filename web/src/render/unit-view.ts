@@ -32,6 +32,8 @@ import { boneOf as boneOfGunDrone } from "./gun-drone/rig.ts";
 import type { Indoors } from "./indoors.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { Ledges } from "./ledges.ts";
+import { Passages } from "./passages.ts";
+import type { Mouth } from "./passing.ts";
 import { place } from "./place.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
@@ -391,6 +393,11 @@ interface Walker {
   part: number;
   /** On its way up out of the ground, in metres per second. */
   emerges: number | undefined;
+  /** How deep it is in the pit of a tunnel. */
+  deep: number;
+  /** What it is, and how fast it goes, in metres per second. */
+  kind: number;
+  pace: number;
   seen: number;
 }
 
@@ -470,6 +477,9 @@ export class UnitView {
   readonly scooped: { at: THREE.Vector3; way: THREE.Vector3 }[] = [];
   /** What can be struck, besides people and vehicles. */
   walls: () => readonly Walls[] = () => [];
+  /** Where the tunnels begin and end. */
+  mouths: () => readonly Mouth[] = () => [];
+  readonly passages: Passages;
   /** Where buildings have just begun that somebody turned into. */
   sites: () => readonly Site[] = () => [];
   readonly object = new THREE.Group();
@@ -510,6 +520,7 @@ export class UnitView {
     player: number,
   ) {
     this.#player = player;
+    this.passages = new Passages(player);
     this.#ledges = ledges;
     this.#places = new TrenchPlaces(ledges);
     this.#kinds = kinds;
@@ -570,6 +581,7 @@ export class UnitView {
       if (event.type !== "death" && !found) continue;
       // They fall, and do not fade.
       this.#walkers.delete(event.entity);
+      this.passages.forget(event.entity);
       const laid = atPort(event.x, event.z) ? this.indoors?.within(event.x, event.z) : event;
       if (!laid) continue;
       const { owner, entity } = event;
@@ -617,6 +629,7 @@ export class UnitView {
     this.#fallen.length = 0;
     this.#settlers.length = 0;
     this.#walkers.clear();
+    this.passages.clear();
     this.#places.clear();
     this.#before = undefined;
     this.#first = this.#frame + 1;
@@ -643,25 +656,37 @@ export class UnitView {
     this.#places.start();
     this.#findVehicles(frame);
     this.#steps.start();
+    this.passages.begin(this.mouths());
     this.trodden.length = this.scooped.length = this.#flying.length = 0;
 
     for (let i = 0; i < frame.count; i++) {
       const packed = frame.packed[i] ?? 0;
       const [id, heading] = [frame.ids[i] ?? 0, frame.heading[i] ?? 0];
       const indoor = this.indoors ? this.indoors.place(frame, i) : !isInside(packed) && undefined;
+      const kind = this.#kinds()[ownKindIn(packed)];
       if (indoor === false) {
-        this.#walkers.delete(id);
+        if (kind?.uses_tunnels) this.passages.isBelow(id);
+        // Whoever goes into a tunnel far from its mouth fades like anybody else who is gone.
+        const last = this.#walkers.get(id);
+        if (!last || !kind?.uses_tunnels || this.#goesIn(last)) this.#walkers.delete(id);
         continue;
       }
       const owner = ownerIn(packed);
-      const [x, z] = [indoor?.x ?? frame.x[i] ?? 0, indoor?.z ?? frame.z[i] ?? 0];
+      const at = { x: indoor?.x ?? frame.x[i] ?? 0, z: indoor?.z ?? frame.z[i] ?? 0 };
       const state = frame.state[i] ?? 0;
       const aim = frame.aim[i] ?? heading;
       const look = this.#lookOf(ownKindIn(packed), weaponIn(state));
-      const over = ground.heightAt(x, z);
-      const aloft = isAloft(this.#kinds()[ownKindIn(packed)]);
-      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over);
       const known = this.#walkers.get(id);
+      const tall = this.#figures.get(look.model)?.tall ?? 0;
+      const from =
+        known || this.#frame === this.#first
+          ? undefined
+          : this.passages.comesUp(id, { ...at, heading, owner, kind, tall });
+      const climbs = this.passages.place(id, at.x, at.z, seconds);
+      const { x, z } = climbs ?? at;
+      const over = ground.heightAt(x, z);
+      const aloft = isAloft(kind);
+      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const stay =
         aloft || WRECKS.has(look.body)
@@ -679,20 +704,26 @@ export class UnitView {
               },
               seconds,
             );
-      const fresh = !known && this.#frame !== this.#first && owner === this.#player;
+      const fresh = !known && this.#frame !== this.#first && owner === this.#player && !from;
       const walker = this.#ease(id, x, stay?.y ?? height, z, seconds);
+      if (climbs || walker.deep > 0)
+        [walker.y, walker.deep] = [height - (climbs?.deep ?? 0), climbs?.deep ?? 0];
       const { actor, figures } = this.#cast(id, walker, look);
       if (aloft) this.#flying.push({ x, y: walker.y + FLIES_M, z });
-      if (fresh && figures && this.emergesAt?.(x, z, figures.tall)) {
-        const { deep, rate } = emerging(figures.tall);
+      if (from === "ground" || (fresh && figures && this.emergesAt?.(x, z, tall))) {
+        const { deep, rate } = emerging(tall);
         walker.emerges = rate;
         walker.y -= deep;
       }
       const drawn = stay?.between ? stay : { x, z };
       const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
       Object.assign(walker, { drawnX: drawn.x, drawnZ: drawn.z, heading, owner });
+      walker.kind = ownKindIn(packed);
+      if (seconds > 0) {
+        walker.pace += (Math.hypot(dx, dz) / seconds - walker.pace) * Math.min(1, 5 * seconds);
+      }
       const whole = owner === this.#player || this.#frame === this.#first;
-      walker.part = whole ? 1 : Math.min(1, walker.part + real / FADE_SECONDS);
+      walker.part = whole || climbs ? 1 : Math.min(1, walker.part + real / FADE_SECONDS);
       walker.last = undefined;
       if (actor) {
         const forwards = dx * Math.sin(heading) >= dz * Math.cos(heading);
@@ -705,7 +736,8 @@ export class UnitView {
           now.dugIn ||= !indoor.door;
         }
         now.went = went;
-        now.over = walker.y - over;
+        now.over = walker.y + walker.deep - over;
+        if (climbs) now.ground = this.passages.slope(id, x, z, now);
         if (walker.rest) now.lies = lying(walker.rest, over);
         const readies = READIES[look.model];
         if (readies) now.prey = this.#atHand.nearest(frame, i, readies);
@@ -739,11 +771,28 @@ export class UnitView {
     }
     this.#before = frame;
     this.#drawFallen(ground, seconds);
+    this.#drawPassing(ground, seconds);
     this.#drawLeaving(ground, real);
     this.#drawSettling(ground, seconds);
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
+  }
+
+  #goesIn(walker: Walker): boolean {
+    const { drawnX: x, drawnZ: z, kind } = walker;
+    return this.passages.goesIn({ ...walker, x, z, kind: this.#kinds()[kind] });
+  }
+
+  /** Those who go into a tunnel. */
+  #drawPassing(ground: TerrainField, seconds: number): void {
+    this.passages.advance(ground, seconds);
+    for (const { diver, figures, owner } of this.passages.divers) {
+      const at = diver.standing;
+      if (!this.#inView(at.x, ground.heightAt(at.x, at.z), at.z)) continue;
+      const colour = this.#colours[owner % this.#colours.length] ?? BURNT;
+      figures.show(at, diver.pose(), ground, colour);
+    }
   }
 
   /** Those who have turned into a building sit down where it grows. */
@@ -778,7 +827,8 @@ export class UnitView {
   #drawLeaving(ground: TerrainField, real: number): void {
     for (const [id, walker] of this.#walkers) {
       if (walker.seen === this.#frame) continue;
-      if (this.#settles(walker)) {
+      const goes = walker.owner !== this.#player && this.#goesIn(walker);
+      if (goes || this.#settles(walker)) {
         this.#walkers.delete(id);
         continue;
       }
@@ -822,6 +872,9 @@ export class UnitView {
   readonly whereDrawn: WhereDrawn = (entity) => {
     const place = this.#places.of(entity);
     const walker = this.#walkers.get(entity);
+    if (walker && this.passages.isClimbing(entity)) {
+      return { x: walker.drawnX, y: walker.y + walker.deep, z: walker.drawnZ };
+    }
     if (!place?.between || !walker) return undefined;
     return { x: place.x, y: walker.y, z: place.z };
   };
@@ -1042,6 +1095,7 @@ export class UnitView {
         last: undefined,
         part: 0,
         emerges: undefined,
+        ...{ deep: 0, kind: -1, pace: 0 },
         seen: 0,
       };
       this.#walkers.set(id, walker);

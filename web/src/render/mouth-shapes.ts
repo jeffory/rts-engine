@@ -155,9 +155,10 @@ function stone(mesh: Mesh, like: number): void {
   });
 }
 
-/** Each quarter of the rubble shows the picture once. */
+/** The rubble shows the picture once. Nothing in it is the same on both sides. */
 const lying = (x: number, z: number) =>
-  earth(Math.min(1, Math.abs(x) / 3.1), Math.min(1, Math.abs(z - MIDDLE_Z) / 3.1));
+  earth(0.5 + x / (2 * REACH_M), 0.5 + (z - MIDDLE_Z) / (2 * REACH_M));
+const REACH_M = 3.2;
 
 /** What the pit is full of once its roof has come down. */
 export function rubble(): THREE.BufferGeometry {

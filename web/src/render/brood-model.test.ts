@@ -221,6 +221,25 @@ describe("the way into a tunnel mouth", () => {
     for (const rib of ribs) expect(rib.in).toBeLessThan(0.5);
   });
 
+  test("has earth over it while it is opened from below, which breaks open then", () => {
+    const at = (grown: number, covered: number) =>
+      earthAt({ ...whole(20), grown, covered }, 0, 0.1);
+    for (const grown of [0.08, 0.15, 0.25]) {
+      expect(at(grown, 0).light).toBeLessThan(0.06);
+      const swollen = at(grown, 1);
+      expect(swollen.light).toBeGreaterThan(0.8);
+      expect(swollen.y).toBeGreaterThan(at(grown, 0).y + 1.2 * grown);
+    }
+    expect(at(0.45, 0.02).light).toBeLessThan(0.06);
+    expect(top(points(model(), { ...whole(20), grown: 0, covered: 1 }))).toBeLessThan(0.02);
+    // Nothing jumps as it falls in.
+    const model0 = points(model(), { ...whole(20), grown: 0.3, covered: 0.6 });
+    const model1 = points(model(), { ...whole(20), grown: 0.3, covered: 0.58 });
+    model0.forEach(({ y }, i) => {
+      expect(Math.abs(y - (model1[i]?.y ?? 0))).toBeLessThan(0.1);
+    });
+  });
+
   test("is filled with earth once it is destroyed", () => {
     for (const [x, z] of [
       [0, -0.6],

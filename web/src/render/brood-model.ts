@@ -154,7 +154,11 @@ export class BroodModel implements MovingModel {
     }
     if (layout.base === "burrow") {
       this.#rubble = bones;
-      mesh.add(rubble(), new THREE.Matrix4(), bones++, { paint: () => 0, light: () => DRY, cool });
+      mesh.add(rubble(), new THREE.Matrix4().makeTranslation(0, BELOW_M, 0), bones++, {
+        paint: () => 0,
+        light: () => DRY,
+        cool,
+      });
     }
     this.bones = bones;
     this.places = bones + Math.ceil(bones / NUMBERS_PER_BONE);
@@ -230,7 +234,7 @@ export class BroodModel implements MovingModel {
 
   pose(
     out: Float32Array,
-    { grown, ruined, sprout, down }: Stage,
+    { grown, ruined, sprout, down, covered = 0 }: Stage,
     { seconds }: Pick<Work, "seconds">,
     at = 0,
   ): void {
@@ -241,11 +245,14 @@ export class BroodModel implements MovingModel {
     const wide = spread(grown / spreads);
     scale.set(0.15 + 0.85 * wide, low + (1 - low) * wide, 0.15 + 0.85 * wide);
     // A mound falls in, and the rubble fills its pit. Of a bed one still sees the teeth.
-    scale.y *= 1 - SQUASHED[base] * ruined;
+    // Nor does it stand high around a pit that has not broken open yet.
+    scale.y *= 1 - SQUASHED[base] * Math.max(ruined, covered);
     move.set(0, (wide - 1) * deep + RUINED[base] * ruined, 0);
     write(out, at, matrix.compose(move, turn.identity(), scale));
     bedded.copy(matrix);
     light(0, 1 - 0.5 * ruined);
+    // What will stand in the dark comes up in daylight then.
+    const day = 1 + 1.3 * covered;
     this.parts.forEach((part, i) => {
       const { root, up, long, pivot, breath, beat } = part;
       const again = sprout[i] ?? 1;
@@ -297,17 +304,25 @@ export class BroodModel implements MovingModel {
         move.y += 0.22 * bounce + settles * ruined;
         about(after, pivot, turn, scale.set(1, 1, 1), move).multiply(matrix);
         write(out, at + comesOff * NUMBERS_PER_BONE, after);
-        light(comesOff, 1 - 0.4 * ruined);
+        light(comesOff, (1 - 0.4 * ruined) * day);
       }
       // The stump gives way as well once there is nothing that holds it.
       tipped(turn, root, 9 * ruined);
       about(after, root, turn, scale.set(1, 1, 1), move.set(0, -0.7 * ruined, 0)).multiply(matrix);
       write(out, at + stays * NUMBERS_PER_BONE, after);
-      light(stays, 1 - 0.45 * ruined);
+      light(stays, (1 - 0.45 * ruined) * day);
     });
     if (this.#rubble !== undefined) {
-      move.set(0, BELOW_M * (1 - ruined), 0);
-      write(out, at + this.#rubble * NUMBERS_PER_BONE, matrix.makeTranslation(move));
+      // It is made where it is while nobody sees it. Earth that is pushed up from below bulges.
+      const up = Math.max(ruined, covered);
+      const bulge = BULGE_M * covered * (1 - ruined);
+      scale.set(0.15 + 0.85 * wide, 1 + (wide - 1) * covered * (1 - ruined), 0.15 + 0.85 * wide);
+      move.set(0, scale.y * (bulge - BELOW_M) + BELOW_M * (1 - up), 0);
+      write(
+        out,
+        at + this.#rubble * NUMBERS_PER_BONE,
+        matrix.compose(move, turn.identity(), scale),
+      );
       light(this.#rubble, 1 - 0.45 * ruined);
     }
     this.#layout.bubbles?.forEach(({ x, z, every }, i) => {
@@ -451,6 +466,7 @@ const RUINED: Bases<number> = { mound: -0.75, bed: 0.35, basin: 0, burrow: 0 };
 const SQUASHED: Bases<number> = { mound: 0.45, bed: 0, basin: 0, burrow: 0.5 };
 /** Rubble that is not there yet is so far in the ground. */
 const BELOW_M = -1.7;
+const BULGE_M = 0.5;
 const BASES: Bases<(shape: THREE.BufferGeometry) => THREE.BufferGeometry> = {
   ...{ mound: dug, bed: filled, basin: (shape) => shape, burrow: (shape) => shape },
 };

@@ -10,7 +10,9 @@ import { FLIES_M, isAloft } from "./aloft.ts";
 import { IMPACT_SECONDS } from "./breaker/blow.ts";
 import { speedOf } from "./flights.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
+import type { Heave } from "./openings.ts";
 import { Particles } from "./particles.ts";
+import type { How } from "./passages.ts";
 import { LANCE_M } from "./slinger/rig.ts";
 import { RELEASE_SECONDS } from "./slinger/throw.ts";
 import type { SmokeField } from "./smoke/field.ts";
@@ -559,7 +561,7 @@ export class Effects {
   }
 
   /** Something so wide has come down there. */
-  dust(x: number, z: number, wide: number): void {
+  dust(x: number, z: number, wide: number, some = SMOKE): void {
     const size = wide / 9;
     for (let i = 0; i < 26 * size ** 2; i++) {
       const [angle, out] = [Math.random() * 2 * Math.PI, 1 + 3.5 * size * Math.random()];
@@ -568,7 +570,7 @@ export class Effects {
         at: [atX, this.#ground.heightAt(atX, atZ) + 0.6, atZ],
         speed: [Math.cos(angle) * 2.6, 0.5 + 1.8 * Math.random(), Math.sin(angle) * 2.6],
         seconds: 4 + 4 * Math.random(),
-        colour: i % 4 === 0 ? SMOKE : DUST,
+        colour: i % 4 === 0 ? some : DUST,
         opacity: 0.55,
         size: 2,
         grows: 2.2,
@@ -704,6 +706,72 @@ export class Effects {
   dig(x: number, z: number, tall: number): void {
     const [count, size] = [Math.round(2 * tall), 0.5 + 0.4 * tall];
     this.#puffs([x, this.#ground.heightAt(x, z) + 0.2, z], count, size, DIRT, 1 + 0.2 * tall);
+  }
+
+  /** Somebody goes into a tunnel here or comes out of it, or breaks out of the ground. */
+  pass(x: number, z: number, tall: number, how: How): void {
+    const y = this.#ground.heightAt(x, z);
+    if (how !== "up") {
+      this.#puffs([x, y + 0.2, z], Math.round(1.5 + tall), 0.5 + 0.3 * tall, DUST, 1);
+      return;
+    }
+    this.dig(x, z, tall);
+    this.tremors.add(x, z, 0, 0.25 * tall);
+    this.#clods(x, y, z, 0.35 * tall, Math.round(16 * tall), 1);
+  }
+
+  /** The ground swells and shakes, and breaks open in the end. */
+  heave({ x, z, part, clods, shakes, bursts }: Heave): void {
+    const y = this.#ground.heightAt(x, z);
+    const wide = 0.7 + 2.1 * Math.min(1, part / 0.35);
+    if (shakes > 0) {
+      this.tremors.add(x, z, 0, 0.55 * shakes);
+      // Dust runs out from it, close to the ground.
+      const count = Math.round(8 + 14 * shakes);
+      for (let i = 0; i < count; i++) {
+        const [angle, out] = [((i + Math.random()) / count) * 2 * Math.PI, 2.5 + 3 * shakes];
+        const [aside, along] = [Math.cos(angle), Math.sin(angle)];
+        this.#particles.add({
+          at: [x + wide * aside, y + 0.2, z + wide * along],
+          speed: [aside * out, 0.3 + 0.6 * Math.random(), along * out],
+          seconds: 1 + Math.random(),
+          colour: DUST,
+          opacity: 0.35 + 0.3 * shakes,
+          size: 0.5 + 0.4 * Math.random(),
+          grows: 1.3,
+          drag: 2.8,
+        });
+      }
+    }
+    if (clods > 0) this.#clods(x, y, z, wide, clods, 0.55 + 0.6 * part);
+    if (!bursts) return;
+    this.tremors.add(x, z, 0);
+    this.#clods(x, y + 0.6, z, wide, 70, 1.35);
+    this.dust(x, z, 8, DUST);
+  }
+
+  /** Earth that flies up somewhere on a round place, and some dust with it. */
+  #clods(x: number, y: number, z: number, wide: number, count: number, hard: number): void {
+    for (let i = 0; i < count; i++) {
+      const [angle, share] = [Math.random() * 2 * Math.PI, Math.sqrt(Math.random())];
+      const [aside, along] = [Math.cos(angle) * share, Math.sin(angle) * share];
+      const dusty = i % 5 === 4;
+      this.#particles.add({
+        at: [x + wide * aside, y + 0.2, z + wide * along],
+        speed: [
+          (2.2 * aside + around(0.8)) * hard,
+          (dusty ? 1.4 : 3 + 4 * Math.random()) * hard,
+          (2.2 * along + around(0.8)) * hard,
+        ],
+        seconds: dusty ? 1.6 + Math.random() : 0.8 + 0.6 * Math.random(),
+        colour: dusty ? DUST : DIRT,
+        opacity: dusty ? 0.45 : 1,
+        size: dusty ? 0.9 : 0.16 + 0.5 * Math.random() ** 2,
+        grows: dusty ? 1.2 : 0,
+        gravity: dusty ? 0.4 : 10,
+        drag: dusty ? 1.4 : 0,
+      });
+    }
   }
 
   #puffs(at: Point, count: number, size: number, dust: THREE.Color, seconds: number, delay = 0) {
