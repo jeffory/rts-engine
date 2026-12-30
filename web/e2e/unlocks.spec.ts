@@ -133,6 +133,8 @@ test("a carrier begins with a nest, and one more key makes it a larder", async (
   problems = [...problems, ...(await openAt(page, "match-regulars", 1))];
   await select(page, (await units(page, "brood_carrier")).slice(0, 1));
   await page.keyboard.press("b");
+  // The page is told of the buildings a moment after the battle begins.
+  await expect(row(page).locator(".to-build.locked")).toHaveCount(0);
   await page.keyboard.press("y");
   await expect(lit(page)).toHaveText("Larder");
   const at = await placeOf(page, 128, 204);
