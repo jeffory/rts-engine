@@ -23,6 +23,13 @@ describe("a tremor", () => {
     expect(near.at(10, 0)).toBe(0);
   });
 
+  test("is weaker if less shakes the ground", () => {
+    const [hard, soft] = [new Tremors(), new Tremors()];
+    hard.add(0, 0, 0);
+    soft.add(0, 0, 0, 0.4);
+    expect(most(soft)).toBeCloseTo(0.4 * most(hard), 5);
+  });
+
   test("begins when the blow lands", () => {
     const tremors = new Tremors();
     tremors.add(0, 0, 0.1);

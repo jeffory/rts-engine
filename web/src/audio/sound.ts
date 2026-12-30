@@ -84,6 +84,8 @@ export class Sound {
       },
     );
     this.volume.watch(() => this.#adjust());
+    // Whoever has no other way out breaks through the ground.
+    view.brokenOut = (x, z) => this.#say("collapse", x, z, 0, 0.6);
     player.ordered = (action) => this.#answers.ordered(action);
     player.refused = () => this.#answer("ui-refused");
     battle.happened = (what) => this.#answer(`ui-${what}`);
@@ -117,6 +119,7 @@ export class Sound {
     if (this.#counting) this.#loops.begin();
     this.#cues.take(events);
     this.#cues.frame(playback.frame, elapsed, this.#player.structures.all);
+    this.#cues.heave(this.#view.openings.heaves);
     this.#smoke.frame(this.#player.clouds.all, elapsed);
     if (this.#counting) this.#setLoops(now);
   }

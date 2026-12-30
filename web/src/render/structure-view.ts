@@ -13,6 +13,7 @@ import { buildingModel, hasBlocks } from "./building-model.ts";
 import { dashShape, GroundMarks } from "./ground-marks.ts";
 import { isMoving, type MovingBuildings } from "./moving-buildings.ts";
 import type { OpenRooms } from "./open-rooms.ts";
+import { type Mouth, mouthsAmong } from "./passing.ts";
 import type { Site } from "./settler.ts";
 import { shaded } from "./shaded.ts";
 import { Builder, drawnAt, type StructureModel, structureModel } from "./structure-model.ts";
@@ -98,6 +99,9 @@ export class StructureView {
   walls: readonly Walls[] = [];
   /** Those that grow by themselves, once somebody has turned into them, and the plans for them. */
   sites: readonly Site[] = [];
+  /** Where tunnels begin and end, and where somebody is digging one. */
+  mouths: readonly Mouth[] = [];
+  digs: readonly Structure[] = [];
 
   /** The materials are those of the timber in trenches and of the ground. */
   constructor(
@@ -209,6 +213,8 @@ export class StructureView {
       }),
     );
     this.sites = structures.filter(({ kind, finished }) => !finished && this.#kinds()[kind]?.grows);
+    this.mouths = mouthsAmong(structures, this.#kinds());
+    this.digs = structures.filter(({ kind, finished }) => !finished && this.#kinds()[kind]?.tunnel);
     this.walls = structures.flatMap(({ owner, kind, x, z, heading, health }) => {
       const def = health > 0 ? this.#kinds()[kind] : undefined;
       if (!def) return [];

@@ -5,7 +5,16 @@ import type { Body } from "../input/pick-units.ts";
 import type { Selection } from "../input/selection.ts";
 import type { Frame } from "../sim/interpolator.ts";
 import type { BattleInfo } from "../sim/module.ts";
-import { type BattleEvent, isFired, kindIn, ownerIn, ownKindIn, Thrown } from "../sim/snapshot.ts";
+import {
+  type BattleEvent,
+  isFired,
+  isInside,
+  isWorking,
+  kindIn,
+  ownerIn,
+  ownKindIn,
+  Thrown,
+} from "../sim/snapshot.ts";
 import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
@@ -23,6 +32,7 @@ import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
 import { MovingBuildings } from "./moving-buildings.ts";
+import { type Digger, Openings } from "./openings.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { PointMarks } from "./point-marks.ts";
 import { RefugeMarks } from "./refuge-marks.ts";
@@ -56,6 +66,9 @@ export class View {
   readonly structures: StructureView;
   /** Those of the swarm. */
   readonly moving: MovingBuildings;
+  readonly openings = new Openings();
+  /** Hears when somebody digs out of the ground where there is no tunnel mouth. */
+  brokenOut: ((x: number, z: number) => void) | undefined;
   /** Fights in there, and what lies about in there. */
   readonly indoors: Indoors;
   readonly things: ThingsView;
@@ -161,6 +174,12 @@ export class View {
       this.effects.dig(x, z, tall);
       return true;
     };
+    this.units.mouths = () => this.structures.mouths;
+    this.units.passages.onPass = (x, z, tall, how) => {
+      this.effects.pass(x, z, tall, how);
+      if (how === "up") this.brokenOut?.(x, z);
+    };
+    this.moving.below = this.openings.below;
     this.units.walls = () => this.structures.walls;
     this.units.sites = () => this.structures.sites;
     this.#scene.add(
@@ -218,6 +237,7 @@ export class View {
     this.thrown.clear();
     this.structures.clear();
     this.effects.clear();
+    this.openings.clear();
     this.weakHits.clear();
     this.alarms.clear();
   }
@@ -304,6 +324,8 @@ export class View {
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
       const packed = frame.packed[i] ?? 0;
       const kind = kinds[ownKindIn(packed)];
+      // Nobody can point at those who are in a tunnel.
+      if (kind?.uses_tunnels && isInside(packed)) continue;
       const radius = kind?.radius_cm ?? 40;
       const wide = radius > 100;
       const drawn = this.units.whereDrawn(frame.ids[i] ?? -1);
@@ -343,6 +365,7 @@ export class View {
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
+    this.openings.advance(this.structures.digs, this.#diggers(frame), elapsed);
     this.moving.advance(elapsed, this.#lens);
     this.indoors.update(frame, events, elapsed);
     this.#beginThrows(events, frame);
@@ -355,6 +378,7 @@ export class View {
     this.effects.show(events);
     this.effects.tread(this.units.trodden);
     this.effects.scoop(this.units.scooped);
+    for (const heave of this.openings.heaves) this.effects.heave(heave);
     this.weakHits.update(frame, events, elapsed);
     this.alarms.update(frame, events, elapsed);
     this.commands.update(frame, selection, seconds, this.units.whereDrawn);
@@ -384,6 +408,19 @@ export class View {
     this.terrain.ranges.draw(this.#renderer);
     this.smoke.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
+  }
+
+  /** Those who dig a tunnel, and do so above the ground. */
+  #diggers(frame: Frame): Digger[] {
+    if (this.structures.digs.length === 0) return [];
+    const kinds = this.#info()?.unit_kinds ?? [];
+    const diggers: Digger[] = [];
+    for (let i = 0; i < frame.count; i++) {
+      const packed = frame.packed[i] ?? 0;
+      if (!isWorking(packed) || !kinds[ownKindIn(packed)]?.digs_tunnels) continue;
+      diggers.push({ owner: ownerIn(packed), x: frame.x[i] ?? 0, z: frame.z[i] ?? 0 });
+    }
+    return diggers;
   }
 
   /** Somebody throws something by hand. Dust comes out where one has gone off inside. */

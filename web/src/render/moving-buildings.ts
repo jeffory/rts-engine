@@ -12,8 +12,10 @@ import { type Goal, Life } from "./building-life.ts";
 import { BROKEN, IDLE, type Task, Work } from "./building-work.ts";
 import { type GuildKind, GuildModel } from "./guild-model.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
+import { step } from "./joints.ts";
 import { movingMaterial, movingShadow } from "./moving-material.ts";
 import type { Lie, MovingModel, Shapes, Spot } from "./moving-model.ts";
+import { BREAKS_OPEN } from "./openings.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { shaded } from "./shaded.ts";
 import { Skeletons } from "./unit-material.ts";
@@ -40,6 +42,8 @@ interface Look {
   backs: readonly [number, number];
   /** Many of them side by side should not all look the same. */
   turned?: boolean;
+  /** Nobody hatches there. */
+  empty?: boolean;
 }
 
 /** The teeth of a bed are so thin that one sees their backs. */
@@ -60,7 +64,7 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
   tunnel_mouth: {
     ...BROOD,
     make: (shapeOf) => new BroodModel("tunnel_mouth", shapeOf),
-    ...{ most: 64, reach_m: 14 },
+    ...{ most: 64, reach_m: 14, empty: true },
   },
   headquarters: {
     ...GUILD,
@@ -83,6 +87,10 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
     ...{ most: 48, reach_m: 16 },
   },
 };
+/** From then on nothing lies over a pit any more that is opened from below. */
+const OPEN_FROM = 0.46;
+/** How long it takes until earth lies over one that was open. */
+const COVERS_SECONDS = 0.7;
 const MOST_WRECKS = 24;
 /** A finished one is gone before one hears that it has fallen, or the other way round. */
 const WAITS_SECONDS = 0.6;
@@ -133,6 +141,8 @@ const RUNS_FROM = 35;
 export class MovingBuildings {
   /** What goes on in the player's own. */
   tasks: ReadonlyMap<number, Task> = new Map();
+  /** Those that are opened from below. The ground swells there before it breaks open. */
+  below: ReadonlySet<number> = new Set();
   /** Hears when something big hits the ground. */
   onLanding: ((x: number, z: number, wide: number) => void) | undefined;
 
@@ -270,6 +280,10 @@ export class MovingBuildings {
         life.advance(goal, seconds);
         if (life.stage.ruined > before) this.#land(building, before);
       }
+      const covers =
+        this.below.has(id) && !finished ? step(OPEN_FROM, BREAKS_OPEN, life.stage.grown) : 0;
+      const [was, most] = [life.stage.covered ?? 0, seconds / COVERS_SECONDS];
+      life.stage.covered = was + Math.max(-most, Math.min(most, covers - was));
       const runs = finished && !goal.ruined && goal.health >= RUNS_FROM;
       work.advance(runs ? (this.tasks.get(id) ?? IDLE) : BROKEN, seconds);
       this.#lay(building);
@@ -299,7 +313,7 @@ export class MovingBuildings {
   /** Someone new is here. Says which kind of building of that player they come out of, if any. */
   arrived(x: number, z: number, player: number): MovingKind | undefined {
     const from = [...this.#standing.values()].find((one) => {
-      if (one.owner !== player || !one.finished) return false;
+      if (one.owner !== player || !one.finished || KINDS[one.kind].empty) return false;
       const rim = this.#kinds.get(one.kind)?.model.rim ?? 0;
       return Math.hypot(one.x - x, one.z - z) < rim + BESIDE_M;
     });

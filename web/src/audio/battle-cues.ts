@@ -1,7 +1,9 @@
 /** Turns what happens in the battle into sounds at places on the map. */
 
 import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
+import { ROUND_SECONDS } from "../render/delver/dig.ts";
 import { speedOf } from "../render/flights.ts";
+import type { Heave } from "../render/openings.ts";
 import { RELEASE_SECONDS } from "../render/slinger/throw.ts";
 import { releaseOf } from "../render/thrown.ts";
 import type { Frame } from "../sim/interpolator.ts";
@@ -9,6 +11,7 @@ import type { UnitKind, WeaponKind } from "../sim/module.ts";
 import {
   type BattleEvent,
   isFired,
+  isInside,
   isWorking,
   Order,
   orderIn,
@@ -28,7 +31,7 @@ type Ground = (x: number, z: number) => number | undefined;
 type Site = Pick<Structure, "x" | "z" | "finished" | "health">;
 
 export interface Kinds {
-  unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "movement">[];
+  unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "movement" | "digs_tunnels">[];
   weapons: readonly Pick<WeaponKind, "name" | "blast_cm" | "melee">[];
 }
 
@@ -79,6 +82,8 @@ const BUILDING: readonly SoundName[] = [
   "hammer",
   "timber",
 ];
+/** Both shovels of a creature come down once in each round. */
+const SCOOP_SECONDS = ROUND_SECONDS / 2;
 /** How often each creature on the run calls. */
 const CALL_SECONDS = 8;
 /** How often someone who climbs through wire makes it rattle. */
@@ -193,6 +198,16 @@ export class BattleCues {
     }
   }
 
+  /** Where somebody comes up through the ground. It has no recording of its own. */
+  heave(heaves: readonly Heave[]): void {
+    for (const { x, z, shakes, bursts } of heaves) {
+      if (bursts) this.#say("collapse", x, z, 0, 1);
+      if (shakes <= 0) continue;
+      this.#say("explosion-far", x, z, 0, 0.6 * shakes);
+      this.#say("dig", x, z, 0.25, shakes);
+    }
+  }
+
   /** `elapsed` is time of the battle, so all this stands still while it is paused. */
   frame(frame: Frame, elapsed: number, sites: readonly Site[]): void {
     if (elapsed <= 0) return;
@@ -225,6 +240,10 @@ export class BattleCues {
         if (crushed) this.#say(crushed, x, z, 0, 1);
         this.#move(kind.movement === "wheels" ? "engine-light" : "engine-heavy", x, z, speed);
       } else if (kind.movement === CRAWLS) {
+        // In a tunnel nobody is heard.
+        if (isInside(packed)) continue;
+        const digs = kind.digs_tunnels && isWorking(packed);
+        if (digs && this.#beat(id, SCOOP_SECONDS, before) >= 0) this.#say("dig", x, z, 0, 1);
         if (speed < RUNS_SPEED) continue;
         this.#move("scuttle", x, z, speed);
         if (this.#beat(id, CALL_SECONDS, before) >= 0) this.#say("shriek", x, z, 0, 0.6);

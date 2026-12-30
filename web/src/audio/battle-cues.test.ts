@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { IMPACT_SECONDS } from "../render/breaker/blow.ts";
+import { ROUND_SECONDS } from "../render/delver/dig.ts";
 import { RELEASE_SECONDS as WHIP_SECONDS } from "../render/slinger/throw.ts";
 import { RELEASE_SECONDS, UNDER_RELEASE_SECONDS } from "../render/soldier/throw-moves.ts";
 import type { Frame } from "../sim/interpolator.ts";
@@ -15,6 +16,7 @@ const KINDS = [
   { name: "light_vehicle", steers: true, movement: "wheels" },
   { name: "heavy_vehicle", steers: true, movement: "tracks" },
   { name: "driller_team", steers: false, movement: "foot" },
+  { name: "delver", steers: false, movement: "scuttle", digs_tunnels: true },
 ];
 const WEAPONS = [
   { name: "rifle", blast_cm: 0, melee: false },
@@ -31,6 +33,7 @@ const WEAPONS = [
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
+const BELOW = 16 << 24;
 /** Working on that order, as `orderIn` reads it. */
 const at = (order: Order) =>
   WORKING | ((order & 7) << 29) | ((order & 8) << 20) | ((order & 16) << 16);
@@ -441,5 +444,42 @@ describe("BattleCues", () => {
     }
     expect(new Set(sounds())).toEqual(new Set(["shriek"]));
     expect(sounds().length).toBeLessThan(5);
+  });
+
+  test("nobody is heard who is in a tunnel", () => {
+    const { cues, moved, sounds } = listener();
+    for (let i = 0; i < 60 * 20; i++) {
+      cues.frame(frame([{ id: 1, kind: 1, x: 0.1 * i, bits: BELOW }]), 1 / 60, []);
+    }
+    expect(moved).toEqual([]);
+    expect(sounds()).toEqual([]);
+  });
+
+  test("a creature that digs a tunnel is heard with each of its shovels", () => {
+    const { cues, sounds } = listener();
+    pass(cues, 10 * ROUND_SECONDS, frame([{ id: 1, kind: 5, x: 5, bits: WORKING }]));
+    expect(new Set(sounds())).toEqual(new Set(["dig"]));
+    expect(sounds()).toHaveLength(20);
+    // Nobody hears how a nest is made out of one.
+    const other = listener();
+    pass(other.cues, 5, frame([{ id: 1, kind: 1, x: 5, bits: WORKING }]));
+    expect(other.sounds()).toEqual([]);
+  });
+
+  test("the ground rumbles where a tunnel is opened from below, and gives way in the end", () => {
+    const { cues, said, sounds } = listener();
+    const heave = { x: 30, z: 40, part: 0.1, clods: 2, shakes: 0, bursts: false };
+    cues.heave([heave]);
+    expect(sounds()).toEqual([]);
+    cues.heave([{ ...heave, shakes: 0.4 }]);
+    cues.heave([{ ...heave, shakes: 1 }]);
+    expect(new Set(sounds())).toEqual(new Set(["explosion-far", "dig"]));
+    const rumbles = said.filter(({ sound }) => sound === "explosion-far");
+    expect(rumbles[0]).toMatchObject({ x: 30, z: 40 });
+    expect(rumbles[1]?.level).toBeGreaterThan(rumbles[0]?.level ?? 1);
+    // A shell far away is louder.
+    expect(rumbles[1]?.level).toBeLessThan(0.7);
+    cues.heave([{ ...heave, bursts: true }]);
+    expect(sounds().at(-1)).toBe("collapse");
   });
 });

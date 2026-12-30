@@ -17,6 +17,8 @@ export interface Stage {
   /** For each part, how far it is in its place, and how far it has fallen. */
   sprout: Float32Array;
   down: Float32Array;
+  /** How much of its pit still has earth over it, if it is opened from below. */
+  covered?: number;
 }
 
 /** What `Life` has to know about a part. */
