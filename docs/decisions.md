@@ -3557,11 +3557,11 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **The swarm goes below what it cannot get over.** Creatures have to come close, so trenches and bunkers are worth more against them than against anybody else, and all they could do was run at them. Now a delver digs a tunnel mouth at home and another one elsewhere, and whoever goes in at one comes out at the other. The project owner asked for it and chose the looks of both.
 
-**All mouths of a side belong together, and one clicks where they are to come out.** A right-click on a mouth sends the chosen creatures down at the nearest one and up at that one. If that one is the nearest itself, they come up at the newest of the others, so that a click on the mouth beside them does what one expects. *Not taken:* pairs of mouths, where nobody knows after the second pair which belongs to which. *Not taken either:* that creatures use tunnels by themselves whenever that is shorter. One could not tell any more where an attack will come from, and finding the way for 400 would have to know of it.
+**All mouths of a side belong together, and one clicks where they are to come out.** A right-click on a mouth sends the chosen creatures down at the nearest one and up at that one. If that one is the nearest itself, they come up at the newest of the others, so that a click on the mouth beside them does what one expects. Whoever is below is at none of them. A second click on the same mouth therefore changes nothing, and with a click on another one they turn round below and go there. *Not taken:* pairs of mouths, where nobody knows after the second pair which belongs to which. *Not taken either:* that creatures use tunnels by themselves whenever that is shorter. One could not tell any more where an attack will come from, and finding the way for 400 would have to know of it.
 
 **The second mouth is opened from below.** The delver goes down at the nearest mouth, digs its way at 5 metres a second and opens the new one from there. Nobody sees it until the ground breaks open. From then on it takes 12 seconds, everybody can see the mouth and it can be shot to pieces. So there is a surprise, and a moment to answer it. *Not taken:* a delver that walks there and digs behind the enemy, which is easy to stop and nothing new to look at.
 
-**Below the ground nobody sees, is seen or is hit.** They go straight and at 12 metres a second, whatever is above. They still count as people of their side, and as a unit one can give a new order to once they are up again. If the mouth falls where they were to come up, they turn to the nearest other one. If there is none left, they dig themselves out where it was, because nobody should lose an army to one shell on a mouth.
+**Below the ground nobody sees, is seen or is hit.** They go straight and at 12 metres a second, whatever is above. They hold no point and keep nobody from taking it, and somebody who watches them go in learns neither where they are going nor how many come out there. They still count as people of their side, and as a unit one can give a new order to once they are up again. If the mouth falls where they were to come up, they turn to the nearest other one. If there is none left, they dig themselves out where it was, because nobody should lose an army to one shell on a mouth.
 
 **A mouth is a narrow place.** Units go in one after the other, the next one once the last has gone down, and nobody comes up before the whole unit is below. At first everybody went at once. Twelve packs then blocked each other at the way out, and those who came up were pushed back in.
 
@@ -3571,24 +3571,24 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **None of this names the swarm.** `uses_tunnels` and `digs_tunnels` belong to a kind of unit, `tunnel` with its two speeds to a kind of building. Another side gets tunnels with a few lines in its files.
 
-**The computer digs one mouth where its people gather and one near the enemy's base** (`tunnels_from_s`, `tunnels_out_m`), behind it if there is room, and never where it knows of somebody. A part of each attack goes that way and comes from behind while the others come from the front. Four places take turns, or one could wait at the one from last time. If a mouth is lost, it digs another.
+**The computer digs one mouth where its people gather and one near the enemy's base** (`tunnels_from_s`, `tunnels_out_m`), behind it if there is room, and never where it knows of somebody. A part of each attack goes that way and comes from behind while the others come from the front. Four places take turns, or one could wait at the one from last time. If a mouth is lost, it digs another, and if somebody stands where one is to open, it gives that up and tries the next place. It chooses only by the buildings that it has seen. The others are found by the digger, who then turns back.
 
 **Everybody has an answer to a mouth at their base.** An alert says that one opens and shows where. The computer sends up to three units from nearby to tear it down, and so do the stand-ins that play carefully. A mouth of its own near the enemy does not count as a building under attack. At first it did, and the whole army stood there to defend it.
 
-**It begins to dig after five minutes, so that a match stays about as hard as it was.** From 3:20 on it was too hard for the Regulars, above all on "Harder". With seven minutes it came out like five, and one would see fewer tunnels. The same matches with and without tunnels:
+**It begins to dig after five minutes, so that a match stays about as hard as it was.** From 3:20 on it was too hard for the Regulars, above all on "Harder". With seven minutes it came out like five, and one would see fewer tunnels. The same 192 matches with and without tunnels:
 
-| Who plays against the computer's swarm | Matches | Wins without tunnels | **With tunnels from 5:00 on** |
-|---|---|---|---|
-| Normal: the stand-in with the Regulars | 192 | 57% | **53%** |
-| Normal: the Regulars that read the cards | 192 | 83% | **76%** |
-| Normal: the stand-in with the guild | 192 | 23% | **21%** |
-| Normal: the guild that reads the cards | 192 | 69% | **68%** |
-| Harder: the stand-in with the Regulars | 144 | 14% | **13%** |
-| Harder: the Regulars that read the cards | 144 | 37% | **34%** |
-| Harder: the stand-in with the guild | 96 | 10% | **7%** |
-| Harder: the guild that reads the cards | 96 | 57% | **59%** |
+| Who plays against the computer's swarm | Wins without tunnels | **With tunnels from 5:00 on** |
+|---|---|---|
+| Normal: the stand-in with the Regulars | 57% | **55%** |
+| Normal: the Regulars that read the cards | 83% | **77%** |
+| Normal: the stand-in with the guild | 23% | **21%** |
+| Normal: the guild that reads the cards | 69% | **68%** |
+| Harder: the stand-in with the Regulars | 14% | **16%** |
+| Harder: the Regulars that read the cards | 36% | **34%** |
+| Harder: the stand-in with the guild | 14% | **11%** |
+| Harder: the guild that reads the cards | 60% | **60%** |
 
-Only the second row is more than chance: 22 matches were lost instead of won, and 8 won instead of lost. From 3:20 on, these eight were 56, 62, 19, 58, 8, 12, 10 and 58% of 48 matches each.
+Only the second row is more than chance: 20 matches were lost instead of won, and 8 won instead of lost. From 3:20 on, these eight were 56, 62, 19, 58, 8, 12, 10 and 58% of 48 matches each.
 
 **On the easier level it digs none,** and 96 matches of six pairings go as before, minute by minute.
 

@@ -132,6 +132,22 @@ describe("the roster", () => {
     expect(at(Role.None)).toMatchObject({ inside: true, clears: false });
   });
 
+  test("knows where those are who have not gone into a tunnel yet", () => {
+    const kinds = [{ ...kind("carver_pack", 3), can_garrison: false }];
+    const above = (gone: number) => {
+      const roster = new Roster();
+      const members = [10, 14, 90].map((x, i): Member => {
+        const flags = i >= 3 - gone ? FLAG.inside : 0;
+        return { id: i + 1, unit: 3, at: [x, 50], flags };
+      });
+      roster.update(snapshot(members), kinds, 0);
+      return roster.units.get(3)?.above;
+    };
+    expect(above(0)).toEqual({ x: 38, z: 50, people: 3 });
+    expect(above(1)).toEqual({ x: 12, z: 50, people: 2 });
+    expect(above(3)).toMatchObject({ people: 0 });
+  });
+
   test("lists the health of everyone alive, best first", () => {
     const roster = seen(
       snapshot([

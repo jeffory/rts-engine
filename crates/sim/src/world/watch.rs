@@ -108,10 +108,8 @@ impl World {
         let Some(fog) = &self.fog.0 else {
             return own || !e.is_below();
         };
-        own || fog.side(by).is_some_and(|side| {
-            let seen = &side.seen;
-            seen.binary_search_by_key(&e.id, |s| s.entity).is_ok()
-        })
+        let sees = |side: &Side| side.seen.binary_search_by_key(&e.id, |s| s.entity).is_ok();
+        own || !e.is_below() && fog.side(by).is_some_and(sees)
     }
 
     /// Whether anybody on a player's side sees a member of a unit.
@@ -301,7 +299,9 @@ impl World {
     fn look_for(&self, side: &mut Side, everybody: bool) {
         let (now, lookouts) = (self.tick, self.lookouts(side.player));
         let is_due = |id: u32| everybody || (now + id).is_multiple_of(LOOK_TICKS);
-        let hostile = |e: &&Entity| self.units[usize::from(e.unit.0)].owner != side.player;
+        // Whoever goes into a tunnel is gone at once.
+        let hostile =
+            |e: &&Entity| self.units[usize::from(e.unit.0)].owner != side.player && !e.is_below();
         let mut before = side.seen.iter().peekable();
         let mut seen: Vec<Seen> = Vec::new();
         for e in self.entities.iter().filter(hostile) {
