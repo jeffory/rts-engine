@@ -3562,6 +3562,21 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **Everybody has an answer to a mouth at their base.** An alert says that one opens and shows where. The computer sends up to three units from nearby to tear it down, and so do the stand-ins that play carefully. A mouth of its own near the enemy does not count as a building under attack. At first it did, and the whole army stood there to defend it.
 
+**It begins to dig after five minutes, so that a match is as hard as it was.** From 3:20 on it was too hard for the Regulars, above all on "Harder". With seven minutes it came out like five, and one would see fewer tunnels.
+
+| Who wins against the computer's swarm | Without tunnels | From 3:20 on, 48 seeds | **From 5:00 on** |
+|---|---|---|---|
+| Normal: the stand-in with the Regulars | 57% of 192 | 56% | **51% of 144** |
+| Normal: the Regulars that read the cards | 78% of 96 | 62% | **75% of 144** |
+| Normal: the stand-in with the guild | 23% of 192 | 19% | **20% of 96** |
+| Normal: the guild that reads the cards | 69% of 192 | 58% | **74% of 96** |
+| Harder: the stand-in with the Regulars | 15% of 96 | 8% | **13% of 144** |
+| Harder: the Regulars that read the cards | 33% of 96 | 12% | **34% of 144** |
+
+**On the easier level it digs none,** and 96 matches of six pairings go as before, minute by minute.
+
+**Whoever hurries to dig behind the enemy loses more often.** The computer's swarm attacked the computer's Regulars early, with five units after two minutes. It won 22 of 48 matches, and 6 of 48 when it dug a tunnel for that as soon as it could. Supplies for a delver and two mouths are missing in the first fight. So there is no rule about how close to a base a mouth may be.
+
 ### The looks of the delver and the tunnel mouth
 
 **The delver is one model from Tripo, made from the picture that the project owner chose,** with 5,000 triangles and one texture of 1024. It is about 4.6 metres long without its shovels, 3 metres wide across them, and as high as a man. It walks on four short legs and carries its shovels in front. *Not taken:* the arms as a third pair of legs. It then looked like any other crawling creature, and one did not see what the shovels are for. Dying, it falls flat on its belly, or on its side and curled up like a grub.
