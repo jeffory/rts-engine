@@ -140,15 +140,17 @@ export interface AtOnce {
 /**
  * The only building that a side puts up, or the first in the row if all of them
  * grow: those come out all the time, and one key has to do for the usual one.
- * The others can still be chosen then. `digs` and `crew` are as for `offered`.
+ * The others can still be chosen then. `digs` and `crew` are as for `offered`. For
+ * those who build nothing it is the usual one, which they are shown and cannot use.
  */
 export function atOnce(
   battle: Offer,
   side: Side | undefined,
   digs: boolean,
-  crew = EVERYBODY,
+  { tunnels, others } = EVERYBODY,
 ): AtOnce | undefined {
   const { structures, may_lay } = battle;
+  const crew = { tunnels, others: others || !tunnels };
   if (!side || (digs && may_lay.length > 0)) return undefined;
   const built = side.builds
     .map(({ structure }) => structure)

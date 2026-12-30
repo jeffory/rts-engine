@@ -221,7 +221,7 @@ export class Quarters {
     if (who) return `${label(who, 1)}, ready in ${clock(left)}`;
     if (info.structures[one.kind]?.tunnel) {
       const others = this.#mouths.length - 1;
-      if (others === 0) return "Leads nowhere until there is a second one";
+      if (others === 0) return "Needs a second mouth";
       return others === 1 ? "Leads to the other mouth" : `Leads to ${others} other mouths`;
     }
     return this.#courses.length > 0 ? "Trains nobody" : "";

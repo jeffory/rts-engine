@@ -141,6 +141,9 @@ describe("what engineers can put up", () => {
     expect(atOnce(battle, side, false, digger)).toEqual({ structure: 2, alone: true });
     expect(atOnce(battle, side, false, carrier)).toEqual({ structure: 1, alone: false });
     expect(atOnce(battle, side, false)).toBeUndefined();
+    // Whoever cannot build has the usual one on a button that does nothing.
+    const nobody = { tunnels: false, others: false };
+    expect(atOnce(battle, side, false, nobody)).toEqual({ structure: 1, alone: false });
   });
 
   test("is put up by those who dig if it is a tunnel, and by nobody else of them", () => {

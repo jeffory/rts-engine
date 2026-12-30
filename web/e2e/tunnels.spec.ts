@@ -52,6 +52,9 @@ test("a delver opens a second mouth from below, and a pack goes through", async 
   await page.mouse.move(first.x, first.y);
   await expect(page.locator("#sign")).toHaveText("It takes a second mouth to go through");
 
+  await page.mouse.click(first.x, first.y);
+  await expect(quarters(page)).toContainText("Needs a second mouth");
+
   // A delver is offered nothing else, so there is nothing to choose.
   await select(page, [delver]);
   await expect(
