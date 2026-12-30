@@ -12,6 +12,8 @@ import {
   momentsOf,
   type Names,
 } from "../match/report.ts";
+import { calledIn } from "../match/stand.ts";
+import { deedsOfBoth, describeWatchedEnd, figuresOfBoth } from "../match/watched.ts";
 import { PLAYER } from "../player.ts";
 import type { Report } from "../sim/module.ts";
 import { make, makeButton } from "./dom.ts";
@@ -34,7 +36,7 @@ export function describeEnd(
 /** The key for another battle does nothing for so long. It also lays smoke. */
 const EARLY_MS = 1000;
 
-function told({ picture, title, words }: Deed): HTMLElement {
+function shownDeed({ picture, title, words }: Deed): HTMLElement {
   const shown =
     picture === "point"
       ? drawing(`<path d="${HEXAGON}"/>`, "0 0 24 24", "icon outline")
@@ -102,8 +104,23 @@ export class EndPanel {
     this.#fill(outcome, describeMatchEnd(outcome, skirmish, names), figures, [
       // Of a match that was over at once there is nothing to draw.
       ...(tick > 0 ? [course(courseOf(skirmish, PLAYER), moments, tick, names.points.length)] : []),
-      ...(deeds.length > 0 ? [make("div", "deeds", ...deeds.map(told))] : []),
+      ...(deeds.length > 0 ? [make("div", "deeds", ...deeds.map(shownDeed))] : []),
     ]);
+    this.element.classList.add("match");
+  }
+
+  /** For somebody who has only watched the match. */
+  showWatched({ skirmish, tick }: Report, names: Names): void {
+    if (!skirmish) return;
+    const deeds = deedsOfBoth(skirmish, names).map(shownDeed);
+    const told = describeWatchedEnd(skirmish, PLAYER, names);
+    const more: HTMLElement[] = [];
+    if (tick > 0) {
+      const steps = courseOf(skirmish, PLAYER);
+      more.push(course(steps, [], tick, names.points.length, calledIn(skirmish, PLAYER)));
+    }
+    if (deeds.length > 0) more.push(make("div", "deeds", ...deeds));
+    this.#fill("won", told, figuresOfBoth(skirmish, tick), more, "Watch again");
     this.element.classList.add("match");
   }
 
@@ -112,6 +129,7 @@ export class EndPanel {
     [title, how]: [string, string],
     figures: [name: string, value: string][],
     more: readonly HTMLElement[] = [],
+    words = more.length > 0 ? "Play again" : "Fight again",
   ): void {
     const heading = make("h1", "", title);
     heading.id = "outcome-title";
@@ -119,7 +137,6 @@ export class EndPanel {
       make("div", "", make("dt", "", name), make("dd", "", value)),
     );
 
-    const words = more.length > 0 ? "Play again" : "Fight again";
     const again = makeButton("main", words, hintAt(IN_MENU.again));
     again.addEventListener("click", this.#use.again);
     const leave = makeButton("", "Leave", hintAt(IN_MENU.leave));

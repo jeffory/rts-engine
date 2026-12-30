@@ -2893,6 +2893,24 @@ Everything that shows a match is in `web/src/match`, `render/point-marks.ts` and
 
 **Sandbags, wire and mines cost nothing in a match either.** They only have their limits for each side. Prices for them need a price for each metre, and that is left for later.
 
+### A match that is only watched
+
+**The computer can play both sides, and the owner wants to see how they do it.** On the start screen a skirmish has the choice "Play" or "Watch". The two sides and the level are chosen as always, and the level is that of both. `?scenario=match-swarm:regulars,swarm&watch` leads straight into one.
+
+**Only whoever watches has no fog.** Each side still knows only what its own units have seen, or it would not be the opponent that one plays against. So the fog stays in the simulation, and the page is told of none: without `watch_as`, snapshots, events and answers contain everything (`write_eyes`, `write_snapshot`). *Not taken:* lifting the fog as the sandbox does. Both sides would then see each other from the first second.
+
+**A match is watched if the computer plays every side of it.** That is all that the page asks (`isWatched`). No rule of the game knows about it, and a replay of such a match is like any other.
+
+**Nobody can be selected, and the page sends no orders.** There is one place for each of the two (`Selection.closed` and `Player.#order`), so no key or button was forgotten. Alerts, the fall-back point and the news for one side are off as well, since nothing there belongs to whoever watches.
+
+**Everything is told by the names of the sides.** "Ours" and "Theirs" mean nothing to somebody who has no side. The colours stay as they are: the one in the south is pale on the map, and the one in the north red.
+
+**Above the minimap is a row for each side** with its points, supplies and people. One's own supplies stand there otherwise. The speed is always shown in the corner, because there is little else to do.
+
+**Each match is another one.** Without anybody who gives orders, the same seed gives the same match to the last shot. A link would have shown that one every time, so it takes a new seed as the start screen does.
+
+**The computer's guild against the swarm can be watched, although it cannot be chosen as an opponent.** It lost 48 of 48, nine in ten of them within eight minutes. Whoever is curious may see that. Between the others it was less clear, with 48 matches for each place, on Normal: the swarm won 36 in the north and 23 in the south against the Regulars, who won 37 in the south and 32 in the north against the guild.
+
 ### The look of a match
 
 The project owner chose it from a mock-up in the browser, which had three versions of each part side by side.

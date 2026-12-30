@@ -12,6 +12,22 @@ describe("Selection", () => {
     expect(selection.units).toEqual([1]);
   });
 
+  test("whoever only watches selects nobody, in whatever way", () => {
+    const selection = new Selection();
+    selection.replace([3]);
+    selection.save(1);
+    selection.closed = true;
+    expect(selection.units).toEqual([]);
+    selection.replace([3]);
+    selection.add([4]);
+    selection.toggle([5]);
+    expect(selection.recall(1)).toBe(false);
+    expect(selection.size).toBe(0);
+    selection.closed = false;
+    selection.replace([3]);
+    expect(selection.units).toEqual([3]);
+  });
+
   test("groups come back as saved, whatever was selected since", () => {
     const selection = new Selection();
     selection.replace([4, 2]);

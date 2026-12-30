@@ -420,6 +420,7 @@ export class Player {
 
   /** For a new battle. */
   reset(): void {
+    this.selection.closed = this.#sim.watched;
     this.selection.reset();
     this.trenches.reset();
     this.structures.reset();
@@ -577,7 +578,7 @@ export class Player {
       order === Order.Hold ? waits : order === Order.Guard ? guards : this.#work?.progress;
     const known = { unit_kinds: kinds, levels };
     this.#bench.update(now, this.selection, this.roster, known, progress);
-    this.#ladder.update(this.selection, this.roster, kinds, PLAYER);
+    this.#ladder.update(this.selection, this.roster, kinds, this.#leads);
   }
 
   async #askAbout(unit: number, order: Order | undefined): Promise<void> {
@@ -588,9 +589,14 @@ export class Player {
     this.#work = { unit, order, progress: progress && { ...progress, grows } };
   }
 
+  /** Whose units the player leads. Those of nobody, while only watching. */
+  get #leads(): number {
+    return this.#sim.watched ? -1 : PLAYER;
+  }
+
   /** The kinds of units that the player has. */
   get kinds(): Set<number> {
-    const own = [...this.roster.units.values()].filter(({ owner }) => owner === PLAYER);
+    const own = [...this.roster.units.values()].filter(({ owner }) => owner === this.#leads);
     return new Set(own.map(({ kind }) => kind));
   }
 
@@ -632,7 +638,7 @@ export class Player {
 
   /** Selects the next engineers who have nothing to do, and goes there. */
   #nextIdle(): void {
-    this.#visited = nextIdle(this.roster.idle(PLAYER), this.#visited);
+    this.#visited = nextIdle(this.roster.idle(this.#leads), this.#visited);
     if (this.#visited === undefined) {
       this.refused();
       return;
@@ -643,7 +649,7 @@ export class Player {
 
   /** Selects everybody who fights, and the next time only who holds neither a trench nor a gun. */
   #wholeArmy(): void {
-    const army = this.roster.army(PLAYER);
+    const army = this.roster.army(this.#leads);
     if (army.length === 0) {
       this.refused();
       return;
@@ -986,13 +992,16 @@ export class Player {
       this.#built = [structures, trenches];
       const dug = this.works.trenches(this.trenches.toDig);
       this.finished = [...dug, ...this.works.structures(structures)];
-      this.#sites = worksites(structures, this.#sim.info?.structures ?? [], trenches, PLAYER);
+      const { info, watched } = this.#sim;
+      const whose = watched ? undefined : PLAYER;
+      this.#sites = worksites(structures, info?.structures ?? [], trenches, whose);
       this.#badges.update(this.#sites);
     }
     const kinds = this.#sim.info?.unit_kinds ?? [];
     const steers = (kind: number) => kinds[kind]?.steers === true;
     const whole = this.works.vehicles(this.roster.units.values(), steers);
     if (whole.length > 0) this.finished = [...this.finished, ...whole];
+    if (this.#sim.watched) this.finished = [];
     this.#badges.place(this.#sites, (x, z, up) => this.#view.onPage(x, z, up));
   }
 
@@ -1000,7 +1009,7 @@ export class Player {
   #markStructures(): void {
     const under = this.#under?.structure;
     const useful =
-      under?.holder === PLAYER ||
+      under?.holder === this.#leads ||
       this.fire.active ||
       (this.#under?.isRemembered && this.#deeds.length > 0) ||
       this.#deeds.some((deed) =>
@@ -1146,6 +1155,8 @@ export class Player {
   }
 
   #order(action: Action): void {
+    // The computer leads them, and would not know what to make of it.
+    if (this.#sim.watched) return;
     this.ordered(action);
     this.works.ordered(action);
     void this.#sim.call("command", { player: PLAYER, action });

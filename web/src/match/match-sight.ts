@@ -15,7 +15,17 @@ import { MatchNews } from "./news.ts";
 import { PointSigns } from "./point-signs.ts";
 import { Purse } from "./purse.ts";
 import { Quarters } from "./quarters.ts";
-import { type PointView, pointsOf, type Stand, schoolOf, standOf, tasksOf } from "./stand.ts";
+import { Score } from "./score.ts";
+import {
+  calledIn,
+  type PointView,
+  pointsOf,
+  type Stand,
+  schoolOf,
+  standOf,
+  standsOf,
+  tasksOf,
+} from "./stand.ts";
 
 /** An enemy building this close to their base is the base, and needs no sign. */
 const NEAR_M = 12;
@@ -34,6 +44,7 @@ export class MatchSight {
   readonly #parts: MatchParts;
   readonly #signs = new PointSigns();
   readonly #purse = new Purse();
+  readonly #score = new Score();
   readonly quarters: Quarters;
   readonly #news = new MatchNews(PLAYER);
   /** What it was last brought up to date with. */
@@ -60,7 +71,7 @@ export class MatchSight {
     player.tooDear = (price) => this.#purse.tooDear(price);
     player.tooEarly = (lacks) => this.#purse.tooEarly(lacks);
     page.prepend(this.#signs.element);
-    page.append(this.#purse.element);
+    page.append(this.#purse.element, this.#score.element);
   }
 
   /** For a new battle. */
@@ -103,14 +114,19 @@ export class MatchSight {
 
   #update(newest: SimClient["playback"]["newest"], all: readonly Structure[]): void {
     const { view, sim, player, alerts, minimap } = this.#parts;
-    const stand = standOf(sim.info, newest, PLAYER, all);
+    // Whoever only watches has no side, and sees how both of them stand.
+    const both = sim.watched ? standsOf(sim.info, newest, all) : [];
+    const stand = sim.watched ? undefined : standOf(sim.info, newest, PLAYER, all);
     this.stand = stand;
-    this.points = stand ? pointsOf(stand, PLAYER) : [];
+    const [shown = stand] = both;
+    this.points = shown ? pointsOf(shown, PLAYER) : [];
     player.stand = stand;
-    view.moving.tasks = stand ? tasksOf(stand, all) : new Map();
+    const stands = stand ? [stand] : both;
+    view.moving.tasks = new Map(stands.flatMap((one) => [...tasksOf(one, all)]));
+    this.#score.update(both);
     const { info } = sim;
     this.#purse.update(stand, info?.unit_kinds ?? [], info ? ownKinds(info) : []);
-    this.#signs.show(this.points);
+    this.#signs.show(this.points, both[0] && calledIn(both[0].match, PLAYER));
     this.quarters.update(stand, sim.info, all);
     // Other battles have nothing to choose.
     if (!stand) this.quarters.element.remove();

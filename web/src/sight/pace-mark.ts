@@ -15,7 +15,7 @@ export class PaceMark {
   readonly #slower = makeButton("", "−");
   readonly #speed = makeButton("speed");
   readonly #faster = makeButton("", "+");
-  /** The speed, for the corner. It shows only while it is not the usual one. */
+  /** The speed, for the corner. In a battle that one plays it shows only while it is not the usual one. */
   readonly speed = make("div", "pace", this.#slower, this.#speed, this.#faster);
   /**
    * For the middle of the page. There is nothing to click in it, because orders
@@ -42,10 +42,14 @@ export class PaceMark {
     this.#speed.addEventListener("click", use.normal);
   }
 
-  /** The last two say whether it can go any slower or faster. */
-  update(paused: boolean, speed: number, slower: boolean, faster: boolean): void {
+  /** Whether it can go any slower or faster, and whether the speed shows `always`. */
+  update(
+    paused: boolean,
+    speed: number,
+    { slower, faster, always }: Record<"slower" | "faster" | "always", boolean>,
+  ): void {
     show(this.pause, paused);
-    show(this.speed, speed !== 1);
+    show(this.speed, always || speed !== 1);
     write(this.#speed, `${speed === 0.5 ? "½" : speed}×`);
     allow(this.#slower, slower);
     allow(this.#faster, faster);

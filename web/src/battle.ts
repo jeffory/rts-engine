@@ -2,6 +2,7 @@
 
 import { GAME_DATA, scenarioText } from "./content.ts";
 import type { Names } from "./match/report.ts";
+import { WATCHED_FROM } from "./pages/battles.ts";
 import { playedOn } from "./pages/opponent.ts";
 import { PLAYER, type Player } from "./player.ts";
 import type { View } from "./render/view.ts";
@@ -64,6 +65,8 @@ export class Battle {
 
   /** How the computer plays a match, if not as usual. */
   level: string | undefined;
+  /** Whether it plays the side of the player as well, who only watches the match then. */
+  watches = false;
 
   /** Whether it has begun. Until then the units may be those of the next one already. */
   get begun(): boolean {
@@ -104,7 +107,7 @@ export class Battle {
     const run = ++this.#run;
     this.#name = name;
     this.#clear();
-    const text = playedOn(await scenarioText(name, fog), this.level);
+    const text = playedOn(await scenarioText(name, fog), this.level, this.watches);
     const { hold, map_size_m } = await this.#sim.load(GAME_DATA, text, seed);
     this.#loaded = run;
     this.#view.setMap(map_size_m);
@@ -118,7 +121,8 @@ export class Battle {
     this.#view.commands.post = post ?? undefined;
     if (post) this.#view.rig.jump({ ...(this.#holds ? post : this.#army()), distance: 74 });
     const ours = this.#sim.info?.skirmish?.sides.find(({ player }) => player === PLAYER);
-    if (ours) {
+    if (this.#sim.watched) this.#view.rig.jump(WATCHED_FROM);
+    else if (ours) {
       const [x, z] = ours.base_cm;
       // The enemy is at the top of the screen.
       const heading = z / 100 > map_size_m / 2 ? 0 : 180;
@@ -171,6 +175,11 @@ export class Battle {
     const outcome = this.#sim.playback.newest?.ledger?.outcome;
     if (outcome) {
       const names = this.#names;
+      if (this.#sim.watched) {
+        // Nobody who watches has lost.
+        void this.#finish("won", (report) => this.#end.showWatched(report, names));
+        return;
+      }
       void this.#finish(outcome, (report) => this.#end.showMatch(outcome, report, names));
       return;
     }

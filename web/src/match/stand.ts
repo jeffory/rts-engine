@@ -12,7 +12,7 @@ import type {
   UnitKind,
 } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
-import { amount, clock, needed, together, within } from "../words.ts";
+import { amount, clock, label, needed, together, within } from "../words.ts";
 
 export interface Stand {
   match: Match;
@@ -40,7 +40,33 @@ export function standOf(
   return { match, ours, ledger, standing };
 }
 
+/** The same for every side, if nobody plays one here. */
+export function standsOf(
+  info: Pick<BattleInfo, "skirmish"> | undefined,
+  newest: { ledgers: readonly Ledger[] } | undefined,
+  all: readonly Pick<Structure, "kind" | "owner" | "finished">[],
+): Stand[] {
+  const sides = info?.skirmish?.sides ?? [];
+  return sides.flatMap(
+    ({ player }, i) => standOf(info, { ledger: newest?.ledgers[i] }, player, all) ?? [],
+  );
+}
+
 export type Whose = "ours" | "theirs";
+/** What the two are called. */
+export type Called = Readonly<Record<Whose, string>>;
+
+const PLAYED: Called = { ours: "Ours", theirs: "Theirs" };
+
+/** For whoever only watches, neither is theirs. The first is the one of that player. */
+export function calledIn(
+  { sides }: { sides: readonly Pick<MatchSide, "player" | "side">[] },
+  player: number,
+): Called {
+  const nameOf = (first: boolean) =>
+    label(sides.find((side) => (side.player === player) === first)?.side ?? "?", 1);
+  return { ours: nameOf(true), theirs: nameOf(false) };
+}
 
 export interface PointView {
   name: string;
@@ -80,17 +106,17 @@ export function pointsOf({ match, ledger }: Stand, player: number): PointView[] 
 }
 
 /** What goes on at a point. Empty while nothing does. */
-export function happensAt({ taker, left, foughtOver }: PointView): string {
+export function happensAt({ taker, left, foughtOver }: PointView, called = PLAYED): string {
   if (foughtOver) return "Fought over";
-  return taker ? `${taker === "ours" ? "Ours" : "Theirs"} in ${left} s` : "";
+  return taker ? `${called[taker]} in ${left} s` : "";
 }
 
 /** What there is to say about a point besides its name. */
-export function describePoint(point: PointView): string {
+export function describePoint(point: PointView, called = PLAYED): string {
   const { owner, income } = point;
-  const happens = happensAt(point);
+  const happens = happensAt(point, called);
   if (happens) return happens;
-  const whose = owner ? (owner === "ours" ? "Ours" : "Theirs") : "Nobody’s";
+  const whose = owner ? called[owner] : "Nobody’s";
   return `${whose}, +${income} a minute`;
 }
 

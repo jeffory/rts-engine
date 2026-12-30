@@ -28,6 +28,16 @@ const bunker = (more: Partial<Structure> = {}): Structure => ({
   ...more,
 });
 
+test("whoever only watches sees what both sides build", () => {
+  const both = [bunker(), bunker({ id: 4, owner: 1 })];
+  const kinds = [{ height_cm: 200, grows: false }];
+  expect(worksites(both, kinds, [], 0).map(({ key }) => key)).toEqual(["structure 3"]);
+  expect(worksites(both, kinds, [], undefined).map(({ key }) => key)).toEqual([
+    "structure 3",
+    "structure 4",
+  ]);
+});
+
 const section = (x: number, state: Section["state"] = "open"): Section => {
   const left = state === "open" ? 1.6 : 0;
   return { x, z: 20, heading: Math.PI / 2, state, left, obstacle: undefined };

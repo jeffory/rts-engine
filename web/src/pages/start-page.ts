@@ -15,6 +15,7 @@ import {
   type Offer,
   opponents,
   type Tag,
+  WATCHED,
 } from "./battles.ts";
 import { type Opponent, OpponentRow } from "./opponent.ts";
 
@@ -28,9 +29,22 @@ export interface StartUse {
   settings(): void;
 }
 
+/** Whether the player fights in a match, or the computer does it for them. */
+const WAYS = [
+  { name: "Play", watches: false },
+  { name: "Watch", watches: true },
+];
+/** What the two sides are called then. Whoever watches has none, and sees where they begin. */
+const PLACES = {
+  own: { played: "You play", watched: "South" },
+  against: { played: "Against", watched: "North" },
+};
+
 /** Who can be chosen for a match, in one of two places. */
 interface Row {
   who: "own" | "against";
+  words: HTMLElement;
+  element: HTMLElement;
   sides: ReadonlyMap<string, HTMLElement>;
 }
 
@@ -42,6 +56,8 @@ interface Line {
   name: HTMLElement;
   more: HTMLElement;
   rows: readonly Row[];
+  /** In the order of `WAYS`, and none for a battle that the computer cannot play. */
+  ways: readonly HTMLElement[];
   /** What the side of the player is like. */
   like: HTMLElement;
   about: HTMLElement;
@@ -55,6 +71,7 @@ export class StartPage {
   #briefs = new Map<Offer, Brief>();
   #tags: readonly { battle: Offer; tag: Tag; element: HTMLElement }[] = [];
   #chosen: Offer = BATTLES[0];
+  #watches = false;
 
   constructor(use: StartUse) {
     this.#use = use;
@@ -100,6 +117,17 @@ export class StartPage {
     this.#show();
   }
 
+  /** Whether the computer is to play both sides. Only a match has two that it can play. */
+  get watches(): boolean {
+    return this.#watches && this.#chosen.own !== undefined;
+  }
+
+  /** For when it is not the player who chooses. */
+  set watches(watches: boolean) {
+    this.#watches = watches;
+    this.#show();
+  }
+
   key(event: KeyboardEvent): void {
     const battles = { ArrowUp: -1, ArrowDown: 1 }[event.code];
     const sides = { ArrowLeft: -1, ArrowRight: 1 }[event.code];
@@ -141,20 +169,32 @@ export class StartPage {
   }
 
   #show(): void {
-    for (const { battle, element } of this.#tags) show(element, battle === this.#chosen);
+    const { watches } = this;
+    for (const { battle, tag, element } of this.#tags) {
+      show(element, battle === this.#chosen && !(watches && tag.yours));
+    }
     for (const line of this.#lines) {
       const chosen = line.offers.includes(this.#chosen);
       if (chosen) line.last = this.#chosen;
       press(line.name, chosen);
       show(line.more, chosen);
       const against = opponents(line.offers, line.last);
-      for (const { who, sides } of line.rows)
+      for (const { who, words, element, sides } of line.rows) {
+        const place = PLACES[who][this.#watches ? "watched" : "played"];
+        write(words, place);
+        element.setAttribute("aria-label", place);
         for (const [side, button] of sides) {
           press(button, side === line.last[who]);
           show(button, who === "own" || against.includes(side));
         }
+      }
+      line.ways.forEach((button, i) => {
+        press(button, WAYS[i]?.watches === this.#watches);
+      });
       write(line.like, SIDES[line.last.own ?? ""]?.about ?? "");
-      const brief = this.#briefs.get(line.last);
+      show(line.like, !this.#watches);
+      const watched = this.#watches && line.ways.length > 0;
+      const brief = watched ? WATCHED : this.#briefs.get(line.last);
       write(line.about, brief?.about ?? "");
       write(line.facts, brief?.facts ?? "");
     }
@@ -182,24 +222,38 @@ export class StartPage {
         );
         return [side, button] as const;
       });
-      return { who, sides: new Map(sides) };
+      const words = make("span");
+      const element = make("div", "sides", words, ...sides.map(([, button]) => button));
+      element.setAttribute("role", "group");
+      return { who, words, element, sides: new Map(sides) };
     };
     const rows = first.own ? [row("own"), row("against")] : [];
     const like = make("p", "like");
-    const chooses = rows.map(({ who, sides }) => {
-      const words = make("span", "", who === "own" ? "You play" : "Against");
-      const all = make("div", "sides", words, ...sides.values());
-      all.setAttribute("role", "group");
-      all.setAttribute("aria-label", words.textContent ?? "");
-      return all;
-    });
+    const chooses = rows.map(({ element }) => element);
+    const ways = rows.length > 0 ? this.#ways() : [];
     if (rows.length > 0) {
       const { opponent, chose } = this.#use;
+      const way = make("div", "sides", make("span", "", "You"), ...ways);
+      way.setAttribute("role", "group");
+      way.setAttribute("aria-label", "You");
+      chooses.unshift(way);
       chooses.push(new OpponentRow(opponent, () => chose(this.#chosen)).element, like);
     }
     const more = make("div", "more", ...chooses, about, facts, begin);
-    const line: Line = { offers, last: first, name, more, rows, like, about, facts };
+    const line: Line = { offers, last: first, name, more, rows, ways, like, about, facts };
     return [line];
+  }
+
+  #ways(): HTMLElement[] {
+    return WAYS.map(({ name, watches }) => {
+      const button = makeButton("way", name);
+      button.addEventListener("click", () => {
+        if (this.#watches === watches) return;
+        this.watches = watches;
+        this.#use.chose(this.#chosen);
+      });
+      return button;
+    });
   }
 }
 

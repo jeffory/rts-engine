@@ -69,7 +69,7 @@ pub const MARK_WORDS: usize = 5;
 /// Then comes a word for each unit in sight that has reached a level: unit |
 /// level << 16 | how far it is to the next one, in percent, << 24. That last part
 /// is 0 for an enemy, of whom nobody can tell. Last is what `write_ledger` adds in
-/// a match, if there is a view.
+/// a match, and without a view that of all sides, one after the other.
 pub const LEVEL_WORDS: usize = 1;
 
 /// `web/src/terrain/field.ts` checks this one.
@@ -188,10 +188,13 @@ pub fn write_snapshot(
     }
     out.extend(levels);
     let before = out.len();
-    if let Some(view) = view {
-        write_ledger(world, view.player(), out);
-        out[HEADER_WORDS - 1] |= ((out.len() - before) as i32) << 16;
+    let camps = world.skirmish().map_or(&[][..], |now| now.camps());
+    for camp in camps {
+        if view.is_none_or(|v| v.player() == camp.player) {
+            write_ledger(world, camp.player, out);
+        }
     }
+    out[HEADER_WORDS - 1] |= ((out.len() - before) as i32) << 16;
 }
 
 const NO_WEAPON: u8 = 255;
@@ -367,13 +370,13 @@ pub struct Sight {
 
 /// Whether there is fog, how many eyes and how many discs of smoke there are,
 /// then x, z, height and range of each of the eyes, x, z and radius of each
-/// disc, and x and z of every cell with an enemy in sight.
-pub fn write_eyes(world: &World, view: &View, out: &mut Vec<i32>) {
+/// disc, and x and z of every cell with an enemy in sight. Without a view it is
+/// for somebody who only watches, and for them there is no fog.
+pub fn write_eyes(world: &World, view: Option<&View>, out: &mut Vec<i32>) {
     out.clear();
-    out.push(world.has_fog().into());
-    if !world.has_fog() {
-        return;
-    }
+    let view = view.filter(|_| world.has_fog());
+    out.push(view.is_some().into());
+    let Some(view) = view else { return };
     let eyes = world.lookouts(view.player());
     let smoke: Vec<Disc> = view
         .clouds(world)
@@ -906,6 +909,34 @@ mod tests {
     }
 
     #[test]
+    fn whoever_only_watches_gets_the_figures_of_all_sides() {
+        use crate::ledger::write_ledger;
+        use crate::testing::matches::{ME, THEM, begun};
+        let w = begun();
+        let mut words = Vec::new();
+        write_snapshot(&w, None, &[], &mut words);
+        let mut both = Vec::new();
+        write_ledger(&w, ME, &mut both);
+        let one = both.len();
+        write_ledger(&w, THEM, &mut both);
+        assert!(both.len() > one);
+        assert_eq!(words[HEADER_WORDS - 1] >> 16, both.len() as i32);
+        assert_eq!(words[words.len() - both.len()..], both);
+    }
+
+    #[test]
+    fn whoever_only_watches_sees_all_of_the_ground() {
+        use crate::testing::battle::*;
+        let mut w = field();
+        spawn(&mut w, 0, "squad", [3_000, 3_000]);
+        w.raise_fog();
+        let mut words = Vec::new();
+        write_eyes(&w, None, &mut words);
+        assert_eq!(read_eyes(&words), Some(Sight::default()));
+        assert!(w.has_fog(), "it is still there for those who fight");
+    }
+
+    #[test]
     fn eyes_are_read_as_they_were_written() {
         use crate::command::PlayerId;
         use crate::testing::battle::*;
@@ -915,7 +946,7 @@ mod tests {
         spawn(&mut w, 1, "tank", [6_000, 6_000]);
         w.raise_fog();
         let mut words = Vec::new();
-        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        write_eyes(&w, Some(&View::new(PlayerId(0), &w)), &mut words);
         let Sight { eyes, met, smoke } = read_eyes(&words).unwrap();
         assert_eq!(smoke, [[0; 3]; 0]);
         let eyes = eyes.unwrap();
@@ -932,7 +963,7 @@ mod tests {
             false
         ));
         run(&mut w, 150);
-        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        write_eyes(&w, Some(&View::new(PlayerId(0), &w)), &mut words);
         let sight = read_eyes(&words).unwrap();
         assert_eq!(sight.eyes.unwrap().len(), 2);
         assert_eq!(sight.met, [[60, 60]]);
@@ -942,7 +973,7 @@ mod tests {
             assert_eq!(radius, 450);
         }
         w.lift_fog();
-        write_eyes(&w, &View::new(PlayerId(0), &w), &mut words);
+        write_eyes(&w, Some(&View::new(PlayerId(0), &w)), &mut words);
         assert_eq!(read_eyes(&words), Some(Sight::default()));
         assert_eq!(read_eyes(&[]), None);
     }

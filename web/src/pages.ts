@@ -5,7 +5,7 @@ import { anySeed, type Battle } from "./battle.ts";
 import { icon } from "./icons.ts";
 import type { CameraSetting } from "./input/camera-setting.ts";
 import { keys } from "./keys.ts";
-import { BATTLES, called, type Offer } from "./pages/battles.ts";
+import { BATTLES, called, type Offer, WATCHED_FROM } from "./pages/battles.ts";
 import { MenuPage } from "./pages/menu-page.ts";
 import type { Opponent } from "./pages/opponent.ts";
 import { SettingsPage } from "./pages/settings-page.ts";
@@ -198,8 +198,9 @@ export class Pages {
 
   /** The battle is thrown away, and the same one is offered afresh. */
   #leave(): void {
-    const { name } = this.#use.battle;
+    const { name, watches } = this.#use.battle;
     this.#start.chosen = BATTLES.find(({ file }) => file === name) ?? this.#start.chosen;
+    this.#start.watches = watches;
     // Whoever loads the page again after that does not want that battle any more.
     history.replaceState(null, "", location.pathname);
     void this.start();
@@ -215,6 +216,7 @@ export class Pages {
   async #load({ file, waits }: Offer, run: number): Promise<void> {
     const { sim, battle, opponent } = this.#use;
     battle.level = opponent.level;
+    battle.watches = this.#start.watches;
     document.body.classList.add("covered");
     const dark = new Promise((done) => setTimeout(done, sim.info ? COVER_MS : 0));
     await Promise.all([sim.setPace({ paused: true, speed: 1 }), dark]);
@@ -241,7 +243,8 @@ export class Pages {
     const { classList } = document.body;
     await this.#shown;
     classList.add("leaving");
-    await this.#stage.go(this.#start.chosen.begins);
+    const { watches, chosen } = this.#start;
+    await this.#stage.go(watches ? WATCHED_FROM : chosen.begins);
     classList.remove("leaving");
     this.#leaving = this.#start.element.inert = this.#use.battle.waits = false;
     this.#go("battle");

@@ -162,8 +162,51 @@
   color: var(--line);
   font-size: 0.95rem;
 }
+/* Both sides, on the same plate, for whoever only watches */
+#score {
+  position: absolute;
+  z-index: 1;
+  right: 1.3rem;
+  bottom: calc(var(--map) + 1.6rem);
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.35rem 1.1rem;
+  width: max-content;
+  min-width: var(--map);
+  padding: 0.6rem 0.7rem;
+  background: rgb(var(--glass) / 0.8);
+  box-shadow: 0 -0.9rem 2.2rem -0.3rem rgb(var(--glass) / 0.55);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#score > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+/* The same red as on the map */
+#score > div:last-child {
+  color: var(--red);
+}
+#score .side {
+  font-size: 1.15rem;
+}
+#score :is(.points, .supplies, .heads) {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+#score .icon {
+  flex: none;
+  height: 1.1rem;
+}
+#score .income {
+  font-size: 0.9rem;
+}
 /* Alerts move up to make room for it. */
-#sight:has(#purse:not([hidden])) #alerts {
+#sight:has(:is(#purse, #score):not([hidden])) #alerts {
   bottom: calc(var(--map) + 6.6rem);
 }
 

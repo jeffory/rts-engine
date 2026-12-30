@@ -1,6 +1,6 @@
 /** Reads the layout written by `crates/sim/src/snapshot.rs`. Keep them in step. */
 
-import { decodeLedger, type Ledger } from "./ledger.ts";
+import { decodeLedgers, type Ledger } from "./ledger.ts";
 
 export const SNAPSHOT_VERSION = 30;
 export const HEADER_WORDS = 8;
@@ -209,6 +209,8 @@ export interface Snapshot {
   readonly learned: ReadonlyMap<number, Learned>;
   /** What we have, and who has which point. Only in a match. */
   readonly ledger?: Ledger | undefined;
+  /** The same of every side, if nobody plays one here. Otherwise it is only ours. */
+  readonly ledgers: readonly Ledger[];
   xOf(index: number): number;
   zOf(index: number): number;
   /** The kind of unit that it belongs to. */
@@ -246,7 +248,8 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
   const events = new Int32Array(buffer, after * 4, happened * EVENT_WORDS);
   const marks = new Int32Array(buffer, (after + happened * EVENT_WORDS) * 4, marked * MARK_WORDS);
   const learned = new Int32Array(buffer, marks.byteOffset + marks.byteLength, better);
-  const ledger = new Int32Array(buffer, learned.byteOffset + learned.byteLength, told);
+  const known = new Int32Array(buffer, learned.byteOffset + learned.byteLength, told);
+  const ledgers = decodeLedgers(known);
   return {
     buffer,
     tick,
@@ -260,7 +263,8 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
     events: Array.from({ length: happened }, (_, i) => decodeEvent(events, i * EVENT_WORDS)),
     marks: Array.from({ length: marked }, (_, i) => decodeMark(marks, i * MARK_WORDS)),
     learned: new Map(Array.from(learned, decodeLearned)),
-    ledger: told > 0 ? decodeLedger(ledger) : undefined,
+    ledger: ledgers[0],
+    ledgers,
     xOf: (i) => (x[i] ?? 0) * METRES,
     zOf: (i) => (z[i] ?? 0) * METRES,
     kindOf: (i) => kindIn(packed[i] ?? 0),

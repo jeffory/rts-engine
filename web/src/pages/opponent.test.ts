@@ -42,6 +42,28 @@ describe("the computer as an opponent", () => {
     expect(playedOn(other, "easier")).toBe(other);
   });
 
+  test("plays every side if the player only wants to watch, and on the same level", async () => {
+    interface Side {
+      computer?: boolean;
+      plays?: string;
+    }
+    const sidesOf = (text: string): Side[] => JSON.parse(text).skirmish.sides;
+    const text = await scenarioText("match-swarm");
+    const usual = sidesOf(playedOn(text, undefined, true));
+    expect(usual.map(({ computer, plays }) => [computer, plays])).toEqual([
+      [true, undefined],
+      [true, undefined],
+    ]);
+    const harder = sidesOf(playedOn(text, "harder", true));
+    expect(harder.map(({ computer, plays }) => [computer, plays])).toEqual([
+      [true, "harder"],
+      [true, "harder"],
+    ]);
+    // There is nobody to play the other battles.
+    const other = await scenarioText("hold-the-gap");
+    expect(playedOn(other, undefined, true)).toBe(other);
+  });
+
   test("has every level with every side that it plays", () => {
     const { sides } = JSON.parse(GAME_DATA);
     const plans = Object.values<{ plan?: { levels?: object } }>(sides).flatMap(

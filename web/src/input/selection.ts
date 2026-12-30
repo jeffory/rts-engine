@@ -8,10 +8,17 @@ export class Selection {
   /** The same by unit. */
   readonly #memberships = new Map<number, number[]>();
   #picked: number | undefined;
+  #closed = false;
   /** Goes up on every change. */
   version = 0;
   /** Told which group was saved. */
   saved: (group: number) => void = () => {};
+
+  /** While it is closed nobody can be selected, because the player only watches. */
+  set closed(closed: boolean) {
+    this.#closed = closed;
+    if (closed && this.#units.size > 0) this.clear();
+  }
 
   /** The only kind that the buttons act on, if one has been picked out. */
   get picked(): number | undefined {
@@ -54,7 +61,7 @@ export class Selection {
   }
 
   add(units: Iterable<number>): void {
-    for (const unit of units) this.#units.add(unit);
+    if (!this.#closed) for (const unit of units) this.#units.add(unit);
     this.version++;
   }
 
@@ -89,7 +96,7 @@ export class Selection {
   /** Selects a group. Returns false if it is empty, and changes nothing. */
   recall(group: number): boolean {
     const units = this.#groups.get(group) ?? [];
-    if (units.length === 0) return false;
+    if (units.length === 0 || this.#closed) return false;
     this.replace(units);
     return true;
   }

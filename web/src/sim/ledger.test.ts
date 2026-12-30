@@ -141,6 +141,31 @@ describe("a match", () => {
   });
 });
 
+test("whoever only watches gets the figures of both sides, and sees everybody", async () => {
+  const sim = await SimModule.create(wasm);
+  const start = JSON.parse(scenario);
+  for (const side of start.skirmish.sides) side.computer = true;
+  sim.load(data, JSON.stringify(start));
+  sim.step(20 * 60);
+  const { ledgers, ledger, packed } = decodeSnapshot(sim.snapshot());
+  expect(ledgers).toHaveLength(2);
+  expect(ledger).toBe(ledgers[0]);
+  // Both have begun to spend, and each by its own plan.
+  expect(ledgers.every(({ spent }) => spent > 0)).toBe(true);
+  expect(ledgers.every(({ points }) => points.length === 7)).toBe(true);
+  expect(new Set(packed.map(ownerIn))).toEqual(new Set([0, 1]));
+  // Both have fog all the same, and only the page is told of none.
+  expect(new Int32Array(sim.eyes())[0]).toBe(0);
+  // One of the two knows only its own, as long as they have not met.
+  sim.load(data, JSON.stringify(start));
+  sim.watchAs(ME);
+  sim.step(20);
+  const mine = decodeSnapshot(sim.snapshot());
+  expect(mine.ledgers).toEqual([mine.ledger]);
+  expect(new Set(mine.packed.map(ownerIn))).toEqual(new Set([ME]));
+  expect(new Int32Array(sim.eyes())[0]).toBe(1);
+});
+
 test("other battles have no ledger", async () => {
   const sim = await SimModule.create(wasm);
   const units = [{ player: 0, kind: "rifle_squad", at_cm: [1000, 1000] }];

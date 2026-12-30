@@ -16,7 +16,7 @@ import { unitCard } from "./unit-card.ts";
 /** How often an open card, and what is below a mouse that rests, is looked at again. */
 const REFRESH_MS = 150;
 /** What makes a card move aside. It comes from above or below what is not named here. */
-const KEPT_CLEAR = "#alerts, #minimap, #purse, .corner, .ladder, .post, .sandbox";
+const KEPT_CLEAR = "#alerts, #minimap, #purse, #score, .corner, .ladder, .post, .sandbox";
 /** Keys that are only held for something else. */
 const HELD_WITH = ["Shift", "Control", "Alt", "Meta"];
 /** Whoever pauses may do so to read in peace. */

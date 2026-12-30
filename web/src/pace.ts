@@ -39,7 +39,9 @@ export class Pace {
   /** Call once per drawn frame. */
   frame(): void {
     const { paused, speed } = this.#sim.pace;
-    this.mark.update(paused, speed, nextSpeed(speed, -1) < speed, nextSpeed(speed, 1) > speed);
+    const [slower, faster] = [nextSpeed(speed, -1) < speed, nextSpeed(speed, 1) > speed];
+    // Whoever only watches has little else to do.
+    this.mark.update(paused, speed, { slower, faster, always: this.#sim.watched });
   }
 
   /** Nobody misses a battle that they cannot see. They go on with it themselves. */

@@ -335,6 +335,9 @@ test("the start screen and the menu fit on small and large screens", async ({ pa
   await page.keyboard.press("ArrowDown");
   await waiting(page);
   await fits("third", parts);
+  await page.getByRole("button", { name: "Watch", exact: true }).click();
+  await waiting(page);
+  await fits("watched", parts);
   await page.keyboard.press("ArrowDown");
   await waiting(page);
   await fits("fourth", parts);

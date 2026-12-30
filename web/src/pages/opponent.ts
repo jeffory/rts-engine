@@ -37,11 +37,14 @@ interface Played {
   skirmish?: { sides: { computer?: boolean; plays?: string }[] };
 }
 
-/** The scenario with the computer on that level. */
-export function playedOn(text: string, level: string | undefined): string {
+/** The scenario with the computer on that level. If it is only `watched`, it plays every side. */
+export function playedOn(text: string, level: string | undefined, watched = false): string {
   const scenario = JSON.parse(text) as Played;
-  if (!level || !scenario.skirmish) return text;
-  for (const side of scenario.skirmish.sides) if (side.computer) side.plays = level;
+  if ((!level && !watched) || !scenario.skirmish) return text;
+  for (const side of scenario.skirmish.sides) {
+    if (watched) side.computer = true;
+    if (level && side.computer) side.plays = level;
+  }
   return JSON.stringify(scenario);
 }
 

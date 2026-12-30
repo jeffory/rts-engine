@@ -1,4 +1,5 @@
 import { Interpolator } from "./interpolator.ts";
+import { isWatched } from "./kinds.ts";
 import type { BattleInfo } from "./module.ts";
 import type { CallName, Calls, FromWorker, GroundNews, ToWorker } from "./protocol.ts";
 import { decodeSnapshot } from "./snapshot.ts";
@@ -53,7 +54,7 @@ export class SimClient {
   #nextId = 1;
   #pace: Pace = { paused: false, speed: 1 };
 
-  /** The battle is shown as this player knows it. */
+  /** The battle is shown as this player knows it, unless it is only watched. */
   constructor(player: number) {
     this.#player = player;
     const { port1, port2 } = new MessageChannel();
@@ -83,6 +84,11 @@ export class SimClient {
     // Without its ground there is nothing to show.
     await begun;
     return this.info;
+  }
+
+  /** Whether the computer plays all sides. Then there is nobody to give orders to. */
+  get watched(): boolean {
+    return isWatched(this.info);
   }
 
   /** Whether what the page knows of the ground is as new as the newest snapshot. */

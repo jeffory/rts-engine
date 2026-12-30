@@ -236,14 +236,14 @@ pub extern "C" fn map() -> usize {
     })
 }
 
-/// Writes what `look` needs for the player of `watch_as`. Returns its length in
-/// 32-bit words.
+/// Writes what `look` needs for the player of `watch_as`, or to see all of the
+/// ground without one. Returns its length in 32-bit words.
 #[unsafe(no_mangle)]
 pub extern "C" fn eyes() -> usize {
     with(|h| {
         let mut out = std::mem::take(&mut h.eyes);
         let (world, view) = h.shown();
-        write_eyes(world, view.expect("nobody watches"), &mut out);
+        write_eyes(world, view, &mut out);
         h.eyes = out;
         h.eyes.len()
     })

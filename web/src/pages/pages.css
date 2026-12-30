@@ -136,15 +136,15 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
   margin: 0.2rem 0 0.7rem;
   color: var(--faint);
 }
-.start :is(.as, .how) {
+.start :is(.as, .how, .way) {
   padding: 0.1rem 0.1rem 0.15rem;
   border-bottom: 2px solid transparent;
   font-weight: 700;
 }
-.start :is(.as, .how):hover {
+.start :is(.as, .how, .way):hover {
   border-bottom-color: currentColor;
 }
-.start :is(.as, .how)[aria-pressed="true"] {
+.start :is(.as, .how, .way)[aria-pressed="true"] {
   border-bottom-color: currentColor;
   color: var(--amber);
 }
@@ -267,6 +267,24 @@ body:not([data-where="battle"]) :is(.paused, #trench, #dev),
   }
   .start .facts {
     margin-bottom: 0.5rem;
+  }
+}
+/* A match has five rows of choices and words. */
+@media (max-height: 560px) {
+  .start .names {
+    gap: 0.3rem;
+  }
+  .start .name[aria-pressed="true"] {
+    font-size: 2.6rem;
+  }
+  .start .more {
+    padding-top: 0.2rem;
+  }
+  .start .sides {
+    margin-bottom: 0;
+  }
+  .start .like {
+    margin: 0.1rem 0 0.3rem;
   }
 }
 @media (max-height: 760px) {

@@ -145,9 +145,17 @@ describe("points", () => {
       "Ours, +40 a minute",
     );
     expect(describePoint(pumps)).toBe("Fought over");
+    // Whoever only watches has no side, so it says the names of both.
+    const called = { ours: "Regulars", theirs: "Swarm" };
+    expect(describePoint(quarry, called)).toBe("Regulars in 6 s");
+    expect(describePoint({ ...quarry, taker: undefined }, called)).toBe("Swarm, +40 a minute");
     expect(describePoint({ ...pumps, foughtOver: false })).toBe("Nobody’s, +60 a minute");
     const quiet = { ...pumps, foughtOver: false };
-    expect([quarry, pumps, quiet].map(happensAt)).toEqual(["Ours in 6 s", "Fought over", ""]);
+    expect([quarry, pumps, quiet].map((point) => happensAt(point))).toEqual([
+      "Ours in 6 s",
+      "Fought over",
+      "",
+    ]);
   });
 });
 

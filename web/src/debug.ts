@@ -52,6 +52,10 @@ export function createDebugApi(
     /** Without `fog` everybody sees everything, which is for tests about other things. */
     load: (name: string, seed?: number | bigint, { fog = true } = {}) =>
       battle.start(name, seed === undefined ? undefined : BigInt(seed), fog),
+    /** From the next battle on, whether the computer plays the side of the player as well. */
+    watch: (on: boolean) => {
+      battle.watches = on;
+    },
     /** Whether the battle that was started last is the one that is shown. */
     begun: () => battle.begun,
     pause: () => sim.setPace({ paused: true }),

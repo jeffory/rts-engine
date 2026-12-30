@@ -17,6 +17,7 @@ export interface Names {
 const TICKS_PER_SECOND = 20;
 const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const at = (tick: number): string => clock(Math.round(tick / TICKS_PER_SECOND));
+export const lengthOf = at;
 
 export function describeMatchEnd(
   outcome: Outcome,
@@ -164,12 +165,8 @@ export function deedsOf(
   const deeds: Deed[] = [];
   const ours = report.sides.find((side) => side.player === player);
   const theirs = report.sides.find((side) => side.player !== player);
-  if (ours?.best && ours.best.killed > 1) {
-    const { kind, killed, stands } = ours.best;
-    const who = one({ name: kind });
-    const words = `${sentence(who)} killed ${amount(killed)} enemies${stands ? " and is still there" : " before it fell"}.`;
-    deeds.push({ picture: { unit: kind }, title: "Best of all", words });
-  }
+  const best = ours && bestOf(ours, "Best of all");
+  if (best) deeds.push(best);
   // Of the building that has fallen everybody knows how much is left.
   const [side, kind, whose] =
     outcome === "won" ? [ours, names.ours, "your"] : [theirs, names.theirs, "their"];
@@ -191,14 +188,34 @@ export function deedsOf(
       words: `You held ${within(place)} for ${at(held.ticks)}${until}.`,
     });
   }
-  const often = mostTaken(report);
-  const there = names.points[often?.point ?? -1];
-  if (often && there && often.times >= OFTEN) {
-    const were = areOrIs(there) === "are" ? "were" : "was";
-    const words = `${sentence(within(there))} ${were} taken ${often.times} times.`;
-    deeds.push({ picture: "point", title: "Most fought over", words });
-  }
+  const often = foughtOver(report, names.points);
+  if (often) deeds.push(often);
   return deeds.slice(0, MOST_DEEDS);
+}
+
+/** The unit of a side that has killed the most, unless that is nothing to tell. */
+export function bestOf(
+  { best }: Pick<MatchReport["sides"][number], "best">,
+  title: string,
+): Deed | undefined {
+  if (!best || best.killed <= 1) return undefined;
+  const { kind, killed, stands } = best;
+  const then = stands ? " and is still there" : " before it fell";
+  const words = `${sentence(one({ name: kind }))} killed ${amount(killed)} enemies${then}.`;
+  return { picture: { unit: kind }, title, words };
+}
+
+/** The point that was taken most often, if that was often. */
+export function foughtOver(
+  report: Pick<MatchReport, "taken">,
+  points: readonly string[],
+): Deed | undefined {
+  const often = mostTaken(report);
+  const there = points[often?.point ?? -1];
+  if (!often || !there || often.times < OFTEN) return undefined;
+  const were = areOrIs(there) === "are" ? "were" : "was";
+  const words = `${sentence(within(there))} ${were} taken ${often.times} times.`;
+  return { picture: "point", title: "Most fought over", words };
 }
 
 function longestHeld(

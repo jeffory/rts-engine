@@ -4,6 +4,7 @@ import { drawing } from "../icons.ts";
 import { make, show, write } from "../sight/dom.ts";
 import { clock } from "../words.ts";
 import type { Moment, Step } from "./report.ts";
+import type { Called } from "./stand.ts";
 
 const [WIDTH, HALF] = [1000, 60];
 const TICKS_PER_SECOND = 20;
@@ -53,6 +54,8 @@ export function course(
   length: number,
   /** How many points there are. */
   most: number,
+  /** What both sides are called, if neither is that of the player. */
+  called?: Called,
 ): HTMLElement {
   const lines = Array.from({ length: Math.floor(most / 2) }, (_, i) => (HALF * 2 * (i + 1)) / most);
   const minutes = Array.from({ length: Math.floor(length / MINUTE) + 1 }, (_, i) => i);
@@ -81,7 +84,8 @@ export function course(
     tag.style.left = `${share}%`;
     plot.append(tag);
   }
-  plot.append(...pointer(plot, steps, length));
+  const [us, them] = called ? [called.ours, called.theirs] : ["You", "they"];
+  plot.append(...pointer(plot, steps, length, us, them));
 
   const scale = make("div", "minutes");
   for (const i of numbered(length)) {
@@ -93,8 +97,8 @@ export function course(
   const holder = make(
     "div",
     "course",
-    make("p", "whose up", "Your points"),
-    make("p", "whose down", "Their points"),
+    make("p", "whose up", called ? `Points of the ${us}` : "Your points"),
+    make("p", "whose down", called ? `Points of the ${them}` : "Their points"),
     plot,
     scale,
   );
@@ -105,13 +109,19 @@ export function course(
   holder.setAttribute("role", "img");
   holder.setAttribute(
     "aria-label",
-    `Points over time. You had up to ${best("ours")}, they had up to ${best("theirs")}.${said.join("")}`,
+    `Points over time. ${us} had up to ${best("ours")}, ${them} had up to ${best("theirs")}.${said.join("")}`,
   );
   return holder;
 }
 
 /** A line below the mouse, which says how it stood then. */
-function pointer(plot: HTMLElement, steps: readonly Step[], length: number): HTMLElement[] {
+function pointer(
+  plot: HTMLElement,
+  steps: readonly Step[],
+  length: number,
+  us: string,
+  them: string,
+): HTMLElement[] {
   const [cross, tip] = [make("i", "cross"), make("p", "tip")];
   const turn = (on: boolean) => {
     show(cross, on);
@@ -125,7 +135,7 @@ function pointer(plot: HTMLElement, steps: readonly Step[], length: number): HTM
     turn(true);
     cross.style.left = tip.style.left = `${100 * share}%`;
     const time = clock(Math.round((share * length) / TICKS_PER_SECOND));
-    write(tip, `${time}  You ${now?.ours ?? 0}, they ${now?.theirs ?? 0}`);
+    write(tip, `${time}  ${us} ${now?.ours ?? 0}, ${them} ${now?.theirs ?? 0}`);
   });
   plot.addEventListener("pointerleave", () => turn(false));
   return [cross, tip];

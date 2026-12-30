@@ -7,7 +7,7 @@
 import { drawing, HEXAGON, icon } from "../icons.ts";
 import { make, name as nameIt, show, write } from "../sight/dom.ts";
 import type { Lens } from "../sight/level-words.ts";
-import { describePoint, happensAt, type PointView, type Whose } from "./stand.ts";
+import { type Called, describePoint, happensAt, type PointView, type Whose } from "./stand.ts";
 
 /** Above the ground, so that whoever stands there is below it, with their health. */
 const UP_M = 5;
@@ -41,11 +41,11 @@ class Sign {
   }
 
   /** Call when something about it may have changed. */
-  update(point: PointView): void {
+  update(point: PointView, called?: Called): void {
     const { name, owner, taker, share, foughtOver, income } = point;
-    nameIt(this.element, `${name}: ${describePoint(point)}`);
+    nameIt(this.element, `${name}: ${describePoint(point, called)}`);
     write(this.#name, name);
-    write(this.#happens, happensAt(point));
+    write(this.#happens, happensAt(point, called));
     write(this.#brings, `+${income} a minute`);
     const done = taker && !foughtOver ? Math.round(100 * share) : 0;
     if (done !== this.#done) this.element.style.setProperty("--done", String(done));
@@ -83,7 +83,8 @@ export class PointSigns {
     this.element.id = "point-signs";
   }
 
-  show(points: readonly PointView[]): void {
+  /** `called` are the names of both sides, if neither is that of the player. */
+  show(points: readonly PointView[], called?: Called): void {
     this.#points = points;
     while (this.#signs.length < points.length) {
       const sign = new Sign();
@@ -92,7 +93,7 @@ export class PointSigns {
     }
     this.#signs.forEach((sign, i) => {
       const point = points[i];
-      if (point) sign.update(point);
+      if (point) sign.update(point, called);
       else sign.place(undefined, false);
     });
   }

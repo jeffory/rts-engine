@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { metIn, ownKinds } from "./kinds.ts";
+import { isWatched, metIn, ownKinds } from "./kinds.ts";
 import type { MatchSide, StructureKind, UnitKind } from "./module.ts";
 
 const unit_kinds = [
@@ -41,6 +41,17 @@ test("somebody else is met even if no computer plays for them", () => {
   const met = metIn({ unit_kinds, structures, skirmish: { sides } });
   expect([0, 1, 2].map(met.unit)).toEqual([false, true, false]);
   expect([3, 4].map(met.structure)).toEqual([false, true]);
+});
+
+test("a match is only watched if the computer plays every side of it", () => {
+  const all = (...computers: boolean[]) => ({
+    skirmish: { sides: computers.map((computer, i) => ({ ...side(i, []), computer })) },
+  });
+  expect(isWatched(all(true, true))).toBe(true);
+  expect(isWatched(all(false, true))).toBe(false);
+  expect(isWatched(all(false, false))).toBe(false);
+  expect(isWatched({ skirmish: null })).toBe(false);
+  expect(isWatched(undefined)).toBe(false);
 });
 
 test("in other battles the player may meet all but those who only come in a match", () => {

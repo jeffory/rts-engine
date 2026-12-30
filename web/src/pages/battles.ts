@@ -16,6 +16,8 @@ export interface Tag {
   up: number;
   name: string;
   more: string;
+  /** It is about whoever plays, and says nothing to somebody who only watches. */
+  yours?: true;
 }
 
 export interface Offer {
@@ -37,6 +39,8 @@ const SKIRMISH = {
   waits: { x: 128, z: 214, distance: 62, heading: -14, pitch: 11 },
   begins: { x: 128, z: 222, distance: 80, heading: 0 },
 };
+/** Where the camera begins if the computer plays both sides. */
+export const WATCHED_FROM = { x: 128, z: 128, distance: 120, heading: 0 };
 const CROSSING: Tag = {
   x: 128,
   z: 128,
@@ -65,7 +69,7 @@ const MATCHES: readonly Offer[] = ALL.flatMap((own) =>
     const sides = `${own},${against}`;
     const main = label(SIDES[own]?.main ?? "", 1).toLowerCase();
     const base = { name: `Your ${main}`, more: "if it falls, you have lost" };
-    const tags = [{ x: 128, z: 230, up: 1, ...base }, CROSSING];
+    const tags: Tag[] = [{ x: 128, z: 230, up: 1, ...base, yours: true }, CROSSING];
     return { ...SKIRMISH, file: FILES[sides] ?? `match-swarm:${sides}`, own, against, tags };
   }),
 );
@@ -134,6 +138,13 @@ export interface Brief {
   about: string;
   facts: string;
 }
+
+/** The same for a match that is only watched, whoever fights in it. */
+export const WATCHED: Brief = {
+  about:
+    "The computer plays both sides, and you see everything. Each side still only knows what it has seen itself.",
+  facts: "Nobody takes orders from you. How fast it goes can be set in the corner",
+};
 
 interface Scenario {
   briefing?: string;

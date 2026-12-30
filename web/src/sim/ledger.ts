@@ -58,7 +58,19 @@ function decodePoint(word: number): PointState {
   };
 }
 
-export function decodeLedger(all: Int32Array): Ledger {
+/** One for each side that the snapshot is about, in the order of `Match.sides`. */
+export function decodeLedgers(all: Int32Array): Ledger[] {
+  const ledgers: Ledger[] = [];
+  let at = 0;
+  while (at < all.length) {
+    const { ledger, words } = decodeLedger(all.subarray(at));
+    ledgers.push(ledger);
+    at += words;
+  }
+  return ledgers;
+}
+
+function decodeLedger(all: Int32Array): { ledger: Ledger; words: number } {
   const [supplies = 0, income = 0, heads = 0, coming = 0, mostHeads = 0] = all;
   const [stands = 0, pointCount = 0, schoolCount = 0, spent = 0] = all.subarray(5);
   const [level = 0, percent = 0] = all.subarray(9);
@@ -79,5 +91,5 @@ export function decodeLedger(all: Int32Array): Ledger {
   const outcome = ([undefined, "won", "lost"] as const)[stands];
   const learned = { level, percent };
   const counted = { heads, coming, mostHeads, outcome, learned, points, schools };
-  return { supplies, spent, income, ...counted };
+  return { ledger: { supplies, spent, income, ...counted }, words: at };
 }

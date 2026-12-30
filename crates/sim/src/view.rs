@@ -1389,7 +1389,7 @@ mod tests {
                 assert_eq!(listen(&mut w, &mut view, 1), []);
                 let (mut words, mut eyes) = (Vec::new(), Vec::new());
                 write_snapshot(&w, Some(&view), &[], &mut words);
-                write_eyes(&w, &view, &mut eyes);
+                write_eyes(&w, Some(&view), &mut eyes);
                 told.push((words, eyes, asked(&w, &view, r#""smoke""#)));
             }
             told
@@ -1486,7 +1486,7 @@ mod tests {
             craters += write_terrain(w.terrain(), &mut sent, &mut words);
             read_terrain(&words, ground.terrain_mut()).unwrap();
             ground.update();
-            write_eyes(&w, &view, &mut words);
+            write_eyes(&w, Some(&view), &mut words);
             let Sight { eyes, met, smoke } = read_eyes(&words).unwrap();
             ground.fill(smoke);
             ground.look(eyes.as_deref(), &[]);

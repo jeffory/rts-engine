@@ -1,6 +1,6 @@
 import { Alerts } from "./alerts.ts";
 import { Sound } from "./audio/sound.ts";
-import { Battle } from "./battle.ts";
+import { anySeed, Battle } from "./battle.ts";
 import { showBuildStamp } from "./build-stamp.ts";
 import { Cards } from "./cards/cards.ts";
 import { createDebugApi } from "./debug.ts";
@@ -117,8 +117,12 @@ sim.onCrash = (message) => {
 };
 
 // Straight into a battle, for tests and for trying something out.
-const asked = new URLSearchParams(location.search).get("scenario");
-await Promise.all([asked ? battle.start(asked) : pages.start(), portraits]);
+const wanted = new URLSearchParams(location.search);
+const asked = wanted.get("scenario");
+battle.watches = wanted.has("watch");
+// Without anybody to make a difference, it would be the same match every time.
+const seed = battle.watches ? anySeed() : undefined;
+await Promise.all([asked ? battle.start(asked, seed) : pages.start(), portraits]);
 status.hidden = true;
 sound.load();
 
@@ -144,7 +148,7 @@ function draw(now: number): void {
   lastSeen.update(newest?.marks ?? [], newest?.tick ?? 0, kinds, (...at) => view.onPage(...at));
   player.back.place();
   // If a whole side gets better at once, one line says so.
-  if (!learnsTogether(sim.info)) {
+  if (!sim.watched && !learnsTogether(sim.info)) {
     levelWords.look(newest, player.roster.units, sim.info?.levels ?? [], view);
   }
   levelWords.frame(seconds, frame, view);

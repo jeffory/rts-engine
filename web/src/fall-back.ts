@@ -82,8 +82,11 @@ export class FallBack {
       this.#told = this.refuge;
       roster.tend(tended, this.refuge?.left);
     }
-    const own = [...roster.units.values()].filter(({ owner }) => owner === this.#player);
-    this.#signs = own.flatMap((state) => signOf(state) ?? []);
+    const { watched } = this.#sim;
+    const told = [...roster.units.values()].filter(
+      ({ owner }) => watched || owner === this.#player,
+    );
+    this.#signs = told.flatMap((state) => signOf(state) ?? []);
     const waits = tended.some(({ kept }) => kept !== Kept.nobodyLeft);
     // A charge has nothing to do with the place.
     const goes = this.#signs.some(({ picture }) => picture !== "charge");
@@ -107,7 +110,7 @@ export class FallBack {
   }
 
   async #ask(): Promise<void> {
-    if (!this.#sim.info) return;
+    if (!this.#sim.info || this.#sim.watched) return;
     const battle = this.#battle;
     const answer = await this.#sim.call("query", { refuge: { player: this.#player } });
     if (battle === this.#battle) this.refuge = decodeRefuge(answer);

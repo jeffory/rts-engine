@@ -58,16 +58,17 @@ const WORDS: Record<Work, string> = {
   mend: "Repair",
 };
 
-/** Everything of one player's that is not finished. */
+/** Everything of one player's that is not finished, or of everybody's if none is given. */
 export function worksites(
   structures: readonly Structure[],
   kinds: readonly Pick<StructureKind, "height_cm" | "grows">[],
   trenches: readonly Trench[],
-  player: number,
+  player: number | undefined,
 ): Worksite[] {
+  const isTheirs = (owner: number | undefined) => player === undefined || owner === player;
   const sites: Worksite[] = [];
   for (const { id, owner, kind, finished, health, x, z, obstacle } of structures) {
-    if (finished || owner !== player) continue;
+    if (finished || !isTheirs(owner)) continue;
     const up = (kinds[kind]?.height_cm ?? 0) / 100;
     const work = kinds[kind]?.grows ? "grow" : "build";
     const held = stays(obstacle);
@@ -77,7 +78,7 @@ export function worksites(
     const { id, owner, percent, sections } = plan;
     const useful = sections.filter(({ state }) => state !== "blocked");
     const middle = useful[useful.length >> 1];
-    if (!middle || owner !== player) continue;
+    if (!middle || !isTheirs(owner)) continue;
     const held = useful.every(({ state, obstacle }) => state === "done" || stays(obstacle));
     const { x, z } = middle;
     const work = workOf(plan) === TRENCH ? "dig" : "lay";

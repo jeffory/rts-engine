@@ -13,6 +13,14 @@ const oursIn = (sides: readonly MatchSide[]): MatchSide | undefined =>
 const trainedBy = (sides: readonly MatchSide[]): Set<number> =>
   new Set(sides.flatMap(({ trains }) => trains.flatMap(({ units }) => units.map((u) => u.unit))));
 
+/** Whether the computer plays all sides of a match, so that the player only watches it. */
+export function isWatched(
+  info: { skirmish: { sides: readonly Pick<MatchSide, "computer">[] } | null } | undefined,
+): boolean {
+  const sides = info?.skirmish?.sides ?? [];
+  return sides.length > 0 && sides.every(({ computer }) => computer);
+}
+
 /** All that the player can have in this battle. */
 export function ownKinds({ unit_kinds, skirmish }: Battle): UnitKind[] {
   const ours = oursIn(skirmish?.sides ?? []);

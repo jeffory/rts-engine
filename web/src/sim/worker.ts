@@ -1,6 +1,7 @@
 /** Owns the simulation. Nothing on the page can reach its state directly. */
 
 import wasmUrl from "../../generated/sim.wasm?url";
+import { isWatched } from "./kinds.ts";
 import { SimModule } from "./module.ts";
 import { Pacer } from "./pacer.ts";
 import type { FromWorker, Request, ToGround, ToWorker } from "./protocol.ts";
@@ -72,14 +73,16 @@ async function handle(request: Request): Promise<unknown> {
     toGround = await ground;
     const { data, scenario, seed, player } = request.args;
     loaded.load(data, scenario, seed);
-    loaded.watchAs(player);
+    const info = loaded.info();
+    // Without a player everything is shown. Those who fight still have their fog.
+    if (!isWatched(info)) loaded.watchAs(player);
     loaded.standStill(pacer.paused);
     battle = request.args.battle;
     lookAround(loaded, loaded.map());
     sim = loaded;
     tickMs = 0;
     sendSnapshot(loaded);
-    return loaded.info();
+    return info;
   }
   if (request.type === "pace") {
     Object.assign(pacer, request.args);
