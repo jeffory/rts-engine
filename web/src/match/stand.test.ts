@@ -180,6 +180,8 @@ describe("prices", () => {
     expect(priceOf(stand, 8)).toBeUndefined();
     expect(coursesOf(stand, 7)).toEqual([rifles]);
     expect(coursesOf(stand, 4)).toEqual([]);
+    // Its panel is only set up again, picture and all, if this is another list.
+    expect(coursesOf(stand, 4)).toBe(coursesOf(stand, 4));
     expect(schoolOf(stand, 31)?.done).toBe(5);
     expect(schoolOf(stand, 32)).toBeUndefined();
   });

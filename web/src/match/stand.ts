@@ -170,9 +170,11 @@ export function lacks(
   return missing.length > 0 ? `Needs ${together(missing)}` : "";
 }
 
+const NO_COURSES: readonly Course[] = [];
+
 /** What a kind of building trains. */
 export const coursesOf = ({ ours }: Stand, structure: number): readonly Course[] =>
-  ours.trains.find((school) => school.structure === structure)?.units ?? [];
+  ours.trains.find((school) => school.structure === structure)?.units ?? NO_COURSES;
 
 /** What goes on in our buildings, for what moves in them. */
 export function tasksOf(
