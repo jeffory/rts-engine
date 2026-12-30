@@ -221,6 +221,16 @@ describe("the way into a tunnel mouth", () => {
     for (const rib of ribs) expect(rib.in).toBeLessThan(0.5);
   });
 
+  test("is not there at all before anybody has begun to dig", () => {
+    for (const covered of [0, 1]) {
+      const none = { ...whole(20), grown: 0, sprout: new Float32Array(20), covered };
+      const seen = points(model(), none).filter(
+        ({ x, y, z }) => y > -0.05 && Math.hypot(x, z) > 0.05,
+      );
+      expect(seen).toEqual([]);
+    }
+  });
+
   test("has earth over it while it is opened from below, which breaks open then", () => {
     const at = (grown: number, covered: number) =>
       earthAt({ ...whole(20), grown, covered }, 0, 0.1);

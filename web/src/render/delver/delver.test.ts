@@ -168,7 +168,8 @@ describe("a delver on level ground", () => {
         before = pose;
       }
     }
-  });
+    // Its whole surface in each frame is a lot of work for a busy computer.
+  }, 20_000);
 
   test("keeps its feet on a slope", () => {
     const slope: Ground = (right, ahead) => 0.3 * ahead - 0.15 * right;

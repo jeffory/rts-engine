@@ -9,7 +9,6 @@ import {
   type BattleEvent,
   isFired,
   isInside,
-  isWorking,
   kindIn,
   ownerIn,
   ownKindIn,
@@ -32,7 +31,7 @@ import { HealthBars } from "./health-bars.ts";
 import { Indoors } from "./indoors.ts";
 import { MineView } from "./mine-view.ts";
 import { MovingBuildings } from "./moving-buildings.ts";
-import { type Digger, Openings } from "./openings.ts";
+import { diggersAmong, Openings } from "./openings.ts";
 import { OverlayView } from "./overlay-view.ts";
 import { PointMarks } from "./point-marks.ts";
 import { RefugeMarks } from "./refuge-marks.ts";
@@ -365,7 +364,9 @@ export class View {
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
     this.structures.collapse(events);
-    this.openings.advance(this.structures.digs, this.#diggers(frame), elapsed);
+    const { digs } = this.structures;
+    const diggers = digs.length > 0 ? diggersAmong(frame, this.#info()?.unit_kinds ?? []) : [];
+    this.openings.advance(digs, diggers, elapsed);
     this.moving.advance(elapsed, this.#lens);
     this.terrain.makeWay(this.moving.holes);
     this.indoors.update(frame, events, elapsed);
@@ -409,19 +410,6 @@ export class View {
     this.terrain.ranges.draw(this.#renderer);
     this.smoke.draw(this.#renderer);
     this.#renderer.render(this.#scene, this.#lens);
-  }
-
-  /** Those who dig a tunnel, and do so above the ground. */
-  #diggers(frame: Frame): Digger[] {
-    if (this.structures.digs.length === 0) return [];
-    const kinds = this.#info()?.unit_kinds ?? [];
-    const diggers: Digger[] = [];
-    for (let i = 0; i < frame.count; i++) {
-      const packed = frame.packed[i] ?? 0;
-      if (!isWorking(packed) || !kinds[ownKindIn(packed)]?.digs_tunnels) continue;
-      diggers.push({ owner: ownerIn(packed), x: frame.x[i] ?? 0, z: frame.z[i] ?? 0 });
-    }
-    return diggers;
   }
 
   /** Somebody throws something by hand. Dust comes out where one has gone off inside. */

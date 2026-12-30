@@ -243,7 +243,10 @@ export class BroodModel implements MovingModel {
       out[at + this.bones * NUMBERS_PER_BONE + bone] = much;
     };
     const wide = spread(grown / spreads);
-    scale.set(0.15 + 0.85 * wide, low + (1 - low) * wide, 0.15 + 0.85 * wide);
+    // What does not even stand out of the ground at first is not there either.
+    const least = low === 0 ? 0 : 0.15;
+    const across = least + (1 - least) * wide;
+    scale.set(across, low + (1 - low) * wide, across);
     // A mound falls in, and the rubble fills its pit. Of a bed one still sees the teeth.
     // Nor does it stand high around a pit that has not broken open yet.
     scale.y *= 1 - SQUASHED[base] * Math.max(ruined, covered);
@@ -316,7 +319,7 @@ export class BroodModel implements MovingModel {
       // It is made where it is while nobody sees it. Earth that is pushed up from below bulges.
       const up = Math.max(ruined, covered);
       const bulge = BULGE_M * covered * (1 - ruined);
-      scale.set(0.15 + 0.85 * wide, 1 + (wide - 1) * covered * (1 - ruined), 0.15 + 0.85 * wide);
+      scale.set(across, 1 + (wide - 1) * covered * (1 - ruined), across);
       move.set(0, scale.y * (bulge - BELOW_M) + BELOW_M * (1 - up), 0);
       write(
         out,

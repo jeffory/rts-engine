@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Digger, type Dug, Openings } from "./openings.ts";
+import { type Digger, type Dug, diggersAmong, Openings } from "./openings.ts";
 
 const FRAME = 1 / 60;
 const site = (more: Partial<Dug> = {}): Dug => ({
@@ -21,6 +21,21 @@ function grow(all: Openings, from: number, to: number, diggers: readonly Digger[
   }
   return clods;
 }
+
+test("only those dig from above who are at work there, and not below the ground", () => {
+  const [working, below] = [1 << 24, 16 << 24];
+  const packed = [1 | working, 1 | working | below, 1, 0 | working, 1 | working | (1 << 16)];
+  const frame = {
+    count: packed.length,
+    packed: Int32Array.from(packed),
+    x: Float32Array.from(packed, (_, i) => i),
+    z: Float32Array.from(packed, () => 7),
+  };
+  expect(diggersAmong(frame, [{}, { digs_tunnels: true }])).toEqual([
+    { owner: 0, x: 0, z: 7 },
+    { owner: 1, x: 4, z: 7 },
+  ]);
+});
 
 describe("a mouth of a tunnel that is being dug", () => {
   test("is opened from below if nobody works at it, and throws up more and more", () => {

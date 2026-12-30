@@ -136,6 +136,11 @@ export function createDebugApi(
     structures: () => player.structures.all,
     /** The buildings of the swarm as they are drawn, and how far each has grown or fallen apart. */
     buildings: () => view.moving.shown,
+    /** Which mouths are opened from below, and how many are on their way in and out. */
+    tunnels: () => {
+      const { divers, climbing } = view.units.passages;
+      return { opening: [...view.openings.below], goingIn: divers.length, climbing };
+    },
     /** How many creatures are still coming up out of the ground. */
     climbing: () => view.units.climbing,
     /** What the build tool shows, if it is in use. */

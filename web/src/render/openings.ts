@@ -4,6 +4,10 @@
  * the other side.
  */
 
+import type { Frame } from "../sim/interpolator.ts";
+import type { UnitKind } from "../sim/module.ts";
+import { isInside, isWorking, ownerIn, ownKindIn } from "../sim/snapshot.ts";
+
 /** One that is not finished yet. */
 export interface Dug {
   id: number;
@@ -45,6 +49,20 @@ const [CLODS, MORE_CLODS] = [14, 110];
 const [SHAKES_SECONDS, SOONER] = [1.1, 0.55];
 /** When it breaks open. Before that the ground only swells. */
 export const BREAKS_OPEN = 0.34;
+
+/** Whoever opens one from below is at work as well, and at the same place. */
+export function diggersAmong(
+  { count, packed, x, z }: Pick<Frame, "count" | "packed" | "x" | "z">,
+  kinds: readonly Pick<UnitKind, "digs_tunnels">[],
+): Digger[] {
+  const diggers: Digger[] = [];
+  for (let i = 0; i < count; i++) {
+    const one = packed[i] ?? 0;
+    if (!isWorking(one) || isInside(one) || !kinds[ownKindIn(one)]?.digs_tunnels) continue;
+    diggers.push({ owner: ownerIn(one), x: x[i] ?? 0, z: z[i] ?? 0 });
+  }
+  return diggers;
+}
 
 interface Known {
   health: number;

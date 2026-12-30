@@ -332,7 +332,7 @@ export class MovingBuildings {
     return [...this.#standing.values()].flatMap(({ kind, finished, life, x, z }) => {
       if (!KINDS[kind].hole || finished) return [];
       const rim = this.#kinds.get(kind)?.model.rim ?? 0;
-      return [{ x, z, radius: rim * Math.min(1, 0.2 + 4 * life.stage.grown) }];
+      return [{ x, z, radius: rim * Math.min(1, 5 * life.stage.grown) }];
     });
   }
 
