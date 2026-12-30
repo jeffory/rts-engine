@@ -6,10 +6,11 @@ import type { UnitKind } from "../sim/module.ts";
 import type { Cloud } from "../sim/smoke.ts";
 import { kindIn } from "../sim/snapshot.ts";
 import type { Area, TerrainField } from "../terrain/field.ts";
-import { LID_M, SmokeBank } from "./smoke/bank.ts";
+import { SmokeBank } from "./smoke/bank.ts";
 import { Clouds, type Drawn } from "./smoke/clouds.ts";
 import type { SmokeField } from "./smoke/field.ts";
 import { Level } from "./smoke/level.ts";
+import { LID_M } from "./smoke/march.ts";
 
 /** Whoever is closer to the edge than this has some in front of them. */
 const NEAR_M = 1.5;
@@ -67,7 +68,7 @@ export class SmokeView {
     how.z = (how.z + seconds) % 3600;
     how.w = Number.NEGATIVE_INFINITY;
     this.#field.start();
-    this.#bank.start(lens);
+    this.#bank.start();
     const levelAt = (x: number, z: number) => this.#level.at(x, z);
     for (const cloud of this.#clouds.drawn) {
       this.#field.addCloud(cloud);
@@ -81,8 +82,9 @@ export class SmokeView {
   }
 
   /** Before anything else is drawn. */
-  draw(renderer: THREE.WebGLRenderer): void {
+  draw(renderer: THREE.WebGLRenderer, lens: THREE.PerspectiveCamera): void {
     this.#field.draw(renderer);
+    this.#bank.draw(renderer, lens);
   }
 
   /** Whoever is seen shows through the smoke above them. */

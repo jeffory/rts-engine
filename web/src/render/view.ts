@@ -381,7 +381,7 @@ export class View {
     );
     this.guns.update(frame, this.#lens, size, ratio, whereDrawn);
     this.terrain.ranges.draw(this.#renderer);
-    this.smoke.draw(this.#renderer);
+    this.smoke.draw(this.#renderer, this.#lens);
     this.#renderer.render(this.#scene, this.#lens);
   }
 
