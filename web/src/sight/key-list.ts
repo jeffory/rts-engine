@@ -41,7 +41,7 @@ export const LIST: readonly { about: string; rows: readonly Row[] }[] = [
   {
     about: "Orders",
     rows: [
-      row([fixed("Right-click")], "Move together, attack, or enter a bunker"),
+      row([fixed("Right-click")], "Move together, attack, or enter a bunker or a tunnel"),
       row([fixed("Twice")], "Each goes there as fast as it can"),
       row([fixed("Right drag")], "Move and look that way. Vehicles may reverse"),
       row([fixed("Shift")], "With any order: after those already given"),

@@ -39,12 +39,19 @@ const ABOUT: Readonly<Record<OrderName, () => string>> = {
 const HOLDS =
   "Until their next order they no longer go for whoever shoots from afar, only for those who come close.";
 
-export function orderCard(name: OrderName, able: boolean, known: Known): HTMLElement {
+/** `tunnels` is whether only those builders are selected who open some. */
+export function orderCard(
+  name: OrderName,
+  able: boolean,
+  known: Known,
+  tunnels = false,
+): HTMLElement {
   // Where a place is looked for at once, the order is about that one building.
   const kinds = ownKinds(known);
   const digs = kinds.some(({ can_build, digs }) => can_build && digs);
   const ours = known.skirmish?.sides.find(({ computer }) => !computer);
-  const first = name === "structure" ? atOnce(known, ours, digs) : undefined;
+  const crew = { tunnels, others: !tunnels };
+  const first = name === "structure" ? atOnce(known, ours, digs, crew) : undefined;
   const built = known.structures[first?.structure ?? -1]?.name;
   if (built) return buildingCard(built, known);
   const order = ORDERS.find((one) => one.name === name);

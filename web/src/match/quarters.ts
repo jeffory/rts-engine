@@ -10,6 +10,7 @@ import { make, makeButton, measure, name as nameIt, show, write } from "../sight
 import { building } from "../sight/pictures.ts";
 import type { Action, BattleInfo, Course } from "../sim/module.ts";
 import type { Structure } from "../sim/structures.ts";
+import { structureUnder } from "../structures.ts";
 import { clock, label } from "../words.ts";
 import { schoolsOf, type Yard, yardOf } from "./schools.ts";
 import { shareOut } from "./share-out.ts";
@@ -177,10 +178,9 @@ export class Quarters {
     write(this.#walls, `${several ? "The weakest" : kind?.grows ? "Health" : "Walls"} ${health}%`);
     show(this.#rally, trains);
     const rally = yards.find(({ rally }) => rally)?.rally;
-    write(
-      this.#rally,
-      rally ? `New units go to ${whereTo(stand, rally)}` : "Right-click: where new units go",
-    );
+    const mouth = rally && this.#mouthAt(rally);
+    const goes = mouth ? "through the tunnel" : rally && `to ${whereTo(stand, rally)}`;
+    write(this.#rally, goes ? `New units go ${goes}` : "Right-click: where new units go");
     this.#tabs.update(schoolsOf(stand, this.#ours, this.#use.player, info), first.kind, info);
     const waiting = Math.min(...queues.map((one) => yardOf(stand, one).queue.length));
     this.#offers.update(
@@ -197,6 +197,19 @@ export class Quarters {
     return this.#courses.find((course) => course.unit === unit)?.supplies ?? 0;
   }
 
+  get #mouths(): readonly Structure[] {
+    const kinds = this.#now?.info.structures;
+    return this.#ours.filter(({ kind, finished }) => finished && kinds?.[kind]?.tunnel);
+  }
+
+  /** Whether new units who are sent there go through a tunnel. */
+  #mouthAt({ x, z }: { x: number; z: number }): boolean {
+    const { info } = this.#now ?? {};
+    const mouths = this.#mouths;
+    const under = structureUnder(mouths, info?.structures ?? [], x, z);
+    return under !== undefined && mouths.length > 1;
+  }
+
   /** What one of them does now. */
   #doneBy(one: Structure): string {
     const { stand, info } = this.#now ?? {};
@@ -206,6 +219,11 @@ export class Quarters {
     const { queue, left } = yardOf(stand, one);
     const who = info.unit_kinds[queue[0] ?? -1]?.name;
     if (who) return `${label(who, 1)}, ready in ${clock(left)}`;
+    if (info.structures[one.kind]?.tunnel) {
+      const others = this.#mouths.length - 1;
+      if (others === 0) return "Leads nowhere until there is a second one";
+      return others === 1 ? "Leads to the other mouth" : `Leads to ${others} other mouths`;
+    }
     return this.#courses.length > 0 ? "Trains nobody" : "";
   }
 

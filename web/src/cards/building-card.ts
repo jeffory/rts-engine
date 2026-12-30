@@ -10,13 +10,21 @@ import { gunRows, type Known } from "./knowledge.ts";
 import { rowOf } from "./unit-card.ts";
 
 type Builder = Pick<UnitKind, "can_build" | "members"> &
-  Partial<Pick<UnitKind, "name" | "used_up">>;
+  Partial<Pick<UnitKind, "name" | "used_up" | "digs_tunnels">>;
 
 /** "25 s for a squad of engineers" */
 export function timeFor(
-  { build_s, grows }: Pick<StructureKind, "build_s" | "grows">,
+  {
+    build_s,
+    grows,
+    tunnel = false,
+  }: Pick<StructureKind, "build_s" | "grows"> & Partial<Pick<StructureKind, "tunnel">>,
   units: readonly Builder[],
 ): string {
+  if (tunnel) {
+    const { name = "?" } = units.find(({ digs_tunnels }) => digs_tunnels) ?? {};
+    return `Only ${one({ name })} digs it, in ${build_s} s.`;
+  }
   if (grows) {
     const { name = "?" } = units.find(({ used_up }) => used_up) ?? {};
     const who = one({ name });
@@ -41,7 +49,8 @@ export function useOf(
   const names = trained.map(({ unit }) => label(unit_kinds[unit]?.name ?? "?", 2).toLowerCase());
   if (names.length > 0) return `Trains ${together(names)}.`;
   // Nobody can go into it, and nothing else has a use yet.
-  const { ports = [], gun } = structures[kind] ?? {};
+  const { ports = [], gun, tunnel = false } = structures[kind] ?? {};
+  if (tunnel) return "";
   return ports.length === 0 && !gun ? "So far it only stands in the way." : "";
 }
 

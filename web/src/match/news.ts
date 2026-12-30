@@ -8,6 +8,8 @@ import type { PointView, Stand } from "./stand.ts";
 
 /** Whoever has heard of an attack on a building does not hear of it again for so long. */
 const CALM_S = 40;
+/** Whoever comes out of a tunnel this close to one of ours, in metres, is there at once. */
+const CLOSE_M = 75;
 
 type Building = Pick<Structure, "id" | "kind" | "owner" | "finished" | "health" | "x" | "z">;
 
@@ -18,6 +20,8 @@ export class MatchNews {
   /** Buildings of ours that are not finished. */
   #growing = new Set<number>();
   readonly #told = new Map<number, number>();
+  /** The tunnel mouths of the enemy that were told. */
+  readonly #mouths = new Set<number>();
   #level: number | undefined;
 
   constructor(player: number) {
@@ -30,6 +34,7 @@ export class MatchNews {
     this.#health.clear();
     this.#growing.clear();
     this.#told.clear();
+    this.#mouths.clear();
     this.#level = undefined;
   }
 
@@ -48,13 +53,15 @@ export class MatchNews {
 
   /**
    * What is new since the last look. `now` is in seconds of the battle, and `grows`
-   * are the kinds of buildings that are finished without anybody who could report it.
+   * are the kinds of buildings that are finished without anybody who could report it,
+   * and `tunnels` those out of which somebody can come.
    */
   look(
     now: number,
     points: readonly PointView[],
     structures: readonly Building[],
     grows: ReadonlySet<number> = new Set(),
+    tunnels: ReadonlySet<number> = new Set(),
   ): News[] {
     const before = this.#points;
     this.#points = points;
@@ -75,8 +82,16 @@ export class MatchNews {
     this.#health = new Map();
     const growing = this.#growing;
     this.#growing = new Set();
+    const ours = structures.filter(({ owner }) => owner === this.#player);
     for (const { id, kind, owner, finished, health, x, z } of structures) {
-      if (owner !== this.#player) continue;
+      if (owner !== this.#player) {
+        const isNew = tunnels.has(kind) && !this.#mouths.has(id);
+        if (isNew && ours.some((one) => Math.hypot(one.x - x, one.z - z) <= CLOSE_M)) {
+          this.#mouths.add(id);
+          say("tunnel", { x, z }, { structure: id, built: kind });
+        }
+        continue;
+      }
       this.#health.set(id, health);
       if (!finished) this.#growing.add(id);
       else if (growing.has(id) && grows.has(kind))

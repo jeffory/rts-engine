@@ -15,6 +15,7 @@ export const ALERT_SOUNDS: Readonly<Record<AlertKind, PageSound>> = {
   fallen: "ui-refused",
   post: "ui-wave",
   raid: "ui-refused",
+  tunnel: "ui-refused",
   grown: "ui-finished",
   learned: "ui-finished",
   "point-ours": "ui-finished",

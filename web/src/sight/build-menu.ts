@@ -5,6 +5,7 @@
 
 import {
   type Choice,
+  type Crew,
   choiceAt,
   followers,
   GROUPS,
@@ -40,6 +41,7 @@ export class BuildMenu {
   #battle: BattleInfo | undefined;
   #groups: readonly Group[] = [];
   #digs = false;
+  #crew: Crew | undefined;
   #shown: Group | undefined;
   #active = false;
   /** The kind that a place is being looked for, now and when it was last drawn. */
@@ -90,15 +92,20 @@ export class BuildMenu {
    * Call once per frame, with what there is in this battle, whether somebody selected
    * digs, and how it stands in a match.
    */
-  frame(battle: BattleInfo | undefined, digs: boolean, stand?: Stand): void {
+  frame(battle: BattleInfo | undefined, digs: boolean, stand?: Stand, crew?: Crew): void {
     if (stand !== this.#stand || battle !== this.#battle) this.#showPrices(battle, stand);
-    const changed = battle !== this.#battle || digs !== this.#digs;
+    const { tunnels = false, others = false } = crew ?? {};
+    const same = tunnels === this.#crew?.tunnels && others === this.#crew.others;
+    const changed = battle !== this.#battle || digs !== this.#digs || !same;
     if (!changed && this.#placed() === this.#drawn) return;
     if (changed) {
-      [this.#battle, this.#digs] = [battle, digs];
+      [this.#battle, this.#digs, this.#crew] = [battle, digs, { tunnels, others }];
       const ours = battle?.skirmish?.sides.find(({ computer }) => !computer);
       const before = this.#shown?.name;
-      this.#groups = battle ? offered(battle, digs, ours) : [];
+      // With nobody who builds it shows everything.
+      this.#groups = battle
+        ? offered(battle, digs, ours, tunnels || others ? crew : undefined)
+        : [];
       this.#shown = this.#groups.find(({ name }) => name === before) ?? this.#groups[0];
       const following = followers(this.#groups, battle?.structures ?? [], ours);
       for (const [kind, arrow] of this.#arrows) {

@@ -1,6 +1,6 @@
 /** Turns what the player does into commands, and keeps the picture up to date. */
 
-import { atOnce } from "./buildings.ts";
+import { atOnce, type Crew, putsUp } from "./buildings.ts";
 import { Clouds } from "./clouds.ts";
 import { CoverPreview, centimetres } from "./cover-preview.ts";
 import {
@@ -62,6 +62,7 @@ import type { Action, StructureKind, UnitKind } from "./sim/module.ts";
 import type { Obstacle } from "./sim/obstacle.ts";
 import { decodeRoutes } from "./sim/routes.ts";
 import { isWork, Order, type Snapshot } from "./sim/snapshot.ts";
+import type { Structure } from "./sim/structures.ts";
 import type { Load } from "./sim/throws.ts";
 import { decodeWork } from "./sim/work.ts";
 import { Structures } from "./structures.ts";
@@ -139,6 +140,7 @@ function actionOf(deed: Deed, { queue, towards, together }: How): Action {
         },
       };
     case "enter":
+    case "pass":
       return { enter: { units, structure: deed.structure.id, queue } };
     case "dig":
     case "mend":
@@ -518,7 +520,7 @@ export class Player {
     this.#bench.using = this.#tool;
     this.trenches.frame();
     this.structures.frame();
-    this.#menu.frame(this.#sim.info, this.#canDig(), this.stand);
+    this.#menu.frame(this.#sim.info, this.#canDig(), this.stand, this.#crew());
     this.#seen = {};
     this.fire.frame(now);
     this.clouds.frame();
@@ -696,8 +698,9 @@ export class Player {
 
   /** Looks for a place for a building, or for as many as there are units to turn into them. */
   #lookForPlace(kind: string): void {
-    const others = this.#acting(({ can_build, used_up }) => can_build && !used_up).size;
-    const units = [...this.#acting(({ used_up }) => used_up)];
+    const structure = this.#sim.info?.structures[this.#indexOf(kind)];
+    const others = this.#acting((unit) => putsUp(unit, structure) && !unit.used_up).size;
+    const units = [...this.#acting((unit) => putsUp(unit, structure) && unit.used_up)];
     const free = units.filter((unit) => this.roster.units.get(unit)?.order !== Order.Build);
     this.#settlers = others > 0 ? Number.POSITIVE_INFINITY : Math.max(1, free.length);
     this.structures.place(kind);
@@ -708,7 +711,8 @@ export class Player {
     const { info } = this.#sim;
     if (!info || !this.stand) return undefined;
     const { ours } = this.stand;
-    const { structure: at = -1, alone = false } = atOnce(info, ours, this.#canDig()) ?? {};
+    const first = atOnce(info, ours, this.#canDig(), this.#crew());
+    const { structure: at = -1, alone = false } = first ?? {};
     const kind = info.structures[at]?.name;
     if (kind === undefined) return undefined;
     return { kind, price: priceOf(this.stand, at) ?? 0, wait: this.#wait(kind), alone };
@@ -815,6 +819,21 @@ export class Player {
     return this.#acting(({ digs }) => digs).size > 0;
   }
 
+  #crew(): Crew {
+    return {
+      tunnels: this.#acting((kind) => putsUp(kind, { tunnel: true })).size > 0,
+      others: this.#acting((kind) => putsUp(kind, undefined)).size > 0,
+    };
+  }
+
+  /** The finished mouths of the player's tunnels. */
+  get #mouths(): readonly Structure[] {
+    const kinds = this.#sim.info?.structures ?? NOTHING;
+    return this.structures.all.filter(
+      ({ kind, owner, finished }) => owner === PLAYER && finished && kinds[kind]?.tunnel === true,
+    );
+  }
+
   #canBuild(): boolean {
     return this.#acting(({ can_build }) => can_build).size > 0;
   }
@@ -838,6 +857,8 @@ export class Player {
     const structure = at && this.structures.at(at.x, at.z);
     const { holder, garrison = -1 } = structure ?? {};
     const isKnown = this.#sim.playback.newest?.unitIds.includes(garrison);
+    const mouths = this.#mouths;
+    const isMouth = mouths.some(({ id }) => id === structure?.id);
     return {
       at,
       enemy,
@@ -846,6 +867,7 @@ export class Player {
       isRemembered: holder !== undefined && holder !== PLAYER && !isKnown,
       razes: this.stand !== undefined,
       trench: at && this.trenches.workAt(at.x, at.z),
+      tunnel: isMouth ? (mouths.length > 1 ? "open" : "alone") : undefined,
       vehicle: this.#damagedAt(),
     };
   }
@@ -870,18 +892,22 @@ export class Player {
     const to = under.structure ?? under.at;
     const room = this.#room(under.structure?.kind ?? -1);
     const wall = this.#sim.info?.structures[under.structure?.kind ?? -1];
+    const mouths = under.tunnel ? this.#mouths : [];
     const sent = units.map((unit): Sent => {
       const { x, z, kind } = this.roster.units.get(unit) ?? { x: 0, z: 0, kind: -1 };
       const { digs = false, can_build = false, can_garrison = false } = kinds[kind] ?? {};
       const { repairs = false, used_up = false } = kinds[kind] ?? {};
       // Whoever turns into a building can only begin one.
       const begins = under.structure?.finished === false && under.structure.health === 0;
-      const builds = can_build && (!used_up || begins);
+      const { digs_tunnels = false, uses_tunnels: passes = false } = kinds[kind] ?? {};
+      const mends = putsUp({ can_build, digs_tunnels }, wall);
+      const builds = mends && (!used_up || begins);
       const distance = to ? Math.hypot(x - to.x, z - to.z) : 0;
+      const here = mouths.every((one) => Math.hypot(x - one.x, z - one.z) >= distance);
       const razes = wall?.razed_by?.includes(kind) ?? false;
       const enters = can_garrison && room > 0;
       const unarmed = !isArmed(unit);
-      return { unit, distance, digs, repairs, builds, enters, razes, unarmed };
+      return { unit, distance, digs, repairs, builds, enters, razes, unarmed, passes, here };
     });
     return deedsOf(under, sent, aim === "attack", PLAYER);
   }

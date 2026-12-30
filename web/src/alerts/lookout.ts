@@ -18,6 +18,7 @@ export type AlertKind =
   | "better"
   // Only in a match, see `match/news.ts`.
   | "raid"
+  | "tunnel"
   | "grown"
   | "learned"
   | "point-ours"
