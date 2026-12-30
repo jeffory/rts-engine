@@ -2655,7 +2655,7 @@ The first line is outside, so that pairing was played on 96 more. Together it is
 - *A dearer and weaker slinger* (85 supplies, 150 health): the stand-in with the swarm won 33% of 96.
 - *Mortars as the computer's answer to slingers:* the stand-in with the swarm won 28%. So it only answers with scout cars.
 
-**Open: the stand-in with the guild still loses too often against the swarm.** It wins 18%, and 40 to 60% was the aim. Before, it was 22%, which is no difference with 96 matches. The matches are over after less than seven minutes. By then it can pay for three buildings, and the crusher would be the third or fourth, so hardly any walkers are trained. Whoever reads the cards wins 63%, so the guild itself can do it. But their crusher comes too late as well. What helps them is probably that the swarm now pays for slingers. So the walker has shown what it can do in the fights above, and hardly in a match.
+**The stand-in with the guild lost too often against the swarm,** until packs were called from further away (see "How far away packs are called from"). It won 18%, and 40 to 60% was the aim. Before, it was 22%, which is no difference with 96 matches. The matches are over after less than seven minutes. By then it can pay for three buildings, and the crusher would be the third or fourth, so hardly any walkers are trained. Whoever reads the cards wins 63%, so the guild itself can do it. But their crusher comes too late as well. What helps them is probably that the swarm now pays for slingers. So the walker has shown what it can do in the fights above, and hardly in a match.
 
 **Riggers lay no sandbags, wire or mines.** The project owner decided to leave it so (see "The guild has no trenches").
 
@@ -3499,7 +3499,20 @@ If it goes out early, it has five points before the stand-in comes, and wins. Th
 | **65 m** | **48% of 192** | **7.3 min** |
 | 70 m | 64% of 192 | 6.6 min, and one in 14 is over before 4:30 |
 
-With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it was measured on 192 from then on. *Since there are slingers it is 60 metres,* as whoever reads the cards won too often with 65 (see "Buildings that open one more unit").
+With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it was measured on 192 from then on. *When slingers came it was 60 metres,* as whoever reads the cards won too often with 65 (see "Buildings that open one more unit").
+
+**Now it is 72 metres on "Normal", so that the stand-in wins about every second match with the guild.** Before, it won 23%, and lost its squads one by one in the first three minutes. The swarm had nearly all points then, and twice the supplies. Called from further away, packs arrive one after the other again, and the guild keeps two or three points. "Easier" and "Harder" stay as they are. The same 192 matches, with tunnels:
+
+| Who plays the guild | 60 m | 70 m | **72 m** |
+|---|---|---|---|
+| The stand-in | 21% | 37% | **51%** |
+| Whoever reads the cards | 68% | 79% | **84%** |
+| Whoever sends hands off one by one | 1 of 48, without tunnels | 4 of 96 | **5 of 96** |
+
+- **Whoever reads the cards wins more often as well,** and 38 of 192 matches were over before 4:30, where it was 18. "Harder" is there for them, with 59%.
+- *Not taken:* **three of its own for each enemy at a point** instead of two (`outnumbers`). The stand-in won 44% and whoever reads the cards 88% of 48. Together with 68 metres it was 52 and 92%.
+- *Not taken:* **a later first attack,** with 20 packs instead of 14. The stand-in won 17%. The match is decided at the points before that.
+- *Not taken:* **waiting two minutes before it goes for points.** It helped the others and not the stand-in: 27% for that, 94% for whoever reads the cards and 56% for whoever sends hands off one by one, of 48 each and without tunnels.
 
 | Who plays the guild against the computer's swarm | Wins before, 48 matches | Wins now, 96 seeds that no plan had seen |
 | --- | --- | --- |

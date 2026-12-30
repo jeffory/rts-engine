@@ -171,7 +171,7 @@
           "outnumbers": 2,
           "strikes_from_s": 240,
           "strikes_with": 14,
-          "calls_m": 60,
+          "calls_m": 72,
           "levels": {
             "easier": { "builds": ["nest", "nest", "nest", "nest"], "heads_most": 66, "calls_m": 65, "tunnels_from_s": 0 },
             "harder": { "calls_m": 55 }
