@@ -142,7 +142,9 @@ export class MatchSight {
     const seconds = newest.tick / TICKS_PER_SECOND;
     const grows = which(sim.info?.structures ?? [], ({ grows }) => grows);
     alerts.tell(...this.#news.lessons(stand));
-    for (const news of this.#news.look(seconds, this.points, all, grows)) alerts.tell(news);
+    const tunnels = which(sim.info?.structures ?? [], ({ tunnel }) => tunnel);
+    const news = this.#news.look(seconds, this.points, all, grows, tunnels);
+    for (const some of news) alerts.tell(some);
   }
 
   /** Where everybody knows that the enemy's base is, before anybody has seen it. */

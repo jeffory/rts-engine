@@ -354,6 +354,11 @@ impl World {
                     Some((at, _)) => (at, Vec2::ZERO),
                     None => continue,
                 },
+                Order::Pass { .. } => match self.goes_down_at(i) {
+                    Some(at) => (at, Vec2::ZERO),
+                    None => continue,
+                },
+                Order::Build { .. } if let Some(at) = self.goes_down_at(i) => (at, Vec2::ZERO),
                 Order::Build { structure, .. } | Order::Enter { structure, .. } => {
                     let Some(s) = self.structure_or_ruin(structure) else {
                         continue;
@@ -410,7 +415,7 @@ impl World {
                 let members = self.units[i].members.iter();
                 let members = members.map(|&m| self.index_of(m)).collect();
                 self.units[i].waiting = self.share_out_digging(trench, members, Some(to));
-            } else if let Order::Enter { .. } = order {
+            } else if matches!(order, Order::Enter { .. }) || self.goes_down_at(i).is_some() {
                 for m in 0..self.units[i].members.len() {
                     let e = self.index_of(self.units[i].members[m]);
                     self.entities[e].head_for(Some(middle));
@@ -457,7 +462,8 @@ impl World {
         let mut claims = Crowd::new(self.terrain.size() as i32);
         for (tag, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
-            if !leaving[unit] && e.berth.is_none() && self.is_seen(player, e) {
+            let above = e.berth.is_none() || e.is_below();
+            if !leaving[unit] && above && self.is_seen(player, e) {
                 let place = e.place().filter(|_| self.units[unit].owner == player);
                 claims.add(Circle {
                     tag,
@@ -709,6 +715,8 @@ impl World {
                     self.is_all_inside(i, structure)
                         || !self.can_enter(i, structure) && self.is_over_at(i, structure, over)
                 }
+                // They are over once everybody is below.
+                Some(Order::Pass { .. }) => false,
                 Some(order) => {
                     // Nobody stays at one end because a companion is stuck.
                     let who = match order.patrol() {
@@ -756,7 +764,7 @@ impl World {
         };
         last.and_then(|order| self.target(unit.owner, order))
             .or_else(door)
-            .or_else(|| self.place_of(unit.id))
+            .or_else(|| Some(self.leader(usize::from(unit.id.0))?.surfaces_at()))
             .unwrap_or(unit.post)
     }
 
@@ -768,9 +776,9 @@ impl World {
     /// Where an order of a player leads. For a trench that is its far end.
     pub(super) fn target(&self, owner: PlayerId, order: &Order) -> Option<Vec2> {
         match order {
-            Order::Move { to, offset, .. } | Order::FallBack { to, offset, .. } => {
-                Some(self.clamp_to_map(*to + *offset))
-            }
+            Order::Move { to, offset, .. }
+            | Order::FallBack { to, offset, .. }
+            | Order::Pass { to, offset, .. } => Some(self.clamp_to_map(*to + *offset)),
             Order::Attack { target } => self.known_place(owner, *target),
             Order::Guard { ward } => self.place_of(*ward),
             Order::Mend { target, .. } => self.place_of(*target),

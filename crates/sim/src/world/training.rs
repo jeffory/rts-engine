@@ -196,7 +196,10 @@ impl World {
             new.extend(self.appear_before(player, id, course.unit, [aside, BEFORE_CM]));
         }
         if let Some(to) = rally {
-            self.order_move(&new, to, None, false, false, false);
+            let mouth = self.mouth_at(player, to);
+            if mouth.is_none_or(|mouth| !self.order_through(&new, mouth, false)) {
+                self.order_move(&new, to, None, false, false, false);
+            }
         }
     }
 

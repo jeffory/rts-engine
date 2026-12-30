@@ -309,6 +309,8 @@ describe("what a unit is said to do", () => {
     ],
     [{ order: Order.Enter }, "Going into a bunker", undefined],
     [{ order: Order.Raze }, "Tearing down a building", undefined],
+    [{ order: Order.Pass }, "Going into a tunnel", undefined],
+    [{ order: Order.Pass, flags: FLAG.inside }, "In a tunnel", undefined],
     [{ order: Order.Raze, flags: FLAG.target }, "Firing", undefined],
     [{ order: Order.Wait }, "Waiting for the others", undefined],
     [{ order: Order.Wait, fear: 4 }, "Under fire", "fire"],

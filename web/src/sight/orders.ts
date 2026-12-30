@@ -157,6 +157,8 @@ export class Orders {
   };
   /** The button that the mouse rests on. */
   pointed: OrderName | undefined;
+  /** Whether all of those who build open tunnels. */
+  #tunnels = false;
 
   /** `other` is whether Shift is down, which only matters for some. */
   constructor(give: (order: OrderName, other: boolean) => void) {
@@ -176,7 +178,12 @@ export class Orders {
       button.addEventListener("pointerleave", () => {
         this.pointed = undefined;
       });
-      cardFor(button, () => ({ about: "order", order: name, able: !button.disabled }));
+      cardFor(button, () => ({
+        about: "order",
+        order: name,
+        able: !button.disabled,
+        tunnels: this.#tunnels,
+      }));
       if (refill) refill.button = button;
       this.#buttons.set(name, button);
       this.element.append(button);
@@ -227,6 +234,8 @@ export class Orders {
 
   /** Offers what any of these can do. */
   allow(kinds: readonly UnitKind[]): void {
+    const builders = kinds.filter(({ can_build }) => can_build);
+    this.#tunnels = builders.length > 0 && builders.every(({ digs_tunnels }) => digs_tunnels);
     const last = lastOf(kinds);
     for (const { name, able } of ORDERS) {
       if (this.#never.includes(name)) {

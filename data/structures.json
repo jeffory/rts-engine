@@ -273,7 +273,7 @@
     "armour": 14,
     "build_s": 12,
     "sees_cm": 3000,
-    "tunnel": true,
+    "tunnel": { "passes_cm_s": 1200, "digs_cm_s": 500 },
     "door": { "side": "front" }
   }
 }

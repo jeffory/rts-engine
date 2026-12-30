@@ -104,12 +104,14 @@ impl World {
 
     /// Whether anybody on a player's side sees someone.
     pub fn is_seen(&self, by: PlayerId, e: &Entity) -> bool {
-        let Some(fog) = &self.fog.0 else { return true };
-        self.units[usize::from(e.unit.0)].owner == by
-            || fog.side(by).is_some_and(|side| {
-                let seen = &side.seen;
-                seen.binary_search_by_key(&e.id, |s| s.entity).is_ok()
-            })
+        let own = self.units[usize::from(e.unit.0)].owner == by;
+        let Some(fog) = &self.fog.0 else {
+            return own || !e.is_below();
+        };
+        own || fog.side(by).is_some_and(|side| {
+            let seen = &side.seen;
+            seen.binary_search_by_key(&e.id, |s| s.entity).is_ok()
+        })
     }
 
     /// Whether anybody on a player's side sees a member of a unit.
@@ -217,7 +219,7 @@ impl World {
             for &member in &unit.members {
                 let e = &self.entities[self.index_of(member)];
                 let far = self.data.unit(self.kind_of(e)).sees.0;
-                if far == 0 {
+                if far == 0 || e.is_below() {
                     continue;
                 }
                 // From inside a structure they look out to all sides.
@@ -249,6 +251,9 @@ impl World {
     /// Whether any of these see someone. That is a question of the ground they
     /// are on, unless they are taller than a person.
     fn see(&self, lookouts: &[Eyes], e: &Entity) -> bool {
+        if e.is_below() {
+            return false;
+        }
         let lay = self.lay();
         let ([x, z], eyes_cm) = match self.host_of(e) {
             Some((s, _)) => (self.cell_of(s.site.at), 0),

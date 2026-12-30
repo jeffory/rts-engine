@@ -21,6 +21,7 @@ const LOOKS: Readonly<Record<AlertKind, { picture: IconName; words: string }>> =
   work: { picture: "hammer", words: "Work finished" },
   better: { picture: "stripes2", words: "Better now" },
   raid: { picture: "bunker", words: "under attack" },
+  tunnel: { picture: "fang", words: "of the enemy opens" },
   grown: { picture: "grow", words: "is ready" },
   learned: { picture: "stripes2", words: "now" },
   // What is said about points, their names decide. See `aboutPoint`.

@@ -17,6 +17,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod tunnels;
+
 /// An enemy this close to one of its buildings attacks that.
 const ALARM_M: i32 = 45;
 /// Attacks that are further apart than this are two.
@@ -102,6 +104,8 @@ pub struct Commander {
     /// How often it sent somebody to dig at each point since the trench there was
     /// whole, or where people wait if there is no number.
     digs: BTreeMap<Option<usize>, usize>,
+    /// How many tunnel mouths it has had dug.
+    mouths: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -112,6 +116,8 @@ enum Errand {
     Strike,
     /// Into this building, to stay there.
     Man(StructureId),
+    /// To this tunnel mouth of an enemy, to tear it down.
+    Close(StructureId),
 }
 
 /// Those who were sent to strike together, by one way.
@@ -138,6 +144,8 @@ struct Own {
     alone: bool,
     fights: bool,
     builds: bool,
+    /// It opens tunnel mouths, and builds nothing else.
+    digs_tunnels: bool,
     takes: bool,
     /// It walks ahead of the others in a group.
     leads: bool,
@@ -378,7 +386,8 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
         let kind = world.data().unit(unit.kind);
         let ranges = kind.arms().map(|w| world.data().weapon(w).range);
         let armed = !kind.weapons.is_empty();
-        let builds = kind.can_build && (builders > 0 || !armed);
+        let digs_tunnels = kind.digs_tunnels.0;
+        let builds = kind.can_build && !digs_tunnels && (builders > 0 || !armed);
         builders -= usize::from(builds && armed);
         Some(Own {
             id: unit.id,
@@ -390,6 +399,7 @@ fn muster(world: &World, me: PlayerId) -> Vec<Own> {
             alone: world.acts_alone(unit.id),
             fights: armed && !builds,
             builds,
+            digs_tunnels,
             takes: kind.takes_points.0,
             leads: kind.leads.0 > Fx::ZERO,
         })
@@ -416,6 +426,7 @@ impl Commander {
             beaten: 0,
             setbacks: Vec::new(),
             digs: BTreeMap::new(),
+            mouths: 0,
         }
     }
 
@@ -441,6 +452,7 @@ impl Commander {
         self.count_losses(&now);
         self.defend(&mut now);
         self.man(&mut now);
+        self.close_mouths(&mut now);
         self.take_points(&mut now);
         self.go_on(&mut now);
         self.strike(&mut now);
@@ -453,6 +465,7 @@ impl Commander {
             train(&mut now);
         }
         repair(&mut now);
+        self.tunnel(&mut now);
         self.dig(&mut now);
         now.out
     }
@@ -529,7 +542,8 @@ impl Commander {
     fn defend(&mut self, now: &mut Now) {
         let mut attacks: Vec<Vec2> = Vec::new();
         let mut at_main = Vec::new();
-        for s in now.mine() {
+        // A mouth is dug where enemies are, and is not worth an army.
+        for s in now.mine().filter(|s| !now.is_tunnel(s.kind)) {
             let near = nearest(now.enemies.iter().copied(), s.site.at);
             let near = near.filter(|&at| (at - s.site.at).length() <= metres(ALARM_M));
             let new = |at: &Vec2| {
@@ -901,8 +915,17 @@ impl Commander {
             ..FIGHTING
         };
         for (k, (units, heads)) in columns.into_iter().enumerate() {
-            let way = (!ways.is_empty()).then(|| ways[(self.strikes + k) % ways.len()]);
-            if let Some(via) = way {
+            let mut way = (!ways.is_empty()).then(|| ways[(self.strikes + k) % ways.len()]);
+            // One of them goes below the ground, if there is a tunnel.
+            let mouth = (k == 0).then(|| self.way_through(now, &units)).flatten();
+            if let Some((structure, out)) = mouth {
+                way = Some(out);
+                now.out.push(Action::Enter {
+                    units: units.clone(),
+                    structure,
+                    queue: false,
+                });
+            } else if let Some(via) = way {
                 now.go(units.clone(), via, how);
             }
             let waits = way.filter(|_| gathers);
@@ -961,7 +984,7 @@ fn build(now: &mut Now) {
     let mut resumed = Vec::new();
     for s in now
         .mine()
-        .filter(|s| !s.finished && !grows(s) && !works_on(s.id))
+        .filter(|s| !s.finished && !grows(s) && !now.is_tunnel(s.kind) && !works_on(s.id))
     {
         let fits = |used_up: bool| !used_up || s.health == Fx::ZERO;
         let near = idle
@@ -1051,13 +1074,7 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
         let (floor, obstacle) = now.world.look_at_site(&land, now.me, kind, site);
         floor.is_some() && !obstacle.is_some_and(|o| o.stays())
     };
-    let ahead = (now.target.at - now.base).with_length(Fx::from_int(1));
-    let around = |middle: Vec2, out: i32| {
-        WAYS.iter().map(move |&[right, front]| {
-            let way = ahead.right() * Fx::from_int(right) + ahead * Fx::from_int(front);
-            middle + way.with_length(metres(out))
-        })
-    };
+    let around = |middle: Vec2, out: i32| around(now, middle, out);
     if now.world.data().structure(kind).room() > 0 {
         let waiting = now.gathering();
         let mut places = AROUND_WAITING_M
@@ -1085,6 +1102,15 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
     places.find(fits)
 }
 
+/// Places so far away from another one, on all sides of it.
+fn around(now: &Now, middle: Vec2, out: i32) -> impl Iterator<Item = Vec2> + use<> {
+    let ahead = (now.target.at - now.base).with_length(Fx::from_int(1));
+    WAYS.iter().map(move |&[right, front]| {
+        let way = ahead.right() * Fx::from_int(right) + ahead * Fx::from_int(front);
+        middle + way.with_length(metres(out))
+    })
+}
+
 /// Keeps every building busy with whatever there is too little of.
 fn train(now: &mut Now) {
     let Some(side) = now.world.side_of(now.me) else {
@@ -1108,7 +1134,9 @@ fn train(now: &mut Now) {
         }
     }
     let next = next_building(now).map(|kind| now.world.next_towards(now.me, kind).unwrap_or(kind));
-    let builds = |kind: UnitKindId| data.unit(kind).can_build;
+    let digs = |kind: UnitKindId| data.unit(kind).digs_tunnels.0;
+    let builds = |kind: UnitKindId| data.unit(kind).can_build && !digs(kind);
+    let lacks_digger = now.lacks_digger();
     let lacks_builders = next.is_some() && now.count(builds) < now.numbers.builders;
     let has_builder = now.own.iter().any(|u| u.builds);
     let price = next.and_then(|kind| side.price_of(kind)).unwrap_or(0);
@@ -1129,6 +1157,8 @@ fn train(now: &mut Now) {
             let lack = if builds(course.unit) && lacks_builders {
                 // Without a builder nothing else is worth waiting for.
                 Some(0)
+            } else if digs(course.unit) && lacks_digger {
+                Some(1)
             } else if share > 0 {
                 Some(1 + now.count(|k| k == course.unit) as i32 * 1_000 / share as i32)
             } else {

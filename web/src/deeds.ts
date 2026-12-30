@@ -26,6 +26,8 @@ export interface Under {
   razes?: boolean;
   /** One where there is something to dig or to mend. */
   trench: Trench | undefined;
+  /** A mouth of theirs through which they can go, or the only one that they have. */
+  tunnel?: "open" | "alone" | undefined;
   vehicle?: Damaged | undefined;
   /** One of their own whom they could guard, while that is asked for. */
   friend?: number | undefined;
@@ -39,12 +41,17 @@ export interface Sent extends Caller {
   razes: boolean;
   /** Has nothing to fight with. */
   unarmed?: boolean;
+  /** Goes through tunnels, and has no mouth that is nearer than the one that is there. */
+  passes?: boolean;
+  here?: boolean;
 }
 
 /** What some of them do there. */
 export type Deed = { units: number[] } & (
   | { does: "attack" | "guard"; target: number }
   | { does: "build" | "repair" | "enter" | "raze"; structure: Structure }
+  /** To that mouth, or `into` it and out somewhere else. */
+  | { does: "pass"; structure: Structure; into: boolean }
   | { does: "dig" | "mend"; trench: Trench }
   | { does: "fix"; vehicle: Damaged }
   | {
@@ -52,6 +59,8 @@ export type Deed = { units: number[] } & (
       at: Ground;
       /** The click is on a building of the enemy that none of them can do anything to. */
       inVain?: boolean;
+      /** The click is on a tunnel mouth, and there is no other one. */
+      leadsNowhere?: boolean;
     }
 );
 
@@ -63,7 +72,7 @@ export type Does = Deed["does"];
  * `attacks` they stop to fight on their way.
  */
 export function deedsOf(
-  { at, enemy, structure, isRemembered, razes, trench, vehicle }: Under,
+  { at, enemy, structure, isRemembered, razes, trench, tunnel, vehicle }: Under,
   sent: readonly Sent[],
   attacks: boolean,
   player: number,
@@ -92,7 +101,23 @@ export function deedsOf(
       deeds.push({ does: "attack", units: attack, target: garrison });
     deeds.push({ does: finished ? "repair" : "build", units: build, structure });
     deeds.push({ does: "enter", units: enter, structure });
-    deeds.push({ does: "move", units: move, at: { x, z } });
+    const through = sent.filter(({ unit, passes }) => passes && move.includes(unit));
+    const others = move.filter((unit) => through.every((one) => one.unit !== unit));
+    const passing = through.map(({ unit }) => unit);
+    if (tunnel === "open") {
+      // The simulation decides it in the same way.
+      const into = through.filter(({ here }) => here).length * 2 > through.length;
+      deeds.push({ does: "pass", units: passing, structure, into });
+      deeds.push({ does: "move", units: others, at: { x, z } });
+    } else {
+      const leadsNowhere = tunnel === "alone" && passing.length > 0;
+      deeds.push({
+        does: "move",
+        units: move,
+        at: { x, z },
+        ...(leadsNowhere && { leadsNowhere }),
+      });
+    }
   } else if (at) {
     const others = sent.filter(({ digs }) => !trench || !digs).map(({ unit }) => unit);
     if (trench) {

@@ -21,7 +21,13 @@ export type Subject =
       clicks?: Clicks;
     }
   | { about: "wave"; kind: number; count: number }
-  | { about: "order"; order: OrderName; able: boolean }
+  | {
+      about: "order";
+      order: OrderName;
+      able: boolean;
+      /** Only those are selected who open tunnels, and build nothing else. */
+      tunnels: boolean;
+    }
   | {
       about: "building";
       kind: string;

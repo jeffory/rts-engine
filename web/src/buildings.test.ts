@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import {
   atOnce,
+  type Crew,
   choiceAt,
   followers,
   GROUPS,
@@ -9,6 +10,7 @@ import {
   groupOf,
   nextGroup,
   offered,
+  putsUp,
 } from "./buildings.ts";
 import { WISHES } from "./keys.ts";
 import { LAID } from "./line-works.ts";
@@ -116,6 +118,48 @@ describe("what engineers can put up", () => {
     const [row, ...others] = offered({ ...battle, may_lay: [] }, false, side);
     expect(row?.choices.map(({ kind }) => kind)).toEqual(["nest", "larder"]);
     expect(others).toEqual([]);
+  });
+
+  test("has the mouths of tunnels for those who dig them, and the rest for the others", () => {
+    const named = (name: string) => structure(name);
+    const structures = [
+      ...["larder", "nest"].map((name) => ({ ...named(name), tunnel: false })),
+      { ...named("tunnel_mouth"), grows: false, tunnel: true },
+    ];
+    const side = { builds: [{ structure: 0 }, { structure: 1 }, { structure: 2 }] };
+    const battle = { structures, may_lay: [] };
+    const kinds = (crew?: Crew) =>
+      offered(battle, false, side, crew).flatMap(({ choices }) => choices.map(({ kind }) => kind));
+    const [digger, carrier] = [
+      { tunnels: true, others: false },
+      { tunnels: false, others: true },
+    ];
+    expect(kinds(digger)).toEqual(["tunnel_mouth"]);
+    expect(kinds(carrier)).toEqual(["nest", "larder"]);
+    expect(kinds({ tunnels: true, others: true })).toEqual(["nest", "larder", "tunnel_mouth"]);
+    expect(kinds()).toEqual(["nest", "larder", "tunnel_mouth"]);
+    expect(atOnce(battle, side, false, digger)).toEqual({ structure: 2, alone: true });
+    expect(atOnce(battle, side, false, carrier)).toEqual({ structure: 1, alone: false });
+    expect(atOnce(battle, side, false)).toBeUndefined();
+  });
+
+  test("is put up by those who dig if it is a tunnel, and by nobody else of them", () => {
+    const [engineers, delver, rifles] = [
+      { can_build: true },
+      { can_build: true, digs_tunnels: true },
+      { can_build: false },
+    ];
+    const [mouth, nest] = [{ tunnel: true }, { tunnel: false }];
+    expect([engineers, delver, rifles].map((unit) => putsUp(unit, mouth))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect([engineers, delver, rifles].map((unit) => putsUp(unit, nest))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   test("leaves out what the page cannot lay yet", () => {

@@ -66,6 +66,8 @@ export const Order = {
   Raze: 19,
   /** The same, but it stands still until the others of its group are there. */
   Wait: 20,
+  /** Goes into a tunnel. */
+  Pass: 21,
 } as const;
 export type Order = (typeof Order)[keyof typeof Order];
 /** Whether it is about something that engineers finish bit by bit. */

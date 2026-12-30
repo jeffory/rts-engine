@@ -6,7 +6,7 @@
  */
 
 import type { Key } from "./keys/key.ts";
-import type { BattleInfo, Need, StructureKind } from "./sim/module.ts";
+import type { BattleInfo, Need, StructureKind, UnitKind } from "./sim/module.ts";
 
 export interface Choice {
   kind: string;
@@ -61,18 +61,39 @@ export function placeInRow(kind: string | undefined): number {
 }
 
 type Offer = Pick<BattleInfo, "may_lay"> & {
-  structures: readonly Pick<StructureKind, "name" | "may_build" | "only_in_matches" | "grows">[];
+  structures: readonly (Pick<StructureKind, "name" | "may_build" | "only_in_matches" | "grows"> &
+    Partial<Pick<StructureKind, "tunnel">>)[];
 };
 type Side = { builds: readonly { structure: number }[] };
+
+/** Who builds: some who open tunnels and nothing else, and some who build the rest. */
+export interface Crew {
+  tunnels: boolean;
+  others: boolean;
+}
+
+const EVERYBODY: Crew = { tunnels: true, others: true };
+
+/** Whether somebody of this kind can put up a structure of that one. */
+export const putsUp = (
+  unit: Pick<UnitKind, "can_build" | "digs_tunnels">,
+  structure: Pick<StructureKind, "tunnel"> | undefined,
+): boolean => unit.can_build && (unit.digs_tunnels === true) === (structure?.tunnel === true);
 
 /**
  * The groups with what can be built in this battle, without those that have nothing.
  * `digs` is whether some of the builders do: nobody else lays anything along a line.
  */
-export function offered({ structures, may_lay }: Offer, digs: boolean, side?: Side): Group[] {
+export function offered(
+  { structures, may_lay }: Offer,
+  digs: boolean,
+  side?: Side,
+  crew = EVERYBODY,
+): Group[] {
   // In a match it is the side that says what it can build.
   const built = structures
-    .filter(({ may_build, only_in_matches, grows }, at) => {
+    .filter(({ may_build, only_in_matches, grows, tunnel }, at) => {
+      if (tunnel ? !crew.tunnels : !crew.others) return false;
       // Without sides there is nobody who turns into what grows.
       const usual = !only_in_matches && !grows;
       const allows = side?.builds.some(({ structure }) => structure === at) ?? usual;
@@ -119,18 +140,24 @@ export interface AtOnce {
 /**
  * The only building that a side puts up, or the first in the row if all of them
  * grow: those come out all the time, and one key has to do for the usual one.
- * The others can still be chosen then. `digs` is as for `offered`.
+ * The others can still be chosen then. `digs` and `crew` are as for `offered`.
  */
-export function atOnce(battle: Offer, side: Side | undefined, digs: boolean): AtOnce | undefined {
+export function atOnce(
+  battle: Offer,
+  side: Side | undefined,
+  digs: boolean,
+  crew = EVERYBODY,
+): AtOnce | undefined {
   const { structures, may_lay } = battle;
   if (!side || (digs && may_lay.length > 0)) return undefined;
   const built = side.builds
     .map(({ structure }) => structure)
-    .filter((structure) => structures[structure]?.may_build);
+    .filter((structure) => structures[structure]?.may_build)
+    .filter((structure) => (structures[structure]?.tunnel ? crew.tunnels : crew.others));
   const [only] = built;
   if (only !== undefined && built.length === 1) return { structure: only, alone: true };
   if (!built.every((structure) => structures[structure]?.grows)) return undefined;
-  const first = offered(battle, false, side)[0]?.choices[0]?.kind;
+  const first = offered(battle, false, side, crew)[0]?.choices[0]?.kind;
   const structure = structures.findIndex(({ name }) => name === first);
   return structure < 0 ? undefined : { structure, alone: false };
 }

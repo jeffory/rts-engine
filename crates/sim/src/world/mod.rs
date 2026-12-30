@@ -48,6 +48,7 @@ mod tactics;
 mod throws;
 mod together;
 mod training;
+mod tunnels;
 mod unseen;
 mod watch;
 mod wrecks;
@@ -105,6 +106,7 @@ use sally::Sally;
 use smoke::Smoke;
 use tactics::Threat;
 use throws::Throws;
+use tunnels::Passage;
 use watch::Fog;
 use wrecks::Wreck;
 
@@ -184,6 +186,8 @@ pub struct Entity {
     pub berth: Option<Berth>,
     /// It is in there to clear it, or goes in or out.
     inroad: Added<Inroad>,
+    /// It is below the ground, on its way to the mouth where its berth is.
+    passage: Added<Passage>,
     /// It is putting up or mending a structure.
     building: bool,
     /// The enemy structure that it shoots at, or tears down.
@@ -314,6 +318,14 @@ pub enum Order {
         structure: StructureId,
         /// The number of those who were sent there to go together.
         group: Added<u32>,
+    },
+    /// Goes through a tunnel. Once all are below, it gathers at the other end.
+    Pass {
+        entry: StructureId,
+        exit: StructureId,
+        /// Where the whole group gathers, and this unit's place in it, from there.
+        to: Vec2,
+        offset: Vec2,
     },
 }
 
@@ -774,8 +786,9 @@ impl World {
                 let mut units = self.builders(player, units);
                 units.retain(|&i| !(*queue && self.is_spoken_for(i)));
                 let site = Site::new(Vec2::from_cm(*at_cm), Vec2::from_cm(*towards_cm));
-                let Some(kind) = self.data.find_structure(kind).filter(|_| !units.is_empty())
-                else {
+                let kind = self.data.find_structure(kind);
+                units.retain(|&i| kind.is_some_and(|kind| self.puts_up(i, kind)));
+                let Some(kind) = kind.filter(|_| !units.is_empty()) else {
                     return false;
                 };
                 let Some(structure) = self.plan_structure(player, kind, site) else {
@@ -797,7 +810,9 @@ impl World {
                 queue,
             } => {
                 let structure = *structure;
-                let units = self.builders(player, units);
+                let mut units = self.builders(player, units);
+                let there = self.structure_or_ruin(structure).map(|s| s.kind);
+                units.retain(|&i| there.is_some_and(|kind| self.puts_up(i, kind)));
                 let units = self.who_builds(units, structure, *queue);
                 if units.is_empty() || !self.may_need_work(player, structure) {
                     return false;
@@ -829,6 +844,9 @@ impl World {
                 queue,
             } => {
                 let mut units = self.obeying(player, units);
+                if self.is_mouth(*structure) {
+                    return self.order_through(&units, *structure, *queue);
+                }
                 units.retain(|&i| self.may_enter(i, *structure));
                 let Some((door, _)) = self
                     .structure_or_ruin(*structure)
@@ -944,6 +962,7 @@ impl World {
         self.stand_guard();
         self.handle_guns();
         self.use_doors();
+        self.use_tunnels();
         self.clear_structures();
         self.look_at_unseen();
         self.note_what_is_over();
@@ -1033,6 +1052,7 @@ fn new_entity(
         aim: Vec2::ZERO,
         berth: None,
         inroad: Added(None),
+        passage: Added(None),
         building: false,
         wall: Added(None),
     }

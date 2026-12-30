@@ -120,6 +120,29 @@ describe("a click", () => {
     expect(click({ structure }, [tank])).toEqual([["move", 3]]);
   });
 
+  test("on a tunnel mouth sends all through who can, wherever they are", () => {
+    const [near, far] = [sent(1, { passes: true, here: true }), sent(2, { passes: true })];
+    const structure = bunker();
+    const deeds = (tunnel: Under["tunnel"], units: readonly Sent[]) =>
+      deedsOf({ ...ground, structure, tunnel }, units, false, 0);
+    expect(deeds("open", [near, far, tank])).toMatchObject([
+      { does: "pass", units: [1, 2], into: false },
+      { does: "move", units: [3] },
+    ]);
+    // If most of them are there, they go down and come out somewhere else.
+    expect(deeds("open", [near, near, far])).toMatchObject([{ does: "pass", into: true }]);
+    expect(deeds("alone", [near])).toMatchObject([{ does: "move", leadsNowhere: true }]);
+    expect(deeds("alone", [tank])).toEqual([{ does: "move", units: [3], at: { x: 21, z: 31 } }]);
+    // Whoever digs them mends it first.
+    const digger = sent(4, { passes: true, builds: true });
+    const hurt = bunker({ health: 50 });
+    const mends = deedsOf({ ...ground, structure: hurt, tunnel: "open" }, [digger, far], false, 0);
+    expect(said(mends)).toEqual([
+      ["repair", 4],
+      ["pass", 2],
+    ]);
+  });
+
   test("on one that is damaged or not finished lets engineers work on it", () => {
     expect(click({ structure: bunker({ health: 60 }) })).toEqual([
       ["repair", 1],

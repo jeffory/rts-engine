@@ -16,6 +16,19 @@ test("what grows by itself takes as long as it takes, and whoever began it is go
   );
 });
 
+test("only whoever digs tunnels opens a mouth, and that is all it is for", () => {
+  const carrier = { name: "brood_carrier", can_build: true, used_up: true, members: 1 };
+  const delver = { name: "delver", can_build: true, digs_tunnels: true, members: 1 };
+  expect(timeFor({ build_s: 12, tunnel: true }, [carrier, delver])).toBe(
+    "Only a delver digs it, in 12 s.",
+  );
+  expect(timeFor({ build_s: 25, grows: true }, [delver, carrier])).toContain("A brood carrier");
+  const structures = [
+    { name: "tunnel_mouth", ports: [], tunnel: true },
+  ] as unknown as StructureKind[];
+  expect(useOf(0, { structures, unit_kinds: [], skirmish: null })).toBe("");
+});
+
 test("only a match has a use for most of them, and only for whoever trains there", () => {
   const course = (unit: number) => ({ unit }) as Course;
   const side = {

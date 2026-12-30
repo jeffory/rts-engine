@@ -48,6 +48,15 @@ describe("the sign beside the mouse", () => {
     expect(sign).toMatchObject({ says: "attack-move", words: "No effect on its walls" });
   });
 
+  test("says which way a tunnel takes them, even where no way leads above it", () => {
+    const pass = { does: "pass", units, structure } as const;
+    const sign = (into: boolean) => signOf({ ...pass, into }, undefined, false);
+    expect(sign(false)).toMatchObject({ says: "pass", words: "Through the tunnel to here" });
+    expect(sign(true).words).toBe("Down here, and out at the newest mouth");
+    const alone = signOf({ does: "move", units, at, leadsNowhere: true }, undefined, true);
+    expect(alone.words).toBe("It takes a second mouth to go through");
+  });
+
   test("warns of a building that shoots", () => {
     const raze: Deed = { does: "raze", units, structure };
     expect(signOf(raze, undefined, true).words).toBe("Tear it down");

@@ -29,6 +29,7 @@ const GRAVE: ReadonlySet<AlertKind> = new Set([
   "fallen",
   "post",
   "raid",
+  "tunnel",
   "point-losing",
 ]);
 /** A building that is attacked. It can still be saved, so nothing takes the place of its line. */

@@ -25,6 +25,7 @@ const PICTURES: Record<Deed["does"], IconName> = {
   attack: "attack",
   raze: "attack",
   enter: "enter",
+  pass: "enter",
   build: "hammer",
   repair: "hammer",
   dig: "spade",
@@ -59,6 +60,13 @@ export function signOf(
   shoots?: number,
 ): Sign {
   const { does } = deed;
+  // No way has to lead there above it.
+  if (does === "pass") {
+    const words = deed.into
+      ? "Down here, and out at the newest mouth"
+      : "Through the tunnel to here";
+    return { says: does, picture: PICTURES.pass, words };
+  }
   if (does !== "attack" && does !== "raze" && !open) {
     return { says: "no-way", picture: "closed", words: "No way there" };
   }
@@ -67,6 +75,9 @@ export function signOf(
     return { ...sign, words: `${WORDS.raze}. It shoots up to ${shoots} m` };
   }
   if ("inVain" in deed && deed.inVain) return { ...sign, words: "No effect on its walls" };
+  if ("leadsNowhere" in deed && deed.leadsNowhere) {
+    return { ...sign, words: "It takes a second mouth to go through" };
+  }
   if (does !== "attack" || !chance) {
     return { ...sign, words: WORDS[does] ?? "" };
   }

@@ -163,6 +163,8 @@
       "together": true,
       "gathers_s": 20,
       "calls_m": 70,
+      "tunnels_from_s": 200,
+      "tunnels_out_m": 52,
       "against": {
         "guild": {
           "settles_s": 0,
@@ -171,7 +173,7 @@
           "strikes_with": 14,
           "calls_m": 60,
           "levels": {
-            "easier": { "builds": ["nest", "nest", "nest", "nest"], "heads_most": 66, "calls_m": 65 },
+            "easier": { "builds": ["nest", "nest", "nest", "nest"], "heads_most": 66, "calls_m": 65, "tunnels_from_s": 0 },
             "harder": { "calls_m": 55 }
           }
         }
@@ -185,7 +187,8 @@
           "strikes_most": 3,
           "strikes_apart_s": 120,
           "heads_most": 60,
-          "thinks_every_s": 4
+          "thinks_every_s": 4,
+          "tunnels_from_s": 0
         },
         "harder": {
           "settles_s": 60,

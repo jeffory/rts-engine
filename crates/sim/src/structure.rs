@@ -80,10 +80,35 @@ pub struct StructureDef {
     grows: bool,
     /// Whoever goes in at one comes out at another. It needs a door for that.
     #[serde(default)]
-    tunnel: bool,
+    tunnel: Option<TunnelDef>,
     /// What it shoots with by itself, once it is finished.
     #[serde(default)]
     gun: Option<GunDef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TunnelDef {
+    /// How fast everybody goes through it.
+    passes_cm_s: i32,
+    /// How fast those go who dig their way to a new one.
+    digs_cm_s: i32,
+}
+
+/// How far somebody gets below the ground in one tick.
+#[derive(Clone, Copy, Debug)]
+pub struct Tunnel {
+    pub passes: Fx,
+    pub digs: Fx,
+}
+
+impl Tunnel {
+    fn new(def: TunnelDef) -> Option<Tunnel> {
+        let sound = |cm: &i32| (50..=5_000).contains(cm);
+        let speeds = [def.passes_cm_s, def.digs_cm_s];
+        let [passes, digs] = speeds.map(|cm| Fx::from_cm(cm) / Fx::from_int(TICK_RATE));
+        speeds.iter().all(sound).then_some(Tunnel { passes, digs })
+    }
 }
 
 #[derive(Deserialize)]
@@ -174,7 +199,7 @@ pub struct StructureKind {
     /// Only there if it is so.
     grows: Added<bool>,
     /// Leads to the others of its side.
-    pub tunnel: Unhashed<bool>,
+    pub tunnel: Unhashed<Option<Tunnel>>,
     pub gun: Added<Gun>,
 }
 
@@ -245,11 +270,15 @@ impl StructureKind {
         if !door.as_ref().is_none_or(fits) {
             return Err(format!("structure data: {name}: no room for the door"));
         }
-        if def.tunnel && (door.is_none() || !def.ports.is_empty() || def.grows) {
-            return Err(format!(
-                "structure data: {name}: a tunnel has a door, no ports, and does not grow"
-            ));
-        }
+        let tunnel = match def.tunnel.map(Tunnel::new) {
+            Some(None) => return Err(format!("structure data: {name}: out of range")),
+            Some(_) if door.is_none() || !def.ports.is_empty() || def.grows => {
+                return Err(format!(
+                    "structure data: {name}: a tunnel has a door, no ports, and does not grow"
+                ));
+            }
+            tunnel => tunnel.flatten(),
+        };
         let half = Vec2::from_cm([def.width_cm / 2, def.depth_cm / 2]);
         let ports = def.ports.iter().map(|port| port.place(half, PORT_CM));
         let health = Fx::from_int(def.health);
@@ -273,7 +302,7 @@ impl StructureKind {
             door: Unhashed(door.map(|door| door.place(half, DOORSTEP_CM))),
             sees: Unhashed(def.sees_cm / 100),
             grows: Added(def.grows.then_some(true)),
-            tunnel: Unhashed(def.tunnel),
+            tunnel: Unhashed(tunnel),
             gun: Added(gun),
         })
     }
@@ -579,6 +608,24 @@ mod tests {
         assert!(north.door(&kind("")).is_none());
         let (door, _) = north.door(&kind(r#"{ "side": "front" }"#)).unwrap();
         assert!(near(door, [5_000, 5_300]), "in the back if nothing is said");
+    }
+
+    #[test]
+    fn a_tunnel_has_a_door_and_room_for_nobody() {
+        let kind = |rest: &str| {
+            let def = format!(
+                r#"{{ "width_cm": 600, "depth_cm": 400, "height_cm": 180, "health": 400,
+                    "armour": 50, "build_s": 40, {rest},
+                    "tunnel": {{ "passes_cm_s": 1000, "digs_cm_s": 500 }} }}"#
+            );
+            StructureKind::new("hole".into(), serde_json::from_str(&def).unwrap(), &[])
+        };
+        let hole = kind(r#""door": { "side": "front" }"#).unwrap();
+        let tunnel = hole.tunnel.0.unwrap();
+        assert_eq!(tunnel.passes, tunnel.digs + tunnel.digs);
+        assert!(kind(r#""ports": []"#).is_err());
+        assert!(kind(r#""ports": [{ "side": "right" }]"#).is_err());
+        assert!(kind(r#""door": { "side": "front" }, "grows": true"#).is_err());
     }
 
     #[test]

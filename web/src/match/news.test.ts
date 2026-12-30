@@ -56,6 +56,20 @@ test("a side that gets better as a whole is told once for each level", () => {
   expect(at(1, null)).toEqual([]);
 });
 
+test("a tunnel of the enemy is told once if it opens near a building of ours", () => {
+  const news = new MatchNews(0);
+  const mouth = { id: 9, kind: 5, owner: 1, finished: false, health: 10, x: 60, z: 6 };
+  const tunnels = new Set([5]);
+  const look = (...more: (typeof mouth)[]) => news.look(0, [], [shed, ...more], new Set(), tunnels);
+  expect(look()).toEqual([]);
+  // It is about whoever comes out of it, so it does not wait until it is finished.
+  expect(look(mouth)).toMatchObject([{ kind: "tunnel", x: 60, z: 6, structure: 9 }]);
+  expect(look({ ...mouth, finished: true })).toEqual([]);
+  expect(look({ ...mouth, id: 10, x: 160 })).toEqual([]);
+  expect(look({ ...mouth, id: 11, owner: 0 })).toEqual([]);
+  expect(look({ ...mouth, id: 12, kind: 3 })).toEqual([]);
+});
+
 test("what has grown by itself is told, as nobody was there to say so", () => {
   const news = new MatchNews(0);
   const nest = { ...shed, kind: 5, finished: false, health: 90 };

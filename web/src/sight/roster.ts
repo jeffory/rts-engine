@@ -47,6 +47,8 @@ export interface UnitState {
   /** It is being shot at. */
   struck: boolean;
   inside: boolean;
+  /** It is on its way through a tunnel. */
+  below: boolean;
   /** It clears a structure, from inside or at the door. */
   clears: boolean;
   /** What is done about the gun of its team, or packed for those without one. */
@@ -125,7 +127,11 @@ export class Roster {
       const role = roleIn(packed);
       if (role !== Role.None) state.clears = true;
       // Those who clear one do not hold it.
-      if (isInside(packed) && role !== Role.Inside) state.inside = true;
+      if (isInside(packed) && role !== Role.Inside) {
+        state.inside = true;
+        // Nothing else has room for those who hold no buildings.
+        state.below ||= kinds[state.kind]?.can_garrison === false;
+      }
       if (hasTarget(packed)) state.firedAt = tick;
       if (isWorking(packed)) state.busyAt = tick;
     }
@@ -224,6 +230,7 @@ export class Roster {
       pinned: false,
       struck: false,
       inside: false,
+      below: false,
       clears: false,
       gun: Gun.packed,
       resting: false,
@@ -247,7 +254,7 @@ function begin(state: UnitState, packed: number, look: number): void {
   state.companion = undefined;
   state.pinned = isPinned(packed);
   state.order = orderIn(packed);
-  state.struck = state.inside = state.clears = state.resting = false;
+  state.struck = state.inside = state.below = state.clears = state.resting = false;
   state.gun = Gun.packed;
 }
 
@@ -366,6 +373,8 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
   const where = state.inside ? " in a bunker" : "";
   // Whatever else happens to them, this is what they do.
   if (state.order === Order.FallBack) return "Falling back";
+  if (state.below || (state.inside && state.order === Order.Pass))
+    return state.order === Order.Build ? "Digging a tunnel" : "In a tunnel";
   if (state.pinned) return `Pinned down${where}`;
   if (state.order === Order.Hold) {
     const { waits = "" } = progress ?? {};
@@ -405,6 +414,8 @@ export function doing(state: UnitState, progress?: Partial<Progress>): string {
       return `Repairing ${progress?.builds ? one({ name: progress.builds }) : "a vehicle"}${share}`;
     case Order.Enter:
       return "Going into a bunker";
+    case Order.Pass:
+      return "Going into a tunnel";
     case Order.Move:
       return "Moving";
     case Order.Patrol:
