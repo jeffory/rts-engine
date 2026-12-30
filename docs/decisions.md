@@ -3562,20 +3562,20 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **Everybody has an answer to a mouth at their base.** An alert says that one opens and shows where. The computer sends up to three units from nearby to tear it down, and so do the stand-ins that play carefully. A mouth of its own near the enemy does not count as a building under attack. At first it did, and the whole army stood there to defend it.
 
-**It begins to dig after five minutes, so that a match stays about as hard as it was.** From 3:20 on it was too hard for the Regulars, above all on "Harder". With seven minutes it came out like five, and one would see fewer tunnels. The same matches with and without tunnels:
+**It begins to dig after five minutes, so that a match stays about as hard as it was.** From 3:20 on it was too hard for the Regulars, above all on "Harder". With seven minutes it came out like five, and one would see fewer tunnels. The same 192 matches with and without tunnels:
 
-| Who plays against the computer's swarm | Matches | Wins without tunnels | **With tunnels from 5:00 on** |
-|---|---|---|---|
-| Normal: the stand-in with the Regulars | 192 | 57% | **53%** |
-| Normal: the Regulars that read the cards | 192 | 83% | **76%** |
-| Normal: the stand-in with the guild | 192 | 23% | **21%** |
-| Normal: the guild that reads the cards | 192 | 69% | **68%** |
-| Harder: the stand-in with the Regulars | 144 | 14% | **13%** |
-| Harder: the Regulars that read the cards | 144 | 37% | **34%** |
-| Harder: the stand-in with the guild | 96 | 10% | **7%** |
-| Harder: the guild that reads the cards | 96 | 57% | **59%** |
+| Who plays against the computer's swarm | Wins without tunnels | **With tunnels from 5:00 on** |
+|---|---|---|
+| Normal: the stand-in with the Regulars | 57% | **55%** |
+| Normal: the Regulars that read the cards | 83% | **77%** |
+| Normal: the stand-in with the guild | 23% | **21%** |
+| Normal: the guild that reads the cards | 69% | **68%** |
+| Harder: the stand-in with the Regulars | 14% | **16%** |
+| Harder: the Regulars that read the cards | 36% | **34%** |
+| Harder: the stand-in with the guild | 14% | **11%** |
+| Harder: the guild that reads the cards | 60% | **60%** |
 
-Only the second row is more than chance: 22 matches were lost instead of won, and 8 won instead of lost. From 3:20 on, these eight were 56, 62, 19, 58, 8, 12, 10 and 58% of 48 matches each.
+Only the second row is more than chance: 20 matches were lost instead of won, and 8 won instead of lost. From 3:20 on, these eight were 56, 62, 19, 58, 8, 12, 10 and 58% of 48 matches each.
 
 **On the easier level it digs none,** and 96 matches of six pairings go as before, minute by minute.
 
