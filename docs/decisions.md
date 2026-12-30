@@ -3186,16 +3186,6 @@ On the page the ring below a large creature is wider as well, and so is the plac
 
 **It falls onto a side or onto its belly, and the tail comes down after it,** in a hook, so that it does not lie there like a stick. Each piece of the tail ends on the ground that is there. What kills a slinger is often a shell, and in its crater a tail that only lay level was under the edge. Like the other creatures it is not painted, and the team is on the ring below it.
 
-### The model of the delver
-
-**It is one model from Tripo, made from the picture that the project owner chose,** with 5,000 triangles and one texture of 1024. It is about 4.6 metres long without its shovels, 3 metres wide across them, and as high as a man. It uses Tripo's own reduction, like the breaker and the slinger.
-
-**It walks on four short legs and carries its shovels in front.** The arms do not walk along, although they reach the ground. With them as a third pair of legs it looked like any other crawling creature, and one did not see what they are for.
-
-**It digs with one arm after the other,** and a round takes 1.7 seconds. While one shovel goes into the ground, the other throws. Earth flies at the moment when the shovel comes up and from where it is, so the animation itself says when (`scoops` in `web/src/render/delver/figures.ts`). Each shovel is heard as well, with the recording of a spade.
-
-**It dies flat on its belly with the shovels spread out, or on its side and curled up like a grub.** The body stays like the others.
-
 ### Nests that shoot
 
 **The nest and the hive shoot spikes of bone (owner).** The owner played the swarm and found it really hard: packs die too fast, and nothing is safe where they are not. So both buildings now shoot by themselves at enemies that their side sees, up to 60 metres away and with a free line of fire. They do it only once they are fully grown, and they need no orders.
@@ -3588,34 +3578,6 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 
 **The colour of the player lies on the deck of the crusher and on the sides of its hopper.** On the narrow rims nothing was left of it, because paint wears off near its edges. On the larder it is on the upper half of the ribs. Only the tips, as on the hive, were too faint, since these ribs are thin.
 
-### The tunnel mouth
-
-**It is made in code: a steep heap of earth, open to the front, with five pairs of tusks over it** (`web/src/render/mouth-shapes.ts`). The project owner chose the look from a concept picture. Its surface comes from places in the picture of `brood.glb` that were there already, so no file has grown. It has 3,234 triangles, a little more than the nest, and all mouths together are one draw call. The colour of the player is on the upper part of the tusks.
-
-**The hole is black paint and not a hole in the ground.** Its floor lies just above the real ground, goes under a roof of earth at the back, and gets darker inwards until it is black. From above and from all sides it looks deep. *Not taken:* cutting the terrain. The simulation would have to know that hole, and shots and steps would find it. *Not taken either:* a tube that really leads down. The terrain covers whatever lies below it.
-
-**Grass and stones make way while it is dug.** The ground only counts as built on once a building is finished. Below the others nobody noticed, but here grass stood in the dark. The page takes away what stands within the hole, as far as it has grown (`web/src/render/clearings.ts`).
-
-**When it is destroyed, the heap sinks in and the tusks fall into it.** Rubble comes up from below and fills the hole, so that nothing black is left that looks like a way in. Tusks that break off before that fall outwards or across the opening.
-
-### Going into a tunnel and coming out
-
-**For the simulation somebody is in the tunnel as soon as they are at its mouth, and the page shows how they get there.** They run into the hole at the speed they had, tilt forward and sink into the dark. Whoever comes out climbs up in the same place, and catches up with where the simulation has them within a few metres (`web/src/render/passing.ts`, `passages.ts`). It works for every creature that may use tunnels, because it only moves the figure that is drawn and knows nothing about its legs.
-
-**The page finds the mouth by itself:** the nearest one of the same player. An enemy who goes in just disappears from what the page is told. If that happens in front of a mouth, it runs in. If somebody new appears in front of one, they climb out. Everywhere else both look as they did before, since an enemy can also just go out of sight.
-
-**Whoever comes up where there is no mouth breaks through the ground,** with clods and a tremor. That is only seen of one's own creatures. Of an enemy the page does not learn that it was below, so it fades in like anybody who comes into sight.
-
-**Nobody is heard in a tunnel, and nobody can be pointed at there.** The bars of one's own go along above the ground, so that one sees how far they are.
-
-### A tunnel mouth that is opened from below
-
-**Nothing in the snapshot says so. The page sees that a mouth grows and nobody digs at it** (`web/src/render/openings.ts`). A new number would have been clearer, but both sides may see this anyway, and what the page needs is there.
-
-**First the ground swells to a mound and shakes, at a third it breaks open, and then the tusks come through.** The tremors become quicker and stronger, and more and more earth flies. The mound is the rubble that also fills a destroyed mouth, so it needs no triangles of its own. At first the ring of earth around it was as high as in a finished one. It looked like a crater with a cake in it, so the ring stays low until it breaks open.
-
-**The rumble is the recording of an explosion far away, played quietly.** Almost all of it is below 150 hertz, and it lasts 2.6 seconds, so two or three of them become one. When it breaks open, one hears a building collapse. No new sound was made.
-
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -3637,7 +3599,6 @@ Five of those 96 matches were over before 4:30, the shortest after 3.7 minutes. 
 - A machine of the guild has its parts by name in its file, and its joints in `MACHINES` (`web/src/render/vehicle/machines.ts`). `prepare-machine.sh` makes the file from a recipe, which lies with the original models. The tests there notice a gun that sweeps through the hull, links that do not follow each other, and a drum that is not round.
 - The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
 - The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
-- And for the delver (`web/src/render/delver/rig.ts`). Its hind legs begin close to its belly. If they take a strip of it along, the surface tears by half a metre when it dies.
 - The parts of the drone (`web/src/render/drone/rig.ts`) are found by where they are. Another model needs its numbers measured again, and has to be prepared with as many triangles as it has.
 - The parts of the hive, the nest and the larder are placed by the numbers in `LAYOUTS` (`web/src/render/brood-parts.ts`), which belong to the present models. `prepare-things.sh` made them with `--seams 8`. With less, simplifying pulls the texture over the edges of its islands, and black shards show up on the ribs.
 - A new recording needs an entry in `sources.json` and a run of `prepare-sounds.sh`. A test compares the files with that list.
