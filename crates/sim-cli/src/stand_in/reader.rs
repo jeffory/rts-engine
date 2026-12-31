@@ -4,7 +4,7 @@
 //! kind, which shows whether that alone is enough. The one that is called person has a
 //! fixed list instead, whoever it is up against.
 
-use super::{BUILDS, BUILDS_OF_THREE, COMPANY, Look, SITES, StandIn};
+use super::{BUILDS, BUILDS_OF_FOUR, COMPANY, Look, SITES, StandIn};
 use sim::command::{Action, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::effect::Effect;
@@ -252,10 +252,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 3 {
+        let builds = if kinds.len() > 4 {
             &BUILDS
         } else {
-            &BUILDS_OF_THREE
+            &BUILDS_OF_FOUR
         };
         let useful = |kind| match self.taste {
             Taste::Only(unit) => trains(kind, unit),

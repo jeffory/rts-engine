@@ -39,6 +39,17 @@ const LOOKS: Readonly<Record<string, Look>> = {
     b.mast(5.4, 3.4, 0, 9.4, 0.55).step();
     b.put(new THREE.BoxGeometry(3.4, 1.5, 0.22).rotateX(0.5), PAINT.deep, [5.4, 10, 3.2]);
     b.sacks(-4.8, -5, 2.4).sacks(5.4, -5, 2);
+    // Twin guns on the roof, where the shots of `post_guns` come from.
+    b.hull(
+      [
+        [1.8, 1.8, 0.4, 6.4],
+        [1.8, 2.2, 0.4, 7],
+        [1.3, 1.6, 0.3, 7.9],
+      ],
+      [2.8, 0, -1.2],
+      PAINT.deep,
+    );
+    for (const x of [2.45, 3.15]) b.tube([x, 7.4, -2.1], [x, 7.4, -4.4], 0.12, PAINT.steel);
   },
   supply_depot(b) {
     b.footing(12, 9);
@@ -467,6 +478,54 @@ const LOOKS: Readonly<Record<string, Look>> = {
         PAINT.trim,
       );
     b.stripe(1.4, 1, [0, 7.02, 0.2]).tube([1.7, 5.9, 0.6], [1.7, 6.8, 0.6], 0.55, PAINT.trim, 12);
+  },
+  hoist(b) {
+    b.footing(12, 12);
+    b.hull(
+      [
+        [11, 11, 2.4, 0],
+        [11, 11, 2.4, 0.5],
+        [9.4, 9.4, 2, 0.8],
+      ],
+      [0, 0, 0],
+      PAINT.deep,
+    ).step();
+    b.mast(-3.4, 3.4, 0.6, 5.2, 1.6, 1.3).step();
+    b.box([1, 0.7, 8.6], [-3.4, 5.1, -0.4], PAINT.sand).box(
+      [1.4, 0.9, 1.4],
+      [-3.4, 4.9, 3.6],
+      PAINT.trim,
+    );
+    b.tube([-3.4, 5.2, -4.2], [-3.4, 2.6, -4.2], 0.08, PAINT.steel, 6).step();
+    b.hull(
+      [
+        [6, 6, 1.8, 0.8],
+        [6, 6, 1.8, 0.95],
+      ],
+      [1.8, 0, -0.8],
+      PAINT.pale,
+    ).step();
+    b.stripe(1, 4.4, [1.8, 0.96, -0.8]).crates(-3.4, -4.2, 1, 2, [PAINT.sand]).step();
+    b.crates(3.4, 3.8, 2, 2, [PAINT.sand]).crates(0.2, 4.2, 1, 1, [PAINT.sand]);
+  },
+  roost(b, earth) {
+    b.footing(5, 5);
+    mound(earth, 8.6, 8.6, 0.9);
+    b.step();
+    for (let i = 0; i < 6; i++) {
+      const turn = ((i + 0.5) / 6) * 2 * Math.PI;
+      const [x, z] = [Math.sin(turn), Math.cos(turn)];
+      b.tube([4 * x, -0.4, 4 * z], [3.4 * x, 3.4, 3.4 * z], 0.3, PAINT.pale, 7);
+      b.tube([3.4 * x, 3.3, 3.4 * z], [0.7 * x, 5.9, 0.7 * z], 0.22, PAINT.pale, 7);
+      if (i % 2) b.step();
+    }
+    for (let i = 0; i < 6; i++) {
+      const turn = (i / 6) * 2 * Math.PI;
+      const [x, z] = [2.5 * Math.sin(turn), 2.5 * Math.cos(turn)];
+      b.tube([x, 4.2, z], [x, 2.7, z], 0.34, PAINT.trim, 7);
+    }
+    b.step();
+    b.put(new THREE.SphereGeometry(0.9, 10, 7), PAINT.deep, [0, 5.2, 0]);
   },
   watchtower(b) {
     b.footing(4, 4);

@@ -28,10 +28,11 @@
     "width_cm": 1400,
     "depth_cm": 1100,
     "height_cm": 600,
-    "health": 4000,
+    "health": 10000,
     "armour": 34,
     "build_s": 240,
-    "sees_cm": 4500
+    "sees_cm": 6500,
+    "gun": { "weapon": "post_guns", "from_cm": [280, 150, 740] }
   },
   "supply_depot": {
     "about": "Keeps what an army needs.",
@@ -44,7 +45,7 @@
     "sees_cm": 3000
   },
   "landing_pad": {
-    "about": "Lets transports land close to the front.",
+    "about": "Gunships take off from it.",
     "width_cm": 1900,
     "depth_cm": 1900,
     "height_cm": 240,
@@ -190,12 +191,12 @@
     "width_cm": 1700,
     "depth_cm": 1700,
     "height_cm": 600,
-    "health": 4500,
+    "health": 11000,
     "armour": 26,
     "build_s": 240,
     "sees_cm": 6500,
     "grows": true,
-    "gun": { "weapon": "spikes", "from_cm": [0, 0, 260] }
+    "gun": { "weapon": "hive_spikes", "from_cm": [0, 0, 260] }
   },
   "nest": {
     "about": "Hatches more of the swarm, close to where they are needed.",
@@ -215,10 +216,11 @@
     "width_cm": 1500,
     "depth_cm": 1300,
     "height_cm": 600,
-    "health": 4500,
+    "health": 11000,
     "armour": 34,
     "build_s": 240,
-    "sees_cm": 4500
+    "sees_cm": 6500,
+    "gun": { "weapon": "house_rivets", "from_cm": [0, 0, 700] }
   },
   "shift_house": {
     "about": "Brings up the next shift: hands, drillers and throwers.",
@@ -289,5 +291,28 @@
     "sees_cm": 3000,
     "tunnel": { "passes_cm_s": 1200, "digs_cm_s": 500 },
     "door": { "side": "front" }
+  },
+  "roost": {
+    "about": "A tall frame of bone that flocks hang from.",
+    "only_in_matches": true,
+    "width_cm": 900,
+    "depth_cm": 900,
+    "height_cm": 600,
+    "health": 1400,
+    "armour": 14,
+    "build_s": 30,
+    "sees_cm": 4000,
+    "grows": true
+  },
+  "hoist": {
+    "about": "A mast from which lifters take their charges.",
+    "only_in_matches": true,
+    "width_cm": 1200,
+    "depth_cm": 1200,
+    "height_cm": 600,
+    "health": 1600,
+    "armour": 32,
+    "build_s": 120,
+    "sees_cm": 3500
   }
 }

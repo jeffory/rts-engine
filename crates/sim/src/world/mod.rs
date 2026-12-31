@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod aloft;
 mod armed;
 mod assault;
 mod battle;
@@ -542,6 +543,11 @@ impl World {
         &self.grids[usize::from(self.data.unit(kind).movement)]
     }
 
+    /// Whether a kind of unit is above everything on the ground.
+    fn flies(&self, kind: UnitKindId) -> bool {
+        self.plain_grid(kind).is_above_all()
+    }
+
     fn index_of(&self, id: EntityId) -> usize {
         self.entities
             .binary_search_by_key(&id, |e| e.id)
@@ -555,7 +561,7 @@ impl World {
         let south = at.z + at.z < Fx::from_int(self.terrain.size() as i32);
         let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
         let mut members = Vec::new();
-        let mut claims = self.claims(owner, &[]);
+        let mut claims = self.claims(owner, &[], kind);
         let party = self.party_of_kind(id, kind);
         let ground = Spot {
             centre: at,

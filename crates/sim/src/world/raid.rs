@@ -548,7 +548,7 @@ impl World {
         if me.goal.is_none() {
             // Not in front of the door, where the next one comes out.
             let unit = usize::from(me.unit.0);
-            let claims = self.claims(self.units[unit].owner, &[]);
+            let claims = self.claims(self.units[unit].owner, &[], self.units[unit].kind);
             let mut posts = self.posts(unit, id, false).into_iter();
             let radius = self.data.unit(self.units[unit].kind).radius;
             let free = posts.find(|&p| claims.near(p, radius).next().is_none());
@@ -599,7 +599,7 @@ impl World {
     pub(super) fn line_up(&mut self, unit: usize, id: StructureId, fights: bool) {
         let posts = self.posts(unit, id, fights);
         let radius = self.data.unit(self.units[unit].kind).radius;
-        let mut claims = self.claims(self.units[unit].owner, &[unit]);
+        let mut claims = self.claims(self.units[unit].owner, &[unit], self.units[unit].kind);
         let members = self.units[unit].members.iter().map(|&m| self.index_of(m));
         // Those too who come out of another one first.
         let is_in = |i: usize| self.entities[i].berth.is_some_and(|b| b.structure == id);

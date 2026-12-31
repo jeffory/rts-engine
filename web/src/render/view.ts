@@ -17,7 +17,7 @@ import {
 import { type Area, TerrainField } from "../terrain/field.ts";
 import { pickGround } from "../terrain/pick.ts";
 import { Alarms } from "./alarms.ts";
-import { FLIES_M, flownOver, isAloft } from "./aloft.ts";
+import { flightOf, flownOver } from "./aloft.ts";
 import { Atmosphere, SUN_DIRECTION } from "./atmosphere.ts";
 import { isBrood } from "./brood-model.ts";
 import { type CameraDrive, CameraRig } from "./camera.ts";
@@ -136,7 +136,7 @@ export class View {
       (entity) => this.units.muzzle(entity),
       (entity) => this.units.landing(entity, this.ground),
       (structure) => this.structures.gunHeight(structure),
-      (x, z) => this.units.aloftAt(x, z),
+      (x, z, high) => this.units.aloftAt(x, z, high),
     );
     const radiusOf = (kind: number) => (kinds()[kind]?.radius_cm ?? 0) / 100;
     this.weakHits = new WeakHits(this.ground, radiusOf);
@@ -329,7 +329,9 @@ export class View {
       const wide = radius > 100;
       const drawn = this.units.whereDrawn(frame.ids[i] ?? -1);
       const y = wide ? this.ground.bridged(x, z) : this.ground.heightAt(x, z);
-      const high = isAloft(kind) ? flownOver(this.ground, x, z) + FLIES_M : (drawn?.y ?? y) + 1;
+      const flight = flightOf(kind);
+      const flown = flight === undefined ? undefined : flownOver(this.ground, x, z) + flight;
+      const high = drawn ? drawn.y + 1 : (flown ?? y + 1);
       point.set(drawn?.x ?? x, high, drawn?.z ?? z);
       const distance = point.distanceTo(this.#lens.position);
       point.project(this.#lens);

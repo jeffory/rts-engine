@@ -48,5 +48,15 @@
     "clearance_m": 1,
     "wire_speed_percent": 100,
     "hovers": true
+  },
+  "fly": {
+    "max_step_cm": 100,
+    "climb_step_cm": 0,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 100,
+    "clearance_m": 0,
+    "wire_speed_percent": 100,
+    "hovers": true,
+    "flies": true
   }
 }

@@ -396,6 +396,8 @@ test("nothing covers what the sandbox has to offer", async ({ page }, info) => {
 });
 
 test("no portrait reaches into the words beside it", async ({ page }) => {
+  // There are many kinds.
+  test.slow();
   await openAt(page, "sandbox", 1);
   const kinds = Object.keys(
     JSON.parse(await readFile(new URL("../../data/units.json", import.meta.url), "utf8")),

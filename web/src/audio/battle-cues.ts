@@ -42,13 +42,20 @@ const GUNS: Record<string, SoundName> = {
   tank_gun: "tank-gun",
   launcher: "launcher",
   spikes: "stake",
+  hive_spikes: "stake",
   bolt_gun: "machine-gun",
   twin_gun: "autocannon",
   short_gun: "launcher",
   drone_gun: "machine-gun",
+  flak_guns: "machine-gun",
+  rockets: "launcher",
+  quills: "stake",
+  scrap_cannon: "tank-gun",
   deck_gun: "machine-gun",
   sentry_fire: "machine-gun",
   tower_rivets: "machine-gun",
+  post_guns: "autocannon",
+  house_rivets: "autocannon",
   pit_gun: "tank-gun",
   drill_rod: "tank-gun",
 };
@@ -67,6 +74,9 @@ const TOOLS: Record<string, readonly SoundName[]> = {
 };
 /** The way of moving of creatures. */
 const CRAWLS = "scuttle";
+/** That of aircraft. Machines have an engine up there, and all others call. */
+const FLIES = "fly";
+const ROTORS: Record<string, LoopName> = { gunship: "engine-light", lifter: "engine-heavy" };
 /** That of machines on legs. Two of their feet come down in this time, at any speed. */
 const [STEPS, TREAD_SECONDS] = ["legs", 0.45];
 /** Events of one tick are spread over it. */
@@ -173,7 +183,8 @@ export class BattleCues {
       } else if (type === "shot") {
         this.#say(GUNS[weapon?.name ?? ""] ?? "rifle", x, z, delay, 1);
         const flight = Math.hypot(event.toX - x, event.toZ - z) / speedOf(weapon?.name);
-        if (!event.hit && !weapon?.blast_cm) {
+        // What goes past an aircraft hits nothing.
+        if (!event.hit && !event.high && !weapon?.blast_cm) {
           this.#wait("impact", event.toX, event.toZ, delay + flight);
         }
       } else if (type === "launch") {
@@ -243,6 +254,11 @@ export class BattleCues {
         const crushed = last !== below && below !== undefined ? CRUSHED[below] : undefined;
         if (crushed) this.#say(crushed, x, z, 0, 1);
         this.#move(kind.movement === "wheels" ? "engine-light" : "engine-heavy", x, z, speed);
+      } else if (kind.movement === FLIES) {
+        const engine = ROTORS[kind.name];
+        // It never stands still up there.
+        if (engine) this.#move(engine, x, z, Math.max(speed, RUNS_SPEED));
+        else if (this.#beat(id, CALL_SECONDS, before) >= 0) this.#say("shriek", x, z, 0, 0.5);
       } else if (kind.movement === CRAWLS) {
         // In a tunnel nobody is heard.
         if (isInside(packed)) continue;
@@ -282,8 +298,9 @@ export class BattleCues {
   }
 
   #lastSound(kind: number): SoundName {
-    const { steers = false, movement } = this.info?.unit_kinds[kind] ?? {};
-    return steers ? "wreck" : movement === CRAWLS ? "creature-death" : "fall";
+    const { name = "", steers = false, movement } = this.info?.unit_kinds[kind] ?? {};
+    if (steers || ROTORS[name]) return "wreck";
+    return movement === CRAWLS || movement === FLIES ? "creature-death" : "fall";
   }
 
   /** If too much is on its way already, this is not missed. */

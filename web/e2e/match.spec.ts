@@ -56,9 +56,9 @@ test("what is spent shows above the map, and what is missing in the same place",
 test("a full army says so above the map", async ({ page }, info) => {
   const army = purse(page).locator(".army");
   await openAt(page, "match-swarm", 1);
-  await expect(army).toHaveText("34/150");
+  await expect(army).toHaveText("26/150");
   await expect(army).not.toHaveClass(/full/);
-  const squads = Array.from({ length: 15 }, (_, i) => {
+  const squads = Array.from({ length: 16 }, (_, i) => {
     return { player: 0, kind: "rifle_squad", at: [90 + 5 * i, 210] } as const;
   });
   await withMore(page, "match-swarm", squads);
@@ -236,6 +236,7 @@ test("buildings show their price, and one that is too expensive cannot be chosen
     "Motor pool",
     "Tank works",
     "Drone hangar",
+    "Landing pad",
   ]);
   await expect(row.getByRole("button", { name: /Barracks/ })).toContainText("100");
   // It costs all that there is, and a little had to be paid already.

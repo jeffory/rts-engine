@@ -140,6 +140,7 @@ impl World {
             to,
             hit,
             weak: weak.filter(|_| hit),
+            high: self.is_high(&self.entities[t]),
         });
         if hit {
             harm.wounds.push((t, weapon.damage * effect / 100, None));

@@ -83,11 +83,12 @@ function pass(cues: BattleCues, seconds: number, now = NOBODY, sites: Site[] = [
 }
 type Site = Parameters<BattleCues["frame"]>[2][number];
 
-const shot = (weapon: number, hit: boolean): BattleEvent => ({
+const shot = (weapon: number, hit: boolean, high = false): BattleEvent => ({
   ...COMMON,
   type: "shot",
   weapon,
   hit,
+  high,
   toX: 62,
   toZ: 20,
 });
@@ -119,6 +120,13 @@ describe("BattleCues", () => {
     pass(cues, 0.3);
     expect(sounds()).toEqual(["rifle", "impact"]);
     expect(said[1]).toMatchObject({ x: 62, z: 20 });
+  });
+
+  test("a miss at an aircraft strikes nothing", () => {
+    const { cues, sounds } = listener();
+    cues.take([shot(0, false, true)]);
+    pass(cues, 1);
+    expect(sounds()).toEqual(["rifle"]);
   });
 
   test("blades cut and creatures shriek", () => {

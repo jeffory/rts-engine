@@ -1,6 +1,7 @@
 //! Running at the enemy: units that charge, and squads that storm a structure.
 
 use super::{Entity, World};
+use crate::armour::Side;
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
 use crate::structure::StructureId;
@@ -18,6 +19,9 @@ const LOYAL_CM: i32 = 250;
 /// A blow that is wholly wasted on somebody makes them look this much further
 /// away, so that a hammer falls on the tank and not on who runs beside it.
 const WASTED_CM: i32 = 1_500;
+/// Somebody whose shots do all of their harm looks this much further away to whoever
+/// picks the harmless.
+const FEARED_CM: i32 = 4_000;
 /// How many enemies someone looks for a way to before giving up for now.
 const LOOKS: usize = 5;
 /// Nobody changes course for less than this.
@@ -95,6 +99,11 @@ impl World {
             let others = pack.iter().filter(|&&p| p == them.id).count().min(8) as i32;
             let mut rank = distance + Fx::from_cm(CROWDED_CM * others);
             rank += Fx::from_cm(WASTED_CM * self.wasted_on(me, weapon, them) / 100);
+            if kind.picks_harmless.0 {
+                let theirs = self.weapon_of(them);
+                let harm = theirs.map_or(0, |weapon| kind.armour.harm(weapon, Side::Front));
+                rank += Fx::from_cm(FEARED_CM * harm.min(100) / 100);
+            }
             if me.target == Some(them.id) {
                 rank -= Fx::from_cm(LOYAL_CM);
             }
@@ -468,7 +477,14 @@ mod tests {
                 ..shipped
             };
             let mut harm = crate::world::combat::Harm::default();
-            w.go_off(weapon, blast, Some(stomper), rim, rim, &mut harm);
+            let burst = crate::world::combat::Burst {
+                weapon,
+                blast,
+                from: rim,
+                at: rim,
+                high: false,
+            };
+            w.go_off(burst, Some(stomper), &mut harm);
             harm.wounds
                 .iter()
                 .map(|&(_, health, _)| health)

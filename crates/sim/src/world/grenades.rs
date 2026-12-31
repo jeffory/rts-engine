@@ -1,7 +1,7 @@
 //! Grenades: who a squad throws one at without being told, who runs from it, and
 //! what becomes of it. How they are thrown is in `throws`.
 
-use super::combat::Harm;
+use super::combat::{Burst, Harm};
 use super::digging::cell_at;
 use super::throws::{BUSY_TICKS, Load, Readiness, Thrown};
 use super::{Entity, Event, World};
@@ -505,7 +505,14 @@ impl World {
             } else if let Some(kind) = self.grenades_of(g.unit)
                 && let Some(blast) = self.data.weapon(kind.weapon).blast
             {
-                self.go_off(kind.weapon, blast, Some(g.unit), g.from, g.to, harm);
+                let burst = Burst {
+                    weapon: kind.weapon,
+                    blast,
+                    from: g.from,
+                    at: g.to,
+                    high: false,
+                };
+                self.go_off(burst, Some(g.unit), harm);
             }
         }
     }

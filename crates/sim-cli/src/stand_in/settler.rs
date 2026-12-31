@@ -3,7 +3,7 @@
 //! each point that it holds.
 
 use super::reader::Taste;
-use super::{COMPANY, Look, StandIn};
+use super::{COMPANY, Look, StandIn, is_for_flyers};
 use sim::TICK_RATE;
 use sim::armour::Side;
 use sim::command::{Action, UnitId};
@@ -74,12 +74,26 @@ impl StandIn {
             let mut weapons = (common.iter()).flat_map(|course| &data.unit(course.unit).weapons);
             self.dug_in.contains(id) || !weapons.any(|&w| armour.yields_to(data.weapon(w)))
         };
-        let far = look.about(&self.seen).filter(far).count();
+        // How many of those somebody can harm who is there for them. Whoever is made to
+        // shoot at flyers is for those alone.
+        let far: Vec<UnitId> = look.about(&self.seen).filter(far).copied().collect();
+        let far = |unit: UnitKindId| {
+            let weapons = &data.unit(unit).weapons;
+            let is_for_them = |id: &&UnitId| {
+                let armour = data.unit(world.units()[usize::from(id.0)].kind).armour;
+                armour.is_high() == is_for_flyers(data, unit)
+                    && (weapons.iter()).any(|&w| armour.yields_to(data.weapon(w)))
+            };
+            far.iter().filter(is_for_them).count()
+        };
         let other = others.iter().find(|&&(kind, _)| {
             let most = match self.taste {
                 Taste::Only(unit) if trains(kind, unit) => MOST,
                 Taste::Only(_) => 0,
-                _ => far.min(1),
+                _ => {
+                    let courses = side.trained_in(kind).iter();
+                    courses.map(|c| far(c.unit)).max().unwrap_or(0).min(1)
+                }
             };
             let open = world.is_open_to(self.player, Goal::Structure(kind));
             open && count(kind) < most
@@ -160,7 +174,7 @@ impl StandIn {
             let needed = if trains(side.main, unit) || trains(everyday, unit) {
                 hard
             } else {
-                far
+                far(unit)
             };
             next <= needed && next * COMPANY <= look.mine.len() - same
         };

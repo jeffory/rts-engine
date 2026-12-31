@@ -135,7 +135,7 @@ impl World {
                 me: Some(e),
                 edge,
             };
-            let claims = self.claims(self.units[unit].owner, &[]);
+            let claims = self.claims(self.units[unit].owner, &[], kind);
             if let Some((at, _)) = self.best_place(&ground, ideal, &claims, &seeker) {
                 self.entities[e].head_for(Some(at));
             }

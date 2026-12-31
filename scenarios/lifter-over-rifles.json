@@ -1,0 +1,59 @@
+{
+  "name": "lifter-over-rifles",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 4800,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "lifter",
+      "at_cm": [12800, 18000]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [12000, 12800]
+    },
+    {
+      "player": 1,
+      "kind": "rifle_squad",
+      "at_cm": [13600, 12800]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [12000, 12800],
+          "attack": true
+        }
+      }
+    },
+    {
+      "tick": 6,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [13600, 12800],
+          "attack": true,
+          "queue": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

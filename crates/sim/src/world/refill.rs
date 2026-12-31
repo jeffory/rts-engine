@@ -206,7 +206,7 @@ impl World {
             let mut all = self.entities.iter();
             open(c) && all.all(|e| (e.pos - at).length() > apart(e))
         };
-        let claims = self.claims(owner, &[]);
+        let claims = self.claims(owner, &[], self.units[unit].kind);
         let room = def.spacing / Fx::from_int(2);
         let free = |c: Cell| open(c) && claims.near(grid.centre(c), room).next().is_none();
         let find = |at: Vec2, fits: &dyn Fn(Cell) -> bool| {
@@ -621,7 +621,14 @@ mod tests {
         let (mortar, gun) = (named("mortar"), named("heavy_gun"));
         let blast = w.data.weapon(mortar).blast.unwrap();
         let mut harm = Harm::default();
-        w.go_off(mortar, blast, None, at, at, &mut harm);
+        let burst = crate::world::combat::Burst {
+            weapon: mortar,
+            blast,
+            from: at,
+            at,
+            high: false,
+        };
+        w.go_off(burst, None, &mut harm);
         assert!(once(&harm), "{:?}", harm.frights);
         let mut harm = Harm::default();
         let gun = w.data.weapon(gun).clone();

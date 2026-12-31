@@ -16,7 +16,8 @@ import {
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { FLIES_M, flownOver, isAloft } from "./aloft.ts";
+import { AircraftFigures } from "./aircraft/figures.ts";
+import { FLIES_M, flightOf, flownOver, isHigh, SOARS_M } from "./aloft.ts";
 import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
 import { type Blocks, blocksFor } from "./block-units.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
@@ -84,6 +85,7 @@ const JOINTED = {
   drone: DroneFigures,
   gunDrone: GunDroneFigures,
   walker: WalkerFigures,
+  aircraft: AircraftFigures,
 };
 /** How deep each has to sink into the ground until nothing of it is left, in metres. */
 const SINKS_M = {
@@ -97,11 +99,12 @@ const SINKS_M = {
   drone: 1.3,
   gunDrone: 0.9,
   walker: 3,
+  aircraft: 2.6,
 };
 /** Machines whose wrecks stay for as long as the simulation has them. */
 const WRECKS = new Set<Body>(["vehicle", "walker"]);
 /** What is black once it is dead. */
-const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone"]);
+const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone", "aircraft"]);
 const isWreck = ({ body, isFlesh }: Look): boolean => WRECKS.has(body) && !isFlesh;
 const burns = ({ body, isFlesh }: Look): boolean => BURNS.has(body) && !isFlesh;
 /** What is this heavy or stands on so many feet falls where it is, and does not turn. */
@@ -114,6 +117,7 @@ const FALLS_STRAIGHT = new Set<Body>([
   "drone",
   "gunDrone",
   "walker",
+  "aircraft",
 ]);
 
 const soldier = (model: string, paintBack?: number): Look => {
@@ -139,6 +143,10 @@ const mining = (
 /** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
 const blocks = (model: string, paintFrom: number, paintWidth: number, footing: number): Look => ({
   ...{ model, body: "vehicle", footing, paintFrom, paintWidth, brightness: 1 },
+});
+const flying = (model: string, paintFrom: number, paintWidth: number): Look => ({
+  ...blocks(model, paintFrom, paintWidth, 0),
+  body: "aircraft",
 });
 /** The outer half of the ring of a gun drone, below its guns. */
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
@@ -201,6 +209,15 @@ const LOOKS: Record<string, Look> = {
   // Nobody paints these either.
   latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
   rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
+  flak_car: blocks("flak_car", 1.65, 1.3, 1.3),
+  gunship: flying("gunship", 1.55, 2),
+  quillback: { ...blocks("quillback", 9, 0, 0.6), isFlesh: true },
+  flock: { ...flying("flock", 9, 0), isFlesh: true },
+  scrap_thrower: {
+    ...blocks("scrap_thrower", 2.3, 1.4, 1.6),
+    tracks: { length: 4, apart: 2.3 },
+  },
+  lifter: flying("lifter", 2.1, 1.5),
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -338,6 +355,12 @@ export const FACES: Readonly<Record<string, Face>> = {
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
   rod_gun: { portrait: "rod-gun", mark: "rod-gun", low: true },
   gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
+  flak_car: { portrait: "flak-car", mark: "flak-car", low: true },
+  gunship: { portrait: "gunship", mark: "gunship", low: true },
+  quillback: { portrait: "quillback", mark: "quillback" },
+  flock: { portrait: "flock", mark: "flock", low: true },
+  scrap_thrower: { portrait: "scrap-thrower", mark: "scrap-thrower", low: true },
+  lifter: { portrait: "lifter", mark: "lifter", low: true },
   walker: { portrait: "walker", mark: "walker", low: true },
 };
 /** Which bone a mesh is for, of what comes in parts and is not a vehicle. */
@@ -522,7 +545,7 @@ export class UnitView {
   readonly #places: TrenchPlaces;
   readonly #vehicles: { x: number; z: number }[] = [];
   /** The middle of everybody who flies, also of those who have just been shot down. */
-  readonly #flying: { x: number; y: number; z: number }[] = [];
+  readonly #flying: { x: number; y: number; z: number; high: boolean }[] = [];
   readonly #atHand: AtHand;
   /** Everybody as they were drawn last. */
   #before: Frame | undefined;
@@ -706,7 +729,8 @@ export class UnitView {
       const climbs = this.passages.place(id, at.x, at.z, seconds);
       const { x, z } = climbs ?? at;
       const over = ground.heightAt(x, z);
-      const aloft = isAloft(kind);
+      const flight = flightOf(kind);
+      const aloft = flight !== undefined;
       const mount = mountOf(frame, this.#kinds(), i);
       const deck = mount === undefined ? 0 : this.#deckOf(frame, mount);
       const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over + deck);
@@ -732,7 +756,8 @@ export class UnitView {
       if (climbs || walker.deep > 0)
         [walker.y, walker.deep] = [height - (climbs?.deep ?? 0), climbs?.deep ?? 0];
       const { actor, figures } = this.#cast(id, walker, look);
-      if (aloft) this.#flying.push({ x, y: walker.y + FLIES_M, z });
+      const up = actor?.flies ?? flight;
+      if (up !== undefined) this.#flying.push({ x, y: walker.y + up, z, high: isHigh(kind) });
       if (from === "ground" || (fresh && figures && this.emergesAt?.(x, z, tall))) {
         const { deep, rate } = emerging(tall);
         walker.emerges = rate;
@@ -767,7 +792,8 @@ export class UnitView {
         if (readies) now.prey = this.#atHand.nearest(frame, i, readies);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
-      if (!this.#inView(x, walker.y, z)) {
+      // Of those who fly high, the shadow can be in the picture without them.
+      if (!this.#inView(x, walker.y, z) && !(up && this.#inView(x, walker.y + up, z))) {
         walker.rest = undefined;
         continue;
       }
@@ -897,13 +923,17 @@ export class UnitView {
 
   /**
    * Where someone is drawn, if that is not where the simulation has them: on the
-   * ledge in a trench, on the floor between both, or on the back of a machine.
+   * ledge in a trench, on the floor between both, on the back of a machine, or high up.
    */
   readonly whereDrawn: WhereDrawn = (entity) => {
     const place = this.#places.of(entity);
     const walker = this.#walkers.get(entity);
     if (walker && this.passages.isClimbing(entity)) {
       return { x: walker.drawnX, y: walker.y + walker.deep, z: walker.drawnZ };
+    }
+    const flies = walker?.actor?.flies;
+    if (walker && flies !== undefined) {
+      return { x: walker.drawnX, y: walker.y + flies, z: walker.drawnZ };
     }
     if (walker?.rides) return { x: walker.drawnX, y: walker.y, z: walker.drawnZ };
     if (!place?.between || !walker) return undefined;
@@ -942,9 +972,10 @@ export class UnitView {
     return figures?.muzzle(copy, actor?.barrel);
   }
 
-  /** How high somebody is who flies over a place, if anybody does. */
-  aloftAt(x: number, z: number): number | undefined {
+  /** How high somebody is who flies over a place, if anybody does. Aircraft are higher up. */
+  aloftAt(x: number, z: number, high: boolean): number | undefined {
     const [near] = this.#flying
+      .filter((at) => at.high === high)
       .map((at) => ({ y: at.y, away: Math.hypot(at.x - x, at.z - z) }))
       .filter(({ away }) => away < HITS_M)
       .sort((a, b) => a.away - b.away);
@@ -1024,9 +1055,13 @@ export class UnitView {
       const asks = look.body === "gunDrone" && !body.death && seen;
       const waits = asks && found;
       found ||= asks;
+      if (body.age === 0 && look.body === "aircraft") {
+        // The shot that brought it down is still to be drawn.
+        this.#flying.push({ x, y: ground.bridged(x, z) + SOARS_M, z, high: true });
+      }
       if (body.age === 0 && look.body === "gunDrone") {
         const flown = flownOver(ground, x, z);
-        this.#flying.push({ x, y: flown + FLIES_M, z });
+        this.#flying.push({ x, y: flown + FLIES_M, z, high: false });
         if (waits && body.actor) {
           // It flies on until then.
           const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;

@@ -486,11 +486,14 @@ impl World {
         lean
     }
 
-    /// Whether one of two drives over a trench that the other stands in, or
+    /// Whether one of two flies, drives over a trench that the other stands in, or
     /// steps over a companion that would block it. Then neither is in the
     /// other's way.
     fn passes_over(&self, a: usize, b: usize) -> bool {
         let grid = |i: usize| self.grid(&self.units[usize::from(self.entities[i].unit.0)]);
+        if grid(a).is_above_all() || grid(b).is_above_all() {
+            return grid(a).is_above_all() != grid(b).is_above_all();
+        }
         let below =
             |i: usize| !grid(i).has_clearance() && self.is_dug(cell_at(self.entities[i].pos));
         let steps_over = |me: usize, it: usize| {

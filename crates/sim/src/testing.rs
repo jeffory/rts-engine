@@ -251,6 +251,61 @@ pub mod battle {
         )
     }
 
+    /// The same, and some that fly: one large and one small kind.
+    pub fn with_flyers() -> String {
+        with_drones()
+            .replacen(
+                r#""movement": {
+"#,
+                r#""movement": {
+        "fly": {
+            "max_step_cm": 100, "climb_step_cm": 0, "climb_cost_cm": 0,
+            "trench_speed_percent": 100, "clearance_m": 0, "wire_speed_percent": 100,
+            "hovers": true, "flies": true
+        },
+"#,
+                1,
+            )
+            .replacen(
+                r#""tank": {"#,
+                r#""gunship": {
+                "members": 1, "movement": "fly", "takes_points": false, "speed_cm_s": 900, "accel_cm_s2": 1200,
+                "turn_deg_s": 180, "radius_cm": 250, "spacing_cm": 700, "health": 400,
+                "armour": 4, "eyes_cm": 1200, "weapons": [["rifle", 1]]
+            },
+            "flak": {
+                "members": 1, "movement": "wheels", "steers": true, "speed_cm_s": 500,
+                "accel_cm_s2": 500, "turn_deg_s": 120, "radius_cm": 150, "spacing_cm": 500,
+                "health": 200, "eyes_cm": 200, "weapons": [["flak", 1]]
+            },
+            "flock": {
+                "members": 6, "movement": "fly", "takes_points": false, "speed_cm_s": 1000, "accel_cm_s2": 2000,
+                "turn_deg_s": 540, "radius_cm": 40, "spacing_cm": 200, "health": 30,
+                "eyes_cm": 1200, "weapons": [["rifle", 6]]
+            },
+            "tank": {"#,
+                1,
+            )
+            .replacen(
+                r#""claws": {"#,
+                r#""flak": {
+                "range_cm": 4000, "near_percent": 100, "far_percent": 100, "reload_ms": 1000,
+                "damage": 30, "penetration": 20, "suppression": 100, "high_percent": 100,
+                "blast": {
+                    "radius_cm": 500, "crater_radius_cm": 0, "crater_depth_cm": 0,
+                    "cover_percent": 50
+                }
+            },
+            "claws": {"#,
+                1,
+            )
+            .replacen(r#""rifle": {"#, r#""rifle": { "high_percent": 25,"#, 1)
+    }
+
+    pub fn airfield(ground: Terrain) -> World {
+        World::new(GameData::from_json(&with_flyers()).unwrap(), ground, 1)
+    }
+
     pub fn aloft() -> World {
         let data = GameData::from_json(&with_drones()).unwrap();
         World::new(data, crate::terrain::Terrain::flat(128), 1)

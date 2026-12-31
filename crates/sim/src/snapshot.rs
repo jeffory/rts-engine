@@ -267,8 +267,9 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             to,
             hit,
             weak,
+            high,
         } => {
-            let head = 1 | i32::from(hit) << 16;
+            let head = 1 | i32::from(hit) << 16 | i32::from(high) << 17;
             words(head, weapon, by.0 as i32, from, to, weak_number(weak))
         }
         Event::ShotFrom {
@@ -278,8 +279,9 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             to,
             hit,
             weak,
+            high,
         } => {
-            let head = 10 | i32::from(hit) << 16;
+            let head = 10 | i32::from(hit) << 16 | i32::from(high) << 17;
             words(
                 head,
                 weapon,
@@ -296,7 +298,7 @@ fn event_words(tick: u32, event: &Event) -> [i32; EVENT_WORDS] {
             to,
             ticks,
         } => words(2, weapon, by.0 as i32, from, to, ticks as i32),
-        Event::Blast { weapon, at } => words(3, weapon, -1, at, at, 0),
+        Event::Blast { weapon, at, high } => words(3, weapon, -1, at, at, high.into()),
         Event::Collapse { kind, at, facing } => {
             words(5, NO_WEAPON, -1, at, facing, i32::from(kind))
         }

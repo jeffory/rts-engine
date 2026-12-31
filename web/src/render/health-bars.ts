@@ -14,7 +14,7 @@ import { healthIn, isCompanion, isInside, kindIn, ownerIn } from "../sim/snapsho
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { label } from "../words.ts";
-import { flownOver, isAloft } from "./aloft.ts";
+import { flightOf, flownOver } from "./aloft.ts";
 import { Glyphs } from "./glyphs.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import type { WhereDrawn } from "./trench-places.ts";
@@ -29,8 +29,8 @@ const [ROOF_WIDTH, ROOF_ROOM_M] = [91, 0.7];
 const STACKED = 4;
 /** How far above the ground it floats: a person, and more for big vehicles. */
 const [HEADROOM_M, PER_RADIUS] = [2.4, 0.9];
-/** That of those who fly is this much higher, so that it is over them. */
-const ALOFT_M = 1.4;
+/** That of those who fly begins this far below them. */
+const BELOW_M = 1.6;
 
 /** The piece of a bar for what goes along with a unit, and the gap before it, as shares. */
 const [ALONG, BEFORE] = [0.2, 0.04];
@@ -299,7 +299,7 @@ export class HealthBars {
   ): Bar[] {
     const units = new Map<
       number,
-      Bar & { sum: THREE.Vector3; radius: number; inside: boolean; aloft: boolean }
+      Bar & { sum: THREE.Vector3; radius: number; inside: boolean; flight: number | undefined }
     >();
     for (let i = 0; i < frame.count; i++) {
       const unit = frame.unitIds[i] ?? -1;
@@ -324,14 +324,15 @@ export class HealthBars {
           sum: new THREE.Vector3(),
           radius: (kind?.radius_cm ?? 40) / 100,
           inside: isInside(packed),
-          aloft: isAloft(kind),
+          flight: flightOf(kind),
         };
         units.set(unit, bar);
       }
       const [x, z] = [frame.x[i] ?? 0, frame.z[i] ?? 0];
       // Only vehicles are this wide, and they drive over trenches.
       const stands = bar.radius > 1 ? this.#ground.bridged(x, z) : this.#ground.belowWreck(x, z);
-      const y = bar.aloft ? flownOver(this.#ground, x, z) + ALOFT_M : stands;
+      const { flight } = bar;
+      const y = flight === undefined ? stands : flownOver(this.#ground, x, z) + flight - BELOW_M;
       const drawn = whereDrawn(frame.ids[i] ?? -1);
       point.set(drawn?.x ?? x, drawn?.y ?? y, drawn?.z ?? z);
       if (isCompanion(packed)) {
@@ -350,7 +351,7 @@ export class HealthBars {
         this.roofs.find(({ structure }) => structure === id),
       ]),
     );
-    for (const { sum, radius, inside, aloft: _, ...bar } of units.values()) {
+    for (const { sum, radius, inside, flight: _, ...bar } of units.values()) {
       bar.health.sort((a, b) => b - a);
       const roof = inside ? within.get(bar.unit) : undefined;
       if (roof) {

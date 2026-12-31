@@ -402,6 +402,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
             ..
         }
         | &Event::ShotFrom {
@@ -410,6 +411,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
             ..
         }) = event
         else {
@@ -422,6 +424,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
         })
     }
 

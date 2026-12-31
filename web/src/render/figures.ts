@@ -129,6 +129,8 @@ export interface Actor<P> {
   readonly scoops?: readonly Scoop[];
   /** Where what it has just thrown leaves it, for those whose gun is an arm or a tail. */
   readonly throws?: Around;
+  /** Metres over the level that it keeps to, for those who go up and down in the air. */
+  readonly flies?: number;
   /** For those who fall out of the air. Known once it has died. */
   readonly crash?: Crash | undefined;
   /** It begins to throw something by hand, for those who can. */

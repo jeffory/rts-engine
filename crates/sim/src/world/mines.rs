@@ -6,7 +6,7 @@
 //! One that is gone, but where nobody has looked since, is still there for those
 //! who knew of it.
 
-use super::combat::Harm;
+use super::combat::{Burst, Harm};
 use super::digging::cell_at;
 use super::fall_back::is_way_back;
 use super::{Entity, Unit, World};
@@ -283,7 +283,14 @@ impl World {
         self.lose_mines(&lost);
         if let Some(blast) = self.data.weapon(id).blast {
             for (_, at) in set_off {
-                self.go_off(id, blast, None, at, at, harm);
+                let burst = Burst {
+                    weapon: id,
+                    blast,
+                    from: at,
+                    at,
+                    high: false,
+                };
+                self.go_off(burst, None, harm);
             }
         }
     }

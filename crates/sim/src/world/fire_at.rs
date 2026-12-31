@@ -4,7 +4,7 @@
 //! for telling the player, and for the gun before each shell. The player is told
 //! by the `Landscape` as they know it, and the others go by what is there.
 
-use super::combat::{BANK_CM, COVERED, Harm, MISS_CM, WALL_CM};
+use super::combat::{BANK_CM, Burst, COVERED, Harm, MISS_CM, WALL_CM};
 use super::{Entity, Event, Order, World};
 use crate::command::{PlayerId, UnitId};
 use crate::cover::{CoverMap, first_hit};
@@ -338,7 +338,7 @@ impl World {
         let near = self.entities.iter().filter_map(|e| {
             let unit = &self.units[usize::from(e.unit.0)];
             let way = e.pos - landing.at;
-            if unit.owner != owner || far(way.x) || far(way.z) {
+            if unit.owner != owner || self.is_high(e) || far(way.x) || far(way.z) {
                 return None;
             }
             let distance = way.length();
@@ -482,9 +482,17 @@ impl World {
             to,
             hit: false,
             weak: None,
+            high: false,
         });
         if let Some(blast) = weapon.blast {
-            self.go_off(id, blast, Some(unit), from, to, harm);
+            let burst = Burst {
+                weapon: id,
+                blast,
+                from,
+                at: to,
+                high: false,
+            };
+            self.go_off(burst, Some(unit), harm);
         }
     }
 

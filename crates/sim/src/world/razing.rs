@@ -2,7 +2,7 @@
 //! shoots at one in range, if their weapon does anything to it. Those who are
 //! told to go up to it, and fight whoever they meet on the way.
 
-use super::combat::{Harm, WALL_CM};
+use super::combat::{Burst, Harm, WALL_CM};
 use super::{Entity, Event, Order, World};
 use crate::command::{PlayerId, UnitId};
 use crate::data::UnitKindId;
@@ -268,7 +268,10 @@ impl World {
         let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
         let danger = weapon.blast.map(|blast| blast.radius + margin);
         open && danger.is_none_or(|danger| {
-            let own = |e: &&Entity| self.units[usize::from(e.unit.0)].owner == owner;
+            // Nothing that goes off at a wall reaches those who fly, whoever drops it
+            // from right above as little as the others.
+            let own =
+                |e: &&Entity| self.units[usize::from(e.unit.0)].owner == owner && !self.is_high(e);
             let mut own = self.entities.iter().filter(own);
             !own.any(|e| (e.pos - at).length() < danger)
         })
@@ -307,9 +310,17 @@ impl World {
             to: at,
             hit: true,
             weak: None,
+            high: false,
         });
         if let Some(blast) = weapon.blast {
-            self.go_off(with, blast, Some(unit), from, at, harm);
+            let burst = Burst {
+                weapon: with,
+                blast,
+                from,
+                at,
+                high: false,
+            };
+            self.go_off(burst, Some(unit), harm);
             return;
         }
         let armour = self

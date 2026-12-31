@@ -23,12 +23,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// What it builds, as places in `Look::schools`. The next one comes once all the
 /// others are busy and there is still enough left for it.
-const BUILDS: [usize; 6] = [0, 1, 0, 2, 0, 3];
-/// The same for a side with no more than three such kinds. The dear ones can wait, as
+const BUILDS: [usize; 7] = [0, 1, 0, 2, 0, 4, 3];
+/// The same for a side with no more than four such kinds. The dear ones can wait, as
 /// all that is dear comes from them.
-const BUILDS_OF_THREE: [usize; 6] = [0, 0, 1, 2, 0, 1];
+const BUILDS_OF_FOUR: [usize; 7] = [0, 0, 1, 2, 0, 1, 3];
 /// To the right of the base and in front of it, in metres.
-const SITES: [[i32; 2]; 6] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8], [0, 44]];
+const SITES: [[i32; 2]; 7] = [
+    [-26, 4],
+    [26, 4],
+    [-28, 24],
+    [28, 24],
+    [-48, 8],
+    [0, 44],
+    [30, 48],
+];
 /// The same for whatever has to be put up again before the next one can be.
 const SPARE: [[i32; 2]; 5] = [[48, 8], [-48, 28], [48, 28], [-66, 14], [66, 14]];
 /// So many go for the enemy's base together.
@@ -189,11 +197,26 @@ impl Look<'_> {
         Some((first, price, places.find(fits)?))
     }
 
+    /// How many of those it has seen fly.
+    fn flyers(&self, seen: &BTreeSet<UnitId>) -> usize {
+        let world = self.world;
+        let kind = |id: &UnitId| world.units()[usize::from(id.0)].kind;
+        let flies = |id: &&UnitId| world.data().unit(kind(id)).armour.is_high();
+        self.about(seen).filter(flies).count()
+    }
+
     /// Whether its builders turn into what they build.
     fn settles(&self) -> bool {
         let mut kinds = self.side.trains().iter().flat_map(|(_, courses)| courses);
         kinds.any(|course| self.world.data().unit(course.unit).is_used_up())
     }
+}
+
+/// Whether a unit is there for whoever flies more than for anybody else.
+fn is_for_flyers(data: &GameData, unit: UnitKindId) -> bool {
+    let weapons = data.unit(unit).weapons.iter();
+    let mut high = weapons.map(|&weapon| data.weapon(weapon).high_percent.0);
+    high.any(|percent| percent > 100)
 }
 
 impl StandIn {
@@ -325,6 +348,7 @@ impl StandIn {
             .iter()
             .filter(|s| s.owner == self.player && s.finished)
             .collect();
+        let has_seen_flyers = look.flyers(&self.seen) > 0;
         let dearest = |kind| side.trained_in(kind).iter().map(|c| c.supplies).max();
         trains.sort_by_key(|s| (std::cmp::Reverse(dearest(s.kind)), s.id));
         for s in trains {
@@ -334,6 +358,7 @@ impl StandIn {
             // Of those who build it wants one at a time.
             courses.retain(|c| !data.unit(c.unit).can_build || !has_builder && queued == 0);
             courses.retain(|c| look.may_train(c.unit));
+            courses.retain(|c| has_seen_flyers || !is_for_flyers(data, c.unit));
             let done = self.trained.entry(s.id).or_default();
             if courses.is_empty() || queued > 1 {
                 continue;
@@ -357,10 +382,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 3 {
+        let builds = if kinds.len() > 4 {
             BUILDS
         } else {
-            BUILDS_OF_THREE
+            BUILDS_OF_FOUR
         };
         let listed = builds.get(self.built).and_then(|&n| kinds.get(n));
         let next = listed.and_then(|&(kind, _)| look.towards(kind, SITES[self.built]));
@@ -963,10 +988,10 @@ mod tests {
         let all = trained(&mut s, &mut reader, 360);
         assert!(all.iter().any(|kind| kind == "roadheader"), "{all:?}");
         assert!(!all.iter().any(|kind| kind == "hauler"), "{all:?}");
-        // Of a shift house, all who are good against tanks have to beware of them.
+        // The card of tanks names drillers before throwers, and theirs warns of tanks.
         let (people, _) = answers_to("heavy_vehicle", "match-regulars");
         assert!(
-            people.iter().all(|kind| kind == "driller_team"),
+            people.iter().all(|kind| kind == "charge_thrower"),
             "{people:?}"
         );
     }
@@ -1151,25 +1176,35 @@ mod tests {
         let newest = [
             (
                 "regulars",
-                &["drone_hangar", "sentry_gun", "gun_pit"][..],
-                None,
+                &["drone_hangar", "sentry_gun", "gun_pit", "landing_pad"][..],
+                &["flak_car"][..],
             ),
-            ("swarm", &["larder"], Some("latcher_pack")),
-            ("guild", &["crusher", "rivet_tower"], Some("rod_gun")),
+            (
+                "swarm",
+                &["larder", "roost"],
+                &["latcher_pack", "quillback"],
+            ),
+            (
+                "guild",
+                &["crusher", "rivet_tower", "hoist"],
+                &["rod_gun", "scrap_thrower"],
+            ),
         ];
-        for (side, buildings, unit) in newest {
+        for (side, buildings, units) in newest {
             let buildings = buildings.iter().map(|b| data.find_structure(b).unwrap());
             let buildings: Vec<_> = buildings.collect();
-            let unit = unit.map(|unit| data.find_unit(unit).unwrap());
+            let units = units.iter().map(|unit| data.find_unit(unit).unwrap());
+            let units: Vec<_> = units.collect();
             let plan = &data.side(side).unwrap().plan.0;
             for other in ["regulars", "swarm", "guild"] {
                 let has = |level| {
                     let played = plan.against(other, level).unwrap();
                     let answers = played.answers.iter().map(|answer| answer.wants.0);
-                    let mut trains = played.wants.iter().map(|&(unit, _)| unit).chain(answers);
+                    let trains = played.wants.iter().map(|&(unit, _)| unit).chain(answers);
+                    let trains: Vec<_> = trains.collect();
                     let built = buildings.iter().map(|b| played.builds.contains(b));
                     built
-                        .chain(unit.map(|unit| trains.any(|t| t == unit)))
+                        .chain(units.iter().map(|unit| trains.contains(unit)))
                         .collect::<Vec<_>>()
                 };
                 assert!(has(None).iter().all(|&it| it), "{side}, {other}");

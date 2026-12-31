@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { FLIES_M } from "../aloft.ts";
 import type { Actor, Crash, Situation, Struck } from "../figures.ts";
+import { Leaning } from "../leaning.ts";
 import { Spring } from "../spring.ts";
 import { shotDown } from "./death.ts";
 import { type Pose, turnedBy } from "./pose.ts";
@@ -19,11 +20,7 @@ const TURN = 2 * Math.PI;
 const BLADE_RATE = 2.3 * TURN;
 /** It looks at whom it shoots at for so long, and turns that fast. */
 const [LOOKS_SECONDS, TURN_RATE, TURN_SHARE] = [1.6, 5, 7];
-/** How fast the speed that one sees follows the real one, and how fast that is forgotten. */
-const [SPEED_RATE, CHANGE_RATE] = [9, 5];
-/** How far it leans, for each metre per second, and for each of those in a second. */
-const [LEANS_SPEED, LEANS_CHANGE, MOST_LEAN] = [0.022, 0.05, 0.5];
-const LEAN_RATE = 12;
+const LEANS = { speed: 0.022, change: 0.05, most: 0.5 };
 /** Nothing flies this fast. It was put somewhere else. */
 const MOST_SPEED = 30;
 /** Those next to each other do not fly equally high, so that no ring cuts into another. */
@@ -56,11 +53,7 @@ export class GunDrone implements Actor<Pose> {
   #looks = 0;
   /** How high over the ground there it is drawn, without its own height. */
   #over = 0;
-  /** Metres per second to the east and to the south, and the same a little later. */
-  readonly #speed = { x: 0, z: 0 };
-  readonly #before = { x: 0, z: 0 };
-  /** How it leans to the east and to the south. */
-  readonly #lean = { x: 0, z: 0 };
+  readonly #leaning = new Leaning(LEANS);
   /** At what it has shot last: which way, how far, and when. */
   #bearing = 0;
   #away = 0;
@@ -81,7 +74,8 @@ export class GunDrone implements Actor<Pose> {
 
   get doing(): "fire" | "fly" | "hover" {
     if (this.#sinceShot < LOOKS_SECONDS) return "fire";
-    return Math.hypot(this.#speed.x, this.#speed.z) > 0.5 ? "fly" : "hover";
+    const { x, z } = this.#leaning.speed;
+    return Math.hypot(x, z) > 0.5 ? "fly" : "hover";
   }
 
   get turned(): number {
@@ -118,7 +112,7 @@ export class GunDrone implements Actor<Pose> {
     const [x, z] = went
       ? [went.x, went.z]
       : [moved * Math.sin(heading), -moved * Math.cos(heading)];
-    if (Math.hypot(x, z) < MOST_SPEED * seconds) this.#follow(x / seconds, z / seconds, seconds);
+    if (Math.hypot(x, z) < MOST_SPEED * seconds) this.#leaning.follow({ x, z }, seconds);
 
     // It flies any way that it likes, and looks at whom it shoots at.
     const wanted = this.#sinceShot < LOOKS_SECONDS ? this.#bearing : heading;
@@ -126,23 +120,6 @@ export class GunDrone implements Actor<Pose> {
     this.#looks = round(this.#looks + limit(-TURN_RATE * seconds, left, TURN_RATE * seconds));
     this.#aim(around, seconds);
     this.#pushed.advance(seconds);
-  }
-
-  #follow(x: number, z: number, seconds: number): void {
-    const [now, before] = [this.#speed, this.#before];
-    const [soon, later] = [Math.min(1, SPEED_RATE * seconds), Math.min(1, CHANGE_RATE * seconds)];
-    now.x += (x - now.x) * soon;
-    now.z += (z - now.z) * soon;
-    before.x += (now.x - before.x) * later;
-    before.z += (now.z - before.z) * later;
-    // The way that it is pushed: ahead as it speeds up, back as it slows down.
-    const leans = (axis: "x" | "z") =>
-      LEANS_SPEED * now[axis] + LEANS_CHANGE * CHANGE_RATE * (now[axis] - before[axis]);
-    const [toX, toZ] = [leans("x"), leans("z")];
-    const much = Math.max(1, Math.hypot(toX, toZ) / MOST_LEAN);
-    const quick = Math.min(1, LEAN_RATE * seconds);
-    this.#lean.x += (toX / much - this.#lean.x) * quick;
-    this.#lean.z += (toZ / much - this.#lean.z) * quick;
   }
 
   /** At whom it shot last, or else as far down as the nearest enemy is. */
@@ -166,10 +143,9 @@ export class GunDrone implements Actor<Pose> {
 
   pose(): Pose {
     const [t, id] = [this.#seconds, this.#id];
-    const { x, z } = this.#lean;
-    const [sin, cos] = [Math.sin(this.#looks), Math.cos(this.#looks)];
-    const pitch = x * sin - z * cos + this.#pushed.at + 0.02 * Math.sin(t * 1.3 + id);
-    const roll = x * cos + z * sin + 0.025 * Math.sin(t * 1.7 + 2 * id);
+    const leans = this.#leaning.seenFrom(this.#looks);
+    const pitch = leans.pitch + this.#pushed.at + 0.02 * Math.sin(t * 1.3 + id);
+    const roll = leans.roll + 0.025 * Math.sin(t * 1.7 + 2 * id);
     const up = FLIES_M + this.#level() + 0.05 * Math.sin(t * 1.9) + 0.03 * Math.sin(t * 3.1 + id);
     return {
       up,
@@ -200,9 +176,7 @@ export class GunDrone implements Actor<Pose> {
   die({ ground }: Situation): (age: number) => Pose {
     const pose = this.pose();
     const from = { ...pose, up: pose.up + this.#over };
-    const [sin, cos] = [Math.sin(this.#looks), Math.cos(this.#looks)];
-    const { x, z } = this.#speed;
-    const goes = { right: x * cos + z * sin, ahead: x * sin - z * cos };
+    const goes = this.#leaning.going(this.#looks);
     const { pose: falls, crash } = shotDown(from, this.#id, ground, goes);
     this.#crash = crash;
     return falls;

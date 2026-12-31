@@ -105,10 +105,18 @@ describe("what a card says about a kind", () => {
       "Takes 2 times as long to reload without its wagon",
     ]);
     expect(notes("mortar_team")).toEqual(["Fires over walls at whatever others see"]);
+    const flying = info.unit_kinds.map((unit) => ({ ...unit, movement: "fly" }));
+    expect(factsOf(kind("mortar_team"), { ...info, unit_kinds: flying }).notes).toEqual([
+      "Has to be right above whoever it attacks",
+    ]);
     expect(notes("beast_pack")).toEqual([
       "Has to be right beside whoever it attacks",
       "Goes after whoever comes within 26 m",
     ]);
+    const picky = info.unit_kinds.map((unit) => ({ ...unit, picks_harmless: true }));
+    expect(factsOf(kind("beast_pack"), { ...info, unit_kinds: picky }).notes).toContain(
+      "Goes after whoever comes within 26 m, first those who can hardly hurt it",
+    );
     expect(notes("tank")).toEqual([
       "Shoots further than it sees, so others have to spot for it",
       "Armour 45 in front, 38 at the sides, 15 at the back",

@@ -1,0 +1,47 @@
+{
+  "name": "gunship-against-tanks",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 3600,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "gunship",
+      "at_cm": [12800, 20000]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [12000, 8000]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [13600, 8000]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [12800, 8000],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

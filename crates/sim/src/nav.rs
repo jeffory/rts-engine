@@ -42,6 +42,10 @@ pub struct ClassDef {
     /// and no mine goes off below it.
     #[serde(default)]
     pub hovers: Unhashed<bool>,
+    /// It is so high up that nothing on the ground is in its way, and it is in the way
+    /// of nobody there. Whatever does so hovers too.
+    #[serde(default)]
+    pub flies: Unhashed<bool>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -160,6 +164,11 @@ impl NavGrid {
     /// Whether it keeps away from obstacles because it is wider than a cell.
     pub fn has_clearance(&self) -> bool {
         self.def.clearance_m > 0
+    }
+
+    /// Whether nothing on the ground is in its way.
+    pub fn is_above_all(&self) -> bool {
+        self.def.flies.0
     }
 
     /// How far away from a point the middle of a cell has to be at least, so that
@@ -394,6 +403,9 @@ impl NavGrid {
         if self.join(a.0, a.1).is_none() || self.join(b.0, b.1).is_none() {
             return Step::Blocked;
         }
+        if self.is_above_all() {
+            return Step::Walk;
+        }
         let solid = |c: (i32, i32)| terrain.surface(c.0 as usize, c.1 as usize).is_solid();
         if solid(a) || solid(b) {
             return Step::Blocked;
@@ -420,6 +432,9 @@ impl NavGrid {
 
     /// Cost of a cell, or 0 if this class does not fit there.
     fn judge_cell(&self, terrain: &Terrain, x: i32, z: i32) -> u8 {
+        if self.is_above_all() {
+            return OPEN_COST as u8;
+        }
         if terrain.surface(x as usize, z as usize).is_solid() {
             return 0;
         }
@@ -985,6 +1000,7 @@ pub(crate) mod tests {
             flattens_walls: Unhashed(false),
             wire_speed_percent: Unhashed(25),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 
@@ -998,6 +1014,7 @@ pub(crate) mod tests {
             flattens_walls: Unhashed(false),
             wire_speed_percent: Unhashed(0),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 
@@ -1011,6 +1028,7 @@ pub(crate) mod tests {
             flattens_walls: Unhashed(true),
             wire_speed_percent: Unhashed(100),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 

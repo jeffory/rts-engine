@@ -3671,7 +3671,7 @@ Only the second row is more than chance: 20 matches were lost instead of won, an
 
 **The engineers no longer have a launcher.** They have a fourth rifle instead. They were the best soldiers against tanks, dug, built and repaired, and cost 40, so nobody needed anything else against a breaker. *Not taken:* rifle squads that can be given a launcher. Then every squad could do everything, and there would be nothing to scout for.
 
-**The Regulars start with a missile team.** Without it, whoever reads the cards won 63 of 96 matches as the guild against the computer's Regulars, and 32 before. Now that is 50 of 96. The same stand-in as Regulars won 19 of 96 against the swarm on "Harder" without it, and 28 with it. *Tried and dropped:* that the computer answers only breakers and walkers with missile teams. Then the guild won 90 of 96, because nobody stopped its roadheaders.
+**The Regulars start with a missile team.** At first it came on top of everybody else. Now it takes the place of one of three rifle squads (see "Aircraft, and matches that last long enough for them"). Without it, whoever reads the cards won 63 of 96 matches as the guild against the computer's Regulars, and 32 before. Now that is 50 of 96. The same stand-in as Regulars won 19 of 96 against the swarm on "Harder" without it, and 28 with it. *Tried and dropped:* that the computer answers only breakers and walkers with missile teams. Then the guild won 90 of 96, because nobody stopped its roadheaders.
 
 **The missile team has three people and not two.** With two it died to any pack that got close, and whoever reads the cards trains many of them. That stand-in won 52 of 96 matches against the swarm with two people, 51 of 96 with two for 40 instead of 50, and 66 of 96 with three.
 
@@ -3721,11 +3721,92 @@ Only the second row is more than chance: 20 matches were lost instead of won, an
 | Swarm, plays a mix | Regulars | 64* | 61 |
 | Regulars, plays a mix | swarm, "Easier" | 100* | 100 |
 
-The guild gained the most. That is not its rod gun, of which hardly any was trained. The engineers of the Regulars no longer fire rockets at its machines, and without the missile team at the start it would have been more still (see above).
+The guild gained the most. That is not its rod gun, of which hardly any was trained. The engineers of the Regulars no longer fire rockets at its machines, and without the missile team at the start it would have been more still (see above). *One pairing was missing here:* whoever plays a mix as the Regulars won 24 of 48 matches against the guild before these units, and 37 with them. The next section puts that right.
 
 **In "Hold the gap" the missile team waits behind the post.** Among the others at the post it stopped the tanks by itself, and a player who did nothing lost only 70 of 100 battles, instead of 89 before. Now it stands 18 metres behind them, and has to be sent forward. Whoever does nothing loses 94 of 100, and whoever digs in wins 88, as before. More enemies in the last wave made no difference, since it is over by then, and a third tank in the fifth made it hopeless.
 
 **Without the rockets of the engineers, packs get through a little more often.** With only a trench 51 of 100 battles are won (60 before), with wire 84 (87) and with mines 96 (98), of 300 each. The limit of `swarm-wire` is 75 now instead of 80.
+
+### Aircraft, and matches that last long enough for them
+
+**Each side gets one aircraft and one unit against them, all at once, so that nobody is helpless.** The project owner chose what each is for.
+
+| Side | What is new | Where | How it works |
+| --- | --- | --- | --- |
+| Regulars | Gunship, 200 | Landing pad, 180, needs a motor pool | Four rockets every 9 seconds, 55 metres far, for machines and buildings |
+| Regulars | Flak car, 80 | Motor pool | Quick twin guns, 60 metres far, two and a half times as good against what flies |
+| Swarm | Flock, 50 | Roost, 80, needs two nests | Ten small flyers that dive on whoever cannot shoot upwards well |
+| Swarm | Quillback, 50 | Larder | Two that run with the packs, 55 metres far |
+| Guild | Lifter, 220 | Hoist, 160, needs a conversion yard | Slow. Drops a charge every 5 seconds on whatever is right below |
+| Guild | Scrap thrower, 100 | Conversion yard | One burst every 4 seconds, 40 metres far, that hits everybody in the air within 5.5 metres |
+
+**They hover like helicopters.** They have no fuel and no ammunition to look after, turn where they are and stop where they are told. The project owner decided that.
+
+**Flying is a way to move, like feet and tracks** (`"flies"` in `data/movement.json`). Every place on the map is open to it, at full speed. The other rules follow from that, and no side or unit is named in the code:
+
+- *Those in the air and those on the ground are in different layers.* They do not push each other, take no room from each other, and nobody up there is in the way of a building. Two in the air keep apart.
+- *What a weapon does up there is a number of its own,* `high_percent`. A rifle and a machine gun do three tenths of their harm, and what is there for it one and a half times or more. The default is nothing, so tank guns, launchers, blades, drills and falling shells reach nobody up there.
+- *A burst up there harms nobody below, and one on the ground nobody above.*
+- *They look from 12 metres above the ground.* So they see over walls and are seen over them, and shoot into trenches from above, by the rules that were there.
+- *They take no points, go into no buildings and set off no mines.* The data is refused if somebody who flies is said to.
+
+Gun drones stay as they are: low, over trenches and wire, and in reach of whatever can shoot at them.
+
+**Whatever goes off on the ground does not mind who flies above it.** At first a mortar held its fire while a flock of its own side was over the target, and a lifter did so for its own sake. It hovered over a small building for ever and dropped nothing. Those inside a bunker were also safe from it, since it counted as somebody who leans on the wall and shoots in through the slits.
+
+**A lifter's charge is a shell that falls.** It has a very short range and a fixed time to fall, so whoever walks on is not hit. At first a lifter flew past those it was sent at and never dropped anything. Now it goes after them like creatures do.
+
+**A unit that is drawn high up is also clicked there.** Its ring is at its height, its bar above it, and its shadow is on the ground below. One that is shot down spins and falls. A flock comes down to bite and goes up again.
+
+**Flocks pick whoever can do them little harm** (`picks_harmless` in `data/units.json`). Somebody whose shots hurt them looks up to 40 metres further away. Without that, they dived on the nearest people they saw, which were rifle squads, and were shot. A flock wins 17 of 24 fights against a rifle squad of the same price, but only a third of it is left. Against mortars, engineers and missile teams it wins them all and loses hardly anybody.
+
+**The three main buildings shoot, and are two and a half times as tough as before.** The project owner wants matches of about 15 minutes instead of 7 to 12, so that there is time for aircraft. Three things were tried for that:
+
+- *Only tougher buildings, or more supplies.* Both hardly changed the length. A match is over when an army is lost, and the building falls soon after.
+- *Guns on the main buildings.* They stop the first few squads that slip past the army. Together with more health, that made the matches longer.
+- *Larger attacks of the swarm.* No better.
+
+They reach 60 metres and do nothing to a tank, a breaker or a roadheader, so there is always something that opens a base. The gun of the command post had enough penetration for the hands of the guild at first. With that the guild won 1 of 24 matches against the Regulars, since it has to walk up to everything it breaks.
+
+**The missile team at the start takes the place of a rifle squad.** When it came on top of three of them, in the step before, whoever plays a mix as the Regulars won 37 of 48 matches against the guild, and 24 of the same 48 before that step. That pairing was missing in the table there. With a missile team instead of the third rifle squad it is even again.
+
+**The five matches that a player can choose are close to even now, and 10 to 16 minutes long in the middle.** 96 matches each, on seeds that nothing was chosen on (4001 to 4096, and 5001 to 5096 for the Regulars against the swarm). "Before" is the section above, and 48 matches where there is a star:
+
+| The stand-in | against the computer's | Before | Now |
+| --- | --- | --- | --- |
+| Regulars, plays a mix | swarm | 61%, 10 min | 55%, 13 min |
+| Regulars, plays a mix | guild | 77%*, 11 min | 53%, 14 min |
+| Swarm, plays a mix | Regulars | 61%, 12 min | 48%, 16 min |
+| Guild, plays a mix | Regulars | 27%*, 10 min | 49%, 11 min |
+| Guild, plays a mix | swarm | 56%, 7 min | 44%, 10 min |
+| Regulars, reads the cards | swarm | 79%, 8 min | 90%, 11 min |
+| Guild, reads the cards | swarm | 82%, 5 min | 83%, 5 min |
+| Guild, reads the cards | Regulars | 47%, 8 min | 63%, 8 min |
+
+Two numbers of the swarm's plan changed for that. It goes out after 90 seconds instead of 110, and against the guild it goes for a point only with three units for each enemy it knows of there, instead of two.
+
+**Aircraft were a waste for the computer's swarm at first.** It won 13 of 24 matches without a roost, and 6 with one. They cost 50 now, take 16 seconds, and pick their prey. Now a roost makes hardly any difference: 17 of 48 with one, and 19 without.
+
+- **Open: whoever trains almost nothing but riflemen beats the swarm too often,** on "Harder" as well (42 of 48, and 31 of 100 before). That is what whoever reads the cards does. Riflemen alone held the swarm off for an hour in 45 of 48 matches before any of this, so it is not new, but the first push used to break them now and then. The guns of the command post stop that push. In fights at the same price only packs by themselves or flocks beat six rifle squads. With a breaker, slingers or quillbacks among them they lose all 24. Five other plans for "Harder" brought it to 24 to 29 of 32. The burster is meant for exactly that, so "Harder" is looked at again once it is there.
+- **Open: "Harder" is easier than it was in the other pairings too,** since the main building of the player shoots. Whoever reads the cards wins 38 of 48 with the guild against the swarm, 32 with the guild against the Regulars, and 16 with the swarm.
+- **Open: whoever reads the cards and plays the guild still beats the swarm in five minutes.** A sharper gun for the hive made the other matches longer, but then the swarm won 25 of 32 of them.
+
+**"Easier" has no aircraft, but its main buildings shoot as well.** So a careless swarm lost its packs one by one at the command post, and won 14 of 48 matches instead of 59 of 100. The easier Regulars have at most 60 people now instead of 65, and it wins 27 of 48. The limit is very sensitive: with 55 it won 29 of 32. The other four are as easy as before or easier: a careless guild wins 48 of 48 against the Regulars and 40 against the swarm, and careless Regulars win 42 against the swarm and 31 against the guild.
+
+**In fights at close to the same price, this is how it goes.** 24 each:
+
+| | Wins against | Loses to |
+| --- | --- | --- |
+| Gunship | a tank, a breaker and 3 rifle squads 100%, 3 machine guns 67% | a flak car 25%, 2 quillbacks 12%, a scrap thrower 33% |
+| Lifter | 3 rifle squads 100% | 2 flak cars 0%, 3 quillbacks 12% |
+| Flock | mortars, engineers, missile teams, riggers, charge throwers and a machine gun 100%, a rifle squad 71% | hands 0%, 2 against a flak car 0%, 3 against a scrap thrower 0% |
+| Flak car | a rifle squad 100% | 2 rifle squads 0%, a pack 0% |
+
+At first the flak car had armour 15 at the front, and rifles did nothing to it. Now it has 12, like the scout car. Close to packs it is as weak as that one, so it belongs beside infantry. There it kills a third of a pack before it falls, and a scout car a quarter. *Tried and dropped:* more damage against those on the ground. Then whoever reads the cards trained ten of them against the swarm and won every match.
+
+**Seven scenarios hold the most important of that:** `flock-shot-down`, `flock-on-mortars`, `scrap-against-flocks`, `gunship-against-tanks`, `gunship-shot-down`, `lifter-over-rifles` and `lifter-shot-down`.
+
+**The looks are stand-ins,** as in the step before (`web/src/render/aircraft`). The project owner chooses them from pictures before any models are made.
 
 ## Things to remember
 

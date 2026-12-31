@@ -200,6 +200,8 @@ export interface UnitKind {
   charges_cm: number;
   /** It climbs on large machines and rides along. */
   clings?: boolean;
+  /** Goes for those first who can hardly hurt it. */
+  picks_harmless?: boolean;
   /**
    * How many of them it takes for each one who defends a trench before they
    * charge into it, in percent, or 0 if they never do. Whoever is under heavy

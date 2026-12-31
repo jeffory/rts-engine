@@ -6,7 +6,7 @@ import type { StructureKind, UnitKind, WeaponKind } from "../sim/module.ts";
 import { type BattleEvent, isFired, kindIn } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { FLIES_M, isAloft } from "./aloft.ts";
+import { FLIES_M, flightOf, isHigh, SOARS_M } from "./aloft.ts";
 import { IMPACT_SECONDS } from "./breaker/blow.ts";
 import { speedOf } from "./flights.ts";
 import { dustFrom, type Hole } from "./opening-dust.ts";
@@ -59,6 +59,8 @@ interface GunLook {
   tracer: { speed: number; width: number; colour: THREE.Color };
   /** How much dirt a miss throws up. */
   splash: number;
+  /** Let go from high up, and not thrown. */
+  drops?: true;
 }
 
 const RIFLE: GunLook = {
@@ -122,6 +124,18 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 200, width: 0.08, colour: colour(0xffa040, 3.4) },
     splash: 0.8,
   },
+  post_guns: {
+    muzzle: 7.4,
+    flash: 1.3,
+    tracer: { speed: 260, width: 0.08, colour: colour(0xffb255, 3.6) },
+    splash: 0.9,
+  },
+  house_rivets: {
+    muzzle: 7,
+    flash: 1.4,
+    tracer: { speed: 200, width: 0.1, colour: colour(0xffa040, 3.6) },
+    splash: 1,
+  },
   drill_rod: {
     muzzle: 1.85,
     flash: 2.6,
@@ -152,6 +166,31 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 0, width: 0, colour: FLASH },
     splash: 0,
   },
+  flak_guns: {
+    muzzle: 2.3,
+    flash: 1.5,
+    tracer: { speed: 240, width: 0.09, colour: colour(0xffc060, 4) },
+    splash: 0.9,
+  },
+  rockets: {
+    muzzle: SOARS_M,
+    flash: 1.6,
+    tracer: { speed: 95, width: 0.13, colour: colour(0xffb060, 5) },
+    splash: 0,
+  },
+  scrap_cannon: {
+    muzzle: 2.5,
+    flash: 3,
+    tracer: { speed: 150, width: 0.16, colour: colour(0xffa040, 3) },
+    splash: 0,
+  },
+  drop_charge: {
+    muzzle: SOARS_M,
+    flash: 0,
+    tracer: { speed: 0, width: 0, colour: FLASH },
+    splash: 0,
+    drops: true,
+  },
   charge_launcher: {
     muzzle: 2.5,
     flash: 2.4,
@@ -173,8 +212,13 @@ interface BoneLook {
 /** What the swarm throws. */
 const BONES: Record<string, BoneLook> = {
   spikes: { long: 2.1, varies: 0.2, thick: 0.095, high: 2.5, after: 0 },
+  hive_spikes: { long: 2.6, varies: 0.2, thick: 0.12, high: 2.5, after: 0 },
+  quills: { long: 1.1, varies: 0.2, thick: 0.05, high: 1.3, after: 0 },
   bone_lance: { long: LANCE_M, varies: 0, thick: 0.11, high: 3, after: RELEASE_SECONDS },
 };
+
+/** A shot that misses an aircraft goes by this far above or below it, in metres. */
+const GOES_BY_M = 3;
 
 /** How far above the edge in front of someone a shot goes when the gun is below it. */
 const LIP_M = 0.25;
@@ -196,7 +240,7 @@ export class Effects {
   readonly #landingOf: (entity: number) => readonly THREE.Vector3[] | undefined;
   readonly #gunHeight: (structure: number) => number | undefined;
   /** How high somebody is who flies there. */
-  readonly #aloftAt: (x: number, z: number) => number | undefined;
+  readonly #aloftAt: (x: number, z: number, high: boolean) => number | undefined;
   #nextWisp = 0;
   readonly #wrecks: { x: number; z: number; left: number; next: number }[] = [];
   /** Where vehicles were last seen, and the distance since their last dust. */
@@ -215,7 +259,7 @@ export class Effects {
     muzzleOf: (entity: number) => THREE.Vector3 | undefined,
     landingOf: (entity: number) => readonly THREE.Vector3[] | undefined,
     gunHeight: (structure: number) => number | undefined,
-    aloftAt: (x: number, z: number) => number | undefined,
+    aloftAt: (x: number, z: number, high: boolean) => number | undefined,
   ) {
     this.#landingOf = landingOf;
     this.#slitAt = slitAt;
@@ -267,11 +311,12 @@ export class Effects {
         // Nothing explodes where somebody strikes. The blow has shown that already.
         if (weapon?.melee) continue;
         const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;
-        this.#blast(event.x, event.z, radius);
+        if (event.high) this.#burstAloft(event.x, event.z, radius);
+        else this.#blast(event.x, event.z, radius);
       } else if (event.type === "collapse") {
         this.#fall(event.x, event.z, (this.#structures()[event.kind]?.width_cm ?? 0) / 100);
       } else if (event.type !== "death") continue;
-      else if (isAloft(this.#kinds()[event.kind])) this.#shotDown(event.x, event.z);
+      else if (flightOf(this.#kinds()[event.kind]) !== undefined) this.#shotDown(event);
       else if (this.#kinds()[event.kind]?.steers) {
         this.#blast(event.x, event.z, 3.5, false);
         this.#wrecks.push({ x: event.x, z: event.z, left: WRECK_SMOKES_SECONDS, next: 0 });
@@ -349,13 +394,13 @@ export class Effects {
     // Inside a structure the ground is as high as its roof.
     const ground = this.#floorAt(toX, toZ) ?? this.#ground.heightAt(toX, toZ);
     const slit = this.#slitAt(toX, toZ);
-    const aloft = hit ? this.#aloftAt(toX, toZ) : undefined;
+    const aloft = this.#upAt(event);
     const body = slit ?? aloft ?? Math.max(ground + 1, this.#lip(toX, toZ, x, z));
-    const to: Point = [toX, hit || slit !== undefined ? body : ground, toZ];
+    const to: Point = [toX, hit || event.high || slit !== undefined ? body : ground, toZ];
     this.#tracers.add(from, to, tracer.speed, tracer.width, tracer.colour, delay);
     if (seen) this.#flash(from, flash, delay);
     if (seen && flash > 2) this.#puffs(from, 5, 1.2, DUST, 1.6, delay);
-    if (hit || splash === 0) return;
+    if (hit || event.high || splash === 0) return;
     const later = delay + Math.hypot(toX - x, toZ - z) / tracer.speed;
     this.#particles.add({
       at: [toX, slit === undefined ? ground + 0.1 : slit + around(0.5), toZ],
@@ -370,6 +415,12 @@ export class Effects {
     });
   }
 
+  /** How high a shot goes at somebody who flies. */
+  #upAt({ toX, toZ, hit, high = false }: BattleEvent & { type: "shot" }): number | undefined {
+    if (hit) return this.#aloftAt(toX, toZ, high);
+    return high ? this.#ground.bridged(toX, toZ) + SOARS_M + around(GOES_BY_M) : undefined;
+  }
+
   /** Nothing burns, so there is only dust where it leaves, and bits of bone where it hits. */
   #spike(
     event: BattleEvent & { type: "shot" },
@@ -381,7 +432,7 @@ export class Effects {
     const height = structure === undefined ? undefined : this.#gunHeight(structure);
     const size = 1 + varies * (2 * Math.random() - 1);
     const ground = this.#ground.heightAt(toX, toZ);
-    const to: Point = [toX, hit ? (this.#aloftAt(toX, toZ) ?? ground + 1) : ground, toZ];
+    const to: Point = [toX, this.#upAt(event) ?? (hit ? ground + 1 : ground), toZ];
     const fork = after > 0 ? this.#muzzleOf(event.entity) : undefined;
     // What is seen in a fork leaves it on time, and with its tip that far ahead.
     const delay = after || spread;
@@ -401,6 +452,7 @@ export class Effects {
     this.#tracers.add(from, to, speed, 0.8 * thick, BONE, delay);
     if (height !== undefined) this.#puffs(from, 2, 0.8, WHITE, 0.6, delay);
     const lands = delay + Math.hypot(toX - from[0], toZ - from[2]) / speed;
+    if (event.high && !hit) return;
     if (after > 0 && !hit) this.#puffs([toX, ground + 0.2, toZ], 5, 1.3, DUST, 1.2, lands);
     const [dx, dz] = [(toX - x) / 12, (toZ - z) / 12];
     for (let i = 0; i < 5; i++) {
@@ -630,9 +682,9 @@ export class Effects {
     const from = this.#muzzle(event, look.muzzle);
     this.#flash(from, look.flash, delay);
     this.#puffs(from, 4, 1.4, DUST, 1.4, delay);
-    // Thrown so that it comes down on time from well above the battle.
-    const gravity = (8 * 22) / seconds ** 2;
     const rise = this.#ground.heightAt(toX, toZ) - from[1];
+    // Thrown so that it comes down on time from well above the battle, or only dropped.
+    const gravity = (look.drops ? -2 * rise : 8 * 22) / seconds ** 2;
     this.#particles.add({
       at: from,
       speed: [(toX - x) / seconds, rise / seconds + (gravity * seconds) / 2, (toZ - z) / seconds],
@@ -718,9 +770,32 @@ export class Effects {
     });
   }
 
+  /** Scrap goes off among those who fly, and leaves a black cloud. */
+  #burstAloft(x: number, z: number, radius: number): void {
+    const y = this.#aloftAt(x, z, true) ?? this.#ground.bridged(x, z) + SOARS_M;
+    this.#flash([x, y, z], 0.5 * radius, 0);
+    this.#puffs([x, y, z], 7, 0.35 * radius, SOOT, 0.5 * radius);
+    for (let i = 0; i < 18; i++) {
+      const [angle, out] = [Math.random() * 2 * Math.PI, radius * (1.5 + 3 * Math.random())];
+      this.#particles.add({
+        at: [x, y, z],
+        speed: [Math.cos(angle) * out, around(1.6 * radius), Math.sin(angle) * out],
+        seconds: 0.25 + 0.2 * Math.random(),
+        colour: EMBER,
+        opacity: 1,
+        size: 0.14,
+        grows: 0,
+        gravity: 6,
+        glows: true,
+      });
+    }
+  }
+
   /** Something breaks on a machine in the air, and it begins to fall. */
-  #shotDown(x: number, z: number): void {
-    const at: Point = [x, this.#aloftAt(x, z) ?? this.#ground.bridged(x, z) + FLIES_M, z];
+  #shotDown({ x, z, kind }: BattleEvent & { type: "death" }): void {
+    const who = this.#kinds()[kind];
+    const over = this.#ground.bridged(x, z) + (flightOf(who) ?? FLIES_M);
+    const at: Point = [x, this.#aloftAt(x, z, isHigh(who)) ?? over, z];
     this.#flash(at, 1.1, 0);
     this.#puffs(at, 5, 1.1, SMOKE, 1.1);
     this.#puffs(at, 3, 0.7, SOOT, 0.8, 0.08);
