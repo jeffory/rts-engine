@@ -3515,7 +3515,7 @@ With 60 metres it was 52% on the first 96 seeds, and 31% on the next 96. So it w
 | Whoever reads the cards | 68% | 79% | **84%** |
 | Whoever sends hands off one by one | 1 of 48, without tunnels | 4 of 96 | **5 of 96** |
 
-- **Whoever reads the cards wins more often as well,** and 38 of 192 matches were over before 4:30, where it was 18. "Harder" is there for them, with 59%.
+- **Whoever reads the cards wins more often as well,** and 38 of 192 matches were over before 4:30, where it was 18. "Harder" is there for them, with 60%.
 - *Not taken:* **three of its own for each enemy at a point** instead of two (`outnumbers`). The stand-in won 44% and whoever reads the cards 88% of 48. Together with 68 metres it was 52 and 92%.
 - *Not taken:* **a later first attack,** with 20 packs instead of 14. The stand-in won 17%. The match is decided at the points before that.
 - *Not taken:* **waiting two minutes before it goes for points.** It helped the others and not the stand-in: 27% for that, 94% for whoever reads the cards and 56% for whoever sends hands off one by one, of 48 each and without tunnels.
