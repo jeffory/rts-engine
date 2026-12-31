@@ -191,7 +191,7 @@ impl Entity {
     /// Whether a mine is under it: it is outside, or still on its way to the door.
     pub(super) fn treads_on_mines(&self) -> bool {
         let on_step = self.inroad.0.is_some_and(|road| road.leg == Leg::Doorstep);
-        self.berth.is_none() || on_step
+        self.berth.is_none() && !self.is_carried() || on_step
     }
 
     /// Whether it has got to where it was going, or nearly.

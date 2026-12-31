@@ -350,6 +350,10 @@ impl World {
             self.entities[i].target = None;
             return;
         };
+        if let Some(on) = self.holds(me) {
+            self.entities[i].target = Some(on);
+            return;
+        }
         let charge = match self.is_beside(me) {
             true => Fx::ZERO,
             false => {
@@ -457,7 +461,7 @@ impl World {
                 }
                 Some(_) => continue,
             }
-            if them.is_stowed() {
+            if them.is_stowed() || them.holds_on_to(me) {
                 continue;
             }
             // Those behind smoke may be many, and nearer than the rest.
@@ -557,7 +561,11 @@ impl World {
         if let Some(between) = self.between(me, them) {
             return between == Between::Nothing && self.fights_inside(me, them);
         }
-        if them.is_stowed() || !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
+        if me.holds_on_to(them) {
+            return true;
+        }
+        let owner = self.units[usize::from(me.unit.0)].owner;
+        if them.is_stowed() || them.holds_on_to(me) || !self.is_seen(owner, them) {
             return false;
         }
         if weapon.melee {
@@ -785,7 +793,14 @@ impl World {
             let off = self.scatter(Fx::from_cm(MISS_CM));
             self.clamp_to_map(target + off)
         };
-        let (effect, weak) = self.harm_from(weapon, &self.entities[t], from);
+        let (me, them) = (&self.entities[i], &self.entities[t]);
+        let side = if me.holds_on_to(them) {
+            // Up there is nothing between them and its back.
+            them.pos - them.facing
+        } else {
+            from
+        };
+        let (effect, weak) = self.harm_from(weapon, them, side);
         // A blow lands on the walls, and does not go on to who is behind them.
         let stops = breaks_in && weapon.melee;
         self.events.push(Event::Shot {

@@ -144,24 +144,26 @@
     "sees_cm": 3000
   },
   "sentry_gun": {
-    "about": "A gun on a mount that needs nobody to serve it.",
+    "about": "Shoots at people, creatures and drones that come close, and needs nobody to serve it.",
     "width_cm": 300,
     "depth_cm": 300,
     "height_cm": 240,
     "health": 600,
     "armour": 32,
     "build_s": 60,
-    "sees_cm": 3000
+    "sees_cm": 5800,
+    "gun": { "weapon": "sentry_fire", "from_cm": [0, 100, 190] }
   },
   "gun_pit": {
-    "about": "A heavy gun behind a ring of sandbags.",
+    "about": "A heavy gun behind sandbags that stops tanks, but hits people one by one.",
     "width_cm": 900,
     "depth_cm": 900,
     "height_cm": 150,
     "health": 1200,
     "armour": 32,
     "build_s": 160,
-    "sees_cm": 3000
+    "sees_cm": 6500,
+    "gun": { "weapon": "pit_gun", "from_cm": [0, 100, 170] }
   },
   "watchtower": {
     "about": "Looks over walls and rocks from high up.",
@@ -250,6 +252,18 @@
     "armour": 32,
     "build_s": 100,
     "sees_cm": 3000
+  },
+  "rivet_tower": {
+    "about": "Nails down whoever comes close to it, on the ground or in the air.",
+    "only_in_matches": true,
+    "width_cm": 500,
+    "depth_cm": 500,
+    "height_cm": 700,
+    "health": 1000,
+    "armour": 32,
+    "build_s": 90,
+    "sees_cm": 6000,
+    "gun": { "weapon": "tower_rivets", "from_cm": [0, 0, 640] }
   },
   "larder": {
     "about": "Feeds the large ones that throw from far away.",

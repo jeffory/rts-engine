@@ -59,14 +59,16 @@
     "at_places": true
   },
   "launcher": {
-    "range_cm": 6200,
+    "range_cm": 7000,
     "near_percent": 80,
     "far_percent": 35,
     "reload_ms": 6500,
     "damage": 230,
     "penetration": 90,
     "suppression": 60,
-    "moving_percent": 25,
+    "setup_ms": 2500,
+    "pack_ms": 1200,
+    "arc_deg": 90,
     "blast": {
       "radius_cm": 150,
       "crater_radius_cm": 90,
@@ -306,5 +308,65 @@
     "penetration": 10,
     "suppression": 16,
     "moving_percent": 60
+  },
+  "sentry_fire": {
+    "range_cm": 5500,
+    "near_percent": 40,
+    "far_percent": 14,
+    "burst": 12,
+    "burst_gap_ms": 50,
+    "reload_ms": 700,
+    "damage": 14,
+    "penetration": 12,
+    "walls_percent": 10,
+    "suppression": 22,
+    "suppression_radius_cm": 500
+  },
+  "pit_gun": {
+    "range_cm": 6500,
+    "near_percent": 85,
+    "far_percent": 55,
+    "reload_ms": 4000,
+    "damage": 150,
+    "penetration": 85,
+    "suppression": 180,
+    "suppression_radius_cm": 400
+  },
+  "tower_rivets": {
+    "range_cm": 5000,
+    "near_percent": 50,
+    "far_percent": 25,
+    "burst": 6,
+    "burst_gap_ms": 100,
+    "reload_ms": 900,
+    "damage": 24,
+    "penetration": 12,
+    "walls_percent": 10,
+    "suppression": 22,
+    "suppression_radius_cm": 350
+  },
+  "drill_rod": {
+    "range_cm": 7000,
+    "near_percent": 90,
+    "far_percent": 65,
+    "reload_ms": 8000,
+    "damage": 420,
+    "penetration": 120,
+    "suppression": 60,
+    "setup_ms": 3000,
+    "pack_ms": 2000,
+    "arc_deg": 60
+  },
+  "barbs": {
+    "range_cm": 170,
+    "near_percent": 80,
+    "far_percent": 80,
+    "reload_ms": 1600,
+    "damage": 20,
+    "penetration": 40,
+    "walls_percent": 10,
+    "suppression": 20,
+    "moving_percent": 100,
+    "melee": true
   }
 }

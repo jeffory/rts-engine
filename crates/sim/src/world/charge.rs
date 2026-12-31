@@ -68,12 +68,18 @@ impl World {
             .filter(|&&m| m != me.id)
             .filter_map(|&m| self.entities[self.index_of(m)].target)
             .collect();
+        // Those who climb on machines leave the one they were on for good as soon as one
+        // of them has found the next.
+        let is_wanted = |p: &_| wanted == Some(self.entities[self.index_of(*p)].unit);
+        let has_found = kind.clings.0 && pack.iter().any(is_wanted);
         let mut best: Vec<(Fx, usize)> = Vec::new();
         for (t, them) in self.entities.iter().enumerate() {
             let their = &self.units[usize::from(them.unit.0)];
             let far = |a: Fx, b: Fx| a - b > kind.charge || b - a > kind.charge;
             if their.owner == unit.owner
                 || them.is_stowed()
+                || them.holds_on_to(me)
+                || has_found && wanted != Some(them.unit)
                 || !self.is_seen(unit.owner, them)
                 || !self.is_on_leash(me.unit, them)
                 || far(them.pos.x, me.pos.x)
@@ -127,6 +133,9 @@ impl World {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
+        if me.holds_on_to(them) {
+            return true;
+        }
         if !weapon.melee {
             let distance = (them.pos - me.pos).length();
             return distance >= weapon.min_range && distance <= weapon.range;

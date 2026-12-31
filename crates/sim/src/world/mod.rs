@@ -7,6 +7,7 @@ mod beside;
 mod building;
 mod charge;
 mod clearing;
+mod clinging;
 mod closing;
 mod combat;
 mod companion;
@@ -90,6 +91,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use assault::Assault;
 use clearing::Clearing;
+use clinging::Hold;
 use combat::Shell;
 use driving::Gear;
 use errand::Errand;
@@ -192,6 +194,8 @@ pub struct Entity {
     building: bool,
     /// The enemy structure that it shoots at, or tears down.
     wall: Added<StructureId>,
+    /// It is on the back of an enemy.
+    hold: Added<Hold>,
 }
 
 /// A section of trench, and where to stand to dig it.
@@ -969,6 +973,7 @@ impl World {
         self.make_way();
         self.get_away();
         self.move_everyone();
+        self.ride_along();
         self.flatten_below();
         self.dig_everyone();
         self.build_everyone();
@@ -1055,6 +1060,7 @@ fn new_entity(
         passage: Added(None),
         building: false,
         wall: Added(None),
+        hold: Added(None),
     }
 }
 

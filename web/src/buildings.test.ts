@@ -236,7 +236,11 @@ describe("a building that needs another one", () => {
           })),
         })),
       };
-      const waits = side.builds.filter(({ needs }) => needs.length > 0);
+      // What is needed for a defence is in another row, and is only said in words.
+      const guards = GROUPS.find((group) => group.name === "Defence")?.choices ?? [];
+      const isInRow = ({ structure }: { structure: number }) =>
+        guards.every(({ kind }) => kind !== all[structure]?.name);
+      const waits = side.builds.filter((one) => one.needs.length > 0 && isInRow(one));
       const found = followers(offered({ structures: all, may_lay: [] }, false, side), all, side);
       expect(found.size, name).toBe(waits.length);
     }

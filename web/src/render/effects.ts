@@ -104,6 +104,30 @@ const GUNS: Record<string, GunLook> = {
     tracer: { speed: 170, width: 0.15, colour: colour(0xffc890, 4) },
     splash: 0,
   },
+  sentry_fire: {
+    muzzle: 1.9,
+    flash: 1,
+    tracer: { speed: 260, width: 0.06, colour: colour(0xffb255, 3.4) },
+    splash: 0.7,
+  },
+  pit_gun: {
+    muzzle: 1.7,
+    flash: 3.2,
+    tracer: { speed: 300, width: 0.14, colour: colour(0xffc890, 4) },
+    splash: 1.8,
+  },
+  tower_rivets: {
+    muzzle: 6.4,
+    flash: 1.1,
+    tracer: { speed: 200, width: 0.08, colour: colour(0xffa040, 3.4) },
+    splash: 0.8,
+  },
+  drill_rod: {
+    muzzle: 1.85,
+    flash: 2.6,
+    tracer: { speed: 380, width: 0.12, colour: colour(0xdfe8ff, 3.4) },
+    splash: 1.6,
+  },
   drone_gun: {
     muzzle: 2.8,
     flash: 0.8,

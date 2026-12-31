@@ -18,6 +18,7 @@ import {
 import type { TerrainField } from "../terrain/field.ts";
 import { FLIES_M, flownOver, isAloft } from "./aloft.ts";
 import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
+import { type Blocks, blocksFor } from "./block-units.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
@@ -35,6 +36,7 @@ import type { Ledges } from "./ledges.ts";
 import { Passages } from "./passages.ts";
 import type { Mouth } from "./passing.ts";
 import { place } from "./place.ts";
+import { DECK, mountOf } from "./riding.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
 import { level, situation } from "./situation.ts";
@@ -130,6 +132,10 @@ const mining = (
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
   return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
+/** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
+const blocks = (model: string, paintFrom: number, paintWidth: number, footing: number): Look => ({
+  ...{ model, body: "vehicle", footing, paintFrom, paintWidth, brightness: 1 },
+});
 /** The outer half of the ring of a gun drone, below its guns. */
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
 /** Those who carry one of these look the part, whatever squad they are in. */
@@ -143,6 +149,7 @@ const LOOKS: Record<string, Look> = {
   engineer_squad: soldier("engineer", 0.2),
   rifle_squad: soldier("rifleman"),
   machine_gun_squad: soldier("rifleman"),
+  missile_team: soldier("rifleman"),
   mortar_squad: soldier("rifleman"),
   carver_pack: {
     model: "creature",
@@ -187,6 +194,9 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1.15,
   },
+  // Nobody paints these either.
+  latcher_pack: blocks("latcher", 9, 0, 0.5),
+  rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -306,10 +316,12 @@ export const FACES: Readonly<Record<string, Face>> = {
   // It is shown with those it belongs to.
   ammo_drone: { mark: "ammo-drone" },
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
+  missile_team: { portrait: "missile-team", mark: "missile-team" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   delver: { portrait: "delver", mark: "delver", low: true },
+  latcher_pack: { portrait: "latcher", mark: "latcher", low: true },
   breaker: { portrait: "breaker", mark: "breaker" },
   slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },
@@ -320,6 +332,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   charge_thrower: { portrait: "charge-thrower", mark: "charge-thrower", low: true },
   hauler: { portrait: "hauler", mark: "hauler", low: true },
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
+  rod_gun: { portrait: "rod-gun", mark: "rod-gun", low: true },
   gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
   walker: { portrait: "walker", mark: "walker", low: true },
 };
@@ -395,6 +408,8 @@ interface Walker {
   emerges: number | undefined;
   /** How deep it is in the pit of a tunnel. */
   deep: number;
+  /** Whether it is on the back of a machine. */
+  rides: boolean;
   /** What it is, and how fast it goes, in metres per second. */
   kind: number;
   pace: number;
@@ -534,7 +549,9 @@ export class UnitView {
     const load = async (
       model: string,
       boneOf: ((name: string) => number | undefined) | undefined,
-    ) => {
+    ): Promise<Blocks | { geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
+      const plain = blocksFor(model);
+      if (plain) return plain;
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
       const meshes: THREE.Mesh[] = [];
       file.scene.traverse((part) => {
@@ -686,10 +703,12 @@ export class UnitView {
       const { x, z } = climbs ?? at;
       const over = ground.heightAt(x, z);
       const aloft = isAloft(kind);
-      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over);
+      const mount = mountOf(frame, this.#kinds(), i);
+      const deck = mount === undefined ? 0 : this.#deckOf(frame, mount);
+      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over + deck);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const stay =
-        aloft || WRECKS.has(look.body)
+        aloft || mount !== undefined || WRECKS.has(look.body)
           ? undefined
           : this.#places.advance(
               id,
@@ -719,6 +738,7 @@ export class UnitView {
       const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
       Object.assign(walker, { drawnX: drawn.x, drawnZ: drawn.z, heading, owner });
       walker.kind = ownKindIn(packed);
+      walker.rides = mount !== undefined;
       if (seconds > 0) {
         walker.pace += (Math.hypot(dx, dz) / seconds - walker.pace) * Math.min(1, 5 * seconds);
       }
@@ -777,6 +797,12 @@ export class UnitView {
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
+  }
+
+  /** How high over the ground somebody stands who is on the back of a machine. */
+  #deckOf({ packed, state }: Frame, mount: number): number {
+    const { model } = this.#lookOf(ownKindIn(packed[mount] ?? 0), weaponIn(state[mount] ?? 0));
+    return DECK * (this.#figures.get(model)?.tall ?? 0);
   }
 
   #goesIn(walker: Walker): boolean {
@@ -867,7 +893,7 @@ export class UnitView {
 
   /**
    * Where someone is drawn, if that is not where the simulation has them: on the
-   * ledge in a trench, or on the floor between both.
+   * ledge in a trench, on the floor between both, or on the back of a machine.
    */
   readonly whereDrawn: WhereDrawn = (entity) => {
     const place = this.#places.of(entity);
@@ -875,6 +901,7 @@ export class UnitView {
     if (walker && this.passages.isClimbing(entity)) {
       return { x: walker.drawnX, y: walker.y + walker.deep, z: walker.drawnZ };
     }
+    if (walker?.rides) return { x: walker.drawnX, y: walker.y, z: walker.drawnZ };
     if (!place?.between || !walker) return undefined;
     return { x: place.x, y: walker.y, z: place.z };
   };
@@ -1095,7 +1122,7 @@ export class UnitView {
         last: undefined,
         part: 0,
         emerges: undefined,
-        ...{ deep: 0, kind: -1, pace: 0 },
+        ...{ deep: 0, rides: false, kind: -1, pace: 0 },
         seen: 0,
       };
       this.#walkers.set(id, walker);

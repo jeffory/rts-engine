@@ -178,6 +178,10 @@ struct UnitDef {
     /// Units without this stay where they are and shoot.
     #[serde(default)]
     charges_cm: i32,
+    /// Climbs on large enemies, rides along and cuts their backs. See
+    /// `world::clinging`.
+    #[serde(default)]
+    clings: bool,
     /// Without orders it goes for whoever shoots at it, or at others nearby, and
     /// comes back to its place. The others stay where they are.
     #[serde(default)]
@@ -317,6 +321,7 @@ pub struct UnitKind {
     pub wreck: Option<[Fx; 2]>,
     /// Zero if it does not charge.
     pub charge: Fx,
+    pub clings: Unhashed<bool>,
     pub answers: Unhashed<Option<AnswersKind>>,
     pub leads: Unhashed<Fx>,
     pub health: i32,
@@ -502,6 +507,12 @@ impl GameData {
             if carried.len() > usize::from(def.members) {
                 return Err(format!("unit data: {name}: more weapons than members"));
             }
+            let by_hand = |&id: &WeaponId| weapons[usize::from(id)].melee;
+            if def.clings && !(def.charges_cm > 0 && carried.iter().all(by_hand)) {
+                return Err(format!(
+                    "unit data: {name}: clings is for those who charge and have weapons for close quarters"
+                ));
+            }
             let beside = def.side_weapon.map(|weapon| {
                 let id = weapons.iter().position(|w| w.name == weapon);
                 let id = id.ok_or_else(|| {
@@ -597,6 +608,7 @@ impl GameData {
                 digs_tunnels: Unhashed(def.digs_tunnels),
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
                 charge,
+                clings: Unhashed(def.clings),
                 answers: Unhashed(answers),
                 leads: Unhashed(Fx::from_cm(def.leads_cm)),
                 health: def.health,

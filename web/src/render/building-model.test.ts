@@ -19,6 +19,7 @@ const EAVES = 0.6;
 const BARRELS: Readonly<Record<string, number>> = {
   sentry_gun: 2.1,
   gun_pit: 2.2,
+  rivet_tower: 0.8,
   tank_works: 2.4,
 };
 

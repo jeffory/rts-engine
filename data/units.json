@@ -110,7 +110,7 @@
     "sets_off_mines": false
   },
   "engineer_squad": {
-    "about": "Digs trenches, builds bunkers, repairs vehicles and carries a launcher against tanks.",
+    "about": "Digs trenches, builds bunkers and repairs vehicles.",
     "members": 4,
     "learns": true,
     "movement": "foot",
@@ -128,18 +128,31 @@
     "finds_mines_cm": 900,
     "weapons": [
       [
-        "launcher",
-        1
-      ],
-      [
         "rifle",
-        3
+        4
       ]
     ],
     "closes_in": { "percent": 60, "most_cm": 1500, "cover_percent": 40, "gun_counts": 12 },
     "can_garrison": true,
     "can_build": true,
     "goes_on_cm": 4000
+  },
+  "missile_team": {
+    "about": "Stops a tank from far away, but has to set up first and fears infantry.",
+    "members": 3,
+    "learns": true,
+    "movement": "foot",
+    "speed_cm_s": 400,
+    "accel_cm_s2": 1600,
+    "turn_deg_s": 540,
+    "radius_cm": 35,
+    "spacing_cm": 160,
+    "sees_cm": 6500,
+    "health": 100,
+    "uses_cover": true,
+    "suppressible": true,
+    "weapons": [["launcher", 1], ["rifle", 2]],
+    "can_garrison": true
   },
   "mortar_squad": {
     "about": "Shells enemies behind walls and in trenches from far back.",
@@ -533,5 +546,50 @@
     "charges_cm": 2200,
     "weapons": [["pile_driver", 1]],
     "side_weapon": "deck_gun"
+  },
+  "latcher_pack": {
+    "about": "Four that climb on a tank and cut its back, until somebody shoots them off.",
+    "only_in_matches": true,
+    "takes_points": false,
+    "members": 4,
+    "movement": "scuttle",
+    "uses_tunnels": true,
+    "speed_cm_s": 860,
+    "accel_cm_s2": 3000,
+    "turn_deg_s": 720,
+    "radius_cm": 50,
+    "spacing_cm": 180,
+    "sees_cm": 6500,
+    "health": 80,
+    "armour": 0,
+    "eyes_cm": 90,
+    "charges_cm": 2600,
+    "clings": true,
+    "answers_fire": { "hears_cm": 3000, "goes_cm": 8000, "most": 3 },
+    "falls_back": false,
+    "weapons": [["barbs", 4]]
+  },
+  "rod_gun": {
+    "about": "Shoots a drill rod through any armour from far away, but slowly, and at one at a time.",
+    "only_in_matches": true,
+    "takes_points": false,
+    "wreck_cm": [520, 260],
+    "members": 1,
+    "learns": true,
+    "movement": "tracks",
+    "steers": true,
+    "speed_cm_s": 380,
+    "reverse_cm_s": 240,
+    "accel_cm_s2": 300,
+    "turn_deg_s": 40,
+    "radius_cm": 170,
+    "spacing_cm": 480,
+    "sees_cm": 5500,
+    "health": 420,
+    "armour": 13,
+    "side_armour": 11,
+    "back_armour": 9,
+    "eyes_cm": 200,
+    "weapons": [["drill_rod", 1]]
   }
 }

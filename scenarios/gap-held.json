@@ -213,12 +213,29 @@
       }
     },
     {
+      "tick": 1500,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            9
+          ],
+          "to_cm": [
+            13000,
+            12650
+          ],
+          "queue": false,
+          "attack": false
+        }
+      }
+    },
+    {
       "tick": 4520,
       "player": 0,
       "action": {
         "move": {
           "units": [
-            18
+            19
           ],
           "to_cm": [
             12000,
@@ -235,7 +252,7 @@
       "action": {
         "move": {
           "units": [
-            24
+            25
           ],
           "to_cm": [
             13400,
@@ -252,7 +269,7 @@
       "action": {
         "move": {
           "units": [
-            33
+            34
           ],
           "to_cm": [
             13600,
@@ -269,7 +286,7 @@
       "action": {
         "move": {
           "units": [
-            34
+            35
           ],
           "to_cm": [
             12800,
@@ -286,10 +303,27 @@
       "action": {
         "move": {
           "units": [
-            35
+            36
           ],
           "to_cm": [
             11600,
+            12600
+          ],
+          "queue": false,
+          "attack": false
+        }
+      }
+    },
+    {
+      "tick": 7420,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            37
+          ],
+          "to_cm": [
+            11900,
             12600
           ],
           "queue": false,
@@ -303,7 +337,7 @@
       "action": {
         "move": {
           "units": [
-            44
+            48
           ],
           "to_cm": [
             14100,
@@ -320,10 +354,27 @@
       "action": {
         "move": {
           "units": [
-            45
+            49
           ],
           "to_cm": [
             12400,
+            12600
+          ],
+          "queue": false,
+          "attack": false
+        }
+      }
+    },
+    {
+      "tick": 9020,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            50
+          ],
+          "to_cm": [
+            13900,
             12600
           ],
           "queue": false,
@@ -337,7 +388,7 @@
       "action": {
         "move": {
           "units": [
-            54
+            59
           ],
           "to_cm": [
             12200,
@@ -354,7 +405,7 @@
       "action": {
         "move": {
           "units": [
-            55
+            60
           ],
           "to_cm": [
             13200,
@@ -371,7 +422,7 @@
       "action": {
         "move": {
           "units": [
-            66
+            71
           ],
           "to_cm": [
             12000,
@@ -388,10 +439,27 @@
       "action": {
         "move": {
           "units": [
-            67
+            72
           ],
           "to_cm": [
             13600,
+            13100
+          ],
+          "queue": false,
+          "attack": false
+        }
+      }
+    },
+    {
+      "tick": 12420,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [
+            73
+          ],
+          "to_cm": [
+            12500,
             13100
           ],
           "queue": false,

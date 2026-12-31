@@ -33,8 +33,8 @@ export const GROUPS: readonly Group[] = [
   group("Brood", ["KeyT", "KeyY", "KeyU"], ["nest", "larder", "tunnel_mouth"]),
   group(
     "Mine",
-    ["KeyT", "KeyY", "KeyU", "KeyI"],
-    ["shift_house", "conversion_yard", "crusher", "headquarters"],
+    ["KeyT", "KeyY", "KeyU", "KeyI", "KeyO"],
+    ["shift_house", "conversion_yard", "crusher", "headquarters", "rivet_tower"],
   ),
   group(
     "Base",

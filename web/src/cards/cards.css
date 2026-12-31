@@ -468,3 +468,8 @@
     height: 1.35rem;
   }
 }
+@media (max-height: 560px) {
+  .scale-card .lesson {
+    display: none;
+  }
+}

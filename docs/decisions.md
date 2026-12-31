@@ -3656,6 +3656,75 @@ Only the second row is more than chance: 20 matches were lost instead of won, an
 
 **The colour of the player lies on the deck of the crusher and on the sides of its hopper.** On the narrow rims nothing was left of it, because paint wears off near its edges. On the larder it is on the upper half of the ribs. Only the tips, as on the hive, were too faint, since these ribs are thin.
 
+### Every side against tanks, and guns that need nobody
+
+**Each side gets one unit that is there for tanks, and the Regulars and the guild get guns that shoot by themselves.** Before, the swarm and the guild had to touch a tank to hurt it. The project owner chose the units and what they are like: the Regulars balanced and somewhat defensive, the swarm fast, the guild powerful and slow.
+
+| Side | What is new | Where | How it works |
+| --- | --- | --- | --- |
+| Regulars | Missile team, 50 | Barracks | One launcher and two rifles. Sets up for 2.5 seconds and reaches 70 metres |
+| Regulars | Sentry gun, 60 | Needs barracks | Shoots fast at whoever comes within 55 metres, and does nothing to a tank |
+| Regulars | Gun pit, 90 | Needs a motor pool | One heavy shot every 4 seconds, 65 metres far |
+| Swarm | Latchers, 45 | Nest | Four that climb on a machine and cut its back |
+| Guild | Rod gun, 110 | Conversion yard | One rod through any armour every 8 seconds, 70 metres far, after 3 seconds of setting up |
+| Guild | Rivet tower, 60 | Needs a shift house | Like the sentry gun, 50 metres far, over walls |
+
+**The engineers no longer have a launcher.** They have a fourth rifle instead. They were the best soldiers against tanks, dug, built and repaired, and cost 40, so nobody needed anything else against a breaker. *Not taken:* rifle squads that can be given a launcher. Then every squad could do everything, and there would be nothing to scout for.
+
+**The Regulars start with a missile team.** Without it, whoever reads the cards won 63 of 96 matches as the guild against the computer's Regulars, and 32 before. Now that is 50 of 96. The same stand-in as Regulars won 19 of 96 against the swarm on "Harder" without it, and 28 with it. *Tried and dropped:* that the computer answers only breakers and walkers with missile teams. Then the guild won 90 of 96, because nobody stopped its roadheaders.
+
+**The missile team has three people and not two.** With two it died to any pack that got close, and whoever reads the cards trains many of them. That stand-in won 52 of 96 matches against the swarm with two people, 51 of 96 with two for 40 instead of 50, and 66 of 96 with three.
+
+**Latchers hold on to the machine** (`clings` in `data/units.json`, `world/clinging.rs`).
+
+- *There are six places on a machine,* over the back first. Whoever holds on goes along with it, takes up no room, sets off no mines and is not pushed.
+- *They hit it as from behind,* whichever way it turns, because they are on top of it. That is why they are good against everything with a thick front.
+- *It cannot shoot at those on its own back.* Everybody else can, and so one squad beside a tank is enough.
+- *They get off when they are sent somewhere else, or when the machine is gone.* An attack-move is no reason to let go.
+- *They do not climb on people, or on what hovers.* The machine has to be at least 1.3 metres in radius.
+- *The pack goes for the machine that it was sent at.* At first, one of them met another machine on the way and all of them stayed with that.
+
+**A gun that stands by itself is a building with a weapon,** which nests already were. So there are no new rules for the three of them. The computer puts whatever shoots and trains nobody where its bunkers go, on the side towards the enemy, and not behind the main building.
+
+**On "Easier" the computer has none of it,** except for the missile team, since its engineers have lost their launchers there too. It answers a breaker or a walker with it, as it did with engineers before. A test holds that against each opponent. It found that the swarm has an easier level of its own against the guild, on which it would have trained latchers.
+
+**In fights at close to the same price, this is how it goes.** 24 each. The first group stands and waits, and the other one attacks:
+
+| | Holds against | Falls to |
+| --- | --- | --- |
+| Missile teams | 3 against a tank 92%, 3 against a roadheader 88%, 2 against a breaker and 3 against a walker 100% | a pack 0%, a rifle squad 42% |
+| Rod gun | a scout car 100%, 2 against a roadheader 100% | a pack 0%, 2 rifle squads 0%, a tank by itself 29% |
+| A tank | one pack of latchers 50%, two with a rifle squad beside it 100% | two packs of latchers 4% |
+| Gun pit | a tank 83%, a breaker 71% | 2 packs 0% |
+| Sentry gun | a pack 100% | 2 packs 38%, a tank 0% |
+| Rivet tower | a pack 100% | 2 packs 25%, a tank 0% |
+
+**Five scenarios hold the most important of that:** `tank-stopped`, `tank-boarded`, `tank-freed`, `pit-stops-tank` and `digger-pierced`.
+
+**The looks are stand-ins.** The rod gun and the latchers are plain boxes (`web/src/render/block-units.ts`), the missile team are the soldiers that are there already, and the rivet tower is made of the same shapes as the other placeholder buildings. The project owner chooses the looks from pictures before any models are made.
+
+**A card leaves out what experience does if the window is lower than 560 pixels.** With the new lines about what a unit is good against, three cards covered the sign that says "Paused" there.
+
+**The matches stay about as they were.** Each number is how many of 100 matches the stand-in wins. "Now" is from 96 seeds that none of the changes were tried on (3001 to 3096). "Before" is the version without these units, with those and 96 more, and with 96 others where there is a star:
+
+| The stand-in | against the computer's | Before | Now |
+| --- | --- | --- | --- |
+| Regulars, plays a mix | swarm | 55 | 61 |
+| Regulars, reads the cards | swarm | 77 | 79 |
+| Guild, plays a mix | swarm | 51 | 56 |
+| Guild, reads the cards | swarm | 84 | 82 |
+| Regulars, reads the cards | swarm, "Harder" | 34 | 31 |
+| Guild, reads the cards | swarm, "Harder" | 60 | 59 |
+| Guild, reads the cards | Regulars | 33* | 47 |
+| Swarm, plays a mix | Regulars | 64* | 61 |
+| Regulars, plays a mix | swarm, "Easier" | 100* | 100 |
+
+The guild gained the most. That is not its rod gun, of which hardly any was trained. The engineers of the Regulars no longer fire rockets at its machines, and without the missile team at the start it would have been more still (see above).
+
+**In "Hold the gap" the missile team waits behind the post.** Among the others at the post it stopped the tanks by itself, and a player who did nothing lost only 70 of 100 battles, instead of 89 before. Now it stands 18 metres behind them, and has to be sent forward. Whoever does nothing loses 94 of 100, and whoever digs in wins 88, as before. More enemies in the last wave made no difference, since it is over by then, and a third tank in the fifth made it hopeless.
+
+**Without the rockets of the engineers, packs get through a little more often.** With only a trench 51 of 100 battles are won (60 before), with wire 84 (87) and with mines 96 (98), of 300 each. The limit of `swarm-wire` is 75 now instead of 80.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

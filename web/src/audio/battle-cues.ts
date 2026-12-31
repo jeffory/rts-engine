@@ -47,6 +47,10 @@ const GUNS: Record<string, SoundName> = {
   short_gun: "launcher",
   drone_gun: "machine-gun",
   deck_gun: "machine-gun",
+  sentry_fire: "machine-gun",
+  tower_rivets: "machine-gun",
+  pit_gun: "tank-gun",
+  drill_rod: "tank-gun",
 };
 /** Thrown and not fired: it is heard as it leaves, and again where it comes down. */
 const LANCE = "bone_lance";

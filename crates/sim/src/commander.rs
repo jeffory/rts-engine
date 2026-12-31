@@ -1066,7 +1066,7 @@ fn next_building(now: &Now) -> Option<StructureKindId> {
 }
 
 /// Somewhere around the base, or around a point that has no building yet. What
-/// people go into comes to where they wait.
+/// people go into comes to where they wait, and so does what only shoots.
 fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
     let land = now.world.landscape();
     let fits = |at: &Vec2| {
@@ -1075,7 +1075,11 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
         floor.is_some() && !obstacle.is_some_and(|o| o.stays())
     };
     let around = |middle: Vec2, out: i32| around(now, middle, out);
-    if now.world.data().structure(kind).room() > 0 {
+    let def = now.world.data().structure(kind);
+    let side = now.world.side_of(now.me);
+    let trains = side.is_some_and(|side| !side.trained_in(kind).is_empty());
+    let guards = def.gun.0.is_some() && !trains;
+    if def.room() > 0 || guards {
         let waiting = now.gathering();
         let mut places = AROUND_WAITING_M
             .iter()
@@ -2577,6 +2581,35 @@ mod tests {
         let away = (site.at - Vec2::from_cm([6_400, 8_900])).length();
         assert!(away <= metres(18), "{:?}", site.at.to_cm());
         assert!(site.facing.z < Fx::ZERO);
+    }
+
+    #[test]
+    fn what_shoots_by_itself_is_built_there_too_unless_somebody_is_trained_in_it() {
+        let away_from_where_they_wait = |trains: &str| {
+            let changes = [
+                (r#""shed": 40, "#, r#""shed": 40, "burrow": 20, "#),
+                (r#""shed": ["#, &format!(r#"{trains} "shed": ["#)),
+                (
+                    r#""diggers": {"#,
+                    r#""diggers": { "plan": { "builds": ["burrow"], "wants": { "squad": 1 } },"#,
+                ),
+            ];
+            let data = changes.iter().fold(thorny(), |data, (from, to)| {
+                assert!(data.contains(from), "{from}");
+                data.replacen(from, to, 1)
+            });
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            w.declare_truce();
+            digs(&mut w, &mut commander(ME), 1);
+            let site = structure(&w, ME, "burrow").unwrap().site;
+            (site.at - Vec2::from_cm([6_400, 8_900])).length()
+        };
+        let away = away_from_where_they_wait("");
+        assert!(away <= metres(18), "{:?}", away.to_cm());
+        let course = r#""burrow": [{ "unit": "squad", "supplies": 30, "seconds": 5 }],"#;
+        let away = away_from_where_they_wait(course);
+        assert!(away > metres(18), "{:?}", away.to_cm());
     }
 
     #[test]

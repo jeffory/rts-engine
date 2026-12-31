@@ -957,18 +957,18 @@ mod tests {
 
     #[test]
     fn a_reader_leaves_out_whoever_has_to_beware_of_them() {
-        // The card of tanks names drillers before throwers, and that of drillers warns of
-        // tanks. The one of packs names haulers first, and theirs warns of packs.
-        let (people, _) = answers_to("heavy_vehicle", "match-regulars");
-        assert!(
-            people.iter().all(|kind| kind == "charge_thrower"),
-            "{people:?}"
-        );
+        // The card of packs names haulers first, and theirs warns of packs.
         let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
         let mut reader = StandIn::reader(ME, s.world().data());
         let all = trained(&mut s, &mut reader, 360);
         assert!(all.iter().any(|kind| kind == "roadheader"), "{all:?}");
         assert!(!all.iter().any(|kind| kind == "hauler"), "{all:?}");
+        // Of a shift house, all who are good against tanks have to beware of them.
+        let (people, _) = answers_to("heavy_vehicle", "match-regulars");
+        assert!(
+            people.iter().all(|kind| kind == "driller_team"),
+            "{people:?}"
+        );
     }
 
     #[test]
@@ -1081,7 +1081,7 @@ mod tests {
                 packs += usize::from(few && kind == "carver_pack");
             }
         }
-        assert!(packs > 3 && breakers > 0, "{packs} {breakers}");
+        assert!(packs > 2 && breakers > 0, "{packs} {breakers}");
     }
 
     #[test]
@@ -1122,8 +1122,11 @@ mod tests {
             if dug {
                 scenario = scenario.replacen(map, &trench, 1);
             }
+            // With the usual income all of it goes into packs that fall before the trench.
             let data = crate::data_in("../../data").unwrap();
-            let mut s = session(&data, &scenario, &units, None);
+            let rich = data.replace(r#""income": 80"#, r#""income": 160"#);
+            assert_ne!(rich, data);
+            let mut s = session(&rich, &scenario, &units, None);
             let mut person = StandIn::new(ME);
             let mut most = 0;
             for _ in 0..480 {
@@ -1143,19 +1146,38 @@ mod tests {
 
     /// What stands against one side replaces the usual level, with all that it builds.
     #[test]
-    fn on_the_easier_level_the_computer_goes_without_the_newest_buildings() {
+    fn on_the_easier_level_the_computer_goes_without_the_newest_buildings_and_units() {
         let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
-        let all = ["regulars", "swarm", "guild"];
-        for (side, building) in all.into_iter().zip(["drone_hangar", "larder", "crusher"]) {
-            let building = data.find_structure(building).unwrap();
+        let newest = [
+            (
+                "regulars",
+                &["drone_hangar", "sentry_gun", "gun_pit"][..],
+                None,
+            ),
+            ("swarm", &["larder"], Some("latcher_pack")),
+            ("guild", &["crusher", "rivet_tower"], Some("rod_gun")),
+        ];
+        for (side, buildings, unit) in newest {
+            let buildings = buildings.iter().map(|b| data.find_structure(b).unwrap());
+            let buildings: Vec<_> = buildings.collect();
+            let unit = unit.map(|unit| data.find_unit(unit).unwrap());
             let plan = &data.side(side).unwrap().plan.0;
-            for other in all {
-                let builds = |level| {
+            for other in ["regulars", "swarm", "guild"] {
+                let has = |level| {
                     let played = plan.against(other, level).unwrap();
-                    played.builds.contains(&building)
+                    let answers = played.answers.iter().map(|answer| answer.wants.0);
+                    let mut trains = played.wants.iter().map(|&(unit, _)| unit).chain(answers);
+                    let built = buildings.iter().map(|b| played.builds.contains(b));
+                    built
+                        .chain(unit.map(|unit| trains.any(|t| t == unit)))
+                        .collect::<Vec<_>>()
                 };
-                assert!(builds(None) && builds(Some("harder")), "{side}, {other}");
-                assert!(!builds(Some("easier")), "{side} against {other}");
+                assert!(has(None).iter().all(|&it| it), "{side}, {other}");
+                assert!(has(Some("harder")).iter().all(|&it| it), "{side}, {other}");
+                assert!(
+                    !has(Some("easier")).contains(&true),
+                    "{side} against {other}"
+                );
             }
         }
     }

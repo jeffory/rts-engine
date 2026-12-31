@@ -198,6 +198,8 @@ export interface UnitKind {
   sees_m: number;
   /** It goes after enemies this close by itself, or 0. */
   charges_cm: number;
+  /** It climbs on large machines and rides along. */
+  clings?: boolean;
   /**
    * How many of them it takes for each one who defends a trench before they
    * charge into it, in percent, or 0 if they never do. Whoever is under heavy

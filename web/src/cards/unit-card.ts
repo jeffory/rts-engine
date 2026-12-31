@@ -56,10 +56,10 @@ export function unitCard(
   const together = learnsTogether(known);
   const learns = known.unit_kinds[kind]?.learns ? lessonOf(known.levels) : "";
   const lesson = comes ? "" : together ? sharedLesson(together) : learns;
-  const notes = [...facts.notes, lesson].filter((note) => note);
-  if (notes.length > 0) {
-    text.append(make("div", "notes", ...notes.map((note) => make("p", "", note))));
-  }
+  const notes = facts.notes.map((note) => make("p", "", note));
+  // The same for many kinds, so it is left out first where there is little room.
+  if (lesson) notes.push(make("p", "lesson", lesson));
+  if (notes.length > 0) text.append(make("div", "notes", ...notes));
   if (!comes && subject.clicks) text.append(clicksOf(subject.clicks));
   return make("div", `card scale-card ${comes ? "coming" : "own"}`, scaleOf(facts), text);
 }
