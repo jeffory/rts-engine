@@ -69,6 +69,8 @@ interface Look extends Paint {
   tracks?: Tracks;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
+  /** Lies there like any creature, although it is drawn in one piece like a machine. */
+  isFlesh?: boolean;
 }
 
 const JOINTED = {
@@ -100,6 +102,8 @@ const SINKS_M = {
 const WRECKS = new Set<Body>(["vehicle", "walker"]);
 /** What is black once it is dead. */
 const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone"]);
+const isWreck = ({ body, isFlesh }: Look): boolean => WRECKS.has(body) && !isFlesh;
+const burns = ({ body, isFlesh }: Look): boolean => BURNS.has(body) && !isFlesh;
 /** What is this heavy or stands on so many feet falls where it is, and does not turn. */
 const FALLS_STRAIGHT = new Set<Body>([
   "breaker",
@@ -195,7 +199,7 @@ const LOOKS: Record<string, Look> = {
     brightness: 1.15,
   },
   // Nobody paints these either.
-  latcher_pack: blocks("latcher", 9, 0, 0.5),
+  latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
   rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
@@ -635,7 +639,7 @@ export class UnitView {
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
-        const oldest = this.#fallen.findIndex(({ look }) => !WRECKS.has(look.body));
+        const oldest = this.#fallen.findIndex(({ look }) => !isWreck(look));
         this.#fallen.splice(Math.max(0, oldest), 1);
       }
     }
@@ -1037,7 +1041,7 @@ export class UnitView {
       }
       body.age += seconds;
       const { age } = body;
-      if (WRECKS.has(look.body) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
+      if (isWreck(look) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!seen || waits) continue;
       if (body.figures) {
@@ -1074,7 +1078,7 @@ export class UnitView {
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
     const colour = shutDown
       ? this.#faded.copy(own).multiplyScalar(1 - (1 - FADED) * Math.min(1, age))
-      : BURNS.has(look.body)
+      : burns(look)
         ? BURNT
         : own;
     const { rest } = body;

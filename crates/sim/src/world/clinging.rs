@@ -166,6 +166,12 @@ mod tests {
                 "turn_deg_s": 70, "radius_cm": 200, "spacing_cm": 600, "health": 900,
                 "weapons": [["rifle", 1]]
             },
+            "scout": {
+                "members": 1, "movement": "tracks", "steers": true, "speed_cm_s": 500,
+                "accel_cm_s2": 300, "turn_deg_s": 70, "radius_cm": 200, "spacing_cm": 600,
+                "health": 3000, "armour": 24, "turret_deg_s": 180,
+                "weapons": [["rifle", 1]]
+            },
             "tank": {"#,
             1,
         )
@@ -173,6 +179,10 @@ mod tests {
 
     fn deck() -> World {
         World::new(GameData::from_json(&data()).unwrap(), Terrain::flat(128), 1)
+    }
+
+    fn health(w: &World, unit: UnitId) -> i32 {
+        of(w, unit).iter().map(|e| e.health).sum()
     }
 
     fn carried(w: &World) -> usize {
@@ -257,11 +267,25 @@ mod tests {
 
     #[test]
     fn it_cannot_shoot_those_on_its_own_back() {
-        let (mut w, tank, leeches) = boarded("tank");
-        until(&mut w, 2_000, |w| {
-            assert_eq!(alive(w, leeches), 4);
-            alive(w, tank) == 0
-        });
+        // A shell would hurt the tank as well, but the bullets of the other would not.
+        for kind in ["tank", "scout"] {
+            let (mut w, machine, leeches) = boarded(kind);
+            let before = health(&w, leeches);
+            until(&mut w, 2_000, |w| {
+                assert_eq!(health(w, leeches), before, "{kind}");
+                alive(w, machine) == 0
+            });
+        }
+    }
+
+    #[test]
+    fn nobody_fires_a_shell_at_those_on_the_back_of_a_friend() {
+        let (mut w, hulk, leeches) = boarded("hulk");
+        spawn(&mut w, 0, "tank", [6_400, 9_400]);
+        let before = health(&w, leeches);
+        run(&mut w, 400);
+        assert_eq!((carried(&w), alive(&w, hulk)), (4, 1));
+        assert_eq!(health(&w, leeches), before);
     }
 
     #[test]

@@ -82,8 +82,9 @@ test("a gun pit can be built once there is a motor pool, and shoots at tanks by 
       const all = window.rts?.state().entities.filter((e) => e.kind === "heavy_vehicle") ?? [];
       return all[0]?.health ?? 0;
     });
+  // The missile team comes into range later, and needs longer to set up.
   const before = await health();
-  for (let i = 0; i < 30 && (await health()) === before; i++) await step(page, 1);
+  for (let i = 0; i < 10 && (await health()) === before; i++) await step(page, 0.5);
   expect(await health()).toBeLessThan(before);
   expect(problems).toEqual([]);
 });

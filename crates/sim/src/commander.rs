@@ -230,6 +230,13 @@ impl<'a> Now<'a> {
         most > 0 && self.points().iter().filter(theirs).count() >= most
     }
 
+    /// Whether it wants such a unit only because of certain enemies.
+    fn is_an_answer(&self, unit: &Own) -> bool {
+        let mut answers = self.plan.answers.iter().map(|answer| answer.wants.0);
+        let usual = self.plan.wants.iter().any(|&(kind, _)| kind == unit.kind);
+        !usual && answers.any(|kind| kind == unit.kind)
+    }
+
     fn is_on_its_side(&self, at: Vec2) -> bool {
         (at - self.base).length() + metres(MIDDLE_M) <= (at - self.target.at).length()
     }
@@ -598,7 +605,8 @@ impl Commander {
     }
 
     /// Whoever shoots furthest goes into each building that has room for people, and
-    /// stays there.
+    /// stays there. Those whom it only trains as an answer to somebody are needed
+    /// elsewhere.
     fn man(&mut self, now: &mut Now) {
         let world = now.world;
         self.errands.retain(|&id, errand| {
@@ -613,7 +621,8 @@ impl Commander {
                 continue;
             }
             let free = now.own.iter().filter(|u| self.is_free(u));
-            let fit = free.filter(|u| world.can_enter(usize::from(u.id.0), s.id));
+            let fit =
+                free.filter(|u| world.can_enter(usize::from(u.id.0), s.id) && !now.is_an_answer(u));
             let best = fit.min_by_key(|u| (-u.range, (u.at - s.site.at).length(), u.id));
             if let Some(id) = best.map(|u| u.id) {
                 self.errands.insert(id, Errand::Man(s.id));
@@ -2621,6 +2630,15 @@ mod tests {
         assert_eq!(enters.count(), 1);
         let sent = sent(&told);
         assert!(sent.len() >= 3 && !sent.contains(&gunners), "{sent:?}");
+    }
+
+    #[test]
+    fn whoever_is_an_answer_to_somebody_does_not_go_in() {
+        let answer = r#", "answers": [{ "unit": "gunners", "share": 1, "to": ["tank"] }]"#;
+        let (mut w, gunners) = with_a_hut(answer);
+        obeyed(&mut w, &mut commander(ME), 60);
+        let inside = structure(&w, ME, "hut").unwrap().garrison;
+        assert!(inside.is_some() && inside != Some(gunners), "{inside:?}");
     }
 
     #[test]

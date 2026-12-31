@@ -12,7 +12,10 @@ const WITHIN = 0.75;
 /** They stand this high on it, in parts of its height. The rest is its turret. */
 export const DECK = 0.62;
 
-type Kind = Partial<Pick<UnitKind, "clings" | "steers" | "radius_cm">>;
+/** Whoever is at least this large can be climbed on, unless it is in the air. */
+const LARGE_CM = 130;
+
+type Kind = Partial<Pick<UnitKind, "clings" | "movement" | "radius_cm">>;
 
 /** The one in the frame on whose back somebody is. */
 export function mountOf(frame: Frame, kinds: readonly Kind[], who: number): number | undefined {
@@ -22,8 +25,10 @@ export function mountOf(frame: Frame, kinds: readonly Kind[], who: number): numb
   for (let i = 0; i < frame.count; i++) {
     const packed = frame.packed[i] ?? 0;
     const kind = kinds[ownKindIn(packed)];
-    if (!kind?.steers || ownerIn(packed) === ownerIn(mine)) continue;
-    const within = (WITHIN * (kind.radius_cm ?? 0)) / 100;
+    const { radius_cm = 0, movement } = kind ?? {};
+    const large = radius_cm >= LARGE_CM && movement !== "hover";
+    if (!large || ownerIn(packed) === ownerIn(mine)) continue;
+    const within = (WITHIN * radius_cm) / 100;
     if (Math.hypot((frame.x[i] ?? 0) - x, (frame.z[i] ?? 0) - z) <= within) return i;
   }
   return undefined;

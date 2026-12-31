@@ -3679,12 +3679,14 @@ Only the second row is more than chance: 20 matches were lost instead of won, an
 
 - *There are six places on a machine,* over the back first. Whoever holds on goes along with it, takes up no room, sets off no mines and is not pushed.
 - *They hit it as from behind,* whichever way it turns, because they are on top of it. That is why they are good against everything with a thick front.
-- *It cannot shoot at those on its own back.* Everybody else can, and so one squad beside a tank is enough.
-- *They get off when they are sent somewhere else, or when the machine is gone.* An attack-move is no reason to let go.
+- *It cannot shoot at those on its own back.* Whoever has rifles or a machine gun can, and so one squad beside a tank is enough. Nobody fires a shell there, as it would hurt the machine as well. So two tanks side by side do not help each other, and lose to two packs in three of four fights.
+- *They get off when they are sent somewhere else, or when the machine is gone.* An attack-move, an order to tear something down and guarding are no reasons to let go: with all three they fight on the way.
 - *They do not climb on people, or on what hovers.* The machine has to be at least 1.3 metres in radius.
 - *The pack goes for the machine that it was sent at.* At first, one of them met another machine on the way and all of them stayed with that.
 
 **A gun that stands by itself is a building with a weapon,** which nests already were. So there are no new rules for the three of them. The computer puts whatever shoots and trains nobody where its bunkers go, on the side towards the enemy, and not behind the main building.
+
+**Whoever the computer trains only as an answer to somebody does not go into its bunker.** The one who shoots furthest goes in there and stays, and that would have been the missile team instead of a machine gun.
 
 **On "Easier" the computer has none of it,** except for the missile team, since its engineers have lost their launchers there too. It answers a breaker or a walker with it, as it did with engineers before. A test holds that against each opponent. It found that the swarm has an easier level of its own against the guild, on which it would have trained latchers.
 
