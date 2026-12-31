@@ -37,6 +37,11 @@ interface Gaps {
    * four. With far more, something else ran beside it, and every frame takes longer.
    */
   cores: number;
+  /**
+   * The slowest that the busy cores were in any quarter of a second, in MHz. A laptop
+   * that is too hot goes down to a few hundred, and everything takes several times as long.
+   */
+  clock: number;
 }
 
 /** When a frame began, and when everything that runs in it was done. */
@@ -85,7 +90,7 @@ test.beforeEach(async ({ page }) => {
  * the page comes before it, so one frame with more work than the last looks late.
  */
 async function frameGaps(page: Page, ms: number): Promise<Gaps> {
-  const mostCores = watchCores();
+  const watched = watchCores();
   const gaps = await page.evaluate(
     async ([ms, lateMs, refreshMs]) => {
       const end = performance.now() + ms;
@@ -109,23 +114,31 @@ async function frameGaps(page: Page, ms: number): Promise<Gaps> {
     },
     [ms, LATE_MS, REFRESH_MS] as const,
   );
-  return { ...gaps, cores: mostCores() };
+  return { ...gaps, ...watched() };
 }
 
-/** Counts busy cores until it is asked for the most in any quarter of a second. */
-function watchCores(): () => number {
+/** Looks at all cores four times a second, until it is asked for the most that were busy, and how slow they were. */
+function watchCores(): () => Pick<Gaps, "cores" | "clock"> {
   const spent = () =>
-    cpus().reduce((sum, { times: { user, nice, sys, irq } }) => sum + user + nice + sys + irq, 0);
-  let [before, then, most] = [spent(), performance.now(), 0];
+    cpus().map(({ speed, times: { user, nice, sys, irq } }) => ({
+      speed,
+      time: user + nice + sys + irq,
+    }));
+  let [before, then, cores, clock] = [spent(), performance.now(), 0, Number.POSITIVE_INFINITY];
   const look = () => {
     const [now, at] = [spent(), performance.now()];
-    most = Math.max(most, (now - before) / (at - then));
+    const parts = now.map(({ time }, i) => (time - (before[i]?.time ?? time)) / (at - then));
+    const busy = parts.reduce((sum, part) => sum + part, 0);
+    cores = Math.max(cores, busy);
+    // What a core does that is hardly used does not matter, so each counts by its work.
+    const speeds = parts.reduce((sum, part, i) => sum + part * (now[i]?.speed ?? 0), 0);
+    if (busy > 0.5) clock = Math.min(clock, speeds / busy);
     [before, then] = [now, at];
   };
   const timer = setInterval(look, 250);
   return () => {
     clearInterval(timer);
-    return Math.round(most);
+    return { cores: Math.round(cores), clock: Number.isFinite(clock) ? Math.round(clock) : 0 };
   };
 }
 

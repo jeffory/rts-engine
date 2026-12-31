@@ -1726,6 +1726,8 @@ Size and time matter little. The place decides: 6 metres in front of the bunker 
 
 **One picture of the map from above says where smoke is** (`field.ts`). The graphics card paints it anew in every frame: how far each point is inside the edge, how much is left in the air, and who shows through. The ground takes the line from it, and the bank its shape. So twenty clouds that spread at once cost the page twenty rows of numbers. The bank is one rectangle around all smoke on the screen, and each point of it looks for the smoke along its own line. Many soft discs, as for dust, would have been simpler. But they have no edge, and they cost most where they lie on top of each other, which is when smoke fills the screen.
 
+**The bank is worked out with half as many points each way, and then laid over the screen** (`march.ts` and `bank.ts`). Following the look through smoke is by far the most work in such a picture, and lumps of smoke are never as small as one point. What has to be sharp still is: the line at the edge is drawn on the screen itself, and so is whoever stands in front of the smoke. Each point of the screen takes the mean of the coarse ones around it, which also takes away the grain that was in thin smoke before. See "Forty squads that throw at once" for what it saves.
+
 **Smoke lies on smoothed ground.** On the real ground it would sink into every trench and jump over every wall. The smoothing is done again piece by piece after a change, never all at once.
 
 **Its shaders are compiled while the page loads.** The bank and its shadow are drawn from the first frame on, without any size.
@@ -1771,6 +1773,10 @@ In six runs each without a disturbance, by turns, the median frame went from 6.8
 - *The height of the ground at a point, nearly 1 ms.* It is asked for thousands of times in a frame. If the four cells around a corner are nearly level, no wall can be between them, and that is so nearly everywhere. All battles gain from this.
 - *Shadows of stones, 0.3 ms.* Three.js looked for a program again for each piece of the map, because ground and stones shared one material for shadows.
 - *Where the picture is on the page, up to 1.5 ms.* To ask the page makes it lay itself out at once. The answer only changes with the window.
+
+*On some days it still had late frames, and then it was the graphics card.* The page worked for 7 ms on the slowest frames, and then waited 40 to 70 for the card. This card is inside the processor and shares its power. When the computer is warm it runs at 1,000 to 1,200 MHz instead of 1,800 and more, just when it has the most to do. A picture full of smoke took it 18 ms then, of 16.7, and 8.6 since the bank is worked out with a quarter of the points. Without smoke the same picture takes 5.3.
+
+*After hours of other work the processor slows down as well.* In the test with falling drones whole runs were slow, and in others of the same version nothing was. Nothing else was running then. At 90 to 100 degrees the cores of this laptop fell from 4,500 to 600 MHz for seconds, also the one that the page was on. So the timing tests also say how slow the busy cores were at worst. If that is below 1,500, let the computer cool down and repeat them.
 
 A test that allows more was not wanted, as it would have hidden all of this. To spread the throws over several frames was not needed: many throws are cheap, only the first one was not.
 
