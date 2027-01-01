@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { loadShapes } from "../testing.ts";
-import { depthOf, type Kit, withKit, withPlanks, wornBy } from "./kit.ts";
-import { giveJoints } from "./rig.ts";
+import { depthOf, type Kit, LOADED, withKit, withPlanks, withRocket, wornBy } from "./kit.ts";
+import { giveJoints, WEAPON } from "./rig.ts";
 
 const SQUAD = Array.from({ length: 8 }, (_, id) => id);
 const all = (kit: Kit) => SQUAD.map((id) => wornBy(id, kit));
@@ -37,9 +37,9 @@ describe("the kit of the riflemen", () => {
         worn |= kit.getX(i);
       }
     }
-    // Everything that somebody is meant to wear is there.
+    // Everything that somebody is meant to wear is there. The rocket is part of the launcher.
     const wanted = [...all("squad"), ...all("rockets"), ...all("launcher")];
-    expect(wanted.reduce((sum, wears) => sum | wears, 0)).toBe(worn);
+    expect(wanted.reduce((sum, wears) => sum | wears, 0)).toBe(worn | LOADED);
   });
 
   test("reaches as far back as it says", async () => {
@@ -56,6 +56,29 @@ describe("the kit of the riflemen", () => {
     };
     for (const wears of [...all("squad"), ...all("rockets"), ...all("launcher")]) {
       expect(reach(wears) - reach(0), `set ${wears}`).toBeLessThan(depthOf(wears) + 0.06);
+    }
+  });
+});
+
+describe("the rocket in the launcher", () => {
+  test("is a piece of its own, and all that sticks out of the tube", async () => {
+    const geometry = await shape("launcher");
+    const { count } = geometry.getAttribute("position");
+    const dressed = withRocket(geometry);
+    const [at, kit, bones] = [
+      dressed.getAttribute("position"),
+      dressed.getAttribute("kit"),
+      dressed.getAttribute("boneIds"),
+    ];
+    const rocket = Array.from({ length: count }, (_, i) => i).filter((i) => kit.getX(i) === LOADED);
+    expect(rocket.length).toBeGreaterThan(50);
+    for (const i of rocket) expect(bones.getX(i)).toBe(WEAPON);
+    const ahead = Array.from({ length: count }, (_, i) => i).filter((i) => at.getZ(i) < -2.1);
+    for (const i of ahead) expect(kit.getX(i)).toBe(LOADED);
+    // A triangle is there or not, but never half of it.
+    const faces = Array.from(dressed.getIndex()?.array ?? []);
+    for (let t = 0; t < faces.length; t += 3) {
+      expect(new Set(faces.slice(t, t + 3).map((i) => kit.getX(i))).size).toBe(1);
     }
   });
 });

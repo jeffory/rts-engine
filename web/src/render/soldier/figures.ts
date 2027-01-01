@@ -5,7 +5,7 @@ import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { place, underfoot, WALL_M } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
-import { depthOf, type Kit, withKit, withPlanks, wornBy } from "./kit.ts";
+import { depthOf, type Kit, withKit, withPlanks, withRocket, wornBy } from "./kit.ts";
 import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
 import { bend, type Pose } from "./pose.ts";
 import { bonesIn, giveJoints, RIGHT_ARM, type Rig, WEAPON } from "./rig.ts";
@@ -15,7 +15,7 @@ import { Soldier } from "./soldier.ts";
 const KITTED: Partial<Record<string, typeof withKit>> = {
   rifleman: withKit,
   minigunner: withKit,
-  launcher: withKit,
+  launcher: withRocket,
   engineer: withPlanks,
 };
 /** Those who lie down follow the slope, measured this far out. */

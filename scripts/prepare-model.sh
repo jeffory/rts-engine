@@ -2,7 +2,7 @@
 # Turns a generated GLB into a game model in web/src/models.
 # Usage: prepare-model.sh <in.glb> <name> --height METRES --triangles N [--turn DEGREES]
 #        [--broad TIMES]
-#        [--item <in.glb>,METRES,TRIANGLES,DEGREES]...
+#        [--item <in.glb>,METRES,TRIANGLES,DEGREES[,TIMES]]...
 set -euo pipefail
 source=$(realpath "$1")
 name=$2

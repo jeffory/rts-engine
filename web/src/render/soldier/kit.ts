@@ -15,6 +15,8 @@ const OVER_HELMET_M = 2.05;
 /** Each is one bit, so that one number says what somebody wears. */
 const [PACK, MAT, RADIO, LARGE, GOGGLES, POUCHES, SATCHEL] = [1, 2, 4, 8, 16, 32, 64] as const;
 const ROCKETS = 128;
+/** The rocket in the launcher, which is not there while that is empty. */
+export const LOADED = 256;
 /** The planks of an engineer, from left to right. */
 const [LEFT, MIDDLE, RIGHT] = [1, 2, 4] as const;
 /** By turns. Whoever stand beside each other have numbers that follow on each other. */
@@ -30,7 +32,11 @@ const SETS = {
     LARGE | MAT,
   ],
   /** For whoever has the launcher, and for those who carry its rockets. */
-  launcher: [PACK | POUCHES | GOGGLES, PACK | MAT | POUCHES, PACK | POUCHES],
+  launcher: [
+    LOADED | PACK | POUCHES | GOGGLES,
+    LOADED | PACK | MAT | POUCHES,
+    LOADED | PACK | POUCHES,
+  ],
   rockets: [ROCKETS | POUCHES, ROCKETS | MAT | POUCHES, ROCKETS | POUCHES | GOGGLES],
   planks: [LEFT | MIDDLE | RIGHT, LEFT | RIGHT, MIDDLE | RIGHT, LEFT | MIDDLE],
 } as const;
@@ -175,6 +181,9 @@ class Pieces {
   }
 }
 
+/** What the rocket in the launcher is made of is nowhere further back than this. */
+const ROCKET_Z = -2.05;
+
 /** In metres, on somebody who stands over the origin and faces -z. */
 function pieces(): THREE.BufferGeometry {
   const all = new Pieces();
@@ -243,23 +252,38 @@ function pieces(): THREE.BufferGeometry {
   return all.geometry();
 }
 
-/** Marks the planks in the model of an engineer, which are what reaches over the helmet. */
-export function withPlanks(model: THREE.BufferGeometry): THREE.BufferGeometry {
+/** The loose piece that each point of a model belongs to, as the box around that. */
+function boxesIn(model: THREE.BufferGeometry): THREE.Box3[] {
   const at = model.getAttribute("position");
   const pieces = piecesOf(at, Array.from(model.getIndex()?.array ?? []));
   const boxes = new Map<number, THREE.Box3>();
   const point = new THREE.Vector3();
-  pieces.forEach((piece, i) => {
+  return pieces.map((piece, i) => {
     const box = boxes.get(piece) ?? new THREE.Box3();
     boxes.set(piece, box.expandByPoint(point.fromBufferAttribute(at, i)));
+    return box;
   });
-  const kit = pieces.map((piece) => {
-    const box = boxes.get(piece);
-    if (!box || box.max.y < OVER_HELMET_M) return 0;
-    const { x } = box.getCenter(point);
+}
+
+/** Marks the planks in the model of an engineer, which are what reaches over the helmet. */
+export function withPlanks(model: THREE.BufferGeometry): THREE.BufferGeometry {
+  const kit = boxesIn(model).map((box) => {
+    if (box.max.y < OVER_HELMET_M) return 0;
+    const x = (box.min.x + box.max.x) / 2;
     return Math.abs(x) < 0.06 ? MIDDLE : x < 0 ? LEFT : RIGHT;
   });
   return model.setAttribute("kit", new THREE.Float32BufferAttribute(kit, 1));
+}
+
+/** The same as `withKit` for whoever has the launcher, with the rocket as a piece that can be gone. */
+export function withRocket(model: THREE.BufferGeometry): THREE.BufferGeometry {
+  const rocket = boxesIn(model).map(({ max }) => max.z < ROCKET_Z);
+  const all = withKit(model);
+  const kit = all.getAttribute("kit");
+  rocket.forEach((is, i) => {
+    if (is) kit.setX(i, LOADED);
+  });
+  return all;
 }
 
 /** The same model with everything that one of them may wear. Call it once it has its joints. */

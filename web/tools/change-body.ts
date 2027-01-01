@@ -11,7 +11,7 @@ import sharp from "sharp";
 import { io } from "./model-parts.ts";
 
 /** The body is behind the first, and the weapon between the two. */
-const [WEAPON_Z, TOOL_Z] = [-0.9, -2.3];
+const [WEAPON_Z, TOOL_Z] = [-0.9, -2.48];
 const SEMANTICS = ["POSITION", "NORMAL", "TEXCOORD_0"] as const;
 
 const [body, weapon, target] = process.argv.slice(2);
@@ -59,15 +59,20 @@ SEMANTICS.forEach((name, k) => {
 const index = [...parts[0].index, ...parts[1].index.map((i) => i + parts[0].count)];
 who.primitive.getIndices()?.setArray(Uint16Array.from(index));
 
-const { width = 0, height = 0 } = await sharp(who.picture).metadata();
-const corner = { left: (width * 2) / 3, top: 0 };
+/** Where the weapon is in a picture, however large that is. */
+async function cornerOf(picture: Uint8Array) {
+  const { width = 0, height = 0 } = await sharp(picture).metadata();
+  return { left: (width * 2) / 3, top: 0, width: width / 3, height: height / 2 };
+}
+const corner = await cornerOf(who.picture);
 const input = await sharp(what.picture)
-  .extract({ ...corner, width: width / 3, height: height / 2 })
+  .extract(await cornerOf(what.picture))
+  .resize(corner.width, corner.height)
   .toBuffer();
 who.texture
   .setImage(
     await sharp(who.picture)
-      .composite([{ input, ...corner }])
+      .composite([{ input, left: corner.left, top: corner.top }])
       .jpeg({ quality: 95 })
       .toBuffer(),
   )
