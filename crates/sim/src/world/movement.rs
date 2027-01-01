@@ -130,7 +130,7 @@ impl World {
                     hurry_limit,
                 };
                 let e = &mut next[index];
-                if e.berth.is_some() {
+                if e.berth.is_some() || e.is_carried() {
                     continue;
                 }
                 if e.climbing > 0 {
@@ -196,7 +196,10 @@ impl World {
             // Start with someone else each tick, so that everyone gets a turn.
             let i = (i + self.tick as usize) % count;
             let e = &self.entities[i];
-            let Some(goal) = e.heads_for().filter(|_| e.berth.is_none()) else {
+            let Some(goal) = e
+                .heads_for()
+                .filter(|_| e.berth.is_none() && !e.is_carried())
+            else {
                 continue;
             };
             let unit = &self.units[usize::from(e.unit.0)];
@@ -305,7 +308,7 @@ impl World {
     fn crowd(&self) -> Crowd {
         let mut crowd = Crowd::new(self.terrain.size() as i32);
         for (tag, e) in self.entities.iter().enumerate() {
-            if e.berth.is_some() {
+            if e.berth.is_some() || e.is_carried() {
                 continue;
             }
             crowd.add(Circle {
@@ -483,11 +486,14 @@ impl World {
         lean
     }
 
-    /// Whether one of two drives over a trench that the other stands in, or
+    /// Whether one of two flies, drives over a trench that the other stands in, or
     /// steps over a companion that would block it. Then neither is in the
     /// other's way.
     fn passes_over(&self, a: usize, b: usize) -> bool {
         let grid = |i: usize| self.grid(&self.units[usize::from(self.entities[i].unit.0)]);
+        if grid(a).is_above_all() || grid(b).is_above_all() {
+            return grid(a).is_above_all() != grid(b).is_above_all();
+        }
         let below =
             |i: usize| !grid(i).has_clearance() && self.is_dug(cell_at(self.entities[i].pos));
         let steps_over = |me: usize, it: usize| {
@@ -505,7 +511,7 @@ impl World {
         let mut pushes = alloc::vec![Vec2::ZERO; self.entities.len()];
         for (i, push) in pushes.iter_mut().enumerate() {
             let me = &self.entities[i];
-            if me.berth.is_some() {
+            if me.berth.is_some() || me.is_carried() {
                 continue;
             }
             let radius = self.radius_of(i);
@@ -606,7 +612,8 @@ impl World {
             }
             let out_of_reach = self.is_out_of_reach(i);
             let e = &mut self.entities[i];
-            let waits = e.berth.is_some() || e.lets_others_past() || e.is_dodging();
+            let waits =
+                e.berth.is_some() || e.is_carried() || e.lets_others_past() || e.is_dodging();
             let Some(goal) = e.goal.filter(|_| !waits) else {
                 continue;
             };

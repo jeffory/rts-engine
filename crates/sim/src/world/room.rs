@@ -169,6 +169,7 @@ impl World {
             to,
             hit,
             weak: weak.filter(|_| hit),
+            high: false,
         });
         if hit {
             harm.wounds

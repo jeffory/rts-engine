@@ -226,9 +226,13 @@ impl Body {
     /// stands in the open, half as far away as each weapon reaches.
     fn ticks<'a>(&self, mut weapons: impl Iterator<Item = &'a Weapon> + Clone) -> Option<i64> {
         let rate: i64 = weapons.clone().map(|w| self.rate(w)).sum();
-        let setup = weapons.next().map_or(0, |w| i64::from(w.setup));
         let health = i64::from(self.health) * self.members as i64;
-        (rate > 0).then(|| setup + health * 1_000_000 / rate)
+        // Those who die of their blow have only that one.
+        let once = weapons.clone().filter(|w| w.spends_itself.0);
+        let at_once: i64 = once.map(|w| self.health_per_hit(w)).sum();
+        let is_enough = weapons.clone().any(|w| !w.spends_itself.0) || at_once >= health * 100;
+        let setup = weapons.next().map_or(0, |w| i64::from(w.setup));
+        (rate > 0 && is_enough).then(|| setup + health * 1_000_000 / rate)
     }
 
     /// The health that one weapon takes from it in a million ticks.
@@ -316,6 +320,19 @@ mod tests {
         let alone = GameData::from_json(&alone).unwrap();
         assert_eq!(told(&alone, "sappers", "squad"), (Well, None));
         assert_eq!(told(&alone, "squad", "squad"), (Little, None));
+    }
+
+    #[test]
+    fn whoever_dies_of_their_blow_has_to_do_it_with_that_one() {
+        let with = |damage: &str| {
+            let data = crate::testing::battle::with_bursters();
+            let data = data.replacen(r#""damage": 250,"#, damage, 1);
+            GameData::from_json(&data).unwrap()
+        };
+        let strong = with(r#""damage": 250,"#);
+        assert_eq!(told(&strong, "bursters", "squad"), (Well, None));
+        let weak = with(r#""damage": 20,"#);
+        assert_eq!(told(&weak, "bursters", "squad"), (Little, None));
     }
 
     #[test]
@@ -561,12 +578,16 @@ mod tests {
     fn who_is_good_at_whom_with_the_shipped_data() {
         let list = list(&GameData::from_json(SHIPPED).unwrap());
         let known = "\
-engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
+engineer_squad, machine_gun_squad, missile_team, mortar_squad, rifle_squad:
+  burster: Well, 4
+  excavator: Well, 32
   carver_pack: Well, 39
   walker: Well, 60
   hand_squad: Well, 100
+  lifter: Well, 107
   driller_team: Well, 158
   roadheader: Well, 168
+  flock: Well, 183
   charge_thrower: Little, 202
   hauler: Little, 237
   gun_drone: Well, 248
@@ -574,395 +595,953 @@ engineer_squad, machine_gun_squad, mortar_squad, rifle_squad:
   rifle_squad: Well, 275
   mortar_squad: Well, 292
   machine_gun_squad: Well, 352
-  engineer_squad: Little, 532
+  latcher_pack: Well, 430
+  scrap_thrower: Little, 476
+  engineer_squad: Little, 550
   breaker: Little, 610
   rigger_team: Little, 656
+  flak_car: Little, 731
+  missile_team: Little, 754
   light_vehicle: Little, 801
+  gunship: Little, 873
+  quillback: Well, 1013
   slinger: Well, 1322
+  rod_gun: Little, 1829
   brood_carrier: Nothing
   delver: Nothing
 rigger_team:
+  burster: Well, 8
   carver_pack: Well, 38
+  excavator: Well, 55
   hand_squad: Well, 100
   walker: Well, 110
   roadheader: Well, 148
   driller_team: Well, 157
+  flock: Well, 183
+  lifter: Little, 204
   hauler: Little, 236
   gun_drone: Well, 246
   rifle_squad: Well, 273
   charge_thrower: Little, 379
   machine_gun_squad: Well, 410
+  latcher_pack: Well, 428
   breaker: Well, 434
   heavy_vehicle: Well, 436
   mortar_squad: Well, 473
-  engineer_squad: Well, 477
+  engineer_squad: Little, 548
   rigger_team: Little, 653
+  missile_team: Little, 712
+  flak_car: Little, 728
   light_vehicle: Little, 797
+  gunship: Little, 869
   slinger: Well, 940
+  quillback: Well, 1010
+  scrap_thrower: Little, 1089
+  rod_gun: Little, 1377
   brood_carrier: Nothing
   delver: Nothing
 hand_squad:
-  carver_pack: Well, 39
-  walker: Well, 82
-  hand_squad: Well, 100
-  roadheader: Well, 126
-  driller_team: Well, 158
-  charge_thrower: Well, 171
-  hauler: Little, 237
-  breaker: Well, 243
-  heavy_vehicle: Well, 311
-  mortar_squad: Well, 326
-  machine_gun_squad: Well, 347
-  slinger: Well, 470
-  engineer_squad: Well, 621
-  light_vehicle: Little, 798
-  rifle_squad: Little, Better(Back), 915
-  rigger_team: Little, 1047
-  gun_drone: Little, Better(Back), 1115
+  burster: Little, Better(Back), 7
+  excavator: Well, 33
+  carver_pack: Well, 46
+  walker: Well, 95
+  lifter: Well, 100
+  hand_squad: Well, 116
+  roadheader: Well, 147
+  driller_team: Well, 184
+  charge_thrower: Well, 200
+  hauler: Little, 276
+  breaker: Well, 283
+  heavy_vehicle: Well, 363
+  mortar_squad: Well, 380
+  machine_gun_squad: Well, 405
+  latcher_pack: Well, 500
+  slinger: Well, 549
+  scrap_thrower: Little, 735
+  rod_gun: Little, 767
+  missile_team: Little, 823
+  flak_car: Little, 850
+  light_vehicle: Little, 931
+  gunship: Little, 1015
+  rifle_squad: Little, Better(Back), 1067
+  quillback: Little, 1179
+  rigger_team: Little, 1222
+  gun_drone: Little, Better(Back), 1301
+  flock: Little, Better(Back), 1714
+  engineer_squad: Little, Better(Back), 2136
   brood_carrier: Nothing
   delver: Nothing
-carver_pack:
-  carver_pack: Well, 21
-  walker: Well, 38
+burster:
+  burster: Well, 4
+  carver_pack: Well, 39
+  excavator: Well, 48
   hand_squad: Well, 100
-  hauler: Well, 130
-  gun_drone: Well, 135
-  roadheader: Well, 136
-  rifle_squad: Well, 150
-  driller_team: Well, 157
-  heavy_vehicle: Well, 194
-  machine_gun_squad: Well, 200
-  engineer_squad: Little, 332
-  rigger_team: Little, 360
-  light_vehicle: Little, 439
-  breaker: Little, 609
-  mortar_squad: Little, 661
-  slinger: Well, 1318
+  walker: Well, 103
+  roadheader: Well, 153
+  driller_team: Well, 159
+  lifter: Well, 172
+  flock: Well, 185
+  hauler: Little, 238
+  gun_drone: Well, 249
+  rifle_squad: Well, 276
+  machine_gun_squad: Well, 364
+  latcher_pack: Well, 432
+  breaker: Well, 438
+  heavy_vehicle: Well, 487
+  engineer_squad: Little, 553
+  rigger_team: Little, 659
+  missile_team: Little, 676
+  flak_car: Little, 734
+  light_vehicle: Little, 804
+  gunship: Little, 876
+  scrap_thrower: Little, 880
+  slinger: Well, 949
+  quillback: Well, 1018
+  mortar_squad: Little, 1206
+  rod_gun: Little, 1339
   brood_carrier: Nothing
   charge_thrower: Little
   delver: Nothing
+carver_pack:
+  burster: Well, 3
+  carver_pack: Well, 24
+  excavator: Well, 35
+  walker: Well, 44
+  lifter: Well, 100
+  hand_squad: Well, 114
+  flock: Well, 115
+  hauler: Well, 149
+  gun_drone: Well, 155
+  roadheader: Well, 156
+  rifle_squad: Well, 172
+  driller_team: Well, 181
+  heavy_vehicle: Well, 222
+  machine_gun_squad: Well, 230
+  scrap_thrower: Little, 232
+  latcher_pack: Well, 270
+  engineer_squad: Little, 346
+  rigger_team: Little, 413
+  flak_car: Little, 459
+  light_vehicle: Little, 504
+  missile_team: Little, 568
+  quillback: Well, 637
+  breaker: Little, 699
+  mortar_squad: Little, 759
+  gunship: Little, 998
+  slinger: Little, 1513
+  rod_gun: Little, 2066
+  brood_carrier: Nothing
+  charge_thrower: Little
+  delver: Nothing
+flock:
+  flak_car: Well, 100
+  scrap_thrower: Well, 113
+  gun_drone: Well, 152
+  quillback: Well, 223
+  rifle_squad: Little, 313
+  hauler: Little, 325
+  machine_gun_squad: Little, 410
+  hand_squad: Little, 572
+  engineer_squad: Little, 628
+  rigger_team: Little, 900
+  excavator: Little, 958
+  walker: Little, 958
+  light_vehicle: Little, 1097
+  slinger: Little, 1192
+  missile_team: Little, 1296
+  mortar_squad: Little, 1320
+  breaker: Nothing
+  brood_carrier: Nothing
+  burster: Nothing
+  carver_pack: Nothing
+  charge_thrower: Nothing
+  delver: Nothing
+  driller_team: Nothing
+  flock: Nothing
+  gunship: Nothing
+  heavy_vehicle: Nothing
+  latcher_pack: Nothing
+  lifter: Nothing
+  roadheader: Nothing
+  rod_gun: Nothing
 gun_drone:
   hand_squad: Well, 100
   hauler: Little, 237
   gun_drone: Well, 245
   rifle_squad: Well, 274
   machine_gun_squad: Well, 457
-  engineer_squad: Little, 528
+  engineer_squad: Little, 548
+  excavator: Little, 557
   walker: Little, 557
   rigger_team: Little, 654
+  flak_car: Little, 728
   light_vehicle: Little, 797
+  missile_team: Little, 840
+  gunship: Little, 868
+  quillback: Well, 1008
   heavy_vehicle: Little, 1134
   slinger: Well, 1317
   mortar_squad: Little, 1325
+  scrap_thrower: Little, 1374
   roadheader: Little, 1605
+  rod_gun: Little, 1928
   breaker: Nothing
   brood_carrier: Nothing
+  burster: Nothing
   carver_pack: Nothing
   charge_thrower: Nothing
   delver: Nothing
   driller_team: Nothing
+  flock: Nothing
+  latcher_pack: Nothing
+  lifter: Nothing
+latcher_pack:
+  burster: Well, 8
+  carver_pack: Well, 30
+  excavator: Well, 56
+  walker: Well, 84
+  hand_squad: Well, 100
+  flock: Well, 147
+  driller_team: Well, 158
+  roadheader: Well, 173
+  hauler: Well, 191
+  gun_drone: Well, 200
+  lifter: Little, 217
+  rifle_squad: Well, 221
+  heavy_vehicle: Well, 323
+  latcher_pack: Well, 347
+  machine_gun_squad: Well, 363
+  engineer_squad: Little, 445
+  rigger_team: Little, 530
+  flak_car: Little, 591
+  breaker: Little, 617
+  light_vehicle: Little, 647
+  scrap_thrower: Little, 678
+  missile_team: Little, 719
+  quillback: Well, 819
+  gunship: Little, 882
+  mortar_squad: Little, 1065
+  slinger: Well, 1336
+  rod_gun: Little, 1913
+  brood_carrier: Nothing
+  charge_thrower: Little
+  delver: Nothing
+quillback:
+  burster: Well, 11
+  carver_pack: Well, 40
+  excavator: Well, 91
+  hand_squad: Well, 100
+  roadheader: Well, 151
+  driller_team: Well, 157
+  walker: Well, 160
+  flock: Well, 182
+  hauler: Little, 237
+  gun_drone: Well, 245
+  rifle_squad: Well, 274
+  lifter: Little, 314
+  breaker: Well, 405
+  latcher_pack: Well, 428
+  machine_gun_squad: Well, 457
+  engineer_squad: Little, 548
+  charge_thrower: Little, 611
+  rigger_team: Little, 654
+  mortar_squad: Little, 705
+  flak_car: Little, 728
+  missile_team: Little, 734
+  light_vehicle: Little, 797
+  gunship: Little, 868
+  heavy_vehicle: Little, 871
+  slinger: Well, 877
+  quillback: Well, 1008
+  rod_gun: Little, 1342
+  scrap_thrower: Little, 1728
+  brood_carrier: Nothing
+  delver: Nothing
 brood_carrier:
+  burster: Well, 8
   carver_pack: Well, 39
+  excavator: Well, 84
   hand_squad: Well, 100
   roadheader: Well, 145
   driller_team: Well, 158
+  flock: Well, 184
   walker: Well, 200
   hauler: Little, 239
   breaker: Well, 245
   gun_drone: Well, 250
   rifle_squad: Well, 278
-  engineer_squad: Well, 395
+  lifter: Little, 354
   machine_gun_squad: Well, 421
+  latcher_pack: Well, 434
   slinger: Well, 476
+  engineer_squad: Little, 556
+  rod_gun: Little, 576
+  missile_team: Little, 589
   mortar_squad: Little, 658
   rigger_team: Little, 663
   charge_thrower: Little, 686
+  flak_car: Little, 739
   light_vehicle: Little, 808
+  gunship: Little, 882
   heavy_vehicle: Little, 884
+  quillback: Little, 1023
+  scrap_thrower: Little, 2673
   brood_carrier: Nothing
   delver: Nothing
 delver:
+  burster: Well, 12
   carver_pack: Well, 40
+  excavator: Well, 85
   hand_squad: Well, 100
   roadheader: Well, 145
   driller_team: Well, 160
   walker: Well, 200
   hauler: Little, 240
   breaker: Well, 247
+  lifter: Little, 357
+  latcher_pack: Well, 437
   gun_drone: Well, 455
   machine_gun_squad: Well, 460
   rifle_squad: Well, 465
   slinger: Well, 480
-  engineer_squad: Well, 505
+  flock: Little, 500
+  rod_gun: Little, 662
   rigger_team: Little, 667
   charge_thrower: Little, 707
+  missile_team: Well, 710
+  flak_car: Well, 742
   mortar_squad: Well, 790
   light_vehicle: Well, 815
+  gunship: Well, 887
   heavy_vehicle: Well, 890
+  engineer_squad: Little, 932
+  quillback: Little, 1030
+  scrap_thrower: Little, 2690
   brood_carrier: Nothing
   delver: Nothing
+flak_car:
+  burster: Little, Better(Back), 25
+  carver_pack: Well, 40
+  excavator: Well, 88
+  hand_squad: Well, 100
+  roadheader: Well, 142
+  driller_team: Well, 157
+  walker: Little, 228
+  hauler: Little, 237
+  breaker: Well, 242
+  lifter: Little, 348
+  latcher_pack: Well, 428
+  slinger: Well, 468
+  machine_gun_squad: Well, 485
+  charge_thrower: Little, 714
+  flak_car: Well, 728
+  rod_gun: Little, 757
+  light_vehicle: Well, 797
+  missile_team: Well, 822
+  gunship: Well, 868
+  heavy_vehicle: Well, 871
+  mortar_squad: Well, 914
+  rifle_squad: Little, Better(Back), 914
+  quillback: Little, 1008
+  rigger_team: Little, 1045
+  gun_drone: Little, Better(Back), 1114
+  flock: Little, Better(Back), 1468
+  engineer_squad: Little, Better(Back), 1831
+  scrap_thrower: Little, 2637
+  brood_carrier: Nothing
+  delver: Nothing
+gunship:
+  flak_car: Well, 100
+  quillback: Well, 222
+  scrap_thrower: Well, 301
+  hauler: Little, 325
+  machine_gun_squad: Little, 447
+  slinger: Little, 461
+  hand_squad: Little, 572
+  gun_drone: Little, 766
+  light_vehicle: Little, 1097
+  rifle_squad: Little, 1415
+  rigger_team: Little, 1799
+  engineer_squad: Little, 2831
+  excavator: Little, 2875
+  walker: Little, 2875
+  missile_team: Little, 5693
+  mortar_squad: Little, 5711
+  breaker: Nothing
+  brood_carrier: Nothing
+  burster: Nothing
+  carver_pack: Nothing
+  charge_thrower: Nothing
+  delver: Nothing
+  driller_team: Nothing
+  flock: Nothing
+  gunship: Nothing
+  heavy_vehicle: Nothing
+  latcher_pack: Nothing
+  lifter: Nothing
+  roadheader: Nothing
+  rod_gun: Nothing
 light_vehicle:
+  burster: Little, Better(Back), 24
   carver_pack: Well, 37
+  excavator: Well, 89
   hand_squad: Well, 100
   roadheader: Well, 143
   driller_team: Well, 159
   walker: Little, 229
   hauler: Little, 237
   breaker: Well, 245
+  lifter: Little, 354
+  latcher_pack: Well, 432
   slinger: Well, 472
   machine_gun_squad: Well, 481
-  engineer_squad: Well, 627
   charge_thrower: Little, 710
+  rod_gun: Little, 716
+  flak_car: Well, 735
   light_vehicle: Well, 805
+  missile_team: Well, 818
+  gunship: Well, 878
   heavy_vehicle: Well, 878
   mortar_squad: Well, 908
   rifle_squad: Little, Better(Back), 921
+  quillback: Little, 1018
   rigger_team: Little, 1056
   gun_drone: Little, Better(Back), 1124
+  flock: Little, Better(Back), 1481
+  engineer_squad: Little, Better(Back), 1845
+  scrap_thrower: Little, 2659
+  brood_carrier: Nothing
+  delver: Nothing
+rod_gun:
+  burster: Little, Better(Flank), 36
+  carver_pack: Well, 38
+  excavator: Well, 89
+  hand_squad: Well, 100
+  roadheader: Well, 142
+  driller_team: Well, 157
+  hauler: Little, 236
+  breaker: Well, 242
+  walker: Little, 242
+  lifter: Little, 351
+  latcher_pack: Well, 428
+  machine_gun_squad: Well, 442
+  slinger: Well, 469
+  rod_gun: Little, 540
+  charge_thrower: Little, 673
+  flak_car: Well, 728
+  light_vehicle: Well, 797
+  missile_team: Well, 826
+  gunship: Well, 869
+  heavy_vehicle: Well, 871
+  mortar_squad: Little, 895
+  gun_drone: Little, Better(Flank), 1114
+  quillback: Little, 1297
+  rigger_team: Little, 1308
+  rifle_squad: Little, Better(Flank), 1373
+  scrap_thrower: Little, 2636
+  engineer_squad: Little, Better(Flank), 2746
+  flock: Little, Better(Back), 2938
   brood_carrier: Nothing
   delver: Nothing
 charge_thrower:
   carver_pack: Well, 38
+  excavator: Well, 92
   hand_squad: Well, 100
   roadheader: Well, 146
   driller_team: Well, 158
   hauler: Little, 241
   breaker: Well, 246
   walker: Little, 253
+  lifter: Little, 356
+  latcher_pack: Well, 435
   slinger: Well, 476
   machine_gun_squad: Well, 482
+  rod_gun: Little, 679
   charge_thrower: Little, 707
-  engineer_squad: Well, 735
+  flak_car: Well, 741
   light_vehicle: Well, 810
+  gunship: Well, 884
   heavy_vehicle: Well, 887
+  missile_team: Well, 897
   mortar_squad: Little, 984
+  quillback: Little, 1541
   rigger_team: Little, Better(Flank), 1597
   rifle_squad: Little, Better(Flank), 2094
   gun_drone: Little, Better(Flank), 2269
+  scrap_thrower: Little, 2682
+  engineer_squad: Little, Better(Flank), 4189
   brood_carrier: Nothing
+  burster: Little, Better(Flank)
   delver: Nothing
+  flock: Little, Only(Flank)
 hauler:
   carver_pack: Well, 40
+  excavator: Well, 93
   hand_squad: Well, 100
   roadheader: Well, 145
   driller_team: Well, 160
   hauler: Little, 238
   breaker: Well, 245
   walker: Little, 251
+  lifter: Little, 355
   machine_gun_squad: Well, 428
+  latcher_pack: Well, 433
   slinger: Well, 475
+  rod_gun: Little, 521
   charge_thrower: Little, 660
-  engineer_squad: Well, 731
+  flak_car: Well, 736
   light_vehicle: Well, 806
+  missile_team: Well, 850
+  gunship: Little, 880
   heavy_vehicle: Little, 881
   mortar_squad: Little, 908
+  quillback: Little, 1531
   rigger_team: Little, Better(Flank), 1588
   rifle_squad: Little, Better(Back), 2083
   gun_drone: Little, Better(Back), 2256
+  scrap_thrower: Little, 2666
+  engineer_squad: Little, Better(Back), 4166
   brood_carrier: Nothing
+  burster: Little, Better(Back)
   delver: Nothing
+  flock: Little, Only(Flank)
+lifter:
+  flak_car: Well, 100
+  scrap_thrower: Well, 301
+  quillback: Well, 312
+  hauler: Little, 325
+  machine_gun_squad: Little, 437
+  slinger: Little, 461
+  hand_squad: Little, 571
+  light_vehicle: Little, 1096
+  rigger_team: Little, 2696
+  rifle_squad: Little, 2827
+  excavator: Little, 2872
+  walker: Little, 2872
+  engineer_squad: Little, 5655
+  missile_team: Little, 11328
+  mortar_squad: Little, 11338
+  breaker: Nothing
+  brood_carrier: Nothing
+  burster: Nothing
+  carver_pack: Nothing
+  charge_thrower: Nothing
+  delver: Nothing
+  driller_team: Nothing
+  flock: Nothing
+  gun_drone: Little
+  gunship: Nothing
+  heavy_vehicle: Nothing
+  latcher_pack: Nothing
+  lifter: Nothing
+  roadheader: Nothing
+  rod_gun: Nothing
+scrap_thrower:
+  carver_pack: Well, 30
+  excavator: Well, 71
+  hand_squad: Well, 100
+  roadheader: Well, 108
+  driller_team: Well, 120
+  hauler: Well, 178
+  breaker: Well, 183
+  walker: Little, 207
+  lifter: Little, 266
+  latcher_pack: Well, 325
+  rod_gun: Little, 391
+  machine_gun_squad: Well, 417
+  slinger: Well, 475
+  charge_thrower: Little, 495
+  light_vehicle: Well, 605
+  gunship: Well, 660
+  heavy_vehicle: Well, 661
+  missile_team: Well, 695
+  flak_car: Well, 736
+  mortar_squad: Well, 741
+  quillback: Little, 1723
+  rigger_team: Little, Better(Flank), 1985
+  scrap_thrower: Little, 2000
+  brood_carrier: Nothing
+  burster: Little, Only(Flank)
+  delver: Nothing
+  engineer_squad: Little, Only(Flank)
+  flock: Little, Only(Flank)
+  gun_drone: Little, Only(Flank)
+  rifle_squad: Little, Only(Flank)
 driller_team:
-  carver_pack: Well, 17
-  roadheader: Well, 36
-  walker: Well, 38
-  driller_team: Well, 42
-  breaker: Well, 68
-  hand_squad: Little, Better(Flank), 100
-  heavy_vehicle: Well, 124
-  hauler: Little, Better(Flank), 146
-  light_vehicle: Well, 215
-  engineer_squad: Well, 225
-  machine_gun_squad: Little, Better(Flank), 354
-  charge_thrower: Little, 439
-  slinger: Little, Better(Flank), 474
+  excavator: Well, 29
+  carver_pack: Well, 40
+  roadheader: Well, 83
+  walker: Well, 88
+  driller_team: Well, 96
+  lifter: Well, 100
+  breaker: Well, 155
+  hand_squad: Little, Better(Flank), 227
+  latcher_pack: Well, 262
+  heavy_vehicle: Well, 282
+  hauler: Little, Better(Flank), 332
+  light_vehicle: Well, 489
+  rod_gun: Little, 492
+  gunship: Well, 533
+  missile_team: Well, 548
+  machine_gun_squad: Little, Better(Flank), 805
+  charge_thrower: Little, 998
+  slinger: Little, Better(Flank), 1077
+  scrap_thrower: Little, Better(Flank), 1590
+  flak_car: Little, Better(Flank), 1786
   brood_carrier: Nothing
+  burster: Little, Only(Flank)
   delver: Nothing
+  engineer_squad: Little, Only(Flank)
+  flock: Little, Only(Back)
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
+  quillback: Little, Better(Flank)
   rifle_squad: Little, Only(Flank)
   rigger_team: Little, Only(Flank)
 breaker:
-  carver_pack: Well, 12
-  roadheader: Well, 22
-  driller_team: Well, 25
-  breaker: Well, 38
-  walker: Well, 48
-  hand_squad: Little, Better(Flank), 100
-  hauler: Little, Better(Flank), 121
-  light_vehicle: Well, 127
-  engineer_squad: Well, 133
-  heavy_vehicle: Well, 139
-  machine_gun_squad: Little, Better(Flank), 411
-  slinger: Little, Better(Flank), 479
+  carver_pack: Well, 20
+  excavator: Well, 25
+  roadheader: Well, 37
+  driller_team: Well, 40
+  breaker: Well, 63
+  walker: Well, 79
+  lifter: Well, 100
+  latcher_pack: Well, 111
+  rod_gun: Well, 131
+  hand_squad: Little, Better(Flank), 162
+  hauler: Little, Better(Flank), 197
+  light_vehicle: Well, 207
+  gunship: Well, 226
+  heavy_vehicle: Well, 226
+  missile_team: Well, 235
+  machine_gun_squad: Little, Better(Flank), 668
+  slinger: Little, Better(Flank), 779
+  scrap_thrower: Little, Better(Flank), 2111
+  flak_car: Little, Better(Flank), 2275
   brood_carrier: Nothing
+  burster: Little, Only(Flank)
   charge_thrower: Little
   delver: Nothing
+  engineer_squad: Little, Only(Flank)
+  flock: Little, Only(Back)
   gun_drone: Little, Only(Flank)
   mortar_squad: Little
+  quillback: Little, Only(Flank)
   rifle_squad: Little, Only(Flank)
   rigger_team: Little, Only(Flank)
 slinger:
-  carver_pack: Well, 12
-  roadheader: Well, 22
-  driller_team: Well, 25
-  walker: Well, 48
-  breaker: Well, 57
-  hand_squad: Little, Better(Flank), 100
-  hauler: Little, Better(Flank), 121
-  light_vehicle: Well, 128
-  heavy_vehicle: Well, 140
-  charge_thrower: Well, 146
-  engineer_squad: Well, 182
-  mortar_squad: Well, 200
-  machine_gun_squad: Little, Better(Flank), 448
-  slinger: Little, Better(Flank), 482
+  carver_pack: Well, 15
+  roadheader: Well, 28
+  excavator: Well, 30
+  driller_team: Well, 31
+  walker: Well, 60
+  breaker: Well, 71
+  latcher_pack: Well, 85
+  lifter: Well, 100
+  hand_squad: Little, Better(Flank), 123
+  hauler: Little, Better(Flank), 150
+  light_vehicle: Well, 158
+  gunship: Well, 172
+  heavy_vehicle: Well, 173
+  charge_thrower: Well, 180
+  mortar_squad: Well, 247
+  rod_gun: Little, 265
+  missile_team: Well, 274
+  machine_gun_squad: Little, Better(Flank), 552
+  slinger: Little, Better(Flank), 594
+  scrap_thrower: Little, Better(Flank), 1609
+  flak_car: Little, Better(Flank), 1734
   brood_carrier: Nothing
+  burster: Little, Only(Flank)
   delver: Nothing
+  engineer_squad: Little, Only(Flank)
+  flock: Little, Only(Flank)
   gun_drone: Little, Only(Flank)
+  quillback: Little, Only(Flank)
   rifle_squad: Little, Only(Flank)
   rigger_team: Little, Only(Flank)
 walker:
-  roadheader: Well, 17
-  driller_team: Well, 18
-  breaker: Well, 29
-  engineer_squad: Well, 100
-  heavy_vehicle: Well, 104
-  walker: Little, Better(Flank), 113
-  charge_thrower: Well, 194
-  light_vehicle: Little, Better(Flank), 235
+  excavator: Well, 26
+  roadheader: Well, 39
+  driller_team: Well, 42
+  breaker: Well, 64
+  lifter: Well, 100
+  latcher_pack: Well, 126
+  rod_gun: Well, 128
+  gunship: Well, 232
+  heavy_vehicle: Well, 232
+  missile_team: Well, 236
+  walker: Little, Better(Flank), 252
+  charge_thrower: Little, 432
+  light_vehicle: Little, Better(Flank), 524
   brood_carrier: Nothing
+  burster: Nothing
   carver_pack: Little, Only(Flank)
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Little, Only(Back)
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Little, Only(Back)
   hauler: Little, Only(Back)
   machine_gun_squad: Little, Only(Back)
   mortar_squad: Little, Better(Flank)
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  scrap_thrower: Little, Only(Back)
   slinger: Little, Only(Back)
 heavy_vehicle:
-  roadheader: Well, 24
-  driller_team: Well, 25
-  breaker: Well, 39
-  charge_thrower: Well, 100
-  engineer_squad: Well, 134
-  heavy_vehicle: Well, 140
-  walker: Little, Better(Flank), 206
-  light_vehicle: Little, Better(Flank), 412
-  mortar_squad: Little, Better(Back), 1396
+  excavator: Well, 27
+  roadheader: Well, 42
+  driller_team: Well, 45
+  breaker: Well, 69
+  lifter: Well, 100
+  rod_gun: Well, 135
+  latcher_pack: Well, 163
+  charge_thrower: Well, 176
+  gunship: Well, 248
+  heavy_vehicle: Well, 248
+  missile_team: Well, 251
+  walker: Little, Better(Flank), 365
+  light_vehicle: Little, Better(Flank), 729
+  mortar_squad: Little, Better(Back), 2467
   brood_carrier: Nothing
+  burster: Nothing
   carver_pack: Little, Only(Back)
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Little, Only(Back)
   machine_gun_squad: Nothing
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  scrap_thrower: Little, Only(Back)
   slinger: Nothing
 roadheader:
-  roadheader: Well, 17
-  driller_team: Well, 18
-  breaker: Well, 29
-  engineer_squad: Well, 100
-  heavy_vehicle: Well, 104
-  walker: Little, Better(Flank), 153
-  light_vehicle: Little, Better(Flank), 306
+  excavator: Well, 26
+  roadheader: Well, 39
+  driller_team: Well, 42
+  breaker: Well, 64
+  lifter: Well, 100
+  rod_gun: Well, 122
+  latcher_pack: Well, 152
+  gunship: Well, 231
+  missile_team: Well, 231
+  heavy_vehicle: Well, 232
+  walker: Little, Better(Flank), 340
+  light_vehicle: Little, Better(Flank), 680
   brood_carrier: Nothing
+  burster: Nothing
   carver_pack: Little, Only(Flank)
   charge_thrower: Little
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Little, Only(Back)
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Little, Only(Back)
   hauler: Little, Only(Back)
   machine_gun_squad: Little, Only(Back)
   mortar_squad: Little, Better(Flank)
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  scrap_thrower: Little, Only(Back)
   slinger: Little, Only(Back)
-bunker:
-  roadheader: Well, 29
-  driller_team: Well, 42
-  breaker: Well, 45
-  engineer_squad: Well, 100
-  charge_thrower: Well, 105
-  heavy_vehicle: Well, 122
-  light_vehicle: Little, 334
-  walker: Little, 1298
+excavator:
+  excavator: Well, 27
+  roadheader: Well, 41
+  driller_team: Well, 43
+  breaker: Well, 67
+  lifter: Well, 100
+  rod_gun: Well, 119
+  latcher_pack: Well, 181
+  missile_team: Well, 233
+  gunship: Well, 239
+  heavy_vehicle: Well, 240
+  charge_thrower: Little, 287
+  walker: Little, Better(Flank), 546
+  light_vehicle: Little, Better(Flank), 880
   brood_carrier: Nothing
+  burster: Nothing
+  carver_pack: Little, Only(Back)
+  delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
+  gun_drone: Nothing
+  hand_squad: Nothing
+  hauler: Little, Only(Back)
+  machine_gun_squad: Nothing
+  mortar_squad: Little, Better(Back)
+  quillback: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+  scrap_thrower: Little, Only(Back)
+  slinger: Nothing
+bunker:
+  excavator: Well, 30
+  roadheader: Well, 43
+  driller_team: Well, 62
+  breaker: Well, 66
+  lifter: Well, 100
+  rod_gun: Well, 109
+  gunship: Well, 126
+  charge_thrower: Well, 155
+  missile_team: Well, 155
+  heavy_vehicle: Well, 180
+  light_vehicle: Little, 491
+  walker: Little, 1909
+  latcher_pack: Little, 2083
+  brood_carrier: Nothing
+  burster: Nothing
   carver_pack: Little, UpClose
   delver: Nothing
+  engineer_squad: Little, UpClose
+  flak_car: Little, UpClose
+  flock: Little, UpClose
   gun_drone: Little, UpClose
   hand_squad: Little, UpClose
   hauler: Little, UpClose
   machine_gun_squad: Little, UpClose
   mortar_squad: Little, UpClose
+  quillback: Little, UpClose
   rifle_squad: Little, UpClose
   rigger_team: Little, UpClose
+  scrap_thrower: Nothing
   slinger: Little, UpClose
 command_post:
-  roadheader: Well, 32
-  driller_team: Well, 50
-  breaker: Well, 54
-  light_vehicle: Well, 100
-  engineer_squad: Well, 119
-  charge_thrower: Well, 122
-  heavy_vehicle: Well, 146
-  carver_pack: Little, 282
-  walker: Little, 282
-  mortar_squad: Little, 336
+  excavator: Well, 29
+  roadheader: Well, 39
+  driller_team: Well, 62
+  breaker: Well, 66
+  lifter: Well, 100
+  rod_gun: Well, 100
+  light_vehicle: Well, 122
+  gunship: Well, 126
+  charge_thrower: Well, 148
+  missile_team: Well, 148
+  heavy_vehicle: Well, 180
+  carver_pack: Little, 346
+  walker: Little, 346
+  mortar_squad: Little, 409
+  latcher_pack: Little, 1040
   brood_carrier: Nothing
+  burster: Nothing
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Nothing
   machine_gun_squad: Nothing
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  scrap_thrower: Nothing
+  slinger: Nothing
+gun_pit:
+  excavator: Well, 29
+  roadheader: Well, 39
+  driller_team: Well, 62
+  breaker: Well, 66
+  carver_pack: Little, 86
+  lifter: Well, 100
+  light_vehicle: Well, 109
+  rod_gun: Well, 112
+  gunship: Well, 126
+  charge_thrower: Well, 157
+  missile_team: Well, 157
+  heavy_vehicle: Well, 180
+  walker: Little, 301
+  mortar_squad: Little, 358
+  latcher_pack: Little, 1041
+  brood_carrier: Nothing
+  burster: Nothing
+  delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
+  gun_drone: Nothing
+  hand_squad: Nothing
+  hauler: Nothing
+  machine_gun_squad: Nothing
+  quillback: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+  scrap_thrower: Nothing
   slinger: Nothing
 headquarters:
-  roadheader: Well, 32
-  driller_team: Well, 50
-  breaker: Well, 54
-  light_vehicle: Well, 100
-  engineer_squad: Well, 119
-  charge_thrower: Well, 122
-  heavy_vehicle: Well, 146
-  carver_pack: Little, 282
-  walker: Little, 282
-  mortar_squad: Little, 335
+  excavator: Well, 30
+  roadheader: Well, 39
+  driller_team: Well, 62
+  breaker: Well, 66
+  lifter: Well, 100
+  rod_gun: Well, 100
+  light_vehicle: Well, 122
+  gunship: Well, 126
+  charge_thrower: Well, 148
+  missile_team: Well, 148
+  heavy_vehicle: Well, 180
+  carver_pack: Little, 346
+  walker: Little, 346
+  mortar_squad: Little, 409
+  latcher_pack: Little, 1040
   brood_carrier: Nothing
+  burster: Nothing
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   hauler: Nothing
   machine_gun_squad: Nothing
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
+  scrap_thrower: Nothing
   slinger: Nothing
 hive:
   carver_pack: Little, 26
+  excavator: Well, 32
   roadheader: Well, 42
   driller_team: Well, 67
   breaker: Well, 72
   light_vehicle: Well, 100
+  lifter: Well, 108
+  rod_gun: Well, 109
+  gunship: Well, 137
   hauler: Little, 145
-  engineer_squad: Well, 159
-  charge_thrower: Well, 162
+  charge_thrower: Well, 160
+  missile_team: Well, 160
   heavy_vehicle: Well, 195
-  mortar_squad: Little, 228
+  mortar_squad: Little, 225
   walker: Little, 238
+  latcher_pack: Little, 1129
   slinger: Little, 1486
+  scrap_thrower: Little, 2510
   brood_carrier: Nothing
+  burster: Nothing
   delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
   gun_drone: Nothing
   hand_squad: Nothing
   machine_gun_squad: Nothing
+  quillback: Nothing
   rifle_squad: Nothing
   rigger_team: Nothing
 nest:
   carver_pack: Well, 36
+  excavator: Well, 97
   hauler: Well, 100
   roadheader: Well, 156
   driller_team: Little, 247
@@ -970,17 +1549,89 @@ nest:
   walker: Little, 332
   light_vehicle: Well, 365
   slinger: Well, 368
+  lifter: Little, 396
+  flak_car: Well, 429
+  rod_gun: Little, 431
   machine_gun_squad: Little, 471
-  engineer_squad: Well, 475
+  gunship: Well, 503
+  missile_team: Well, 538
   charge_thrower: Little, 615
   mortar_squad: Well, 680
   heavy_vehicle: Well, 714
   hand_squad: Little, 722
   rigger_team: Little, 756
   gun_drone: Little, 860
+  quillback: Little, 967
   rifle_squad: Little, 967
+  engineer_squad: Little, 1935
+  scrap_thrower: Little, 2064
+  latcher_pack: Little, 4129
   brood_carrier: Nothing
+  burster: Little
   delver: Nothing
+  flock: Nothing
+rivet_tower:
+  excavator: Well, 29
+  roadheader: Well, 39
+  driller_team: Well, 62
+  breaker: Well, 66
+  carver_pack: Little, 86
+  lifter: Well, 100
+  light_vehicle: Well, 109
+  rod_gun: Well, 114
+  gunship: Well, 126
+  charge_thrower: Well, 160
+  missile_team: Well, 160
+  heavy_vehicle: Well, 180
+  walker: Little, 301
+  mortar_squad: Little, 362
+  latcher_pack: Little, 1041
+  brood_carrier: Nothing
+  burster: Nothing
+  delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
+  gun_drone: Nothing
+  hand_squad: Nothing
+  hauler: Nothing
+  machine_gun_squad: Nothing
+  quillback: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+  scrap_thrower: Nothing
+  slinger: Nothing
+sentry_gun:
+  excavator: Well, 30
+  roadheader: Well, 39
+  driller_team: Well, 62
+  breaker: Well, 66
+  carver_pack: Little, 86
+  lifter: Well, 100
+  light_vehicle: Well, 109
+  rod_gun: Well, 125
+  gunship: Well, 126
+  charge_thrower: Well, 169
+  missile_team: Well, 169
+  heavy_vehicle: Well, 180
+  walker: Little, 301
+  mortar_squad: Little, 376
+  latcher_pack: Little, 1043
+  brood_carrier: Nothing
+  burster: Nothing
+  delver: Nothing
+  engineer_squad: Nothing
+  flak_car: Nothing
+  flock: Nothing
+  gun_drone: Nothing
+  hand_squad: Nothing
+  hauler: Nothing
+  machine_gun_squad: Nothing
+  quillback: Nothing
+  rifle_squad: Nothing
+  rigger_team: Nothing
+  scrap_thrower: Nothing
+  slinger: Nothing
 ";
         assert_eq!(list, known, "The list is now:\n{list}");
     }

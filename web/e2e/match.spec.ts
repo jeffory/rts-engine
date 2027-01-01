@@ -56,15 +56,15 @@ test("what is spent shows above the map, and what is missing in the same place",
 test("a full army says so above the map", async ({ page }, info) => {
   const army = purse(page).locator(".army");
   await openAt(page, "match-swarm", 1);
-  await expect(army).toHaveText("31/150");
+  await expect(army).toHaveText("26/150");
   await expect(army).not.toHaveClass(/full/);
-  const squads = Array.from({ length: 15 }, (_, i) => {
+  const squads = Array.from({ length: 16 }, (_, i) => {
     return { player: 0, kind: "rifle_squad", at: [90 + 5 * i, 210] } as const;
   });
   await withMore(page, "match-swarm", squads);
   const problems = await openAt(page, "match-swarm", 1);
   const said = purse(page).getByRole("status");
-  await expect(army).toHaveText("151/150");
+  await expect(army).toHaveText("154/150");
   await expect(army).toHaveClass(/full/);
   await expect(said).toBeEmpty();
   await page.keyboard.press("Tab");
@@ -236,6 +236,7 @@ test("buildings show their price, and one that is too expensive cannot be chosen
     "Motor pool",
     "Tank works",
     "Drone hangar",
+    "Landing pad",
   ]);
   await expect(row.getByRole("button", { name: /Barracks/ })).toContainText("100");
   // It costs all that there is, and a little had to be paid already.
@@ -505,7 +506,7 @@ test("a click on the enemy's base tears it down, for those who have something fo
       return window.rts?.state().entities.find((e) => e.unit === unit)?.z ?? 0;
     }, unit);
   for (const [kind, words] of [
-    ["engineer_squad", "Tear it down. It shoots up to 60 m"],
+    ["missile_team", "Tear it down. It shoots up to 60 m"],
     ["rifle_squad", "No effect on its walls"],
   ] as const) {
     const [unit = -1] = await units(page, kind);
@@ -526,12 +527,12 @@ test("those sent to tear something down together stay together, until a second c
   page,
 }) => {
   await withMore(page, "match-swarm", [
-    { player: 0, kind: "engineer_squad", at: [118, 100] },
+    { player: 0, kind: "missile_team", at: [118, 100] },
     { player: 0, kind: "heavy_vehicle", at: [138, 100] },
   ]);
   const problems = await openAt(page, "match-swarm", 1, { fog: false });
   const all = (
-    await Promise.all(["engineer_squad", "heavy_vehicle"].map((kind) => units(page, kind)))
+    await Promise.all(["missile_team", "heavy_vehicle"].map((kind) => units(page, kind)))
   )
     .flat()
     .sort((a, b) => a - b);
@@ -563,7 +564,7 @@ test("those in front of a group say that they wait before they tear something do
 }, info) => {
   const more = [
     { player: 0, kind: "rifle_squad", at: [122, 98] as const },
-    { player: 0, kind: "engineer_squad", at: [132, 98] as const },
+    { player: 0, kind: "missile_team", at: [132, 98] as const },
     { player: 0, kind: "heavy_vehicle", at: [128, 148] as const },
   ];
   await withMore(page, "match-swarm", more, [], { led: false });

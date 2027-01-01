@@ -102,7 +102,8 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
       const [times, it] = [unit.unfed_reload_percent / 100, label(along.name, 1).toLowerCase()];
       notes.push(`Takes ${tenths(times)} times as long to reload without its ${it}`);
     }
-    if (lobs) notes.push("Fires over walls at whatever others see");
+    if (lobs && unit.movement === "fly") notes.push("Has to be right above whoever it attacks");
+    else if (lobs) notes.push("Fires over walls at whatever others see");
     else if (range_cm > unit.sees_m * 100) {
       notes.push("Shoots further than it sees, so others have to spot for it");
     }
@@ -119,7 +120,8 @@ export function factsOf(kind: number, { unit_kinds, weapons }: Known): Facts {
     notes.push(`Throws a grenade up to ${tenths(range_cm / 100)} m, one every ${wait_s} s`);
   }
   if (unit.charges_cm > 0) {
-    notes.push(`Goes after whoever comes within ${tenths(unit.charges_cm / 100)} m`);
+    const first = unit.picks_harmless ? ", first those who can hardly hurt it" : "";
+    notes.push(`Goes after whoever comes within ${tenths(unit.charges_cm / 100)} m${first}`);
   }
   if (unit.assault_percent > 0) {
     const [odds, low] = [unit.assault_percent / 100, unit.assault_low_percent];

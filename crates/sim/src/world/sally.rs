@@ -384,7 +384,10 @@ impl World {
             Foe::Structure(id) => {
                 let kind = self.structure(id).map(|s| s.kind);
                 let can = kind.is_some_and(|kind| self.kind_can_raze(unit.kind, kind));
-                return can && self.skirmish.0.is_some();
+                // Whoever dies of it does that only if the player says so.
+                let weapons = self.data.unit(unit.kind).weapons.iter();
+                let mut weapons = weapons.map(|&w| self.data.weapon(w));
+                return can && self.skirmish.0.is_some() && !weapons.any(|w| w.spends_itself.0);
             }
         };
         let weapons = &self.data.unit(unit.kind).weapons;
@@ -392,8 +395,11 @@ impl World {
             .map(|&m| &self.entities[self.index_of(m)])
             .filter(|them| self.is_seen(unit.owner, them));
         enemies.any(|them| {
-            let harms = |&w: &u8| self.harm_from(self.data.weapon(w), them, from).0 > 0;
-            weapons.iter().any(harms)
+            let mut weapons = weapons.iter().map(|&w| self.data.weapon(w));
+            weapons.any(|weapon| {
+                !World::is_out_of_its_reach(weapon, them)
+                    && self.harm_from(weapon, them, from).0 > 0
+            })
         })
     }
 

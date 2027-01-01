@@ -401,7 +401,7 @@ impl World {
             ground.keep(|at| self.is_dug(cell_at(at)));
         }
         let dangers = self.dangers(Some(i), post, ahead);
-        let mut claims = self.claims(self.units[i].owner, &[]);
+        let mut claims = self.claims(self.units[i].owner, &[], self.units[i].kind);
         for m in 0..self.units[i].members.len() {
             let e = self.index_of(self.units[i].members[m]);
             let me = &self.entities[e];

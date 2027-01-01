@@ -178,6 +178,13 @@ struct UnitDef {
     /// Units without this stay where they are and shoot.
     #[serde(default)]
     charges_cm: i32,
+    /// Climbs on large enemies, rides along and cuts their backs. See
+    /// `world::clinging`.
+    #[serde(default)]
+    clings: bool,
+    /// Goes for those first who can do it little harm.
+    #[serde(default)]
+    picks_harmless: bool,
     /// Without orders it goes for whoever shoots at it, or at others nearby, and
     /// comes back to its place. The others stay where they are.
     #[serde(default)]
@@ -317,6 +324,8 @@ pub struct UnitKind {
     pub wreck: Option<[Fx; 2]>,
     /// Zero if it does not charge.
     pub charge: Fx,
+    pub clings: Unhashed<bool>,
+    pub picks_harmless: Unhashed<bool>,
     pub answers: Unhashed<Option<AnswersKind>>,
     pub leads: Unhashed<Fx>,
     pub health: i32,
@@ -502,6 +511,17 @@ impl GameData {
             if carried.len() > usize::from(def.members) {
                 return Err(format!("unit data: {name}: more weapons than members"));
             }
+            let by_hand = |&id: &WeaponId| weapons[usize::from(id)].melee;
+            if def.clings && !(def.charges_cm > 0 && carried.iter().all(by_hand)) {
+                return Err(format!(
+                    "unit data: {name}: clings is for those who charge and have weapons for close quarters"
+                ));
+            }
+            if def.picks_harmless && def.charges_cm == 0 {
+                return Err(format!(
+                    "unit data: {name}: picks_harmless is for those who charge"
+                ));
+            }
             let beside = def.side_weapon.map(|weapon| {
                 let id = weapons.iter().position(|w| w.name == weapon);
                 let id = id.ok_or_else(|| {
@@ -528,7 +548,17 @@ impl GameData {
                 )
             })?;
             let hovers = classes[movement].def.hovers.0;
-            let armour = if hovers { armour.aloft() } else { armour };
+            let flies = classes[movement].def.flies.0;
+            if flies && (!hovers || def.can_garrison || def.takes_points || def.uses_cover) {
+                return Err(format!(
+                    "unit data: {name}: whoever flies hovers too, takes no points and no cover, and goes into nothing"
+                ));
+            }
+            let armour = match (flies, hovers) {
+                (true, _) => armour.high(),
+                (false, true) => armour.aloft(),
+                (false, false) => armour,
+            };
             if !(0..=def.speed_cm_s).contains(&def.reverse_cm_s)
                 || def.reverse_cm_s > 0 && !def.steers
             {
@@ -597,6 +627,8 @@ impl GameData {
                 digs_tunnels: Unhashed(def.digs_tunnels),
                 wreck: def.wreck_cm.map(|size| size.map(Fx::from_cm)),
                 charge,
+                clings: Unhashed(def.clings),
+                picks_harmless: Unhashed(def.picks_harmless),
                 answers: Unhashed(answers),
                 leads: Unhashed(Fx::from_cm(def.leads_cm)),
                 health: def.health,

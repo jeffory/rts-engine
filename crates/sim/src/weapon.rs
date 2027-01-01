@@ -71,6 +71,14 @@ pub struct WeaponDef {
     /// body, and only what can be walked up to can be reached.
     #[serde(default)]
     melee: bool,
+    /// Whoever strikes with it goes off right where they are, and is dead then. Only
+    /// for a blow with a blast.
+    #[serde(default)]
+    spends_itself: bool,
+    /// How much of its harm it does to whoever flies, in percent, and more than all of
+    /// it if it is made for that. Zero means that it cannot be pointed up there.
+    #[serde(default)]
+    high_percent: i32,
 }
 
 /// Both in percent of what they are without an edge.
@@ -99,6 +107,9 @@ struct LobDef {
     shell_cm_s: i32,
     /// How far off it can land, at full range.
     scatter_cm: i32,
+    /// It takes at least this long, also to right below.
+    #[serde(default)]
+    least_ms: i32,
 }
 
 fn one() -> u16 {
@@ -150,7 +161,9 @@ pub struct Weapon {
     pub lob: Option<Lob>,
     pub at_places: Unhashed<bool>,
     pub melee: bool,
+    pub spends_itself: Unhashed<bool>,
     walls_percent: Added<i32>,
+    pub high_percent: Unhashed<i32>,
 }
 
 /// What resting it on an edge is good for.
@@ -173,6 +186,8 @@ pub struct Blast {
 pub struct Lob {
     pub speed_per_tick: Fx,
     pub scatter: Fx,
+    /// In ticks.
+    pub least: Unhashed<u16>,
 }
 
 impl Weapon {
@@ -207,9 +222,14 @@ impl Weapon {
                     && (0..=250).contains(&b.crater_depth_cm)
             })
             && !(def.melee && def.lob.is_some())
+            && (0..=1_000).contains(&def.high_percent)
+            && !(def.high_percent > 0 && (def.melee || def.lob.is_some()))
             && !(def.at_places && def.blast.is_none())
+            && !(def.spends_itself && !(def.melee && def.blast.is_some()))
             && def.lob.as_ref().is_none_or(|l| {
-                (100..=20_000).contains(&l.shell_cm_s) && (0..=2_000).contains(&l.scatter_cm)
+                (100..=20_000).contains(&l.shell_cm_s)
+                    && (0..=2_000).contains(&l.scatter_cm)
+                    && (0..=10_000).contains(&l.least_ms)
             });
         if !sound {
             return Err(format!("weapon data: {name}: out of range"));
@@ -218,7 +238,9 @@ impl Weapon {
         Ok(Weapon {
             name,
             melee: def.melee,
+            spends_itself: Unhashed(def.spends_itself),
             walls_percent: Added(def.walls_percent),
+            high_percent: Unhashed(def.high_percent),
             at_places: Unhashed(def.at_places),
             range: Fx::from_cm(def.range_cm),
             min_range: Fx::from_cm(def.min_range_cm),
@@ -255,6 +277,7 @@ impl Weapon {
             lob: def.lob.map(|l| Lob {
                 speed_per_tick: Fx::from_cm(l.shell_cm_s) / Fx::from_int(TICK_RATE),
                 scatter: Fx::from_cm(l.scatter_cm),
+                least: Unhashed(ticks(l.least_ms)),
             }),
         })
     }

@@ -3,7 +3,7 @@
 //! each point that it holds.
 
 use super::reader::Taste;
-use super::{COMPANY, Look, StandIn};
+use super::{COMPANY, Look, StandIn, is_for_flyers};
 use sim::TICK_RATE;
 use sim::armour::Side;
 use sim::command::{Action, UnitId};
@@ -65,20 +65,35 @@ impl StandIn {
         let homes: Vec<&Structure> = own.iter().filter(begun).copied().collect();
         let count = |kind| homes.iter().filter(|s| s.kind == kind).count();
         let trains = |kind, unit| side.trained_in(kind).iter().any(|c| c.unit == unit);
-        // What the everyday one trains cannot harm those who hover, and loses too many
-        // on the way to those who are dug in.
-        let common = side.trained_in(everyday);
+        // Whom the everyday one trains first cannot harm those who hover, and loses too
+        // many on the way to those who are dug in.
+        let everybody = side.trained_in(everyday);
+        let common = &everybody[..everybody.len().min(1)];
         let far = |id: &&UnitId| {
             let armour = data.unit(world.units()[usize::from(id.0)].kind).armour;
             let mut weapons = (common.iter()).flat_map(|course| &data.unit(course.unit).weapons);
             self.dug_in.contains(id) || !weapons.any(|&w| armour.yields_to(data.weapon(w)))
         };
-        let far = look.about(&self.seen).filter(far).count();
+        // How many of those somebody can harm who is there for them. Whoever is made to
+        // shoot at flyers is for those alone.
+        let far: Vec<UnitId> = look.about(&self.seen).filter(far).copied().collect();
+        let far = |unit: UnitKindId| {
+            let weapons = &data.unit(unit).weapons;
+            let is_for_them = |id: &&UnitId| {
+                let armour = data.unit(world.units()[usize::from(id.0)].kind).armour;
+                armour.is_high() == is_for_flyers(data, unit)
+                    && (weapons.iter()).any(|&w| armour.yields_to(data.weapon(w)))
+            };
+            far.iter().filter(is_for_them).count()
+        };
         let other = others.iter().find(|&&(kind, _)| {
             let most = match self.taste {
                 Taste::Only(unit) if trains(kind, unit) => MOST,
                 Taste::Only(_) => 0,
-                _ => far.min(1),
+                _ => {
+                    let courses = side.trained_in(kind).iter();
+                    courses.map(|c| far(c.unit)).max().unwrap_or(0).min(1)
+                }
             };
             let open = world.is_open_to(self.player, Goal::Structure(kind));
             open && count(kind) < most
@@ -131,9 +146,10 @@ impl StandIn {
             let ours = own.iter().any(|s| s.id == school.structure);
             ours && school.queue.iter().any(|&unit| data.unit(unit).can_build)
         });
-        // What only the main building trains is for vehicles that the others can do
-        // nothing to from the front. What the other kinds train is for those whom they
-        // cannot get at. Both come after so many others.
+        // What only the main building trains, and what the everyday one has besides, is
+        // for vehicles that the others can do nothing to from the front. What the other
+        // kinds train is for those whom they cannot get at. Both come after so many
+        // others.
         let open = now.schools().iter().filter(|s| s.owner == self.player);
         let queues: Vec<UnitKindId> = open.flat_map(|s| s.queue.iter().copied()).collect();
         let is_special = |unit: UnitKindId| {
@@ -155,14 +171,14 @@ impl StandIn {
             let same = look.mine.iter().filter(|other| other.kind == unit).count();
             let coming = queues.iter().filter(|&&queued| queued == unit).count();
             let next = same + coming + 1;
-            let from_main = side
-                .trained_in(side.main)
-                .iter()
-                .any(|course| course.unit == unit);
-            let needed = if from_main { hard } else { far };
+            let needed = if trains(side.main, unit) || trains(everyday, unit) {
+                hard
+            } else {
+                far(unit)
+            };
             next <= needed && next * COMPANY <= look.mine.len() - same
         };
-        let may_be = |course: &&Course| look.may_train(course.unit);
+        let may_be = |course: &&Course| look.may_train(course);
         let ready = own.iter().filter(|s| s.finished && queued(s) < QUEUED);
         let mut dear: Vec<&Course> = ready
             .flat_map(|s| side.trained_in(s.kind))

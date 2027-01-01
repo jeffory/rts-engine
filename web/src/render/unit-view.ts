@@ -16,8 +16,10 @@ import {
   weaponIn,
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
-import { FLIES_M, flownOver, isAloft } from "./aloft.ts";
+import { AircraftFigures } from "./aircraft/figures.ts";
+import { FLIES_M, flightOf, flownOver, isHigh, SOARS_M } from "./aloft.ts";
 import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
+import { type Blocks, blocksFor } from "./block-units.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
@@ -35,12 +37,14 @@ import type { Ledges } from "./ledges.ts";
 import { Passages } from "./passages.ts";
 import type { Mouth } from "./passing.ts";
 import { place } from "./place.ts";
+import { DECK, mountOf } from "./riding.ts";
 import type { SeenGround } from "./seen-ground.ts";
 import { Settler, type Site, siteFor } from "./settler.ts";
 import { level, situation } from "./situation.ts";
 import { SlingerFigures } from "./slinger/figures.ts";
 import { REACH_M } from "./slinger/slinger.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
+import { spentIn } from "./spent.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
 import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
@@ -67,6 +71,8 @@ interface Look extends Paint {
   tracks?: Tracks;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
+  /** Lies there like any creature, although it is drawn in one piece like a machine. */
+  isFlesh?: boolean;
 }
 
 const JOINTED = {
@@ -80,6 +86,7 @@ const JOINTED = {
   drone: DroneFigures,
   gunDrone: GunDroneFigures,
   walker: WalkerFigures,
+  aircraft: AircraftFigures,
 };
 /** How deep each has to sink into the ground until nothing of it is left, in metres. */
 const SINKS_M = {
@@ -93,11 +100,14 @@ const SINKS_M = {
   drone: 1.3,
   gunDrone: 0.9,
   walker: 3,
+  aircraft: 2.6,
 };
 /** Machines whose wrecks stay for as long as the simulation has them. */
 const WRECKS = new Set<Body>(["vehicle", "walker"]);
 /** What is black once it is dead. */
-const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone"]);
+const BURNS = new Set<Body>([...WRECKS, "drone", "gunDrone", "aircraft"]);
+const isWreck = ({ body, isFlesh }: Look): boolean => WRECKS.has(body) && !isFlesh;
+const burns = ({ body, isFlesh }: Look): boolean => BURNS.has(body) && !isFlesh;
 /** What is this heavy or stands on so many feet falls where it is, and does not turn. */
 const FALLS_STRAIGHT = new Set<Body>([
   "breaker",
@@ -108,6 +118,7 @@ const FALLS_STRAIGHT = new Set<Body>([
   "drone",
   "gunDrone",
   "walker",
+  "aircraft",
 ]);
 
 const soldier = (model: string, paintBack?: number): Look => {
@@ -130,6 +141,14 @@ const mining = (
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
   return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
+/** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
+const blocks = (model: string, paintFrom: number, paintWidth: number, footing: number): Look => ({
+  ...{ model, body: "vehicle", footing, paintFrom, paintWidth, brightness: 1 },
+});
+const flying = (model: string, paintFrom: number, paintWidth: number): Look => ({
+  ...blocks(model, paintFrom, paintWidth, 0),
+  body: "aircraft",
+});
 /** The outer half of the ring of a gun drone, below its guns. */
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
 /** Those who carry one of these look the part, whatever squad they are in. */
@@ -143,6 +162,7 @@ const LOOKS: Record<string, Look> = {
   engineer_squad: soldier("engineer", 0.2),
   rifle_squad: soldier("rifleman"),
   machine_gun_squad: soldier("rifleman"),
+  missile_team: soldier("rifleman"),
   mortar_squad: soldier("rifleman"),
   carver_pack: {
     model: "creature",
@@ -187,6 +207,21 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1.15,
   },
+  // Nobody paints these either.
+  latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
+  burster: { ...blocks("burster", 9, 0, 0.4), isFlesh: true },
+  // Its cabin and the box beside that.
+  excavator: { ...blocks("excavator", 5.02, 2.6, 3.4), tracks: { length: 9, apart: 5 } },
+  rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
+  flak_car: blocks("flak_car", 1.65, 1.3, 1.3),
+  gunship: flying("gunship", 1.55, 2),
+  quillback: { ...blocks("quillback", 9, 0, 0.6), isFlesh: true },
+  flock: { ...flying("flock", 9, 0), isFlesh: true },
+  scrap_thrower: {
+    ...blocks("scrap_thrower", 2.3, 1.4, 1.6),
+    tracks: { length: 4, apart: 2.3 },
+  },
+  lifter: flying("lifter", 2.1, 1.5),
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -306,10 +341,13 @@ export const FACES: Readonly<Record<string, Face>> = {
   // It is shown with those it belongs to.
   ammo_drone: { mark: "ammo-drone" },
   mortar_squad: { portrait: "mortar-carrier", mark: "mortar" },
+  missile_team: { portrait: "missile-team", mark: "missile-team" },
   engineer_squad: { portrait: "engineer", mark: "engineer" },
   carver_pack: { portrait: "creature", mark: "creature" },
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   delver: { portrait: "delver", mark: "delver", low: true },
+  latcher_pack: { portrait: "latcher", mark: "latcher", low: true },
+  burster: { portrait: "burster", mark: "burster" },
   breaker: { portrait: "breaker", mark: "breaker" },
   slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },
@@ -320,7 +358,15 @@ export const FACES: Readonly<Record<string, Face>> = {
   charge_thrower: { portrait: "charge-thrower", mark: "charge-thrower", low: true },
   hauler: { portrait: "hauler", mark: "hauler", low: true },
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
+  excavator: { portrait: "excavator", mark: "excavator", low: true },
+  rod_gun: { portrait: "rod-gun", mark: "rod-gun", low: true },
   gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
+  flak_car: { portrait: "flak-car", mark: "flak-car", low: true },
+  gunship: { portrait: "gunship", mark: "gunship", low: true },
+  quillback: { portrait: "quillback", mark: "quillback" },
+  flock: { portrait: "flock", mark: "flock", low: true },
+  scrap_thrower: { portrait: "scrap-thrower", mark: "scrap-thrower", low: true },
+  lifter: { portrait: "lifter", mark: "lifter", low: true },
   walker: { portrait: "walker", mark: "walker", low: true },
 };
 /** Which bone a mesh is for, of what comes in parts and is not a vehicle. */
@@ -395,6 +441,8 @@ interface Walker {
   emerges: number | undefined;
   /** How deep it is in the pit of a tunnel. */
   deep: number;
+  /** Whether it is on the back of a machine. */
+  rides: boolean;
   /** What it is, and how fast it goes, in metres per second. */
   kind: number;
   pace: number;
@@ -503,7 +551,7 @@ export class UnitView {
   readonly #places: TrenchPlaces;
   readonly #vehicles: { x: number; z: number }[] = [];
   /** The middle of everybody who flies, also of those who have just been shot down. */
-  readonly #flying: { x: number; y: number; z: number }[] = [];
+  readonly #flying: { x: number; y: number; z: number; high: boolean }[] = [];
   readonly #atHand: AtHand;
   /** Everybody as they were drawn last. */
   #before: Frame | undefined;
@@ -534,7 +582,9 @@ export class UnitView {
     const load = async (
       model: string,
       boneOf: ((name: string) => number | undefined) | undefined,
-    ) => {
+    ): Promise<Blocks | { geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
+      const plain = blocksFor(model);
+      if (plain) return plain;
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
       const meshes: THREE.Mesh[] = [];
       file.scene.traverse((part) => {
@@ -566,6 +616,7 @@ export class UnitView {
    * inside a structure, one has to see into it.
    */
   show(events: readonly BattleEvent[], atPort: (x: number, z: number) => boolean): void {
+    const spent = spentIn(events, this.#weapons());
     for (const event of events) {
       const walker = this.#walkers.get(event.entity);
       if (event.type === "shot" || event.type === "launch") {
@@ -582,6 +633,7 @@ export class UnitView {
       // They fall, and do not fade.
       this.#walkers.delete(event.entity);
       this.passages.forget(event.entity);
+      if (event.type === "death" && spent.has(event.entity)) continue;
       const laid = atPort(event.x, event.z) ? this.indoors?.within(event.x, event.z) : event;
       if (!laid) continue;
       const { owner, entity } = event;
@@ -618,7 +670,7 @@ export class UnitView {
       });
       if (this.#fallen.length > MOST_FALLEN) {
         // Wrecks stay for as long as the simulation has them.
-        const oldest = this.#fallen.findIndex(({ look }) => !WRECKS.has(look.body));
+        const oldest = this.#fallen.findIndex(({ look }) => !isWreck(look));
         this.#fallen.splice(Math.max(0, oldest), 1);
       }
     }
@@ -685,11 +737,14 @@ export class UnitView {
       const climbs = this.passages.place(id, at.x, at.z, seconds);
       const { x, z } = climbs ?? at;
       const over = ground.heightAt(x, z);
-      const aloft = isAloft(kind);
-      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over);
+      const flight = flightOf(kind);
+      const aloft = flight !== undefined;
+      const mount = mountOf(frame, this.#kinds(), i);
+      const deck = mount === undefined ? 0 : this.#deckOf(frame, mount);
+      const height = indoor?.y ?? (aloft ? flownOver(ground, x, z) : over + deck);
       const [dx, dz] = known ? [x - known.x, z - known.z] : [0, 0];
       const stay =
-        aloft || WRECKS.has(look.body)
+        aloft || mount !== undefined || WRECKS.has(look.body)
           ? undefined
           : this.#places.advance(
               id,
@@ -709,7 +764,8 @@ export class UnitView {
       if (climbs || walker.deep > 0)
         [walker.y, walker.deep] = [height - (climbs?.deep ?? 0), climbs?.deep ?? 0];
       const { actor, figures } = this.#cast(id, walker, look);
-      if (aloft) this.#flying.push({ x, y: walker.y + FLIES_M, z });
+      const up = actor?.flies ?? flight;
+      if (up !== undefined) this.#flying.push({ x, y: walker.y + up, z, high: isHigh(kind) });
       if (from === "ground" || (fresh && figures && this.emergesAt?.(x, z, tall))) {
         const { deep, rate } = emerging(tall);
         walker.emerges = rate;
@@ -719,6 +775,7 @@ export class UnitView {
       const went = { x: drawn.x - walker.drawnX, z: drawn.z - walker.drawnZ };
       Object.assign(walker, { drawnX: drawn.x, drawnZ: drawn.z, heading, owner });
       walker.kind = ownKindIn(packed);
+      walker.rides = mount !== undefined;
       if (seconds > 0) {
         walker.pace += (Math.hypot(dx, dz) / seconds - walker.pace) * Math.min(1, 5 * seconds);
       }
@@ -743,7 +800,8 @@ export class UnitView {
         if (readies) now.prey = this.#atHand.nearest(frame, i, readies);
         actor.advance(Math.hypot(dx, dz) * (forwards ? 1 : -1), now, seconds);
       }
-      if (!this.#inView(x, walker.y, z)) {
+      // Of those who fly high, the shadow can be in the picture without them.
+      if (!this.#inView(x, walker.y, z) && !(up && this.#inView(x, walker.y + up, z))) {
         walker.rest = undefined;
         continue;
       }
@@ -777,6 +835,12 @@ export class UnitView {
     for (const mesh of this.#meshes.values()) uploadInstances(mesh);
     this.#steps.finish();
     for (const figures of this.#figures.values()) figures.upload();
+  }
+
+  /** How high over the ground somebody stands who is on the back of a machine. */
+  #deckOf({ packed, state }: Frame, mount: number): number {
+    const { model } = this.#lookOf(ownKindIn(packed[mount] ?? 0), weaponIn(state[mount] ?? 0));
+    return DECK * (this.#figures.get(model)?.tall ?? 0);
   }
 
   #goesIn(walker: Walker): boolean {
@@ -867,7 +931,7 @@ export class UnitView {
 
   /**
    * Where someone is drawn, if that is not where the simulation has them: on the
-   * ledge in a trench, or on the floor between both.
+   * ledge in a trench, on the floor between both, on the back of a machine, or high up.
    */
   readonly whereDrawn: WhereDrawn = (entity) => {
     const place = this.#places.of(entity);
@@ -875,6 +939,11 @@ export class UnitView {
     if (walker && this.passages.isClimbing(entity)) {
       return { x: walker.drawnX, y: walker.y + walker.deep, z: walker.drawnZ };
     }
+    const flies = walker?.actor?.flies;
+    if (walker && flies !== undefined) {
+      return { x: walker.drawnX, y: walker.y + flies, z: walker.drawnZ };
+    }
+    if (walker?.rides) return { x: walker.drawnX, y: walker.y, z: walker.drawnZ };
     if (!place?.between || !walker) return undefined;
     return { x: place.x, y: walker.y, z: place.z };
   };
@@ -911,9 +980,10 @@ export class UnitView {
     return figures?.muzzle(copy, actor?.barrel);
   }
 
-  /** How high somebody is who flies over a place, if anybody does. */
-  aloftAt(x: number, z: number): number | undefined {
+  /** How high somebody is who flies over a place, if anybody does. Aircraft are higher up. */
+  aloftAt(x: number, z: number, high: boolean): number | undefined {
     const [near] = this.#flying
+      .filter((at) => at.high === high)
       .map((at) => ({ y: at.y, away: Math.hypot(at.x - x, at.z - z) }))
       .filter(({ away }) => away < HITS_M)
       .sort((a, b) => a.away - b.away);
@@ -993,9 +1063,13 @@ export class UnitView {
       const asks = look.body === "gunDrone" && !body.death && seen;
       const waits = asks && found;
       found ||= asks;
+      if (body.age === 0 && look.body === "aircraft") {
+        // The shot that brought it down is still to be drawn.
+        this.#flying.push({ x, y: ground.bridged(x, z) + SOARS_M, z, high: true });
+      }
       if (body.age === 0 && look.body === "gunDrone") {
         const flown = flownOver(ground, x, z);
-        this.#flying.push({ x, y: flown + FLIES_M, z });
+        this.#flying.push({ x, y: flown + FLIES_M, z, high: false });
         if (waits && body.actor) {
           // It flies on until then.
           const colour = this.#colours[body.owner % this.#colours.length] ?? BURNT;
@@ -1010,7 +1084,7 @@ export class UnitView {
       }
       body.age += seconds;
       const { age } = body;
-      if (WRECKS.has(look.body) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
+      if (isWreck(look) && ground.isWreck(x, z)) body.age = Math.min(age, LYING_SECONDS);
       const sunk = Math.max(0, age - LYING_SECONDS) / SINKING_SECONDS;
       if (!seen || waits) continue;
       if (body.figures) {
@@ -1047,7 +1121,7 @@ export class UnitView {
     const own = this.#colours[body.owner % this.#colours.length] ?? BURNT;
     const colour = shutDown
       ? this.#faded.copy(own).multiplyScalar(1 - (1 - FADED) * Math.min(1, age))
-      : BURNS.has(look.body)
+      : burns(look)
         ? BURNT
         : own;
     const { rest } = body;
@@ -1095,7 +1169,7 @@ export class UnitView {
         last: undefined,
         part: 0,
         emerges: undefined,
-        ...{ deep: 0, kind: -1, pace: 0 },
+        ...{ deep: 0, rides: false, kind: -1, pace: 0 },
         seen: 0,
       };
       this.#walkers.set(id, walker);

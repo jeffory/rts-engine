@@ -228,7 +228,7 @@ impl World {
     fn run_at_it(&mut self, units: &[usize]) {
         let Some(&first) = units.first() else { return };
         let owner = self.units[first].owner;
-        let mut claims = self.claims(owner, units);
+        let mut claims = self.claims(owner, units, self.units[first].kind);
         for &i in units {
             let from = self.middle_of_people(i);
             let below = self.seen_below(owner).map(|e| e.pos);

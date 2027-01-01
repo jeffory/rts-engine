@@ -125,7 +125,7 @@ export function createDebugApi(
     /** One of `Surface`, as the player last saw it. */
     surfaceAt: (x: number, z: number) => view.ground.surfaceAt(x, z),
     groundAt: (clientX: number, clientY: number) => view.groundAt(clientX, clientY),
-    onPage: (x: number, z: number) => view.onPage(x, z),
+    onPage: (x: number, z: number, up?: number) => view.onPage(x, z, up),
     select: (units: number[]) => player.selection.replace(units),
     selected: () => player.selection.units,
     /** Our unfinished trenches, as the page knows them. */

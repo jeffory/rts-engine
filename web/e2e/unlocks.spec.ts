@@ -12,6 +12,7 @@ const SIDES = [
     file: "match-swarm",
     before: ["motor_pool", "motor_pool"],
     building: "drone_hangar",
+    trains: 1,
     unit: "gun_drone",
     prey: "engineer_squad",
     builder: "engineer_squad",
@@ -21,6 +22,8 @@ const SIDES = [
     file: "match-regulars",
     before: ["nest", "nest"],
     building: "larder",
+    // Slingers and quillbacks.
+    trains: 2,
     unit: "slinger",
     prey: "machine_gun_squad",
     builder: "brood_carrier",
@@ -30,6 +33,8 @@ const SIDES = [
     file: "match-swarm",
     before: ["conversion_yard", "conversion_yard"],
     building: "crusher",
+    // Walkers and the excavator.
+    trains: 2,
     unit: "walker",
     prey: "rifle_squad",
     builder: "rigger_team",
@@ -38,7 +43,7 @@ const SIDES = [
 const row = (page: Page) => page.getByRole("region", { name: "What to build" });
 const lit = (page: Page) => row(page).locator('.to-build[aria-pressed="true"] .name');
 
-for (const { match, file, before, building, unit, prey } of SIDES) {
+for (const { match, file, before, building, trains, unit, prey } of SIDES) {
   test(`a ${building} trains a ${unit}, which goes where it is sent and fights`, async ({
     page,
   }, info) => {
@@ -55,7 +60,7 @@ for (const { match, file, before, building, unit, prey } of SIDES) {
     const compiled = await programs();
     await page.evaluate(() => window.rts?.camera({ x: 128, z: 200, distance: 60 }));
     await click(page, 128, 204);
-    await expect(quarters(page).locator(".to-build:visible")).toHaveCount(1);
+    await expect(quarters(page).locator(".to-build:visible")).toHaveCount(trains);
     await page.screenshot({ path: info.outputPath("panel.png") });
     await page.keyboard.press("r");
     for (let i = 0; i < 60 && (await units(page, unit)).length === 0; i++) await step(page, 1);

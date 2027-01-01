@@ -174,11 +174,12 @@ test("a link to a match shows another one every time", async ({ page }) => {
 });
 
 test("the last page says which side has won", async ({ page }, info) => {
-  test.setTimeout(60_000);
-  // The hands of the guild are too few for so many packs, so this one is soon over.
+  test.setTimeout(120_000);
+  // The hands of the guild are too few for so many packs, but their headquarters holds
+  // out for a while.
   const problems = await watch(page, "match-swarm:guild,swarm", 1);
   const card = page.getByRole("dialog");
-  for (let minute = 0; minute < 12 && !(await card.isVisible()); minute++) await step(page, 60);
+  for (let minute = 0; minute < 20 && !(await card.isVisible()); minute++) await step(page, 60);
   await expect(card.getByRole("heading").first()).toHaveText("The Swarm won");
   await expect(card).toContainText("The headquarters of the Guild has fallen");
   await expect(card).toContainText("Guild lost");

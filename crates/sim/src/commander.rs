@@ -9,7 +9,7 @@ use crate::command::{Action, PlayerId, UnitId};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::plan::{PlanDef, Variant};
-use crate::sides::{Course, Goal};
+use crate::sides::Course;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::trench::{Section, TrenchId, lay_out};
 use crate::world::{Entity, Order, Point, World};
@@ -228,6 +228,13 @@ impl<'a> Now<'a> {
         let theirs = |p: &&Point| p.owner.is_some_and(|owner| owner != self.me);
         let most = self.numbers.hurries_at;
         most > 0 && self.points().iter().filter(theirs).count() >= most
+    }
+
+    /// Whether it wants such a unit only because of certain enemies.
+    fn is_an_answer(&self, unit: &Own) -> bool {
+        let mut answers = self.plan.answers.iter().map(|answer| answer.wants.0);
+        let usual = self.plan.wants.iter().any(|&(kind, _)| kind == unit.kind);
+        !usual && answers.any(|kind| kind == unit.kind)
     }
 
     fn is_on_its_side(&self, at: Vec2) -> bool {
@@ -598,7 +605,8 @@ impl Commander {
     }
 
     /// Whoever shoots furthest goes into each building that has room for people, and
-    /// stays there.
+    /// stays there. Those whom it only trains as an answer to somebody are needed
+    /// elsewhere.
     fn man(&mut self, now: &mut Now) {
         let world = now.world;
         self.errands.retain(|&id, errand| {
@@ -613,7 +621,8 @@ impl Commander {
                 continue;
             }
             let free = now.own.iter().filter(|u| self.is_free(u));
-            let fit = free.filter(|u| world.can_enter(usize::from(u.id.0), s.id));
+            let fit =
+                free.filter(|u| world.can_enter(usize::from(u.id.0), s.id) && !now.is_an_answer(u));
             let best = fit.min_by_key(|u| (-u.range, (u.at - s.site.at).length(), u.id));
             if let Some(id) = best.map(|u| u.id) {
                 self.errands.insert(id, Errand::Man(s.id));
@@ -1066,7 +1075,7 @@ fn next_building(now: &Now) -> Option<StructureKindId> {
 }
 
 /// Somewhere around the base, or around a point that has no building yet. What
-/// people go into comes to where they wait.
+/// people go into comes to where they wait, and so does what only shoots.
 fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
     let land = now.world.landscape();
     let fits = |at: &Vec2| {
@@ -1075,7 +1084,11 @@ fn find_place(now: &Now, kind: StructureKindId, builder: Vec2) -> Option<Vec2> {
         floor.is_some() && !obstacle.is_some_and(|o| o.stays())
     };
     let around = |middle: Vec2, out: i32| around(now, middle, out);
-    if now.world.data().structure(kind).room() > 0 {
+    let def = now.world.data().structure(kind);
+    let side = now.world.side_of(now.me);
+    let trains = side.is_some_and(|side| !side.trained_in(kind).is_empty());
+    let guards = def.gun.0.is_some() && !trains;
+    if def.room() > 0 || guards {
         let waiting = now.gathering();
         let mut places = AROUND_WAITING_M
             .iter()
@@ -1150,7 +1163,10 @@ fn train(now: &mut Now) {
         if school(s).is_some_and(|school| school.queue.len() >= QUEUED) {
             continue;
         }
-        let open = |c: &&Course| now.world.is_open_to(now.me, Goal::Unit(c.unit));
+        // Whoever there can only be so many of is dear, and nothing for a side without
+        // an army.
+        let has_army = fighting(now) >= now.numbers.saves_for_few_with;
+        let open = |c: &&Course| now.world.may_train(now.me, c) && (has_army || c.most.0.is_none());
         for course in side.trained_in(s.kind).iter().filter(open) {
             let shares = now.wants.iter().filter(|(kind, _)| *kind == course.unit);
             let share: u32 = shares.map(|(_, share)| share).sum();
@@ -1789,6 +1805,33 @@ mod tests {
             fall(&mut w, &["shed", "hut"]);
             assert_eq!(asked(&mut w, &mut me, 60), ["shed", "hut"], "{builds}");
         }
+    }
+
+    #[test]
+    fn it_saves_for_the_one_it_can_only_have_once_as_soon_as_it_has_an_army() {
+        // It lacks the tank most, and cannot pay for it yet.
+        let first = |army: usize, most: &str| {
+            let plan = r#""builds": ["shed"], "wants": { "squad": 2, "tank": 1 }"#;
+            let to = format!(
+                r#""builds": [], "saves_for_few_with": {army}, "wants": {{ "squad": 1, "tank": 9 }}"#
+            );
+            let tank = r#""unit": "tank", "supplies": 90,"#;
+            let data = planned(&data_with(""));
+            assert!(data.contains(plan) && data.contains(tank));
+            let data = data.replacen(plan, &to, 1);
+            let data = data.replacen(tank, &format!("{tank} {most}"), 1);
+            let mut w = scenario()
+                .build(&GameData::from_json(&data).unwrap(), 1)
+                .unwrap();
+            w.declare_truce();
+            place(&mut w, ME, "shed", [9_000, 9_500]);
+            w.take_supplies(ME);
+            w.pay_back(ME, 60);
+            asked(&mut w, &mut commander(ME), 1)
+        };
+        assert_eq!(first(500, r#""most": 1,"#), ["squad"]);
+        assert!(first(1, r#""most": 1,"#).is_empty());
+        assert!(first(500, "").is_empty());
     }
 
     #[test]
@@ -2580,6 +2623,35 @@ mod tests {
     }
 
     #[test]
+    fn what_shoots_by_itself_is_built_there_too_unless_somebody_is_trained_in_it() {
+        let away_from_where_they_wait = |trains: &str| {
+            let changes = [
+                (r#""shed": 40, "#, r#""shed": 40, "burrow": 20, "#),
+                (r#""shed": ["#, &format!(r#"{trains} "shed": ["#)),
+                (
+                    r#""diggers": {"#,
+                    r#""diggers": { "plan": { "builds": ["burrow"], "wants": { "squad": 1 } },"#,
+                ),
+            ];
+            let data = changes.iter().fold(thorny(), |data, (from, to)| {
+                assert!(data.contains(from), "{from}");
+                data.replacen(from, to, 1)
+            });
+            let data = GameData::from_json(&data).unwrap();
+            let mut w = scenario().build(&data, 1).unwrap();
+            w.declare_truce();
+            digs(&mut w, &mut commander(ME), 1);
+            let site = structure(&w, ME, "burrow").unwrap().site;
+            (site.at - Vec2::from_cm([6_400, 8_900])).length()
+        };
+        let away = away_from_where_they_wait("");
+        assert!(away <= metres(18), "{:?}", away.to_cm());
+        let course = r#""burrow": [{ "unit": "squad", "supplies": 30, "seconds": 5 }],"#;
+        let away = away_from_where_they_wait(course);
+        assert!(away > metres(18), "{:?}", away.to_cm());
+    }
+
+    #[test]
     fn whoever_shoots_furthest_goes_in_and_stays_while_the_others_attack() {
         let (mut w, gunners) = with_a_hut("");
         let told = obeyed(&mut w, &mut commander(ME), 60);
@@ -2588,6 +2660,15 @@ mod tests {
         assert_eq!(enters.count(), 1);
         let sent = sent(&told);
         assert!(sent.len() >= 3 && !sent.contains(&gunners), "{sent:?}");
+    }
+
+    #[test]
+    fn whoever_is_an_answer_to_somebody_does_not_go_in() {
+        let answer = r#", "answers": [{ "unit": "gunners", "share": 1, "to": ["tank"] }]"#;
+        let (mut w, gunners) = with_a_hut(answer);
+        obeyed(&mut w, &mut commander(ME), 60);
+        let inside = structure(&w, ME, "hut").unwrap().garrison;
+        assert!(inside.is_some() && inside != Some(gunners), "{inside:?}");
     }
 
     #[test]

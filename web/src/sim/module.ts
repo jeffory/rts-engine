@@ -198,6 +198,10 @@ export interface UnitKind {
   sees_m: number;
   /** It goes after enemies this close by itself, or 0. */
   charges_cm: number;
+  /** It climbs on large machines and rides along. */
+  clings?: boolean;
+  /** Goes for those first who can hardly hurt it. */
+  picks_harmless?: boolean;
   /**
    * How many of them it takes for each one who defends a trench before they
    * charge into it, in percent, or 0 if they never do. Whoever is under heavy
@@ -232,6 +236,8 @@ export interface WeaponKind {
   at_places: boolean;
   /** Only reaches those who are right next to it. */
   melee: boolean;
+  /** Whoever strikes with it blows up, and is gone then. */
+  spends_itself: boolean;
   /** Whether it fires over obstacles, at what others see. */
   lobs: boolean;
   /** How long it takes to set up after a move, or 0. */
@@ -348,6 +354,8 @@ export interface Course {
   supplies: number;
   seconds: number;
   count: number;
+  /** How many units of this kind there can be at a time, with those that wait. */
+  most: number | null;
   needs: Need[];
 }
 

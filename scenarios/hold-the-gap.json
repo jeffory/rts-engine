@@ -105,6 +105,14 @@
         11400,
         14000
       ]
+    },
+    {
+      "player": 0,
+      "kind": "missile_team",
+      "at_cm": [
+        13600,
+        15200
+      ]
     }
   ],
   "waves": [
@@ -346,6 +354,14 @@
             13800,
             23600
           ]
+        },
+        {
+          "player": 0,
+          "kind": "missile_team",
+          "at_cm": [
+            14800,
+            23600
+          ]
         }
       ]
     },
@@ -445,6 +461,14 @@
           "kind": "engineer_squad",
           "at_cm": [
             12800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "missile_team",
+          "at_cm": [
+            13800,
             23600
           ]
         }
@@ -631,6 +655,14 @@
           "kind": "engineer_squad",
           "at_cm": [
             12800,
+            23600
+          ]
+        },
+        {
+          "player": 0,
+          "kind": "missile_team",
+          "at_cm": [
+            13800,
             23600
           ]
         }

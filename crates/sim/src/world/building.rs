@@ -218,7 +218,7 @@ impl World {
     /// Sends each member of a unit to the nearest of some places that is free.
     pub(super) fn take_places(&mut self, unit: usize, places: &[Vec2]) {
         let kind = self.units[unit].kind;
-        let mut claims = self.claims(self.units[unit].owner, &[unit]);
+        let mut claims = self.claims(self.units[unit].owner, &[unit], kind);
         let radius = self.data.unit(kind).radius;
         for m in 0..self.units[unit].members.len() {
             let e = self.index_of(self.units[unit].members[m]);

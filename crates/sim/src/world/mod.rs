@@ -1,5 +1,6 @@
 //! The complete simulation state and the rules that advance it by one tick.
 
+mod aloft;
 mod armed;
 mod assault;
 mod battle;
@@ -7,6 +8,7 @@ mod beside;
 mod building;
 mod charge;
 mod clearing;
+mod clinging;
 mod closing;
 mod combat;
 mod companion;
@@ -44,6 +46,7 @@ mod sally;
 mod settling;
 mod skirmish;
 mod smoke;
+mod spending;
 mod tactics;
 mod throws;
 mod together;
@@ -90,6 +93,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use assault::Assault;
 use clearing::Clearing;
+use clinging::Hold;
 use combat::Shell;
 use driving::Gear;
 use errand::Errand;
@@ -192,6 +196,8 @@ pub struct Entity {
     building: bool,
     /// The enemy structure that it shoots at, or tears down.
     wall: Added<StructureId>,
+    /// It is on the back of an enemy.
+    hold: Added<Hold>,
 }
 
 /// A section of trench, and where to stand to dig it.
@@ -538,6 +544,11 @@ impl World {
         &self.grids[usize::from(self.data.unit(kind).movement)]
     }
 
+    /// Whether a kind of unit is above everything on the ground.
+    fn flies(&self, kind: UnitKindId) -> bool {
+        self.plain_grid(kind).is_above_all()
+    }
+
     fn index_of(&self, id: EntityId) -> usize {
         self.entities
             .binary_search_by_key(&id, |e| e.id)
@@ -551,7 +562,7 @@ impl World {
         let south = at.z + at.z < Fx::from_int(self.terrain.size() as i32);
         let facing = Vec2::new(Fx::ZERO, if south { one } else { -one });
         let mut members = Vec::new();
-        let mut claims = self.claims(owner, &[]);
+        let mut claims = self.claims(owner, &[], kind);
         let party = self.party_of_kind(id, kind);
         let ground = Spot {
             centre: at,
@@ -969,6 +980,7 @@ impl World {
         self.make_way();
         self.get_away();
         self.move_everyone();
+        self.ride_along();
         self.flatten_below();
         self.dig_everyone();
         self.build_everyone();
@@ -1055,6 +1067,7 @@ fn new_entity(
         passage: Added(None),
         building: false,
         wall: Added(None),
+        hold: Added(None),
     }
 }
 

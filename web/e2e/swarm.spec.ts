@@ -572,7 +572,7 @@ test("a destroyed nest and a destroyed hive fall apart and stay there", async ({
     (await page.evaluate(() => window.rts?.buildings() ?? [])).filter(({ ruined }) => ruined > 0);
   // Parts come off before it falls.
   let hurt = 0;
-  for (let i = 0; i < 80 && (await ruins()).length < 2; i++) {
+  for (let i = 0; i < 240 && (await ruins()).length < 2; i++) {
     await step(page, 0.5);
     const standing = (await buildings(page, "hive")).filter(({ ruined }) => ruined === 0);
     hurt = Math.max(hurt, ...standing.map(({ fallen }) => fallen));

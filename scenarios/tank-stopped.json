@@ -1,0 +1,85 @@
+{
+  "name": "tank-stopped",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [70, 100],
+  "ticks": 3600,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "missile_team",
+      "at_cm": [11800, 12800]
+    },
+    {
+      "player": 0,
+      "kind": "missile_team",
+      "at_cm": [12800, 12800]
+    },
+    {
+      "player": 0,
+      "kind": "missile_team",
+      "at_cm": [13800, 12800]
+    },
+    {
+      "player": 1,
+      "kind": "heavy_vehicle",
+      "at_cm": [12800, 2500]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [0],
+          "to_cm": [11800, 12800],
+          "towards_cm": [11800, 5000]
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [1],
+          "to_cm": [12800, 12800],
+          "towards_cm": [12800, 5000]
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "action": {
+        "move": {
+          "units": [2],
+          "to_cm": [13800, 12800],
+          "towards_cm": [13800, 5000]
+        }
+      }
+    },
+    {
+      "tick": 60,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [3],
+          "to_cm": [12800, 12800],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

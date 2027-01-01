@@ -442,7 +442,8 @@ impl World {
             self.meet(escort, i);
         }
         let Some(&first) = who.first() else { return };
-        let mut claims = self.claims(self.units[first].owner, &who);
+        let owner = self.units[first].owner;
+        let (all, mut known) = (who.clone(), Vec::new());
         let mut hubs = Vec::new();
         for i in who {
             let kind = self.units[i].kind;
@@ -465,6 +466,7 @@ impl World {
                 ground.keep(|at| self.is_post(escort, kind, ward.as_ref(), at));
                 ground
             });
+            let claims = self.claims_of(owner, &all, kind, &mut known);
             let mut places: Vec<(usize, Vec2)> = Vec::new();
             for m in 0..self.units[i].members.len() {
                 let e = self.index_of(self.units[i].members[m]);
@@ -492,7 +494,7 @@ impl World {
                 };
                 let covered = ground
                     .as_ref()
-                    .and_then(|g| self.best_place(g, ideal, &claims, &seeker))
+                    .and_then(|g| self.best_place(g, ideal, claims, &seeker))
                     .map(|(at, _)| at);
                 let free = |at: Vec2| {
                     grid.fits(grid.cell_at(at))

@@ -131,12 +131,15 @@ export type BattleEvent = Happening &
         hit: boolean;
         /** Where it hit a vehicle, if it did more harm there than in front. */
         weak?: WeakSide | undefined;
+        /** At somebody who flies high up. */
+        high?: boolean | undefined;
         /** The structure that shoots by itself, if it was one. Then the entity is -1. */
         structure?: number;
       }
     /** A shell on its way, which lands after a number of seconds. */
     | { type: "launch"; toX: number; toZ: number; seconds: number }
-    | { type: "blast" }
+    /** `high` if that was up where the aircraft are. */
+    | { type: "blast"; high?: boolean | undefined }
     | {
         type: "death";
         kind: number;
@@ -293,7 +296,8 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
   const [x = 0, z = 0, toX = 0, toZ = 0] = rest.map((raw) => raw * METRES);
   const number = rest[4] ?? 0;
   const common = { tick, weapon: (head >>> 8) & 0xff, entity, x, z };
-  const shot = { toX, toZ, hit: head >>> 16 === 1, weak: WEAK[number] };
+  const [hit, high] = [((head >>> 16) & 1) === 1, head >>> 17 === 1];
+  const shot = { toX, toZ, hit, high, weak: WEAK[number] };
   switch (head & 0xff) {
     case 1:
       return { ...common, type: "shot", ...shot };
@@ -302,7 +306,7 @@ function decodeEvent(words: Int32Array, at: number): BattleEvent {
     case 2:
       return { ...common, type: "launch", toX, toZ, seconds: number / 20 };
     case 3:
-      return { ...common, type: "blast" };
+      return { ...common, type: "blast", high: number === 1 };
     case 5:
       return { ...common, type: "collapse", kind: number, heading: Math.atan2(toX, -toZ) };
     case 4:

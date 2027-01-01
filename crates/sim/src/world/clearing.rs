@@ -215,6 +215,9 @@ impl World {
     /// where a low wall or wire is laid.
     fn is_in_the_way(&self, ground: Ground, kind: UnitKindId, at: Vec2, more: Fx) -> bool {
         let grid = self.plain_grid(kind);
+        if grid.is_above_all() {
+            return false;
+        }
         let room = self.data.unit(kind).radius.max(grid.clear_of()) + more;
         match ground {
             Ground::Site(built, site) => site.distance(self.data.structure(built), at) < room,
@@ -253,6 +256,9 @@ impl World {
     /// of a mine there.
     pub(super) fn is_kept_clear(&self, grid: &NavGrid, kind: UnitKindId, at: Vec2) -> bool {
         let more = Fx::from_cm(TO_SPARE_CM);
+        if grid.is_above_all() {
+            return false;
+        }
         self.is_on_laid(at)
             || grid.is_feared(grid.cell_at(at))
             || self
@@ -486,14 +492,14 @@ impl World {
             let class = usize::from(class(self, e));
             self.grids[class].refresh_regions();
         }
-        let mut claims: Vec<(PlayerId, Crowd)> = Vec::new();
+        let mut claims = Vec::new();
         let mut outlooks: BTreeMap<ClassId, Outlook> = BTreeMap::new();
         for e in asked {
             let class = class(self, e);
             let unit = &self.units[usize::from(self.entities[e].unit.0)];
             let kind = self.kind_of(&self.entities[e]);
             let (owner, radius) = (unit.owner, self.data.unit(kind).radius);
-            let claims = self.claims_of(owner, &[], &mut claims);
+            let claims = self.claims_of(owner, &[], kind, &mut claims);
             let grid = &self.grids[usize::from(class)];
             let work: Vec<Ground> = self.grounds().map(|(_, ground)| ground).collect();
             let known = &mut outlooks;
@@ -616,7 +622,7 @@ impl World {
         }
         let mut work: Vec<Ground> = self.grounds().map(|(_, ground)| ground).collect();
         work.push(new);
-        let claims = self.claims(owner, &[]);
+        let claims = self.claims(owner, &[], kind);
         match self.place_aside(e, &grid, &work, &claims, || None) {
             Some(_) => judged,
             None => Obstacle::Stuck(kind),
@@ -638,10 +644,8 @@ impl World {
             let s = &self.structures[at];
             let ground = Ground::Site(s.kind, s.site);
             let unit = &self.units[usize::from(self.entities[e].unit.0)];
-            let (kind, claims) = (
-                self.kind_of(&self.entities[e]),
-                self.claims(unit.owner, &[]),
-            );
+            let kind = self.kind_of(&self.entities[e]);
+            let claims = self.claims(unit.owner, &[], kind);
             let grid = self.grid_of(&self.entities[e]);
             let radius = self.data.unit(kind).radius;
             let more = Fx::from_cm(TO_SPARE_CM);

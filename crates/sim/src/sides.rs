@@ -65,6 +65,9 @@ struct CourseDef {
     /// How many units come out at once for that price.
     #[serde(default = "one")]
     count: u16,
+    /// How many of these units a player can have at a time, with those that wait to be
+    /// trained. Without it, as many as there is room for.
+    most: Option<u16>,
 }
 
 fn one() -> u16 {
@@ -135,6 +138,7 @@ pub struct Course {
     pub supplies: i32,
     pub ticks: u32,
     pub count: u16,
+    pub most: Unhashed<Option<u16>>,
 }
 
 impl Side {
@@ -260,7 +264,8 @@ impl Side {
                 let heads = units[usize::from(unit)].heads() * usize::from(course.count);
                 let sound = is_price(course.supplies)
                     && (1..=3_600).contains(&course.seconds)
-                    && (1..=usize::from(def.most_heads)).contains(&heads);
+                    && (1..=usize::from(def.most_heads)).contains(&heads)
+                    && course.most.is_none_or(|most| most >= course.count);
                 if !sound {
                     return Err(problem(format!("{}: out of range", course.unit)));
                 }
@@ -269,6 +274,7 @@ impl Side {
                     supplies: course.supplies,
                     ticks: course.seconds * TICK_RATE as u32,
                     count: course.count,
+                    most: Unhashed(course.most),
                 });
             }
             trains.push((find_structure(built)?, there));
@@ -355,6 +361,7 @@ fn never_met(needs: &[(Goal, Vec<Need>)]) -> Option<StructureKindId> {
 mod tests {
     use super::Goal;
     use crate::TICK_RATE;
+    use crate::armour::Side;
     use crate::data::GameData;
     use crate::hash::state_hash;
     use crate::scenario::Scenario;
@@ -502,6 +509,20 @@ mod tests {
                     "{}",
                     side.name
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn no_shipped_main_building_stops_what_is_made_to_open_it() {
+        let data = GameData::from_json(SHIPPED).unwrap();
+        for side in &data.sides().all {
+            let main = data.structure(side.main);
+            let gun = main.gun.0.as_ref().expect("each of them shoots");
+            let gun = data.weapon(gun.weapon);
+            for kind in ["heavy_vehicle", "breaker", "roadheader"] {
+                let armour = data.unit(data.find_unit(kind).unwrap()).armour;
+                assert_eq!(armour.harm(gun, Side::Front), 0, "{}: {kind}", main.name);
             }
         }
     }

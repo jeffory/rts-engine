@@ -64,6 +64,7 @@ export class MatchSight {
       refused: () => player.refused(),
       tooDear: (price) => this.#purse.tooDear(price),
       noRoom: () => this.#purse.noRoom(),
+      enough: (most) => this.#purse.enough(most),
       tooEarly: (lacks) => this.#purse.tooEarly(lacks),
       centre: ({ x, z }) => view.rig.glide(x, z),
     });
@@ -116,7 +117,7 @@ export class MatchSight {
     const { view, sim, player, alerts, minimap } = this.#parts;
     // Whoever only watches has no side, and sees how both of them stand.
     const both = sim.watched ? standsOf(sim.info, newest, all) : [];
-    const stand = sim.watched ? undefined : standOf(sim.info, newest, PLAYER, all);
+    const stand = sim.watched ? undefined : standOf(sim.info, newest, PLAYER, all, newest);
     this.stand = stand;
     const [shown = stand] = both;
     this.points = shown ? pointsOf(shown, PLAYER) : [];

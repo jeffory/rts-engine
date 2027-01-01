@@ -45,7 +45,7 @@ test("a card opens where the mouse rests, goes along with it, and closes when it
   await expect(card(page)).toHaveCount(0);
   await expect(card(page).locator("h3")).toHaveText("Engineer squad");
   await expect(card(page)).toContainText("Digs trenches");
-  await expect(card(page).locator(".well")).toContainText("Tanks");
+  await expect(card(page).locator(".little")).toContainText("Soldiers");
   await expect(card(page).locator(".clicks")).toContainText("Shift-click leave it out");
   await expect(portraits(page).first()).toHaveAttribute("aria-describedby", "card");
   await page.screenshot({ path: info.outputPath("unit.png") });

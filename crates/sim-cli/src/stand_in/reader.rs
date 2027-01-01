@@ -4,7 +4,7 @@
 //! kind, which shows whether that alone is enough. The one that is called person has a
 //! fixed list instead, whoever it is up against.
 
-use super::{BUILDS, BUILDS_OF_THREE, COMPANY, Look, SITES, StandIn};
+use super::{BUILDS, BUILDS_OF_FOUR, COMPANY, Look, SITES, StandIn};
 use sim::command::{Action, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::effect::Effect;
@@ -207,7 +207,7 @@ impl StandIn {
         let all = mine.len();
         let choose = |kind: StructureKindId, have: &Counts| -> Option<&Course> {
             let courses = side.trained_in(kind).iter();
-            let courses = courses.filter(|c| !builds_things(c.unit) && look.may_train(c.unit));
+            let courses = courses.filter(|c| !builds_things(c.unit) && look.may_train(c));
             let courses: Vec<&Course> = courses.collect();
             let such = |unit: UnitKindId| courses.iter().any(|c| c.unit == unit);
             let have_such: usize = (have.iter().filter(|&(&unit, _)| such(unit)))
@@ -252,10 +252,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 3 {
+        let builds = if kinds.len() > 4 {
             &BUILDS
         } else {
-            &BUILDS_OF_THREE
+            &BUILDS_OF_FOUR
         };
         let useful = |kind| match self.taste {
             Taste::Only(unit) => trains(kind, unit),

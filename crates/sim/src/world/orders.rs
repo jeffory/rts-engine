@@ -175,7 +175,7 @@ impl World {
         let units = self.obeying(player, ids);
         let to = self.clamp_to_map(to);
         let offsets = self.formation(&units, to, facing, |i| self.position(i, queue));
-        let mut claims = self.claims(player, &units);
+        let mut claims = Vec::new();
         let mut hubs = Vec::new();
         let mut preview = Vec::new();
         for &i in &units {
@@ -197,7 +197,8 @@ impl World {
             };
             let dangers = self.dangers(Some(i), spot.centre, ahead);
             let told = facing.is_some();
-            let places = self.places(&self.party(i), &spot, &mut claims);
+            let claims = self.claims_of(player, &units, self.units[i].kind, &mut claims);
+            let places = self.places(&self.party(i), &spot, claims);
             let first = places
                 .first()
                 .map(|&at| self.expected(Some(i), at, ahead, told));
@@ -309,7 +310,7 @@ impl World {
             return;
         }
         // Orders of several players can begin at once.
-        let mut claims: Vec<(PlayerId, Crowd)> = Vec::new();
+        let mut claims = Vec::new();
         let mut hubs = Vec::new();
         for &i in units {
             let Some(order) = self.units[i].orders.front().cloned() else {
@@ -440,7 +441,7 @@ impl World {
                     end,
                 };
                 let owner = self.units[i].owner;
-                let claims = self.claims_of(owner, units, &mut claims);
+                let claims = self.claims_of(owner, units, self.units[i].kind, &mut claims);
                 let places = self.places(&self.party(i), &spot, claims);
                 self.assign(i, &places);
             }
@@ -453,8 +454,10 @@ impl World {
 
     /// The places of a player's own soldiers, except of the units about to be
     /// given new ones, and where enemies are that the player sees. Where they
-    /// mean to go is not known, and nobody is kept out of there.
-    pub(super) fn claims(&self, player: PlayerId, moving: &[usize]) -> Crowd {
+    /// mean to go is not known, and nobody is kept out of there. Whoever flies
+    /// takes no place from those on the ground, and they none from it.
+    pub(super) fn claims(&self, player: PlayerId, moving: &[usize], kind: UnitKindId) -> Crowd {
+        let flies = self.flies(kind);
         let mut leaving = alloc::vec![false; self.units.len()];
         for &i in moving {
             leaving[i] = true;
@@ -463,7 +466,8 @@ impl World {
         for (tag, e) in self.entities.iter().enumerate() {
             let unit = usize::from(e.unit.0);
             let above = e.berth.is_none() || e.is_below();
-            if !leaving[unit] && above && self.is_seen(player, e) {
+            let level = self.flies(self.kind_of(e)) == flies;
+            if !leaving[unit] && above && level && self.is_seen(player, e) {
                 let place = e.place().filter(|_| self.units[unit].owner == player);
                 claims.add(Circle {
                     tag,
@@ -475,16 +479,18 @@ impl World {
         claims
     }
 
-    /// The same, worked out only once for each player.
+    /// The same, worked out only once for each player, on the ground and in the air.
     pub(super) fn claims_of<'a>(
         &self,
         player: PlayerId,
         moving: &[usize],
-        known: &'a mut Vec<(PlayerId, Crowd)>,
+        kind: UnitKindId,
+        known: &'a mut Vec<((PlayerId, bool), Crowd)>,
     ) -> &'a mut Crowd {
-        let at = known.iter().position(|c| c.0 == player);
+        let whose = (player, self.flies(kind));
+        let at = known.iter().position(|c| c.0 == whose);
         let at = at.unwrap_or_else(|| {
-            known.push((player, self.claims(player, moving)));
+            known.push((whose, self.claims(player, moving, kind)));
             known.len() - 1
         });
         &mut known[at].1

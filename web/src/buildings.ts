@@ -30,21 +30,21 @@ const group = (name: string, keys: readonly Key[], kinds: readonly string[]): Gr
 
 export const GROUPS: readonly Group[] = [
   // These two are for sides that have nothing of the others.
-  group("Brood", ["KeyT", "KeyY", "KeyU"], ["nest", "larder", "tunnel_mouth"]),
+  group("Brood", ["KeyT", "KeyY", "KeyU", "KeyI"], ["nest", "larder", "tunnel_mouth", "roost"]),
   group(
     "Mine",
-    ["KeyT", "KeyY", "KeyU", "KeyI"],
-    ["shift_house", "conversion_yard", "crusher", "headquarters"],
+    ["KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP"],
+    ["shift_house", "conversion_yard", "crusher", "headquarters", "rivet_tower", "hoist"],
   ),
   group(
     "Base",
     ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"],
-    ["command_post", "supply_depot", "landing_pad", "signal_mast", "aid_station", "repair_yard"],
+    ["command_post", "supply_depot", "laboratory", "signal_mast", "aid_station", "repair_yard"],
   ),
   group(
     "Army",
     ["KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP"],
-    ["barracks", "armoury", "motor_pool", "tank_works", "drone_hangar", "laboratory"],
+    ["barracks", "armoury", "motor_pool", "tank_works", "drone_hangar", "landing_pad"],
   ),
   group(
     "Defence",

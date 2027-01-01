@@ -1,6 +1,7 @@
 //! Running at the enemy: units that charge, and squads that storm a structure.
 
 use super::{Entity, World};
+use crate::armour::Side;
 use crate::command::UnitId;
 use crate::fx::{Fx, Vec2};
 use crate::structure::StructureId;
@@ -18,6 +19,9 @@ const LOYAL_CM: i32 = 250;
 /// A blow that is wholly wasted on somebody makes them look this much further
 /// away, so that a hammer falls on the tank and not on who runs beside it.
 const WASTED_CM: i32 = 1_500;
+/// Somebody whose shots do all of their harm looks this much further away to whoever
+/// picks the harmless.
+const FEARED_CM: i32 = 4_000;
 /// How many enemies someone looks for a way to before giving up for now.
 const LOOKS: usize = 5;
 /// Nobody changes course for less than this.
@@ -68,17 +72,24 @@ impl World {
             .filter(|&&m| m != me.id)
             .filter_map(|&m| self.entities[self.index_of(m)].target)
             .collect();
+        // Those who climb on machines leave the one they were on for good as soon as one
+        // of them has found the next.
+        let is_wanted = |p: &_| wanted == Some(self.entities[self.index_of(*p)].unit);
+        let has_found = kind.clings.0 && pack.iter().any(is_wanted);
         let mut best: Vec<(Fx, usize)> = Vec::new();
         for (t, them) in self.entities.iter().enumerate() {
             let their = &self.units[usize::from(them.unit.0)];
             let far = |a: Fx, b: Fx| a - b > kind.charge || b - a > kind.charge;
             if their.owner == unit.owner
                 || them.is_stowed()
+                || them.holds_on_to(me)
+                || has_found && wanted != Some(them.unit)
                 || !self.is_seen(unit.owner, them)
                 || !self.is_on_leash(me.unit, them)
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
                 || !self.data.unit(self.kind_of(them)).armour.yields_to(weapon)
+                || World::is_out_of_its_reach(weapon, them)
             {
                 continue;
             }
@@ -89,6 +100,11 @@ impl World {
             let others = pack.iter().filter(|&&p| p == them.id).count().min(8) as i32;
             let mut rank = distance + Fx::from_cm(CROWDED_CM * others);
             rank += Fx::from_cm(WASTED_CM * self.wasted_on(me, weapon, them) / 100);
+            if kind.picks_harmless.0 {
+                let theirs = self.weapon_of(them);
+                let harm = theirs.map_or(0, |weapon| kind.armour.harm(weapon, Side::Front));
+                rank += Fx::from_cm(FEARED_CM * harm.min(100) / 100);
+            }
             if me.target == Some(them.id) {
                 rank -= Fx::from_cm(LOYAL_CM);
             }
@@ -127,6 +143,9 @@ impl World {
         let Some(weapon) = self.weapon_of(me) else {
             return false;
         };
+        if me.holds_on_to(them) {
+            return true;
+        }
         if !weapon.melee {
             let distance = (them.pos - me.pos).length();
             return distance >= weapon.min_range && distance <= weapon.range;
@@ -459,7 +478,14 @@ mod tests {
                 ..shipped
             };
             let mut harm = crate::world::combat::Harm::default();
-            w.go_off(weapon, blast, Some(stomper), rim, rim, &mut harm);
+            let burst = crate::world::combat::Burst {
+                weapon,
+                blast,
+                from: rim,
+                at: rim,
+                high: false,
+            };
+            w.go_off(burst, Some(stomper), &mut harm);
             harm.wounds
                 .iter()
                 .map(|&(_, health, _)| health)

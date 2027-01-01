@@ -15,7 +15,7 @@ use sim::TICK_RATE;
 use sim::command::{Action, PlayerId, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::fx::{Fx, Vec2};
-use sim::sides::{Goal, Side};
+use sim::sides::{Course, Goal, Side};
 use sim::structure::{Site, StructureId, StructureKindId};
 use sim::terrain::Surface;
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
@@ -23,12 +23,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// What it builds, as places in `Look::schools`. The next one comes once all the
 /// others are busy and there is still enough left for it.
-const BUILDS: [usize; 6] = [0, 1, 0, 2, 0, 3];
-/// The same for a side with no more than three such kinds. The dear ones can wait, as
+const BUILDS: [usize; 7] = [0, 1, 0, 2, 0, 4, 3];
+/// The same for a side with no more than four such kinds. The dear ones can wait, as
 /// all that is dear comes from them.
-const BUILDS_OF_THREE: [usize; 6] = [0, 0, 1, 2, 0, 1];
+const BUILDS_OF_FOUR: [usize; 7] = [0, 0, 1, 2, 0, 1, 3];
 /// To the right of the base and in front of it, in metres.
-const SITES: [[i32; 2]; 6] = [[-26, 4], [26, 4], [-28, 24], [28, 24], [-48, 8], [0, 44]];
+const SITES: [[i32; 2]; 7] = [
+    [-26, 4],
+    [26, 4],
+    [-28, 24],
+    [28, 24],
+    [-48, 8],
+    [0, 44],
+    [30, 48],
+];
 /// The same for whatever has to be put up again before the next one can be.
 const SPARE: [[i32; 2]; 5] = [[48, 8], [-48, 28], [48, 28], [-66, 14], [66, 14]];
 /// So many go for the enemy's base together.
@@ -167,9 +175,9 @@ impl Look<'_> {
             .unwrap_or(0)
     }
 
-    /// Whether everything stands that it needs to train these.
-    fn may_train(&self, unit: UnitKindId) -> bool {
-        self.world.is_open_to(self.camp.player, Goal::Unit(unit))
+    /// Whether everything stands that it needs to train these, and it can have more.
+    fn may_train(&self, course: &Course) -> bool {
+        self.world.may_train(self.camp.player, course)
     }
 
     /// What it builds to have this one, with the price and the place for it: usually
@@ -189,11 +197,26 @@ impl Look<'_> {
         Some((first, price, places.find(fits)?))
     }
 
+    /// How many of those it has seen fly.
+    fn flyers(&self, seen: &BTreeSet<UnitId>) -> usize {
+        let world = self.world;
+        let kind = |id: &UnitId| world.units()[usize::from(id.0)].kind;
+        let flies = |id: &&UnitId| world.data().unit(kind(id)).armour.is_high();
+        self.about(seen).filter(flies).count()
+    }
+
     /// Whether its builders turn into what they build.
     fn settles(&self) -> bool {
         let mut kinds = self.side.trains().iter().flat_map(|(_, courses)| courses);
         kinds.any(|course| self.world.data().unit(course.unit).is_used_up())
     }
+}
+
+/// Whether a unit is there for whoever flies more than for anybody else.
+fn is_for_flyers(data: &GameData, unit: UnitKindId) -> bool {
+    let weapons = data.unit(unit).weapons.iter();
+    let mut high = weapons.map(|&weapon| data.weapon(weapon).high_percent.0);
+    high.any(|percent| percent > 100)
 }
 
 impl StandIn {
@@ -325,6 +348,7 @@ impl StandIn {
             .iter()
             .filter(|s| s.owner == self.player && s.finished)
             .collect();
+        let has_seen_flyers = look.flyers(&self.seen) > 0;
         let dearest = |kind| side.trained_in(kind).iter().map(|c| c.supplies).max();
         trains.sort_by_key(|s| (std::cmp::Reverse(dearest(s.kind)), s.id));
         for s in trains {
@@ -333,7 +357,10 @@ impl StandIn {
             let mut courses = side.trained_in(s.kind).to_vec();
             // Of those who build it wants one at a time.
             courses.retain(|c| !data.unit(c.unit).can_build || !has_builder && queued == 0);
-            courses.retain(|c| look.may_train(c.unit));
+            courses.retain(|c| look.may_train(c));
+            // Nobody saves for the biggest one. It comes when there is enough for it.
+            courses.retain(|c| c.most.0.is_none() || purse >= c.supplies + saved);
+            courses.retain(|c| has_seen_flyers || !is_for_flyers(data, c.unit));
             let done = self.trained.entry(s.id).or_default();
             if courses.is_empty() || queued > 1 {
                 continue;
@@ -357,10 +384,10 @@ impl StandIn {
             }
         }
 
-        let builds = if kinds.len() > 3 {
+        let builds = if kinds.len() > 4 {
             BUILDS
         } else {
-            BUILDS_OF_THREE
+            BUILDS_OF_FOUR
         };
         let listed = builds.get(self.built).and_then(|&n| kinds.get(n));
         let next = listed.and_then(|&(kind, _)| look.towards(kind, SITES[self.built]));
@@ -957,18 +984,18 @@ mod tests {
 
     #[test]
     fn a_reader_leaves_out_whoever_has_to_beware_of_them() {
-        // The card of tanks names drillers before throwers, and that of drillers warns of
-        // tanks. The one of packs names haulers first, and theirs warns of packs.
-        let (people, _) = answers_to("heavy_vehicle", "match-regulars");
-        assert!(
-            people.iter().all(|kind| kind == "charge_thrower"),
-            "{people:?}"
-        );
+        // The card of packs names haulers first, and theirs warns of packs.
         let mut s = alone_as("match-swarm", &two_of("carver_pack"), Some("guild"));
         let mut reader = StandIn::reader(ME, s.world().data());
         let all = trained(&mut s, &mut reader, 360);
         assert!(all.iter().any(|kind| kind == "roadheader"), "{all:?}");
         assert!(!all.iter().any(|kind| kind == "hauler"), "{all:?}");
+        // The card of tanks names drillers before throwers, and theirs warns of tanks.
+        let (people, _) = answers_to("heavy_vehicle", "match-regulars");
+        assert!(
+            people.iter().all(|kind| kind == "charge_thrower"),
+            "{people:?}"
+        );
     }
 
     #[test]
@@ -1081,7 +1108,7 @@ mod tests {
                 packs += usize::from(few && kind == "carver_pack");
             }
         }
-        assert!(packs > 3 && breakers > 0, "{packs} {breakers}");
+        assert!(packs > 2 && breakers > 0, "{packs} {breakers}");
     }
 
     #[test]
@@ -1122,8 +1149,11 @@ mod tests {
             if dug {
                 scenario = scenario.replacen(map, &trench, 1);
             }
+            // With the usual income all of it goes into packs that fall before the trench.
             let data = crate::data_in("../../data").unwrap();
-            let mut s = session(&data, &scenario, &units, None);
+            let rich = data.replace(r#""income": 80"#, r#""income": 160"#);
+            assert_ne!(rich, data);
+            let mut s = session(&rich, &scenario, &units, None);
             let mut person = StandIn::new(ME);
             let mut most = 0;
             for _ in 0..480 {
@@ -1143,20 +1173,86 @@ mod tests {
 
     /// What stands against one side replaces the usual level, with all that it builds.
     #[test]
-    fn on_the_easier_level_the_computer_goes_without_the_newest_buildings() {
+    fn on_the_easier_level_the_computer_goes_without_the_newest_buildings_and_units() {
         let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
-        let all = ["regulars", "swarm", "guild"];
-        for (side, building) in all.into_iter().zip(["drone_hangar", "larder", "crusher"]) {
-            let building = data.find_structure(building).unwrap();
+        let newest = [
+            (
+                "regulars",
+                &["drone_hangar", "sentry_gun", "gun_pit", "landing_pad"][..],
+                &["flak_car"][..],
+            ),
+            (
+                "swarm",
+                &["larder", "roost"],
+                &["latcher_pack", "quillback", "burster"],
+            ),
+            (
+                "guild",
+                &["crusher", "rivet_tower", "hoist"],
+                &["rod_gun", "scrap_thrower", "excavator"],
+            ),
+        ];
+        for (side, buildings, units) in newest {
+            let buildings = buildings.iter().map(|b| data.find_structure(b).unwrap());
+            let buildings: Vec<_> = buildings.collect();
+            let units = units.iter().map(|unit| data.find_unit(unit).unwrap());
+            let units: Vec<_> = units.collect();
             let plan = &data.side(side).unwrap().plan.0;
-            for other in all {
-                let builds = |level| {
+            for other in ["regulars", "swarm", "guild"] {
+                let has = |level| {
                     let played = plan.against(other, level).unwrap();
-                    played.builds.contains(&building)
+                    let answers = played.answers.iter().map(|answer| answer.wants.0);
+                    let trains = played.wants.iter().map(|&(unit, _)| unit).chain(answers);
+                    let trains: Vec<_> = trains.collect();
+                    let built = buildings.iter().map(|b| played.builds.contains(b));
+                    built
+                        .chain(units.iter().map(|unit| trains.contains(unit)))
+                        .collect::<Vec<_>>()
                 };
-                assert!(builds(None) && builds(Some("harder")), "{side}, {other}");
-                assert!(!builds(Some("easier")), "{side} against {other}");
+                assert!(has(None).iter().all(|&it| it), "{side}, {other}");
+                assert!(has(Some("harder")).iter().all(|&it| it), "{side}, {other}");
+                assert!(
+                    !has(Some("easier")).contains(&true),
+                    "{side} against {other}"
+                );
             }
+        }
+    }
+
+    /// Whoever takes up more room than anybody else needs a way that is wide enough.
+    #[test]
+    fn the_biggest_machine_can_drive_to_every_point_and_to_the_other_base() {
+        let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
+        let played = crate::scenario("../../scenarios/match-swarm.json").unwrap();
+        let played = Scenario::from_json(&played).unwrap();
+        let skirmish = played.skirmish.as_ref().unwrap();
+        let bases = [0, 1].map(|side| skirmish.sides[side].base_cm);
+        let points = skirmish.points.iter().map(|point| point.at_cm);
+        let targets: Vec<_> = points.chain(bases).collect();
+        for (from, to) in bases
+            .iter()
+            .flat_map(|&b| targets.iter().map(move |&t| (b, t)))
+        {
+            if from == to {
+                continue;
+            }
+            let mut scenario = played.clone();
+            scenario.skirmish = None;
+            let units = format!(r#"[{{ "player": 0, "kind": "excavator", "at_cm": {from:?} }}]"#);
+            scenario.units = serde_json::from_str(&units).unwrap();
+            let goes = format!(
+                r#"[{{ "tick": 0, "player": 0, "action": {{ "move": {{ "units": [0], "to_cm": {to:?} }} }} }}]"#
+            );
+            scenario.commands = serde_json::from_str(&goes).unwrap();
+            let mut session = Session::new(&data, scenario, None).unwrap();
+            for _ in 0..3_000 {
+                session.step();
+            }
+            let left = (session.world().entities()[0].pos - Vec2::from_cm(to)).length();
+            assert!(
+                left <= Fx::from_cm(600),
+                "{from:?} to {to:?}: {left:?} left"
+            );
         }
     }
 

@@ -24,6 +24,16 @@
     "flattens_walls": true,
     "wire_speed_percent": 100
   },
+  "heavy_tracks": {
+    "max_step_cm": 130,
+    "climb_step_cm": 300,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 70,
+    "clearance_m": 2,
+    "flattens_walls": true,
+    "fills_trenches": true,
+    "wire_speed_percent": 100
+  },
   "scuttle": {
     "max_step_cm": 130,
     "climb_step_cm": 260,
@@ -48,5 +58,15 @@
     "clearance_m": 1,
     "wire_speed_percent": 100,
     "hovers": true
+  },
+  "fly": {
+    "max_step_cm": 100,
+    "climb_step_cm": 0,
+    "climb_cost_cm": 0,
+    "trench_speed_percent": 100,
+    "clearance_m": 0,
+    "wire_speed_percent": 100,
+    "hovers": true,
+    "flies": true
   }
 }

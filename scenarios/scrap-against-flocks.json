@@ -1,0 +1,47 @@
+{
+  "name": "scrap-against-flocks",
+  "seed": 1,
+  "seeds": 40,
+  "pass_percent": [80, 100],
+  "ticks": 2400,
+  "map": {
+    "size_m": 256
+  },
+  "units": [
+    {
+      "player": 0,
+      "kind": "scrap_thrower",
+      "at_cm": [12800, 12800]
+    },
+    {
+      "player": 1,
+      "kind": "flock",
+      "at_cm": [12000, 4000]
+    },
+    {
+      "player": 1,
+      "kind": "flock",
+      "at_cm": [13600, 4000]
+    }
+  ],
+  "commands": [
+    {
+      "tick": 5,
+      "player": 1,
+      "action": {
+        "move": {
+          "units": [1, 2],
+          "to_cm": [12800, 12800],
+          "attack": true
+        }
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "wins": {
+        "player": 0
+      }
+    }
+  ]
+}

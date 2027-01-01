@@ -8,6 +8,7 @@ import {
   happensAt,
   headsOf,
   lacks,
+  leftToTrain,
   needsOf,
   pointsOf,
   priceOf,
@@ -23,7 +24,7 @@ import {
   whyNoTraining,
 } from "./stand.ts";
 
-const rifles = { unit: 0, supplies: 50, seconds: 20, count: 1, needs: [] };
+const rifles = { unit: 0, supplies: 50, seconds: 20, count: 1, most: null, needs: [] };
 const match: Match = {
   sides: [
     {
@@ -62,7 +63,13 @@ const ledger: Ledger = {
   schools: [{ structure: 31, queue: [0], done: 5, rally: undefined }],
 };
 const standing = new Map([[7, 2]]);
-const stand: Stand = { match, ours: match.sides[0] as Stand["ours"], ledger, standing };
+const stand: Stand = {
+  match,
+  ours: match.sides[0] as Stand["ours"],
+  ledger,
+  standing,
+  few: new Map(),
+};
 
 test("a building is busy while somebody is trained there", () => {
   const all = [
@@ -204,6 +211,40 @@ test("the army is full once nobody fits in any more", () => {
   expect(armyIsFull({ ...stand, ours: { ...stand.ours, trains: [] }, ledger: over }, [])).toBe(
     true,
   );
+});
+
+describe("what there is only one of at a time", () => {
+  const giant = { ...rifles, unit: 9, most: 1 };
+  const ours = { ...stand.ours, trains: [{ structure: 7, units: [rifles, giant] }] };
+  /** Everybody in the battle, as the kind, the owner and the unit of each. */
+  const among = (...all: [kind: number, owner: number, unit: number][]) =>
+    standOf({ skirmish: { ...match, sides: [ours] } }, { ledger }, 0, [], {
+      count: all.length,
+      unitIds: Int32Array.from(all, ([, , unit]) => unit),
+      kindOf: (i) => all[i]?.[0] ?? -1,
+      ownerOf: (i) => all[i]?.[1] ?? -1,
+    }) as Stand;
+
+  test("is not trained while we have it", () => {
+    expect(whyNoTraining(among(), giant, 1, 0)).toBeUndefined();
+    expect(whyNoTraining(among([9, 0, 4]), giant, 1, 0)).toBe("most");
+    expect(whyNoTraining(among([9, 0, 4]), rifles, 1, 0)).toBeUndefined();
+    expect(whyNoTraining(among([9, 1, 4], [0, 0, 5]), giant, 1, 0)).toBeUndefined();
+  });
+
+  test("counts units and not heads, and those that wait anywhere", () => {
+    const two = { ...giant, most: 2 };
+    expect(whyNoTraining(among([9, 0, 4], [9, 0, 4], [9, 0, 4]), two, 1, 0)).toBeUndefined();
+    expect(whyNoTraining(among([9, 0, 4], [9, 0, 5]), two, 1, 0)).toBe("most");
+    const schools = [{ structure: 3, queue: [9], done: 0, rally: undefined }];
+    const waits = { ...among(), ledger: { ...ledger, schools } };
+    expect(whyNoTraining(waits, giant, 1, 0)).toBe("most");
+    // So many more can be asked for at once.
+    expect(leftToTrain(waits, { ...giant, most: 4 })).toBe(3);
+    expect(leftToTrain(waits, { ...giant, most: 4, count: 2 })).toBe(1);
+    expect(leftToTrain(waits, giant)).toBe(0);
+    expect(leftToTrain(waits, rifles)).toBe(Number.POSITIVE_INFINITY);
+  });
 });
 
 test("nobody is trained without supplies, a place in the queue, or room for more people", () => {

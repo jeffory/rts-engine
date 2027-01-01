@@ -36,12 +36,19 @@ pub struct ClassDef {
     /// Heavy enough to flatten the low walls and the wire that it drives over.
     #[serde(default)]
     pub flattens_walls: Unhashed<bool>,
+    /// So heavy that it leaves no trench behind it either: the earth is pressed back in.
+    #[serde(default)]
+    pub fills_trenches: Unhashed<bool>,
     /// How fast it still is in wire. 0 if it has to go round.
     pub wire_speed_percent: Unhashed<i32>,
     /// It never touches the ground: no blade and no shell that is lobbed reaches it,
     /// and no mine goes off below it.
     #[serde(default)]
     pub hovers: Unhashed<bool>,
+    /// It is so high up that nothing on the ground is in its way, and it is in the way
+    /// of nobody there. Whatever does so hovers too.
+    #[serde(default)]
+    pub flies: Unhashed<bool>,
 }
 
 #[derive(Clone, Hash, Debug)]
@@ -160,6 +167,11 @@ impl NavGrid {
     /// Whether it keeps away from obstacles because it is wider than a cell.
     pub fn has_clearance(&self) -> bool {
         self.def.clearance_m > 0
+    }
+
+    /// Whether nothing on the ground is in its way.
+    pub fn is_above_all(&self) -> bool {
+        self.def.flies.0
     }
 
     /// How far away from a point the middle of a cell has to be at least, so that
@@ -394,6 +406,9 @@ impl NavGrid {
         if self.join(a.0, a.1).is_none() || self.join(b.0, b.1).is_none() {
             return Step::Blocked;
         }
+        if self.is_above_all() {
+            return Step::Walk;
+        }
         let solid = |c: (i32, i32)| terrain.surface(c.0 as usize, c.1 as usize).is_solid();
         if solid(a) || solid(b) {
             return Step::Blocked;
@@ -420,6 +435,9 @@ impl NavGrid {
 
     /// Cost of a cell, or 0 if this class does not fit there.
     fn judge_cell(&self, terrain: &Terrain, x: i32, z: i32) -> u8 {
+        if self.is_above_all() {
+            return OPEN_COST as u8;
+        }
         if terrain.surface(x as usize, z as usize).is_solid() {
             return 0;
         }
@@ -983,8 +1001,10 @@ pub(crate) mod tests {
             trench_speed_percent: 85,
             clearance_m: 0,
             flattens_walls: Unhashed(false),
+            fills_trenches: Unhashed(false),
             wire_speed_percent: Unhashed(25),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 
@@ -996,8 +1016,10 @@ pub(crate) mod tests {
             trench_speed_percent: 100,
             clearance_m: 1,
             flattens_walls: Unhashed(false),
+            fills_trenches: Unhashed(false),
             wire_speed_percent: Unhashed(0),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 
@@ -1009,8 +1031,10 @@ pub(crate) mod tests {
             trench_speed_percent: 25,
             clearance_m: 1,
             flattens_walls: Unhashed(true),
+            fills_trenches: Unhashed(false),
             wire_speed_percent: Unhashed(100),
             hovers: Unhashed(false),
+            flies: Unhashed(false),
         }
     }
 

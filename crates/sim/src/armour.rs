@@ -27,15 +27,23 @@ impl Side {
     }
 }
 
+/// How far somebody is above the ground.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Height {
+    Ground,
+    /// No blade gets there, and shells that come down burst below.
+    Low,
+    /// Only what can be pointed up there does them any harm.
+    High,
+}
+
 /// See `Weapon::effect_on`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Armour {
     front: i32,
     flank: i32,
     back: i32,
-    /// So high above the ground that no blade gets there, and shells that come down
-    /// burst below.
-    aloft: Unhashed<bool>,
+    height: Unhashed<Height>,
 }
 
 impl Armour {
@@ -48,27 +56,39 @@ impl Armour {
             front,
             flank,
             back,
-            aloft: Unhashed(false),
+            height: Unhashed(Height::Ground),
         })
     }
 
     /// The same on somebody who hovers.
     pub fn aloft(self) -> Armour {
         Armour {
-            aloft: Unhashed(true),
+            height: Unhashed(Height::Low),
             ..self
         }
+    }
+
+    /// The same on somebody who flies.
+    pub fn high(self) -> Armour {
+        Armour {
+            height: Unhashed(Height::High),
+            ..self
+        }
+    }
+
+    pub fn is_high(self) -> bool {
+        self.height.0 == Height::High
     }
 
     /// The same on all sides.
     pub fn even(armour: i32) -> Armour {
         let [front, flank, back] = [armour; 3];
-        let aloft = Unhashed(false);
+        let height = Unhashed(Height::Ground);
         Armour {
             front,
             flank,
             back,
-            aloft,
+            height,
         }
     }
 
@@ -88,7 +108,11 @@ impl Armour {
             return 0;
         }
         let there = self.at(side);
-        weapon.effect_on(there) * self.front.max(1) / there.max(1)
+        let harm = weapon.effect_on(there) * self.front.max(1) / there.max(1);
+        match self.is_high() {
+            true => harm * weapon.high_percent.0 / 100,
+            false => harm,
+        }
     }
 
     /// Whether a weapon does any harm, at least from behind.
@@ -97,7 +121,11 @@ impl Armour {
     }
 
     fn is_out_of_reach(self, weapon: &Weapon) -> bool {
-        self.aloft.0 && (weapon.melee || weapon.lob.is_some())
+        match self.height.0 {
+            Height::Ground => false,
+            Height::Low => weapon.melee || weapon.lob.is_some(),
+            Height::High => weapon.high_percent.0 == 0,
+        }
     }
 }
 

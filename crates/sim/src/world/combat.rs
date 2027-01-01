@@ -82,6 +82,8 @@ pub enum Event {
         hit: bool,
         /// Where it hit, if it did more there than it would have in front.
         weak: Option<Side>,
+        /// At somebody who flies up there.
+        high: bool,
     },
     Launch {
         by: EntityId,
@@ -94,6 +96,8 @@ pub enum Event {
     Blast {
         weapon: WeaponId,
         at: Vec2,
+        /// Up where those are who fly.
+        high: bool,
     },
     /// A structure fell down.
     Collapse {
@@ -157,7 +161,18 @@ pub enum Event {
         to: Vec2,
         hit: bool,
         weak: Option<Side>,
+        high: bool,
     },
+}
+
+/// Something that goes off.
+pub(super) struct Burst {
+    pub(super) weapon: WeaponId,
+    pub(super) blast: Blast,
+    pub(super) from: Vec2,
+    pub(super) at: Vec2,
+    /// Up where those are who fly.
+    pub(super) high: bool,
 }
 
 /// What one tick of shooting does, until it is applied.
@@ -260,6 +275,11 @@ impl World {
         e.weapon.map(|w| self.data.weapon(w))
     }
 
+    /// Whether somebody flies.
+    pub(super) fn is_high(&self, e: &Entity) -> bool {
+        self.flies(self.kind_of(e))
+    }
+
     pub(super) fn owner(&self, e: &Entity) -> u8 {
         self.units[usize::from(e.unit.0)].owner.0
     }
@@ -350,6 +370,10 @@ impl World {
             self.entities[i].target = None;
             return;
         };
+        if let Some(on) = self.holds(me) {
+            self.entities[i].target = Some(on);
+            return;
+        }
         let charge = match self.is_beside(me) {
             true => Fx::ZERO,
             false => {
@@ -457,7 +481,7 @@ impl World {
                 }
                 Some(_) => continue,
             }
-            if them.is_stowed() {
+            if them.is_stowed() || them.holds_on_to(me) {
                 continue;
             }
             // Those behind smoke may be many, and nearer than the rest.
@@ -534,8 +558,8 @@ impl World {
     pub(super) fn breaks_in(&self, weapon: &Weapon, me: &Entity, them: &Entity) -> Option<i32> {
         let (s, kind) = self.host_of(them)?;
         let effect = weapon.effect_on_walls(kind.armour);
-        // Whoever leans on the walls shoots past them.
-        let at_them = weapon.melee || !s.site.touches(kind, me.pos);
+        // Whoever leans on the walls shoots past them, but nobody leans on them up there.
+        let at_them = weapon.melee || self.is_high(me) || !s.site.touches(kind, me.pos);
         (effect > 0 && at_them).then_some(effect)
     }
 
@@ -557,14 +581,18 @@ impl World {
         if let Some(between) = self.between(me, them) {
             return between == Between::Nothing && self.fights_inside(me, them);
         }
-        if them.is_stowed() || !self.is_seen(self.units[usize::from(me.unit.0)].owner, them) {
+        if me.holds_on_to(them) {
+            return true;
+        }
+        let owner = self.units[usize::from(me.unit.0)].owner;
+        if them.is_stowed() || them.holds_on_to(me) || !self.is_seen(owner, them) {
             return false;
         }
         if weapon.melee {
             return self.reaches(me, them);
         }
         let at_the_wall = |inside: &Entity, outside: &Entity| {
-            let host = self.host_of(inside);
+            let host = self.host_of(inside).filter(|_| !self.is_high(outside));
             host.is_some_and(|(s, kind)| s.site.touches(kind, outside.pos))
         };
         if at_the_wall(them, me) || at_the_wall(me, them) {
@@ -589,8 +617,9 @@ impl World {
         };
         let margin = weapon.lob.map_or(Fx::ZERO, |l| l.scatter / Fx::from_int(2));
         let danger = blast.radius + margin;
-        let owner = self.owner(me);
-        let mut own = self.entities.iter().filter(|e| self.owner(e) == owner);
+        let (owner, high) = (self.owner(me), self.is_high(them));
+        let own = |e: &&Entity| self.owner(e) == owner && self.is_high(e) == high;
+        let mut own = self.entities.iter().filter(own);
         !own.any(|e| (e.pos - them.pos).length() < danger)
     }
 
@@ -713,6 +742,10 @@ impl World {
             }
             self.entities[i].burst = weapon.burst;
         }
+        if weapon.spends_itself.0 {
+            self.spend(i, &weapon, harm);
+            return;
+        }
         let reload = target.map_or(reload, |t| {
             self.reload_inside(&self.entities[i], &self.entities[t], reload)
         });
@@ -785,7 +818,14 @@ impl World {
             let off = self.scatter(Fx::from_cm(MISS_CM));
             self.clamp_to_map(target + off)
         };
-        let (effect, weak) = self.harm_from(weapon, &self.entities[t], from);
+        let (me, them) = (&self.entities[i], &self.entities[t]);
+        let side = if me.holds_on_to(them) {
+            // Up there is nothing between them and its back.
+            them.pos - them.facing
+        } else {
+            from
+        };
+        let (effect, weak) = self.harm_from(weapon, them, side);
         // A blow lands on the walls, and does not go on to who is behind them.
         let stops = breaks_in && weapon.melee;
         self.events.push(Event::Shot {
@@ -795,9 +835,17 @@ impl World {
             to,
             hit: hit || stops,
             weak: weak.filter(|_| hit),
+            high: self.is_high(&self.entities[t]),
         });
         if let Some(blast) = weapon.blast {
-            self.go_off(weapon_id, blast, Some(unit), from, to, harm);
+            let burst = Burst {
+                weapon: weapon_id,
+                blast,
+                from,
+                at: to,
+                high: self.is_high(&self.entities[t]),
+            };
+            self.go_off(burst, Some(unit), harm);
             return;
         }
         if let Some(shelter) = shelter.filter(|_| breaks_in) {
@@ -860,6 +908,7 @@ impl World {
         let (by, from, unit) = (me.id, me.pos, usize::from(me.unit.0));
         let weapon = me.weapon.expect("it is firing one");
         let ticks = (((aim - from).length() / lob.speed_per_tick).raw() >> 16) as u32 + 1;
+        let ticks = ticks.max(lob.least.0.into());
         self.shells.push(Shell {
             weapon,
             by,
@@ -901,13 +950,16 @@ impl World {
         }
         harm.frights
             .push((aimed_at, weapon.fright_behind(protection)));
-        let owner = self.units[aimed_at].owner;
+        let (owner, high) = (
+            self.units[aimed_at].owner,
+            self.flies(self.units[aimed_at].kind),
+        );
         let first = harm.frights.len() - 1;
         for e in &self.entities {
             let unit = usize::from(e.unit.0);
             // Each unit once, however many of them are near.
             let done = harm.frights[first..].iter().any(|&(u, _)| u == unit);
-            if done || self.units[unit].owner != owner {
+            if done || self.units[unit].owner != owner || self.is_high(e) != high {
                 continue;
             }
             if (e.pos - to).length() <= weapon.suppression_radius {
@@ -926,22 +978,29 @@ impl World {
         for shell in landed {
             if let Some(blast) = self.data.weapon(shell.weapon).blast {
                 let by = Some(shell.unit);
-                self.go_off(shell.weapon, blast, by, shell.from, shell.to, harm);
+                let burst = Burst {
+                    weapon: shell.weapon,
+                    blast,
+                    from: shell.from,
+                    at: shell.to,
+                    high: false,
+                };
+                self.go_off(burst, by, harm);
             }
         }
     }
 
     /// An explosion hurts everyone near it, whichever side they are on. Nobody is
-    /// there to be blamed for a mine.
-    pub(super) fn go_off(
-        &mut self,
-        id: WeaponId,
-        blast: Blast,
-        by: Option<usize>,
-        from: Vec2,
-        at: Vec2,
-        harm: &mut Harm,
-    ) {
+    /// there to be blamed for a mine. Between those who fly and those on the ground
+    /// there is too much air for it.
+    pub(super) fn go_off(&mut self, burst: Burst, by: Option<usize>, harm: &mut Harm) {
+        let Burst {
+            weapon: id,
+            blast,
+            from,
+            at,
+            high,
+        } = burst;
         let weapon = self.data.weapon(id);
         // Whoever swings a hammer sees who stands around the spot, unlike with a shell.
         let spared = by.filter(|_| weapon.melee).map(|by| self.units[by].owner);
@@ -953,6 +1012,9 @@ impl World {
             let edge = if by.is_none() { kind.radius } else { Fx::ZERO };
             let distance = ((e.pos - at).length() - edge).max(Fx::ZERO);
             if distance > reach || spared.map(|owner| owner.0) == Some(self.owner(e)) {
+                continue;
+            }
+            if self.is_high(e) != high {
                 continue;
             }
             let unit = usize::from(e.unit.0);
@@ -977,7 +1039,7 @@ impl World {
                 None => rattled.push((unit, fright)),
             }
         }
-        for s in &self.structures {
+        for s in self.structures.iter().filter(|_| !high) {
             let kind = self.data.structure(s.kind);
             let distance = s.site.distance(kind, at);
             if distance <= blast.radius && spared != Some(s.owner) {
@@ -991,6 +1053,18 @@ impl World {
             let enemy = by.filter(|&by| self.units[unit].owner != self.units[by].owner);
             harm.alarms.extend(enemy.map(|by| (unit, by, from)));
         }
+        if !high {
+            self.tear_up(at, blast);
+        }
+        self.events.push(Event::Blast {
+            weapon: id,
+            at,
+            high,
+        });
+    }
+
+    /// What an explosion does to the ground, and to what is dug or laid there.
+    fn tear_up(&mut self, at: Vec2, blast: Blast) {
         self.break_laid(|ground| {
             ground.explode(at, blast.crater_radius_cm, blast.crater_depth_cm);
         });
@@ -1008,7 +1082,6 @@ impl World {
         let (undone, broken) = (hit(false), hit(true));
         self.trench_changes += undone;
         self.trench_hits.0 += broken;
-        self.events.push(Event::Blast { weapon: id, at });
     }
 
     fn calm_down(&mut self) {

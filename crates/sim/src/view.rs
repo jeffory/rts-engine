@@ -362,6 +362,9 @@ impl View {
                 known
             }
             Event::Wreck { .. } => true,
+            Event::Blast { weapon, at, .. } if world.data().weapon(weapon).spends_itself.0 => {
+                self.sees_ground(world, at) || self.knows_who_died(world, at)
+            }
             Event::Blast { at, .. } | Event::Collapse { at, .. } => self.sees_ground(world, at),
             Event::Alarm { unit, .. } => self.owns(world, unit) && self.is_due(unit, world.tick()),
             // Smoke of others is only told of where somebody sees it.
@@ -393,6 +396,15 @@ impl View {
         told.then(|| event.clone())
     }
 
+    /// Whether somebody died right here whom the player knows of. Those who blow
+    /// themselves up may have been the only ones who saw the place.
+    fn knows_who_died(&self, world: &World, place: Vec2) -> bool {
+        world.events().iter().any(|event| {
+            matches!(event, Event::Death { entity, at, .. }
+                if *at == place && world.is_known(self.player, *entity))
+        })
+    }
+
     /// A shot that comes from somebody out of sight. The end of its way can be
     /// seen, but not where it began.
     fn shot_from_the_dark(&self, world: &World, event: &Event) -> Option<Event> {
@@ -402,6 +414,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
             ..
         }
         | &Event::ShotFrom {
@@ -410,6 +423,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
             ..
         }) = event
         else {
@@ -422,6 +436,7 @@ impl View {
             to,
             hit,
             weak,
+            high,
         })
     }
 
@@ -647,6 +662,36 @@ mod tests {
         assert!(told.iter().any(|e| matches!(e, Event::Blast { .. })));
         let alarm = |e: &Event| matches!(e, Event::Alarm { unit, .. } if *unit == mine);
         assert!(told.iter().any(alarm));
+    }
+
+    #[test]
+    fn whoever_blows_themselves_up_is_seen_to_even_if_nobody_else_was_there() {
+        let data = GameData::from_json(&with_bursters()).unwrap();
+        let mut w = World::new(data, Terrain::flat(128), 1);
+        w.raise_fog();
+        let bursters = spawn(&mut w, 0, "bursters", [6_000, 5_000]);
+        // One on their own each time, so that nobody is left who sees it.
+        for (i, x) in [5_000, 6_000, 7_000, 8_000].into_iter().enumerate() {
+            spawn(&mut w, 1, "truck", [x, 6_200 + i as i32 * 900]);
+        }
+        let mut views = [ME, THEM].map(|player| View::new(player, &w));
+        let mut all = 0;
+        for _ in 0..400 {
+            w.step();
+            let events = w.events().to_vec();
+            for view in &mut views {
+                view.look(&w);
+                let told = events.iter().filter_map(|e| view.tell(&w, e));
+                let told: Vec<Event> = told.collect();
+                let ours = |e: &&Event| matches!(e, Event::Death { owner: 0, .. });
+                let bodies = told.iter().filter(ours).count();
+                let blasts = told.iter().filter(|e| matches!(e, Event::Blast { .. }));
+                assert_eq!(blasts.count(), bodies, "{:?}", view.player);
+                all += bodies;
+            }
+        }
+        assert!(alive(&w, bursters) < 4);
+        assert!(all >= 4, "{all}");
     }
 
     #[test]

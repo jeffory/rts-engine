@@ -5,7 +5,8 @@ import type { OrderName } from "../sight/orders.ts";
 /** What clicks on a portrait do. */
 export interface Clicks {
   click: string;
-  shift: string;
+  /** Left out if it does nothing else with Shift. */
+  shift?: string;
 }
 
 export type Subject =

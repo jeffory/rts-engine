@@ -1,10 +1,16 @@
 import { expect, test } from "vitest";
-import { FLIES_M, flownOver, isAloft } from "./aloft.ts";
+import { FLIES_M, flightOf, flownOver, isHigh, SOARS_M } from "./aloft.ts";
 
-test("only what hovers is aloft", () => {
-  expect(isAloft({ movement: "hover" })).toBe(true);
-  expect(isAloft({ movement: "legs" })).toBe(false);
-  expect(isAloft(undefined)).toBe(false);
+test("drones hover low, aircraft fly high, and nobody else is off the ground", () => {
+  expect(flightOf({ movement: "hover" })).toBe(FLIES_M);
+  expect(flightOf({ movement: "fly" })).toBe(SOARS_M);
+  expect(flightOf({ movement: "legs" })).toBeUndefined();
+  expect(flightOf(undefined)).toBeUndefined();
+  expect(["hover", "fly", "legs"].map((movement) => isHigh({ movement }))).toEqual([
+    false,
+    true,
+    false,
+  ]);
 });
 
 test("the way over a crater is nearly level, and over a hill it never gets too low", () => {

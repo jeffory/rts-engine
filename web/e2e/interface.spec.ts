@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { expectApart, SIZES, select, showGroups } from "./apart.ts";
-import { openAt } from "./battle.ts";
+import { drawn, openAt } from "./battle.ts";
 
 const selected = (page: Page) => page.evaluate(() => window.rts?.selected() ?? []);
 const camera = (page: Page) => page.evaluate(() => window.rts?.camera({}) ?? { x: 0, z: 0 });
@@ -11,7 +11,7 @@ const step = (page: Page, ticks: number) =>
     await window.rts?.rendered();
   }, ticks);
 /** Long enough for what is shown about units to be brought up to date. */
-const refreshed = (page: Page) => page.waitForTimeout(300);
+const refreshed = (page: Page) => drawn(page, 300);
 
 /** Own units of a kind, or of all kinds. */
 const own = (page: Page, kind = "") =>
@@ -396,6 +396,8 @@ test("nothing covers what the sandbox has to offer", async ({ page }, info) => {
 });
 
 test("no portrait reaches into the words beside it", async ({ page }) => {
+  // There are many kinds.
+  test.slow();
   await openAt(page, "sandbox", 1);
   const kinds = Object.keys(
     JSON.parse(await readFile(new URL("../../data/units.json", import.meta.url), "utf8")),

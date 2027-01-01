@@ -21,6 +21,7 @@ const weapon = (name: string, range: number, more: Partial<WeaponKind> = {}): We
   blast_cm: 0,
   at_places: false,
   melee: false,
+  spends_itself: false,
   lobs: false,
   setup_ms: 0,
   ...more,

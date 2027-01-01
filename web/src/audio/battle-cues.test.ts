@@ -19,17 +19,18 @@ const KINDS = [
   { name: "delver", steers: false, movement: "scuttle", digs_tunnels: true },
 ];
 const WEAPONS = [
-  { name: "rifle", blast_cm: 0, melee: false },
-  { name: "machine_gun", blast_cm: 0, melee: false },
-  { name: "tank_gun", blast_cm: 320, melee: false },
-  { name: "mortar", blast_cm: 420, melee: false },
-  { name: "blades", blast_cm: 0, melee: true },
-  { name: "launcher", blast_cm: 150, melee: false },
-  { name: "mine", blast_cm: 300, melee: false },
-  { name: "hammers", blast_cm: 0, melee: true },
-  { name: "drill", blast_cm: 0, melee: true },
-  { name: "bone_lance", blast_cm: 0, melee: false },
-  { name: "pile_driver", blast_cm: 300, melee: true },
+  { name: "rifle", blast_cm: 0, melee: false, spends_itself: false },
+  { name: "machine_gun", blast_cm: 0, melee: false, spends_itself: false },
+  { name: "tank_gun", blast_cm: 320, melee: false, spends_itself: false },
+  { name: "mortar", blast_cm: 420, melee: false, spends_itself: false },
+  { name: "blades", blast_cm: 0, melee: true, spends_itself: false },
+  { name: "launcher", blast_cm: 150, melee: false, spends_itself: false },
+  { name: "mine", blast_cm: 300, melee: false, spends_itself: false },
+  { name: "hammers", blast_cm: 0, melee: true, spends_itself: false },
+  { name: "drill", blast_cm: 0, melee: true, spends_itself: false },
+  { name: "bone_lance", blast_cm: 0, melee: false, spends_itself: false },
+  { name: "pile_driver", blast_cm: 300, melee: true, spends_itself: false },
+  { name: "bile_sac", blast_cm: 520, melee: true, spends_itself: true },
 ];
 const COMMON = { tick: 1, entity: 3, x: 10, z: 20 };
 const WORKING = 1 << 24;
@@ -83,11 +84,12 @@ function pass(cues: BattleCues, seconds: number, now = NOBODY, sites: Site[] = [
 }
 type Site = Parameters<BattleCues["frame"]>[2][number];
 
-const shot = (weapon: number, hit: boolean): BattleEvent => ({
+const shot = (weapon: number, hit: boolean, high = false): BattleEvent => ({
   ...COMMON,
   type: "shot",
   weapon,
   hit,
+  high,
   toX: 62,
   toZ: 20,
 });
@@ -119,6 +121,13 @@ describe("BattleCues", () => {
     pass(cues, 0.3);
     expect(sounds()).toEqual(["rifle", "impact"]);
     expect(said[1]).toMatchObject({ x: 62, z: 20 });
+  });
+
+  test("a miss at an aircraft strikes nothing", () => {
+    const { cues, sounds } = listener();
+    cues.take([shot(0, false, true)]);
+    pass(cues, 1);
+    expect(sounds()).toEqual(["rifle"]);
   });
 
   test("blades cut and creatures shriek", () => {
@@ -207,6 +216,12 @@ describe("BattleCues", () => {
     const [charge = 0, shell = 0, bomb = 0] = said.map(({ level }) => level);
     expect(charge).toBeLessThan(shell);
     expect(shell).toBeLessThan(bomb);
+  });
+
+  test("whoever blows up calls once more, and is heard", () => {
+    const { cues, sounds } = listener();
+    cues.take([{ ...COMMON, type: "blast", weapon: 11 }]);
+    expect(sounds()).toEqual(["shriek", "explosion"]);
   });
 
   test("a mine sounds different from a shell", () => {

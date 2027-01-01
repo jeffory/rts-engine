@@ -51,7 +51,7 @@ test("the row shows six at a time in place of the orders, and nothing else moves
   expect(await names(page)).toEqual([
     "Command post",
     "Supply depot",
-    "Landing pad",
+    "Laboratory",
     "Signal mast",
     "Aid station",
     "Repair yard",
