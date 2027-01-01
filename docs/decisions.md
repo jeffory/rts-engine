@@ -3874,6 +3874,16 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **The looks are stand-ins** (`web/src/render/block-units.ts`), as in the two steps before. The project owner chooses them from pictures before any models are made.
 
+### A look for the riflemen
+
+**The project owner found the soldiers of the Regulars too plain and chose the look "Field kit" from pictures.** Their picture was nearly one grey-brown, the colour of the player was a soft stain over helmet and shoulders, and all eight of a squad were the same. The model itself had everything: plates on chest, shoulders, forearms, knees and shins, and pockets. So there is no new model.
+
+**A tool paints the picture part by part** (`web/tools/uniform.ts`): light olive plates, dark cloth, a leather belt, black gloves, a dark visor, and dust near the ground. It decides by the place on the body and the way the surface faces. What was in the picture still shows as seams and folds. It has to start from the picture as Tripo made it, which is in the history of the repository before this change, or the folds are painted twice.
+
+**The colour of the player has straight edges now:** a broad stripe over the helmet and both shoulders. In the picture that was chosen only one shoulder had it. From the height of the game camera that looked like too little, as both sides of a match can be Regulars.
+
+**Nobody in a squad wears the same as the seven others** (`web/src/render/soldier/kit.ts`). There are packs, rolled mats, a radio with its aerial, a larger pack, a bag on a strap, goggles and pouches, in eight sets that go by the number of the soldier. All pieces are part of the one model, and the shader leaves out what somebody does not wear, so a squad is still one draw call and the shadows and the fallen are right by themselves. *Not taken:* a model for each set, which would be eight draw calls.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.

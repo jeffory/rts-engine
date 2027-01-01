@@ -155,7 +155,9 @@ function carryPlaces(shader: Shader): void {
     .replace("#include <common>", "#include <common>\nvarying vec4 vPlace;")
     .replace(
       "#include <project_vertex>",
-      "#include <project_vertex>\nvPlace = vec4(position, normal.y);",
+      // What somebody wears on top is not painted.
+      `#include <project_vertex>
+      vPlace = kit > 0.5 ? vec4(0.0, -99.0, 0.0, 0.0) : vec4(position, normal.y);`,
     );
   shader.fragmentShader = shader.fragmentShader.replace(
     "#include <common>",
@@ -234,6 +236,8 @@ export function bendByBones(shader: Shader, skeletons: Skeletons, lit: boolean):
       `#include <common>
       attribute vec4 boneIds;
       attribute vec4 boneShares;
+      attribute float kit;
+      attribute float wears;
       uniform highp sampler2D bones;
       uniform vec2 boneLayout;
       mat4 boneAt(float bone) {
@@ -255,6 +259,8 @@ export function bendByBones(shader: Shader, skeletons: Skeletons, lit: boolean):
     .replace(
       "#include <begin_vertex>",
       `${lit ? "" : skin}
-      vec3 transformed = (skin * vec4(position, 1.0)).xyz;`,
+      vec3 transformed = (skin * vec4(position, 1.0)).xyz;
+      // A piece of the kit that this one does not wear shrinks to nothing. Most models have none.
+      if (kit > 0.5 && mod(floor(wears / kit), 2.0) < 0.5) transformed = vec3(0.0);`,
     );
 }

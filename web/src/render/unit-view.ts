@@ -126,6 +126,16 @@ const soldier = (model: string, paintBack?: number): Look => {
   const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
   return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
 };
+/** A broad stripe over the helmet and both shoulders are in the colour of his side. */
+const RIFLEMAN: Look = {
+  ...{ model: "rifleman", body: "soldier", footing: 0, brightness: 1.6 },
+  ...{ paintFrom: 9, paintWidth: 0 },
+  plates: [
+    { across: [0, 0.08], along: [-1, 1], above: 1.98, sides: true },
+    { across: [0, 0.08], along: [0, 1], above: 1.9, sides: true },
+    { across: [0.25, 0.5], along: [-1, 1], above: 1.69, sides: true },
+  ],
+};
 /** People of the guild. A few plates of what they wear are in the colour of their side. */
 const miner = (model: string, plates: readonly Plate[]): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
@@ -160,10 +170,10 @@ const CARRIERS: Record<string, Look> = {
 /** Everyone else, by kind of unit. */
 const LOOKS: Record<string, Look> = {
   engineer_squad: soldier("engineer", 0.2),
-  rifle_squad: soldier("rifleman"),
-  machine_gun_squad: soldier("rifleman"),
-  missile_team: soldier("rifleman"),
-  mortar_squad: soldier("rifleman"),
+  rifle_squad: RIFLEMAN,
+  machine_gun_squad: RIFLEMAN,
+  missile_team: RIFLEMAN,
+  mortar_squad: RIFLEMAN,
   carver_pack: {
     model: "creature",
     body: "creature",
@@ -818,7 +828,10 @@ export class UnitView {
         const turned = heading + (actor.turned ?? 0);
         const standing = { x, z, above, heading: turned, rest, level: indoor?.y !== undefined };
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
-        walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
+        walker.copy = figures.show(at, actor.pose(), ground, colour, {
+          part: walker.part,
+          wears: actor.wears,
+        });
         walker.last = { standing: at, colour };
         if (actor.treads?.length) this.trodden.push(...around(at, actor.treads, ground));
         if (actor.scoops?.length) this.scooped.push(...flung(at, actor.scoops, ground));
@@ -900,7 +913,11 @@ export class UnitView {
       walker.part -= real / FADE_SECONDS;
       walker.copy = undefined;
       if (!last || !actor || !figures || walker.part <= 0) this.#walkers.delete(id);
-      else figures.show(last.standing, actor.pose(), ground, last.colour, { part: walker.part });
+      else {
+        const { part } = walker;
+        const { standing, colour } = last;
+        figures.show(standing, actor.pose(), ground, colour, { part, wears: actor.wears });
+      }
     }
   }
 
@@ -1128,7 +1145,10 @@ export class UnitView {
     const floor = ledge ? body.floor : this.indoors?.floorAt(x, z);
     const over = floor === undefined ? (down?.above ?? 0) : floor - ground.heightAt(x, z);
     const standing = { x, z, above: above + over, heading, rest, level: floor !== undefined };
-    const copy = figures.show(standing, pose, ground, colour, { ready: still?.bones });
+    const copy = figures.show(standing, pose, ground, colour, {
+      ready: still?.bones,
+      wears: actor.wears,
+    });
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
     }

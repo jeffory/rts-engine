@@ -128,6 +128,7 @@ export class Soldier implements Actor<Pose> {
   // With a 0 the engine would take it for a whole number, and the first throw of a
   // battle would cost it all code that it has compiled for soldiers.
   #thrownTo = Number.NaN;
+  readonly wears: number;
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;
@@ -140,8 +141,9 @@ export class Soldier implements Actor<Pose> {
   #pinned = false;
   #dugIn = false;
 
-  constructor(id: number, rig: Rig, manner: moves.Manner) {
+  constructor(id: number, rig: Rig, manner: moves.Manner, wears = 0) {
     this.#id = id;
+    this.wears = wears;
     this.#rig = rig;
     this.#manner = manner;
     // Nobody marches in time, or breathes in time either.

@@ -119,6 +119,8 @@ export interface Actor<P> {
   readonly step?: Step | undefined;
   /** It has just fired in some direction, or struck what is there. `away` is in metres. */
   fire(bearing: number, struck?: Struck, away?: number): void;
+  /** Which pieces of its kit it wears, for those who have one. */
+  readonly wears?: number;
   /** Which of its guns that was, for those who have more than one. */
   readonly barrel?: number;
   /** Where its last blow landed or will, once for each hammer, for those who go by what they strike. */
@@ -162,6 +164,15 @@ export interface Standing {
 
 type Under = (right: number, ahead: number) => number;
 
+interface Shown {
+  /** Bones from an earlier copy. */
+  ready?: Float32Array | undefined;
+  /** How much of it is there. */
+  part?: number;
+  /** See `Actor`. */
+  wears?: number | undefined;
+}
+
 export abstract class Figures<P> {
   readonly mesh: THREE.InstancedMesh;
   /** How high one of them is, in metres. */
@@ -171,6 +182,8 @@ export abstract class Figures<P> {
   protected readonly skeletons: Skeletons;
   /** How much of each copy is there, from 0 to 1. */
   readonly #there: THREE.InstancedBufferAttribute;
+  /** Which pieces of its kit each copy wears, if the model has any. */
+  readonly #wears: THREE.InstancedBufferAttribute | undefined;
 
   constructor(
     geometry: THREE.BufferGeometry,
@@ -188,6 +201,11 @@ export abstract class Figures<P> {
     this.#there = new THREE.InstancedBufferAttribute(new Float32Array(most).fill(1), 1);
     this.#there.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute("shown", this.#there);
+    if (geometry.hasAttribute("kit")) {
+      this.#wears = new THREE.InstancedBufferAttribute(new Float32Array(most), 1);
+      this.#wears.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute("wears", this.#wears);
+    }
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
@@ -217,7 +235,7 @@ export abstract class Figures<P> {
     pose: P,
     ground: TerrainField,
     colour: THREE.Color,
-    { ready, part = 1 }: { ready?: Float32Array | undefined; part?: number } = {},
+    { ready, part = 1, wears = 0 }: Shown = {},
   ): number | undefined {
     const copy = this.mesh.count;
     if (copy === this.mesh.instanceMatrix.count) return undefined;
@@ -225,6 +243,7 @@ export abstract class Figures<P> {
     this.mesh.setMatrixAt(copy, placed);
     this.mesh.setColorAt(copy, colour);
     this.#there.setX(copy, part);
+    this.#wears?.setX(copy, wears);
     if (ready) this.skeletons.numbers.set(ready, this.skeletons.at(copy));
     else this.bend(this.skeletons.numbers, this.skeletons.at(copy), pose, under);
     this.mesh.count++;
@@ -233,7 +252,10 @@ export abstract class Figures<P> {
 
   upload(): void {
     uploadInstances(this.mesh);
-    if (this.mesh.count > 0) this.#there.needsUpdate = true;
+    if (this.mesh.count > 0) {
+      this.#there.needsUpdate = true;
+      if (this.#wears) this.#wears.needsUpdate = true;
+    }
     this.skeletons.upload(this.mesh.count);
   }
 
