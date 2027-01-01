@@ -3787,8 +3787,8 @@ Two numbers of the swarm's plan changed for that. It goes out after 90 seconds i
 
 **Aircraft were a waste for the computer's swarm at first.** It won 13 of 24 matches without a roost, and 6 with one. They cost 50 now, take 16 seconds, and pick their prey. Now a roost makes hardly any difference: 17 of 48 with one, and 19 without.
 
-- **Open: whoever trains almost nothing but riflemen beats the swarm too often,** on "Harder" as well (42 of 48, and 31 of 100 before). That is what whoever reads the cards does. Riflemen alone held the swarm off for an hour in 45 of 48 matches before any of this, so it is not new, but the first push used to break them now and then. The guns of the command post stop that push. In fights at the same price only packs by themselves or flocks beat six rifle squads. With a breaker, slingers or quillbacks among them they lose all 24. Five other plans for "Harder" brought it to 24 to 29 of 32. The burster is meant for exactly that, so "Harder" is looked at again once it is there.
-- **Open: "Harder" is easier than it was in the other pairings too,** since the main building of the player shoots. Whoever reads the cards wins 38 of 48 with the guild against the swarm, 32 with the guild against the Regulars, and 16 with the swarm.
+- **Solved on "Harder" in the next section: whoever trains almost nothing but riflemen beats the swarm too often,** on "Harder" as well (42 of 48, and 31 of 100 before). That is what whoever reads the cards does. Riflemen alone held the swarm off for an hour in 45 of 48 matches before any of this, so it is not new, but the first push used to break them now and then. The guns of the command post stop that push. In fights at the same price only packs by themselves or flocks beat six rifle squads. With a breaker, slingers or quillbacks among them they lose all 24. Five other plans for "Harder" brought it to 24 to 29 of 32. The burster is meant for exactly that, so "Harder" is looked at again once it is there.
+- **Solved in the next section: "Harder" is easier than it was in the other pairings too,** since the main building of the player shoots. Whoever reads the cards wins 38 of 48 with the guild against the swarm, 32 with the guild against the Regulars, and 16 with the swarm.
 - **Open: whoever reads the cards and plays the guild still beats the swarm in five minutes.** A sharper gun for the hive made the other matches longer, but then the swarm won 25 of 32 of them.
 
 **"Easier" has no aircraft, but its main buildings shoot as well.** So a careless swarm lost its packs one by one at the command post, and won 14 of 48 matches instead of 59 of 100. The easier Regulars have at most 60 people now instead of 65, and it wins 27 of 48. The limit is very sensitive: with 55 it won 29 of 32. The other four are as easy as before or easier: a careless guild wins 48 of 48 against the Regulars and 40 against the swarm, and careless Regulars win 42 against the swarm and 31 against the guild.
@@ -3807,6 +3807,72 @@ At first the flak car had armour 15 at the front, and rifles did nothing to it. 
 **Seven scenarios hold the most important of that:** `flock-shot-down`, `flock-on-mortars`, `scrap-against-flocks`, `gunship-against-tanks`, `gunship-shot-down`, `lifter-over-rifles` and `lifter-shot-down`.
 
 **The looks are stand-ins,** as in the step before (`web/src/render/aircraft`). The project owner chooses them from pictures before any models are made.
+
+### Those who blow themselves up, and the biggest machine
+
+**The swarm gets bursters and the guild an excavator.** The project owner chose what each is for: a burster runs into a trench or sandbags and blows up, and the excavator is the biggest machine in the game, one at a time, and crushes walls.
+
+| Side | What is new | Where | How it works |
+| --- | --- | --- | --- |
+| Swarm | Burster, 40 | Hive, needs a nest | Five that run at people and go off among them |
+| Guild | Excavator, 400 | Crusher | A wheel of buckets for walls and machines, a deck gun for people, and three and a half times the health of a tank |
+
+**Going off is a word in the data of a weapon** (`spends_itself` in `data/weapons.json`). Whoever strikes with it dies of it, and no enemy gets the credit for that death. It is refused for a weapon that does not strike or has no blast. These rules come with it:
+
+- *It goes off where its owner stands,* and not where the blow lands. So it reaches into a trench only from its edge or from inside.
+- *Its own side is not hurt,* like with every other blast of a blow.
+- *Whoever is shot first does not go off.* Otherwise shooting them would help them as soon as they are close.
+- *Nobody goes off at a building by themselves.* Four of them would be gone for a wall that a breaker takes down for nothing. They would if they were told to, but at present they scratch only the buildings of the swarm itself.
+- *Nobody goes off for people behind walls.* Their blast does not get in there. At first 15 of them ran at a manned bunker and were gone, and nobody inside had a scratch. Now they run on to the next ones.
+- *Whoever knows of the death is told of the blast.* In the fog, the player is told of a blast only where they see the ground. The last of a pack was often the only one who saw it, and then lay there dead and whole, without a sound.
+- *The card counts one blow for each of them.* At first it called them good against tanks, since it added up their blows for a minute.
+
+**On the page, whoever goes off leaves no body** (`web/src/render/spent.ts`). The simulation says that somebody died, and the page sees from a blast of the same weapon in the same place that it was their own. Whoever was shot falls down like everybody else.
+
+**How many of a kind a side can have is a number in its data** (`most` in `data/sides.json`). Those who are being trained count as well. The button says "One at a time" then.
+
+**The excavator has a way of moving of its own** (`heavy_tracks` in `data/movement.json`). It needs twice the room of a tank on each side, drives over sandbags and wire, and fills the trenches that it drives over (`fills_trenches`), but no craters, not even those in a trench. Only what is behind its middle is filled, or it would stand on earth that is not there yet. Whoever was in there stands on top then, and can dig the trench again. A test drives it from both bases to every point and to the other base.
+
+**The computer saves for the excavator only once it has an army.** It trains whatever it lacks most, and waits if that is too dear. So it trained nobody at all while it saved, and was often dead before it had the 400. Now it thinks of a kind that it can only have so many of once it has enough people who fight (`saves_for_few_with`). With 60, as for a building, it never got one in 48 matches. With 30 it asks for one in about a quarter of those that last ten minutes, and loses some of these before it is ready.
+
+**A burster has 140 health, so that one pack of them is an even fight for a rifle squad that costs a little more.** With 120, most are shot on the way, and with 160 they win nearly everything. At close to the same price, 48 fights each:
+
+| | Wins against | Loses to |
+| --- | --- | --- |
+| 1 group of bursters | a machine gun 100%, or 77% if it is dug in | a rifle squad 50%, dug in or not |
+| 2 groups | a rifle squad and a machine gun 92% | a tank, a gun drone and hands 0% |
+| 6 carver packs and 3 groups | 6 rifle squads 77% | 6 rifle squads that are dug in 19% |
+| 8 carver packs and 9 groups | 12 rifle squads 73% | |
+| Excavator | 12 carver packs 96%, 8 rifle squads 88% | 2 gunships and 3 latcher packs 0%, 3 rod guns 4%, 4 breakers 12%, 4 missile teams 42% |
+
+Two groups with one pack beat two rifle squads in a trench in 98%, and one pack alone never beats a rifle squad. That is what the project owner wanted them for.
+
+**How long the computer waits before it goes for more points decides how hard it is** (`settles_s`), and not how large its attacks are or what it trains. Whoever reads the cards takes those points with riflemen meanwhile, and has twice the income from then on. Larger attacks, more nests, more and tougher bursters left that player at 27 to 32 wins of 32 against the swarm. A wait of 20 seconds instead of 90 made it 7 of 48. But whoever plays a mix is hurt much more by it, and wins none then. So:
+
+- On "Normal" the wait is only a little shorter: 80 seconds for the swarm instead of 90, and 100 for the guild instead of 125. That makes up for the new units.
+- On "Harder" it is 25 seconds for the swarm, and none for the guild, which also attacks after two minutes. The swarm also builds five nests first, and answers riflemen and machine guns with many bursters. Against the guild it goes for a point with two units for each enemy there again, and not with three.
+
+**This is how the matches go.** 96 each, on seeds that nothing was chosen on (8001 to 8096). "Before" is the section above, with 48 matches where there is a star. Nobody had measured the card reader with the Regulars against the guild:
+
+| The stand-in | against the computer's | "Normal" before | "Normal" now | "Harder" before | "Harder" now |
+| --- | --- | --- | --- | --- | --- |
+| Regulars, plays a mix | swarm | 55%, 13 min | 48%, 13 min | | |
+| Regulars, plays a mix | guild | 53%, 14 min | 46%, 15 min | | |
+| Swarm, plays a mix | Regulars | 48%, 16 min | 62%, 16 min | 33%* | 49% |
+| Guild, plays a mix | Regulars | 49%, 11 min | 44%, 12 min | | |
+| Guild, plays a mix | swarm | 44%, 10 min | 58%, 9 min | | |
+| Regulars, reads the cards | swarm | 90%, 11 min | 98%, 11 min | 88%* | 57%, 16 min |
+| Regulars, reads the cards | guild | | 96%, 9 min | | 33%, 10 min |
+| Guild, reads the cards | swarm | 83%, 5 min | 82%, 5 min | 79%* | 50%, 9 min |
+| Guild, reads the cards | Regulars | 63%, 8 min | 60%, 9 min | 67%* | 62%, 8 min |
+
+- **Open: on "Normal", massed riflemen still win nearly every match** against the swarm and the guild. Nothing that was tried changes that without making it too hard for a mixed army. Whoever finds that out can play on "Harder".
+
+**"Easier" has neither of the two.** A careless player wins 91% with the Regulars against the swarm and loses none, 86% with the guild against the swarm, 71% with the Regulars against the guild, 100% with the guild against the Regulars, and 60% with the swarm.
+
+**Four scenarios hold the most important of that:** `burst-in-the-trench`, `bursters-shot`, `excavator-through-bunker` and `excavator-boarded`.
+
+**The looks are stand-ins** (`web/src/render/block-units.ts`), as in the two steps before. The project owner chooses them from pictures before any models are made.
 
 ## Things to remember
 

@@ -7,7 +7,7 @@ use super::{Order, Task, World};
 use crate::command::{PlayerId, UnitId};
 use crate::fx::{Fx, Vec2};
 use crate::hash::Added;
-use crate::terrain::{Terrain, cell_centre_cm};
+use crate::terrain::{Surface, Terrain, cell_centre_cm};
 use crate::trench::{LONGEST_CM, LineKind, Section, TrenchId, TrenchPlan, lay_out_laid};
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
@@ -198,13 +198,15 @@ impl World {
     }
 
     /// Whatever is heavy enough flattens the walls and the wire that it drives
-    /// over, those of its own side as well.
+    /// over, those of its own side as well. The heaviest leave no trench behind them.
     pub(super) fn flatten_below(&mut self) {
         let mut below: Vec<(usize, usize)> = Vec::new();
+        let mut behind: Vec<(usize, usize)> = Vec::new();
         for e in self.entities.iter().filter(|e| e.velocity != Vec2::ZERO) {
             let kind = self.data.unit(self.kind_of(e));
             let class = &self.data.classes()[usize::from(kind.movement)];
-            if !class.def.flattens_walls.0 {
+            let fills = class.def.fills_trenches.0;
+            if !class.def.flattens_walls.0 && !fills {
                 continue;
             }
             let last = self.terrain.size() as i32 - 1;
@@ -217,8 +219,16 @@ impl World {
                 let surface = self.terrain.surface(x, z);
                 let wall = surface.low_wall().is_some_and(|wall| wall.layers > 0);
                 let stands = wall || surface.coils().is_some_and(|coils| coils > 0);
-                if stands && (centre - e.pos).length() <= kind.radius {
+                if (centre - e.pos).length() > kind.radius {
+                    continue;
+                }
+                if stands {
                     below.push((x, z));
+                }
+                // It still has to get over the part in front of it.
+                let passed = (centre - e.pos).dot(e.velocity) < Fx::ZERO;
+                if fills && passed && surface == Surface::Trench {
+                    behind.push((x, z));
                 }
             }
         }
@@ -229,6 +239,12 @@ impl World {
                     ground.flatten(x, z);
                 }
             });
+        }
+        if !behind.is_empty() {
+            self.trench_changes += 1;
+            for (x, z) in behind {
+                self.terrain.fill(x, z);
+            }
         }
     }
 }
@@ -666,6 +682,124 @@ mod tests {
             ticks <= before + 20,
             "{before} ticks without, {ticks} with it"
         );
+    }
+
+    /// A world with one more machine, wide and heavy enough to press trenches shut.
+    fn with_giant() -> World {
+        let data = DATA
+            .replacen(
+                r#""movement": {"#,
+                r#""movement": {
+                    "giant": {
+                        "max_step_cm": 160, "climb_step_cm": 300, "climb_cost_cm": 0,
+                        "trench_speed_percent": 100, "clearance_m": 2, "flattens_walls": true,
+                        "fills_trenches": true, "wire_speed_percent": 100
+                    },"#,
+                1,
+            )
+            .replacen(
+                r#""tank": {"#,
+                r#""giant": {
+                    "members": 1, "movement": "giant", "steers": true, "speed_cm_s": 300,
+                    "accel_cm_s2": 300, "turn_deg_s": 60, "radius_cm": 350, "spacing_cm": 900,
+                    "health": 2000, "armour": 45
+                },
+                "tank": {"#,
+                1,
+            );
+        assert!(data.contains("fills_trenches"));
+        World::new(GameData::from_json(&data).unwrap(), Terrain::flat(128), 1)
+    }
+
+    fn lined(w: &World, z: usize) -> Vec<usize> {
+        let trench = |&x: &usize| w.terrain().surface(x, z) == Surface::Trench;
+        (0..128).filter(trench).collect()
+    }
+
+    #[test]
+    fn the_heaviest_leave_no_trench_behind_them_and_a_tank_does() {
+        for (kind, width) in [("tank", 0..=0), ("giant", 6..=8)] {
+            let mut w = with_giant();
+            w.terrain.dig_trench(&[[3_000, 6_000], [9_000, 6_000]]);
+            let whole = lined(&w, 60);
+            let unit = spawn(&mut w, 0, kind, [6_000, 7_500]);
+            go(&mut w, 0, unit, [6_000, 4_500], false);
+            finish(&mut w, &[unit], 2_000);
+            let left = lined(&w, 60);
+            let gone: Vec<_> = whole.iter().filter(|x| !left.contains(x)).collect();
+            assert!(width.contains(&gone.len()), "{kind}: {gone:?}");
+            for &&x in &gone {
+                assert_eq!(w.terrain().height_cm(x, 60), 0, "at {x}");
+            }
+        }
+    }
+
+    fn is_trench(w: &World, at: Vec2) -> bool {
+        let [x, z] = [at.x, at.z].map(|v| (v.to_cm() / 100) as usize);
+        w.terrain().surface(x, z) == Surface::Trench
+    }
+
+    #[test]
+    fn whoever_is_in_a_trench_that_is_pressed_shut_stands_on_top_then() {
+        let mut w = with_giant();
+        w.declare_truce();
+        w.terrain.dig_trench(&[[3_000, 6_000], [9_000, 6_000]]);
+        let squad = spawn(&mut w, 1, "squad", [6_000, 6_000]);
+        run(&mut w, 60);
+        let giant = spawn(&mut w, 0, "giant", [6_000, 7_500]);
+        go(&mut w, 0, giant, [6_000, 4_500], false);
+        let deep = |w: &World| {
+            let all = w.entities().iter().filter(|e| e.unit == squad);
+            all.filter(|e| is_trench(w, e.pos)).count()
+        };
+        assert!(deep(&w) > 2);
+        let stood: Vec<Vec2> = (w.entities().iter().filter(|e| e.unit == squad))
+            .map(|e| e.pos)
+            .collect();
+        finish(&mut w, &[giant], 2_000);
+        assert_eq!(alive(&w, squad), 4);
+        let filled = |at: &&Vec2| !is_trench(&w, **at);
+        assert!(stood.iter().filter(filled).count() > 1);
+        // They can still be sent anywhere.
+        go(&mut w, 1, squad, [6_000, 8_000], false);
+        finish(&mut w, &[squad], 1_000);
+        let there = |e: &Entity| (e.pos - Vec2::from_cm([6_000, 8_000])).length() < Fx::from_int(6);
+        assert!(w.entities().iter().filter(|e| e.unit == squad).all(there));
+    }
+
+    #[test]
+    fn a_trench_that_was_pressed_shut_can_be_dug_again() {
+        let mut w = with_giant();
+        let sappers = spawn(&mut w, 0, "sappers", [5_000, 6_800]);
+        let line_cm = vec![[4_500, 6_000], [7_500, 6_000]];
+        let units = vec![sappers];
+        let queue = false;
+        let dig = Action::Dig {
+            units,
+            line_cm,
+            queue,
+        };
+        assert!(w.apply(PlayerId(0), &dig));
+        finish(&mut w, &[sappers], 6_000);
+        let whole = lined(&w, 60);
+        assert!(whole.len() > 25);
+        let giant = spawn(&mut w, 1, "giant", [6_500, 7_500]);
+        w.declare_truce();
+        go(&mut w, 1, giant, [6_500, 4_500], false);
+        finish(&mut w, &[giant], 2_000);
+        assert!(lined(&w, 60).len() < whole.len() - 4);
+        let damaged = |w: &World| w.trenches_to_dig().map(|p| p.id).next();
+        let trench = damaged(&w).expect("it counts as damaged");
+        let units = vec![sappers];
+        let dig = Action::ResumeDigging {
+            units,
+            trench,
+            queue,
+        };
+        assert!(w.apply(PlayerId(0), &dig));
+        finish(&mut w, &[sappers], 6_000);
+        assert_eq!(damaged(&w), None);
+        assert_eq!(lined(&w, 60), whole);
     }
 
     #[test]

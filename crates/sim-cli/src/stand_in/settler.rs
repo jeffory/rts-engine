@@ -178,7 +178,7 @@ impl StandIn {
             };
             next <= needed && next * COMPANY <= look.mine.len() - same
         };
-        let may_be = |course: &&Course| look.may_train(course.unit);
+        let may_be = |course: &&Course| look.may_train(course);
         let ready = own.iter().filter(|s| s.finished && queued(s) < QUEUED);
         let mut dear: Vec<&Course> = ready
             .flat_map(|s| side.trained_in(s.kind))

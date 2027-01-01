@@ -96,6 +96,11 @@ export class Purse {
     this.#refuse("The army is full");
   }
 
+  /** Somebody wants one more than there may be of a kind. `most` says how many that is. */
+  enough(most: string): void {
+    this.#refuse(most);
+  }
+
   /** Somebody wants what needs something else first. `lacks` says what. */
   tooEarly(lacks: string): void {
     this.#refuse(`${lacks} first`);

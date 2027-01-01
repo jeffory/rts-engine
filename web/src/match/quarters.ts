@@ -14,8 +14,17 @@ import { structureUnder } from "../structures.ts";
 import { clock, label } from "../words.ts";
 import { schoolsOf, type Yard, yardOf } from "./schools.ts";
 import { shareOut } from "./share-out.ts";
-import { coursesOf, headsOf, lacks, type Stand, waitFor, whereTo, whyNoTraining } from "./stand.ts";
-import { Cells, Offers, Places, Tabs } from "./training.ts";
+import {
+  coursesOf,
+  headsOf,
+  lacks,
+  leftToTrain,
+  type Stand,
+  waitFor,
+  whereTo,
+  whyNoTraining,
+} from "./stand.ts";
+import { atMost, Cells, Offers, Places, Tabs } from "./training.ts";
 
 /** By where they are, as in the row of buildings. */
 const KEYS: readonly Key[] = ["KeyR", "KeyT", "KeyY", "KeyU", "KeyI"];
@@ -32,6 +41,7 @@ export interface QuartersUse {
   /** That is because it costs this much, because the army is full, or for what it needs first. */
   tooDear(price: number): void;
   noRoom(): void;
+  enough(most: string): void;
   tooEarly(lacks: string): void;
   centre(at: { x: number; z: number }): void;
 }
@@ -271,6 +281,12 @@ export class Quarters {
       this.#use.tooEarly(missing);
       return;
     }
+    const left = leftToTrain(stand, course);
+    if (left < 1) {
+      this.#use.refused();
+      this.#use.enough(atMost(course.most ?? 1));
+      return;
+    }
     const { ledger, match } = stand;
     const waiting = this.chosen
       .filter(({ finished }) => finished)
@@ -283,7 +299,7 @@ export class Quarters {
     const paid = Math.floor(ledger.supplies / Math.max(1, course.supplies));
     const room = ledger.mostHeads - ledger.heads - ledger.coming;
     const fit = Math.floor(room / (headsOf(kind) * course.count));
-    const to = share(Math.min(many ? MANY : 1, paid, fit));
+    const to = share(Math.min(many ? MANY : 1, paid, fit, left));
     if (to.length === 0) {
       this.#use.refused();
       // With all queues full, neither would help.

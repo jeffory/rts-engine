@@ -69,7 +69,7 @@
         {
           "unit": "missile_team",
           "share": 2,
-          "to": ["breaker", "walker", "heavy_vehicle", "roadheader", "rod_gun"]
+          "to": ["breaker", "walker", "heavy_vehicle", "roadheader", "rod_gun", "excavator"]
         },
         { "unit": "flak_car", "share": 1, "to": ["flock", "lifter", "gunship"] },
         { "unit": "machine_gun_squad", "share": 2, "to": ["hand_squad"] },
@@ -148,12 +148,13 @@
     "most_heads": 230,
     "starts_with": ["carver_pack", "brood_carrier", "carver_pack"],
     "builds": { "nest": 50, "larder": 60, "roost": 80, "tunnel_mouth": 40 },
-    "needs": { "breaker": { "nest": 2 }, "larder": { "nest": 2 }, "roost": { "nest": 2 }, "delver": { "nest": 1 } },
+    "needs": { "breaker": { "nest": 2 }, "burster": { "nest": 1 }, "larder": { "nest": 2 }, "roost": { "nest": 2 }, "delver": { "nest": 1 } },
     "trains": {
       "hive": [
         { "unit": "carver_pack", "supplies": 60, "seconds": 14, "count": 2 },
         { "unit": "brood_carrier", "supplies": 30, "seconds": 14 },
         { "unit": "breaker", "supplies": 75, "seconds": 20 },
+        { "unit": "burster", "supplies": 40, "seconds": 14 },
         { "unit": "delver", "supplies": 40, "seconds": 16 }
       ],
       "nest": [
@@ -178,14 +179,15 @@
       "wants": { "carver_pack": 11, "slinger": 1, "flock": 1 },
       "answers": [
         { "unit": "breaker", "share": 1, "to": ["heavy_vehicle", "bunker", "walker"], "after_s": 240 },
-        { "unit": "latcher_pack", "share": 1, "to": ["heavy_vehicle", "roadheader", "rod_gun"] },
+        { "unit": "latcher_pack", "share": 1, "to": ["heavy_vehicle", "roadheader", "rod_gun", "excavator"] },
+        { "unit": "burster", "share": 2, "to": ["rifle_squad", "machine_gun_squad"] },
         { "unit": "quillback", "share": 1, "to": ["gunship", "lifter", "flock"] },
         { "unit": "slinger", "share": 1, "to": ["gun_drone"] }
       ],
       "outposts": true,
       "builders": 2,
       "saves_with": 24,
-      "settles_s": 90,
+      "settles_s": 80,
       "takers": 3,
       "strikes_with": 8,
       "strikes_from_s": 150,
@@ -216,7 +218,7 @@
               "calls_m": 65,
               "tunnels_from_s": 0
             },
-            "harder": { "calls_m": 55 }
+            "harder": { "outnumbers": 2, "calls_m": 55 }
           }
         }
       },
@@ -237,7 +239,15 @@
           "tunnels_from_s": 0
         },
         "harder": {
-          "settles_s": 60,
+          "builds": ["nest", "nest", "nest", "nest", "nest", "larder", "roost"],
+          "answers": [
+            { "unit": "breaker", "share": 1, "to": ["heavy_vehicle", "bunker", "walker"], "after_s": 240 },
+            { "unit": "latcher_pack", "share": 1, "to": ["heavy_vehicle", "roadheader", "rod_gun", "excavator"] },
+            { "unit": "burster", "share": 8, "to": ["rifle_squad", "machine_gun_squad"] },
+            { "unit": "quillback", "share": 1, "to": ["gunship", "lifter", "flock"] },
+            { "unit": "slinger", "share": 1, "to": ["gun_drone"] }
+          ],
+          "settles_s": 25,
           "outnumbers": 2,
           "strikes_from_s": 180,
           "strikes_with": 12,
@@ -269,7 +279,10 @@
         { "unit": "rod_gun", "supplies": 110, "seconds": 35 },
         { "unit": "scrap_thrower", "supplies": 100, "seconds": 32 }
       ],
-      "crusher": [{ "unit": "walker", "supplies": 160, "seconds": 40 }],
+      "crusher": [
+        { "unit": "walker", "supplies": 160, "seconds": 40 },
+        { "unit": "excavator", "supplies": 400, "seconds": 90, "most": 1 }
+      ],
       "hoist": [{ "unit": "lifter", "supplies": 220, "seconds": 55 }]
     },
     "plan": {
@@ -294,7 +307,8 @@
       },
       "answers": [
         { "unit": "driller_team", "share": 4, "to": ["heavy_vehicle", "breaker", "bunker", "walker"] },
-        { "unit": "rod_gun", "share": 2, "to": ["heavy_vehicle", "roadheader", "walker"] },
+        { "unit": "rod_gun", "share": 2, "to": ["heavy_vehicle", "roadheader", "walker", "excavator"] },
+        { "unit": "excavator", "share": 1, "after_s": 420 },
         { "unit": "scrap_thrower", "share": 1, "to": ["flock", "gunship", "lifter"] },
         { "unit": "hauler", "share": 2, "to": ["slinger"] },
         { "unit": "hand_squad", "share": 3, "to": ["gun_drone"] }
@@ -302,7 +316,8 @@
       "builders": 2,
       "repairs": true,
       "saves_with": 60,
-      "settles_s": 125,
+      "saves_for_few_with": 30,
+      "settles_s": 100,
       "takers": 2,
       "hurries_at": 5,
       "hurries_with": 5,
@@ -328,7 +343,8 @@
           "heads_most": 90
         },
         "harder": {
-          "settles_s": 20,
+          "settles_s": 0,
+          "strikes_from_s": 120,
           "outnumbers": 1,
           "strikes_with": 9,
           "strikes_after_s": 480

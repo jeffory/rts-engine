@@ -190,11 +190,15 @@ export class Tabs {
   }
 }
 
-const REFUSALS: Readonly<Record<Exclude<Refusal, "price" | "needs">, string>> = {
+const REFUSALS: Readonly<Record<Exclude<Refusal, "price" | "needs" | "most">, string>> = {
   unfinished: "Not yet",
   queue: "Queue full",
   army: "Army full",
 };
+
+/** Why nobody gets more of a kind than so many. */
+export const atMost = (most: number): string =>
+  most === 1 ? "One at a time" : `${most} at a time`;
 
 interface Offer {
   course: Course;
@@ -239,7 +243,8 @@ export class Offers {
         why,
       );
       button.addEventListener("click", ({ shiftKey }) => this.#train(course, shiftKey));
-      const clicks = { click: "trains one", shift: `trains ${many}` };
+      const most = Math.min(many, course.most ?? many);
+      const clicks = { click: "trains one", ...(most > 1 && { shift: `trains ${most}` }) };
       cardFor(button, () => {
         const lacks = this.#lacks(course);
         return { about: "unit", kind: course.unit, alone: false, clicks, lacks };
@@ -252,6 +257,13 @@ export class Offers {
     );
   }
 
+  #says(course: Course, refusal: Refusal | undefined): string {
+    if (!refusal || refusal === "price") return "";
+    if (refusal === "needs") return this.#lacks(course);
+    if (refusal === "most") return atMost(course.most ?? 1);
+    return REFUSALS[refusal];
+  }
+
   /** `refusalOf` says why somebody cannot be trained, and `waitFor` when it can be paid. */
   update(
     supplies: number,
@@ -260,12 +272,7 @@ export class Offers {
   ): void {
     for (const { course, button, price, why } of this.#row) {
       const refusal = refusalOf(course);
-      const other =
-        refusal === "needs"
-          ? this.#lacks(course)
-          : refusal && refusal !== "price"
-            ? REFUSALS[refusal]
-            : "";
+      const other = this.#says(course, refusal);
       button.classList.toggle("dear", refusal === "price");
       button.classList.toggle("waits", other !== "");
       measure(button, refusal === "price" ? percent(supplies / course.supplies) : 100);

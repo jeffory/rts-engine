@@ -9,7 +9,7 @@ use crate::command::{Action, PlayerId, UnitId};
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
 use crate::plan::{PlanDef, Variant};
-use crate::sides::{Course, Goal};
+use crate::sides::Course;
 use crate::structure::{Site, Structure, StructureId, StructureKindId};
 use crate::trench::{Section, TrenchId, lay_out};
 use crate::world::{Entity, Order, Point, World};
@@ -1163,7 +1163,10 @@ fn train(now: &mut Now) {
         if school(s).is_some_and(|school| school.queue.len() >= QUEUED) {
             continue;
         }
-        let open = |c: &&Course| now.world.is_open_to(now.me, Goal::Unit(c.unit));
+        // Whoever there can only be so many of is dear, and nothing for a side without
+        // an army.
+        let has_army = fighting(now) >= now.numbers.saves_for_few_with;
+        let open = |c: &&Course| now.world.may_train(now.me, c) && (has_army || c.most.0.is_none());
         for course in side.trained_in(s.kind).iter().filter(open) {
             let shares = now.wants.iter().filter(|(kind, _)| *kind == course.unit);
             let share: u32 = shares.map(|(_, share)| share).sum();
@@ -1802,6 +1805,33 @@ mod tests {
             fall(&mut w, &["shed", "hut"]);
             assert_eq!(asked(&mut w, &mut me, 60), ["shed", "hut"], "{builds}");
         }
+    }
+
+    #[test]
+    fn it_saves_for_the_one_it_can_only_have_once_as_soon_as_it_has_an_army() {
+        // It lacks the tank most, and cannot pay for it yet.
+        let first = |army: usize, most: &str| {
+            let plan = r#""builds": ["shed"], "wants": { "squad": 2, "tank": 1 }"#;
+            let to = format!(
+                r#""builds": [], "saves_for_few_with": {army}, "wants": {{ "squad": 1, "tank": 9 }}"#
+            );
+            let tank = r#""unit": "tank", "supplies": 90,"#;
+            let data = planned(&data_with(""));
+            assert!(data.contains(plan) && data.contains(tank));
+            let data = data.replacen(plan, &to, 1);
+            let data = data.replacen(tank, &format!("{tank} {most}"), 1);
+            let mut w = scenario()
+                .build(&GameData::from_json(&data).unwrap(), 1)
+                .unwrap();
+            w.declare_truce();
+            place(&mut w, ME, "shed", [9_000, 9_500]);
+            w.take_supplies(ME);
+            w.pay_back(ME, 60);
+            asked(&mut w, &mut commander(ME), 1)
+        };
+        assert_eq!(first(500, r#""most": 1,"#), ["squad"]);
+        assert!(first(1, r#""most": 1,"#).is_empty());
+        assert!(first(500, "").is_empty());
     }
 
     #[test]

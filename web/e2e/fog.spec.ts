@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openAt } from "./battle.ts";
+import { cameraStill, drawn, openAt } from "./battle.ts";
 
 const step = (page: Page, ticks: number) =>
   page.evaluate(async (ticks) => {
@@ -211,10 +211,12 @@ test("ground out of sight stands still during a pause", async ({ page }) => {
   await page.waitForTimeout(3000);
   await page.keyboard.press("Space");
   await page.addStyleTag({ content: "#dev { display: none }" });
-  await page.waitForTimeout(800);
+  // The camera comes to rest slowly, and a thousandth of a pixel changes the picture.
+  await cameraStill(page, 1e-9);
+  await drawn(page, 800);
   expect(await page.evaluate(([x, z]) => window.rts?.seen(x, z), [x, z] as const)).toBe(0);
   const first = await page.screenshot();
-  await page.waitForTimeout(1200);
+  await drawn(page, 1200);
   expect((await page.screenshot()).equals(first)).toBe(true);
   expect(problems).toEqual([]);
 });

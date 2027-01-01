@@ -1,7 +1,7 @@
 //! Units that are trained in structures, during a match: the queue of each
 //! structure, and where new units go.
 
-use super::{MOST_ENTITIES, World};
+use super::{MOST_ENTITIES, Unit, World};
 use crate::command::PlayerId;
 use crate::data::UnitKindId;
 use crate::fx::{Fx, Vec2};
@@ -71,12 +71,29 @@ impl World {
         self.course(school.owner, school.kind, *school.queue.first()?)
     }
 
+    /// Whether everything stands that somebody needs, and they do not have as many as they
+    /// can have at a time. Those who wait anywhere count as well.
+    pub fn may_train(&self, player: PlayerId, course: &Course) -> bool {
+        let fits = |most: u16| {
+            let mine = |u: &&Unit| u.owner == player && u.kind == course.unit;
+            let there = self.units.iter().filter(mine);
+            let there = there.filter(|u| !u.members.is_empty()).count();
+            let schools = self.skirmish().map_or(&[][..], |now| &now.schools).iter();
+            let schools = schools.filter(|school| school.owner == player);
+            let waiting = schools.flat_map(|school| &school.queue);
+            let waiting = waiting.filter(|&&unit| unit == course.unit).count();
+            let count = usize::from(course.count);
+            there + (waiting + 1) * count <= usize::from(most)
+        };
+        self.is_open_to(player, Goal::Unit(course.unit)) && course.most.0.is_none_or(fits)
+    }
+
     pub(super) fn order_training(&mut self, player: PlayerId, id: StructureId, kind: &str) -> bool {
         let most = self.data.sides().rules.most_queued;
         let there = self.structure(id).map(|s| s.kind);
         let course = there.zip(self.data.find_unit(kind));
         let course = course.and_then(|(there, unit)| self.course(player, there, unit));
-        let course = course.filter(|c| self.is_open_to(player, Goal::Unit(c.unit)));
+        let course = course.filter(|c| self.may_train(player, c));
         let Some(Course { unit, supplies, .. }) = course else {
             return false;
         };
@@ -242,9 +259,10 @@ mod tests {
     use crate::data::GameData;
     use crate::testing::battle::*;
     use crate::testing::matches::{
-        ME, THEM, begun, build_at, count, main_of, needy, place, scenario, seconds, structure,
-        supplies, train, unit,
+        ME, THEM, begun, build_at, count, data_with, main_of, needy, place, scenario, seconds,
+        structure, supplies, train, unit,
     };
+    use alloc::format;
 
     fn cancel(w: &mut World, structure: StructureId, place: usize) -> bool {
         w.apply(ME, &Action::CancelTraining { structure, place })
@@ -479,6 +497,50 @@ mod tests {
         assert_eq!(count(&w, THEM, "beasts"), 3);
         let [one, two] = [2, 1].map(|n| w.units()[w.units().len() - n].id);
         assert!((at(&w, one) - at(&w, two)).length() > Fx::from_int(2));
+    }
+
+    /// The same match, but only one tank at a time, and two sheds that train it.
+    fn with_one_tank() -> (World, [StructureId; 2]) {
+        let tank = r#""unit": "tank", "supplies": 90,"#;
+        let data = data_with("");
+        assert!(data.contains(tank));
+        let data = data.replacen(tank, &format!(r#"{tank} "most": 1,"#), 1);
+        let data = GameData::from_json(&data).unwrap();
+        let mut w = scenario().build(&data, 1).unwrap();
+        w.declare_truce();
+        give(&mut w, 1_000);
+        let sheds = [3_000, 9_000].map(|x| place(&mut w, ME, "shed", [x, 9_500]));
+        (w, sheds)
+    }
+
+    #[test]
+    fn of_some_there_is_only_one_at_a_time() {
+        let (mut w, [here, there]) = with_one_tank();
+        assert!(train(&mut w, ME, here, "tank"));
+        let left = supplies(&w, ME);
+        // One that waits counts, also in another shed.
+        assert!(!train(&mut w, ME, here, "tank") && !train(&mut w, ME, there, "tank"));
+        assert_eq!(supplies(&w, ME), left);
+        assert!(
+            train(&mut w, ME, there, "squad"),
+            "others are trained as ever"
+        );
+        // Whoever takes it back can ask for it elsewhere.
+        assert!(cancel(&mut w, here, 0));
+        assert!(train(&mut w, ME, there, "tank"));
+        until(&mut w, 700, |w| count(w, ME, "tank") == 1);
+        assert!(!train(&mut w, ME, here, "tank"));
+        // And the next one can be had as soon as it is lost.
+        let tank = unit(&w, ME, "tank");
+        w.kill(tank);
+        assert!(train(&mut w, ME, here, "tank"));
+    }
+
+    #[test]
+    fn the_limit_of_one_side_is_not_that_of_the_other() {
+        let (mut w, [here, _]) = with_one_tank();
+        spawn(&mut w, THEM.0, "tank", [6_400, 3_000]);
+        assert!(train(&mut w, ME, here, "tank"));
     }
 
     #[test]

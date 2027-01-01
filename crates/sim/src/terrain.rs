@@ -243,6 +243,16 @@ impl Terrain {
         }
     }
 
+    /// Presses the earth back into a trench, or what is left of one. Returns whether
+    /// there was anything to fill.
+    pub fn fill(&mut self, x: usize, z: usize) -> bool {
+        let there = self.surface(x, z) == Surface::Trench;
+        if there {
+            self.set(x, z, self.original_cm(x, z), Surface::Spoil);
+        }
+        there
+    }
+
     /// Blows a crater. Nearby steep earth slumps, which is how shelling
     /// gradually fills a trench in.
     pub fn explode(&mut self, centre: Vec2, radius_cm: i32, depth_cm: i32) {

@@ -46,6 +46,7 @@ mod sally;
 mod settling;
 mod skirmish;
 mod smoke;
+mod spending;
 mod tactics;
 mod throws;
 mod together;

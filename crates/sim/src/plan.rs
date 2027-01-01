@@ -34,6 +34,9 @@ pub struct PlanDef {
     /// From so many fighting heads on it puts the next building first. Before
     /// that it trains whom it can, and builds with what is left.
     pub saves_with: usize,
+    /// The same for a unit of which its side can only have so many at a time. Before
+    /// that it trains somebody else.
+    pub saves_for_few_with: usize,
     /// Before this it attacks no base, and takes only the points on its own side
     /// of the map.
     pub settles_s: u32,
@@ -149,6 +152,7 @@ impl Default for PlanDef {
             digs_at_home_m: 0,
             digs_at_points_m: 0,
             saves_with: 20,
+            saves_for_few_with: 20,
             settles_s: 0,
             takers: 2,
             hurries_at: 0,

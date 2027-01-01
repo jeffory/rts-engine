@@ -15,7 +15,7 @@ use sim::TICK_RATE;
 use sim::command::{Action, PlayerId, UnitId};
 use sim::data::{GameData, UnitKindId};
 use sim::fx::{Fx, Vec2};
-use sim::sides::{Goal, Side};
+use sim::sides::{Course, Goal, Side};
 use sim::structure::{Site, StructureId, StructureKindId};
 use sim::terrain::Surface;
 use sim::world::{Camp, Entity, Skirmish, Unit, World};
@@ -175,9 +175,9 @@ impl Look<'_> {
             .unwrap_or(0)
     }
 
-    /// Whether everything stands that it needs to train these.
-    fn may_train(&self, unit: UnitKindId) -> bool {
-        self.world.is_open_to(self.camp.player, Goal::Unit(unit))
+    /// Whether everything stands that it needs to train these, and it can have more.
+    fn may_train(&self, course: &Course) -> bool {
+        self.world.may_train(self.camp.player, course)
     }
 
     /// What it builds to have this one, with the price and the place for it: usually
@@ -357,7 +357,9 @@ impl StandIn {
             let mut courses = side.trained_in(s.kind).to_vec();
             // Of those who build it wants one at a time.
             courses.retain(|c| !data.unit(c.unit).can_build || !has_builder && queued == 0);
-            courses.retain(|c| look.may_train(c.unit));
+            courses.retain(|c| look.may_train(c));
+            // Nobody saves for the biggest one. It comes when there is enough for it.
+            courses.retain(|c| c.most.0.is_none() || purse >= c.supplies + saved);
             courses.retain(|c| has_seen_flyers || !is_for_flyers(data, c.unit));
             let done = self.trained.entry(s.id).or_default();
             if courses.is_empty() || queued > 1 {
@@ -1182,12 +1184,12 @@ mod tests {
             (
                 "swarm",
                 &["larder", "roost"],
-                &["latcher_pack", "quillback"],
+                &["latcher_pack", "quillback", "burster"],
             ),
             (
                 "guild",
                 &["crusher", "rivet_tower", "hoist"],
-                &["rod_gun", "scrap_thrower"],
+                &["rod_gun", "scrap_thrower", "excavator"],
             ),
         ];
         for (side, buildings, units) in newest {
@@ -1214,6 +1216,43 @@ mod tests {
                     "{side} against {other}"
                 );
             }
+        }
+    }
+
+    /// Whoever takes up more room than anybody else needs a way that is wide enough.
+    #[test]
+    fn the_biggest_machine_can_drive_to_every_point_and_to_the_other_base() {
+        let data = GameData::from_json(&crate::data_in("../../data").unwrap()).unwrap();
+        let played = crate::scenario("../../scenarios/match-swarm.json").unwrap();
+        let played = Scenario::from_json(&played).unwrap();
+        let skirmish = played.skirmish.as_ref().unwrap();
+        let bases = [0, 1].map(|side| skirmish.sides[side].base_cm);
+        let points = skirmish.points.iter().map(|point| point.at_cm);
+        let targets: Vec<_> = points.chain(bases).collect();
+        for (from, to) in bases
+            .iter()
+            .flat_map(|&b| targets.iter().map(move |&t| (b, t)))
+        {
+            if from == to {
+                continue;
+            }
+            let mut scenario = played.clone();
+            scenario.skirmish = None;
+            let units = format!(r#"[{{ "player": 0, "kind": "excavator", "at_cm": {from:?} }}]"#);
+            scenario.units = serde_json::from_str(&units).unwrap();
+            let goes = format!(
+                r#"[{{ "tick": 0, "player": 0, "action": {{ "move": {{ "units": [0], "to_cm": {to:?} }} }} }}]"#
+            );
+            scenario.commands = serde_json::from_str(&goes).unwrap();
+            let mut session = Session::new(&data, scenario, None).unwrap();
+            for _ in 0..3_000 {
+                session.step();
+            }
+            let left = (session.world().entities()[0].pos - Vec2::from_cm(to)).length();
+            assert!(
+                left <= Fx::from_cm(600),
+                "{from:?} to {to:?}: {left:?} left"
+            );
         }
     }
 

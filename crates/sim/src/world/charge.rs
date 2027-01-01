@@ -89,6 +89,7 @@ impl World {
                 || far(them.pos.x, me.pos.x)
                 || far(them.pos.z, me.pos.z)
                 || !self.data.unit(self.kind_of(them)).armour.yields_to(weapon)
+                || World::is_out_of_its_reach(weapon, them)
             {
                 continue;
             }

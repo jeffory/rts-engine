@@ -39,6 +39,8 @@ const BLOOD = colour(0x3a0d08);
 const WHITE = colour(0xd8cbb8);
 const HAZE = colour(0xe8dcc4);
 const BONE = colour(0xd9cdb0);
+/** What is inside whoever blows up. */
+const BILE = colour(0x8a7638);
 /** Smoke that comes down spreads about this wide. */
 const POP_M = 4.5;
 
@@ -50,6 +52,9 @@ const DUSTY_SPEED = 2.5;
 
 /** A charge on the ground throws up more earth than it reaches people. */
 const MINE_BLAST_M = 2.2;
+
+/** Of whoever blows up, less is seen than how far it reaches. */
+const SPENT_SIZE = 0.6;
 
 interface GunLook {
   /** Height of the muzzle above the ground. */
@@ -308,6 +313,11 @@ export class Effects {
         this.#launch(event, look, delay);
         this.pop(event.toX, event.toZ, event.seconds);
       } else if (event.type === "blast") {
+        if (weapon?.spends_itself) {
+          this.#blast(event.x, event.z, SPENT_SIZE * wide);
+          this.dust(event.x, event.z, 5, BILE);
+          continue;
+        }
         // Nothing explodes where somebody strikes. The blow has shown that already.
         if (weapon?.melee) continue;
         const radius = weapon?.name === "mine" ? MINE_BLAST_M : (weapon?.blast_cm ?? 300) / 100;

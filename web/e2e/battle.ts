@@ -73,8 +73,8 @@ export async function season(page: Page, scenario: string, seconds: number): Pro
  * follows one place: what the middle of the page shows may be a wall, and that
  * is as far away as before while the camera sinks.
  */
-export async function cameraStill(page: Page): Promise<void> {
-  await page.evaluate(async () => {
+export async function cameraStill(page: Page, within = 0.1): Promise<void> {
+  await page.evaluate(async (within) => {
     const at = window.rts?.groundAt(innerWidth / 2, innerHeight / 2);
     if (!at) throw new Error("there is no ground in the middle of the page");
     const seen = () => window.rts?.onPage(at.x, at.z) ?? { x: 0, y: 0 };
@@ -84,6 +84,14 @@ export async function cameraStill(page: Page): Promise<void> {
       before = now;
       for (let i = 0; i < 6; i++) await new Promise((done) => requestAnimationFrame(done));
       now = seen();
-    } while (Math.hypot(now.x - before.x, now.y - before.y) > 0.1);
-  });
+    } while (Math.hypot(now.x - before.x, now.y - before.y) > within);
+  }, within);
 }
+
+/** A time, and some pictures. A slow computer may not draw any in that time. */
+export const drawn = (page: Page, ms: number): Promise<void> =>
+  page.evaluate(async (ms) => {
+    const begun = performance.now();
+    for (let i = 0; i < 6 || performance.now() - begun < ms; i++)
+      await new Promise((done) => requestAnimationFrame(done));
+  }, ms);

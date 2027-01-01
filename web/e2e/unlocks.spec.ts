@@ -33,7 +33,8 @@ const SIDES = [
     file: "match-swarm",
     before: ["conversion_yard", "conversion_yard"],
     building: "crusher",
-    trains: 1,
+    // Walkers and the excavator.
+    trains: 2,
     unit: "walker",
     prey: "rifle_squad",
     builder: "rigger_team",

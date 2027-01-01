@@ -742,6 +742,10 @@ impl World {
             }
             self.entities[i].burst = weapon.burst;
         }
+        if weapon.spends_itself.0 {
+            self.spend(i, &weapon, harm);
+            return;
+        }
         let reload = target.map_or(reload, |t| {
             self.reload_inside(&self.entities[i], &self.entities[t], reload)
         });

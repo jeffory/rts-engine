@@ -65,6 +65,9 @@ struct CourseDef {
     /// How many units come out at once for that price.
     #[serde(default = "one")]
     count: u16,
+    /// How many of these units a player can have at a time, with those that wait to be
+    /// trained. Without it, as many as there is room for.
+    most: Option<u16>,
 }
 
 fn one() -> u16 {
@@ -135,6 +138,7 @@ pub struct Course {
     pub supplies: i32,
     pub ticks: u32,
     pub count: u16,
+    pub most: Unhashed<Option<u16>>,
 }
 
 impl Side {
@@ -260,7 +264,8 @@ impl Side {
                 let heads = units[usize::from(unit)].heads() * usize::from(course.count);
                 let sound = is_price(course.supplies)
                     && (1..=3_600).contains(&course.seconds)
-                    && (1..=usize::from(def.most_heads)).contains(&heads);
+                    && (1..=usize::from(def.most_heads)).contains(&heads)
+                    && course.most.is_none_or(|most| most >= course.count);
                 if !sound {
                     return Err(problem(format!("{}: out of range", course.unit)));
                 }
@@ -269,6 +274,7 @@ impl Side {
                     supplies: course.supplies,
                     ticks: course.seconds * TICK_RATE as u32,
                     count: course.count,
+                    most: Unhashed(course.most),
                 });
             }
             trains.push((find_structure(built)?, there));

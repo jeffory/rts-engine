@@ -44,6 +44,7 @@ import { level, situation } from "./situation.ts";
 import { SlingerFigures } from "./slinger/figures.ts";
 import { REACH_M } from "./slinger/slinger.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
+import { spentIn } from "./spent.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
 import { type Place, TrenchPlaces, type WhereDrawn } from "./trench-places.ts";
@@ -208,6 +209,9 @@ const LOOKS: Record<string, Look> = {
   },
   // Nobody paints these either.
   latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
+  burster: { ...blocks("burster", 9, 0, 0.4), isFlesh: true },
+  // Its cabin and the box beside that.
+  excavator: { ...blocks("excavator", 5.02, 2.6, 3.4), tracks: { length: 9, apart: 5 } },
   rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
   flak_car: blocks("flak_car", 1.65, 1.3, 1.3),
   gunship: flying("gunship", 1.55, 2),
@@ -343,6 +347,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   brood_carrier: { portrait: "brood-carrier", mark: "brood-carrier" },
   delver: { portrait: "delver", mark: "delver", low: true },
   latcher_pack: { portrait: "latcher", mark: "latcher", low: true },
+  burster: { portrait: "burster", mark: "burster" },
   breaker: { portrait: "breaker", mark: "breaker" },
   slinger: { portrait: "slinger", mark: "slinger" },
   light_vehicle: { portrait: "scout-car", mark: "scout-car", low: true },
@@ -353,6 +358,7 @@ export const FACES: Readonly<Record<string, Face>> = {
   charge_thrower: { portrait: "charge-thrower", mark: "charge-thrower", low: true },
   hauler: { portrait: "hauler", mark: "hauler", low: true },
   roadheader: { portrait: "roadheader", mark: "roadheader", low: true },
+  excavator: { portrait: "excavator", mark: "excavator", low: true },
   rod_gun: { portrait: "rod-gun", mark: "rod-gun", low: true },
   gun_drone: { portrait: "gun-drone", mark: "gun-drone", low: true },
   flak_car: { portrait: "flak-car", mark: "flak-car", low: true },
@@ -610,6 +616,7 @@ export class UnitView {
    * inside a structure, one has to see into it.
    */
   show(events: readonly BattleEvent[], atPort: (x: number, z: number) => boolean): void {
+    const spent = spentIn(events, this.#weapons());
     for (const event of events) {
       const walker = this.#walkers.get(event.entity);
       if (event.type === "shot" || event.type === "launch") {
@@ -626,6 +633,7 @@ export class UnitView {
       // They fall, and do not fade.
       this.#walkers.delete(event.entity);
       this.passages.forget(event.entity);
+      if (event.type === "death" && spent.has(event.entity)) continue;
       const laid = atPort(event.x, event.z) ? this.indoors?.within(event.x, event.z) : event;
       if (!laid) continue;
       const { owner, entity } = event;

@@ -507,6 +507,7 @@ fn about_match(session: &Session) -> Option<Value> {
                         "supplies": course.supplies,
                         "seconds": course.ticks / TICK_RATE as u32,
                         "count": course.count,
+                        "most": course.most.0,
                         "needs": needs(Goal::Unit(course.unit)),
                     })
                 });
@@ -567,6 +568,7 @@ pub extern "C" fn info() {
                     "arc_deg": w.arc_deg.0,
                     "blast_cm": w.blast.as_ref().map_or(0, |b| b.radius.to_cm()),
                     "melee": w.melee,
+                    "spends_itself": w.spends_itself.0,
                     "at_places": w.at_places.0,
                     "lobs": w.lob.is_some(),
                     "setup_ms": i32::from(w.setup) * 1_000 / TICK_RATE,

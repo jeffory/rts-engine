@@ -71,6 +71,10 @@ pub struct WeaponDef {
     /// body, and only what can be walked up to can be reached.
     #[serde(default)]
     melee: bool,
+    /// Whoever strikes with it goes off right where they are, and is dead then. Only
+    /// for a blow with a blast.
+    #[serde(default)]
+    spends_itself: bool,
     /// How much of its harm it does to whoever flies, in percent, and more than all of
     /// it if it is made for that. Zero means that it cannot be pointed up there.
     #[serde(default)]
@@ -157,6 +161,7 @@ pub struct Weapon {
     pub lob: Option<Lob>,
     pub at_places: Unhashed<bool>,
     pub melee: bool,
+    pub spends_itself: Unhashed<bool>,
     walls_percent: Added<i32>,
     pub high_percent: Unhashed<i32>,
 }
@@ -220,6 +225,7 @@ impl Weapon {
             && (0..=1_000).contains(&def.high_percent)
             && !(def.high_percent > 0 && (def.melee || def.lob.is_some()))
             && !(def.at_places && def.blast.is_none())
+            && !(def.spends_itself && !(def.melee && def.blast.is_some()))
             && def.lob.as_ref().is_none_or(|l| {
                 (100..=20_000).contains(&l.shell_cm_s)
                     && (0..=2_000).contains(&l.scatter_cm)
@@ -232,6 +238,7 @@ impl Weapon {
         Ok(Weapon {
             name,
             melee: def.melee,
+            spends_itself: Unhashed(def.spends_itself),
             walls_percent: Added(def.walls_percent),
             high_percent: Unhashed(def.high_percent),
             at_places: Unhashed(def.at_places),

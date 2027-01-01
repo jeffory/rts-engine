@@ -236,6 +236,8 @@ export interface WeaponKind {
   at_places: boolean;
   /** Only reaches those who are right next to it. */
   melee: boolean;
+  /** Whoever strikes with it blows up, and is gone then. */
+  spends_itself: boolean;
   /** Whether it fires over obstacles, at what others see. */
   lobs: boolean;
   /** How long it takes to set up after a move, or 0. */
@@ -352,6 +354,8 @@ export interface Course {
   supplies: number;
   seconds: number;
   count: number;
+  /** How many units of this kind there can be at a time, with those that wait. */
+  most: number | null;
   needs: Need[];
 }
 

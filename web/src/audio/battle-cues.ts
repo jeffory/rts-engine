@@ -32,7 +32,7 @@ type Site = Pick<Structure, "x" | "z" | "finished" | "health">;
 
 export interface Kinds {
   unit_kinds: readonly Pick<UnitKind, "name" | "steers" | "movement" | "digs_tunnels">[];
-  weapons: readonly Pick<WeaponKind, "name" | "blast_cm" | "melee">[];
+  weapons: readonly Pick<WeaponKind, "name" | "blast_cm" | "melee" | "spends_itself">[];
 }
 
 const GUNS: Record<string, SoundName> = {
@@ -65,12 +65,14 @@ const LANCE = "bone_lance";
 const HEAVY: Record<string, SoundName> = {
   hammers: "bunker-blast",
   pile_driver: "bunker-blast",
+  bucket_wheel: "bunker-blast",
 };
 /** Machines do not scream. Those that cut are heard at once. */
 const TOOLS: Record<string, readonly SoundName[]> = {
   drill: ["saw"],
   cutter: ["wire-crush", "saw"],
   pile_driver: [],
+  bucket_wheel: ["wire-crush", "saw"],
 };
 /** The way of moving of creatures. */
 const CRAWLS = "scuttle";
@@ -191,8 +193,9 @@ export class BattleCues {
         if (entity >= 0) this.#say("mortar", x, z, delay, 1);
         this.#wait("incoming", event.toX, event.toZ, event.seconds - WHISTLE_SECONDS);
       } else if (type === "blast") {
+        if (weapon?.spends_itself) this.#say("shriek", x, z, 0, 1);
         // The blow has been heard already.
-        if (weapon?.melee) continue;
+        else if (weapon?.melee) continue;
         const size = (weapon?.blast_cm || 500) / 500;
         if (weapon?.name === "mine") this.#say("mine-blast", x, z, 0, 1);
         else this.#say("explosion", x, z, 0, Math.min(1, 0.3 + 0.7 * size));

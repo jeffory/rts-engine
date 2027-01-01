@@ -31,8 +31,7 @@ const clicksOf = ({ click, shift }: Clicks): HTMLElement =>
     "clicks",
     make("kbd", "", "Click"),
     ` ${click}`,
-    make("kbd", "", "Shift-click"),
-    ` ${shift}`,
+    ...(shift ? [make("kbd", "", "Shift-click"), ` ${shift}`] : []),
   );
 
 export function unitCard(

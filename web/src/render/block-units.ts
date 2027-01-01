@@ -114,6 +114,35 @@ const SHAPES: Readonly<Record<string, Shape>> = {
       [0.9, 0.7, 0.9, 0, 0.45, 0.3],
     ],
   },
+  // Hardly more than a swollen sack on four short legs, with a small head.
+  burster: {
+    colour: 0x8a5a2c,
+    boxes: [
+      [0.85, 0.75, 0.95, 0, 0.8, 0.15],
+      [0.6, 0.3, 0.65, 0, 1.25, 0.2],
+      [0.35, 0.3, 0.4, 0, 0.6, -0.5],
+      ...pair([0.14, 0.55, 0.14], 0.4, 0.28, -0.3),
+      ...pair([0.14, 0.55, 0.14], 0.4, 0.28, 0.5),
+    ],
+  },
+  // A house on wide tracks, with a long arm in front that carries a wheel of buckets.
+  excavator: {
+    colour: 0x9a7b45,
+    boxes: [
+      ...pair([1.7, 1.7, 9.6], 2.5, 0.85, 0.6),
+      [4.2, 1.2, 7.4, 0, 1.9, 0.8],
+      [4.8, 2.6, 5.2, 0, 3.7, 1.9],
+      [1.7, 1.6, 1.9, -1.5, 5.6, 0.4],
+      [2.2, 0.7, 2.8, 1.2, 5.3, 2.8],
+      [1.1, 1, 5.4, 0, 3, -2.9],
+      ...pair([0.24, 0.24, 5.6], 0.9, 4.4, -2.4),
+      [0.9, 3.6, 1.5, 0, 2.1, -6],
+      [0.9, 1.5, 3.6, 0, 2.1, -6],
+      [0.8, 2.7, 2.7, 0, 2.1, -6],
+      [2.4, 0.5, 0.5, 0, 2.1, -6],
+      ...pair([0.3, 1.5, 0.3], 1.9, 5.7, 4),
+    ],
+  },
   // Low and flat, with long hooked arms at the front to hold on with.
   latcher: {
     colour: 0x7d3b2c,

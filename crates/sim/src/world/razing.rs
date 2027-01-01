@@ -202,10 +202,12 @@ impl World {
         }
     }
 
-    /// The one that it was told to tear down, or else the nearest.
+    /// The one that it was told to tear down, or else the nearest. Whoever dies of it
+    /// does that only if they are told.
     fn choose_wall(&self, me: &Entity, weapon: &Weapon) -> Option<StructureId> {
         let told = self.told_to_raze(usize::from(me.unit.0));
         let all = self.structures.iter();
+        let all = all.filter(|s| !weapon.spends_itself.0 || told == Some(s.id));
         let near = all.filter(|s| self.wall_in_range(me, weapon, s) && self.can_strike(me, s));
         let nearest = near.min_by_key(|s| {
             let distance = s.site.distance(self.data.structure(s.kind), me.pos);

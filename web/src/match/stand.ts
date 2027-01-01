@@ -11,6 +11,7 @@ import type {
   StructureKind,
   UnitKind,
 } from "../sim/module.ts";
+import type { Snapshot } from "../sim/snapshot.ts";
 import type { Structure } from "../sim/structures.ts";
 import { amount, clock, label, needed, together, within } from "../words.ts";
 
@@ -20,6 +21,27 @@ export interface Stand {
   ledger: Ledger;
   /** How many of each kind of our own structures are finished. */
   standing: ReadonlyMap<number, number>;
+  /** How many units we have of the kinds that there can only be so many of. */
+  few: ReadonlyMap<number, number>;
+}
+
+/** Who is there, one by one. */
+type Crowd = Pick<Snapshot, "count" | "unitIds" | "kindOf" | "ownerOf">;
+
+const NONE: ReadonlyMap<number, number> = new Map();
+
+function fewOf({ trains }: MatchSide, player: number, crowd: Crowd | undefined) {
+  const courses = trains.flatMap(({ units }) => units);
+  const kinds = new Set(courses.filter(({ most }) => most !== null).map(({ unit }) => unit));
+  if (kinds.size === 0 || !crowd) return NONE;
+  const units = new Map<number, Set<number>>();
+  for (let i = 0; i < crowd.count; i += 1) {
+    const kind = crowd.kindOf(i);
+    if (!kinds.has(kind) || crowd.ownerOf(i) !== player) continue;
+    const all = units.get(kind) ?? new Set();
+    units.set(kind, all.add(crowd.unitIds[i] ?? 0));
+  }
+  return new Map([...units].map(([kind, all]) => [kind, all.size]));
 }
 
 /** Undefined if this battle is no match, or if nothing is known of it yet. */
@@ -28,6 +50,7 @@ export function standOf(
   newest: { ledger?: Ledger | undefined } | undefined,
   player: number,
   all: readonly Pick<Structure, "kind" | "owner" | "finished">[],
+  crowd?: Crowd,
 ): Stand | undefined {
   const match = info?.skirmish;
   const ours = match?.sides.find((side) => side.player === player);
@@ -37,7 +60,7 @@ export function standOf(
   for (const { kind, owner, finished } of all) {
     if (owner === player && finished) standing.set(kind, (standing.get(kind) ?? 0) + 1);
   }
-  return { match, ours, ledger, standing };
+  return { match, ours, ledger, standing, few: fewOf(ours, player, crowd) };
 }
 
 /** The same for every side, if nobody plays one here. */
@@ -221,17 +244,27 @@ export function armyIsFull(
 }
 
 /** Why somebody cannot be trained at the moment. */
-export type Refusal = "unfinished" | "needs" | "queue" | "army" | "price";
+export type Refusal = "unfinished" | "needs" | "most" | "queue" | "army" | "price";
+
+/** How often we can still train a kind before we have as many as we can have, with those
+ *  that wait anywhere. */
+export function leftToTrain({ few, ledger }: Stand, { unit, count, most }: Course): number {
+  if (most === null) return Number.POSITIVE_INFINITY;
+  const waiting = ledger.schools.flatMap(({ queue }) => queue).filter((kind) => kind === unit);
+  return Math.max(0, Math.floor((most - (few.get(unit) ?? 0)) / count) - waiting.length);
+}
 
 /** Undefined if they can. */
 export function whyNoTraining(
   stand: Stand,
-  { supplies, count, needs }: Course,
+  course: Course,
   members: number,
   waiting: number,
 ): Refusal | undefined {
   const { ledger, match } = stand;
+  const { supplies, count, needs } = course;
   if (missingOf(stand, needs).length > 0) return "needs";
+  if (leftToTrain(stand, course) < 1) return "most";
   if (waiting >= match.most_queued) return "queue";
   if (ledger.heads + ledger.coming + members * count > ledger.mostHeads) return "army";
   return ledger.supplies < supplies ? "price" : undefined;

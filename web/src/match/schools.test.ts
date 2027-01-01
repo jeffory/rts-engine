@@ -7,6 +7,7 @@ import type { Stand } from "./stand.ts";
 const course = (unit: number, seconds: number, supplies = 50) => ({
   ...{ unit, supplies, seconds },
   count: 1,
+  most: null,
   needs: [],
 });
 const [KEEP, YARD, SHED] = [4, 7, 9];
@@ -40,7 +41,7 @@ const ledger = {
   schools: [school(31, [2, 1, 1], 6), school(32, [1], 15), school(33, [])],
 } as unknown as Ledger;
 const ours = match.sides[0] as Stand["ours"];
-const stand: Stand = { match, ours, ledger, standing: new Map() };
+const stand: Stand = { match, ours, ledger, standing: new Map(), few: new Map() };
 const one = (id: number, kind: number, more = {}) => ({
   ...{ id, kind, owner: 0, finished: true, health: 100 },
   ...more,

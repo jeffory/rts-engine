@@ -207,7 +207,7 @@ impl StandIn {
         let all = mine.len();
         let choose = |kind: StructureKindId, have: &Counts| -> Option<&Course> {
             let courses = side.trained_in(kind).iter();
-            let courses = courses.filter(|c| !builds_things(c.unit) && look.may_train(c.unit));
+            let courses = courses.filter(|c| !builds_things(c.unit) && look.may_train(c));
             let courses: Vec<&Course> = courses.collect();
             let such = |unit: UnitKindId| courses.iter().any(|c| c.unit == unit);
             let have_such: usize = (have.iter().filter(|&(&unit, _)| such(unit)))

@@ -228,7 +228,7 @@ describe("in a match", () => {
         {
           structure: 0,
           units: units.map((name) => ({
-            ...{ unit: kind(name), supplies: 1, seconds: 1, count: 1 },
+            ...{ unit: kind(name), supplies: 1, seconds: 1, count: 1, most: null },
             needs: [],
           })),
         },

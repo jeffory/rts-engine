@@ -302,6 +302,39 @@ pub mod battle {
             .replacen(r#""rifle": {"#, r#""rifle": { "high_percent": 25,"#, 1)
     }
 
+    /// The first units, and some that blow themselves up.
+    pub fn with_bursters() -> String {
+        bursting(DATA)
+    }
+
+    /// The same for any data that has those units.
+    pub fn bursting(data: &str) -> String {
+        data.replacen(
+            r#""tank": {"#,
+            r#""bursters": {
+                "members": 4, "movement": "foot", "speed_cm_s": 800, "accel_cm_s2": 3000,
+                "turn_deg_s": 720, "radius_cm": 40, "spacing_cm": 200, "health": 60,
+                "charges_cm": 2200, "weapons": [["bladder", 4]]
+            },
+            "tank": {"#,
+            1,
+        )
+        .replacen(
+            r#""claws": {"#,
+            r#""bladder": {
+                "range_cm": 150, "near_percent": 100, "far_percent": 100, "reload_ms": 500,
+                "damage": 250, "penetration": 5, "suppression": 300, "moving_percent": 100,
+                "melee": true, "spends_itself": true,
+                "blast": {
+                    "radius_cm": 400, "crater_radius_cm": 150, "crater_depth_cm": 40,
+                    "cover_percent": 20
+                }
+            },
+            "claws": {"#,
+            1,
+        )
+    }
+
     pub fn airfield(ground: Terrain) -> World {
         World::new(GameData::from_json(&with_flyers()).unwrap(), ground, 1)
     }
