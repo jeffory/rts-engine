@@ -112,8 +112,6 @@ export const MANNERS: Record<string, Manner> = {
     prone: [1.21, 0.17, 0, 0],
     dropped: [1.3, 0.5],
     kick: 1.3,
-    digs: true,
-    pack: 0.24,
     over: 0.38,
     sits: [0.75, 0.2],
     reloads: [1, 0.8, 5.2],

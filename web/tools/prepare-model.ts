@@ -5,13 +5,14 @@
  *
  * usage: prepare-model.ts <in.glb> <out.glb> --height METRES --triangles N
  *        [--turn DEGREES] [--texture PIXELS] [--broad TIMES]
- *        [--item <in.glb>,METRES,TRIANGLES,DEGREES]...
+ *        [--item <in.glb>,METRES,TRIANGLES,DEGREES[,TIMES]]...
  *
  * `--broad` makes it wider and deeper, but no taller. Real proportions look thin
  * from far above.
  *
  * An item is what a soldier carries, as a model of its own: its file, how long
- * it is, how many triangles it gets, and how far it is turned. It hangs in the
+ * it is, how many triangles it gets, how far it is turned, and how much thicker it
+ * gets but not longer. It hangs in the
  * air in front of the body, at `ITEM_AHEAD_M`, where the rig finds it. A second
  * one hangs in front of the first.
  */
@@ -47,11 +48,12 @@ if (!source || !target || !(height > 0) || !(triangles > 0)) {
   throw new Error("usage: prepare-model.ts <in.glb> <out.glb> --height METRES --triangles N");
 }
 const items = values.item.map((all) => {
-  const [file = "", length, triangles, turn = "0"] = all.split(",");
-  return { file, length: Number(length), triangles: Number(triangles), turn: Number(turn) };
+  const [file = "", ...numbers] = all.split(",");
+  const [length = 0, triangles = 0, turn = 0, thicker = 1] = numbers.map(Number);
+  return { file, length, triangles, turn, thicker };
 });
 if (items.some(({ length, triangles }) => !(length > 0 && triangles > 0))) {
-  throw new Error("an item is given as <in.glb>,METRES,TRIANGLES,DEGREES");
+  throw new Error("an item is given as <in.glb>,METRES,TRIANGLES,DEGREES[,TIMES]");
 }
 if (items.length > MOST_ITEMS) throw new Error(`no more than ${MOST_ITEMS} items`);
 
@@ -63,15 +65,19 @@ const parts = [
     to: [0, 0, 0],
   })),
 ];
-for (const [i, { file, length, triangles, turn }] of items.entries()) {
-  parts.push(
-    await part(file, turn, triangles, ([low, high]) => ({
-      scale: length / (high[2] - low[2]),
-      broad: 1,
-      origin: [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, high[2]],
-      to: [0, ITEM_UP_M, -ITEM_AHEAD_M - i * NEXT_ITEM_M],
-    })),
-  );
+for (const [i, { file, length, triangles, turn, thicker }] of items.entries()) {
+  const item = await part(file, turn, triangles, ([low, high]) => ({
+    scale: length / (high[2] - low[2]),
+    broad: 1,
+    origin: [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, high[2]],
+    to: [0, ITEM_UP_M, -ITEM_AHEAD_M - i * NEXT_ITEM_M],
+  }));
+  const { position } = item;
+  for (let k = 0; k < position.length; k += 3) {
+    position[k] = (position[k] ?? 0) * thicker;
+    position[k + 1] = ITEM_UP_M + ((position[k + 1] ?? 0) - ITEM_UP_M) * thicker;
+  }
+  parts.push(item);
 }
 await write(parts);
 

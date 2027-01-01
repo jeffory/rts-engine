@@ -5,11 +5,19 @@ import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
 import { place, underfoot, WALL_M } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
+import { depthOf, type Kit, withKit, withPlanks, withRocket, wornBy } from "./kit.ts";
 import { FALL_SECONDS, MANNERS, type Manner } from "./moves.ts";
 import { bend, type Pose } from "./pose.ts";
 import { bonesIn, giveJoints, RIGHT_ARM, type Rig, WEAPON } from "./rig.ts";
 import { Soldier } from "./soldier.ts";
 
+/** Models with pieces that not everybody wears. */
+const KITTED: Partial<Record<string, typeof withKit>> = {
+  rifleman: withKit,
+  minigunner: withKit,
+  launcher: withRocket,
+  engineer: withPlanks,
+};
 /** Those who lie down follow the slope, measured this far out. */
 const LYING_FOOTING = 0.8;
 
@@ -28,13 +36,15 @@ export class SoldierFigures extends Figures<Pose> {
     const manner = MANNERS[model];
     if (!manner) throw new Error(`nobody decided how a ${model} moves`);
     const rig = giveJoints(model, geometry);
-    super(geometry, map, paint, bonesIn(rig), most);
+    super(KITTED[model]?.(geometry) ?? geometry, map, paint, bonesIn(rig), most);
     this.#manner = manner;
     this.#rig = rig;
   }
 
-  cast(id: number): Soldier {
-    return new Soldier(id, this.#rig, this.#manner);
+  override cast(id: number, kit?: Kit): Soldier {
+    const wears = kit ? wornBy(id, kit) : 0;
+    const pack = kit === "planks" ? this.#manner.pack : Math.max(this.#manner.pack, depthOf(wears));
+    return new Soldier(id, this.#rig, { ...this.#manner, pack }, wears);
   }
 
   protected settle(

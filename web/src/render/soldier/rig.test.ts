@@ -103,7 +103,7 @@ describe.each(PLAIN)("the joints of the %s", (model) => {
     const legs = [...of(-1.86, -1.8)].filter((bone) => bone !== WEAPON);
     expect(legs).toEqual(bipod ? [TOOL] : []);
     expect([...new Set([...of(-2.4, -1.86), ...of(-1.8, -0.9)])]).toEqual([WEAPON]);
-    expect([...of(-9, -2.4)]).toEqual(tool ? [TOOL] : []);
+    expect([...of(-9, -2.48)]).toEqual(tool ? [TOOL] : []);
   });
 });
 
@@ -137,7 +137,9 @@ test("the muzzle is at the front end of the weapon", async () => {
     const fronts = bonesOf(geometry, 0.5).map(([bone], i) =>
       bone === WEAPON || bone === BARRELS ? at.getZ(i) : 0,
     );
-    expect(Math.abs(muzzle[2] - Math.min(...fronts)), model).toBeLessThan(0.08);
+    // The rocket in the launcher sticks out of it.
+    const out = model === "launcher" ? 0.35 : 0;
+    expect(Math.abs(muzzle[2] - out - Math.min(...fronts)), model).toBeLessThan(0.08);
   }
 });
 
@@ -172,7 +174,7 @@ test("a minigun has barrels that turn, legs that fold, and nothing else that mov
 });
 
 test("planks and shells go along with the chest, and not with the head", async () => {
-  for (const model of ["engineer", "launcher", "mortar"]) {
+  for (const model of ["engineer", "mortar"]) {
     const geometry = await loadGeometry(model);
     giveJoints(model, geometry);
     const at = geometry.getAttribute("position");

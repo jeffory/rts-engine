@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { Gun, Role } from "../../sim/snapshot.ts";
 import type { AtDoor, Situation } from "../figures.ts";
 import { carry, loadGeometry } from "../testing.ts";
+import { LOADED, wornBy } from "./kit.ts";
 import { MANNERS, strideAt } from "./moves.ts";
 import { bend, boneNumbers, type Pose } from "./pose.ts";
 import { giveJoints, type Rig, WEAPON } from "./rig.ts";
@@ -523,6 +524,23 @@ describe("on the ledge in a trench, a soldier", () => {
     };
     expect(ducks("rifleman", 10)).toBe(2);
     expect(ducks("launcher", 3)).toBe(3);
+  });
+
+  test("has no rocket in the launcher from the shot until it has reloaded", () => {
+    const [rig, manner] = [rigs.get("launcher"), MANNERS.launcher];
+    if (!rig || !manner) throw new Error("there is no launcher");
+    const wears = wornBy(0, "launcher");
+    const soldier = new Soldier(0, rig, manner, wears);
+    const live = (seconds: number) => {
+      for (let t = 0; t < seconds; t += FRAME) soldier.advance(0, CALM, FRAME);
+      return soldier.wears;
+    };
+    expect(live(1)).toBe(wears);
+    soldier.fire(0);
+    expect(soldier.wears).toBe(wears - LOADED);
+    expect(live(4)).toBe(wears - LOADED);
+    // The next shot comes after 6.5 seconds.
+    expect(live(2)).toBe(wears);
   });
 
   test("turns aside to hide and back again to shoot, but not in a jump", () => {

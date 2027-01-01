@@ -238,9 +238,13 @@ export class StructureView {
     if (this.#open.size > 0) this.#furnish();
   }
 
-  /** Timber and bags lie about where something fell down. */
-  collapse(events: readonly BattleEvent[]): void {
+  /** Timber and bags lie about where something fell down. Guns turn to what they shoot at. */
+  react(events: readonly BattleEvent[]): void {
     for (const event of events) {
+      if (event.type === "shot" && event.structure !== undefined) {
+        const [dx, dz] = [event.toX - event.x, event.toZ - event.z];
+        this.#moving.aim(event.structure, Math.atan2(dx, -dz));
+      }
       if (event.type !== "collapse") continue;
       const kind = this.#kinds()[event.kind];
       if (!kind) continue;

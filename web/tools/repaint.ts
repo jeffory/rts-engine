@@ -310,6 +310,13 @@ function surface({ position, uvs, index }: Part) {
     const [a, b, c] = [0, 1, 2].map((k) => at(index[t * 3 + k] ?? 0)) as [vec3, vec3, vec3];
     return { corners: [a, b, c] as const, across: cross(minus(b, a), minus(c, a)) };
   });
+  /** A ball around each triangle: its middle and its radius. */
+  const balls = Float64Array.from(
+    triangles.flatMap(({ corners: [a, b, c] }) => {
+      const middle = [0, 1, 2].map((k) => ((a[k] ?? 0) + (b[k] ?? 0) + (c[k] ?? 0)) / 3) as vec3;
+      return [...middle, Math.max(...[a, b, c].map((d) => Math.hypot(...minus(d, middle))))];
+    }),
+  );
   const facing = triangles.map(({ across }) => unit(across));
   const area = triangles.reduce((sum, { across }) => sum + Math.hypot(...across) / 2, 0);
   /** So that there are only a few triangles in each. */
@@ -331,6 +338,18 @@ function surface({ position, uvs, index }: Part) {
       }
     }
   }
+  /** How far a cell is from a point at least, squared. */
+  const apart = (point: vec3, middle: vec3, to: vec3): number => {
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      const [p, m, by] = [point[k] ?? 0, middle[k] ?? 0, to[k] ?? 0];
+      if (by === 0) continue;
+      const off = by > 0 ? (m + by) * cell - p : p - (m + by + 1) * cell;
+      // A little less, as numbers are rounded.
+      sum += off * off * 0.999999;
+    }
+    return sum;
+  };
   return (point: vec3, way: vec3): [number, number] => {
     const middle = point.map((p) => Math.floor(p / cell)) as vec3;
     let best = { off: Number.POSITIVE_INFINITY, t: 0, weights: [1, 0, 0] as vec3 };
@@ -341,10 +360,19 @@ function surface({ position, uvs, index }: Part) {
         for (let y = -ring; y <= ring; y++) {
           const edge = Math.max(Math.abs(x), Math.abs(y)) === ring;
           for (let z = -ring; z <= ring; z += edge || ring === 0 ? 1 : ring * 2) {
+            if (apart(point, middle, [x, y, z]) > best.off) continue;
             const key = keyOf(middle[0] + x, middle[1] + y, middle[2] + z);
             for (const t of cells.get(key) ?? []) {
               const triangle = triangles[t];
               if (!triangle || dot(facing[t] ?? way, way) < SAME_WAY) continue;
+              // Not even the nearest side of its ball is nearer than what was found.
+              const [dx, dy, dz] = [
+                point[0] - (balls[t * 4] ?? 0),
+                point[1] - (balls[t * 4 + 1] ?? 0),
+                point[2] - (balls[t * 4 + 2] ?? 0),
+              ];
+              const reach = Math.sqrt(best.off) + (balls[t * 4 + 3] ?? 0);
+              if (dx * dx + dy * dy + dz * dz > reach * reach * 1.000001) continue;
               const { weights, off } = closest(point, triangle.corners);
               if (off < best.off) best = { off, t, weights };
             }

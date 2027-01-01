@@ -4,6 +4,7 @@ import { Gun, Role } from "../../sim/snapshot.ts";
 import type { Actor, AtDoor, Cover, Ledge, Situation, Step } from "../figures.ts";
 import * as barrels from "./barrels.ts";
 import * as doorMoves from "./door-moves.ts";
+import { LOADED } from "./kit.ts";
 import * as ledgeMoves from "./ledge-moves.ts";
 import * as moves from "./moves.ts";
 import { mix, type Pose } from "./pose.ts";
@@ -128,6 +129,7 @@ export class Soldier implements Actor<Pose> {
   // With a 0 the engine would take it for a whole number, and the first throw of a
   // battle would cost it all code that it has compiled for soldiers.
   #thrownTo = Number.NaN;
+  readonly #wears: number;
   #heading: number | undefined;
   #turned = 0;
   #ledge: Ledge | undefined;
@@ -140,8 +142,9 @@ export class Soldier implements Actor<Pose> {
   #pinned = false;
   #dugIn = false;
 
-  constructor(id: number, rig: Rig, manner: moves.Manner) {
+  constructor(id: number, rig: Rig, manner: moves.Manner, wears = 0) {
     this.#id = id;
+    this.#wears = wears;
     this.#rig = rig;
     this.#manner = manner;
     // Nobody marches in time, or breathes in time either.
@@ -156,6 +159,12 @@ export class Soldier implements Actor<Pose> {
 
   get turned(): number {
     return this.#turned;
+  }
+
+  /** The rocket is gone with the shot, and there is another one once they have reloaded. */
+  get wears(): number {
+    const [, , until] = this.#manner.reloads ?? [1, 0, 0];
+    return this.#shot.ago < until ? this.#wears & ~LOADED : this.#wears;
   }
 
   /** To see over an edge that is too high for them. */

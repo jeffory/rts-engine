@@ -87,6 +87,11 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
     make: (shapeOf) => new GuildModel("crusher", shapeOf),
     ...{ most: 48, reach_m: 16 },
   },
+  rivet_tower: {
+    ...GUILD,
+    make: (shapeOf) => new GuildModel("rivet_tower", shapeOf),
+    ...{ most: 64, reach_m: 10 },
+  },
 };
 /** From then on nothing lies over a pit any more that is opened from below. */
 const OPEN_FROM = 0.46;
@@ -121,7 +126,7 @@ interface Building extends Spot {
 }
 
 /** What tests can ask. */
-export interface ShownBuilding extends Pick<Work, "lift" | "worked" | "turned"> {
+export interface ShownBuilding extends Pick<Work, "lift" | "worked" | "turned" | "facing"> {
   kind: MovingKind;
   grown: number;
   fallen: number;
@@ -240,6 +245,12 @@ export class MovingBuildings {
     }
   }
 
+  /** The gun of one shoots that way, in radians clockwise from north. */
+  aim(id: number, bearing: number): void {
+    const building = this.#standing.get(id);
+    building?.work.aim(bearing - building.heading);
+  }
+
   /** It has been destroyed. What is left of it stays there. */
   collapse(kind: MovingKind, spot: Spot): void {
     const here = (one: Building) => Math.hypot(one.x - spot.x, one.z - spot.z) < 1;
@@ -338,9 +349,19 @@ export class MovingBuildings {
 
   /** For tests: what is drawn of each, and how it is. */
   get shown(): ShownBuilding[] {
-    return this.#all().map(({ kind, life: { stage }, work: { lift, worked, turned } }) => {
+    return this.#all().map(({ kind, life: { stage }, work }) => {
+      const { lift, worked, turned, facing } = work;
       const fallen = stage.down.filter((down) => down === 1).length;
-      return { kind, grown: stage.grown, fallen, ruined: stage.ruined, lift, worked, turned };
+      return {
+        kind,
+        grown: stage.grown,
+        fallen,
+        ruined: stage.ruined,
+        lift,
+        worked,
+        turned,
+        facing,
+      };
     });
   }
 

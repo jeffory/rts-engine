@@ -11,6 +11,7 @@ const MOST_TRIANGLES: Record<GuildKind, number> = {
   shift_house: 3200,
   conversion_yard: 4600,
   crusher: 4600,
+  rivet_tower: 3000,
 };
 /** How high each of them is when it stands, and what may be left of it, in metres. */
 const TALL: Record<GuildKind, [number, number]> = {
@@ -18,6 +19,7 @@ const TALL: Record<GuildKind, [number, number]> = {
   shift_house: [6, 8.5],
   conversion_yard: [9, 11.5],
   crusher: [6.8, 7.6],
+  rivet_tower: [7, 8],
 };
 const names = Object.keys(MOST_TRIANGLES) as GuildKind[];
 
@@ -28,7 +30,7 @@ beforeAll(async () => {
 });
 
 const modelOf = (name: GuildKind) => models.get(name) as GuildModel;
-const REST = { seconds: 0, worked: 0, turned: 0, lift: 1 };
+const REST = { seconds: 0, worked: 0, turned: 0, lift: 1, facing: 0 };
 
 const pose = (model: GuildModel, stage: Stage, work = REST) => {
   const bones = new Float32Array(model.places * NUMBERS_PER_BONE);
@@ -252,10 +254,10 @@ describe.each(names)("the %s", (name) => {
   test("only moves its machines while they run", () => {
     const model = modelOf(name);
     const stage = settled(model, 1);
-    const later = { seconds: 90, worked: 0, turned: 0, lift: 1 };
+    const later = { ...REST, seconds: 90 };
     expect(pose(model, stage, later)).toEqual(pose(model, stage));
     const always = name === "headquarters" || name === "crusher";
-    const busy = always ? { turned: 1.3 } : { worked: 2.1, lift: 0.5 };
+    const busy = always ? { turned: 1.3 } : { worked: 2.1, lift: 0.5, facing: 1 };
     expect(pose(model, stage, { ...later, ...busy })).not.toEqual(pose(model, stage));
   });
 
@@ -314,4 +316,25 @@ test("the cage of the shift house goes down out of sight", () => {
   expect(heights[0]).toBeCloseTo(0);
   expect(heights[1]).toBeLessThan(-1.5);
   expect(heights[2]).toBeLessThan(-3);
+});
+
+test("the house of the rivet tower turns with all that is on it, and the legs stay", () => {
+  const model = modelOf("rivet_tower");
+  const stage = settled(model, 1);
+  const middle = (name: string, facing: number) => {
+    const bones = pose(model, stage, { ...REST, facing });
+    const bone = model.parts.find((part) => part.name === name)?.bone ?? -1;
+    const of = model.geometry.getAttribute("boneIds");
+    const box = new THREE.Box3();
+    bent(model.geometry, bones).forEach(({ x, y, z }, i) => {
+      if (of.getX(i) === bone) box.expandByPoint(new THREE.Vector3(x, y, z));
+    });
+    return box.getCenter(new THREE.Vector3());
+  };
+  // To the right of its front, which is where its barrels point then.
+  expect(middle("barrel 1", 0).z).toBeLessThan(-2);
+  expect(middle("barrel 1", Math.PI / 2).x).toBeGreaterThan(2);
+  expect(middle("drum", Math.PI / 2).x).toBeGreaterThan(1);
+  expect(middle("balcony", Math.PI / 2).x).toBeLessThan(-1);
+  expect(middle("ladder", Math.PI / 2)).toEqual(middle("ladder", 0));
 });

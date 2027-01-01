@@ -23,6 +23,7 @@ export const FOOTPRINTS: Readonly<Record<GuildKind, readonly [number, number]>> 
   shift_house: [11, 9],
   conversion_yard: [18, 15],
   crusher: [12, 10],
+  rivet_tower: [5, 5],
 };
 export const isGuild = (name: string): name is GuildKind => name in FOOTPRINTS;
 
@@ -44,6 +45,7 @@ const LANDS: Readonly<Record<GuildKind, readonly Landing[]>> = {
     { ruined: 0.34, x: 1.6, z: 0, wide: 5 },
     { ruined: 0.48, x: -2.4, z: 0, wide: 9 },
   ],
+  rivet_tower: [{ ruined: 0.6, x: 0, z: -0.5, wide: 5 }],
 };
 const ORIGIN: Spot = { x: 0, z: 0, heading: 0 };
 
@@ -109,7 +111,7 @@ export class GuildModel implements MovingModel {
   pose(
     out: Float32Array,
     { ruined, sprout, down }: Stage,
-    work: Pick<Work, "seconds" | "worked" | "turned" | "lift">,
+    work: Pick<Work, "seconds" | "worked" | "turned" | "lift" | "facing">,
     at = 0,
   ): void {
     const light = (bone: number, much: number) => {
@@ -169,6 +171,7 @@ const COOL: Readonly<Record<GuildKind, number>> = {
   shift_house: 0.6,
   conversion_yard: 0.35,
   crusher: 0.2,
+  rivet_tower: 0.2,
 };
 const dusty = (y: number): number => 0.76 + 0.12 * step(0.3, 2.6, y);
 
@@ -211,10 +214,10 @@ function falling(out: THREE.Matrix4, falls: Fall, fallen: number): THREE.Matrix4
 function running(
   out: THREE.Matrix4,
   runs: Run,
-  { worked, turned, lift }: Pick<Work, "worked" | "turned" | "lift">,
+  { worked, turned, lift, facing }: Pick<Work, "worked" | "turned" | "lift" | "facing">,
 ): THREE.Matrix4 {
   const { by } = runs;
-  const clock = by === "worked" ? worked : by === "turned" ? turned : lift - 1;
+  const clock = { worked, turned, lift: lift - 1, facing: (facing * 180) / Math.PI }[by];
   scale.set(1, 1, 1);
   move.set(0, 0, 0);
   turn.identity();

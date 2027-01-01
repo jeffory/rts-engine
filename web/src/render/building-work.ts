@@ -15,6 +15,9 @@ export const BROKEN: Task = { ...IDLE, broken: true };
 
 /** Each second, how much faster or slower the machines get. */
 const EASES = 0.7;
+/** How fast a gun turns, in radians per second. Its first shots come at once. */
+const FACES = 5;
+const TURN = 2 * Math.PI;
 /** How long the cage is under way, and how long it waits when somebody has come out. */
 const [LIFTS_SECONDS, STAYS_SECONDS] = [1.8, 1.6];
 
@@ -29,12 +32,20 @@ export class Work {
   #turns = 1;
   /** Where the cage is: 1 is up, and 0 is out of sight. */
   lift = 1;
+  /** Where its gun points, in radians to the right of its front. */
+  facing = 0;
+  #aims = 0;
   /** Since the last one came out. */
   #since = Number.POSITIVE_INFINITY;
 
   /** Somebody new has come out. */
   arrived(): void {
     this.#since = 0;
+  }
+
+  /** It shoots there, in radians to the right of its front. */
+  aim(bearing: number): void {
+    this.#aims = bearing;
   }
 
   advance(task: Task, seconds: number): void {
@@ -45,6 +56,8 @@ export class Work {
     this.#turns = toward(this.#turns, task.broken ? 0 : 1, EASES * seconds);
     this.turned += this.#turns * seconds;
     if (task.broken) return;
+    const off = this.#aims - this.facing;
+    this.facing += toward(0, off - TURN * Math.round(off / TURN), FACES * seconds);
     // It is up in time for whoever comes next, and then goes down for the one after.
     const fetches = task.busy && task.left > LIFTS_SECONDS + 0.3 && this.#since > STAYS_SECONDS;
     this.lift = toward(this.lift, fetches ? 0 : 1, seconds / LIFTS_SECONDS);

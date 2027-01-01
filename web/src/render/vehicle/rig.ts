@@ -8,6 +8,8 @@ import * as THREE from "three";
 import { Carriers, piecesOf, type Spot } from "../joints.ts";
 
 export const [HULL, TURRET, GUN, ARM, DRUM] = [0, 1, 2, 3, 4];
+/** A dish on the turret, for those who watch the sky. Nobody has an arm as well. */
+export const DISH = DRUM;
 /** The first of the wheels. The others follow, then the runs of the tracks, and then the legs. */
 export const WHEELS = 5;
 
@@ -22,8 +24,14 @@ export interface Rig {
   ring: Spot;
   /** Where shots come out. */
   muzzle: Spot;
+  /** For one with several barrels, which fire in turn: where shots come out of each. */
+  muzzles?: readonly Spot[];
   /** How far a shot throws the gun back, in metres. */
   kick: number;
+  /** Where the dish on the turret turns. */
+  dish?: Spot;
+  /** Which way a gun on the turret points, one long, if that is not straight ahead. */
+  along?: Spot;
   wheels: readonly Wheel[];
   arm?: Arm;
   tracks?: Tracks;
@@ -38,6 +46,12 @@ export interface Arm {
   drum: Spot;
   /** How much higher the arm is held while it has nothing to do, in radians. */
   raised: number;
+  /** For a large one: how low the middle of the drum may come, in metres... */
+  lowest?: number;
+  /** ...how fast it turns, in radians per second... */
+  rate?: number;
+  /** ...and how close an enemy is that it gets ready for, in metres from its middle. */
+  ready?: number;
 }
 
 /** Two belts of links, each with four runs that move on their own: bottom, back, top and front. */
@@ -87,6 +101,7 @@ const NAMES: Partial<Record<string, number>> = {
   gun: GUN,
   arm: ARM,
   drum: DRUM,
+  dish: DISH,
 };
 
 /** Those of which there are several have a number: "wheel 0", "track 0" or "leg 0". */

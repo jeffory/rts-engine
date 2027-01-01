@@ -54,8 +54,9 @@ describe.each(MODELS)("behind a low wall, the %s", (model) => {
     for (const sits of [false, true]) {
       const points = body.points(wallMoves.hide(rig, manner, 1, sits));
       const held = points.filter(({ part }) => part !== "tool");
-      // Whoever has a pack on the back cannot hide it.
-      const most = manner.pack > 0.2 || model === "minigunner" ? 1.45 : 1.12;
+      // Whoever has a pack on the back or a long weapon cannot hide it.
+      const long = model === "minigunner" || model === "launcher";
+      const most = manner.pack > 0.2 || long ? 1.45 : 1.12;
       expect(Math.max(...held.map(({ y }) => y))).toBeLessThan(most);
       expect(Math.min(...points.map(({ y }) => y))).toBeGreaterThan(-0.15);
     }

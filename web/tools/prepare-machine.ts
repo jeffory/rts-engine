@@ -11,13 +11,24 @@ import { Document, type vec3 } from "@gltf-transform/core";
 import { atlas } from "./atlas.ts";
 import { type Coat, coated } from "./coat.ts";
 import { type Copy, copied, cut, type Plane } from "./cuts.ts";
-import { Corners, inWorld, io, type Part, part, pictured, simpler } from "./model-parts.ts";
+import {
+  type Box,
+  Corners,
+  inWorld,
+  io,
+  type Part,
+  part,
+  pictured,
+  simpler,
+} from "./model-parts.ts";
 import { type Finer, repainted } from "./repaint.ts";
 import {
   type Beam,
   type Belt,
+  type Blades,
   beam,
   belt,
+  blades,
   type Picks,
   type Plate,
   picks,
@@ -46,6 +57,7 @@ type Exact =
   | ({ shape: "beam"; part: string } & Beam)
   | ({ shape: "plate"; part: string } & Plate)
   | ({ shape: "rod"; part: string } & Rod)
+  | ({ shape: "blades"; part: string } & Blades)
   | ({ shape: "belt"; first: number } & Belt);
 
 /**
@@ -87,6 +99,10 @@ interface Piece {
   ahead?: number;
   /** Only what is higher than this. */
   above?: number;
+  /** Only what is in one of these boxes, from corner to corner in metres... */
+  within?: readonly Box[];
+  /** ...and in none of these. */
+  outside?: readonly Box[];
   /** What is further to a side than the first and higher than the second of these is left out. */
   without?: readonly (readonly [side: number, height: number])[];
   /** Only what is on this side of the middle is taken, and the other side is the same. */
@@ -127,10 +143,12 @@ for (const piece of pieces) {
   const file = beside(model.whole);
   const found = await taken(piece, model, file, belongs);
   const shape = piece.twice ? doubled(found, piece.twice === "right" ? 1 : -1) : found;
-  let picture = pictures.findIndex((known) => known.from === file);
+  // Whatever is painted anew has a picture of its own.
+  const from = model.detailed ? `${file} ${made.length}` : file;
+  let picture = pictures.findIndex((known) => known.from === from);
   if (picture < 0) {
     const { lighter } = model;
-    const own = { from: file, picture: shape.picture, side: piece.pixels };
+    const own = { from, picture: shape.picture, side: piece.pixels };
     picture = pictures.push({ ...own, ...(lighter && { lighter }) }) - 1;
   }
   arrange(shape, model.broad ?? 1, piece);
@@ -155,9 +173,10 @@ if (shapes) {
     else if (exact.shape === "beam") add(exact.part, beam(exact));
     else if (exact.shape === "plate") add(exact.part, plate(exact));
     else if (exact.shape === "rod") add(exact.part, rod(exact));
+    else if (exact.shape === "blades") add(exact.part, blades(exact));
     else {
-      const { runs, frame } = belt(exact);
-      add("hull", frame);
+      const { runs, frames } = belt(exact);
+      for (const frame of frames) add("hull", frame);
       for (const [i, run] of runs.entries()) add(`track ${exact.first + i}`, run);
     }
   }
@@ -183,15 +202,19 @@ await io.write(target, document);
 
 async function taken(piece: Piece, model: Model, file: string, belongs: Owner): Promise<Part> {
   const { from, bare = -Infinity, behind = -Infinity, ahead = Infinity, twice } = piece;
-  const { above = -Infinity, without = [] } = piece;
+  const { above = -Infinity, without = [], within, outside = [] } = piece;
   const { turn, scale, origin } = model;
   const facing = (turn * Math.PI) / 180;
+  const inOne = (boxes: readonly Box[], at: vec3) =>
+    boxes.some(([low, high]) => at.every((v, k) => v >= (low[k] ?? 0) && v <= (high[k] ?? 0)));
   const wanted = (x: number, y: number, z: number, up: number) => {
     const height = (y - origin[1]) * scale;
     if (height < above || (up < DOWN && height < bare)) return false;
     const along = (z * Math.cos(facing) - x * Math.sin(facing) - origin[2]) * scale;
     if (along < behind || along > ahead) return false;
     const across = (x * Math.cos(facing) + z * Math.sin(facing) - origin[0]) * scale;
+    const at: vec3 = [across * (model.broad ?? 1), height, along];
+    if ((within && !inOne(within, at)) || inOne(outside, at)) return false;
     const out = Math.abs(across) * (model.broad ?? 1);
     if (without.some(([side, high]) => out > side && height > high)) return false;
     if (twice && (twice === "right" ? across : -across) < -OVERLAP_M) return false;

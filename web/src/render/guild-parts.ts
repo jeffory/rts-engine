@@ -33,8 +33,10 @@ import {
 } from "./guild-shapes.ts";
 import { type Axis, type Corner, cutAt } from "./mesh-cut.ts";
 import type { Shapes } from "./moving-model.ts";
+import { rivetTower } from "./rivet-tower-parts.ts";
 
-export type GuildKind = "headquarters" | "shift_house" | "conversion_yard" | "crusher";
+export type GuildKind =
+  "headquarters" | "shift_house" | "conversion_yard" | "crusher" | "rivet_tower";
 
 const middle = (three: readonly Corner[], axis: Axis) =>
   three.reduce((sum, { at }) => sum + at[axis], 0) / three.length;
@@ -542,4 +544,5 @@ export const BUILDINGS: Readonly<Record<GuildKind, (shapes: Shapes) => Member[]>
   shift_house: shiftHouse,
   conversion_yard: conversionYard,
   crusher,
+  rivet_tower: rivetTower,
 };

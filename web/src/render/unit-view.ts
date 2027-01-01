@@ -17,9 +17,12 @@ import {
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { AircraftFigures } from "./aircraft/figures.ts";
+import { boneNamed as boneOfFlier, FLIERS } from "./aircraft/rig.ts";
 import { FLIES_M, flightOf, flownOver, isHigh, SOARS_M } from "./aloft.ts";
 import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
-import { type Blocks, blocksFor } from "./block-units.ts";
+import { RAISES_M, SWELLS_M } from "./beast/beast.ts";
+import { BeastFigures } from "./beast/figures.ts";
+import type { BEASTS } from "./beast/rig.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
@@ -44,6 +47,7 @@ import { level, situation } from "./situation.ts";
 import { SlingerFigures } from "./slinger/figures.ts";
 import { REACH_M } from "./slinger/slinger.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
+import type { Kit } from "./soldier/kit.ts";
 import { spentIn } from "./spent.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
@@ -69,6 +73,8 @@ interface Look extends Paint {
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
+  /** What they wear of what belongs to the model. */
+  kit?: Kit;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
   /** Lies there like any creature, although it is drawn in one piece like a machine. */
@@ -82,6 +88,7 @@ const JOINTED = {
   carrier: CarrierFigures,
   delver: DelverFigures,
   slinger: SlingerFigures,
+  beast: BeastFigures,
   vehicle: VehicleFigures,
   drone: DroneFigures,
   gunDrone: GunDroneFigures,
@@ -96,6 +103,7 @@ const SINKS_M = {
   carrier: 2.6,
   delver: 1.6,
   slinger: 1.6,
+  beast: 1.3,
   vehicle: 2.6,
   drone: 1.3,
   gunDrone: 0.9,
@@ -114,6 +122,7 @@ const FALLS_STRAIGHT = new Set<Body>([
   "carrier",
   "delver",
   "slinger",
+  "beast",
   "vehicle",
   "drone",
   "gunDrone",
@@ -121,18 +130,28 @@ const FALLS_STRAIGHT = new Set<Body>([
   "aircraft",
 ]);
 
-const soldier = (model: string, paintBack?: number): Look => {
-  // The helmet, and the shoulders down to the elbows of the spread arms.
-  const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
-  return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
-};
+/**
+ * A broad stripe over the helmet and both shoulders are in the colour of their side.
+ * What is further back than `to` is on their backs. The front of the helmet has
+ * paint from `brow` on, and the shoulders from `cap`.
+ */
+const soldier = (model: string, kit?: Kit, { to = 1, brow = 1.98, cap = 1.69 } = {}): Look => ({
+  ...{ model, body: "soldier", footing: 0, brightness: 1.6, paintFrom: 9, paintWidth: 0 },
+  plates: [
+    { across: [0, 0.08], along: [-1, to], above: brow, sides: true },
+    { across: [0, 0.08], along: [0, to], above: 1.9, sides: true },
+    { across: [0.25, 0.5], along: [-1, to], above: cap, sides: true },
+  ],
+  ...(kit && { kit }),
+});
+const RIFLEMAN = soldier("rifleman", "squad");
 /** People of the guild. A few plates of what they wear are in the colour of their side. */
 const miner = (model: string, plates: readonly Plate[]): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
   return { model, body: "soldier", footing: 0, ...paint };
 };
-/** One of the guild that has a model. A few plates are in the colour of its side. */
-const mining = (
+/** A machine in parts. A few plates are in the colour of its side. */
+const machine = (
   model: keyof typeof MACHINES,
   plates: readonly Plate[],
   footing: number,
@@ -141,29 +160,29 @@ const mining = (
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
   return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
-/** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
-const blocks = (model: string, paintFrom: number, paintWidth: number, footing: number): Look => ({
-  ...{ model, body: "vehicle", footing, paintFrom, paintWidth, brightness: 1 },
+/** A creature on four legs. Nobody paints these. */
+const beast = (model: keyof typeof BEASTS): Look => ({
+  ...{ model, body: "beast", footing: 0, paintFrom: 9, paintWidth: 0, brightness: 1.15 },
 });
-const flying = (model: string, paintFrom: number, paintWidth: number): Look => ({
-  ...blocks(model, paintFrom, paintWidth, 0),
-  body: "aircraft",
-});
+const flying = (model: string, plates: readonly Plate[] = [], isFlesh?: true): Look => {
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
+  return { model, body: "aircraft", footing: 0, ...paint, ...(isFlesh && { isFlesh }) };
+};
 /** The outer half of the ring of a gun drone, below its guns. */
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
-  machine_gun: soldier("minigunner"),
-  mortar: { ...soldier("mortar", 0.2), staysDown: true },
-  launcher: soldier("launcher", 0.2),
+  machine_gun: soldier("minigunner", "squad"),
+  mortar: { ...soldier("mortar", undefined, { to: 0.16 }), staysDown: true },
+  launcher: soldier("launcher", "launcher"),
 };
 /** Everyone else, by kind of unit. */
 const LOOKS: Record<string, Look> = {
-  engineer_squad: soldier("engineer", 0.2),
-  rifle_squad: soldier("rifleman"),
-  machine_gun_squad: soldier("rifleman"),
-  missile_team: soldier("rifleman"),
-  mortar_squad: soldier("rifleman"),
+  engineer_squad: soldier("engineer", "planks", { to: 0.23, brow: 1.9, cap: 1.64 }),
+  rifle_squad: RIFLEMAN,
+  machine_gun_squad: RIFLEMAN,
+  missile_team: soldier("rifleman", "rockets"),
+  mortar_squad: RIFLEMAN,
   carver_pack: {
     model: "creature",
     body: "creature",
@@ -207,21 +226,55 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1.15,
   },
-  // Nobody paints these either.
-  latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
-  burster: { ...blocks("burster", 9, 0, 0.4), isFlesh: true },
-  // Its cabin and the box beside that.
-  excavator: { ...blocks("excavator", 5.02, 2.6, 3.4), tracks: { length: 9, apart: 5 } },
-  rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
-  flak_car: blocks("flak_car", 1.65, 1.3, 1.3),
-  gunship: flying("gunship", 1.55, 2),
-  quillback: { ...blocks("quillback", 9, 0, 0.6), isFlesh: true },
-  flock: { ...flying("flock", 9, 0), isFlesh: true },
-  scrap_thrower: {
-    ...blocks("scrap_thrower", 2.3, 1.4, 1.6),
-    tracks: { length: 4, apart: 2.3 },
-  },
-  lifter: flying("lifter", 2.1, 1.5),
+  latcher_pack: beast("latcher"),
+  burster: beast("burster"),
+  // The roof of its house, and the one behind that.
+  excavator: machine(
+    "excavator",
+    [
+      { across: [0, 1.6], along: [-1.5, 1.4], above: 6.85, below: 7.1 },
+      { across: [0, 1.9], along: [2.6, 4.1], above: 5.5, below: 6 },
+    ],
+    3.4,
+    { length: 7.6, apart: 4.8 },
+  ),
+  // The roof of its house without the motor.
+  rod_gun: machine("rod_gun", [{ across: [0, 0.8], along: [-1, 0.35], above: 2.1 }], 1.6, {
+    length: 4.2,
+    apart: 2.3,
+  }),
+  // The front and the roof of its turret, and a stripe along both sides.
+  flak_car: machine(
+    "flak_car",
+    [
+      { across: [0, 0.25], along: [-0.9, -0.25], above: 2.12, below: 2.84, sides: true },
+      { across: [0, 0.4], along: [-0.1, 0.4], above: 2.75, below: 2.95 },
+      { across: [0.85, 1.3], along: [-1.9, 1.3], above: 1.62, below: 1.85, sides: true },
+    ],
+    1.3,
+  ),
+  // A band across both wings, and its tail.
+  gunship: flying("gunship", [
+    { across: [0.7, 1.64], along: [0, 0.7], above: 1.05, below: 1.6, sides: true },
+    { across: [0, 1.3], along: [3.05, 4.4], above: 1.6, sides: true },
+  ]),
+  quillback: beast("quillback"),
+  flock: flying("flock", [], true),
+  // The roof of the cab, and the box at the back.
+  scrap_thrower: machine(
+    "scrap_thrower",
+    [
+      { across: [0.75, 1.5], along: [-1.8, -0.7], above: 2.45, below: 2.75 },
+      { across: [0, 1.3], along: [1.7, 2.6], above: 1.9, below: 2.8, sides: true },
+    ],
+    1.6,
+    { length: 3.6, apart: 2.5 },
+  ),
+  // Two bands around its hull.
+  lifter: flying("lifter", [
+    { across: [0, 0.9], along: [-3, -2.35], above: 1.5, sides: true },
+    { across: [0, 0.9], along: [0.55, 1.2], above: 1.5, sides: true },
+  ]),
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -264,13 +317,13 @@ const LOOKS: Record<string, Look> = {
     { across: [0, 0.15], along: [0.1, 0.5], above: 1.05, below: 1.9, sides: true },
     { across: [0.27, 0.46], along: [-0.15, 0.2], above: 1.66, below: 1.9, sides: true },
   ]),
-  charge_thrower: mining(
+  charge_thrower: machine(
     "charge_thrower",
     [{ across: [0, 0.46], along: [0.22, 0.95], above: 1.15 }],
     1,
     { length: 1.8, apart: 1.6 },
   ),
-  hauler: mining(
+  hauler: machine(
     "hauler",
     [
       { across: [0, 0.62], along: [-2.35, -1.45], above: 1.5, below: 2.2 },
@@ -293,7 +346,7 @@ const LOOKS: Record<string, Look> = {
       { across: [1, 1.55], along: [0.95, 1.6], above: 1.6, below: 2.45 },
     ],
   },
-  roadheader: mining(
+  roadheader: machine(
     "roadheader",
     [
       { across: [0.9, 1.4], along: [-0.9, 0.8], above: 1.7, below: 2.2 },
@@ -324,8 +377,11 @@ const LOOKS: Record<string, Look> = {
 const READIES: Readonly<Record<string, number>> = {
   breaker: CLOSE_M,
   roadheader: CLOSE_M,
+  excavator: 12,
   walker: CLOSE_M,
   slinger: REACH_M,
+  quillback: RAISES_M,
+  burster: SWELLS_M,
   gun_drone: SHOOTS_M,
 };
 interface Face {
@@ -371,6 +427,7 @@ export const FACES: Readonly<Record<string, Face>> = {
 };
 /** Which bone a mesh is for, of what comes in parts and is not a vehicle. */
 const NAMED: Readonly<Record<string, (name: string) => number | undefined>> = {
+  ...Object.fromEntries(Object.keys(FLIERS).map((model) => [model, boneOfFlier])),
   walker: boneOfWalker,
   gun_drone: boneOfGunDrone,
 };
@@ -582,9 +639,7 @@ export class UnitView {
     const load = async (
       model: string,
       boneOf: ((name: string) => number | undefined) | undefined,
-    ): Promise<Blocks | { geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
-      const plain = blocksFor(model);
-      if (plain) return plain;
+    ): Promise<{ geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
       const meshes: THREE.Mesh[] = [];
       file.scene.traverse((part) => {
@@ -596,14 +651,17 @@ export class UnitView {
       const parts = meshes.map((mesh) => [mesh.userData.name as string, mesh.geometry] as const);
       return { geometry: boneOf ? joined(boneOf, new Map(parts)) : geometry, map };
     };
+    // Some differ only in what they wear, and share a model.
+    const all = [...Object.values(LOOKS), ...Object.values(CARRIERS)];
+    const looks = new Map(all.map((look) => [look.model, look]));
     this.ready = Promise.all(
-      [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
+      [...looks.values()].map(async (look) => {
         const machines: Partial<Record<string, Rig>> = MACHINES;
         const rig = machines[look.model];
         const bones = rig ? (name: string) => boneNamed(rig, name) : NAMED[look.model];
         const { geometry, map } = await load(look.model, bones);
-        const all = { ...look, rig };
-        const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
+        const paint = { ...look, rig };
+        const figures = new JOINTED[look.body](look.model, geometry, map, paint, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(look.model, figures);
         this.object.add(figures.mesh);
@@ -659,7 +717,10 @@ export class UnitView {
         turn: fall?.turn ?? (FALLS_STRAIGHT.has(body) ? 0 : luck - 0.5),
         age: found ? FOUND_SECONDS : 0,
         figures,
-        actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
+        actor:
+          walker?.actor && walker.figures === figures
+            ? walker.actor
+            : figures?.cast(entity, look.kit),
         death: undefined,
         still: undefined,
         rest: walker?.rest,
@@ -818,7 +879,10 @@ export class UnitView {
         const turned = heading + (actor.turned ?? 0);
         const standing = { x, z, above, heading: turned, rest, level: indoor?.y !== undefined };
         const at = stay?.between ? this.#aside(standing, stay, walker.y, ground) : standing;
-        walker.copy = figures.show(at, actor.pose(), ground, colour, { part: walker.part });
+        walker.copy = figures.show(at, actor.pose(), ground, colour, {
+          part: walker.part,
+          wears: actor.wears,
+        });
         walker.last = { standing: at, colour };
         if (actor.treads?.length) this.trodden.push(...around(at, actor.treads, ground));
         if (actor.scoops?.length) this.scooped.push(...flung(at, actor.scoops, ground));
@@ -900,7 +964,11 @@ export class UnitView {
       walker.part -= real / FADE_SECONDS;
       walker.copy = undefined;
       if (!last || !actor || !figures || walker.part <= 0) this.#walkers.delete(id);
-      else figures.show(last.standing, actor.pose(), ground, last.colour, { part: walker.part });
+      else {
+        const { part } = walker;
+        const { standing, colour } = last;
+        figures.show(standing, actor.pose(), ground, colour, { part, wears: actor.wears });
+      }
     }
   }
 
@@ -1032,7 +1100,7 @@ export class UnitView {
     const figures = this.#figures.get(look.model);
     if (figures !== walker.figures) {
       walker.figures = figures;
-      walker.actor = figures?.cast(id);
+      walker.actor = figures?.cast(id, look.kit);
     }
     return walker;
   }
@@ -1128,7 +1196,10 @@ export class UnitView {
     const floor = ledge ? body.floor : this.indoors?.floorAt(x, z);
     const over = floor === undefined ? (down?.above ?? 0) : floor - ground.heightAt(x, z);
     const standing = { x, z, above: above + over, heading, rest, level: floor !== undefined };
-    const copy = figures.show(standing, pose, ground, colour, { ready: still?.bones });
+    const copy = figures.show(standing, pose, ground, colour, {
+      ready: still?.bones,
+      wears: actor.wears,
+    });
     if (!still && age > figures.stillAfter && copy !== undefined) {
       body.still = { pose, bones: figures.bonesOf(copy) };
     }

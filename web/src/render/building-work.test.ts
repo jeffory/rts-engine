@@ -58,3 +58,25 @@ test("nothing runs in one that is badly damaged, and nothing jumps when it stops
   pass(work, { ...training(8), broken: true }, 5);
   expect([work.lift, work.pace]).toEqual([lift, 0]);
 });
+
+test("a gun turns the short way to what it shoots at, and stays there", () => {
+  const work = new Work();
+  work.aim(3);
+  pass(work, IDLE, 0.2);
+  expect(work.facing).toBeCloseTo(1);
+  pass(work, IDLE, 1);
+  expect(work.facing).toBeCloseTo(3);
+  // Across its back, and not once around its front.
+  work.aim(-3);
+  pass(work, IDLE, 0.1);
+  expect(work.facing).toBeCloseTo(2 * Math.PI - 3);
+  pass(work, IDLE, 5);
+  expect(work.facing).toBeCloseTo(2 * Math.PI - 3);
+});
+
+test("a gun that is broken turns no more", () => {
+  const work = new Work();
+  work.aim(1);
+  pass(work, { ...IDLE, broken: true }, 2);
+  expect(work.facing).toBe(0);
+});
