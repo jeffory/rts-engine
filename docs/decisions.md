@@ -3884,7 +3884,7 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 ### Models for the new units
 
-**All twelve new units and buildings have the looks that the project owner chose from pictures.** Tripo made eleven of them from those pictures, and the rivet tower is made in code. Nothing is left of the plain boxes that stood in for them.
+**All twelve new units and buildings have the looks that the project owner chose from pictures.** Tripo made eleven of them from those pictures, and the rivet tower is made in code. Nothing is left of the plain boxes that stood in for them. Their portraits, and the picture of the tower among the buildings, are cut out of the same pictures.
 
 **The flak car, the rod gun, the scrap thrower and the excavator are machines in parts.** All four are in `MACHINES` with a mesh for each thing that moves. Some things are made from exact shapes, because a generated model with fewer triangles has them bent or torn: wheels, tracks, barrels, the coils of the rod gun, and the railings and the mast of the excavator.
 
