@@ -3886,6 +3886,14 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **The missile carrier has the body of the rifleman** (`web/tools/change-body.ts`). It was that of an engineer with planks and a spade, from the time when engineers had launchers. The two others of the team carry rockets with red tips on their backs, as in the picture that was chosen. The launcher itself is still the old one. The red is dark, because bright red is the colour of the other side.
 
+**The flak car, the rod gun, the scrap thrower and the excavator have their own models.** They replace boxes, and were chosen from drawings like the others. All four are in `MACHINES` with a mesh for each thing that moves. Some things are made from exact shapes, because a generated model with fewer triangles has them bent or torn: wheels, tracks, barrels, the coils of the rod gun, and the railings and the mast of the excavator.
+
+- The barrels of the flak car and of the scrap thrower point up, so a shot throws them back along themselves (`along`). They fire in turn (`muzzles`), and the dish of the flak car goes round as long as it lives.
+- The rod gun has no turret, as it has none in the simulation. It holds its barrel a little higher while it drives.
+- The wheel of the excavator is more than four metres high. It turns more slowly than the drum of the roadheader and never comes so low that it touches the ground (`rate` and `lowest` of its arm). The mast goes up and down with the arm, and its stays end inside the house, so that nobody sees them slide.
+- The box at the back of the scrap thrower ends above the tracks. In the generated model it hung lower, and would have gone through them whenever the turret turns.
+- The teal of the flak car in the generated picture is painted over with its own green (`coat` with `faint`), and the page paints the same places in the colour of the side.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -3904,7 +3912,7 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The people of the guild were made by `prepare-machine.sh` instead, with everything in one part that is called `body`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
 - A new vehicle model with a turret needs an entry in `MEASURED` (`web/src/render/vehicle/rig.ts`). Prepare it with as many triangles as it has. Simplifying may join or drop loose pieces, and the turret, the gun and the wheels are found by them.
-- A machine of the guild has its parts by name in its file, and its joints in `MACHINES` (`web/src/render/vehicle/machines.ts`). `prepare-machine.sh` makes the file from a recipe, which lies with the original models. The tests there notice a gun that sweeps through the hull, links that do not follow each other, and a drum that is not round.
+- A machine of the guild, and the flak car, has its parts by name in its file, and its joints in `MACHINES` (`web/src/render/vehicle/machines.ts`). `prepare-machine.sh` makes the file from a recipe, which lies with the original models. The tests there notice a gun that sweeps through the hull, links that do not follow each other, and a drum that is not round.
 - The joints of the breaker (`web/src/render/breaker/rig.ts`) belong to the present model, and so do the corners of its hammers, by which it finds the ground. Another model needs them measured again.
 - The same goes for the brood carrier (`web/src/render/carrier/rig.ts`). A test there measures how far the surface is stretched, and finds points that hang on the wrong leg.
 - The joints of the delver (`web/src/render/delver/rig.ts`) belong to the present model as well. Its hind legs begin close to its belly. If they take a strip of it along, the surface tears by half a metre when it dies.

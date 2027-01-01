@@ -34,7 +34,7 @@ export class VehicleFigures extends Figures<Pose> {
   }
 
   cast(): Vehicle {
-    return new Vehicle(this.#rig?.arm);
+    return new Vehicle(this.#rig);
   }
 
   protected settle(
@@ -51,7 +51,9 @@ export class VehicleFigures extends Figures<Pose> {
     bend(out, offset, this.#rig, pose);
   }
 
-  override muzzle(copy: number): THREE.Vector3 | undefined {
-    return this.#rig && this.carried(copy, GUN, this.#rig.muzzle);
+  override muzzle(copy: number, barrel = 0): THREE.Vector3 | undefined {
+    if (!this.#rig) return undefined;
+    const { muzzle, muzzles = [muzzle] } = this.#rig;
+    return this.carried(copy, GUN, muzzles[barrel % muzzles.length] ?? muzzle);
   }
 }

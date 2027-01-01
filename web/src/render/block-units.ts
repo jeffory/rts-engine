@@ -20,33 +20,6 @@ interface Shape {
 }
 
 const SHAPES: Readonly<Record<string, Shape>> = {
-  // A drill rig on tracks, with a long rail for the rods and two feet at its back.
-  rod_gun: {
-    colour: 0x9a7b45,
-    boxes: [
-      ...pair([0.55, 0.85, 4.6], 1.15, 0.43, 0),
-      [1.9, 0.7, 3.8, 0, 0.95, 0.2],
-      [1.1, 0.9, 1.3, -0.55, 1.75, 1],
-      [0.42, 0.42, 5.2, 0.45, 1.85, -1.3],
-      [0.7, 0.75, 1.1, 0.45, 1.8, 1.3],
-      ...pair([0.3, 0.9, 0.5], 0.95, 0.45, 2.5),
-    ],
-  },
-  // A six-wheeled car with two thin barrels that point up, and a round radar behind them.
-  flak_car: {
-    colour: 0x6d7355,
-    boxes: [
-      ...pair([0.4, 0.9, 0.9], 1.05, 0.45, -1.6),
-      ...pair([0.4, 0.9, 0.9], 1.05, 0.45, 0.1),
-      ...pair([0.4, 0.9, 0.9], 1.05, 0.45, 1.6),
-      [1.8, 0.8, 4.6, 0, 1, 0],
-      [1.6, 0.5, 1, 0, 1.6, -1.5],
-      [1.3, 0.7, 1.4, 0, 1.75, 0.7],
-      ...pair([0.12, 0.12, 2.4], 0.5, 2.25, -0.5),
-      ...pair([0.3, 0.4, 0.8], 0.5, 2.1, 0.6),
-      [0.7, 0.6, 0.12, 0, 2.4, 1.3],
-    ],
-  },
   // A narrow cabin between two wide rotors, with rockets under short wings.
   gunship: {
     colour: 0x6d7355,
@@ -86,18 +59,6 @@ const SHAPES: Readonly<Record<string, Shape>> = {
       ...pair([0.5, 0.04, 0.22], 0.95, 0.34, 0.1),
     ],
   },
-  // A short, very wide barrel on tracks, and a bin of scrap behind it.
-  scrap_thrower: {
-    colour: 0x9a7b45,
-    boxes: [
-      ...pair([0.55, 0.85, 4.2], 1.2, 0.43, 0),
-      [1.9, 0.6, 3.4, 0, 1, 0.1],
-      [1.5, 0.9, 1.4, 0, 1.75, 0.2],
-      [0.8, 0.8, 1.9, 0, 2.1, -1],
-      [1, 1, 0.3, 0, 2.1, -1.9],
-      [1.7, 0.9, 1.1, 0, 1.8, 1.5],
-    ],
-  },
   // An open frame between four rotors, and the charge that hangs below it.
   lifter: {
     colour: 0x9a7b45,
@@ -123,24 +84,6 @@ const SHAPES: Readonly<Record<string, Shape>> = {
       [0.35, 0.3, 0.4, 0, 0.6, -0.5],
       ...pair([0.14, 0.55, 0.14], 0.4, 0.28, -0.3),
       ...pair([0.14, 0.55, 0.14], 0.4, 0.28, 0.5),
-    ],
-  },
-  // A house on wide tracks, with a long arm in front that carries a wheel of buckets.
-  excavator: {
-    colour: 0x9a7b45,
-    boxes: [
-      ...pair([1.7, 1.7, 9.6], 2.5, 0.85, 0.6),
-      [4.2, 1.2, 7.4, 0, 1.9, 0.8],
-      [4.8, 2.6, 5.2, 0, 3.7, 1.9],
-      [1.7, 1.6, 1.9, -1.5, 5.6, 0.4],
-      [2.2, 0.7, 2.8, 1.2, 5.3, 2.8],
-      [1.1, 1, 5.4, 0, 3, -2.9],
-      ...pair([0.24, 0.24, 5.6], 0.9, 4.4, -2.4),
-      [0.9, 3.6, 1.5, 0, 2.1, -6],
-      [0.9, 1.5, 3.6, 0, 2.1, -6],
-      [0.8, 2.7, 2.7, 0, 2.1, -6],
-      [2.4, 0.5, 0.5, 0, 2.1, -6],
-      ...pair([0.3, 1.5, 0.3], 1.9, 5.7, 4),
     ],
   },
   // Low and flat, with long hooked arms at the front to hold on with.

@@ -8,6 +8,7 @@ import {
   ARM,
   boneNamed,
   bonesIn,
+  DISH,
   DRUM,
   GUN,
   HULL,
@@ -52,6 +53,39 @@ test("a shot throws the gun back along itself, whichever way it points", () => {
   expect(carried({ recoil: 1 }, GUN, RIG.muzzle)).toEqual([0, 2.3, -2.1]);
   expect(carried({ turret: Math.PI / 2, recoil: 1 }, GUN, RIG.muzzle)).toEqual([2.6, 2.3, 0.5]);
   expect(carried({ recoil: 1 }, TURRET, [0, 2.3, -1])).toEqual([0, 2.3, -1]);
+});
+
+test("a raised gun is thrown back along itself as well", () => {
+  const raised: Rig = { ...RIG, along: [0, 0.6, -0.8] };
+  const at = (pose: Partial<Pose>) => carried(pose, GUN, RIG.muzzle, raised);
+  expect(at({ recoil: 1 })).toEqual([0, 2.06, -2.18]);
+  expect(at({ recoil: 1, turret: Math.PI / 2 })).toEqual([2.68, 2.06, 0.5]);
+});
+
+test("a dish goes on turning with the turret below it, and stops on a wreck", () => {
+  const rig: Rig = { ...RIG, dish: [0, 3, 1] };
+  const car = new Vehicle(rig);
+  car.advance(0, around(0, 0), 0.5);
+  const { swept = 0 } = car.pose();
+  expect(swept).toBeGreaterThan(0.5);
+  car.advance(0, around(0, 0), 0.5);
+  expect(car.pose().swept).toBeCloseTo(2 * swept);
+  expect(car.die()(9).swept).toBeCloseTo(2 * swept);
+  // Its axis goes round with the turret, half a metre behind the ring.
+  expect(carried({ turret: Math.PI / 2, swept: 1 }, DISH, [0, 3, 1], rig)).toEqual([-0.5, 3, 0.5]);
+  expect(new Vehicle(RIG).pose().swept).toBeUndefined();
+});
+
+test("barrels take turns", () => {
+  const car = new Vehicle();
+  const used = [0, 1, 2].map(() => {
+    car.fire();
+    return car.barrel;
+  });
+  expect(used).toEqual([0, 1, 2]);
+  // What is struck by hand needs no barrel.
+  car.fire(0, { away: 4, high: 1 });
+  expect(car.barrel).toBe(2);
 });
 
 test("a vehicle without a turret stays in one piece", () => {
@@ -130,7 +164,7 @@ const run = (one: Vehicle, seconds: number, around: Situation) => {
 const drumOf = (one: Vehicle) => carried(one.pose(), DRUM, ARM_RIG.drum, CUTTER);
 
 test("a cutter lowers its turning drum onto what it strikes, and its gun does not kick", () => {
-  const header = new Vehicle(ARM_RIG);
+  const header = new Vehicle(CUTTER);
   header.advance(0, around(0, 0), 0.05);
   expect(header.pose().spun).toBe(0);
   const [, rest = 0] = drumOf(header);
@@ -158,7 +192,7 @@ test("a cutter lowers its turning drum onto what it strikes, and its gun does no
 });
 
 test("each blow drives the drum further down for a moment", () => {
-  const header = new Vehicle(ARM_RIG);
+  const header = new Vehicle(CUTTER);
   const heights: number[] = [];
   for (let i = 0; i < 28 * 3; i++) {
     // As often as the rules let it strike.
@@ -170,7 +204,7 @@ test("each blow drives the drum further down for a moment", () => {
 });
 
 test("a cutter gets ready as soon as an enemy is close enough", () => {
-  const header = new Vehicle(ARM_RIG);
+  const header = new Vehicle(CUTTER);
   run(header, 1, { ...around(0, 0), prey: 9 });
   expect(header.pose().spun).toBe(0);
   run(header, 1, { ...around(0, 0), prey: 4 });
@@ -179,7 +213,7 @@ test("a cutter gets ready as soon as an enemy is close enough", () => {
 });
 
 test("the arm of a wrecked cutter falls", () => {
-  const header = new Vehicle(ARM_RIG);
+  const header = new Vehicle(CUTTER);
   header.advance(0, around(0, 0), 0.05);
   const pose = header.die();
   const height = (age: number) => carried(pose(age), DRUM, ARM_RIG.drum, CUTTER)[1] ?? 0;

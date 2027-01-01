@@ -144,8 +144,8 @@ const miner = (model: string, plates: readonly Plate[]): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
   return { model, body: "soldier", footing: 0, ...paint };
 };
-/** One of the guild that has a model. A few plates are in the colour of its side. */
-const mining = (
+/** A machine in parts. A few plates are in the colour of its side. */
+const machine = (
   model: keyof typeof MACHINES,
   plates: readonly Plate[],
   footing: number,
@@ -223,17 +223,44 @@ const LOOKS: Record<string, Look> = {
   // Nobody paints these either.
   latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
   burster: { ...blocks("burster", 9, 0, 0.4), isFlesh: true },
-  // Its cabin and the box beside that.
-  excavator: { ...blocks("excavator", 5.02, 2.6, 3.4), tracks: { length: 9, apart: 5 } },
-  rod_gun: { ...blocks("rod_gun", 1.9, 1.2, 1.6), tracks: { length: 4.4, apart: 2.2 } },
-  flak_car: blocks("flak_car", 1.65, 1.3, 1.3),
+  // The roof of its house, and the one behind that.
+  excavator: machine(
+    "excavator",
+    [
+      { across: [0, 1.6], along: [-1.5, 1.4], above: 6.85, below: 7.1 },
+      { across: [0, 1.9], along: [2.6, 4.1], above: 5.5, below: 6 },
+    ],
+    3.4,
+    { length: 7.6, apart: 4.8 },
+  ),
+  // The roof of its house without the motor.
+  rod_gun: machine("rod_gun", [{ across: [0, 0.8], along: [-1, 0.35], above: 2.1 }], 1.6, {
+    length: 4.2,
+    apart: 2.3,
+  }),
+  // The front and the roof of its turret, and a stripe along both sides.
+  flak_car: machine(
+    "flak_car",
+    [
+      { across: [0, 0.25], along: [-0.9, -0.25], above: 2.12, below: 2.84, sides: true },
+      { across: [0, 0.4], along: [-0.1, 0.4], above: 2.75, below: 2.95 },
+      { across: [0.85, 1.3], along: [-1.9, 1.3], above: 1.62, below: 1.85, sides: true },
+    ],
+    1.3,
+  ),
   gunship: flying("gunship", 1.55, 2),
   quillback: { ...blocks("quillback", 9, 0, 0.6), isFlesh: true },
   flock: { ...flying("flock", 9, 0), isFlesh: true },
-  scrap_thrower: {
-    ...blocks("scrap_thrower", 2.3, 1.4, 1.6),
-    tracks: { length: 4, apart: 2.3 },
-  },
+  // The roof of the cab, and the box at the back.
+  scrap_thrower: machine(
+    "scrap_thrower",
+    [
+      { across: [0.75, 1.5], along: [-1.8, -0.7], above: 2.45, below: 2.75 },
+      { across: [0, 1.3], along: [1.7, 2.6], above: 1.9, below: 2.8, sides: true },
+    ],
+    1.6,
+    { length: 3.6, apart: 2.5 },
+  ),
   lifter: flying("lifter", 2.1, 1.5),
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
@@ -277,13 +304,13 @@ const LOOKS: Record<string, Look> = {
     { across: [0, 0.15], along: [0.1, 0.5], above: 1.05, below: 1.9, sides: true },
     { across: [0.27, 0.46], along: [-0.15, 0.2], above: 1.66, below: 1.9, sides: true },
   ]),
-  charge_thrower: mining(
+  charge_thrower: machine(
     "charge_thrower",
     [{ across: [0, 0.46], along: [0.22, 0.95], above: 1.15 }],
     1,
     { length: 1.8, apart: 1.6 },
   ),
-  hauler: mining(
+  hauler: machine(
     "hauler",
     [
       { across: [0, 0.62], along: [-2.35, -1.45], above: 1.5, below: 2.2 },
@@ -306,7 +333,7 @@ const LOOKS: Record<string, Look> = {
       { across: [1, 1.55], along: [0.95, 1.6], above: 1.6, below: 2.45 },
     ],
   },
-  roadheader: mining(
+  roadheader: machine(
     "roadheader",
     [
       { across: [0.9, 1.4], along: [-0.9, 0.8], above: 1.7, below: 2.2 },
@@ -337,6 +364,7 @@ const LOOKS: Record<string, Look> = {
 const READIES: Readonly<Record<string, number>> = {
   breaker: CLOSE_M,
   roadheader: CLOSE_M,
+  excavator: 12,
   walker: CLOSE_M,
   slinger: REACH_M,
   gun_drone: SHOOTS_M,

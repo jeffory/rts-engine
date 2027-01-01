@@ -92,6 +92,22 @@ export interface Picks {
   field: Field;
 }
 
+/** The blades of a rotor that turns about the y axis. */
+export interface Blades {
+  at: vec3;
+  count: number;
+  /** Where they begin and end, from the middle. */
+  from: number;
+  to: number;
+  wide: number;
+  thick: number;
+  /** How much higher one edge is than the other. */
+  raised: number;
+  field: Field;
+  /** The last tenth has another colour. */
+  tip: Field;
+}
+
 /** The links of one track, in four runs: bottom, back, top and front. */
 export interface Belt {
   /** Of the middle, and how broad it is. */
@@ -108,6 +124,8 @@ export interface Belt {
   edge: Field;
   /** What fills the inside, seen from outside. */
   frame: Field;
+  /** Also seen from the other side, for a machine with room under its belly. */
+  closed?: true;
 }
 
 class Surface {
@@ -241,11 +259,48 @@ export function plate({ outline, thick, front, back, edge }: Plate): Shape {
   return surface.finish();
 }
 
+export function blades({
+  at: [x, y, z],
+  count,
+  from,
+  to,
+  wide,
+  thick,
+  raised,
+  ...b
+}: Blades): Shape {
+  const surface = new Surface();
+  const near = to - (to - from) / 10;
+  for (let i = 0; i < count; i++) {
+    const turn = (i * 2 * Math.PI) / count;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    /** How far out, on which edge, and above or below. */
+    const point = (out: number, edge: number, side: number): vec3 => {
+      const aside = (edge * wide) / 2;
+      const up = (edge * raised) / 2 + (side * thick) / 2;
+      return [x + out * c - aside * s, y + up, z + out * s + aside * c];
+    };
+    for (const [a, e, field] of [
+      [from, near, b.field],
+      [near, to, b.tip],
+    ] as const) {
+      surface.quad([point(a, -1, 1), point(a, 1, 1), point(e, 1, 1), point(e, -1, 1)], field);
+      surface.quad([point(e, -1, -1), point(e, 1, -1), point(a, 1, -1), point(a, -1, -1)], field);
+      surface.quad([point(a, 1, -1), point(e, 1, -1), point(e, 1, 1), point(a, 1, 1)], field);
+      surface.quad([point(a, -1, 1), point(e, -1, 1), point(e, -1, -1), point(a, -1, -1)], field);
+    }
+    surface.quad([point(to, -1, -1), point(to, -1, 1), point(to, 1, 1), point(to, 1, -1)], b.tip);
+  }
+  return surface.finish();
+}
+
 export function rod({ from, to, radius, sides, field }: Rod): Shape {
   const surface = new Surface();
   const [start, end] = [new Vector3(...from), new Vector3(...to)];
   const way = end.clone().sub(start).normalize();
-  const over = new Vector3(0, 0, 1).cross(way).normalize();
+  // Any direction across it will do, and across itself there is none.
+  const aside = Math.abs(way.z) > 0.999 ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);
+  const over = aside.cross(way).normalize();
   const ring = (middle: Vector3) =>
     Array.from({ length: sides }, (_, i) =>
       over
@@ -309,7 +364,7 @@ export function picks(all: Picks): Shape {
   return surface.finish();
 }
 
-export function belt(b: Belt): { runs: Shape[]; frame: Shape } {
+export function belt(b: Belt): { runs: Shape[]; frames: Shape[] } {
   const { x, width, rear, radius, around, along, thick } = b;
   const link = linkOf(b);
   const front = rear - along * link;
@@ -370,13 +425,16 @@ export function belt(b: Belt): { runs: Shape[]; frame: Shape } {
     }
     return surface.finish();
   });
-  return { runs, frame: frameOf(b, { front, middle, at: out - side * 0.05 }) };
+  const ends = { front, middle };
+  const frames = [frameOf(b, { ...ends, at: out - side * 0.05, faces: side })];
+  if (b.closed) frames.push(frameOf(b, { ...ends, at: inner + side * 0.05, faces: -side }));
+  return { runs, frames };
 }
 
 /** A plate inside the links, with the picture of the wheels on it. */
 function frameOf(
-  { x, rear, radius, thick, frame: [left, top, right, bottom] }: Belt,
-  { front, middle, at }: { front: number; middle: number; at: number },
+  { rear, radius, thick, frame: [left, top, right, bottom] }: Belt,
+  { front, middle, at, faces }: { front: number; middle: number; at: number; faces: number },
 ): Shape {
   const surface = new Surface();
   const reach = radius + thick / 2;
@@ -386,7 +444,7 @@ function frameOf(
       return [at, middle - radius * Math.cos(turn), z + radius * Math.sin(turn)];
     }),
   );
-  if (x > 0) corners.reverse();
+  if (faces > 0) corners.reverse();
   const across = (z: number) => (z - (front - reach)) / (rear - front + 2 * reach);
   surface.face(
     corners,

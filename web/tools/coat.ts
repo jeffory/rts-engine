@@ -15,6 +15,8 @@ export interface Coat {
   height: readonly [number, number];
   /** Only what has one of these colours, in degrees around the wheel. */
   hues?: readonly [number, number];
+  /** Also where there is only a little of that colour. */
+  faint?: true;
   /** Only what faces backwards. It gets a dark edge, like a plate that is screwed on. */
   plate?: true;
 }
@@ -24,11 +26,12 @@ const MARGIN = 1.5;
 const EDGE_M = 0.014;
 /** Greyer or darker than this has no colour to speak of. */
 const [LEAST_COLOUR, LEAST_LIGHT] = [0.55, 0.3];
+const [FAINT_COLOUR, FAINT_LIGHT] = [0.12, 0.15];
 
 /** Everything in metres. The picture is made `lighter` afterwards. */
 export async function coated(
   { position, uvs, index, picture }: Part,
-  { colour, across, along, height, hues, plate }: Coat,
+  { colour, across, along, height, hues, faint, plate }: Coat,
   lighter = 1,
 ): Promise<Uint8Array> {
   const { data, info } = await sharp(picture)
@@ -59,7 +62,7 @@ export async function coated(
         (k) => (a[k] ?? 0) * weights[0] + (b[k] ?? 0) * weights[1] + (c[k] ?? 0) * weights[2],
       ) as vec3;
       const [i, deep] = [(y * info.width + x) * 3, inside(point)];
-      if (deep < 0 || (hues && !among(shown(i), hues))) return;
+      if (deep < 0 || (hues && !among(shown(i), hues, faint))) return;
       painted.set(i, deep);
     });
   }
@@ -79,9 +82,11 @@ export async function coated(
   return new Uint8Array(await sharp(data, { raw: info }).png().toBuffer());
 }
 
-function among([r, g, b]: vec3, [from, to]: readonly [number, number]): boolean {
+function among([r, g, b]: vec3, [from, to]: readonly [number, number], faint = false): boolean {
   const [most, least] = [Math.max(r, g, b), Math.min(r, g, b)];
-  if (most < 255 * LEAST_LIGHT || (most - least) / most < LEAST_COLOUR || most !== r) return false;
-  const hue = (60 * (g - b)) / (most - least);
+  const [colour, light] = faint ? [FAINT_COLOUR, FAINT_LIGHT] : [LEAST_COLOUR, LEAST_LIGHT];
+  if (most < 255 * light || (most - least) / most < colour) return false;
+  const [after, first, second] = most === r ? [0, g, b] : most === g ? [120, b, r] : [240, r, g];
+  const hue = after + (60 * (first - second)) / (most - least);
   return hue >= from && hue <= to;
 }
