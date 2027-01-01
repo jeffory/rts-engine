@@ -3,32 +3,21 @@
 import type * as THREE from "three";
 import type { TerrainField } from "../../terrain/field.ts";
 import { Figures, type Standing } from "../figures.ts";
-import { Carriers } from "../joints.ts";
 import { around, place } from "../place.ts";
 import type { Paint } from "../unit-material.ts";
 import { Aircraft, bend, type Flies, type Pose, STILL_AFTER } from "./aircraft.ts";
+import { BODY, bonesIn, FLIERS, type Flier, giveWings } from "./rig.ts";
 
 const HOW: Readonly<Record<string, Flies>> = {
+  gunship: { leans: { speed: 0.03, change: 0.035, most: 0.4 }, sways: 0.18 },
   flock: { leans: { speed: 0.03, change: 0.06, most: 0.8 }, sways: 0.35, dives: true },
   lifter: { leans: { speed: 0.012, change: 0.02, most: 0.15 }, sways: 0.12 },
 };
-const USUAL: Flies = { leans: { speed: 0.03, change: 0.035, most: 0.4 }, sways: 0.18 };
-
-/** All of it moves together. */
-function inOnePiece(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const { count } = geometry.getAttribute("position");
-  const carriers = new Carriers(count);
-  for (let i = 0; i < count; i++) {
-    carriers.add(0, 1);
-    carriers.finish(i);
-  }
-  carriers.attach(geometry);
-  return geometry;
-}
 
 export class AircraftFigures extends Figures<Pose> {
   readonly stillAfter = STILL_AFTER;
   readonly #how: Flies;
+  readonly #flier: Flier;
 
   constructor(
     model: string,
@@ -37,8 +26,12 @@ export class AircraftFigures extends Figures<Pose> {
     paint: Paint,
     most: number,
   ) {
-    super(inOnePiece(geometry), map, paint, 1, most);
-    this.#how = HOW[model] ?? USUAL;
+    const [how, flier] = [HOW[model], FLIERS[model]];
+    if (!how || !flier) throw new Error(`nobody measured how ${model} flies`);
+    if (flier.wing) giveWings(geometry);
+    super(geometry, map, paint, bonesIn(flier), most);
+    this.#how = how;
+    this.#flier = flier;
   }
 
   cast(id: number): Aircraft {
@@ -56,15 +49,15 @@ export class AircraftFigures extends Figures<Pose> {
   }
 
   protected bend(out: Float32Array, offset: number, pose: Pose): void {
-    bend(out, offset, pose, this.tall / 2);
+    bend(out, offset, pose, { middle: this.tall / 2, flier: this.#flier });
   }
 
   override height({ up }: Pose): number {
     return up;
   }
 
-  /** Below its middle. */
-  override muzzle(copy: number): THREE.Vector3 {
-    return this.carried(copy, 0, [0, 0, 0]);
+  override muzzle(copy: number, barrel = 0): THREE.Vector3 {
+    const { muzzles } = this.#flier;
+    return this.carried(copy, BODY, muzzles[barrel % muzzles.length] ?? [0, 0, 0]);
   }
 }

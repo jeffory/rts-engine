@@ -3,9 +3,10 @@
 import * as THREE from "three";
 import { SOARS_M } from "../aloft.ts";
 import type { Actor, Crash, Situation, Struck } from "../figures.ts";
-import { hinge, writeBones } from "../joints.ts";
+import { hinge, type Spot, step, writeBones } from "../joints.ts";
 import { Leaning, type Leans } from "../leaning.ts";
 import { Spring } from "../spring.ts";
+import { bonesIn, type Flier } from "./rig.ts";
 
 /** Metres and radians. Leaning forward, turning right and rolling right are positive. */
 export interface Pose {
@@ -14,6 +15,12 @@ export interface Pose {
   pitch: number;
   roll: number;
   spin: number;
+  /** How far its engines point up, and how far its rotors have turned. */
+  tilt: number;
+  turned: number;
+  /** How far its wings are raised at the shoulder, and from there on at the wrist. */
+  arm: number;
+  hand: number;
 }
 
 export interface Flies {
@@ -34,6 +41,17 @@ const [LOW_M, STAYS_SECONDS, DIVES, CLIMBS] = [1.1, 1.8, 9, 2.2];
 const [GRAVITY, SPINS] = [9.8, 2.4];
 /** It comes to lie a little askew. */
 const LIES = 0.16;
+/** Engines point up this far to hover, and not at all from so many metres per second on. */
+const [TILTS, TILT_RATE, CRUISES] = [0.6, 1.8, 7];
+/** Radians per second. With four blades nobody sees more than that. */
+const ROTORS = 15;
+/** Wings beat this often in a second, and how far up and down. The hands follow a little later. */
+const [BEATS, ARMS, HANDS, LATER] = [1.9, 0.5, 0.42, 1];
+/** How they are held while it glides, while it dives, as it falls, and on the ground. */
+const GLIDES = { arm: 0.12, hand: -0.1 };
+const DIVING = { arm: 0.75, hand: -0.25 };
+const FALLING = { arm: 0.9, hand: 0.5 };
+const LYING = { arm: -0.36, hand: 0.1 };
 /** The dead no longer move after this many seconds. */
 export const STILL_AFTER = Math.sqrt((2 * (SOARS_M + 4)) / GRAVITY);
 
@@ -49,6 +67,8 @@ export class Aircraft implements Actor<Pose> {
   /** How far down it has dived, from 0 to 1. */
   #dived = 0;
   #over = 0;
+  #tilt = TILTS;
+  #shots = 0;
   #crash: Crash | undefined;
 
   constructor(id: number, how: Flies) {
@@ -71,6 +91,11 @@ export class Aircraft implements Actor<Pose> {
     return level + sways + this.#dived * (LOW_M - level);
   }
 
+  /** Which shot was the last one, as what it fires from takes turns. */
+  get barrel(): number {
+    return Math.max(0, this.#shots - 1);
+  }
+
   get crash(): Crash | undefined {
     return this.#crash;
   }
@@ -78,6 +103,7 @@ export class Aircraft implements Actor<Pose> {
   fire(_bearing: number, struck?: Struck): void {
     if (this.#how.dives && struck) this.#sinceStrike = 0;
     else this.#pushed.push(-0.05);
+    this.#shots++;
   }
 
   advance(moved: number, { heading, went, over = 0 }: Situation, seconds: number): void {
@@ -92,11 +118,28 @@ export class Aircraft implements Actor<Pose> {
     const share = Math.min(1, (low ? DIVES : CLIMBS) * seconds);
     this.#dived += ((low ? 1 : 0) - this.#dived) * share;
     this.#pushed.advance(seconds);
+    const { x, z } = this.#leaning.speed;
+    const tilts = TILTS * (1 - step(0, CRUISES, Math.hypot(x, z)));
+    this.#tilt += (tilts - this.#tilt) * Math.min(1, TILT_RATE * seconds);
+  }
+
+  /** It beats its wings for a while, and then it glides. */
+  get #wings(): { arm: number; hand: number } {
+    const [t, id] = [this.#seconds, this.#id];
+    const beats = Math.max(0.15, step(-0.6, 0.1, Math.sin(t * 0.8 + id * 2.1)));
+    const turn = 2 * Math.PI * BEATS * t;
+    const arm = mixed(GLIDES.arm, ARMS * Math.sin(turn), beats);
+    const hand = mixed(GLIDES.hand, HANDS * Math.sin(turn - LATER), beats);
+    return {
+      arm: mixed(arm, DIVING.arm, this.#dived),
+      hand: mixed(hand, DIVING.hand, this.#dived),
+    };
   }
 
   pose(): Pose {
     const { pitch, roll } = this.#leaning.seenFrom(this.#heading);
-    return { up: this.flies, pitch: pitch + this.#pushed.at, roll, spin: 0 };
+    const parts = { tilt: this.#tilt, turned: ROTORS * this.#seconds, ...this.#wings };
+    return { up: this.flies, pitch: pitch + this.#pushed.at, roll, spin: 0, ...parts };
   }
 
   die({ ground }: Situation): (age: number) => Pose {
@@ -107,22 +150,55 @@ export class Aircraft implements Actor<Pose> {
     this.#crash = { after: lands, at: { right: 0, ahead: 0, high: 0 } };
     return (age) => {
       const part = Math.min(1, age / lands);
-      const mix = (a: number, b: number) => a + (b - a) * part;
+      const mix = (a: number, b: number) => mixed(a, b, part);
+      // Raised by the air as it falls, and limp on the ground.
+      const wing = (k: "arm" | "hand") =>
+        mixed(mixed(from[k], FALLING[k], step(0, 0.3, part)), LYING[k], step(0.9, 1, part));
       return {
         up: mix(high, below) + (high - below) * (part - part ** 2),
         pitch: mix(from.pitch, LIES),
         roll: mix(from.roll, hand * LIES) + 0.5 * hand * Math.sin(Math.PI * part),
         spin: hand * SPINS * lands * part ** 1.5,
+        tilt: from.tilt,
+        // Slower and slower until it hits the ground.
+        turned: from.turned + ROTORS * lands * (part - part ** 2 / 2),
+        ...{ arm: wing("arm"), hand: wing("hand") },
       };
     };
   }
 }
 
-const bone = new THREE.Matrix4();
+const mixed = (a: number, b: number, part: number) => a + (b - a) * part;
 
-/** Writes its only bone into an array, from some index on. It turns about its middle. */
-export function bend(out: Float32Array, offset: number, p: Pose, middle: number): void {
-  hinge(bone.identity(), [0, middle, 0], p.pitch, p.spin, p.roll);
-  bone.elements[13] = (bone.elements[13] ?? 0) + p.up;
-  writeBones(out, offset, [bone]);
+const bones = Array.from({ length: 5 }, () => new THREE.Matrix4());
+const [body] = bones as [THREE.Matrix4];
+
+/** Writes its bones into an array, from some index on. It turns about its middle. */
+export function bend(
+  out: Float32Array,
+  offset: number,
+  p: Pose,
+  { middle, flier }: { middle: number; flier: Flier },
+): void {
+  hinge(body.identity(), [0, middle, 0], p.pitch, p.spin, p.roll);
+  body.elements[13] = (body.elements[13] ?? 0) + p.up;
+  const { pods = [], rotors = [], wing } = flier;
+  const next = (bone: number, from = body) => (bones[bone] as THREE.Matrix4).copy(from);
+  pods.forEach((joint, i) => {
+    hinge(next(1 + i), joint, -p.tilt, 0, 0);
+  });
+  rotors.forEach((middle, i) => {
+    // They turn against each other.
+    hinge(next(1 + i), middle, 0, i % 2 === 0 ? p.turned : -p.turned, 0);
+  });
+  if (wing) {
+    [-1, 1].forEach((side, i) => {
+      const on = ([x, y, z]: Spot): Spot => [side * x, y, z];
+      const arm = next(1 + 2 * i);
+      // Rolling right raises the left wing.
+      hinge(arm, on(wing.shoulder), 0, 0, -side * p.arm);
+      hinge(next(2 + 2 * i, arm), on(wing.wrist), 0, 0, -side * p.hand);
+    });
+  }
+  writeBones(out, offset, bones.slice(0, bonesIn(flier)));
 }

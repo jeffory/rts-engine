@@ -17,9 +17,12 @@ import {
 } from "../sim/snapshot.ts";
 import type { TerrainField } from "../terrain/field.ts";
 import { AircraftFigures } from "./aircraft/figures.ts";
+import { boneNamed as boneOfFlier, FLIERS } from "./aircraft/rig.ts";
 import { FLIES_M, flightOf, flownOver, isHigh, SOARS_M } from "./aloft.ts";
 import { AtHand, CLOSE_M, type Walls } from "./at-hand.ts";
-import { type Blocks, blocksFor } from "./block-units.ts";
+import { RAISES_M, SWELLS_M } from "./beast/beast.ts";
+import { BeastFigures } from "./beast/figures.ts";
+import type { BEASTS } from "./beast/rig.ts";
 import { BreakerFigures } from "./breaker/figures.ts";
 import { CarrierFigures } from "./carrier/figures.ts";
 import { CreatureFigures } from "./creature/figures.ts";
@@ -85,6 +88,7 @@ const JOINTED = {
   carrier: CarrierFigures,
   delver: DelverFigures,
   slinger: SlingerFigures,
+  beast: BeastFigures,
   vehicle: VehicleFigures,
   drone: DroneFigures,
   gunDrone: GunDroneFigures,
@@ -99,6 +103,7 @@ const SINKS_M = {
   carrier: 2.6,
   delver: 1.6,
   slinger: 1.6,
+  beast: 1.3,
   vehicle: 2.6,
   drone: 1.3,
   gunDrone: 0.9,
@@ -117,6 +122,7 @@ const FALLS_STRAIGHT = new Set<Body>([
   "carrier",
   "delver",
   "slinger",
+  "beast",
   "vehicle",
   "drone",
   "gunDrone",
@@ -154,14 +160,14 @@ const machine = (
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
   return { model, body: "vehicle", footing, ...paint, ...(tracks && { tracks }) };
 };
-/** One without a model yet: a few boxes, and the uppermost are in the colour of its side. */
-const blocks = (model: string, paintFrom: number, paintWidth: number, footing: number): Look => ({
-  ...{ model, body: "vehicle", footing, paintFrom, paintWidth, brightness: 1 },
+/** A creature on four legs. Nobody paints these. */
+const beast = (model: keyof typeof BEASTS): Look => ({
+  ...{ model, body: "beast", footing: 0, paintFrom: 9, paintWidth: 0, brightness: 1.15 },
 });
-const flying = (model: string, paintFrom: number, paintWidth: number): Look => ({
-  ...blocks(model, paintFrom, paintWidth, 0),
-  body: "aircraft",
-});
+const flying = (model: string, plates: readonly Plate[] = [], isFlesh?: true): Look => {
+  const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.15, plates };
+  return { model, body: "aircraft", footing: 0, ...paint, ...(isFlesh && { isFlesh }) };
+};
 /** The outer half of the ring of a gun drone, below its guns. */
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
 /** Those who carry one of these look the part, whatever squad they are in. */
@@ -220,9 +226,8 @@ const LOOKS: Record<string, Look> = {
     paintWidth: 0,
     brightness: 1.15,
   },
-  // Nobody paints these either.
-  latcher_pack: { ...blocks("latcher", 9, 0, 0.5), isFlesh: true },
-  burster: { ...blocks("burster", 9, 0, 0.4), isFlesh: true },
+  latcher_pack: beast("latcher"),
+  burster: beast("burster"),
   // The roof of its house, and the one behind that.
   excavator: machine(
     "excavator",
@@ -248,9 +253,13 @@ const LOOKS: Record<string, Look> = {
     ],
     1.3,
   ),
-  gunship: flying("gunship", 1.55, 2),
-  quillback: { ...blocks("quillback", 9, 0, 0.6), isFlesh: true },
-  flock: { ...flying("flock", 9, 0), isFlesh: true },
+  // A band across both wings, and its tail.
+  gunship: flying("gunship", [
+    { across: [0.7, 1.64], along: [0, 0.7], above: 1.05, below: 1.6, sides: true },
+    { across: [0, 1.3], along: [3.05, 4.4], above: 1.6, sides: true },
+  ]),
+  quillback: beast("quillback"),
+  flock: flying("flock", [], true),
   // The roof of the cab, and the box at the back.
   scrap_thrower: machine(
     "scrap_thrower",
@@ -261,7 +270,11 @@ const LOOKS: Record<string, Look> = {
     1.6,
     { length: 3.6, apart: 2.5 },
   ),
-  lifter: flying("lifter", 2.1, 1.5),
+  // Two bands around its hull.
+  lifter: flying("lifter", [
+    { across: [0, 0.9], along: [-3, -2.35], above: 1.5, sides: true },
+    { across: [0, 0.9], along: [0.55, 1.2], above: 1.5, sides: true },
+  ]),
   // It goes along with a gun and carries the ammunition. Its lid is painted.
   ammo_drone: {
     model: "ammo_drone",
@@ -367,6 +380,8 @@ const READIES: Readonly<Record<string, number>> = {
   excavator: 12,
   walker: CLOSE_M,
   slinger: REACH_M,
+  quillback: RAISES_M,
+  burster: SWELLS_M,
   gun_drone: SHOOTS_M,
 };
 interface Face {
@@ -412,6 +427,7 @@ export const FACES: Readonly<Record<string, Face>> = {
 };
 /** Which bone a mesh is for, of what comes in parts and is not a vehicle. */
 const NAMED: Readonly<Record<string, (name: string) => number | undefined>> = {
+  ...Object.fromEntries(Object.keys(FLIERS).map((model) => [model, boneOfFlier])),
   walker: boneOfWalker,
   gun_drone: boneOfGunDrone,
 };
@@ -623,9 +639,7 @@ export class UnitView {
     const load = async (
       model: string,
       boneOf: ((name: string) => number | undefined) | undefined,
-    ): Promise<Blocks | { geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
-      const plain = blocksFor(model);
-      if (plain) return plain;
+    ): Promise<{ geometry: THREE.BufferGeometry; map: THREE.Texture | null }> => {
       const file = await loader.loadAsync(FILES[`../models/${model}.glb`] ?? model);
       const meshes: THREE.Mesh[] = [];
       file.scene.traverse((part) => {
