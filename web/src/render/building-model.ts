@@ -445,40 +445,6 @@ const LOOKS: Readonly<Record<string, Look>> = {
     b.crates(-2.2, 2.4, 1, 1, [PAINT.sand]).stripe(1, 0.8, [0, 1.62, 0.9]);
     mound(earth, 5, 5, 0.6);
   },
-  rivet_tower(b) {
-    b.footing(5, 5);
-    b.hull(
-      [
-        [4.4, 4.4, 0.8, 0],
-        [4.4, 4.4, 0.8, 1],
-        [3, 3, 0.6, 1.5],
-      ],
-      [0, 0, 0],
-      PAINT.deep,
-    ).step();
-    b.mast(0, 0, 1.4, 5.4, 1.9, 1.5).step();
-    for (const i of [-1, 1])
-      for (const j of [-1, 1])
-        b.tube([1.3 * i, 1.3, 1.3 * j], [0.95 * i, 5.5, 0.95 * j], 0.16, PAINT.steel, 6);
-    b.step();
-    b.hull(
-      [
-        [2.6, 2.8, 0.5, 5.4],
-        [3, 3.2, 0.6, 5.9],
-        [2.6, 2.6, 0.6, 7],
-      ],
-      [0, 0, 0],
-      PAINT.sand,
-    ).step();
-    for (const x of [-0.55, 0.55])
-      b.tube([x, 6.4, -1.2], [x, 6.4, -3], 0.17, PAINT.steel).tube(
-        [x, 6.4, -2.6],
-        [x, 6.4, -3.05],
-        0.24,
-        PAINT.trim,
-      );
-    b.stripe(1.4, 1, [0, 7.02, 0.2]).tube([1.7, 5.9, 0.6], [1.7, 6.8, 0.6], 0.55, PAINT.trim, 12);
-  },
   hoist(b) {
     b.footing(12, 12);
     b.hull(

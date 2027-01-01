@@ -365,7 +365,7 @@ export class View {
     this.terrain.advance(seconds, elapsed);
     this.#aim();
     this.smoke.update(frame, elapsed, this.#lens);
-    this.structures.collapse(events);
+    this.structures.react(events);
     const { digs } = this.structures;
     const diggers = digs.length > 0 ? diggersAmong(frame, this.#info()?.unit_kinds ?? []) : [];
     this.openings.advance(digs, diggers, elapsed);

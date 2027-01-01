@@ -9,6 +9,7 @@ import {
   type Fall,
   lamp,
   type Member,
+  outwards,
   type Painted,
   placed,
   plate,
@@ -62,11 +63,6 @@ function beside(side: number, out: number, y: number, along: number): Point {
   ][side] as [number, number];
   return [X + x, y, Z + z];
 }
-/** Turned so many degrees to the outside there. */
-const outwards = (side: number, degrees: number): Point =>
-  side % 2 === 0
-    ? [0, 0, side === 0 ? -degrees : degrees]
-    : [side === 1 ? degrees : -degrees, 0, 0];
 
 function hopper(side: number): Member {
   const across = (out: number, y: number, along: number) => beside(side, out, y, along);

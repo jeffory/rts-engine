@@ -52,8 +52,11 @@ export interface Ride {
 
 /** How it moves while it stands. */
 export interface Run {
-  /** Seconds of work, seconds in which it was not broken, or how far the cage is down. */
-  by: "worked" | "turned" | "lift";
+  /**
+   * Seconds of work, seconds in which it was not broken, how far the cage is
+   * down, or where its gun points, in degrees.
+   */
+  by: "worked" | "turned" | "lift" | "facing";
   /** Around a point, for each of those. */
   spins?: Turned;
   about?: Point;
@@ -85,6 +88,12 @@ export interface Member {
   falls?: Fall;
   runs?: Run;
 }
+
+/** Turned so many degrees to the outside on one of four sides: right, back, left and front. */
+export const outwards = (side: number, degrees: number): Turned =>
+  side % 2 === 0
+    ? [0, 0, side === 0 ? -degrees : degrees]
+    : [side === 1 ? degrees : -degrees, 0, 0];
 
 /** Another size and another place. */
 export function placed(corners: readonly Corner[], size: Point, by: Point): Corner[] {

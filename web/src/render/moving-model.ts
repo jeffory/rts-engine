@@ -49,7 +49,7 @@ export interface MovingModel {
   pose(
     out: Float32Array,
     stage: Stage,
-    work: Pick<Work, "seconds" | "worked" | "turned" | "lift">,
+    work: Pick<Work, "seconds" | "worked" | "turned" | "lift" | "facing">,
     at?: number,
   ): void;
   /** How it lies on uneven ground. */

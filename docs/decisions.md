@@ -3703,7 +3703,7 @@ Only the second row is more than chance: 20 matches were lost instead of won, an
 
 **Five scenarios hold the most important of that:** `tank-stopped`, `tank-boarded`, `tank-freed`, `pit-stops-tank` and `digger-pierced`.
 
-**The looks are stand-ins.** The rod gun and the latchers are plain boxes (`web/src/render/block-units.ts`), the missile team are the soldiers that are there already, and the rivet tower is made of the same shapes as the other placeholder buildings. The project owner chooses the looks from pictures before any models are made.
+**The looks were stand-ins at first,** in this step and the two after it: plain boxes, and soldiers that were there already. The project owner chose the looks from pictures before any models were made (see "Models for the new units").
 
 **A card leaves out what experience does if the window is lower than 560 pixels.** With the new lines about what a unit is good against, three cards covered the sign that says "Paused" there.
 
@@ -3806,8 +3806,6 @@ At first the flak car had armour 15 at the front, and rifles did nothing to it. 
 
 **Seven scenarios hold the most important of that:** `flock-shot-down`, `flock-on-mortars`, `scrap-against-flocks`, `gunship-against-tanks`, `gunship-shot-down`, `lifter-over-rifles` and `lifter-shot-down`.
 
-**The looks are stand-ins,** as in the step before (`web/src/render/aircraft`). The project owner chooses them from pictures before any models are made.
-
 ### Those who blow themselves up, and the biggest machine
 
 **The swarm gets bursters and the guild an excavator.** The project owner chose what each is for: a burster runs into a trench or sandbags and blows up, and the excavator is the biggest machine in the game, one at a time, and crushes walls.
@@ -3872,8 +3870,6 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **Four scenarios hold the most important of that:** `burst-in-the-trench`, `bursters-shot`, `excavator-through-bunker` and `excavator-boarded`.
 
-**The looks are stand-ins** (`web/src/render/block-units.ts`), as in the two steps before. The project owner chooses them from pictures before any models are made.
-
 ### A look for the soldiers of the Regulars
 
 **The project owner found them too plain and chose the look "Field kit" from pictures.** Their pictures were nearly one grey-brown, the colour of the player was a soft stain over helmet and shoulders, and all eight of a squad were the same. The models themselves had everything: plates on chest, shoulders, knees and shins, and pockets. So there are no new models.
@@ -3884,15 +3880,33 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **Nobody in a squad wears the same as the seven others** (`web/src/render/soldier/kit.ts`). There are packs, rolled mats, a radio with its aerial, a larger pack, a bag on a strap, goggles and pouches, in eight sets that go by the number of the soldier. All pieces are part of the one model, and the shader leaves out what somebody does not wear, so a squad is still one draw call and the shadows and the fallen are right by themselves. *Not taken:* a model for each set, which would be eight draw calls. Engineers differ by their planks. How deep a pack is decides how somebody sits with the back to a wall, so that it does not go into it.
 
-**The missile carrier has the body of the rifleman** (`web/tools/change-body.ts`). It was that of an engineer with planks and a spade, from the time when engineers had launchers. The two others of the team carry rockets with red tips on their backs, as in the picture that was chosen. The launcher itself is still the old one. The red is dark, because bright red is the colour of the other side.
+**The missile carrier has the body of the rifleman** (`web/tools/change-body.ts`). It was that of an engineer with planks and a spade, from the time when engineers had launchers. The two others of the team carry rockets with red tips on their backs, as in the picture that was chosen. The red is dark, because bright red is the colour of the other side.
 
-**The flak car, the rod gun, the scrap thrower and the excavator have their own models.** They replace boxes, and were chosen from drawings like the others. All four are in `MACHINES` with a mesh for each thing that moves. Some things are made from exact shapes, because a generated model with fewer triangles has them bent or torn: wheels, tracks, barrels, the coils of the rod gun, and the railings and the mast of the excavator.
+### Models for the new units
+
+**All twelve new units and buildings have the looks that the project owner chose from pictures.** Tripo made eleven of them from those pictures, and the rivet tower is made in code. Nothing is left of the plain boxes that stood in for them.
+
+**The flak car, the rod gun, the scrap thrower and the excavator are machines in parts.** All four are in `MACHINES` with a mesh for each thing that moves. Some things are made from exact shapes, because a generated model with fewer triangles has them bent or torn: wheels, tracks, barrels, the coils of the rod gun, and the railings and the mast of the excavator.
 
 - The barrels of the flak car and of the scrap thrower point up, so a shot throws them back along themselves (`along`). They fire in turn (`muzzles`), and the dish of the flak car goes round as long as it lives.
 - The rod gun has no turret, as it has none in the simulation. It holds its barrel a little higher while it drives.
 - The wheel of the excavator is more than four metres high. It turns more slowly than the drum of the roadheader and never comes so low that it touches the ground (`rate` and `lowest` of its arm). The mast goes up and down with the arm, and its stays end inside the house, so that nobody sees them slide.
 - The box at the back of the scrap thrower ends above the tracks. In the generated model it hung lower, and would have gone through them whenever the turret turns.
 - The teal of the flak car in the generated picture is painted over with its own green (`coat` with `faint`), and the page paints the same places in the colour of the side.
+
+**The gunship, the lifter and the flock fly with parts that move** (`web/src/render/aircraft/rig.ts`). What belongs to a fan, a wing or a claw is found by where it is in the model.
+
+**The latcher, the quillback and the burster share one way to move** (`web/src/render/beast`), with a body, a head, a tail and four legs that are bent by the same code. What differs is in two tables: where the joints are (`BEASTS`) and how each of them behaves (`MANNERS`). The feet stay where they are while the body passes over them, as with the breaker.
+
+- The quillback raises its quills once an enemy is near enough for a shot, and the burster swells before it reaches somebody. So one sees what they are about to do.
+- Latchers on a tank hold on with their claws and saw with their heads.
+- They were simplified here from the large models. The ones that Tripo makes with few triangles had lost their faces. Ten latchers are on the screen at once, so they have 1,800 triangles and the quillback 3,000.
+
+**The launcher is 1.45 m long, and a quarter thicker than it was made.** Thinner ones looked like a pipe from the height of the camera. `prepare-model.sh --item` takes a fifth number for that.
+
+**The rocket is gone from the tube after the shot,** until the carrier has loaded again. It is one of the pieces that the shader can leave out (`LOADED` in `soldier/kit.ts`), like the packs. So an enemy can see whether a team has just fired.
+
+**The rivet tower is one of the guild's buildings in parts** (`web/src/render/rivet-tower-parts.ts`), put together by the crew and falling apart like the others. Its house turns to what it shoots at. The simulation has no direction for a building's gun, so the page takes it from the shots (`react` in `structure-view.ts`), and the first rivets leave while the house still turns. *Not taken:* a model from Tripo. It would have come in one piece, and beams as thin as these get torn.
 
 ## Things to remember
 
@@ -3907,7 +3921,7 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 - The performance tests first time an empty page. If that already drops frames, they stop and say so. Another program using the GPU is the usual cause.
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
-- The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts` and `crusher-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places, so new ones go to the end. The same is true for `larder-shapes.ts` and `brood.glb`.
+- The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts`, `crusher-parts.ts` and `rivet-tower-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places, so new ones go to the end. The same is true for `larder-shapes.ts` and `brood.glb`.
 - A new kind of structure is empty inside until it has an entry in `THINGS` (`web/src/render/things.ts`). Another floor plan has other free corners. The test there says what is in the way.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The people of the guild were made by `prepare-machine.sh` instead, with everything in one part that is called `body`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.
