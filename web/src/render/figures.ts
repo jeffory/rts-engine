@@ -7,6 +7,7 @@ import { tallness } from "./emerging.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { NUMBERS_PER_BONE } from "./joints.ts";
 import type { Slope } from "./place.ts";
+import type { Kit } from "./soldier/kit.ts";
 import type { Rest } from "./tracks.ts";
 import { type Paint, Skeletons, shadowMaterial, unitMaterial } from "./unit-material.ts";
 
@@ -209,8 +210,8 @@ export abstract class Figures<P> {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
-  /** Finds somebody to play an entity. */
-  abstract cast(id: number): Actor<P>;
+  /** Finds somebody to play an entity. People may wear different things. */
+  abstract cast(id: number, kit?: Kit): Actor<P>;
 
   /**
    * Puts somebody on the ground. Returns how much higher the ground is around

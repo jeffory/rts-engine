@@ -6,34 +6,63 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { piecesOf } from "../joints.ts";
 import { HEAD, PELVIS, TORSO } from "./rig.ts";
+
+/** An engineer has nothing else that is so high. */
+const OVER_HELMET_M = 2.05;
 
 /** Each is one bit, so that one number says what somebody wears. */
 const [PACK, MAT, RADIO, LARGE, GOGGLES, POUCHES, SATCHEL] = [1, 2, 4, 8, 16, 32, 64] as const;
+const ROCKETS = 128;
+/** The planks of an engineer, from left to right. */
+const [LEFT, MIDDLE, RIGHT] = [1, 2, 4] as const;
 /** By turns. Whoever stand beside each other have numbers that follow on each other. */
-const SETS = [
-  PACK | MAT | POUCHES,
-  RADIO | POUCHES,
-  PACK | GOGGLES,
-  LARGE | POUCHES,
-  SATCHEL | POUCHES | GOGGLES,
-  PACK | MAT,
-  PACK | POUCHES | GOGGLES,
-  LARGE | MAT,
-] as const;
+const SETS = {
+  squad: [
+    PACK | MAT | POUCHES,
+    RADIO | POUCHES,
+    PACK | GOGGLES,
+    LARGE | POUCHES,
+    SATCHEL | POUCHES | GOGGLES,
+    PACK | MAT,
+    PACK | POUCHES | GOGGLES,
+    LARGE | MAT,
+  ],
+  /** For whoever has the launcher, and for those who carry its rockets. */
+  launcher: [PACK | POUCHES | GOGGLES, PACK | MAT | POUCHES, PACK | POUCHES],
+  rockets: [ROCKETS | POUCHES, ROCKETS | MAT | POUCHES, ROCKETS | POUCHES | GOGGLES],
+  planks: [LEFT | MIDDLE | RIGHT, LEFT | RIGHT, MIDDLE | RIGHT, LEFT | MIDDLE],
+} as const;
+export type Kit = keyof typeof SETS;
 
 /** What somebody with this number wears. */
-export const wornBy = (id: number): number => SETS[id % SETS.length] ?? 0;
+export const wornBy = (id: number, kit: Kit): number => SETS[kit][id % SETS[kit].length] ?? 0;
+
+/** How far each reaches past the back, in metres. */
+const DEEP = [
+  [PACK, 0.2],
+  [MAT, 0.09],
+  [RADIO, 0.14],
+  [LARGE, 0.23],
+  [ROCKETS, 0.17],
+] as const;
+/** How far everything that somebody wears does. */
+export const depthOf = (wears: number): number =>
+  Math.max(0, ...DEEP.map(([bit, deep]) => (wears & bit ? deep : 0)));
 
 /** `tools/uniform.ts` paints these in the free corner of the picture, in this order. */
-export const STUFFS = ["canvas", "mat", "leather", "metal"] as const;
+export const STUFFS = ["canvas", "mat", "leather", "metal", "rocket", "tip"] as const;
+export const [ACROSS, DOWN] = [3, 2];
 type Stuff = (typeof STUFFS)[number];
 type Spot = readonly [x: number, y: number, z: number];
+type Ends = readonly [low: number, high: number];
 
-/** Where a stuff is in the picture: two by two, in its lower right corner. */
+/** Where a stuff is in the picture: in rows of three, in its lower right corner. */
 function onPicture(stuff: Stuff, across: number, down: number): [number, number] {
   const n = STUFFS.indexOf(stuff);
-  return [(2 + ((n % 2) + across) / 2) / 3, (1 + (Math.floor(n / 2) + down) / 2) / 2];
+  const [right, low] = [((n % ACROSS) + across) / ACROSS, (Math.floor(n / ACROSS) + down) / DOWN];
+  return [(2 + right) / 3, (1 + low) / 2];
 }
 
 /** The corners of a face on its stuff. */
@@ -101,6 +130,20 @@ class Pieces {
     }
   }
 
+  /** Something round that stands upright, and is as wide as this at its bottom and its top. */
+  post(bit: number, bone: number, stuff: Stuff, [low, high]: Ends, [x, y, z]: Spot, tall: number) {
+    const ring = (wide: number, up: number, k: number): Spot => {
+      const turn = (k / ROUND) * 2 * Math.PI;
+      return [x + (wide / 2) * Math.cos(turn), y + up, z + (wide / 2) * Math.sin(turn)];
+    };
+    for (let k = 0; k < ROUND; k++) {
+      const [first, next] = [ring(low, 0, k), ring(low, 0, k + 1)];
+      const over = [ring(high, tall, k), ring(high, tall, k + 1)] as const;
+      this.#face(high > 0 ? [next, first, ...over] : [next, first, over[0]], stuff, bone, bit);
+      this.#face([first, next, [x, y, z]], stuff, bone, bit);
+    }
+  }
+
   /** A flat strap that lies on the back, from the top down and from right to left. */
   band(bit: number, bone: number, stuff: Stuff, wide: number, along: readonly Spot[]): void {
     const edges = along.map(([x, y, z], i) => {
@@ -160,6 +203,19 @@ function pieces(): THREE.BufferGeometry {
     all.box(LARGE, TORSO, "leather", [0.03, 0.38, 0.02], [side * 0.1, 1.52, 0.425]);
   }
 
+  // Two rockets with red tips, in a frame with a strap around them.
+  for (const x of [-0.085, 0.085]) {
+    all.post(ROCKETS, TORSO, "metal", [0.07, 0.1], [x, 1.29, 0.32], 0.06);
+    all.post(ROCKETS, TORSO, "rocket", [0.1, 0.1], [x, 1.35, 0.32], 0.5);
+    all.post(ROCKETS, TORSO, "tip", [0.1, 0.085], [x, 1.85, 0.32], 0.06);
+    all.post(ROCKETS, TORSO, "tip", [0.085, 0], [x, 1.91, 0.32], 0.2);
+    all.box(ROCKETS, TORSO, "rocket", [0.16, 0.12, 0.012], [x, 1.4, 0.32], 0.7);
+    all.box(ROCKETS, TORSO, "rocket", [0.012, 0.12, 0.16], [x, 1.4, 0.32], 0.7);
+  }
+  all.box(ROCKETS, TORSO, "canvas", [0.34, 0.1, 0.13], [0, 1.52, 0.3]);
+  all.box(ROCKETS, TORSO, "canvas", [0.3, 0.06, 0.16], [0, 1.28, 0.31]);
+  all.box(ROCKETS, TORSO, "leather", [0.35, 0.035, 0.14], [0, 1.68, 0.305]);
+
   // Goggles that are pushed up.
   all.box(GOGGLES, HEAD, "leather", [0.24, 0.06, 0.05], [0, 2.005, -0.15], 0.95);
   for (const side of [-1, 1]) {
@@ -185,6 +241,25 @@ function pieces(): THREE.BufferGeometry {
     [-0.1, 1.24, 0.17],
   ]);
   return all.geometry();
+}
+
+/** Marks the planks in the model of an engineer, which are what reaches over the helmet. */
+export function withPlanks(model: THREE.BufferGeometry): THREE.BufferGeometry {
+  const at = model.getAttribute("position");
+  const pieces = piecesOf(at, Array.from(model.getIndex()?.array ?? []));
+  const boxes = new Map<number, THREE.Box3>();
+  const point = new THREE.Vector3();
+  pieces.forEach((piece, i) => {
+    const box = boxes.get(piece) ?? new THREE.Box3();
+    boxes.set(piece, box.expandByPoint(point.fromBufferAttribute(at, i)));
+  });
+  const kit = pieces.map((piece) => {
+    const box = boxes.get(piece);
+    if (!box || box.max.y < OVER_HELMET_M) return 0;
+    const { x } = box.getCenter(point);
+    return Math.abs(x) < 0.06 ? MIDDLE : x < 0 ? LEFT : RIGHT;
+  });
+  return model.setAttribute("kit", new THREE.Float32BufferAttribute(kit, 1));
 }
 
 /** The same model with everything that one of them may wear. Call it once it has its joints. */

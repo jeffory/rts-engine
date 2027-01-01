@@ -3,12 +3,14 @@
  * cloth dark, boots and gloves nearly black. Tripo gave all of them about the same
  * one. What was in the picture still shows, as seams and folds.
  *
- * usage: uniform.ts <in.glb> <out.glb>
+ * usage: uniform.ts <in.glb> <out.glb> [rifleman | mortar | engineer]
  */
 
 import type { vec3 } from "@gltf-transform/core";
 import sharp from "sharp";
-import { STUFFS } from "../src/render/soldier/kit.ts";
+import * as THREE from "three";
+import { piecesOf } from "../src/render/joints.ts";
+import { ACROSS, DOWN, STUFFS } from "../src/render/soldier/kit.ts";
 import { io } from "./model-parts.ts";
 import { eachPixel, type Spot2 } from "./pixels.ts";
 
@@ -32,16 +34,22 @@ const LEATHER: Cloth = { colour: [48, 39, 28], folds: 1.3, dust: 0.2 };
 const BOOT: Cloth = { colour: [33, 29, 25], folds: 1.4, dust: 0.45 };
 const GLOVE: Cloth = { colour: [31, 30, 27], folds: 0.9, dust: 0 };
 const VISOR: Cloth = { colour: [16, 20, 21], folds: 0.3, dust: 0 };
+/** What is on the back. */
+const CANVAS: Cloth = { colour: [72, 73, 51], folds: 1.3, dust: 0 };
+const METAL: Cloth = { colour: [52, 56, 50], folds: 1.3, dust: 0 };
 const KIT: Record<(typeof STUFFS)[number], vec3> = {
   canvas: [72, 73, 51],
   mat: [92, 86, 60],
   leather: [44, 36, 26],
   metal: [52, 56, 50],
+  rocket: [70, 76, 50],
+  tip: [104, 36, 26],
 };
 const DUST: vec3 = [122, 99, 66];
 
+type ClothAt = (place: vec3, normal: vec3) => Cloth;
 /** Which part of the uniform a place on the spread-out soldier belongs to. He faces -z. */
-function clothAt([x, y, z]: vec3, [, up, back]: vec3): Cloth {
+const rifleman: ClothAt = ([x, y, z], [, up, back]) => {
   const out = Math.abs(x);
   if (out > 0.865) return GLOVE;
   if (out > 0.595) return back > -0.15 || up > 0.6 ? PLATE : JACKET;
@@ -59,7 +67,30 @@ function clothAt([x, y, z]: vec3, [, up, back]: vec3): Cloth {
   if (y > 0.462) return z < -0.015 ? PLATE : TROUSERS;
   if (y > 0.13 && z < 0.065) return PLATE;
   return y > 0.25 ? TROUSERS : BOOT;
-}
+};
+/** He has the same uniform, but no plates on his forearms, and stands further ahead. */
+const mortar: ClothAt = ([x, y, z], normal) =>
+  Math.abs(x) > 0.49 && Math.abs(x) < 0.865 ? JACKET : rifleman([x, y, z + 0.12], normal);
+/** A mask with a window, a vest, and gloves up to the elbows. */
+const engineer: ClothAt = ([x, y, z], normal) => {
+  const out = Math.abs(x);
+  if (out > 0.65) return LEATHER;
+  if (out > 0.23 && y > 1.45) return out < 0.47 && y > 1.63 ? PLATE : JACKET;
+  if (y > 1.735) {
+    const window = z < -0.25 && out < 0.097 && y > 1.803 && y < 1.89;
+    return window ? VISOR : PLATE;
+  }
+  if (y > 1.69 && out < 0.15) return JACKET;
+  if (y > 1.385) return PLATE;
+  if (y > 1.255) return JACKET;
+  if (y > 1.2) return LEATHER;
+  return y > 1.02 ? JACKET : rifleman([x, Math.min(y, 1.04), z + 0.14], normal);
+};
+const BUILDS = {
+  rifleman: { clothAt: rifleman, pack: undefined },
+  mortar: { clothAt: mortar, pack: METAL },
+  engineer: { clothAt: engineer, pack: CANVAS },
+};
 
 /** Places within one pixel. */
 const CLOSE: readonly Spot2[] = [0.17, 0.5, 0.83].flatMap((x) =>
@@ -84,8 +115,11 @@ function blotch([x, y, z]: vec3, metres: number): number {
   );
 }
 
-const [source, target] = process.argv.slice(2);
-if (!source || !target) throw new Error("usage: uniform.ts <in.glb> <out.glb>");
+const [source, target, build = "rifleman"] = process.argv.slice(2);
+const built = BUILDS[build as keyof typeof BUILDS];
+if (!source || !target || !built) {
+  throw new Error("usage: uniform.ts <in.glb> <out.glb> [rifleman | mortar | engineer]");
+}
 const document = await io.read(source);
 const [primitive] = document.getRoot().listMeshes()[0]?.listPrimitives() ?? [];
 const texture = primitive?.getMaterial()?.getBaseColorTexture();
@@ -101,6 +135,21 @@ const raw = { resolveWithObject: true } as const;
 const { data, info } = await sharp(picture).removeAlpha().raw().toBuffer(raw);
 // What is lighter or darker than its surroundings are the seams and folds.
 const soft = await sharp(picture).removeAlpha().blur(7).raw().toBuffer();
+// Of somebody with a pack, the body is the largest piece. The box of the pack gets
+// one colour. What is in it stays as it is, as do lamps beside the head.
+const corners = Array.from({ length: faces.getCount() }, (_, i) => faces.getScalar(i));
+const places = new THREE.BufferAttribute(Float32Array.from(points.getArray() ?? []), 3);
+const pieces = piecesOf(places, corners);
+const sizes = new Map<number, number>();
+const bottoms = new Map<number, number>();
+pieces.forEach((piece, i) => {
+  if (places.getZ(i) < CARRIED_Z) return;
+  sizes.set(piece, (sizes.get(piece) ?? 0) + 1);
+  bottoms.set(piece, Math.min(bottoms.get(piece) ?? 9, places.getY(i)));
+});
+const person = [...sizes].sort(([, a], [, b]) => b - a)[0]?.[0];
+const onTheBack = [...bottoms].filter(([piece]) => piece !== person);
+const box = onTheBack.sort(([, a], [, b]) => a - b)[0]?.[0];
 const size: Spot2 = [info.width, info.height];
 const nearest = new Float32Array(info.width * info.height).fill(Number.POSITIVE_INFINITY);
 const out = Buffer.from(data);
@@ -109,12 +158,16 @@ for (let t = 0; t < faces.getCount(); t += 3) {
   const own = [0, 1, 2].map((k) => faces.getScalar(t + k));
   const at = own.map((i) => points.getElement(i, [0, 0, 0]) as vec3);
   if ((at[0]?.[2] ?? 0) < CARRIED_Z) continue;
+  const piece = pieces[own[0] ?? 0];
+  const { clothAt, pack } = built;
+  if (pack && piece !== person && piece !== box) continue;
+  const cloth: ClothAt = pack && piece === box ? () => pack : clothAt;
   const facing = own.map((i) => normals.getElement(i, [0, 0, 0]) as vec3);
-  const corners = own.map((i): Spot2 => {
+  const ends = own.map((i): Spot2 => {
     const [u = 0, v = 0] = spots.getElement(i, [0, 0]);
     return [u * size[0], v * size[1]];
   });
-  eachPixel(corners, size, MARGIN, (x, y, near) => {
+  eachPixel(ends, size, MARGIN, (x, y, near) => {
     const { weights, off } = near(x + 0.5, y + 0.5);
     const pixel = y * info.width + x;
     if (off > MARGIN || off >= (nearest[pixel] ?? 0)) return;
@@ -123,7 +176,7 @@ for (let t = 0; t < faces.getCount(); t += 3) {
     // Where two parts meet, a pixel has some of both.
     const parts = CLOSE.map(([right, down]) => {
       const { weights } = near(x + right, y + down);
-      return clothAt(mixed(at, weights), mixed(facing, weights));
+      return cloth(mixed(at, weights), mixed(facing, weights));
     });
     const mean = (of: (part: Cloth) => number) =>
       parts.reduce((sum, part) => sum + of(part), 0) / parts.length;
@@ -145,22 +198,28 @@ for (let t = 0; t < faces.getCount(); t += 3) {
   });
 }
 
-// The pieces of kit get a square each in the free corner. Every face shows one whole
-// square, so its seams and worn edges go around each box.
-const [left, top, side] = [(info.width * 2) / 3, info.height / 2, info.height / 4];
-STUFFS.forEach((stuff, n) => {
-  const colour = KIT[stuff];
-  for (let y = 0; y < side; y++) {
-    for (let x = 0; x < side; x++) {
-      const edge = Math.min(x, y, side - 1 - x, side - 1 - y) / side;
-      const seam = edge < 0.04 ? 1.16 : edge < 0.09 ? 0.74 : 1;
-      const light = seam * (1.06 - (0.2 * y) / side);
-      const rough = 1 + 0.06 * grain(x, y, n) + 0.08 * blotch([x / side, y / side, n], 0.3);
-      const i = ((top + Math.floor(n / 2) * side + y) * info.width + left + (n % 2) * side + x) * 3;
-      for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, (colour[c] ?? 0) * light * rough);
-    }
-  }
+// The pieces of kit get a field each in the lower right corner, if nothing else is
+// there. Every face shows one whole field, so its seams and worn edges go around each box.
+const [left, top] = [(info.width * 2) / 3, info.height / 2];
+const isFree = corners.every((i) => {
+  const [u = 0, v = 0] = spots.getElement(i, [0, 0]);
+  // What is beside it may touch its edge.
+  return u * info.width < left + 2 * MARGIN || v * info.height < top + 2 * MARGIN;
 });
+for (let y = top; isFree && y < info.height; y++) {
+  for (let x = left; x < info.width; x++) {
+    const [across, down] = [(ACROSS * (x - left)) / left, (DOWN * (y - top)) / top];
+    const n = Math.floor(2 * across) + ACROSS * Math.floor(down);
+    const colour = KIT[STUFFS[n] ?? "canvas"];
+    const [right, low] = [(2 * across) % 1, down % 1];
+    const edge = Math.min(right, low, 1 - right, 1 - low);
+    const seam = edge < 0.04 ? 1.16 : edge < 0.09 ? 0.74 : 1;
+    const light = seam * (1.06 - 0.2 * low);
+    const rough = 1 + 0.06 * grain(x, y, n) + 0.08 * blotch([right, low, n], 0.3);
+    const i = (y * info.width + x) * 3;
+    for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, (colour[c] ?? 0) * light * rough);
+  }
+}
 
 const { width, height } = info;
 texture

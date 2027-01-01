@@ -172,7 +172,7 @@ test("a minigun has barrels that turn, legs that fold, and nothing else that mov
 });
 
 test("planks and shells go along with the chest, and not with the head", async () => {
-  for (const model of ["engineer", "launcher", "mortar"]) {
+  for (const model of ["engineer", "mortar"]) {
     const geometry = await loadGeometry(model);
     giveJoints(model, geometry);
     const at = geometry.getAttribute("position");

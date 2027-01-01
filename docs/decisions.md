@@ -3874,15 +3874,17 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **The looks are stand-ins** (`web/src/render/block-units.ts`), as in the two steps before. The project owner chooses them from pictures before any models are made.
 
-### A look for the riflemen
+### A look for the soldiers of the Regulars
 
-**The project owner found the soldiers of the Regulars too plain and chose the look "Field kit" from pictures.** Their picture was nearly one grey-brown, the colour of the player was a soft stain over helmet and shoulders, and all eight of a squad were the same. The model itself had everything: plates on chest, shoulders, forearms, knees and shins, and pockets. So there is no new model.
+**The project owner found them too plain and chose the look "Field kit" from pictures.** Their pictures were nearly one grey-brown, the colour of the player was a soft stain over helmet and shoulders, and all eight of a squad were the same. The models themselves had everything: plates on chest, shoulders, knees and shins, and pockets. So there are no new models.
 
-**A tool paints the picture part by part** (`web/tools/uniform.ts`): light olive plates, dark cloth, a leather belt, black gloves, a dark visor, and dust near the ground. It decides by the place on the body and the way the surface faces. What was in the picture still shows as seams and folds. It has to start from the picture as Tripo made it, which is in the history of the repository before this change, or the folds are painted twice.
+**A tool paints the pictures part by part** (`web/tools/uniform.ts`): light olive plates, dark cloth, a leather belt, dark gloves, a dark visor, and dust near the ground. It decides by the place on the body and the way the surface faces, and knows three builds: the rifleman, who is the machine gunner and the missile carrier as well, the carrier of the mortar, and the engineer. What was in the picture still shows as seams and folds. It has to start from the pictures as Tripo made them, which are in the history of the repository before this change, or the folds are painted twice.
 
 **The colour of the player has straight edges now:** a broad stripe over the helmet and both shoulders. In the picture that was chosen only one shoulder had it. From the height of the game camera that looked like too little, as both sides of a match can be Regulars.
 
-**Nobody in a squad wears the same as the seven others** (`web/src/render/soldier/kit.ts`). There are packs, rolled mats, a radio with its aerial, a larger pack, a bag on a strap, goggles and pouches, in eight sets that go by the number of the soldier. All pieces are part of the one model, and the shader leaves out what somebody does not wear, so a squad is still one draw call and the shadows and the fallen are right by themselves. *Not taken:* a model for each set, which would be eight draw calls.
+**Nobody in a squad wears the same as the seven others** (`web/src/render/soldier/kit.ts`). There are packs, rolled mats, a radio with its aerial, a larger pack, a bag on a strap, goggles and pouches, in eight sets that go by the number of the soldier. All pieces are part of the one model, and the shader leaves out what somebody does not wear, so a squad is still one draw call and the shadows and the fallen are right by themselves. *Not taken:* a model for each set, which would be eight draw calls. Engineers differ by their planks. How deep a pack is decides how somebody sits with the back to a wall, so that it does not go into it.
+
+**The missile carrier has the body of the rifleman** (`web/tools/change-body.ts`). It was that of an engineer with planks and a spade, from the time when engineers had launchers. The two others of the team carry rockets with red tips on their backs, as in the picture that was chosen. The launcher itself is still the old one. The red is dark, because bright red is the colour of the other side.
 
 ## Things to remember
 

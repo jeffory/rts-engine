@@ -102,7 +102,7 @@ describe("a tool", () => {
   const front = [0, 1, -3.3] as const;
 
   test("is either in the hands or on the back, and the weapon where it is not", async () => {
-    for (const model of ["engineer", "launcher"]) {
+    for (const model of ["engineer", "rigger"]) {
       const body = await Mannequin.of(model);
       const { rig } = body;
       const ahead = (bone: number, p: Pose) =>

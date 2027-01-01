@@ -352,16 +352,15 @@ const MEASURED: Record<string, Measured> = {
     },
   },
   launcher: {
-    ...ENGINEER,
+    ...RIFLEMAN,
     // On top of the shoulder, beside the head.
-    shoulder: [0.31, 1.72, -0.12],
+    shoulder: [0.31, 1.72, 0.02],
     muzzle: [0, 1.14, -2.15],
     aiming: { bend: 0.14, twist: 0.12, raise: 0.05, across: 0.05 },
     weapon: {
       end: [0, 1.02, -1.12],
       left: { wrist: [-0.06, 0.96, -1.53], fingers: [0.45, 0.1, -0.9], palm: [0, 1, 0] },
       right: { wrist: [0.05, 0.88, -1.28], fingers: [-0.15, -0.1, -1], palm: [-1, 0, 0.15] },
-      stow: { at: [-0.36, 1.86, 0.1], pitch: Math.PI / 2, yaw: 0, roll: 0 },
     },
   },
   /** The body of the rifleman, as whoever takes the gun over looks the same. */

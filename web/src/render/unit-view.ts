@@ -44,6 +44,7 @@ import { level, situation } from "./situation.ts";
 import { SlingerFigures } from "./slinger/figures.ts";
 import { REACH_M } from "./slinger/slinger.ts";
 import { SoldierFigures } from "./soldier/figures.ts";
+import type { Kit } from "./soldier/kit.ts";
 import { spentIn } from "./spent.ts";
 import { lie, type Rest, type Ride, settle, type Tracks } from "./tracks.ts";
 import { during, type Fall, fallFrom } from "./trench-fall.ts";
@@ -69,6 +70,8 @@ interface Look extends Paint {
   footing: number;
   /** What it lies on instead, if it has any. */
   tracks?: Tracks;
+  /** What they wear of what belongs to the model. */
+  kit?: Kit;
   /** Has no use for the ledge in a trench. */
   staysDown?: boolean;
   /** Lies there like any creature, although it is drawn in one piece like a machine. */
@@ -121,21 +124,21 @@ const FALLS_STRAIGHT = new Set<Body>([
   "aircraft",
 ]);
 
-const soldier = (model: string, paintBack?: number): Look => {
-  // The helmet, and the shoulders down to the elbows of the spread arms.
-  const paint = { paintFrom: 1.62, paintWidth: 0.5, brightness: 1.6 };
-  return { model, body: "soldier", footing: 0, ...paint, ...(paintBack && { paintBack }) };
-};
-/** A broad stripe over the helmet and both shoulders are in the colour of his side. */
-const RIFLEMAN: Look = {
-  ...{ model: "rifleman", body: "soldier", footing: 0, brightness: 1.6 },
-  ...{ paintFrom: 9, paintWidth: 0 },
+/**
+ * A broad stripe over the helmet and both shoulders are in the colour of their side.
+ * What is further back than `to` is on their backs. The front of the helmet has
+ * paint from `brow` on, and the shoulders from `cap`.
+ */
+const soldier = (model: string, kit?: Kit, { to = 1, brow = 1.98, cap = 1.69 } = {}): Look => ({
+  ...{ model, body: "soldier", footing: 0, brightness: 1.6, paintFrom: 9, paintWidth: 0 },
   plates: [
-    { across: [0, 0.08], along: [-1, 1], above: 1.98, sides: true },
-    { across: [0, 0.08], along: [0, 1], above: 1.9, sides: true },
-    { across: [0.25, 0.5], along: [-1, 1], above: 1.69, sides: true },
+    { across: [0, 0.08], along: [-1, to], above: brow, sides: true },
+    { across: [0, 0.08], along: [0, to], above: 1.9, sides: true },
+    { across: [0.25, 0.5], along: [-1, to], above: cap, sides: true },
   ],
-};
+  ...(kit && { kit }),
+});
+const RIFLEMAN = soldier("rifleman", "squad");
 /** People of the guild. A few plates of what they wear are in the colour of their side. */
 const miner = (model: string, plates: readonly Plate[]): Look => {
   const paint = { paintFrom: 9, paintWidth: 0, brightness: 1.3, plates };
@@ -163,16 +166,16 @@ const flying = (model: string, paintFrom: number, paintWidth: number): Look => (
 const OUTER_RING = { above: -0.07, below: 0.13, sides: true, out: [0.667, 0.8] } as const;
 /** Those who carry one of these look the part, whatever squad they are in. */
 const CARRIERS: Record<string, Look> = {
-  machine_gun: soldier("minigunner"),
-  mortar: { ...soldier("mortar", 0.2), staysDown: true },
-  launcher: soldier("launcher", 0.2),
+  machine_gun: soldier("minigunner", "squad"),
+  mortar: { ...soldier("mortar", undefined, { to: 0.16 }), staysDown: true },
+  launcher: soldier("launcher", "launcher"),
 };
 /** Everyone else, by kind of unit. */
 const LOOKS: Record<string, Look> = {
-  engineer_squad: soldier("engineer", 0.2),
+  engineer_squad: soldier("engineer", "planks", { to: 0.23, brow: 1.9, cap: 1.64 }),
   rifle_squad: RIFLEMAN,
   machine_gun_squad: RIFLEMAN,
-  missile_team: RIFLEMAN,
+  missile_team: soldier("rifleman", "rockets"),
   mortar_squad: RIFLEMAN,
   carver_pack: {
     model: "creature",
@@ -606,14 +609,17 @@ export class UnitView {
       const parts = meshes.map((mesh) => [mesh.userData.name as string, mesh.geometry] as const);
       return { geometry: boneOf ? joined(boneOf, new Map(parts)) : geometry, map };
     };
+    // Some differ only in what they wear, and share a model.
+    const all = [...Object.values(LOOKS), ...Object.values(CARRIERS)];
+    const looks = new Map(all.map((look) => [look.model, look]));
     this.ready = Promise.all(
-      [...new Set([...Object.values(LOOKS), ...Object.values(CARRIERS)])].map(async (look) => {
+      [...looks.values()].map(async (look) => {
         const machines: Partial<Record<string, Rig>> = MACHINES;
         const rig = machines[look.model];
         const bones = rig ? (name: string) => boneNamed(rig, name) : NAMED[look.model];
         const { geometry, map } = await load(look.model, bones);
-        const all = { ...look, rig };
-        const figures = new JOINTED[look.body](look.model, geometry, map, all, MAX_PER_MODEL);
+        const paint = { ...look, rig };
+        const figures = new JOINTED[look.body](look.model, geometry, map, paint, MAX_PER_MODEL);
         seen.cover(figures.mesh.material as THREE.Material, { fades: true });
         this.#figures.set(look.model, figures);
         this.object.add(figures.mesh);
@@ -669,7 +675,10 @@ export class UnitView {
         turn: fall?.turn ?? (FALLS_STRAIGHT.has(body) ? 0 : luck - 0.5),
         age: found ? FOUND_SECONDS : 0,
         figures,
-        actor: walker?.actor && walker.figures === figures ? walker.actor : figures?.cast(entity),
+        actor:
+          walker?.actor && walker.figures === figures
+            ? walker.actor
+            : figures?.cast(entity, look.kit),
         death: undefined,
         still: undefined,
         rest: walker?.rest,
@@ -1049,7 +1058,7 @@ export class UnitView {
     const figures = this.#figures.get(look.model);
     if (figures !== walker.figures) {
       walker.figures = figures;
-      walker.actor = figures?.cast(id);
+      walker.actor = figures?.cast(id, look.kit);
     }
     return walker;
   }
