@@ -3884,7 +3884,9 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 ### Models for the new units
 
-**All twelve new units and buildings have the looks that the project owner chose from pictures.** Tripo made eleven of them from those pictures, and the rivet tower is made in code. Nothing is left of the plain boxes that stood in for them. Their portraits, and the picture of the tower among the buildings, are cut out of the same pictures.
+**All twelve new units and buildings have the looks that the project owner chose from pictures.** Tripo made eleven of them from those pictures, and the rivet tower is made in code. Nothing is left of the plain boxes that stood in for them. Their portraits, and the picture of the tower among the buildings, are cut out of the same pictures, except for that of the missile team. It was drawn with black outlines, and looked like a comic beside the others.
+
+**All soldiers of the Regulars have portraits in the new uniform,** as realistic as the other portraits. Their helmets are about equally high, so that a row of them looks like one army. The machine gunner is cut off below the belt for that, because the whole picture would have made that helmet a quarter smaller.
 
 **The flak car, the rod gun, the scrap thrower and the excavator are machines in parts.** All four are in `MACHINES` with a mesh for each thing that moves. Some things are made from exact shapes, because a generated model with fewer triangles has them bent or torn: wheels, tracks, barrels, the coils of the rod gun, and the railings and the mast of the excavator.
 
