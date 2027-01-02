@@ -351,8 +351,8 @@ describe("the earth around it", () => {
     const model = modelOf(name);
     const slope = (x: number, z: number) => 4 + 0.05 * x - 0.04 * z + 0.12 * Math.sin(x + z);
     const lies = model.lieOn(slope);
-    const geometry = model.skirt();
-    model.drape(geometry, 1, lies, slope);
+    const geometry = model.earth.skirt();
+    model.earth.drape(geometry, 1, lies, slope);
     const at = geometry.getAttribute("position");
     const place = new THREE.Vector3();
     let [out, inside] = [0, 0];

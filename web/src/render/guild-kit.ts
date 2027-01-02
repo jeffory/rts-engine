@@ -1,8 +1,9 @@
-/** What all buildings of the mining guild are put together with. */
+/** What all buildings in parts are put together with, but for those that only the swarm has. */
 
 import * as THREE from "three";
 import type { Turn } from "./building-life.ts";
 import type { Ends } from "./building-mesh.ts";
+import type { Swelling } from "./earth-skirt.ts";
 import {
   block,
   CONCRETE,
@@ -11,11 +12,12 @@ import {
   IRON,
   LAMP,
   OCHRE,
+  type Patch,
   type Point,
   rod,
 } from "./guild-shapes.ts";
 import { type Axis, type Corner, cornersOf, cutAt } from "./mesh-cut.ts";
-import type { Shapes } from "./moving-model.ts";
+import type { Landing, Shapes } from "./moving-model.ts";
 
 /** An axis that is as long as the angle in degrees. */
 export type Turned = Point;
@@ -39,6 +41,8 @@ export interface Fall extends Omit<Turn, "starts" | "falls"> {
   /** The more, the slower it begins to tip over, and to drop. */
   slow?: number;
   late?: number;
+  /** It also goes when that part does, which comes before it. */
+  along?: string;
 }
 
 /** A way that something goes again and again, in the order of the stops. */
@@ -54,9 +58,9 @@ export interface Ride {
 export interface Run {
   /**
    * Seconds of work, seconds in which it was not broken, how far the cage is
-   * down, or where its gun points, in degrees.
+   * down, where its gun points, in degrees, or all seconds for what lives.
    */
-  by: "worked" | "turned" | "lift" | "facing";
+  by: "worked" | "turned" | "lift" | "facing" | "seconds";
   /** Around a point, for each of those. */
   spins?: Turned;
   about?: Point;
@@ -65,12 +69,19 @@ export interface Run {
   /** There and back. */
   goes?: Point;
   pace?: number;
+  /** So far to both sides about a point, until it falls. Not all of them at the same time. */
+  sways?: Turned;
+  beat?: number;
+  /** About a point, so many times as large once the cage is down. */
+  stretches?: Point;
 }
 
-/** Paint in the colour of its owner, and where that ends. */
+/** Paint in the colour of its owner, and where that ends: at the edges of a plate, or bit by bit. */
 export interface Painted {
   corners: Corner[];
-  ends: Ends;
+  ends?: Ends;
+  /** How much of it there is at some height. */
+  fades?: (y: number) => number;
 }
 
 export interface Member {
@@ -78,6 +89,8 @@ export interface Member {
   /** What carries it. */
   on?: string;
   starts: number;
+  /** It grows while so much of the building is built, and is not brought at once. */
+  lasts?: number;
   /** Its surface, and what of it has the colour of its owner. */
   plain?: Corner[];
   painted?: Painted[];
@@ -87,6 +100,19 @@ export interface Member {
   arrives: Arrival;
   falls?: Fall;
   runs?: Run;
+}
+
+/** A building, in the order in which its parts are brought. */
+export interface Design {
+  /** Metres from left to right, and from front to back. */
+  footprint: readonly [number, number];
+  members: (shapes: Shapes) => Member[];
+  /** When and where what is large lies down. */
+  lands: readonly Landing[];
+  /** So that the ochre of all of them is the same. */
+  cool?: number;
+  /** It grows out of the ground instead of standing on a slab. */
+  swells?: Swelling;
 }
 
 /** Turned so many degrees to the outside on one of four sides: right, back, left and front. */
@@ -136,28 +162,39 @@ export const plate = (size: Point, at: Point, surface = OCHRE): Painted => ({
 
 export const SLAB_TOP = 0.3;
 const SLAB_DEEP = 1.9;
-export function slab(wide: number, deep: number): Member {
+export function slab(
+  wide: number,
+  deep: number,
+  { sides = CONCRETE, top = FLOOR }: { sides?: Patch; top?: Patch } = {},
+): Member {
   const across: [number, number] = [Math.round(wide / 3), Math.round(deep / 3)];
   return {
     ...{ name: "slab", starts: 0.006 },
     plain: [
-      ...block([wide, SLAB_TOP + SLAB_DEEP, deep], [0, -SLAB_DEEP, 0], CONCRETE, {
+      ...block([wide, SLAB_TOP + SLAB_DEEP, deep], [0, -SLAB_DEEP, 0], sides, {
         ...{ narrows: 0.12, open: true },
       }),
-      ...floor([wide - 0.24, deep - 0.24], SLAB_TOP, across, FLOOR),
+      ...floor([wide - 0.24, deep - 0.24], SLAB_TOP, across, top),
     ],
     arrives: { about: [0, 0, 0], from: [0, -0.6, 0], grows: [0.5, 1, 0.5] },
   };
 }
 
 /** A lamp on a pole. They come last. */
-export const lamp = (name: string, x: number, z: number, high: number, starts: number): Member => ({
+export const lamp = (
+  name: string,
+  x: number,
+  z: number,
+  high: number,
+  starts: number,
+  { metal = IRON, glass = LAMP }: { metal?: Patch; glass?: Patch } = {},
+): Member => ({
   ...{ name, starts },
   plain: [
-    ...rod([x, SLAB_TOP, z], [x, SLAB_TOP + high, z], [0.12, 0.12], IRON, { sides: 3 }),
+    ...rod([x, SLAB_TOP, z], [x, SLAB_TOP + high, z], [0.12, 0.12], metal, { sides: 3 }),
     ...[-0.24, 0.24].flatMap((side) => [
-      ...block([0.36, 0.3, 0.26], [x + side, SLAB_TOP + high, z], IRON),
-      ...block([0.28, 0.2, 0.06], [x + side, SLAB_TOP + high + 0.05, z - 0.15], LAMP, {
+      ...block([0.36, 0.3, 0.26], [x + side, SLAB_TOP + high, z], metal),
+      ...block([0.28, 0.2, 0.06], [x + side, SLAB_TOP + high + 0.05, z - 0.15], glass, {
         shade: 1.6,
       }),
     ]),

@@ -1,7 +1,7 @@
 /**
- * Simple shapes for the buildings of the mining guild that would be too thin or
- * too plain for a generated model: beams, ropes, wheels and foundations. They
- * take their surface from even places in the picture that all of it shares.
+ * Simple shapes for buildings in parts that would be too thin or too plain for a
+ * generated model: beams, ropes, wheels and foundations. They take their surface
+ * from even places in the picture that all of the building shares.
  */
 
 import * as THREE from "three";
@@ -10,17 +10,26 @@ import type { Corner } from "./mesh-cut.ts";
 
 export type Point = readonly [x: number, y: number, z: number];
 
-/** A part of the picture, in pixels. */
-interface Patch {
+/** A part of a picture, in pixels, and how large all of that is. */
+export interface Patch {
   left: number;
   top: number;
   width: number;
   height: number;
+  of: Picture;
 }
-const PICTURE = { width: 2048, height: 3584 };
-const patch = (left: number, top: number, right: number, bottom: number): Patch => {
-  return { left, top, width: right - left, height: bottom - top };
-};
+interface Picture {
+  width: number;
+  height: number;
+}
+/** Names a part of some picture by its edges. */
+export const patchesOf =
+  (of: Picture) =>
+  (left: number, top: number, right: number, bottom: number): Patch => {
+    return { left, top, width: right - left, height: bottom - top, of };
+  };
+/** That of the mining guild. */
+const patch = patchesOf({ width: 2048, height: 3584 });
 export const STEEL = patch(520, 560, 572, 700);
 /** That of the tower, which is darker. */
 export const IRON = patch(230, 2326, 290, 2398);
@@ -49,8 +58,8 @@ export function quad(four: readonly Point[], from: Patch, shade = 1): Corner[] {
   const corners = at.map((at, i): Corner => {
     const [u, v] = [i === 1 || i === 2 ? (wide ?? 0) : 0, i > 1 ? (high ?? 0) : 0];
     const uv = new THREE.Vector2(
-      (from.left + u * from.width) / PICTURE.width,
-      (from.top + v * from.height) / PICTURE.height,
+      (from.left + u * from.width) / from.of.width,
+      (from.top + v * from.height) / from.of.height,
     );
     return { at, normal, uv, shade };
   });
@@ -80,8 +89,8 @@ export function panel(
     const u = THREE.MathUtils.clamp(0.5 + off.dot(across) / wide, 0, 1);
     const v = THREE.MathUtils.clamp(1 - (above + off.dot(up)) / high, 0, 1);
     const uv = new THREE.Vector2(
-      (from.left + u * from.width) / PICTURE.width,
-      (from.top + v * from.height) / PICTURE.height,
+      (from.left + u * from.width) / from.of.width,
+      (from.top + v * from.height) / from.of.height,
     );
     return { at, normal, uv, shade };
   });
@@ -261,8 +270,8 @@ export function rock([x, y, z]: Point, radius: number, like: number): Corner[] {
     for (const [i, point] of three.entries()) {
       const angle = (2 * Math.PI * i) / 3 + 6 * hash(t, like + 50);
       const uv = new THREE.Vector2(
-        (ORE.left + Math.max(0, u + 0.045 * Math.cos(angle)) * ORE.height) / PICTURE.width,
-        (ORE.top + Math.max(0, v + 0.045 * Math.sin(angle)) * ORE.height) / PICTURE.height,
+        (ORE.left + Math.max(0, u + 0.045 * Math.cos(angle)) * ORE.height) / ORE.of.width,
+        (ORE.top + Math.max(0, v + 0.045 * Math.sin(angle)) * ORE.height) / ORE.of.height,
       );
       corners.push({ at: point.clone().add(new THREE.Vector3(x, y, z)), normal, uv, shade: 1.1 });
     }

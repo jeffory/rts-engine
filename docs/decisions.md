@@ -3910,6 +3910,22 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 
 **The rivet tower is one of the guild's buildings in parts** (`web/src/render/rivet-tower-parts.ts`), put together by the crew and falling apart like the others. Its house turns to what it shoots at. The simulation has no direction for a building's gun, so the page takes it from the shots (`react` in `structure-view.ts`), and the first rivets leave while the house still turns. *Not taken:* a model from Tripo. It would have come in one piece, and beams as thin as these get torn.
 
+### The roost, the hoist and the landing pad
+
+**The looks are the owner's, chosen from nine pictures.** The roost is a tree of bone with flyers that hang from its arms. The hoist is a headframe over a shaft, with a cage full of fuel drums and a deck for the lifters. The landing pad lies behind walls against splinters, with a control box, a fuel tank and rockets beside it. Nothing is left of the boxes that stood in for them, and their pictures in the row of buildings are cut out of the same pictures.
+
+**Each is one model from Tripo that was cut into its parts.** So they are put together, fall apart and move like the other buildings in parts. The ropes, the slabs, the lamps and the railings of the hoist are made in code, as they are thin or plain. The roost has 5,796 triangles, the hoist 5,452 and the landing pad 5,401. Each has a file of its own with its own picture, and not a place in `guild.glb` or `brood.glb`, so nothing that was there had to be measured again. The three files have 2.1 MB together.
+
+**The landing pad is the first building of the Regulars that is not a placeholder.** Its walls are lower than in the picture, because the simulation counts it as 2.4 metres high, and shots go over it.
+
+**The roost pushes up out of its mound like the hive, and opens like a hand.** Then the claws fold out, and the flyers come last. When it is hit, one claw after the other breaks off, and whoever hung there flies away. The trunk stands until the end, as the tower of the headquarters does.
+
+**The cage of the hoist goes down when a lifter is trained, and comes up with it.** That is the same sign as in the shift house.
+
+**The player's colour is on the claws, in the ring on the deck, and on plates round the pad.** Soldiers look after their paint, so less of it has come off there than on the roofs of the guild.
+
+**One piece of code builds all buildings in parts that do not belong to the hive's family** (`assembled-model.ts`). It was called after the guild before. What each consists of is in `hoist-parts.ts`, `landing-pad-parts.ts` and `roost-parts.ts`, and `assembled-kinds.ts` lists them. The earth that the hive throws up around itself is in a file of its own now (`earth-skirt.ts`), as the roost has it too.
+
 ## Things to remember
 
 - Snapshot buffers go back to the worker once a newer one is shown. Read what you need from a snapshot before waiting for anything.
@@ -3924,6 +3940,7 @@ Two groups with one pack beat two rifle squads in a trench in 98%, and one pack 
 - Vite refuses to start twice with the same cache. The browser tests have their own (`web/e2e/vite.config.ts`), so they run next to `npm run dev`. Editing files does not reload their pages. Frame times still suffer if a battle is on the screen meanwhile.
 - The original generated models are not in the repository, only the prepared ones.
 - The parts of the guild's buildings are placed by numbers in `web/src/render/guild-parts.ts`, `crusher-parts.ts` and `rivet-tower-parts.ts`, and the parts made in code take their surface from places in the picture (`guild-shapes.ts`). Both belong to the present `guild.glb`. Another order of its parts puts other colours in those places, so new ones go to the end. The same is true for `larder-shapes.ts` and `brood.glb`.
+- The numbers in `hoist-parts.ts`, `landing-pad-parts.ts` and `roost-parts.ts` belong to the present files of the same names. Names of parts in such a file must have no spaces, because the loader turns them into underscores.
 - A new kind of structure is empty inside until it has an entry in `THINGS` (`web/src/render/things.ts`). Another floor plan has other free corners. The test there says what is in the way.
 - A new soldier model needs its joints in `MEASURED` (`web/src/render/soldier/rig.ts`) and an entry in `MANNERS` (`moves.ts`). Make it with spread arms and without a weapon, and give that to `prepare-model.sh` as an `--item`. There can be two, and the second is a tool. The people of the guild were made by `prepare-machine.sh` instead, with everything in one part that is called `body`. The tests there run over all models, and notice feet that slide or belong to the wrong leg, guns that point elsewhere, and parts that sink into the ground.
 - The joints of the creature (`web/src/render/creature/rig.ts`) belong to the present model. Another one needs them measured again. The dark inside of the hood belongs to the body and not to the blades beside it, or it tears when they are raised. The tests cannot tell whether a pose looks alive or dead, so look at pictures from the height of the game camera.

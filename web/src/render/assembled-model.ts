@@ -1,31 +1,23 @@
 /**
- * The buildings of the mining guild. They are bolted together from plates and
- * frames: `guild-parts.ts` says what they consist of, and here it is put
- * together and moved.
+ * Buildings that are put together from parts which were made for each of them,
+ * in contrast to those of the swarm that are made from a few bones and pods.
+ * `assembled-kinds.ts` lists them, and here they are put together and moved.
  */
 
 import * as THREE from "three";
+import { type AssembledKind, DESIGNS } from "./assembled-kinds.ts";
 import type { Plan, Stage } from "./building-life.ts";
 import { about, Joined, write } from "./building-mesh.ts";
 import type { Work } from "./building-work.ts";
+import { EarthSkirt, lieAlong, type Swelling } from "./earth-skirt.ts";
 import type { Fall, Member, Ride, Run } from "./guild-kit.ts";
-import { BUILDINGS, type GuildKind } from "./guild-parts.ts";
 import type { Point } from "./guild-shapes.ts";
 import { NUMBERS_PER_BONE, step } from "./joints.ts";
 import { shapeOf } from "./mesh-cut.ts";
 import type { Ground, Landing, Lie, MovingModel, Shapes, Spot } from "./moving-model.ts";
 
-export type { GuildKind } from "./guild-parts.ts";
-
-/** Metres from left to right, and from front to back. */
-export const FOOTPRINTS: Readonly<Record<GuildKind, readonly [number, number]>> = {
-  headquarters: [15, 13],
-  shift_house: [11, 9],
-  conversion_yard: [18, 15],
-  crusher: [12, 10],
-  rivet_tower: [5, 5],
-};
-export const isGuild = (name: string): name is GuildKind => name in FOOTPRINTS;
+export type { AssembledKind } from "./assembled-kinds.ts";
+export const isAssembled = (name: string): name is AssembledKind => name in DESIGNS;
 
 /** How long it takes to bring a part and bolt it on. */
 const SPROUT_SECONDS = 2.4;
@@ -33,65 +25,63 @@ const RUIN_SECONDS = 4.2;
 /** The highest ground may come so near to the top of the slab. */
 const SLAB_TOP_M = 0.3;
 const CLEAR_M = 0.06;
-/** When and where the tower and the crane lie down. */
-const LANDS: Readonly<Record<GuildKind, readonly Landing[]>> = {
-  headquarters: [
-    { ruined: 0.8, x: -3.5, z: 0.4, wide: 7 },
-    { ruined: 0.82, x: -8.5, z: 0.5, wide: 9 },
-  ],
-  shift_house: [{ ruined: 0.55, x: 0, z: -3, wide: 5 }],
-  conversion_yard: [{ ruined: 0.66, x: 0, z: 6.5, wide: 11 }],
-  crusher: [
-    { ruined: 0.34, x: 1.6, z: 0, wide: 5 },
-    { ruined: 0.48, x: -2.4, z: 0, wide: 9 },
-  ],
-  rivet_tower: [{ ruined: 0.6, x: 0, z: -0.5, wide: 5 }],
-};
 const ORIGIN: Spot = { x: 0, z: 0, heading: 0 };
 
 interface Part extends Member {
   bone: number;
   /** The bone of what stays when the rest breaks off. */
   stays: number | undefined;
-  /** The part that carries it. */
+  /** The part that carries it, and the place in the list of the one that it falls with. */
   carrier: Part | undefined;
+  along: number | undefined;
   now: THREE.Matrix4;
 }
 
-export class GuildModel implements MovingModel {
+/** What of the work in a building moves its parts. */
+type Running = Pick<Work, "seconds" | "worked" | "turned" | "lift" | "facing">;
+
+export class AssembledModel implements MovingModel {
   readonly geometry: THREE.BufferGeometry;
   readonly bones: number;
   readonly places: number;
   readonly rim: number;
   readonly plan: Plan;
   readonly lands: readonly Landing[];
+  readonly earth?: EarthSkirt;
   /** For tests as well. */
   readonly parts: readonly Part[];
   readonly #half: readonly [number, number];
+  readonly #swells: Swelling | undefined;
 
-  constructor(kind: GuildKind, shapes: Shapes) {
-    const [wide, deep] = FOOTPRINTS[kind];
-    this.lands = LANDS[kind];
+  constructor(kind: AssembledKind, shapes: Shapes) {
+    const { footprint, members, lands, cool = 0, swells } = DESIGNS[kind];
+    const [wide, deep] = footprint;
+    this.lands = lands;
     this.#half = [wide / 2, deep / 2];
-    this.rim = Math.hypot(wide, deep) / 2;
+    this.#swells = swells;
+    if (swells) this.earth = new EarthSkirt(swells);
+    this.rim = swells?.rim ?? Math.hypot(wide, deep) / 2;
     const mesh = new Joined();
     const place = new THREE.Matrix4();
     const known = new Map<string, Part>();
     let bones = 0;
-    for (const member of BUILDINGS[kind](shapes)) {
-      const { name, on, plain = [], painted = [], stump } = member;
+    for (const member of members(shapes)) {
+      const { name, on, plain = [], painted = [], stump, falls } = member;
       const carrier = on === undefined ? undefined : known.get(on);
       if (on !== undefined && !carrier) throw new Error(`${name} comes before ${on}`);
       const bone = bones++;
       // Dust and grime come up from the ground.
-      const look = { paint: () => 0, light: (_: number, y: number) => dusty(y), cool: COOL[kind] };
+      const light = (_: number, y: number) => (swells ? 1 : dusty(y));
+      const look = { paint: () => 0, light, cool };
       if (plain.length > 0) mesh.add(shapeOf(plain), place, bone, look);
-      for (const { corners, ends } of painted) {
-        mesh.add(shapeOf(corners), place, bone, { ...look, paint: () => 1, ends });
+      for (const { corners, ends, fades = () => 1 } of painted) {
+        mesh.add(shapeOf(corners), place, bone, { ...look, paint: fades, ...(ends && { ends }) });
       }
       const stays = stump && stump.length > 0 ? bones++ : undefined;
       if (stump && stays !== undefined) mesh.add(shapeOf(stump), place, stays, look);
-      known.set(name, { ...member, bone, stays, carrier, now: new THREE.Matrix4() });
+      const along = falls?.along === undefined ? undefined : [...known.keys()].indexOf(falls.along);
+      if (along === -1) throw new Error(`${name} comes before ${falls?.along}`);
+      known.set(name, { ...member, bone, stays, carrier, along, now: new THREE.Matrix4() });
     }
     this.parts = [...known.values()];
     this.bones = bones;
@@ -108,28 +98,25 @@ export class GuildModel implements MovingModel {
     this.plan = { parts, sprout_s: SPROUT_SECONDS, apart_s: 0.07, ruin_s: RUIN_SECONDS };
   }
 
-  pose(
-    out: Float32Array,
-    { ruined, sprout, down }: Stage,
-    work: Pick<Work, "seconds" | "worked" | "turned" | "lift" | "facing">,
-    at = 0,
-  ): void {
+  pose(out: Float32Array, { grown, ruined, sprout, down }: Stage, work: Running, at = 0): void {
     const light = (bone: number, much: number) => {
       out[at + this.bones * NUMBERS_PER_BONE + bone] = much;
     };
     this.parts.forEach((part, i) => {
-      const { bone, stays, carrier, now, arrives, falls } = part;
-      const much = sprout[i] ?? 1;
-      const fallen = down[i] ?? 0;
+      const { bone, stays, carrier, along, now, arrives, falls, starts, lasts } = part;
+      const grows = lasts ? Math.min(1, Math.max(0, (grown - starts) / lasts)) : 1;
+      const held = along === undefined ? 1 : (sprout[along] ?? 1);
+      const much = Math.min(grows, held, sprout[i] ?? 1);
+      const fallen = Math.max(down[i] ?? 0, along === undefined ? 0 : (down[along] ?? 0));
       // It is lifted into its place, and comes to rest there without a jolt.
       const t = step(0, 1, much);
       const size = Math.min(1, much / 0.15);
       turnBy(arrives.turn, 1 - t);
-      const grows = arrives.grows ?? ONE;
+      const first = arrives.grows ?? ONE;
       scale.set(
-        size * (grows[0] + (1 - grows[0]) * t),
-        size * (grows[1] + (1 - grows[1]) * t),
-        size * (grows[2] + (1 - grows[2]) * t),
+        size * (first[0] + (1 - first[0]) * t),
+        size * (first[1] + (1 - first[1]) * t),
+        size * (first[2] + (1 - first[2]) * t),
       );
       about(now, point(pivot, arrives.about), turn, scale, scaled(move, arrives.from, 1 - t));
       if (stays !== undefined) {
@@ -141,7 +128,9 @@ export class GuildModel implements MovingModel {
         write(out, at + stays * NUMBERS_PER_BONE, after);
         light(stays, 1 - 0.5 * ruined);
       }
-      if (part.runs) now.multiply(running(after, part.runs, work));
+      if (part.runs) {
+        now.multiply(running(after, part.runs, work, (1 - fallen) * (1 - ruined)));
+      }
       if (falls && fallen > 0) now.premultiply(falling(after, falls, fallen));
       if (carrier) now.premultiply(carrier.now);
       write(out, at + bone * NUMBERS_PER_BONE, now);
@@ -149,8 +138,9 @@ export class GuildModel implements MovingModel {
     });
   }
 
-  /** Its slab is level, and covers the highest of the ground. */
+  /** Its slab is level, and covers the highest of the ground. What has grown there leans with it. */
   lieOn(ground: Ground, spot = ORIGIN): Lie {
+    if (this.#swells) return lieAlong(this.rim, ground, spot);
     const [sin, cos] = [Math.sin(spot.heading), Math.cos(spot.heading)];
     const [w, d] = this.#half;
     let [sum, count, most] = [0, 0, Number.NEGATIVE_INFINITY];
@@ -165,14 +155,6 @@ export class GuildModel implements MovingModel {
   }
 }
 
-/** So that the ochre of all of them is the same. */
-const COOL: Readonly<Record<GuildKind, number>> = {
-  headquarters: 0.2,
-  shift_house: 0.6,
-  conversion_yard: 0.35,
-  crusher: 0.2,
-  rivet_tower: 0.2,
-};
 const dusty = (y: number): number => 0.76 + 0.12 * step(0.3, 2.6, y);
 
 const ONE: Point = [1, 1, 1];
@@ -214,10 +196,12 @@ function falling(out: THREE.Matrix4, falls: Fall, fallen: number): THREE.Matrix4
 function running(
   out: THREE.Matrix4,
   runs: Run,
-  { worked, turned, lift, facing }: Pick<Work, "worked" | "turned" | "lift" | "facing">,
+  { seconds, worked, turned, lift, facing }: Running,
+  awake: number,
 ): THREE.Matrix4 {
   const { by } = runs;
-  const clock = { worked, turned, lift: lift - 1, facing: (facing * 180) / Math.PI }[by];
+  const degrees = (facing * 180) / Math.PI;
+  const clock = { seconds, worked, turned, lift: lift - 1, facing: degrees }[by];
   scale.set(1, 1, 1);
   move.set(0, 0, 0);
   turn.identity();
@@ -227,6 +211,14 @@ function running(
   }
   if (runs.spins) {
     turnBy(runs.spins, clock);
+    return about(out, point(pivot, runs.about ?? [0, 0, 0]), turn, scale, move);
+  }
+  if (runs.sways) {
+    turnBy(runs.sways, awake * Math.sin(clock * (runs.pace ?? 1) + (runs.beat ?? 0)));
+    return about(out, point(pivot, runs.about ?? [0, 0, 0]), turn, scale, move);
+  }
+  if (runs.stretches) {
+    scale.lerp(point(axis, runs.stretches), -clock);
     return about(out, point(pivot, runs.about ?? [0, 0, 0]), turn, scale, move);
   }
   const much = by === "lift" ? clock : Math.sin(clock * (runs.pace ?? 1)) * (clock > 0 ? 1 : 0);

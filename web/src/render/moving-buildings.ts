@@ -7,11 +7,11 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Structure } from "../sim/structures.ts";
 import type { TerrainField } from "../terrain/field.ts";
+import { type AssembledKind, AssembledModel } from "./assembled-model.ts";
 import { type BroodKind, BroodModel } from "./brood-model.ts";
 import { type Goal, Life } from "./building-life.ts";
 import { BROKEN, IDLE, type Task, Work } from "./building-work.ts";
 import type { Clearing } from "./clearings.ts";
-import { type GuildKind, GuildModel } from "./guild-model.ts";
 import { prepareInstances, uploadInstances } from "./instances.ts";
 import { step } from "./joints.ts";
 import { movingMaterial, movingShadow } from "./moving-material.ts";
@@ -22,13 +22,13 @@ import { shaded } from "./shaded.ts";
 import { Skeletons } from "./unit-material.ts";
 import { TEAM_COLOURS } from "./unit-view.ts";
 
-const FILES = import.meta.glob<string>(["../models/brood.glb", "../models/guild.glb"], {
+const FILES = import.meta.glob<string>("../models/{brood,guild,hoist,landing_pad,roost}.glb", {
   query: "?url",
   import: "default",
   eager: true,
 });
 
-export type MovingKind = BroodKind | GuildKind;
+export type MovingKind = BroodKind | AssembledKind;
 export const isMoving = (name: string): name is MovingKind => name in KINDS;
 
 interface Look {
@@ -69,28 +69,43 @@ const KINDS: Readonly<Record<MovingKind, Look>> = {
   },
   headquarters: {
     ...GUILD,
-    make: (shapeOf) => new GuildModel("headquarters", shapeOf),
+    make: (shapeOf) => new AssembledModel("headquarters", shapeOf),
     ...{ most: 24, reach_m: 24 },
   },
   shift_house: {
     ...GUILD,
-    make: (shapeOf) => new GuildModel("shift_house", shapeOf),
+    make: (shapeOf) => new AssembledModel("shift_house", shapeOf),
     ...{ most: 48, reach_m: 14 },
   },
   conversion_yard: {
     ...GUILD,
-    make: (shapeOf) => new GuildModel("conversion_yard", shapeOf),
+    make: (shapeOf) => new AssembledModel("conversion_yard", shapeOf),
     ...{ most: 48, reach_m: 18 },
   },
   crusher: {
     ...GUILD,
-    make: (shapeOf) => new GuildModel("crusher", shapeOf),
+    make: (shapeOf) => new AssembledModel("crusher", shapeOf),
     ...{ most: 48, reach_m: 16 },
   },
   rivet_tower: {
     ...GUILD,
-    make: (shapeOf) => new GuildModel("rivet_tower", shapeOf),
+    make: (shapeOf) => new AssembledModel("rivet_tower", shapeOf),
     ...{ most: 64, reach_m: 10 },
+  },
+  hoist: {
+    ...{ file: "hoist", mesh: "base", backs: [0.32, 0.32] },
+    make: (shapeOf) => new AssembledModel("hoist", shapeOf),
+    ...{ most: 48, reach_m: 16 },
+  },
+  landing_pad: {
+    ...{ file: "landing_pad", mesh: "deck", backs: [0.32, 0.32] },
+    make: (shapeOf) => new AssembledModel("landing_pad", shapeOf),
+    ...{ most: 48, reach_m: 20 },
+  },
+  roost: {
+    ...{ file: "roost", mesh: "trunk", backs: [0.5, 0.35] },
+    make: (shapeOf) => new AssembledModel("roost", shapeOf),
+    ...{ most: 64, reach_m: 14, turned: true },
   },
 };
 /** From then on nothing lies over a pit any more that is opened from below. */

@@ -78,64 +78,6 @@ const LOOKS: Readonly<Record<string, Look>> = {
     b.tube([4.4, 3.6, 4], [4.4, 5.8, 4], 0.16).tube([4.4, 5.7, 4], [6.3, 6.4, 0.6], 0.12);
     b.crates(-5, -4, 2, 1).crates(3.2, -3.9, 1, 1);
   },
-  landing_pad(b) {
-    b.footing(18, 15);
-    for (const x of [-5.5, 5.5])
-      for (const z of [-3, 6.4]) b.box([1.8, 1.5, 1.8], [x, 0, z], PAINT.deep);
-    b.step();
-    b.hull(
-      [
-        [17, 14, 4, 1.3],
-        [18.6, 15.4, 4.4, 1.7],
-        [18.6, 15.4, 4.4, 2.2],
-      ],
-      [0, 0, 1.7],
-      PAINT.deep,
-    ).step();
-    b.hull(
-      [
-        [15.4, 12.6, 3.6, 2.2],
-        [15.4, 12.6, 3.6, 2.27],
-      ],
-      [0, 0, 1.7],
-      PAINT.olive,
-    ).step();
-    b.hull(
-      [
-        [7, 7, 2, 2.27],
-        [7, 7, 2, 2.31],
-      ],
-      [0, 0, 1.7],
-      PAINT.pale,
-    ).hull(
-      [
-        [5.8, 5.8, 1.7, 2.31],
-        [5.8, 5.8, 1.7, 2.34],
-      ],
-      [0, 0, 1.7],
-    );
-    b.stripe(1, 6, [-6.1, 2.27, 1.7]).stripe(1, 6, [6.1, 2.27, 1.7]).step();
-    const ramp = new THREE.BoxGeometry(5, 0.3, 4.2).rotateX(-0.56);
-    b.put(ramp, PAINT.olive, [0, 1.05, -7.6]).step();
-    b.hull(
-      [
-        [2.6, 2.4, 0.6, 2.2],
-        [3, 2.8, 0.7, 3.2],
-        [2.4, 2.2, 0.6, 4.4],
-      ],
-      [5.6, 0, 6.6],
-    ).box([1.7, 0.6, 0.2], [5.6, 3.3, 5.16], PAINT.glass);
-    for (const [x, turn] of [
-      [-7.8, 0.785],
-      [7.8, -0.785],
-    ] as const) {
-      b.put(new THREE.BoxGeometry(4.6, 1.7, 0.25).rotateX(0.5).rotateY(turn), PAINT.deep, [
-        x,
-        2.8,
-        x < 0 ? 6.2 : -3.4,
-      ]);
-    }
-  },
   signal_mast(b) {
     b.footing(6, 6);
     b.hull([
@@ -444,54 +386,6 @@ const LOOKS: Readonly<Record<string, Look>> = {
     b.tube([0, 5.9, -5.7], [0, 6.35, -6.45], 0.36, PAINT.trim, 8).step();
     b.crates(-2.2, 2.4, 1, 1, [PAINT.sand]).stripe(1, 0.8, [0, 1.62, 0.9]);
     mound(earth, 5, 5, 0.6);
-  },
-  hoist(b) {
-    b.footing(12, 12);
-    b.hull(
-      [
-        [11, 11, 2.4, 0],
-        [11, 11, 2.4, 0.5],
-        [9.4, 9.4, 2, 0.8],
-      ],
-      [0, 0, 0],
-      PAINT.deep,
-    ).step();
-    b.mast(-3.4, 3.4, 0.6, 5.2, 1.6, 1.3).step();
-    b.box([1, 0.7, 8.6], [-3.4, 5.1, -0.4], PAINT.sand).box(
-      [1.4, 0.9, 1.4],
-      [-3.4, 4.9, 3.6],
-      PAINT.trim,
-    );
-    b.tube([-3.4, 5.2, -4.2], [-3.4, 2.6, -4.2], 0.08, PAINT.steel, 6).step();
-    b.hull(
-      [
-        [6, 6, 1.8, 0.8],
-        [6, 6, 1.8, 0.95],
-      ],
-      [1.8, 0, -0.8],
-      PAINT.pale,
-    ).step();
-    b.stripe(1, 4.4, [1.8, 0.96, -0.8]).crates(-3.4, -4.2, 1, 2, [PAINT.sand]).step();
-    b.crates(3.4, 3.8, 2, 2, [PAINT.sand]).crates(0.2, 4.2, 1, 1, [PAINT.sand]);
-  },
-  roost(b, earth) {
-    b.footing(5, 5);
-    mound(earth, 8.6, 8.6, 0.9);
-    b.step();
-    for (let i = 0; i < 6; i++) {
-      const turn = ((i + 0.5) / 6) * 2 * Math.PI;
-      const [x, z] = [Math.sin(turn), Math.cos(turn)];
-      b.tube([4 * x, -0.4, 4 * z], [3.4 * x, 3.4, 3.4 * z], 0.3, PAINT.pale, 7);
-      b.tube([3.4 * x, 3.3, 3.4 * z], [0.7 * x, 5.9, 0.7 * z], 0.22, PAINT.pale, 7);
-      if (i % 2) b.step();
-    }
-    for (let i = 0; i < 6; i++) {
-      const turn = (i / 6) * 2 * Math.PI;
-      const [x, z] = [2.5 * Math.sin(turn), 2.5 * Math.cos(turn)];
-      b.tube([x, 4.2, z], [x, 2.7, z], 0.34, PAINT.trim, 7);
-    }
-    b.step();
-    b.put(new THREE.SphereGeometry(0.9, 10, 7), PAINT.deep, [0, 5.2, 0]);
   },
   watchtower(b) {
     b.footing(4, 4);
