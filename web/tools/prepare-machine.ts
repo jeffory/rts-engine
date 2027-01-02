@@ -183,6 +183,8 @@ if (shapes) {
 }
 
 const { image, spots, width, height } = await atlas(pictures, columns);
+const sheet = shapes && spots[pictures.length - 1];
+if (sheet) console.log(`the sheet is at ${sheet.left * width}, ${sheet.top * height}`);
 const all = new Map<string, Corners>();
 for (const { part, shape, picture } of made) {
   const corners = all.get(part) ?? new Corners();

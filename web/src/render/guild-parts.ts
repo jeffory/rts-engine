@@ -1,5 +1,5 @@
 /**
- * What the buildings of the mining guild consist of, in the order in which it
+ * What most buildings of the mining guild consist of, in the order in which it
  * is brought. All of it in metres around the middle of the building, with the
  * front towards -z.
  */
@@ -7,6 +7,7 @@
 import { crusher } from "./crusher-parts.ts";
 import {
   type Arrival,
+  type Design,
   lamp,
   type Member,
   type Painted,
@@ -34,9 +35,6 @@ import {
 import { type Axis, type Corner, cutAt } from "./mesh-cut.ts";
 import type { Shapes } from "./moving-model.ts";
 import { rivetTower } from "./rivet-tower-parts.ts";
-
-export type GuildKind =
-  "headquarters" | "shift_house" | "conversion_yard" | "crusher" | "rivet_tower";
 
 const middle = (three: readonly Corner[], axis: Axis) =>
   three.reduce((sum, { at }) => sum + at[axis], 0) / three.length;
@@ -539,10 +537,42 @@ function conversionYard(shapes: Shapes): Member[] {
   ];
 }
 
-export const BUILDINGS: Readonly<Record<GuildKind, (shapes: Shapes) => Member[]>> = {
-  headquarters,
-  shift_house: shiftHouse,
-  conversion_yard: conversionYard,
-  crusher,
-  rivet_tower: rivetTower,
-};
+/** What belongs to each of them, and when the tower and the crane lie down. */
+export const GUILD = {
+  headquarters: {
+    footprint: [15, 13],
+    members: headquarters,
+    lands: [
+      { ruined: 0.8, x: -3.5, z: 0.4, wide: 7 },
+      { ruined: 0.82, x: -8.5, z: 0.5, wide: 9 },
+    ],
+    cool: 0.2,
+  },
+  shift_house: {
+    footprint: [11, 9],
+    members: shiftHouse,
+    lands: [{ ruined: 0.55, x: 0, z: -3, wide: 5 }],
+    cool: 0.6,
+  },
+  conversion_yard: {
+    footprint: [18, 15],
+    members: conversionYard,
+    lands: [{ ruined: 0.66, x: 0, z: 6.5, wide: 11 }],
+    cool: 0.35,
+  },
+  crusher: {
+    footprint: [12, 10],
+    members: crusher,
+    lands: [
+      { ruined: 0.34, x: 1.6, z: 0, wide: 5 },
+      { ruined: 0.48, x: -2.4, z: 0, wide: 9 },
+    ],
+    cool: 0.2,
+  },
+  rivet_tower: {
+    footprint: [5, 5],
+    members: rivetTower,
+    lands: [{ ruined: 0.6, x: 0, z: -0.5, wide: 5 }],
+    cool: 0.2,
+  },
+} as const satisfies Readonly<Record<string, Design>>;

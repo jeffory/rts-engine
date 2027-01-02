@@ -1,17 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import type { StructureKind } from "../sim/module.ts";
+import { isAssembled } from "./assembled-model.ts";
 import { isBrood } from "./brood-model.ts";
 import { buildingModel, hasBlocks } from "./building-model.ts";
-import { isGuild } from "./guild-model.ts";
 import { drawnAt } from "./structure-model.ts";
 
 const file = new URL("../../../data/structures.json", import.meta.url);
 const data: Record<string, Omit<StructureKind, "name">> = JSON.parse(await readFile(file, "utf8"));
 const kinds = Object.entries(data).map(([name, kind]) => ({ ...kind, name }) as StructureKind);
-/** What people go into is made from its data. The swarm and the guild have models of their own. */
+/** What people go into is made from its data. Others have models that are made of parts. */
 const plain = kinds.filter(
-  ({ name, ports = [] }) => ports.length === 0 && !isBrood(name) && !isGuild(name),
+  ({ name, ports = [] }) => ports.length === 0 && !isBrood(name) && !isAssembled(name),
 );
 
 /** What may stand out over the ground that it blocks, in metres: eaves, ramps and barrels. */
